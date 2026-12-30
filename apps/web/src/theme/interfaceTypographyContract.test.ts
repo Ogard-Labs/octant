@@ -331,11 +331,8 @@ describe("interface typography contract", () => {
         "row-label",
         [".setrow-label", ".settings-view__setting-copy", ".settings-view .setadd > label"],
       ],
-      [
-        "settings.css",
-        "meta",
-        [".setrow-hint", ".setrow-more", ".setrow-default", ".settings-view__description"],
-      ],
+      ["settings.css", "meta", [".setrow-hint", ".setrow-default", ".settings-view__description"]],
+      ["../settings/setting-row-note.css", "meta", [".setrow-note", ".setrow-more"]],
     ];
     for (const [file, role, selectors] of roles) {
       const blocks = cssBlocks(readFileSync(resolve(cssRoot, file), "utf8"));

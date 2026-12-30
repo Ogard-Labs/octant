@@ -3355,7 +3355,10 @@ describe("CheckoutWorkspace", () => {
     // The assistant reply carries no checkout snapshot, so only the message
     // that started the turn offers to put the files back.
     await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
-    await user.click(screen.getByRole("button", { name: "Restore files" }));
+    // Restoring can be undone, so its button is not the red one of a deletion.
+    const restore = screen.getByRole("button", { name: "Restore files" });
+    expect(restore).not.toHaveAttribute("data-variant", "destructive");
+    await user.click(restore);
 
     // This thread decides effects by approval, and the approval was declined:
     // nothing may reach the checkout.

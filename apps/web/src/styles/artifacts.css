@@ -152,6 +152,7 @@
 /* Tags stay on one line, so a row with many tags keeps the same height as the
    rest: the first tag, cut where it is long, then a count that opens them all. */
 .artifact-table-row__tags {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -207,6 +208,17 @@
 @media (hover: hover) {
   .artifact-table-row:not(:hover, :focus-within)
     :is(.artifact-tags__chip-add, .artifact-table-row__action):not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+
+  /* The dash of a row with no tags lies where the add control comes, and leaves
+     when it does. */
+  .artifact-table-row__no-tags:has(+ .artifact-tags > *) {
+    position: absolute;
+  }
+
+  .artifact-table-row:is(:hover, :focus-within)
+    .artifact-table-row__no-tags:has(+ .artifact-tags > *) {
     opacity: 0;
   }
 }
@@ -368,7 +380,7 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--octant-card-surface);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -384,7 +396,7 @@
 }
 
 .artifact-card__button:hover {
-  background: color-mix(in oklab, var(--oct-surface) 94%, var(--oct-fg));
+  background: color-mix(in oklab, var(--octant-card-surface) 94%, var(--oct-fg));
 }
 .artifact-card__button:active {
   background: var(--oct-wash-pressed);
@@ -416,13 +428,13 @@
   position: relative;
   overflow: hidden;
   border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
+  background: var(--octant-card-surface);
   outline: 1px solid var(--oct-border);
   outline-offset: -1px;
 }
 
 .artifact-card--canvas:has(> .artifact-card__button:hover) {
-  background: color-mix(in oklab, var(--oct-surface) 94%, var(--oct-fg));
+  background: color-mix(in oklab, var(--octant-card-surface) 94%, var(--oct-fg));
 }
 
 .artifact-card--canvas > .artifact-card__button {

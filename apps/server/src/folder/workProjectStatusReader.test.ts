@@ -92,7 +92,8 @@ describe("listWorkFolderTopLevel with extra folders", () => {
       const items = await listWorkFolderTopLevel(main, [extra, join(base, "missing")]);
 
       expect(items.map((item) => item.label)).toEqual(["drafts", "notes/ideas.md"]);
-      expect(items[1]).toMatchObject({ detail: "File in notes" });
+      // A file needs no line that calls it a file.
+      expect(items[1]).not.toHaveProperty("detail");
       expect(JSON.stringify(items)).not.toContain(base);
     } finally {
       await rm(base, { recursive: true, force: true });

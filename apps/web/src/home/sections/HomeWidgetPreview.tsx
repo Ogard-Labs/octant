@@ -1,4 +1,5 @@
 import type { HomeWidgetRead } from "@octant/contracts/home-widgets";
+import { OctantSpinner } from "../../ui/base/OctantSpinner";
 import {
   CalendarClock,
   CircleCheck,
@@ -182,7 +183,7 @@ function PreviewLine(props: { readonly row: PreviewRow }) {
   return (
     <span className="home-preview__row">
       <span className="home-section__row-glyph" data-tone={Mark === "dot" ? "progress" : tone}>
-        {Mark === "dot" ? <span className="home-section__row-dot" /> : <Mark size={16} />}
+        {Mark === "dot" ? <OctantSpinner /> : <Mark size={16} />}
       </span>
       <span className="home-preview__title">{title}</span>
       <span className="home-preview__end">{end}</span>

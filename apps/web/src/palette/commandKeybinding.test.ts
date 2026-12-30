@@ -14,6 +14,7 @@ describe("keybindingActionForCommand", () => {
     expect(keybindingActionForCommand("workspace:zen-mode")).toBe("zen-mode");
     expect(keybindingActionForCommand("code:file-search")).toBe("code-file-search");
     expect(keybindingActionForCommand("thread:search")).toBe("thread-search");
+    expect(keybindingActionForCommand("destination:home")).toBe("home");
   });
 
   it("leaves navigation commands without a badge", () => {

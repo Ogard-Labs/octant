@@ -18,6 +18,7 @@ import {
 } from "@octant/domain/activity-range-policy";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { interfaceLocale } from "../theme/interfaceLocale";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -702,6 +703,7 @@ function ActivityRecordsDialog(props: {
               onOpenThread={props.onOpenThread}
               projectNames={props.projectNames}
               record={record}
+              withFinish={props.input.card !== "runs" || allFinished}
             />
           ))}
         </ul>
@@ -723,11 +725,33 @@ function ActivityRecordsDialog(props: {
   );
 }
 
+const recordTimes = {
+  today: new Intl.DateTimeFormat(interfaceLocale, { timeStyle: "short" }),
+  thisYear: new Intl.DateTimeFormat(interfaceLocale, {
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    month: "short",
+  }),
+};
+
+/** When a record happened: the time today, the day too before that, and the year only for another year. */
+function recordTimeLabel(occurredAt: string): string {
+  const at = new Date(occurredAt);
+  const now = new Date();
+  if (at.toDateString() === now.toDateString()) return recordTimes.today.format(at);
+  return (
+    at.getFullYear() === now.getFullYear() ? recordTimes.thisYear : absoluteTimeFormatter
+  ).format(at);
+}
+
 function ActivityRecordRow(props: {
   readonly record: ActivityRecord;
   readonly onOpenThread: RecordsNavigation["onOpenThread"];
   readonly onOpenExternal: RecordsNavigation["onOpenExternal"];
   readonly projectNames: RecordsNavigation["projectNames"];
+  /** The list holds runs that ended in different ways. */
+  readonly withFinish: boolean;
 }) {
   const record = props.record;
   return (
@@ -736,9 +760,12 @@ function ActivityRecordRow(props: {
         <span className="oct-row-label code-home-activity-record__title">{record.label}</span>
         <span className="code-home-activity-record__nav">{recordActions(record, props)}</span>
       </span>
-      <span className="oct-meta code-home-activity-record__meta">
-        {absoluteTimeFormatter.format(new Date(record.occurredAt))}
-        {recordMeta(record, props.projectNames)}
+      <span
+        className="oct-meta code-home-activity-record__meta"
+        title={absoluteTimeFormatter.format(new Date(record.occurredAt))}
+      >
+        {recordTimeLabel(record.occurredAt)}
+        {recordMeta(record, props.projectNames, props.withFinish)}
       </span>
     </li>
   );
@@ -879,6 +906,7 @@ function recordActions(
 function recordMeta(
   record: ActivityRecord,
   projectNames: RecordsNavigation["projectNames"],
+  withFinish: boolean,
 ): ReactNode {
   if (record.kind !== "runs") return null;
   const project =
@@ -887,6 +915,6 @@ function recordMeta(
     "",
     ...(project === undefined ? [] : [project]),
     ...(record.source === "agent-run" ? ["agent"] : []),
-    record.finish,
+    ...(withFinish ? [record.finish] : []),
   ].join(" · ");
 }

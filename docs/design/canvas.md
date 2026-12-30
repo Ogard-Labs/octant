@@ -3908,7 +3908,8 @@ List a row keeps a slot for its own actions (adding a tag, **Export…**,
 focus, as a pull request row does; on every row at once the list read as a
 column of buttons. A row opens with its kind's glyph on a 28px tint of the
 kind's hue, its Project behind the Project's mark, and its tags in one line:
-the first, then a count such as **+2** that opens them all. A search or filter that matches nothing keeps the header,
+the first, then a count such as **+2** that opens them all. A row with no tags shows
+a dash there, which gives way to the add control. A search or filter that matches nothing keeps the header,
 the search and the toolbar where they stand and says "No artifacts match." in
 the line where the cards were, with **Clear search** (or **Clear filters**
 when more than the search narrows the view) as a link, the one no-match the

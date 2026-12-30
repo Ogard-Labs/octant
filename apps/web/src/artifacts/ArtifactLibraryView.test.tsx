@@ -434,6 +434,13 @@ describe("choosing how the page reads", () => {
     const cells = within(row as HTMLElement);
     expect(cells.getByText(/Storefront/)).toBeInTheDocument();
     expect(cells.getByText("Launch")).toBeInTheDocument();
+    expect(cells.queryByText("No tags")).toBeNull();
+    // A row with no tags says so with the pages' one dash, never with a blank cell.
+    const bare = [...document.querySelectorAll<HTMLElement>(".artifact-table-row")].filter(
+      (each) => each.querySelector(".artifact-tags__chip") === null,
+    );
+    expect(bare).not.toHaveLength(0);
+    for (const each of bare) expect(within(each).getByText("No tags")).toBeInTheDocument();
     expect(row?.querySelector(".artifact-kind svg")).not.toBeNull();
     expect(cells.getByText("Shared")).toBeInTheDocument();
     // Under the Edited head the cell does not say the word again for the eye,

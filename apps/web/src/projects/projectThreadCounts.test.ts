@@ -65,4 +65,22 @@ describe("projectWork", () => {
       lastActiveAt: "2026-08-01T12:00:00.000Z",
     });
   });
+
+  it("counts a Code row that carries the host's own facts, as its sidebar row says them", () => {
+    const work = projectWork({
+      modeThreads: ["a", "b", "c", "d"].map((id) => ({
+        id,
+        lifecycle: "active",
+        projectId: "code",
+      })),
+      navigationRows: [
+        { threadId: "a", executing: true },
+        { threadId: "b", executing: true, awaitingInput: true },
+        { threadId: "c", followUp: true },
+        { threadId: "d", executing: false },
+      ],
+      textThreadRows: [],
+    });
+    expect(work.get("code")).toEqual({ threads: 4, working: 1, needsYou: 2 });
+  });
 });

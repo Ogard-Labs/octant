@@ -419,6 +419,12 @@
   line-height: 1;
 }
 
+/* On a dark page the mono face draws its strokes thicker than the text around
+   it, so names in code stood out over the sentence. */
+:root[data-octant-theme-mode="dark"] .thread-rich-text :not(pre) > code {
+  font-weight: calc(var(--oct-weight-regular) - 60);
+}
+
 /* A file the reply cites: it reads as a link (`.reading-link`), and opens the
    file in Files beside the thread. The button's recipe is a block-level
    control (inline-flex, no wrapping, its own type size), so a long path in a

@@ -32,6 +32,7 @@ import {
 import {
   Bot,
   ClipboardCheck,
+  ColumnsTwo,
   Eye,
   Folder,
   FileText,
@@ -41,9 +42,12 @@ import {
   GripVertical,
   House,
   Image,
+  Maximize2,
   MessageCircle,
   MessagesSquare,
+  Minimize2,
   PanelsTopLeft,
+  Rows2,
   Settings,
   Smartphone,
   SquarePen,
@@ -1307,10 +1311,6 @@ function PaneMenu(props: {
   readonly title: string;
 }) {
   const focusLabel = props.focused ? "Show all panes" : "Focus this pane";
-  // The thread's coordinator rows carry icons; the pane's own rows reserve the
-  // column when they are shown with them, so the words keep one edge.
-  const slot =
-    props.threadItems === undefined || props.threadItems === null ? null : <OctantMenuIconSlot />;
   return (
     <OctantContextMenuContent>
       <OctantContextMenuGroup>
@@ -1320,7 +1320,13 @@ function PaneMenu(props: {
         label={focusLabel}
         onClick={() => (props.focused ? props.onClearFocus() : props.onFocus())}
       >
-        {slot}
+        <OctantMenuIconSlot>
+          {props.focused ? (
+            <Minimize2 aria-hidden="true" size={16} />
+          ) : (
+            <Maximize2 aria-hidden="true" size={16} />
+          )}
+        </OctantMenuIconSlot>
         {focusLabel}
       </OctantContextMenuItem>
       {/* A focused pane is presented alone, so a split made now would land
@@ -1328,16 +1334,22 @@ function PaneMenu(props: {
       {props.canSplit && !props.focused ? (
         <>
           <OctantContextMenuItem label="Split right" onClick={() => props.onSplit("horizontal")}>
-            {slot}
+            <OctantMenuIconSlot>
+              <ColumnsTwo aria-hidden="true" size={16} />
+            </OctantMenuIconSlot>
             Split right
           </OctantContextMenuItem>
           <OctantContextMenuItem label="Split down" onClick={() => props.onSplit("vertical")}>
-            {slot}
+            <OctantMenuIconSlot>
+              <Rows2 aria-hidden="true" size={16} />
+            </OctantMenuIconSlot>
             Split down
           </OctantContextMenuItem>
           {props.onShowSideBySide === undefined ? null : (
             <OctantContextMenuItem label="Show side by side" onClick={props.onShowSideBySide}>
-              {slot}
+              <OctantMenuIconSlot>
+                <ColumnsTwo aria-hidden="true" size={16} />
+              </OctantMenuIconSlot>
               Show side by side
             </OctantContextMenuItem>
           )}
@@ -1351,7 +1363,9 @@ function PaneMenu(props: {
       )}
       <OctantContextMenuSeparator />
       <OctantContextMenuItem label="Close pane" onClick={props.onClose}>
-        {slot}
+        <OctantMenuIconSlot>
+          <X aria-hidden="true" size={16} />
+        </OctantMenuIconSlot>
         Close pane
       </OctantContextMenuItem>
     </OctantContextMenuContent>

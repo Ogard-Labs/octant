@@ -536,6 +536,11 @@ function buildCard(
     recovery: metadata.recovery,
     githubFreshness: metadata.githubFreshness,
     ...(blockingReason === undefined ? {} : { blockingReason }),
+    ...(derivation.reason === "interrupted" &&
+    activity.stoppedShort !== undefined &&
+    activity.stoppedShort === turnStoppedShort("failed")
+      ? { latestTurnFailed: true as const }
+      : {}),
     ...(activity.unconfirmedPullRequestSteps === undefined
       ? {}
       : { unconfirmedPullRequestSteps: activity.unconfirmedPullRequestSteps }),

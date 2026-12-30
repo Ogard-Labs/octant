@@ -5,8 +5,9 @@ import {
   type TodoCommand,
   type TodoProjectLink,
 } from "@octant/contracts/todos";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectNamed } from "../projects/ProjectMark";
+import { FailedThreadsContext } from "../threadBoard/failedThreads";
 import {
   boardListsEntry,
   readThreadBoard,
@@ -25,7 +26,7 @@ export interface TodoSuggestion {
   readonly key: string;
   readonly title: string;
   /** Why it is offered, beside its Project. */
-  readonly reason: "Open pull request" | "Paused thread";
+  readonly reason: "Open pull request" | "Paused thread" | "Failed thread";
   readonly projectId: string;
 }
 
@@ -43,9 +44,13 @@ const newestFirst = (left: BoardEntry, right: BoardEntry) =>
  * Up to three to-dos from what the person already has open: the newest open
  * pull requests and paused threads. Two pull requests at most while a paused
  * thread can take the third place, and a thread whose pull request is offered
- * is not offered again.
+ * is not offered again. A thread whose sidebar row says Failed is called that
+ * here too.
  */
-export function todoSuggestions(entries: ReadonlyArray<BoardEntry>): ReadonlyArray<TodoSuggestion> {
+export function todoSuggestions(
+  entries: ReadonlyArray<BoardEntry>,
+  failed: ReadonlySet<string>,
+): ReadonlyArray<TodoSuggestion> {
   const seen = new Set<string>();
   const pullRequests: TodoSuggestion[] = [];
   const paused: TodoSuggestion[] = [];
@@ -67,7 +72,7 @@ export function todoSuggestions(entries: ReadonlyArray<BoardEntry>): ReadonlyArr
     paused.push({
       key: entry.threadId,
       title: titled("Continue:", card.title),
-      reason: "Paused thread",
+      reason: failed.has(String(card.threadId)) ? "Failed thread" : "Paused thread",
       projectId: String(card.projectId),
     });
   }
@@ -86,7 +91,8 @@ export function useTodoSuggestions(
   source: ThreadBoardSource | undefined,
   offered: boolean,
 ): ReadonlyArray<TodoSuggestion> {
-  const [found, setFound] = useState<ReadonlyArray<TodoSuggestion>>([]);
+  const [listed, setListed] = useState<ReadonlyArray<BoardEntry>>([]);
+  const failed = useContext(FailedThreadsContext);
   const latest = useRef(source);
   useEffect(() => {
     latest.current = source;
@@ -105,10 +111,11 @@ export function useTodoSuggestions(
     ).then(
       (read) => {
         if (!active) return;
-        const listed = read.cards.filter((entry) =>
-          boardListsEntry(entry, { includeFolderThreads, coordinators: current.coordinators }),
+        setListed(
+          read.cards.filter((entry) =>
+            boardListsEntry(entry, { includeFolderThreads, coordinators: current.coordinators }),
+          ),
         );
-        setFound(todoSuggestions(listed));
       },
       () => undefined,
     );
@@ -116,7 +123,7 @@ export function useTodoSuggestions(
       active = false;
     };
   }, [available, includeFolderThreads]);
-  return found;
+  return useMemo(() => todoSuggestions(listed, failed), [listed, failed]);
 }
 
 /** Each suggestion with its own Add. Adding one leaves the others in place. */

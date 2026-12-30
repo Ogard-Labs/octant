@@ -76,6 +76,11 @@
   font-size: var(--oct-text-detail);
 }
 
+/* Under a heading, while Home is arranged, it stands where the quiet line does. */
+.home-section .home-note {
+  padding-block: var(--oct-space-3);
+}
+
 /* ── Rows ──────────────────────────────────────────────────────────── */
 
 .home-section__row:has(> .home-section__face):hover {
@@ -155,7 +160,7 @@
 .home-section__row[data-lines="one"] .home-section__row-meta {
   display: flex;
   max-width: 60%;
-  flex: 0 1 auto;
+  flex: none;
   gap: var(--oct-space-3);
 }
 
@@ -416,18 +421,21 @@
   font-weight: var(--oct-weight-regular);
 }
 
+/* What is asked may take a second line: a command cut on Home could not be
+   answered there. */
 .pending-request__slot-line {
+  display: -webkit-box;
   overflow: hidden;
   min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 /* An answer is a full button at least 72px wide, so it reads as a button and
-   not a tag, and the room for two holds one edge for every row's words. */
+   not a tag. The words beside it have the rest of the row. */
 .pending-request__slot-answers {
   display: flex;
-  min-width: calc(2 * 72px + var(--oct-space-2));
   justify-content: flex-end;
   gap: var(--oct-space-2);
 }

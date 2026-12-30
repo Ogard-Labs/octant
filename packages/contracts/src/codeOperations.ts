@@ -3212,6 +3212,11 @@ export const CodeBoardCard = Schema.Struct({
   githubFreshness: CodeMetadataFreshness,
   blockingReason: Schema.optional(boundedNonEmptyText(MAX_CODE_BOARD_CARD_BLOCKING_REASON_BYTES)),
   /**
+   * The thread rests as interrupted because its latest turn ended on an error,
+   * so a list says Failed. Absent when it was stopped, or could not go on.
+   */
+  latestTurnFailed: Schema.optional(Schema.Literal(true)),
+  /**
    * Pull request updates and merges whose outcome a restart left unconfirmed
    * and that only the person can settle (`resolve-unconfirmed-step`). Absent
    * when the thread has none.

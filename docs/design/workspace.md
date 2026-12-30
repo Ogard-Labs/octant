@@ -289,7 +289,9 @@ destinations the rail does not show.
 named beside a thread or listed: its own icon, or two letters in white on a
 rounded square in its colour. The letters are the first of the name's first two
 words, or the first two of a single word. The mark is 12px on a thread row, 16px
-beside a name, 20px on the rail and in a list, and 24px on a card. A thread with
+beside a name, 20px on the rail and in a list, and 24px on a card. Up to 20px the
+letters grow with the mark; past it they grow half as fast, so a large one has air
+around them. A thread with
 no Project gets the folder glyph in the meta ink.
 
 The colour is the one a person picked. Left on **Automatic**, Octant assigns one
@@ -4012,7 +4014,9 @@ remote Octant can read, the page is one empty state that names them: "Storefront
 has no GitHub or GitLab remote", "Storefront and Atlas have no …", or "None of
 your 6 Projects has a …" over the first four names and "2 more". Its one button
 is **Open Projects**, where a repository is changed, and Refresh stays in the
-page's header for a remote added since. Where only some have none, a line under
+page's header for a remote added since. Under the names it says how one is added:
+"Run git remote add origin with its address in the repository, or ask an agent to,
+then refresh." Where only some have none, a line under
 the rows reads "N Projects are not on GitHub or GitLab". The copy names GitLab only
 when the host says GitLab was included; a host or an older view without it says
 GitHub alone. A GitLab Project the person has not
@@ -4217,7 +4221,7 @@ decision row; awaiting-input keeps meaning a live request on an open turn, and
 a thread with both shows the live request. A decision changes no priority and
 completes nothing. A thread with several requests shows the oldest
 the host still lists (a refused one it has dropped shows only while nothing
-newer waits) and **+N more waiting**, which opens the thread. Answers use each mode's existing command
+newer waits), how long it has waited beside a small clock, and **+N more waiting**, which opens the thread. Answers use each mode's existing command
 through the listed handle and hold no new authority. A refused answer shows one
 line on the card, and the card does not move: it changes column only when the
 host's next board read says so, and the board re-reads when the set of waiting

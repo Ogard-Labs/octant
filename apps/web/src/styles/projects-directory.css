@@ -29,7 +29,8 @@
   padding: var(--oct-space-4);
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
+  /* The one card fill, on glass too: the card's see-through step went grey there. */
+  background: var(--octant-card-surface);
   color: inherit;
   font: inherit;
   text-align: start;
@@ -38,7 +39,8 @@
 
 .project-card__open:hover {
   border-color: var(--oct-hairline-strong);
-  background: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover)), var(--oct-surface);
+  background:
+    linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover)), var(--octant-card-surface);
 }
 
 .project-card__top {
@@ -112,6 +114,12 @@
   min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The folders nearest the Project keep their whole names as long as the card
+   can hold them; the start of the path gives way. */
+.project-card__path .middle-truncated-text__tail {
+  max-width: 100%;
 }
 
 .project-card__state,

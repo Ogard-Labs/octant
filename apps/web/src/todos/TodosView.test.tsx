@@ -26,6 +26,7 @@ import {
   workBoardCard,
 } from "../threadBoard/boardCards.test-fixtures";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
+import { FailedThreadsContext } from "../threadBoard/failedThreads";
 import { TodoSuggestions } from "./TodoSuggestions";
 import { TodosView, type TodoStartProps } from "./TodosView";
 import { useTodoList, type TodoChangeOutcome } from "./useTodoList";
@@ -313,6 +314,23 @@ describe("what an empty list suggests", () => {
       "Add Continue: Quarterly brief",
     ]);
     expect(screen.getByText("No to-dos yet")).toBeVisible();
+  });
+
+  it("calls a thread Failed where its sidebar row does, also once it fails while the page is up", async () => {
+    const parser = codeBoardCard("01", "Parser", PAUSED);
+    const boards = boardSource([parser], [workBoardCard("06", "Quarterly brief", PAUSED)]);
+    const { client } = fakeHost();
+    const page = (failed: ReadonlyArray<string>) => (
+      <FailedThreadsContext value={new Set(failed)}>
+        <SuggestingPage boards={boards} client={client} />
+      </FailedThreadsContext>
+    );
+    const { rerender } = render(page([]));
+    const region = await screen.findByRole("region", { name: "Suggested to-dos" });
+    expect(region).not.toHaveTextContent("Failed thread");
+    rerender(page([String(parser.threadId)]));
+    expect(region).toHaveTextContent(/Continue: Parser.*Failed thread/);
+    expect(region).toHaveTextContent(/Continue: Quarterly brief.*Paused thread/);
   });
 
   it("adds one in its Project and keeps the others within reach", async () => {
