@@ -2790,7 +2790,10 @@ that column collapsed to the toggle's 40px and stood as an empty gutter left of
 the tree (measured 2026-11-15). Local Office and PDF choices open in Document
 and leave editor tabs intact. For other files a single click on a tree row
 previews the file in the one italic tab that the next single click replaces; a double
-click on the row or the tab, or an edit, keeps the tab. In a tool narrower than
+click on the row or the tab, or an edit, keeps the tab. The first file opens at
+once and its tab follows half a second later, so the tree stands still between
+the two clicks; a second click that lands elsewhere still counts for the row the
+first one hit. In a tool narrower than
 480px the tree and the editor take turns: the tree fills the pane, and choosing a file closes it. The editor draws no eyebrow and no
 rows of text buttons: Save (only while the buffer is dirty) and Open externally
 are icon buttons in the tool's bar, and Commands, Find, Replace, Format, Go to
