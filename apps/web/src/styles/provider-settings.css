@@ -1264,7 +1264,21 @@
 .prov-details
   .provider-details__section--configuration
   :is(input[name="binaryPath"], .provider-card__rename-actions:has(> input[name="binaryPath"])) {
-  width: min(100%, calc(2.4 * var(--oct-settings-control)));
+  width: calc(2.4 * var(--oct-settings-control));
+  max-width: 100%;
+}
+
+.settings-view .setrow:has(> .setrow-control > .provider-command-field) {
+  grid-template-rows: auto 1fr;
+
+  & > .setrow-hint {
+    align-self: start;
+  }
+
+  & > .setrow-control {
+    flex-direction: column;
+    align-items: flex-end;
+  }
 }
 
 .settings-view textarea.provider-command-field {

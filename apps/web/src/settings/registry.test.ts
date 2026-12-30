@@ -313,7 +313,7 @@ describe("searchSettings", () => {
       found.map((result) => [result.label, result.kind === "setting" ? result.through : undefined]),
     ).toEqual([
       ["Dark shade", undefined],
-      ["Contrast", "darker"],
+      ["Contrast", "matches “darker”"],
     ]);
   });
 

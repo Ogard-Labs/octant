@@ -91,7 +91,7 @@ export type SettingsSearchResult =
       readonly label: string;
       readonly scope: SettingsScope;
       readonly needs?: SettingsRowNeed;
-      /** The word it was found by, where neither its name nor its page's holds what was typed. */
+      /** Why it was found, where neither its name nor its page's holds what was typed. */
       readonly through?: string;
     };
 
@@ -318,8 +318,8 @@ function matchesTerms(text: string, terms: ReadonlyArray<ReadonlyArray<string>>)
 }
 
 /**
- * The keyword that brought a row up when what a person reads of it does not
- * say: "dark" finds Contrast, whose name has nothing to do with the word.
+ * Why a row came up when what a person reads of it does not say: "dark" finds
+ * Contrast, whose name has nothing to do with the word.
  */
 function foundThrough(
   read: string,
@@ -330,10 +330,12 @@ function foundThrough(
   const words = normalizeSettingsQuery(keywords).split(" ");
   for (const accepted of terms) {
     if (matchesTerms(shown, [accepted])) continue;
-    for (const term of accepted) {
-      const word = words.find((candidate) => candidate.startsWith(term));
-      if (word !== undefined) return word;
-    }
+    const [typed = "", ...others] = accepted;
+    const word = words.find((candidate) => candidate.startsWith(typed));
+    if (word !== undefined) return `matches “${word}”`;
+    // Found by a word that means about the same, which the person never typed.
+    if (words.some((candidate) => others.some((term) => candidate.startsWith(term))))
+      return `related to “${typed}”`;
   }
   return undefined;
 }
