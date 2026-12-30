@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
+  coordinatorProposalPlaceFacts,
   declineCoordinatorProposalBatch,
   editCoordinatorProposal,
   setCoordinatorProposalBatchHold,
@@ -141,6 +142,20 @@ describe("approving a proposal for another Project from the coordinator's home",
       message: expect.stringContaining("Open it to retry."),
     });
     expect(port.executeOperation).not.toHaveBeenCalled();
+  });
+});
+
+describe("where work for another Project goes", () => {
+  it.each([
+    [{ destinationFolder: "apps/site", branchBase: "trunk" }, ["Folder: apps/site", "Base: trunk"]],
+    [{ baseFromDependency: true }, ["Branches from prerequisite"]],
+    [undefined, ["Base: its own base branch"]],
+  ] as const)("says %j as %j", (workerOptions, facts) => {
+    expect(
+      coordinatorProposalPlaceFacts({
+        ...(workerOptions && { workerOptions: workerOptions as never }),
+      }),
+    ).toEqual(facts);
   });
 });
 

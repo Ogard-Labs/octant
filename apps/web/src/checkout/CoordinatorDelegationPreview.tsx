@@ -1,5 +1,6 @@
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
+  coordinatorProposalPlaceFacts,
   declineCoordinatorProposal,
   declineCoordinatorProposalBatch,
   editCoordinatorProposal,
@@ -42,7 +43,7 @@ import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSel
 import { useCoordinatorConversationNavigation } from "./coordinatorWorkersPanelStore";
 import { approveAsProposed } from "./approveAsProposed";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
-import { awayPlaceFacts, proposalDestination } from "./proposalDestination";
+import { proposalDestination } from "./proposalDestination";
 
 const MODEL_OPTION_DELIMITER = "::";
 
@@ -898,7 +899,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                             {[
                               `Project: ${destination.name}`,
                               ...(destination.away
-                                ? awayPlaceFacts(entry.proposal)
+                                ? coordinatorProposalPlaceFacts(entry.proposal)
                                 : [
                                     folderLabel === undefined
                                       ? undefined

@@ -238,6 +238,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: ".code-project-planner__proposals",
   },
   { id: "coordinator-away-workers", narrow: true },
+  // And on a paired browser: one to approve, one on hold, one only to decline.
+  { id: "coordinator-paired-proposals", narrow: true },
   // A coordinator's Model routing dialog scrolled to its end: a role on the
   // Project's list, a role on the coordinator's own, and its two flows choices.
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },

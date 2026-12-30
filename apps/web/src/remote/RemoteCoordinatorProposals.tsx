@@ -1,15 +1,20 @@
 import type { CodePlannerView, ThreadWithCheckout } from "@octant/contracts";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import type { ProjectClient } from "@octant/client-runtime/project-client";
 import {
   approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
+  coordinatorProposalApprovalBlock,
   coordinatorProposalHasPrerequisites,
+  coordinatorProposalPlaceFacts,
+  coordinatorProposalResumable,
   declineCoordinatorProposal,
   declineCoordinatorProposalBatch,
   queueCoordinatorProposal,
+  resumeCoordinatorProposal,
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { requestedWorkerOptions } from "../checkout/plannerProposalReview";
 import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -21,7 +26,9 @@ import { OctantButton } from "../ui/base/OctantButton";
  * declines it, and the host journals the browser as the actor; choosing
  * another provider, checkout or level stays with the review at a window on
  * the host. Every other session sees what waits and where to approve it,
- * since the host refuses its decision.
+ * since the host refuses its decision. Work for another Project names it, and
+ * needs nothing prepared here. What is on hold or left behind says why it
+ * cannot be approved.
  */
 export function RemoteCoordinatorProposals(props: {
   readonly client: Pick<
@@ -34,6 +41,8 @@ export function RemoteCoordinatorProposals(props: {
     | "bootstrap"
   >;
   readonly thread: ThreadWithCheckout;
+  /** Names the Project work goes to when it is not the coordinator's own. */
+  readonly projects?: Pick<ProjectClient, "bootstrap">;
   /** What the host said of this session; absent or false shows no decision. */
   readonly actsAsHostPerson?: boolean;
   /** False while the session is stale: the host would not hear a decision. */
@@ -127,6 +136,14 @@ export function RemoteCoordinatorProposals(props: {
         ? `Approved and started ${String(outcome.approved)} ${outcome.approved === 1 ? "worker" : "workers"}.`
         : `Approved ${String(total)} ${total === 1 ? "worker" : "workers"}${detail}.`;
     });
+  const resume = (entry: CoordinatorProposalEntry) =>
+    decide(async () => {
+      if (executePlannerProposal === undefined) return "This computer cannot resume workers.";
+      const resumed = await resumeCoordinatorProposal({ port: { executePlannerProposal }, entry });
+      return resumed.status === "refused"
+        ? resumed.message
+        : "Resumed. The worker waits for your approval.";
+    });
   const declineAll = (entries: ReadonlyArray<CoordinatorProposalEntry>) =>
     decide(async () => {
       if (executePlannerProposal === undefined) return "This computer cannot decline workers.";
@@ -167,6 +184,12 @@ export function RemoteCoordinatorProposals(props: {
             String(entry.proposal.plannerThreadId) === threadId,
         )
       : [];
+  const isAway = (entry: CoordinatorProposalEntry) =>
+    String(entry.proposal.projectId) !== String(projectId);
+  const names = useProjectNamesWhen(proposals.some(isAway), props.projects);
+  const approvable = proposals.filter(
+    (entry) => coordinatorProposalApprovalBlock(entry) === undefined,
+  );
   if (proposals.length === 0 && message === undefined) return null;
   return (
     <section
@@ -175,15 +198,17 @@ export function RemoteCoordinatorProposals(props: {
     >
       {decides && proposals.length >= 2 ? (
         <div className="follow-up-card__actions" role="group" aria-label="Batch proposal actions">
-          <OctantButton
-            disabled={busy || props.connected === false}
-            onClick={() => void approveAll(proposals)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {`Approve all (${String(proposals.length)})`}
-          </OctantButton>
+          {approvable.length < 2 ? null : (
+            <OctantButton
+              disabled={busy || props.connected === false}
+              onClick={() => void approveAll(approvable)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {`Approve all (${String(approvable.length)})`}
+            </OctantButton>
+          )}
           <OctantButton
             disabled={busy || props.connected === false}
             onClick={() => void declineAll(proposals)}
@@ -196,44 +221,20 @@ export function RemoteCoordinatorProposals(props: {
         </div>
       ) : null}
       {proposals.map((entry) => (
-        <article
-          aria-label={`Proposed worker: ${entry.proposal.title}`}
-          className="follow-up-card"
+        <ProposedWorker
+          decides={decides}
+          disabled={busy || props.connected === false}
+          entry={entry}
           key={String(entry.proposal.id)}
-        >
-          <div className="follow-up-card__head">
-            <span className="follow-up-card__kind">Worker · waiting for approval</span>
-          </div>
-          <p className="follow-up-card__title">{entry.proposal.title}</p>
-          <ProposalIntent intent={entry.proposal.intent} />
-          {entry.proposal.workerOptions === undefined ? null : (
-            <p className="oct-row-detail">{requestedWorkerOptions(entry.proposal.workerOptions)}</p>
-          )}
-          {decides ? (
-            <div className="follow-up-card__actions">
-              <OctantButton
-                disabled={busy || props.connected === false}
-                onClick={onFirstPress(() => void approve(entry))}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {coordinatorProposalHasPrerequisites(entry) ? "Approve" : "Approve and start"}
-              </OctantButton>
-              <OctantButton
-                disabled={busy || props.connected === false}
-                onClick={onFirstPress(() => void decline(entry))}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Decline
-              </OctantButton>
-            </div>
-          ) : (
-            <p className="oct-row-detail">Approve at a window on this computer.</p>
-          )}
-        </article>
+          onApprove={() => void approve(entry)}
+          onDecline={() => void decline(entry)}
+          onResume={() => void resume(entry)}
+          projectName={
+            isAway(entry)
+              ? (names.get(String(entry.proposal.projectId)) ?? "another Project")
+              : undefined
+          }
+        />
       ))}
       {message === undefined ? null : (
         <p className="oct-row-detail" role="status">
@@ -242,6 +243,113 @@ export function RemoteCoordinatorProposals(props: {
       )}
     </section>
   );
+}
+
+function ProposedWorker(props: {
+  readonly entry: CoordinatorProposalEntry;
+  /** Set when the work goes to another Project than the coordinator's own. */
+  readonly projectName: string | undefined;
+  readonly decides: boolean;
+  readonly disabled: boolean;
+  readonly onApprove: () => void;
+  readonly onDecline: () => void;
+  readonly onResume: () => void;
+}) {
+  const { entry, disabled } = props;
+  const { proposal } = entry;
+  const blocked = coordinatorProposalApprovalBlock(entry);
+  const blockedId = useId();
+  return (
+    <article aria-label={`Proposed worker: ${proposal.title}`} className="follow-up-card">
+      <div className="follow-up-card__head">
+        <span className="follow-up-card__kind">
+          {blocked === undefined
+            ? "Worker · waiting for approval"
+            : coordinatorProposalResumable(entry)
+              ? "Worker · on hold"
+              : "Worker"}
+        </span>
+      </div>
+      <p className="follow-up-card__title">{proposal.title}</p>
+      <ProposalIntent intent={proposal.intent} />
+      {props.projectName === undefined ? null : (
+        <p className="oct-row-detail">
+          {[`Works in ${props.projectName}`, ...coordinatorProposalPlaceFacts(proposal)].join(
+            " · ",
+          )}
+        </p>
+      )}
+      {proposal.workerOptions === undefined ? null : (
+        <p className="oct-row-detail">{requestedWorkerOptions(proposal.workerOptions)}</p>
+      )}
+      {blocked === undefined ? null : (
+        <p className="oct-row-detail" id={blockedId}>
+          {blocked}
+        </p>
+      )}
+      {props.decides ? (
+        <div className="follow-up-card__actions">
+          <OctantButton
+            {...(blocked === undefined ? {} : { "aria-describedby": blockedId })}
+            disabled={disabled || blocked !== undefined}
+            onClick={onFirstPress(props.onApprove)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {coordinatorProposalHasPrerequisites(entry) ? "Approve" : "Approve and start"}
+          </OctantButton>
+          {coordinatorProposalResumable(entry) ? (
+            <OctantButton
+              disabled={disabled}
+              onClick={onFirstPress(props.onResume)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Resume
+            </OctantButton>
+          ) : null}
+          <OctantButton
+            disabled={disabled}
+            onClick={onFirstPress(props.onDecline)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Decline
+          </OctantButton>
+        </div>
+      ) : (
+        <p className="oct-row-detail">Approve at a window on this computer.</p>
+      )}
+    </article>
+  );
+}
+
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
+/** The host's Project names, read once a proposal needs one. */
+function useProjectNamesWhen(
+  needed: boolean,
+  client: Pick<ProjectClient, "bootstrap"> | undefined,
+): ReadonlyMap<string, string> {
+  const [names, setNames] = useState(NO_NAMES);
+  useEffect(() => {
+    if (!needed || client === undefined) return;
+    let current = true;
+    void client
+      .bootstrap()
+      .then(({ active }) => {
+        if (current) setNames(new Map(active.map(({ id, name }) => [String(id), name])));
+      })
+      // Without the names the card says "another Project"; the work can still be decided.
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [needed, client]);
+  return names;
 }
 
 /**

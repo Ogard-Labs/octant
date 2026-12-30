@@ -7,7 +7,10 @@ import { samePolledValue } from "../runtime/usePolledResource";
 import {
   approveCoordinatorProposal,
   approveMobileWorkCoordinatorProposal,
+  coordinatorProposalApprovalBlock,
   coordinatorProposalHasPrerequisites,
+  coordinatorProposalPlaceFacts,
+  coordinatorProposalResumable,
   declineCoordinatorProposal,
   declineMobileWorkCoordinatorProposal,
   loadMobileCoordinatorProposals,
@@ -15,6 +18,7 @@ import {
   mobileCoordinatorProposalPort,
   MobileInboxFailure,
   queueCoordinatorProposal,
+  resumeCoordinatorProposal,
   type MobileCoordinatorProposal,
   type MobileRemoteTransport,
   type MobileWorkCoordinatorProposal,
@@ -35,6 +39,8 @@ type CoordinatorProposalProps = { readonly scope?: ThreadRoutineScope | undefine
       readonly thread: ThreadWithCheckout;
       /** What the host said of this session; absent or false shows no decision. */
       readonly actsAsHostPerson?: boolean;
+      /** The name of a Project on this computer, for work that goes to another one. */
+      readonly projectNameOf?: (projectId: string) => string | undefined;
     }
   | {
       readonly mode: typeof THREAD_ROUTE.folder;
@@ -56,7 +62,8 @@ type ProposalItem =
  * and the host journals the phone as the actor; choosing another provider,
  * checkout or level stays with the review at a window on the host. Every
  * other session sees what waits and where to approve it, since the host
- * refuses its decision.
+ * refuses its decision. Work for another Project names it. What is on hold or
+ * left behind says why it cannot be approved.
  */
 export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
   return (
@@ -150,6 +157,17 @@ function ThreadProposals(props: CoordinatorProposalProps) {
         entry: item.entry,
       });
       return declined.status === "declined" ? t("Worker declined.") : declined.message;
+    });
+
+  const resume = (entry: MobileCoordinatorProposal) =>
+    decide(async () => {
+      const resumed = await resumeCoordinatorProposal({
+        port: mobileCoordinatorProposalPort(transport),
+        entry,
+      });
+      return resumed.status === "refused"
+        ? resumed.message
+        : t("Resumed. The worker waits for your approval.");
     });
 
   useEffect(() => {
@@ -279,16 +297,52 @@ function ThreadProposals(props: CoordinatorProposalProps) {
             : item.entry.proposal.workerOptions === undefined
               ? undefined
               : tShared(accessLevelName(item.entry.proposal.workerOptions.executionPolicy));
+        const code = item.mode === THREAD_ROUTE.checkout ? item.entry : undefined;
+        const blocked = code === undefined ? undefined : coordinatorProposalApprovalBlock(code);
+        const held = code !== undefined && coordinatorProposalResumable(code);
+        const away =
+          code !== undefined && String(code.proposal.projectId) !== String(projectId)
+            ? code.proposal
+            : undefined;
+        const placeName =
+          away === undefined || props.mode === THREAD_ROUTE.folder
+            ? undefined
+            : props.projectNameOf?.(String(away.projectId));
+        const cannotApprove = busy || blocked !== undefined;
         return (
           <AskSlot key={String(proposal.id)}>
             <AskCard accessibilityLabel={t`Proposed worker: ${proposal.title}`}>
-              <AskCardHead kind="proposal" label={t("Worker · waiting for approval")} />
+              <AskCardHead
+                kind="proposal"
+                label={
+                  blocked === undefined
+                    ? t("Worker · waiting for approval")
+                    : held
+                      ? t("Worker · on hold")
+                      : t("Worker")
+                }
+              />
               <Text style={[styles.title, { color: colors.textStrong }]}>{proposal.title}</Text>
               <AskWell value={proposal.intent} />
+              {away === undefined ? null : (
+                <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                  {[
+                    placeName === undefined
+                      ? t("Works in another Project")
+                      : t`Works in ${placeName}`,
+                    ...coordinatorProposalPlaceFacts(away).map((fact) => tShared(fact)),
+                  ].join(" · ")}
+                </Text>
+              )}
               {requestedLevel === undefined ? null : (
                 <Text
                   style={[styles.meta, { color: colors.textSecondary }]}
                 >{t`Requested level: ${requestedLevel} or lower`}</Text>
+              )}
+              {blocked === undefined ? null : (
+                <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                  {tShared(blocked)}
+                </Text>
               )}
               {canAct ? (
                 <View style={styles.actions}>
@@ -306,14 +360,31 @@ function ThreadProposals(props: CoordinatorProposalProps) {
                       {t("Decline")}
                     </Text>
                   </Pressable>
+                  {code !== undefined && held ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: busy }}
+                      disabled={busy}
+                      onPress={() => void resume(code)}
+                      style={[
+                        styles.secondaryButton,
+                        { borderColor: colors.hairlineStrong, opacity: busy ? 0.5 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>
+                        {t("Resume")}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityState={{ disabled: busy }}
-                    disabled={busy}
+                    accessibilityState={{ disabled: cannotApprove }}
+                    disabled={cannotApprove}
+                    {...(blocked === undefined ? {} : { accessibilityHint: tShared(blocked) })}
                     onPress={() => void approve(item)}
                     style={[
                       styles.primaryButton,
-                      { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
+                      { backgroundColor: colors.proceedFill, opacity: cannotApprove ? 0.5 : 1 },
                     ]}
                   >
                     <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>

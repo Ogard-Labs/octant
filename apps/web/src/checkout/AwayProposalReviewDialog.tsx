@@ -1,5 +1,6 @@
 import {
   coordinatorProposalApprovalBlock,
+  coordinatorProposalPlaceFacts,
   coordinatorProposalHasPrerequisites,
   coordinatorProposalLevel,
   type CoordinatorProposalEntry,
@@ -10,7 +11,6 @@ import { useId, useRef } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
-import { awayPlaceFacts } from "./proposalDestination";
 
 /**
  * The review of a proposal for another Project than the coordinator's own. The
@@ -63,7 +63,7 @@ export function AwayProposalReviewDialog(props: {
         <p className="oct-row-detail">
           {[
             `Project: ${props.projectName}`,
-            ...awayPlaceFacts(proposal),
+            ...coordinatorProposalPlaceFacts(proposal),
             ...(model === undefined ? [] : [`Model: ${String(model)}`]),
             `Access: ${accessLevelName(coordinatorProposalLevel(reviewed))}`,
           ].join(" · ")}

@@ -1,6 +1,7 @@
 import type { CodePlannerWorkProposal, ThreadId } from "@octant/contracts";
 import {
   coordinatorProposalApprovalBlock,
+  coordinatorProposalPlaceFacts,
   coordinatorProposalResumable,
   declineCoordinatorProposalBatch,
   resumeCoordinatorProposal,
@@ -20,7 +21,7 @@ import {
 } from "./CoordinatorDelegationPreview";
 import { approveAsProposed } from "./approveAsProposed";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
-import { awayPlaceFacts, proposalDestination } from "./proposalDestination";
+import { proposalDestination } from "./proposalDestination";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 import {
   PlannerProposalReviewDialog,
@@ -436,9 +437,10 @@ export function CoordinatorProposalCards(
               <>
                 {destination.away ? (
                   <p className="oct-row-detail">
-                    {[`Works in ${destination.name}`, ...awayPlaceFacts(entry.proposal)].join(
-                      " · ",
-                    )}
+                    {[
+                      `Works in ${destination.name}`,
+                      ...coordinatorProposalPlaceFacts(entry.proposal),
+                    ].join(" · ")}
                   </p>
                 ) : null}
                 {line === undefined ? null : <p className="oct-row-detail">{line}</p>}

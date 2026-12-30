@@ -1,11 +1,12 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import type { CodePlannerView, ThreadWithCheckout } from "@octant/contracts";
+import { decodeCodePlannerView, decodeThreadWithCheckout } from "@octant/contracts";
 import { CoordinatorProposalCards } from "../checkout/CoordinatorProposalCards";
 import CoordinatorWorkersPanel from "../checkout/CoordinatorWorkersSidePanel";
 import type { CoordinatorWorkerRow } from "../checkout/coordinatorWorkerPanel";
 import { PermissionModePicker } from "../checkout/PermissionModePicker";
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { ComposerInput } from "../composer/ComposerInput";
+import { RemoteCoordinatorProposals } from "../remote/RemoteCoordinatorProposals";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import { PendingRequests } from "../transcript/PendingRequests";
@@ -28,17 +29,31 @@ const AT = "2026-08-18T08:40:00.000Z";
 const PROJECTS = [CODE_PROJECT, OCTANT_SITE, STOREFRONT];
 const ENDED = "The thread that proposed this is no longer a coordinator.";
 
-const COORDINATOR = {
+const COORDINATOR = decodeThreadWithCheckout({
   id: THREAD,
   projectId: CODE_PROJECT.id,
+  bindingRevisionId: "70000000-0000-4000-8000-000000000101",
+  repositoryId: `repo_${"a".repeat(64)}`,
+  checkoutId: "30000000-0000-4000-8000-000000000001",
   title: "Release",
   lifecycle: "active",
   coordinator: true,
   executionPolicy: "approval-gated",
+  permissionPersistence: "current-session",
   providerInstanceId: "50000000-0000-4000-8000-000000000001",
   modelId: "model-a",
-  deliveryTarget: { proposedBaseBranch: "main" },
-} as unknown as ThreadWithCheckout;
+  deliveryTarget: {
+    branchIntent: "feature/release",
+    remoteName: "origin",
+    proposedBaseRepository: "octant/octant",
+    proposedBaseBranch: "main",
+    outcomeKind: "local-implementation",
+    confirmedAt: AT,
+  },
+  version: 1,
+  createdAt: AT,
+  updatedAt: AT,
+});
 
 const proposal = (
   index: number,
@@ -79,26 +94,32 @@ const HELD = {
   held: { heldAt: AT, reason: "This device no longer has Full access." },
 };
 
+const plannerView = (proposals: ReadonlyArray<unknown>) =>
+  decodeCodePlannerView({
+    designation: { kind: "none", projectId: CODE_PROJECT.id, updatedAt: VISUAL_NOW },
+    designationVersion: 0,
+    proposals,
+  });
+
 function controllerWith(
   proposals: ReadonlyArray<unknown>,
   coordinates: boolean,
 ): CheckoutThreadController {
   const { bootstrap, client } = PROJECT_PAGE_CONTROLLER;
-  const view = {
-    designation: { kind: "none", projectId: CODE_PROJECT.id, updatedAt: VISUAL_NOW },
-    designationVersion: 0,
-    proposals,
-  } as unknown as CodePlannerView;
+  const view = plannerView(proposals);
   const { coordinator: _role, ...stopped } = COORDINATOR;
   return {
     ...PROJECT_PAGE_CONTROLLER,
-    bootstrap: { ...bootstrap, threads: [coordinates ? COORDINATOR : stopped] },
+    bootstrap:
+      bootstrap === undefined
+        ? undefined
+        : { ...bootstrap, threads: [coordinates ? COORDINATOR : stopped] },
     client: {
       ...client,
       readPlanner: async () => view,
       executePlannerProposal: async () => await new Promise<never>(noop),
     },
-  } as unknown as CheckoutThreadController;
+  };
 }
 
 // One controller per scene for the life of the page, as a window keeps its own.
@@ -201,6 +222,48 @@ function WorkersScene() {
   );
 }
 
+/** The same proposals in a browser the host's own person paired. */
+const PAIRED = {
+  bootstrap: async () => await new Promise<never>(noop),
+  execute: async () => await new Promise<never>(noop),
+  executeOperation: async () => await new Promise<never>(noop),
+  executePlannerProposal: async () => await new Promise<never>(noop),
+  putEvidence: async () => await new Promise<never>(noop),
+  readPlanner: async () =>
+    plannerView([
+      proposal(1, ...PRICES),
+      proposal(2, ...PAGE, { ...HELD, projectId: OCTANT_SITE.id }),
+      proposal(
+        3,
+        "Check the shop's links",
+        "Open every link on the shop's front page.",
+        {},
+        {
+          approvalBlocked: ENDED,
+        },
+      ),
+    ]),
+};
+
+const PAIRED_PROJECTS = {
+  bootstrap: async () => ({ active: PROJECTS, archived: [], availability: [], memory: [] }),
+};
+
+function PairedScene() {
+  return (
+    <div className="remote-workspace__thread-view" style={{ minHeight: "100vh" }}>
+      <RemoteCoordinatorProposals
+        actsAsHostPerson
+        client={PAIRED}
+        projects={PAIRED_PROJECTS}
+        thread={COORDINATOR}
+      />
+      {/* The conversation takes the rest of the height in the paired browser. */}
+      <div />
+    </div>
+  );
+}
+
 const cardDrawn = drawn("[aria-label^='Proposed worker']");
 
 export const COORDINATOR_PROPOSAL_RENDERERS = [
@@ -230,4 +293,9 @@ export const COORDINATOR_PROPOSAL_RENDERERS = [
     settled: drawn(".code-project-planner__controls"),
   },
   { id: "coordinator-away-workers", render: () => <WorkersScene /> },
+  {
+    id: "coordinator-paired-proposals",
+    render: () => <PairedScene />,
+    settled: drawn("[aria-label^='Proposed worker']"),
+  },
 ];

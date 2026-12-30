@@ -72,6 +72,7 @@ async function renderPanel(
   transport: MobileRemoteTransport,
   actsAsHostPerson: boolean,
   scope?: ThreadRoutineScope,
+  projectNameOf?: (projectId: string) => string | undefined,
 ) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -86,6 +87,7 @@ async function renderPanel(
           thread: coordinator,
           actsAsHostPerson,
           scope,
+          ...(projectNameOf === undefined ? {} : { projectNameOf }),
         }),
       }),
     ),
@@ -439,6 +441,91 @@ describe("a coordinator's proposals on the phone", () => {
   });
 });
 
+describe("a proposal for another Project on the phone", () => {
+  const AWAY = "20000000-0000-4000-8000-000000000002";
+  const ENDED = "The thread that proposed this is no longer a coordinator.";
+  const nameOf = (projectId: string) => (projectId === AWAY ? "Website" : undefined);
+  const away = (fields: Record<string, unknown> = {}, entry: Record<string, unknown> = {}) => ({
+    ...PENDING,
+    proposal: {
+      ...PENDING.proposal,
+      projectId: AWAY,
+      workerOptions: { executionPolicy: "approval-gated", branchBase: "trunk" },
+      ...fields,
+    },
+    ...entry,
+  });
+  const HELD = { held: { heldAt: NOW, reason: "The disk is full." } };
+  const button = (container: HTMLElement, label: string) =>
+    [...container.querySelectorAll<HTMLElement>("[role=button]")].find(
+      (candidate) => candidate.textContent === label,
+    );
+
+  it.each([
+    ["sends no first message when the host sent it", "sent", 0],
+    ["sends the first message once when the host did not", "not-sent", 1],
+  ] as const)("%s, and prepares nothing there", async (_name, firstMessage, times) => {
+    const host = pairedHost("running", { pending: away(), firstMessage });
+    const container = await renderPanel(host.transport, true, undefined, nameOf);
+    expect(container.textContent).toContain("Works in Website · Base: trunk");
+    await approve(container);
+    expect(container.textContent).toContain("Worker approved and started.");
+    const kinds = host.calls
+      .filter((call) => call.path === "/api/code/commands")
+      .map((call) => JSON.parse(String(call.body)).kind);
+    expect(kinds).not.toContain("prepare-code-project-checkout");
+    expect(kinds.filter((kind) => kind === "start-provider-turn")).toHaveLength(times);
+    expect(host.calls.filter((call) => call.path === "/api/code/evidence")).toHaveLength(times);
+  });
+
+  it("names no Project the phone does not know", async () => {
+    const host = pairedHost("running", { pending: away() });
+    const container = await renderPanel(host.transport, true);
+    expect(container.textContent).toContain("Works in another Project · Base: trunk");
+  });
+
+  it("says why a held one cannot be approved, and takes it off hold", async () => {
+    const host = pairedHost("running", {
+      pending: away(HELD),
+      answer: { status: "updated", proposal: away().proposal },
+    });
+    const container = await renderPanel(host.transport, true, undefined, nameOf);
+    expect(container.textContent).toContain("Worker · on hold");
+    expect(container.textContent).toContain(
+      "On hold. The disk is full. Resume it before you approve it.",
+    );
+    expect(button(container, "Approve and start")?.getAttribute("aria-disabled")).toBe("true");
+    await approve(container, "Resume");
+    const commands = host.calls.filter(
+      (call) => call.path === "/api/code/planner/proposals/commands",
+    );
+    expect(commands.map((call) => JSON.parse(String(call.body)))).toEqual([
+      {
+        kind: "resume-planner-work-proposal",
+        proposalId: PENDING.proposal.id,
+        expectedVersion: 1,
+      },
+    ]);
+    expect(container.textContent).toContain("Resumed. The worker waits for your approval.");
+  });
+
+  it("offers only Decline for one a stopped coordinator left", async () => {
+    const host = pairedHost("running", {
+      pending: away(HELD, { approvalBlocked: ENDED }),
+      answer: {
+        status: "declined",
+        proposal: { ...away().proposal, status: "declined", resolvedAt: NOW },
+      },
+    });
+    const container = await renderPanel(host.transport, true, undefined, nameOf);
+    expect(container.textContent).toContain(`${ENDED} It can't be approved now, only declined.`);
+    expect(button(container, "Approve and start")?.getAttribute("aria-disabled")).toBe("true");
+    expect(button(container, "Resume")).toBeUndefined();
+    await approve(container, "Decline");
+    expect(container.textContent).toContain("Worker declined.");
+  });
+});
+
 async function approve(container: HTMLElement, label = "Approve and start") {
   const button = [...container.querySelectorAll<HTMLElement>("[role=button]")].find(
     (candidate) => candidate.textContent === label,
@@ -452,7 +539,17 @@ async function approve(container: HTMLElement, label = "Approve and start") {
 }
 
 /** A host that creates the worker and answers its first turn's start with `turnState`. */
-function pairedHost(turnState: "running" | "failed") {
+function pairedHost(
+  turnState: "running" | "failed",
+  options: {
+    readonly pending?: { readonly proposal: Record<string, unknown> };
+    /** Who sent the worker's first message, as the host says it. */
+    readonly firstMessage?: "sent" | "not-sent";
+    /** What the host answers a decision that creates nothing. */
+    readonly answer?: Record<string, unknown>;
+  } = {},
+) {
+  const pending = options.pending ?? PENDING;
   const calls: Array<{ readonly method: string; readonly path: string; readonly body?: string }> =
     [];
   let created: Record<string, unknown> | undefined;
@@ -477,19 +574,26 @@ function pairedHost(turnState: "running" | "failed") {
         return Response.json({
           designation: { kind: "none", projectId: PROJECT, updatedAt: NOW },
           designationVersion: 0,
-          proposals: created === undefined ? [PENDING] : [],
+          proposals: created === undefined ? [pending] : [],
         });
       if (request.path === "/api/code/planner/proposals/commands") {
-        created = { ...coordinator, id: body.creation.threadId, coordinator: undefined };
+        if (options.answer !== undefined) return Response.json(options.answer);
+        created = {
+          ...coordinator,
+          id: body.creation.threadId,
+          projectId: body.creation.projectId,
+          coordinator: undefined,
+        };
         return Response.json({
           status: "confirmed",
           proposal: {
-            ...PENDING.proposal,
+            ...pending.proposal,
             status: "confirmed",
             resolvedAt: NOW,
             createdThreadId: body.creation.threadId,
           },
           creation: { kind: "thread-created", thread: created },
+          ...(options.firstMessage === undefined ? {} : { firstMessage: options.firstMessage }),
         });
       }
       if (request.path === "/api/code/bootstrap")

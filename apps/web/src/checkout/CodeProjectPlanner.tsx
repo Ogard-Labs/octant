@@ -1,6 +1,7 @@
 import type { CodePlannerCommand, ProjectId } from "@octant/contracts";
 import {
   coordinatorProposalApprovalBlock,
+  coordinatorProposalPlaceFacts,
   declineCoordinatorProposalBatch,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useState } from "react";
@@ -12,7 +13,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { RefreshCw } from "../ui/icons";
 import type { CodeOverviewProps } from "./CodeOverview";
 import { approveAsProposed } from "./approveAsProposed";
-import { awayPlaceFacts, proposalDestination } from "./proposalDestination";
+import { proposalDestination } from "./proposalDestination";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 import {
@@ -251,7 +252,10 @@ export function CodeProjectPlannerSection({
               </p>
               {destination.away ? (
                 <p className="oct-row-detail">
-                  {[`Works in ${destination.name}`, ...awayPlaceFacts(entry.proposal)].join(" · ")}
+                  {[
+                    `Works in ${destination.name}`,
+                    ...coordinatorProposalPlaceFacts(entry.proposal),
+                  ].join(" · ")}
                 </p>
               ) : null}
               <p className="code-project-planner__intent">{entry.proposal.intent}</p>

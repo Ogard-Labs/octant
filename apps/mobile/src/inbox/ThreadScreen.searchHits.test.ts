@@ -50,6 +50,7 @@ const harness = vi.hoisted(() => {
     hideOldest: false,
     loadEarlier: vi.fn(),
     openPull: vi.fn(),
+    projectNameOf: undefined as undefined | ((projectId: string) => string | undefined),
     health: "ready",
     pairing: 0,
     readingPositions: undefined as ReadingPositions | undefined,
@@ -107,6 +108,7 @@ vi.mock("@legendapp/list/react-native", () => ({
     props: {
       readonly data: ReadonlyArray<{ readonly key: string; readonly node: ReactNode }>;
       readonly ListHeaderComponent?: ReactNode;
+      readonly ListFooterComponent?: ReactNode;
       readonly onScroll?: () => void;
     },
     ref,
@@ -133,6 +135,7 @@ vi.mock("@legendapp/list/react-native", () => ({
       "div",
       { "data-testid": "mock-legend-list", onScroll: props.onScroll },
       props.ListHeaderComponent,
+      props.ListFooterComponent,
     );
   }),
 }));
@@ -221,6 +224,7 @@ vi.mock("./MobileThreadsContext", async () => {
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,
       projectName: () => "Octant",
+      projectFor: (hostId: string, projectId: string) => ({ name: `${projectId} on ${hostId}` }),
     }),
   };
 });
@@ -572,7 +576,12 @@ vi.mock("../surfaces/AndroidEmulatorSurfacePanel", () => ({
   AndroidEmulatorSurfacePanel: () => null,
 }));
 vi.mock("../surfaces/PendingQuestionCards", () => ({ PendingQuestionCards: () => null }));
-vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: () => null }));
+vi.mock("../review/CoordinatorProposalsPanel", () => ({
+  CoordinatorProposalsPanel: (props: { readonly projectNameOf?: typeof harness.projectNameOf }) => {
+    harness.projectNameOf = props.projectNameOf;
+    return null;
+  },
+}));
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: () => null }));
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: () => null }));
 vi.mock("../surfaces/CanvasHtmlImportSheet", () => ({ CanvasHtmlImportSheet: () => null }));
@@ -789,6 +798,11 @@ it("keeps the Chat search and account across a fold only while the same live she
   harness.health = "ready";
   await render(true);
   expect(search()).toBeNull();
+});
+
+it("names the Project of a proposed worker as the thread's own computer does", async () => {
+  await renderThread({ mode: "code" });
+  expect(harness.projectNameOf?.("proj-2")).toBe("proj-2 on h1");
 });
 
 it("explains earlier Code pages and keeps one explicit way to jump to the latest turn", async () => {

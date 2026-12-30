@@ -77,6 +77,19 @@ export function coordinatorProposalApprovalBlock(
   return `On hold.${held.reason === undefined ? "" : ` ${held.reason}`} Resume it before you approve it.`;
 }
 
+/** The folder and branch of work for another Project, which the host takes from that Project. */
+export function coordinatorProposalPlaceFacts(
+  proposal: Pick<CodePlannerWorkProposal, "workerOptions">,
+): ReadonlyArray<string> {
+  const options = proposal.workerOptions;
+  return [
+    ...(options?.destinationFolder === undefined ? [] : [`Folder: ${options.destinationFolder}`]),
+    options?.baseFromDependency === true
+      ? "Branches from prerequisite"
+      : `Base: ${options?.branchBase ?? "its own base branch"}`,
+  ];
+}
+
 /** Whether the person can take this proposal off hold. */
 export function coordinatorProposalResumable(entry: CoordinatorProposalEntry): boolean {
   return entry.proposal.held !== undefined && entry.approvalBlocked === undefined;

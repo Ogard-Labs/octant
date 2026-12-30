@@ -4238,6 +4238,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         scope={routineScope}
                         actsAsHostPerson={standing.actsAsHostPerson}
                         mode={THREAD_ROUTE.checkout}
+                        projectNameOf={(projectId) => projectFor(selected.hostId, projectId)?.name}
                         thread={checkoutState.thread}
                         transport={transport}
                       />

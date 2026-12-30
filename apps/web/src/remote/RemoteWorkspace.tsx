@@ -1439,6 +1439,7 @@ function RemoteCheckoutConversation(
             actsAsHostPerson={props.actsAsHostPerson && !threadReadOnly}
             client={props.clients[THREAD_ROUTE.checkout]}
             connected={props.connected}
+            projects={props.clients.project}
             thread={activeThread}
           />
         )}

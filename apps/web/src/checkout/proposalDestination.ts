@@ -37,16 +37,3 @@ export function proposalDestination(
     ...(limit === undefined ? {} : { accessLimit: limit }),
   };
 }
-
-/** The branch and folder of work for another Project, which the host takes from that Project. */
-export function awayPlaceFacts(
-  proposal: Pick<CoordinatorProposalEntry["proposal"], "workerOptions">,
-): ReadonlyArray<string> {
-  const options = proposal.workerOptions;
-  return [
-    ...(options?.destinationFolder === undefined ? [] : [`Folder: ${options.destinationFolder}`]),
-    options?.baseFromDependency === true
-      ? "Branches from prerequisite"
-      : `Base: ${options?.branchBase ?? "its own base branch"}`,
-  ];
-}

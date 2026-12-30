@@ -456,4 +456,152 @@ describe("a coordinator's proposals on a paired browser", () => {
       "queue-planner-work-proposal",
     ]);
   });
+
+  describe("for work in another Project", () => {
+    const AWAY = "40000000-0000-4000-8000-000000000002";
+    const HELD = { held: { heldAt: now, reason: "The disk is full." } };
+    const ended = "The thread that proposed this is no longer a coordinator.";
+    const away = (id = "01", overrides: Record<string, unknown> = {}) =>
+      proposal(id, {
+        projectId: AWAY,
+        workerOptions: { executionPolicy: "approval-gated", branchBase: "trunk" },
+        ...overrides,
+      });
+    const shown = (
+      entries: ReadonlyArray<unknown>,
+      answer: (command: { kind: string; creation?: { threadId: string } }) => unknown,
+      person = true,
+    ) => {
+      const execute = vi.fn(async (_command: { kind: string }) => ({
+        kind: "worktree-branch-names-listed",
+        names: [],
+      }));
+      const executePlannerProposal = vi.fn(
+        async (command: { kind: string; creation?: { threadId: string } }) => answer(command),
+      );
+      const putEvidence = vi.fn(async () => ({
+        contentId: "60000000-0000-4000-8000-000000000001",
+        digest: "a".repeat(64),
+        byteLength: 20,
+      }));
+      const executeOperation = vi.fn(async () => ({
+        kind: "provider-turn-state",
+        state: "running",
+      }));
+      const readProjects = vi.fn(async () => ({ active: [{ id: AWAY, name: "Website" }] }));
+      render(
+        <RemoteCoordinatorProposals
+          actsAsHostPerson={person}
+          client={
+            {
+              readPlanner: async () =>
+                decodeCodePlannerView({
+                  designation: { kind: "none", projectId: PROJECT, updatedAt: now },
+                  designationVersion: 0,
+                  proposals: entries,
+                }),
+              execute,
+              executePlannerProposal,
+              putEvidence,
+              executeOperation,
+              bootstrap: async () => ({ settings: {} }),
+            } as never
+          }
+          projects={{ bootstrap: readProjects as never }}
+          thread={coordinator}
+        />,
+      );
+      return { execute, executePlannerProposal, putEvidence, executeOperation, readProjects };
+    };
+    const cardOf = (id: string) =>
+      screen.findByRole("article", { name: `Proposed worker: Worker ${id}` });
+
+    it.each([
+      ["sends no first message when the host sent it", "sent", 0],
+      ["sends the first message once when the host did not", "not-sent", 1],
+    ] as const)("%s, and prepares nothing there", async (_name, firstMessage, times) => {
+      const host = shown([away()], (command) => ({
+        status: "confirmed",
+        proposal: away().proposal,
+        creation: {
+          kind: "managed-thread-created",
+          thread: {
+            ...coordinator,
+            id: command.creation?.threadId,
+            projectId: AWAY,
+            coordinator: undefined,
+          },
+        },
+        firstMessage,
+      }));
+      const card = await cardOf("01");
+      expect(await within(card).findByText("Works in Website · Base: trunk")).toBeVisible();
+      fireEvent.click(within(card).getByRole("button", { name: "Approve and start" }));
+      await screen.findByText("Worker approved and started.");
+      expect(host.execute.mock.calls.map(([command]) => command.kind)).not.toContain(
+        "prepare-code-project-checkout",
+      );
+      expect(host.executePlannerProposal).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          kind: "confirm-planner-work-proposal",
+          creation: expect.objectContaining({ projectId: AWAY }),
+        }),
+      );
+      expect(host.putEvidence).toHaveBeenCalledTimes(times);
+      expect(host.executeOperation).toHaveBeenCalledTimes(times);
+    });
+
+    it("says why a held one cannot be approved, and takes it off hold", async () => {
+      const host = shown([away("01", HELD)], () => ({
+        status: "updated",
+        proposal: away().proposal,
+      }));
+      const card = await cardOf("01");
+      const approve = within(card).getByRole("button", { name: "Approve and start" });
+      expect(approve).toBeDisabled();
+      expect(approve).toHaveAccessibleDescription(
+        "On hold. The disk is full. Resume it before you approve it.",
+      );
+      fireEvent.click(within(card).getByRole("button", { name: "Resume" }));
+      await screen.findByText("Resumed. The worker waits for your approval.");
+      expect(host.executePlannerProposal).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ kind: "resume-planner-work-proposal", expectedVersion: 1 }),
+      );
+    });
+
+    it("offers only Decline for one a stopped coordinator left", async () => {
+      const host = shown([{ ...away("01", HELD), approvalBlocked: ended }], () => ({
+        status: "declined",
+      }));
+      const card = await cardOf("01");
+      expect(
+        within(card).getByText(`${ended} It can't be approved now, only declined.`),
+      ).toBeVisible();
+      expect(within(card).getByRole("button", { name: "Approve and start" })).toBeDisabled();
+      expect(within(card).queryByRole("button", { name: "Resume" })).toBeNull();
+      fireEvent.click(within(card).getByRole("button", { name: "Decline" }));
+      await screen.findByText("Worker declined.");
+      expect(host.executePlannerProposal).toHaveBeenCalledTimes(1);
+    });
+
+    it("counts only what can be approved in Approve all", async () => {
+      shown([away("01"), away("02", HELD), away("03")], () => ({ status: "declined" }));
+      expect(await screen.findByRole("button", { name: "Approve all (2)" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Decline all" })).toBeVisible();
+    });
+
+    it("says why to a session that decides nothing, with no button", async () => {
+      shown([away("01", HELD)], () => undefined, false);
+      const card = await cardOf("01");
+      expect(within(card).getByText(/On hold\. The disk is full\./u)).toBeVisible();
+      expect(within(card).queryByRole("button", { name: /Approve|Resume|Decline/u })).toBeNull();
+    });
+
+    it("reads no Project names while all work stays at home", async () => {
+      const { readProjects } = shown([proposal("01")], () => undefined);
+      const card = await cardOf("01");
+      expect(within(card).queryByText(/Works in/u)).toBeNull();
+      expect(readProjects).not.toHaveBeenCalled();
+    });
+  });
 });
