@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -83,6 +84,15 @@ function makeDiagnostics(
 }
 
 describe("ThreadConnectorsPopover", () => {
+  it("fits the space beside Thread info and scrolls only the connector list", () => {
+    const sheet = "./thread-connectors-popover.css";
+    const css = readFileSync(new URL(sheet, import.meta.url), "utf8");
+    expect(css).toMatch(
+      /\.thread-connectors__popover\s*\{[^}]*max-height:[^;]*var\(--available-height/,
+    );
+    expect(css).toMatch(/\.thread-connectors__body\s*\{[^}]*overflow-y:\s*auto/);
+  });
+
   it("loads diagnostics strictly on demand, never mounts sign-in eagerly, and mounts sign-in only on explicit click", async () => {
     const user = userEvent.setup();
     const view = makeDiagnostics();

@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   width: min(26rem, calc(100vw - var(--oct-space-6)));
-  max-height: min(70vh, 34rem);
+  max-height: min(70vh, 34rem, var(--available-height, 70vh));
   padding: 0;
   overflow: hidden;
 }
