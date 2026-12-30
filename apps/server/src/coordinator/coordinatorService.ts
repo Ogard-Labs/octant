@@ -193,7 +193,11 @@ import type {
 } from "./coordinatorStagedJournal";
 import { queuedStartsStanding } from "./coordinatorStagedJournal";
 import type { CoordinatorScopeOrigins, ScopedWork } from "./coordinatorScopeOrigins";
-import type { CoordinatorWakes, OpenCoordinatorWake } from "./coordinatorWakeJournal";
+import type {
+  CoordinatorWorkerTakenBack,
+  CoordinatorWakes,
+  OpenCoordinatorWake,
+} from "./coordinatorWakeJournal";
 import { describeWorkerOutcome, workerOutcome, type CoordinatorTurn } from "./workerOutcome";
 import type { CoordinatorCandidateFacts, WorkerModelRef } from "./coordinatorWorkerFacts";
 
@@ -559,12 +563,21 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
 type PendingNotice = NonNullable<OpenCoordinatorWake["notice"]>;
 
-/** A change a coordinator is to be woken for; a linked worker's has no notice. */
 /** One line of news for the coordinator's next turn. */
 interface RosterAlert {
   readonly line: string;
   /** It names another Project, or may, so a turn without the scope does not hear it. */
   readonly elsewhere: boolean;
+  /** The thread the line says was taken back, which stands on record until it is told. */
+  readonly takenBack?: string;
+}
+
+function takenBackAlert({ workerThreadId, projectId }: CoordinatorWorkerTakenBack): RosterAlert {
+  return {
+    line: `- ${workerThreadId}@${projectId} was taken back by the person; you no longer direct it`,
+    elsewhere: false,
+    takenBack: workerThreadId,
+  };
 }
 
 interface UnmetDoneWhenItem {
@@ -939,6 +952,7 @@ export class CoordinatorService {
   readonly #sendingFirstMessage = new Set<string>();
   /** Whether this host looked for approvals the one before it was cut off in. */
   #recoveredApprovals = false;
+  readonly #approvalProblems = new Set<string>();
   /** The last problem each queued start ran into, so a sweep reports it once. */
   readonly #stagedProblems = new Map<string, string>();
   /** Every worker being made now, also from an approval that never stood in the queue. */
@@ -971,6 +985,8 @@ export class CoordinatorService {
         });
       }
     }
+    for (const [threadId, workers] of ports.wakes?.untoldTakenBack?.() ?? [])
+      if (workers.length > 0) this.#rosterAlerts.set(threadId, workers.map(takenBackAlert));
   }
 
   /**
@@ -3859,7 +3875,9 @@ export class CoordinatorService {
     const kept = holdsScope ? [] : alerts.filter(({ elsewhere }) => elsewhere);
     if (kept.length === 0) this.#rosterAlerts.delete(threadId);
     else this.#rosterAlerts.set(threadId, kept);
-    const rosterAlerts = alerts.filter((alert) => !kept.includes(alert)).map(({ line }) => line);
+    const told = alerts.filter((alert) => !kept.includes(alert));
+    this.#takenBackTold(threadId, told);
+    const rosterAlerts = told.map(({ line }) => line);
     const unmetDoneWhen =
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
         ? this.#doneWhenUnmet
@@ -3931,6 +3949,17 @@ export class CoordinatorService {
       ...(this.#rosterAlerts.get(coordinatorId) ?? []),
       alert,
     ]);
+  }
+
+  #takenBackTold(coordinatorId: string, alerts: ReadonlyArray<RosterAlert>): void {
+    const workers = alerts.flatMap(({ takenBack }) => (takenBack === undefined ? [] : [takenBack]));
+    if (workers.length === 0) return;
+    try {
+      this.#ports.wakes?.takenBackTold?.(coordinatorId, workers);
+    } catch (error) {
+      // A restart then tells it once more, which costs the coordinator nothing.
+      this.#ports.onError?.("Could not record what a coordinator was told.", error);
+    }
   }
 
   /** Whether a queued start makes a worker in another Project, or waits for one there. */
@@ -4151,13 +4180,28 @@ export class CoordinatorService {
             reason: "coordinator-unavailable",
           });
       const coordinator = this.#ports.readThread(coordinatorThreadId);
-      if (coordinator !== undefined && this.#readsAsCoordinator(coordinator))
-        this.#alertRoster(coordinatorThreadId, {
-          line: `- ${threadId}@${String(thread.projectId)} was taken back by the person; you no longer direct it`,
-          elsewhere: false,
-        });
+      if (coordinator !== undefined && this.#readsAsCoordinator(coordinator)) {
+        const taken = { workerThreadId: threadId, projectId: String(thread.projectId) };
+        this.#alertRoster(coordinatorThreadId, takenBackAlert(taken));
+        try {
+          this.#ports.wakes?.takenBack?.(coordinatorThreadId, taken);
+        } catch (error) {
+          this.#ports.onError?.("Could not record that a thread was taken back.", error);
+        }
+      }
     }
     if (direction === undefined) return;
+    // It directs the thread again, so what it was not told yet is no longer true.
+    const directing = String(direction.coordinatorThreadId);
+    const alerts = this.#rosterAlerts.get(directing) ?? [];
+    const untrue = alerts.filter(({ takenBack }) => takenBack === threadId);
+    if (untrue.length > 0) {
+      this.#rosterAlerts.set(
+        directing,
+        alerts.filter((alert) => !untrue.includes(alert)),
+      );
+      this.#takenBackTold(directing, untrue);
+    }
     this.#directions.set(threadId, {
       directionId: String(direction.directionId),
       coordinatorThreadId: String(direction.coordinatorThreadId),
@@ -4605,6 +4649,12 @@ export class CoordinatorService {
       this.#recoverCutOffApprovals();
     } catch (error) {
       this.#ports.onError?.("The cut-off approvals could not be read.", error);
+    }
+    try {
+      // A thread handed back before the first sweep is news all the same.
+      for (const thread of this.#ports.readThreads()) this.#followDirection(thread);
+    } catch (error) {
+      this.#ports.onError?.("The directed threads could not be read.", error);
     }
     this.#sweepTimer = setInterval(() => {
       void this.sweep().catch((error: unknown) =>
@@ -8457,6 +8507,10 @@ export class CoordinatorService {
         act();
       } catch (error) {
         settled = false;
+        // A sweep comes every few seconds, so one problem is reported once.
+        const problem = error instanceof Error ? error.message : String(error);
+        if (this.#approvalProblems.has(problem)) return;
+        this.#approvalProblems.add(problem);
         this.#ports.onError?.("A cut-off approval could not be recovered.", error);
       }
     };

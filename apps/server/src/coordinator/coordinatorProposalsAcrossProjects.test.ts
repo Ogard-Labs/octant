@@ -5,7 +5,7 @@ import {
   type CodePlannerWorkProposal,
 } from "@octant/contracts";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { approvedWorkingFolderId } from "../approvedWorkingFolders";
 import {
   readOpenCoordinatorProposerIds,
@@ -1551,6 +1551,36 @@ describe("a proposal for work in another Project", () => {
       expectReturned(h, id, undefined, h.planner().assignmentProposal(id));
       await h.coordinator().sweep();
       expect(asked).toBe(2);
+    });
+
+    it.each([
+      ["the worker was made", true],
+      ["no worker was made", false],
+    ])("tries the repair again when its write failed and %s", async (_name, made) => {
+      const onError = vi.fn();
+      const h = making(() => ({ commit: never }));
+      Object.assign(h.base.ports, { onError });
+      const id = await propose(h);
+      void approve(h, id);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const attempt = h.planner().assignmentProposal(id)?.creationAttempt;
+      if (made) h.addThread(String(attempt?.threadId), { projectId: AWAY });
+      h.restart();
+      const append = vi.spyOn(h.journal, "append").mockImplementation(() => {
+        throw new Error("The disk is full.");
+      });
+      await h.coordinator().sweep();
+      await h.coordinator().sweep();
+      expect(h.planner().assignmentProposal(id)?.creationAttempt?.status).toBe("creating");
+      const told = onError.mock.calls.filter(([, error]) => /disk is full/.test(String(error)));
+      expect(told).toHaveLength(1);
+      append.mockRestore();
+      await h.coordinator().sweep();
+      expect(h.planner().assignmentProposal(id)).toMatchObject(
+        made
+          ? { status: "confirmed" }
+          : { status: "pending", creationAttempt: { status: "failed" } },
+      );
     });
 
     const again: typeof endings = [

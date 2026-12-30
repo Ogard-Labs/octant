@@ -23,6 +23,7 @@ import {
   type DirectionHost,
 } from "./coordinatorDirection.test-support";
 import { createCoordinatorEscalationJournal } from "./coordinatorEscalationJournal";
+import { createCoordinatorWakeJournal } from "./coordinatorWakeJournal";
 
 const EARLIER = "2026-12-30T11:00:00.000Z";
 const LATER = "2026-12-30T12:00:01.000Z";
@@ -80,6 +81,60 @@ describe("what the coordinator is told of a thread put under it", () => {
     expect(text).not.toContain(`${FIRST}@${HOME}: `);
     expect(text).toContain(`${SECOND}@${HOME}: `);
     expect(roster(h)).not.toContain(FIRST);
+  });
+
+  describe("across a restart", () => {
+    const withWakes = () => {
+      const h = host();
+      h.addStore((store) => ({
+        wakes: createCoordinatorWakeJournal({ ...store, clock: () => LATER }),
+      }));
+      return h;
+    };
+    const taken = (id: string) => `- ${id}@${HOME} was taken back by the person`;
+
+    it("still says a thread was taken back, and says so once", async () => {
+      const h = withWakes();
+      await direct(h, [FIRST, SECOND]);
+      await handBack(h, FIRST);
+      h.restart();
+      expect(roster(h)).toContain(taken(FIRST));
+      expect(roster(h)).not.toContain(FIRST);
+      await h.coordinator().sweep();
+      await handBack(h, SECOND);
+      h.restart();
+      h.restart();
+      const text = roster(h);
+      expect(text).toContain(taken(SECOND));
+      expect(text).not.toContain(FIRST);
+      h.restart();
+      expect(roster(h)).not.toContain(SECOND);
+    });
+
+    it("says it of a thread handed back before the first sweep", async () => {
+      const h = withWakes();
+      await direct(h, [FIRST]);
+      h.restart();
+      h.coordinator().startSweeping(60_000);
+      try {
+        await handBack(h, FIRST);
+        expect(roster(h)).toContain(taken(FIRST));
+      } finally {
+        h.coordinator().stop();
+      }
+    });
+
+    it("does not say it of a thread the person put back under it since", async () => {
+      const h = withWakes();
+      await direct(h, [FIRST]);
+      await handBack(h, FIRST);
+      await direct(h, [FIRST]);
+      expect(roster(h)).not.toContain(taken(FIRST));
+      await handBack(h, FIRST);
+      await direct(h, [FIRST]);
+      h.restart();
+      expect(roster(h)).not.toContain(taken(FIRST));
+    });
   });
 
   it("tells the Project conversation who directs it", async () => {

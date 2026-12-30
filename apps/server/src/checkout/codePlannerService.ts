@@ -708,7 +708,8 @@ export class CodePlannerService {
   /**
    * Confirms a proposal whose worker an approval made before the host stopped,
    * and gives one back to the person when no worker was made. Host-only, for
-   * the coordinator's sweep. It sends nothing.
+   * the coordinator's sweep. It sends nothing. It throws when the repair could
+   * not be saved, so the sweep knows to try again.
    */
   recoverApproval(proposalId: string): void {
     if (this.#creating.has(proposalId)) return;
@@ -717,7 +718,9 @@ export class CodePlannerService {
       decodeCodePlannerProposalId(proposalId),
     );
     if (projected !== undefined)
-      this.#recoverCutOffApproval(projected.proposal, projected.proposalVersion);
+      this.#recoverCutOffApproval(projected.proposal, projected.proposalVersion, (error) => {
+        throw error;
+      });
   }
 
   proposeForCoordinator(
@@ -1989,8 +1992,13 @@ export class CodePlannerService {
    * back to the person, on hold when the coordinator or the place ended since.
    * Both are read from the journal, so a restart changes neither answer.
    */
-  #recoverCutOffApproval(proposal: CodePlannerWorkProposal, version: number): boolean {
-    if (this.#recoverCreatedProposal(proposal, version)) return true;
+  #recoverCutOffApproval(
+    proposal: CodePlannerWorkProposal,
+    version: number,
+    /** Told of a repair that could not be saved. A reader goes on without it. */
+    unsaved: (error: unknown) => void = () => undefined,
+  ): boolean {
+    if (this.#recoverCreatedProposal(proposal, version, unsaved)) return true;
     const attempt = proposal.creationAttempt;
     if (
       proposal.fromCoordinator !== true ||
@@ -2010,13 +2018,18 @@ export class CodePlannerService {
         this.#approvalHoldReason?.(proposal),
       );
       return true;
-    } catch {
+    } catch (error) {
+      unsaved(error);
       return false;
     }
   }
 
   /** A stored task is recovery evidence, never permission to send a first turn. */
-  #recoverCreatedProposal(proposal: CodePlannerWorkProposal, version: number): boolean {
+  #recoverCreatedProposal(
+    proposal: CodePlannerWorkProposal,
+    version: number,
+    unsaved: (error: unknown) => void = () => undefined,
+  ): boolean {
     if (proposal.status !== "pending" || proposal.creationAttempt?.status !== "creating")
       return false;
     const thread = this.#persistence.readThreadWithCheckout(proposal.creationAttempt.threadId);
@@ -2038,7 +2051,8 @@ export class CodePlannerService {
         this.#approvedWorkerMade?.(confirmed, thread.id, false);
       });
       return true;
-    } catch {
+    } catch (error) {
+      unsaved(error);
       return false;
     }
   }

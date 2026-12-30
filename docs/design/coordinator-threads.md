@@ -645,7 +645,7 @@ history and never changes.
   read who started a thread. A direction changes none of them.
 - **Handing back.** Handing back ends direction, its wake permission and any
   instruction still waiting. The coordinator's next turn says the thread was
-  taken back. A request that waited for the coordinator asks the person. The
+  taken back, once, also when the host restarted in between. A request that waited for the coordinator asks the person. The
   running turn goes on. Handing back does not
   change what threads in one Project may already do with each other. An Undo of it
   is a new direction with a new id and every check again, at the version the
