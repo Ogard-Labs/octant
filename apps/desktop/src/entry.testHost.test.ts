@@ -4,8 +4,10 @@ const fixture = vi.hoisted(() => ({
   status: vi.fn(),
   client: vi.fn(),
   error: vi.fn(),
+  register: vi.fn(),
 }));
 vi.mock("electron", () => ({
+  protocol: { registerSchemesAsPrivileged: fixture.register },
   app: {
     isPackaged: true,
     on: vi.fn(),
@@ -62,6 +64,24 @@ it("starts Nightly's own host for test data without asking Octant for status or 
       }),
     ),
   );
+  if (process.platform === "darwin" || process.platform === "linux") {
+    expect(fixture.register).toHaveBeenCalledExactlyOnceWith([
+      {
+        scheme: "octant-worktree",
+        privileges: {
+          standard: true,
+          secure: true,
+          supportFetchAPI: true,
+          corsEnabled: true,
+          stream: true,
+          allowServiceWorkers: false,
+          bypassCSP: false,
+        },
+      },
+    ]);
+  } else {
+    expect(fixture.register).not.toHaveBeenCalled();
+  }
   expect(fixture.status).not.toHaveBeenCalled();
   expect(fixture.client).not.toHaveBeenCalled();
 }, 30_000);

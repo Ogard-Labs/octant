@@ -234,8 +234,10 @@ async function bridgeRequest(
       }
       outgoing.end();
     } catch {
-      await reader.cancel();
+      // An errored stream rejects cancel too. Close its socket immediately,
+      // before the outer error handler could append a message to a retired read.
       if (!outgoing.writableEnded) outgoing.destroy();
+      void reader.cancel().catch(() => undefined);
     } finally {
       activeReaders.delete(reader);
     }

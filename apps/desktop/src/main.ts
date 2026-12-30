@@ -76,6 +76,21 @@ import {
   startDesktopHostServer,
   type DesktopHostLaunch,
 } from "./desktopHostLaunch";
+import {
+  allowsWorktreeFrontend,
+  authorizeWorktreeIpc,
+  createFrontendMaintenanceGate,
+  isWorktreePage,
+} from "./worktreeFrontendPolicy";
+import { WorktreePreview, type WorktreeTarget } from "./worktreePreview";
+import { openWorktreeBuild } from "./worktreeSnapshot";
+import { installWorktreeSession, worktreeSessionPolicy } from "./worktreeSession";
+import {
+  protectWorktreeWindow,
+  worktreeApproval,
+  worktreeBrowserOptions,
+  worktreeTitle,
+} from "./worktreeWindow";
 import { popupNativeMenu, installNativeEditingMenus } from "./nativeContextMenus";
 import { createNativeCodeApprovalViewHost } from "./nativeCodeApprovalView";
 import { testComputerUseWindow } from "./computerUseSetupTest";
@@ -115,7 +130,7 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
-  ipcMain,
+  ipcMain as electronIpcMain,
   Menu,
   nativeImage,
   nativeTheme,
@@ -210,6 +225,8 @@ import {
   createNightlyDataControl,
   createRelaunchIntent,
   desktopHomeDirectory,
+  hasSeparateWorktreeData,
+  octantDefaultDataDirectory,
   resolveHostOwningStartup,
   resolveStartupHostRole,
 } from "./nightlyTestData";
@@ -337,6 +354,8 @@ import {
   type NativeWindowStateStore,
 } from "./nativeWindowState";
 import {
+  confirmsWindowRenderer,
+  revokeUncertainWindowRenderer,
   createProjectRootPicker,
   createProjectWindowAuthority,
   generateProjectBridgeToken,
@@ -448,6 +467,7 @@ import {
   type ResolvedSidebarMaterial,
   type WindowMaterial,
   type WindowPresentationController,
+  type WindowPresentation,
 } from "./windowPresentation";
 import { applyWindowMaterial, windowGlass } from "./windowGlass";
 import {
@@ -1193,6 +1213,10 @@ interface ProjectWindowSession<TWindow> {
 interface TrackedProjectWindowAuthority {
   authority: ProjectWindowAuthority;
   revocation?: Promise<void>;
+  rotation?: {
+    readonly registration: Promise<ProjectWindowAuthority>;
+    readonly reconcile: () => Promise<void>;
+  };
 }
 
 interface DisposablePresentationController {
@@ -1256,7 +1280,15 @@ export function createProjectWindowAuthorityLifecycle() {
     if (tracked.revocation !== undefined) return tracked.revocation;
     if (active === tracked) active = undefined;
     const revocation = pendingRevocation
-      .then(() => tracked.authority.revoke())
+      .then(async () => {
+        // A dropped response can hide a committed transfer. Finish that
+        // question inside the same close barrier as normal revocation.
+        if (tracked.rotation) {
+          await tracked.rotation.registration.catch(() => undefined);
+          await tracked.rotation?.reconcile().catch(() => undefined);
+        }
+        await tracked.authority.revoke();
+      })
       .catch(() => undefined);
     tracked.revocation = revocation;
     pendingRevocation = revocation;
@@ -1309,6 +1341,7 @@ export function createProjectWindowAuthorityLifecycle() {
 
   const refreshAfterHostRestart = (
     register: () => Promise<ProjectWindowAuthority>,
+    reconcile?: () => Promise<void>,
   ): Promise<ProjectWindowAuthority | undefined> => {
     if (shuttingDown) {
       return Promise.reject(new Error("Octant Project window lifecycle is unavailable."));
@@ -1319,7 +1352,10 @@ export function createProjectWindowAuthorityLifecycle() {
       if (tracked === undefined) return undefined;
       let replacement: ProjectWindowAuthority;
       try {
-        replacement = await register();
+        const registration = register();
+        if (reconcile) tracked.rotation = { registration, reconcile };
+        replacement = await registration;
+        delete tracked.rotation;
       } catch (cause) {
         if (namesItsCause(cause)) throw cause;
         throw new Error("Octant could not refresh its Project window authority.");
@@ -1353,6 +1389,9 @@ export function createProjectWindowAuthorityLifecycle() {
 
   return Object.freeze({
     open,
+    // Both operations serialize against open and close. A renderer swap
+    // replaces the tracked authority without revoking the logical window.
+    replaceRenderer: refreshAfterHostRestart,
     refreshAfterHostRestart,
     shutdown,
   });
@@ -1469,6 +1508,14 @@ const packagedLaunch = app.isPackaged
 const pairedWindowsOnly =
   applicationIdentity.flavor === "stable" && !localEnvironment(desktopDataDirectory);
 const pairedClient = pairedWindowsOnly && packagedLaunch?.kind !== "host-only";
+const worktreeEntry =
+  allowsWorktreeFrontend({
+    packaged: app.isPackaged,
+    flavor: applicationIdentity.flavor,
+    role: desktopHostRole.kind,
+    platform: process.platform,
+    pairedClient,
+  }) && process.env.OCTANT_WEB_URL === undefined;
 const desktopMayStartHost =
   !pairedClient && (applicationIdentity.mayStartHost || desktopHostRole.kind === "test-host");
 const desktopKeychainServiceFamily = desktopHostStartup.keychainServiceFamily;
@@ -1522,6 +1569,11 @@ let heldHostStarts: (() => void) | undefined;
 // Offline maintenance runs with this app's own host stopped: it is stopped
 // through the menu's path, held stopped, and started again when the run ends.
 async function holdHostForMaintenance(): Promise<void> {
+  // A second bundled window cannot silently discard a preview's local
+  // drafts or restart its host under a pending authority rotation.
+  if (desktopWindows.active().some(({ worktree }) => worktree?.busy || worktree?.previewing)) {
+    throw new Error("Restore the bundled UI in every worktree window before maintenance.");
+  }
   // Already stopped (tray, crash) is the wanted state; starts stay held
   // until the maintenance is over.
   keepAwakeController?.hostStopped();
@@ -1568,7 +1620,8 @@ const backupRestoreControl =
         restore: () => runHostMaintenance({ ...desktopMaintenanceProcess(), action: "restore" }),
         reloadWindows: () => {
           for (const window of BrowserWindow.getAllWindows())
-            if (!window.isDestroyed()) window.webContents.reloadIgnoringCache();
+            if (!window.isDestroyed() && !previewSenders.has(window.webContents))
+              window.webContents.reloadIgnoringCache();
         },
       })
     : undefined;
@@ -1597,7 +1650,11 @@ const nightlyOctantImportControl =
         startHost: startHostAfterMaintenance,
         reloadOtherWindows: (requester) => {
           for (const window of BrowserWindow.getAllWindows())
-            if (!window.isDestroyed() && window.webContents.id !== requester)
+            if (
+              !window.isDestroyed() &&
+              !previewSenders.has(window.webContents) &&
+              window.webContents.id !== requester
+            )
               window.webContents.reloadIgnoringCache();
         },
         runMaintenance: (args) =>
@@ -1728,9 +1785,7 @@ const desktopBrokerHeaders = (): Readonly<Record<string, string>> => ({
 let serverInstanceId: string | undefined;
 let mainWindow: BrowserWindow | undefined;
 let nativeStateStore: NativeWindowStateStore | undefined;
-let presentationController: WindowPresentationController | undefined;
 let stableWindowId: string | undefined;
-let stableWindowCapability: string | undefined;
 let activeServerUrl: string | undefined;
 let hostTray: Tray | undefined;
 let lastHostTraySignature: string | undefined;
@@ -1764,9 +1819,14 @@ let systemShuttingDown: () => boolean = () => false;
 // windows itself; that exit is internal and never asks about Files.
 let quittingForNativeUpdate = false;
 let handlersInstalled = false;
-let projectRootPicker: ReturnType<typeof createProjectRootPicker> | undefined;
 const projectWindowLifecycle = createProjectWindowAuthorityLifecycle();
 interface DesktopWindowContext extends DesktopWindowIdentity {
+  readonly lifecycle: ReturnType<typeof createProjectWindowAuthorityLifecycle>;
+  readonly closeAuthority: () => Promise<void>;
+  readonly retire: () => void;
+  readonly rendererGeneration: number;
+  readonly previewOrigin: string | null;
+  readonly worktree: WorktreePreview<BrowserWindow> | undefined;
   readonly primary: boolean;
   readonly picker: ReturnType<typeof createProjectRootPicker>;
   readonly localPluginFolderPicker: ReturnType<typeof createLocalPluginFolderPicker>;
@@ -1777,6 +1837,57 @@ interface DesktopWindowContext extends DesktopWindowIdentity {
   readonly refreshAuthorityAfterHostRestart: (host: LocalHostDescriptor) => Promise<void>;
 }
 const desktopWindows = createDesktopWindowContextRegistry<BrowserWindow, DesktopWindowContext>();
+const previewSenders = new WeakMap<WebContents, string>();
+const retiredRenderers = new WeakSet<WebContents>();
+const frontendMaintenance = createFrontendMaintenanceGate(() =>
+  desktopWindows.active().some(({ worktree }) => worktree?.busy || worktree?.previewing),
+);
+function acquireBundledMaintenance(event: IpcMainInvokeEvent) {
+  if (!worktreeEntry) return () => {};
+  const release = frontendMaintenance.acquire();
+  if (!release) {
+    const { window } = ownedTopLevelWindowContext(event);
+    void dialog
+      .showMessageBox(window, {
+        type: "info",
+        message: "Finish previewing before making this change.",
+        detail:
+          "Wait for any current change to finish. In each worktree window, choose View → Restore Bundled UI, then try again.",
+      })
+      .catch(() => undefined);
+  }
+  return release;
+}
+// The gate wraps every invoke registration, including handlers that delegate
+// to a broker or register a family of channels in a loop.
+const ipcMain: Pick<Electron.IpcMain, "handle"> = {
+  handle(channel, listener) {
+    electronIpcMain.handle(channel, (event, ...args: unknown[]) => {
+      const origin = previewSenders.get(event.sender);
+      const retired = retiredRenderers.has(event.sender);
+      if (origin !== undefined || retired || channel === IPC_CHANNELS.worktreeFrontendReady) {
+        authorizeWorktreeIpc({
+          channel,
+          origin,
+          retired,
+          senderFrame: event.senderFrame,
+          mainFrame: event.sender.mainFrame,
+        });
+        ownedWindowContext(event);
+      }
+      return listener(event, ...args);
+    });
+  },
+};
+
+function rendererFrameAllowed(event: IpcMainInvokeEvent): boolean {
+  if (retiredRenderers.has(event.sender)) return false;
+  const expected = previewSenders.get(event.sender);
+  const url = event.senderFrame?.url ?? "";
+  return expected === undefined
+    ? currentRendererNavigationPolicy().allows(url)
+    : event.senderFrame === event.sender.mainFrame && isWorktreePage(expected, url);
+}
 
 /**
  * The passkey account choice on one Browser partition's session. Electron
@@ -1823,7 +1934,41 @@ function liveWebFrame(frame: unknown) {
  * closes ask the window's own renderer; an interactive Quit asks every window
  * before the quit may continue.
  */
+async function confirmEmergencyRestore(
+  window: BrowserWindow,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const { response } = await dialog.showMessageBox(window, {
+    type: "warning",
+    message: "Restore the bundled UI without checking for unsaved work?",
+    detail:
+      "This preview may be stuck. Unsaved Files edits, preview drafts and open Browser tabs will be lost. Running turns will continue.",
+    buttons: ["Cancel", "Restore anyway"],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    ...(signal ? { signal } : {}),
+  });
+  return response === 1;
+}
+
 const filesClose = createDesktopFilesClose({
+  previewWindow: (window) => previewSenders.has(window.webContents),
+  confirmRestore: confirmEmergencyRestore,
+  confirmDiscard: async (window, signal) =>
+    (
+      await dialog.showMessageBox(window, {
+        type: "warning",
+        message: "Discard this window’s preview drafts?",
+        detail:
+          "Closing this window erases its temporary storage, including saved and unsent preview drafts. Cancel to copy or send them first.",
+        buttons: ["Cancel", "Discard Drafts"],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+        signal,
+      })
+    ).response === 1,
   // A renderer that cannot answer still has a person in front of the window:
   // the native fallback asks whether closing may proceed unchecked.
   confirmUnavailable: (window, signal) =>
@@ -1955,18 +2100,39 @@ function installAppWindowDisplayMedia(): void {
 async function refreshDesktopProjectWindowAuthorityAfterHostRestart(options: {
   readonly host: LocalHostDescriptor;
   readonly lifecycle: ReturnType<typeof createProjectWindowAuthorityLifecycle>;
-  readonly primary: boolean;
   readonly window: BrowserWindow;
   readonly windowId: string;
 }): Promise<void> {
-  const authority = await options.lifecycle.refreshAfterHostRestart(() =>
-    createProjectWindowAuthority({
+  const authority = await options.lifecycle.refreshAfterHostRestart(() => {
+    // Resolve inside the serialized operation. Never resume a retired page
+    // or silently give a preview the full bundled profile on a new host.
+    const current = desktopWindows.resolve(options.window);
+    const sameHost = () =>
+      serverInstanceId === options.host.instanceId &&
+      !options.window.isDestroyed() &&
+      (current.previewOrigin === null ||
+        (options.host.ownership === "desktop-owned" &&
+          ownWorktreeHost() &&
+          separateWorktreeData()));
+    if (current.previewOrigin !== null && !sameHost())
+      throw new Error("Nightly’s own host is unavailable for this preview.");
+    return createProjectWindowAuthority({
+      ...(current.rendererGeneration === 0
+        ? {}
+        : {
+            renderer: {
+              kind: "resume",
+              generation: current.rendererGeneration,
+              origin: current.previewOrigin,
+            },
+          }),
       desktopBridgeSecret,
       serverUrl: options.host.url,
       windowId: options.windowId,
+      sameHost,
       appQuitting: appIsQuitting,
-    }),
-  );
+    });
+  });
   if (authority === undefined) return;
   if (authority.rendererIdentity === undefined) {
     throw new Error("Octant could not refresh its Project window authority.");
@@ -1979,7 +2145,6 @@ async function refreshDesktopProjectWindowAuthorityAfterHostRestart(options: {
   ) {
     return;
   }
-  if (options.primary) stableWindowCapability = authority.capability;
   registerTrustedRendererRequestContext(options.window, {
     serverUrl: options.host.url,
     rendererIdentity: authority.rendererIdentity,
@@ -1988,6 +2153,7 @@ async function refreshDesktopProjectWindowAuthorityAfterHostRestart(options: {
       : { developmentUrl: process.env.OCTANT_WEB_URL }),
   });
   options.window.webContents.send(IPC_CHANNELS.projectWindowCapability, authority.capability);
+  context.worktree?.resume();
 }
 
 async function refreshDesktopWindowAuthorities(host: LocalHostDescriptor): Promise<void> {
@@ -2090,6 +2256,7 @@ function registerTrustedRendererRequestContext(
     input.developmentUrl === undefined ? undefined : safeOrigin(input.developmentUrl);
   const webContentsId = window.webContents.id;
   trustedRendererWebContentsIds.set(window, webContentsId);
+  if (serverInstanceId !== undefined) rendererHosts.set(window.webContents, serverInstanceId);
   trustedRendererRequests.set(webContentsId, {
     serverOrigin: new URL(input.serverUrl).origin,
     rendererIdentity: input.rendererIdentity,
@@ -2974,10 +3141,7 @@ function installWindowStartupAnswer(): void {
   if (windowStartupAnswerInstalled) return;
   windowStartupAnswerInstalled = true;
   ipcMain.handle(IPC_CHANNELS.windowStartup, (event) => {
-    if (
-      event.senderFrame !== event.sender.mainFrame ||
-      !currentRendererNavigationPolicy().allows(event.senderFrame?.url ?? "")
-    ) {
+    if (event.senderFrame !== event.sender.mainFrame || !rendererFrameAllowed(event)) {
       throw new Error("Octant rejected an IPC request from an untrusted renderer origin.");
     }
     return windowStartupGate.answer(event.sender.id, () => void ownedWindowContext(event));
@@ -3018,6 +3182,344 @@ function settleLaunchWindow(
   if (!heldRendererFenceInstalled || windowStartupGate.holdsAny()) return;
   heldRendererFenceInstalled = false;
   session.defaultSession.webRequest.onBeforeRequest(null);
+}
+
+const stagedFrontends = new Set<BrowserWindow>();
+let quitAfterFrontendCommit = false;
+// An unavailable loopback response says nothing about whether the PUT
+// committed. Keep its proposed identity until this host can answer again.
+const uncertainRotations = new WeakMap<
+  BrowserWindow,
+  {
+    readonly instanceId: string;
+    readonly generation: number;
+    readonly origin: string | null;
+    readonly capability: string;
+    readonly rendererIdentity: string;
+  }
+>();
+const rendererHosts = new WeakMap<WebContents, string>();
+
+function resumeFrontendRecovery(): void {
+  for (const { worktree } of desktopWindows.active()) worktree?.resume();
+}
+function endFrontendTransitions(): void {
+  for (const { window, worktree } of desktopWindows.active()) worktree?.closed(window);
+  for (const staged of stagedFrontends) if (!staged.isDestroyed()) staged.destroy();
+  stagedFrontends.clear();
+}
+
+function mayChangeFrontend(window: BrowserWindow): boolean {
+  return (
+    !window.isDestroyed() &&
+    !frontendMaintenance.held() &&
+    !appIsQuitting() &&
+    !preparingQuit &&
+    !quitPrepared &&
+    !quitAccepted &&
+    !quittingForNativeUpdate &&
+    !systemShuttingDown() &&
+    !quitFromSignal &&
+    !filesClose.preflighting() &&
+    interactiveQuitWindows === undefined
+  );
+}
+
+function ownWorktreeHost(): boolean {
+  if (
+    !worktreeEntry ||
+    !activeServerUrl ||
+    !serverInstanceId ||
+    heldHostStarts !== undefined ||
+    desktopHostRole.kind !== "test-host" ||
+    activeServerUrl !== "http://127.0.0.1:" + desktopHostRole.serverPort + "/"
+  )
+    return false;
+  const host = hostLifecycle.snapshot();
+  return (
+    host.ownership === "desktop-owned" &&
+    host.instanceId === serverInstanceId &&
+    host.url === activeServerUrl &&
+    server?.exitCode === null &&
+    server.signalCode === null
+  );
+}
+
+function separateWorktreeData(): boolean {
+  const home = desktopHomeDirectory(app.getPath("appData"), process.platform);
+  return hasSeparateWorktreeData(
+    desktopDataDirectory,
+    octantDefaultDataDirectory(home, process.platform, process.env),
+  );
+}
+
+function createWorktreePreview(initial: BrowserWindow): WorktreePreview<BrowserWindow> | undefined {
+  if (!ownWorktreeHost() || !separateWorktreeData()) return undefined;
+  return new WorktreePreview(initial, {
+    canChange: (window) =>
+      mayChangeFrontend(window) &&
+      ownWorktreeHost() &&
+      rendererHosts.get(window.webContents) === serverInstanceId,
+    choose: async (window) => {
+      if (
+        !window.isFocused() ||
+        !ownWorktreeHost() ||
+        !separateWorktreeData() ||
+        filesClose.pending(window) ||
+        filesClose.holds(window)
+      )
+        return undefined;
+      const result = await dialog.showOpenDialog(window, {
+        title: "Choose a trusted worktree or its apps/web/dist folder",
+        buttonLabel: "Choose Build",
+        properties: ["openDirectory", "dontAddToRecent"],
+      });
+      const path = result.filePaths[0];
+      if (result.canceled || !path || !mayChangeFrontend(window)) return undefined;
+      return openWorktreeBuild(path);
+    },
+    prepare: (window, reason) =>
+      filesClose.prepare(window, reason === "restore" ? "restore" : "switch"),
+    held: filesClose.holds,
+    interrupted: filesClose.pending,
+    release: filesClose.release,
+    confirm: async (window, reason, build) => {
+      const { windowId } = desktopWindows.resolve(window);
+      if (activeServerUrl === undefined) return false;
+      const prompt = worktreeApproval(reason, {
+        directory: build.directory,
+        host: activeServerUrl,
+        hasDrafts: filesClose.hasDrafts(window),
+        browser: browserSurfaceHost?.hasOwnerContexts(windowId) === true,
+      });
+      return prompt === undefined || (await dialog.showMessageBox(window, prompt)).response === 1;
+    },
+    emergency: confirmEmergencyRestore,
+    replace: replaceWindowFrontend,
+    navigate: async (window, target) => {
+      const { windowId } = desktopWindows.resolve(window);
+      const serverUrl = activeServerUrl;
+      if (!serverUrl) throw new Error("Nightly’s host is no longer available.");
+      if (target) {
+        const url = new URL(target.origin + "/");
+        url.searchParams.set("serverUrl", serverUrl);
+        url.searchParams.set("windowId", windowId);
+        await window.loadURL(url.href);
+      } else {
+        await window.loadFile(resolve(repositoryRoot(), "apps/web/dist/index.html"), {
+          query: preparePackagedRendererQuery(serverUrl),
+        });
+      }
+    },
+    notify: (window) => {
+      if (window.isDestroyed()) return;
+      const menu = desktopWindows.resolve(window).worktree?.menu(window);
+      if (menu?.kind === "preview") window.setTitle(worktreeTitle(menu.name, menu.newBuild));
+      if (window.isFocused()) installApplicationMenu();
+    },
+    failed: (window) => {
+      if (!mayChangeFrontend(window)) return;
+      void dialog
+        .showMessageBox(window, {
+          type: "warning",
+          message: "Nightly could not switch the frontend.",
+          detail:
+            "Check that Nightly’s own host is running and the selected worktree has a complete, compatible build. Use View → Restore Bundled UI to leave a preview.",
+        })
+        .catch(() => undefined);
+    },
+  });
+}
+
+function worktreeOwner(window: BrowserWindow) {
+  if (window.isDestroyed() || !ownWorktreeHost()) return undefined;
+  const contents = window.webContents;
+  if (contents.isDestroyed() || rendererHosts.get(contents) !== serverInstanceId) return undefined;
+  const registered = trustedRendererRequests.get(contents.id);
+  if (
+    !registered ||
+    !activeServerUrl ||
+    registered.serverOrigin !== new URL(activeServerUrl).origin
+  )
+    return undefined;
+  const context = desktopWindows.resolve(window);
+  if (!context.previewOrigin || context.previewOrigin !== previewSenders.get(contents))
+    return undefined;
+  return {
+    contents,
+    capability: context.capability,
+    rendererIdentity: registered.rendererIdentity,
+  };
+}
+
+async function replaceWindowFrontend(
+  previous: BrowserWindow,
+  target: WorktreeTarget | undefined,
+): Promise<BrowserWindow> {
+  const current = desktopWindows.resolve(previous);
+  const { windowId, lifecycle, primary, closeAuthority, worktree } = current;
+  const serverUrl = activeServerUrl;
+  const instanceId = serverInstanceId;
+  const available = () =>
+    mayChangeFrontend(previous) &&
+    ownWorktreeHost() &&
+    serverInstanceId === instanceId &&
+    desktopWindows.resolve(previous) === current;
+  if (!serverUrl || !instanceId || !worktree || !available() || (target && !separateWorktreeData()))
+    throw new Error("This window cannot switch frontends.");
+  const probe = await probeLocalHost({ url: serverUrl });
+  if (probe?.instanceId !== instanceId || !available())
+    throw new Error("Nightly’s host has changed.");
+  const pending = uncertainRotations.get(previous);
+  let generation = current.rendererGeneration + 1;
+  if (pending?.instanceId === instanceId) {
+    if (await confirmsWindowRenderer(serverUrl, pending)) {
+      generation = pending.generation + 1;
+    } else {
+      const registered = trustedRendererRequests.get(previous.webContents.id);
+      if (
+        !available() ||
+        !registered ||
+        !(await confirmsWindowRenderer(serverUrl, {
+          capability: current.capability,
+          rendererIdentity: registered.rendererIdentity,
+          origin: current.previewOrigin,
+        }))
+      )
+        throw new Error("Nightly could not confirm the active renderer.");
+      uncertainRotations.delete(previous);
+    }
+    if (!available()) throw new Error("Nightly’s host has changed.");
+  }
+  const capability = generateProjectBridgeToken();
+  const rendererIdentity = generateProjectBridgeToken();
+  const presentation = resolveWindowPresentation({
+    platform: process.platform,
+    sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
+    sidebarVibrancyMode: "off",
+    compositionSupported: !target && nativeMaterialSupported(process.platform, systemRelease()),
+    nativeGlassAvailable: !target && windowGlass(writeDiagnostic).available,
+    performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
+    prefersReducedTransparency: nativeTheme.prefersReducedTransparency,
+    highContrast: nativeTheme.shouldUseHighContrastColors,
+  });
+  const base = createMainBrowserWindowOptions({
+    bounds: previous.getNormalBounds(),
+    capability,
+    windowId,
+    ...nightlyWindowIdentity,
+    preloadPath: resolve(dirname(fileURLToPath(import.meta.url)), DESKTOP_PRELOAD_FILENAME),
+    browserWindow: presentation.browserWindow,
+  });
+  const policy = target && worktreeSessionPolicy(target.origin, serverUrl);
+  const partition = policy && session.fromPartition(policy.partition, { cache: false });
+  const next = new BrowserWindow(
+    target && partition ? worktreeBrowserOptions(base, partition, target.build.name) : base,
+  );
+  stagedFrontends.add(next);
+  const preparationCleanup = createProjectWindowPreparationCleanup();
+  let activated = false;
+  try {
+    if (target && policy && partition) {
+      previewSenders.set(next.webContents, target.origin);
+      const dispose = installWorktreeSession(partition, policy, target.snapshot, () =>
+        worktreeOwner(next),
+      );
+      next.once("closed", dispose);
+      protectWorktreeWindow(next, target.build.directory, () => void worktree.recover(next));
+    } else {
+      protectWindowTitle(next);
+      installRendererNavigationGuards(
+        rendererNavigationWebContents(next),
+        rendererNavigationPolicyOptions(),
+      );
+    }
+    const prepared = prepareDesktopProjectWindow({
+      window: next,
+      windowId,
+      primary,
+      lifecycle,
+      closeAuthority,
+      capability,
+      initialAuthorityInstanceId: instanceId,
+      presentation,
+      serverUrl,
+      preparationCleanup,
+      worktree,
+      rendererGeneration: generation,
+      previewOrigin: target?.origin ?? null,
+    });
+    // Construct every native resource before committing. Until the one
+    // conditional PUT succeeds, the old document owns the entire window.
+    const uncertain = () =>
+      uncertainRotations.set(previous, {
+        instanceId,
+        generation,
+        origin: target?.origin ?? null,
+        capability,
+        rendererIdentity,
+      });
+    const authority = await lifecycle.replaceRenderer(
+      async () => {
+        if ((target && !(await target.build.isCurrent())) || !available() || next.isDestroyed())
+          throw new Error("Nightly cancelled this frontend switch.");
+        return createProjectWindowAuthority({
+          desktopBridgeSecret,
+          serverUrl,
+          windowId,
+          capability,
+          rendererIdentity,
+          appQuitting: appIsQuitting,
+          sameHost: () => ownWorktreeHost() && serverInstanceId === instanceId,
+          uncertain,
+          renderer: { kind: "rotate", generation, origin: target?.origin ?? null },
+        });
+      },
+      async () => {
+        const candidate = uncertainRotations.get(previous);
+        if (candidate?.instanceId !== instanceId) return;
+        await revokeUncertainWindowRenderer(
+          {
+            desktopBridgeSecret,
+            serverUrl,
+            windowId,
+            appQuitting: appIsQuitting,
+            sameHost: () => ownWorktreeHost() && serverInstanceId === instanceId,
+          },
+          candidate,
+        );
+        uncertainRotations.delete(previous);
+      },
+    );
+    if (!authority || !available() || next.isDestroyed()) {
+      if (authority) uncertain();
+      throw new Error("Nightly cancelled this frontend switch.");
+    }
+    uncertainRotations.delete(previous);
+    const focused = previous.isFocused();
+    const maximized = previous.isMaximized();
+    const minimized = previous.isMinimized();
+    current.retire();
+    prepared.activate();
+    registerTrustedRendererRequestContext(next, { serverUrl, rendererIdentity });
+    activated = true;
+    previous.destroy();
+    if (maximized) next.maximize();
+    if (focused) next.show();
+    else next.showInactive();
+    if (minimized) next.minimize();
+    return next;
+  } finally {
+    stagedFrontends.delete(next);
+    if (quitAfterFrontendCommit && stagedFrontends.size === 0) {
+      quitAfterFrontendCommit = false;
+      setImmediate(requestInteractiveQuit);
+    }
+    if (!activated) {
+      preparationCleanup.dispose();
+      if (!next.isDestroyed()) next.destroy();
+    }
+  }
 }
 
 /**
@@ -3077,7 +3579,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     throw new Error("Octant replaced this local window request.");
   const capability = generateProjectBridgeToken();
   const rendererIdentity = generateProjectBridgeToken();
-  stableWindowCapability = capability;
   const window = new BrowserWindow(
     createMainBrowserWindowOptions({
       bounds: state.bounds,
@@ -3167,13 +3668,11 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     // The renderer shows that the start failed; the fatal-startup path owns
     // the explanation and the window's end. A request already withdrawn has
     // no such path, so its window ends here.
-    stableWindowCapability = undefined;
     settleLaunchWindow(webContentsId, "refused");
     if (!stillRequested() && !window.isDestroyed()) window.destroy();
     throw error;
   }
   if (admission === "ended" || admission.status === "closing" || window.isDestroyed()) {
-    stableWindowCapability = undefined;
     settleLaunchWindow(webContentsId, "ended");
     if (!window.isDestroyed()) window.destroy();
     return;
@@ -3196,11 +3695,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   void bridgeProjectionReady.catch(() => undefined);
 
   const preparationCleanup = createProjectWindowPreparationCleanup();
-  let preparedController: WindowPresentationController | undefined;
-  const disposePreparation = (): void => {
-    preparationCleanup.dispose();
-    if (presentationController === preparedController) presentationController = undefined;
-  };
   let publishLoadedWindowState: (() => void) | undefined;
   const opened = projectWindowLifecycle.open({
     register: async () => {
@@ -3232,284 +3726,24 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     },
     prepare: (window, closeAuthority) => {
       window.webContents.off("render-process-gone", goneWhileStarting);
-      installNativeEditingMenus(window);
-      mainWindow = window;
-      projectRootPicker = createProjectRootPicker<BrowserWindow>({
-        brokerHeaders: desktopBrokerHeaders,
-        dialog: {
-          showOpenDialog: (owner, options) =>
-            dialog.showOpenDialog(owner, { properties: [...options.properties] }),
-        },
-        resolveOwnedWindow: (sender) => {
-          const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-          return owner !== null && owner === window ? owner : undefined;
-        },
-        serverUrl,
+      const prepared = prepareDesktopProjectWindow({
+        window,
         windowId: state.windowId,
-      });
-      const localPluginFolderPicker = createLocalPluginFolderPicker<BrowserWindow>({
-        brokerHeaders: desktopBrokerHeaders,
-        dialog: {
-          showOpenDialog: (owner, options) =>
-            dialog.showOpenDialog(owner, { properties: [...options.properties] }),
-        },
-        resolveOwnedWindow: (sender) => {
-          const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-          return owner !== null && owner === window ? owner : undefined;
-        },
-        serverUrl,
-        windowId: state.windowId,
-      });
-      const runtimeBinaryPicker = createRuntimeBinaryPicker<BrowserWindow>({
-        brokerHeaders: desktopBrokerHeaders,
-        dialog: {
-          showOpenDialog: (owner, options) =>
-            dialog.showOpenDialog(owner, { properties: [...options.properties] }),
-        },
-        resolveOwnedWindow: (sender) => {
-          const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-          return owner !== null && owner === window ? owner : undefined;
-        },
-        serverUrl,
-        windowId: state.windowId,
-      });
-
-      const supportBundleSaver = createSupportBundleSaver<BrowserWindow>({
-        brokerHeaders: desktopBrokerHeaders,
-        dialog: {
-          showSaveDialog: async (owner, options) => {
-            const chosen = await dialog.showSaveDialog(owner, {
-              title: options.title,
-              defaultPath: options.defaultPath,
-              buttonLabel: options.buttonLabel,
-              filters: [...options.filters],
-              properties: [...options.properties],
-            });
-            return { canceled: chosen.canceled, filePath: chosen.filePath ?? "" };
-          },
-        },
-        defaultDirectory: app.getPath("downloads"),
-        resolveOwnedWindow: (sender) => {
-          const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-          return owner !== null && owner === window ? owner : undefined;
-        },
-        serverUrl,
-      });
-      const browserProofSaver = createBrowserProofSaver<BrowserWindow>({
-        dialog: {
-          showOpenDialog: async (owner, options) => {
-            const chosen = await dialog.showOpenDialog(owner, {
-              title: options.title,
-              buttonLabel: options.buttonLabel,
-              defaultPath: options.defaultPath,
-              properties: [...options.properties],
-            });
-            return { canceled: chosen.canceled, filePaths: chosen.filePaths };
-          },
-        },
-        defaultDirectory: app.getPath("downloads"),
-        resolveOwnedWindow: (sender) => {
-          const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-          return owner !== null && owner === window ? owner : undefined;
-        },
-      });
-      let resolvedMaterial: ResolvedSidebarMaterial = presentation.material;
-      let resolvedWindowMaterial: WindowMaterial | null = presentation.windowMaterial;
-      let resolvedGlassRefusal: GlassRefusal | null = presentation.glassRefusal;
-      const controller = createWindowPresentationController({
-        window: {
-          applyWindowMaterial: (material) =>
-            applyWindowMaterial(window, material, process.platform, windowGlass(writeDiagnostic)),
-          publishResolvedMaterial: (material) => {
-            resolvedMaterial = material;
-            if (!window.webContents.isDestroyed()) {
-              window.webContents.send(IPC_CHANNELS.resolvedMaterial, material);
-            }
-          },
-          publishWindowMaterial: (material) => {
-            resolvedWindowMaterial = material;
-            if (!window.webContents.isDestroyed()) {
-              window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, material);
-            }
-          },
-          publishGlassRefusal: (refusal) => {
-            resolvedGlassRefusal = refusal;
-            if (!window.webContents.isDestroyed()) {
-              window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, refusal);
-            }
-          },
-        },
-        nativeTheme,
-        platform: process.platform,
-        sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
-        sidebarVibrancyMode: "off",
-        compositionSupported: nativeMaterialSupported(process.platform, systemRelease()),
-        nativeGlassAvailable: windowGlass(writeDiagnostic).available,
-        performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
-        report: writeDiagnostic,
-      });
-      preparedController = controller;
-      preparationCleanup.trackPresentationController(controller);
-      presentationController = controller;
-      if (stableWindowCapability === undefined) {
-        throw new Error("Octant Project window capability is unavailable.");
-      }
-      desktopWindows.register(window, {
-        windowId: state.windowId,
-        capability: stableWindowCapability,
         primary: true,
-        picker: projectRootPicker,
-        localPluginFolderPicker,
-        runtimeBinaryPicker,
-        supportBundleSaver,
-        browserProofSaver,
-        presentationController: controller,
-        refreshAuthorityAfterHostRestart: createProjectWindowAuthorityRefresh(
-          host.instanceId,
-          (replacementHost) =>
-            refreshDesktopProjectWindowAuthorityAfterHostRestart({
-              host: replacementHost,
-              lifecycle: projectWindowLifecycle,
-              primary: true,
-              window,
-              windowId: state.windowId,
-            }),
-        ),
+        lifecycle: projectWindowLifecycle,
+        closeAuthority,
+        capability,
+        initialAuthorityInstanceId: host.instanceId,
+        presentation,
+        serverUrl,
+        preparationCleanup,
+        worktree: createWorktreePreview(window),
+        rendererGeneration: 0,
+        previewOrigin: null,
       });
-      installCanvasFrameGuards(canvasFrameGuardWebContents(window), {
-        serverUrl: () => activeServerUrl,
-      });
-      closeCanvasPrototypesWith(canvasPrototypeOwnerContents(window), () => canvasPrototypeSurface);
-      const stopThermalPerformance = observeThermalPerformance({
-        platform: process.platform,
-        powerMonitor,
-        report: writeDiagnostic,
-        updatePerformanceSafe: (performanceSafe) => controller.update({ performanceSafe }),
-      });
-      preparationCleanup.trackThermalObserver(stopThermalPerformance);
-
-      window.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
-        if (!isMainFrame || isInPlace) return;
-        menuBarOpenThreads.delete(window.id);
-        updateHostTray();
-      });
-      // The renderer keeps its interaction marks inside its own process; the
-      // opt-in trace also writes each one to its console so the host can put
-      // renderer marks on the same stderr line stream as its own.
-      if (hostInteractionTraceEnabled()) {
-        window.webContents.on("console-message", (_event, _level, message) => {
-          const mark = readHostInteractionMark(message);
-          if (mark !== undefined) {
-            process.stderr.write(`${formatHostInteractionMark(mark)}\n`);
-          }
-        });
-      }
-      const publishWindowState = (): void => {
-        window.webContents.send(IPC_CHANNELS.resolvedMaterial, resolvedMaterial);
-        window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedWindowMaterial);
-        window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
-        window.webContents.send(IPC_CHANNELS.windowFullScreen, window.isFullScreen());
-        window.webContents.send(IPC_CHANNELS.windowActive, window.isFocused());
-        while (pendingDesktopDeepLinks.length > 0) {
-          window.webContents.send(IPC_CHANNELS.desktopDeepLink, pendingDesktopDeepLinks.shift());
-        }
-      };
-      window.webContents.on("did-finish-load", publishWindowState);
-      // The page usually finished loading while the host started, before this
-      // listener existed; it is sent the same state once it is released.
-      publishLoadedWindowState = publishWindowState;
-      window.webContents.on("render-process-gone", (_event, details) => {
-        codeOperationApprovalViews?.closeWindow(state.windowId);
-        browserExtensionPopupHost?.close(state.windowId);
-        void Promise.all([
-          browserSurfaceHost?.closeOwnerContexts(state.windowId),
-          closeAuthority(),
-        ]).finally(() => {
-          void recoverWindowAfterRendererExit(details.reason, () => {
-            if (!window.isDestroyed()) window.destroy();
-          }).catch(handleFatalStartup);
-        });
-      });
-      reportWindowFullScreen(window);
-      reportWindowActive(window);
-      // A second close event during the bounded state flush must not start
-      // another one.
-      let windowCloseFlush = false;
-      window.on("close", (event) => {
-        if (quitPrepared) return;
-        event.preventDefault();
-        // An internal exit — updater restart or OS shutdown — never asks
-        // about Files and never waits behind a question already standing.
-        const bypassFiles = quittingForNativeUpdate || systemShuttingDown();
-        const closeDirectly = () => {
-          if (windowCloseFlush) return;
-          windowCloseFlush = true;
-          void saveWindowStateWithoutBlocking({
-            flushWindowState,
-            log: logQuitProblem,
-          }).finally(() => {
-            windowCloseFlush = false;
-            if (window.isDestroyed()) return;
-            // A released approval closes nothing: only a still-held one or a
-            // noninteractive shutdown may end the window after the flush.
-            // `preparingQuit` alone cannot stand in for consent while an
-            // interactive quit still holds uncommitted approvals — the flush
-            // finishing before the confirmation must not destroy the window.
-            if (
-              filesClose.holds(window) ||
-              quitPrepared ||
-              retainedHostMayClose(window) ||
-              bypassFiles ||
-              (preparingQuit && (interactiveQuitWindows === undefined || quitAccepted))
-            )
-              window.destroy();
-          });
-        };
-        // While a Quit preflight owns the close question — or holds the
-        // approvals the quit has not yet committed — a manual close may not
-        // consume them. This stands ahead of the noninteractive bypass: the
-        // same `preparingQuit` covers both an interactive quit's pending
-        // confirmation and a shutdown that never asked.
-        if (
-          !bypassFiles &&
-          (filesClose.preflighting() ||
-            (interactiveQuitWindows !== undefined &&
-              !quitAccepted &&
-              !retainedHostMayClose(window)))
-        )
-          return;
-        // Noninteractive shutdown never waits on a Files answer.
-        if (bypassFiles || preparingQuit || retainedHostMayClose(window)) {
-          closeDirectly();
-          return;
-        }
-        // An approved Files close keeps the window's old finish: the bounded
-        // state flush, then destroy.
-        if (filesClose.holds(window)) {
-          closeDirectly();
-          return;
-        }
-        void filesClose.prepare(window).then((allowed) => {
-          if (allowed && filesClose.holds(window) && !window.isDestroyed()) window.close();
-        });
-      });
-      window.once("closed", () => {
-        codeOperationApprovalViews?.closeWindow(state.windowId);
-        browserExtensionPopupHost?.close(state.windowId);
-        approvalPalettesByWindow.delete(state.windowId);
-        void browserSurfaceHost?.closeOwnerContexts(state.windowId).catch(() => undefined);
-        unregisterTrustedRendererRequestContext(window);
-        desktopWindows.remove(window);
-        forgetAttentionBadge(window.id);
-        projectRootPicker = undefined;
-        void closeAuthority();
-        disposePreparation();
-        if (mainWindow === window) mainWindow = undefined;
-        hostLifecycle.onLastWindowClosed();
-      });
-      filesClose.install(window);
-      windowAsk.install(window);
-      installIpcHandlers();
+      prepared.activate();
+      // The page usually finished loading while the host started.
+      publishLoadedWindowState = prepared.publishWindowState;
     },
     load: async () => {
       await loaded;
@@ -3517,9 +3751,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     dispose: (window) => {
       unregisterTrustedRendererRequestContext(window);
       desktopWindows.remove(window);
-      stableWindowCapability = undefined;
-      projectRootPicker = undefined;
-      disposePreparation();
+      preparationCleanup.dispose();
       if (mainWindow === window) mainWindow = undefined;
       if (!window.isDestroyed()) window.destroy();
     },
@@ -3527,7 +3759,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   const prepared = await opened.then(
     () => true,
     (error: unknown) => {
-      stableWindowCapability = undefined;
       // Closed, or ended after its page died, before the opening completed:
       // it ends as quietly as one closed earlier, not as a failed start.
       if (endedWhileStarting) {
@@ -3547,6 +3778,363 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   if (!window.webContents.isLoading()) publishLoadedWindowState?.();
   registered = true;
   startBackgroundServices();
+}
+
+/**
+ * Prepare a physical window without making it the logical owner yet. The same
+ * activation path handles launch, secondary windows and frontend replacement.
+ * A staged window has no renderer authority and its close is a local cleanup.
+ */
+function prepareDesktopProjectWindow(options: {
+  readonly window: BrowserWindow;
+  readonly windowId: string;
+  readonly primary: boolean;
+  readonly lifecycle: ReturnType<typeof createProjectWindowAuthorityLifecycle>;
+  readonly closeAuthority: () => Promise<void>;
+  readonly capability: string;
+  readonly initialAuthorityInstanceId: string;
+  readonly presentation: WindowPresentation;
+  readonly serverUrl: string;
+  readonly preparationCleanup: ReturnType<typeof createProjectWindowPreparationCleanup>;
+  readonly worktree: WorktreePreview<BrowserWindow> | undefined;
+  readonly rendererGeneration: number;
+  readonly previewOrigin: string | null;
+}) {
+  const {
+    window,
+    windowId,
+    primary,
+    lifecycle,
+    closeAuthority,
+    capability,
+    initialAuthorityInstanceId,
+    presentation,
+    serverUrl,
+    preparationCleanup,
+    worktree,
+    rendererGeneration,
+    previewOrigin,
+  } = options;
+  const contents = window.webContents;
+  let active = false;
+  installNativeEditingMenus(window);
+  const picker = createProjectRootPicker<BrowserWindow>({
+    brokerHeaders: desktopBrokerHeaders,
+    dialog: {
+      showOpenDialog: (owner, options) =>
+        dialog.showOpenDialog(owner, { properties: [...options.properties] }),
+    },
+    resolveOwnedWindow: (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
+      return owner !== null && owner === window ? owner : undefined;
+    },
+    serverUrl,
+    windowId,
+  });
+  const localPluginFolderPicker = createLocalPluginFolderPicker<BrowserWindow>({
+    brokerHeaders: desktopBrokerHeaders,
+    dialog: {
+      showOpenDialog: (owner, options) =>
+        dialog.showOpenDialog(owner, { properties: [...options.properties] }),
+    },
+    resolveOwnedWindow: (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
+      return owner !== null && owner === window ? owner : undefined;
+    },
+    serverUrl,
+    windowId,
+  });
+  const runtimeBinaryPicker = createRuntimeBinaryPicker<BrowserWindow>({
+    brokerHeaders: desktopBrokerHeaders,
+    dialog: {
+      showOpenDialog: (owner, options) =>
+        dialog.showOpenDialog(owner, { properties: [...options.properties] }),
+    },
+    resolveOwnedWindow: (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
+      return owner !== null && owner === window ? owner : undefined;
+    },
+    serverUrl,
+    windowId,
+  });
+  const supportBundleSaver = createSupportBundleSaver<BrowserWindow>({
+    brokerHeaders: desktopBrokerHeaders,
+    dialog: {
+      showSaveDialog: async (owner, options) => {
+        const chosen = await dialog.showSaveDialog(owner, {
+          title: options.title,
+          defaultPath: options.defaultPath,
+          buttonLabel: options.buttonLabel,
+          filters: [...options.filters],
+          properties: [...options.properties],
+        });
+        return { canceled: chosen.canceled, filePath: chosen.filePath ?? "" };
+      },
+    },
+    defaultDirectory: app.getPath("downloads"),
+    resolveOwnedWindow: (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
+      return owner !== null && owner === window ? owner : undefined;
+    },
+    serverUrl,
+  });
+  const browserProofSaver = createBrowserProofSaver<BrowserWindow>({
+    dialog: {
+      showOpenDialog: async (owner, options) => {
+        const chosen = await dialog.showOpenDialog(owner, {
+          title: options.title,
+          buttonLabel: options.buttonLabel,
+          defaultPath: options.defaultPath,
+          properties: [...options.properties],
+        });
+        return { canceled: chosen.canceled, filePaths: chosen.filePaths };
+      },
+    },
+    defaultDirectory: app.getPath("downloads"),
+    resolveOwnedWindow: (sender) => {
+      const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
+      return owner !== null && owner === window ? owner : undefined;
+    },
+  });
+  let resolvedMaterial: ResolvedSidebarMaterial = presentation.material;
+  let resolvedWindowMaterial: WindowMaterial | null = presentation.windowMaterial;
+  let resolvedGlassRefusal: GlassRefusal | null = presentation.glassRefusal;
+  const controller = createWindowPresentationController({
+    window: {
+      applyWindowMaterial: (material) =>
+        applyWindowMaterial(window, material, process.platform, windowGlass(writeDiagnostic)),
+      publishResolvedMaterial: (material) => {
+        resolvedMaterial = material;
+        if (!window.webContents.isDestroyed()) {
+          window.webContents.send(IPC_CHANNELS.resolvedMaterial, material);
+        }
+      },
+      publishWindowMaterial: (material) => {
+        resolvedWindowMaterial = material;
+        if (!window.webContents.isDestroyed()) {
+          window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, material);
+        }
+      },
+      publishGlassRefusal: (refusal) => {
+        resolvedGlassRefusal = refusal;
+        if (!window.webContents.isDestroyed()) {
+          window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, refusal);
+        }
+      },
+    },
+    nativeTheme,
+    platform: process.platform,
+    sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
+    sidebarVibrancyMode: "off",
+    compositionSupported:
+      !previewOrigin && nativeMaterialSupported(process.platform, systemRelease()),
+    nativeGlassAvailable: !previewOrigin && windowGlass(writeDiagnostic).available,
+    performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
+    report: writeDiagnostic,
+  });
+  preparationCleanup.trackPresentationController(controller);
+  preparationCleanup.trackThermalObserver(
+    observeThermalPerformance({
+      platform: process.platform,
+      powerMonitor,
+      report: writeDiagnostic,
+      updatePerformanceSafe: (performanceSafe) => controller.update({ performanceSafe }),
+    }),
+  );
+
+  const retire = () => {
+    if (!active) return;
+    active = false;
+    retiredRenderers.add(contents);
+    unregisterTrustedRendererRequestContext(window);
+    desktopWindows.remove(window);
+    menuBarOpenThreads.delete(window.id);
+    forgetAttentionBadge(window.id);
+    codeOperationApprovalViews?.closeWindow(windowId);
+    browserExtensionPopupHost?.close(windowId);
+    approvalPalettesByWindow.delete(windowId);
+    void browserSurfaceHost?.closeOwnerContexts(windowId).catch(() => undefined);
+    preparationCleanup.dispose();
+    if (mainWindow === window) {
+      mainWindow = undefined;
+    }
+  };
+  const activate = () => {
+    desktopWindows.register(window, {
+      windowId,
+      capability,
+      rendererGeneration,
+      previewOrigin,
+      worktree,
+      lifecycle,
+      closeAuthority,
+      retire,
+      primary,
+      picker,
+      localPluginFolderPicker,
+      runtimeBinaryPicker,
+      supportBundleSaver,
+      browserProofSaver,
+      presentationController: controller,
+      refreshAuthorityAfterHostRestart: createProjectWindowAuthorityRefresh(
+        initialAuthorityInstanceId,
+        (replacementHost) =>
+          refreshDesktopProjectWindowAuthorityAfterHostRestart({
+            host: replacementHost,
+            lifecycle,
+            window,
+            windowId,
+          }),
+      ),
+    });
+
+    active = true;
+    if (primary) {
+      mainWindow = window;
+    }
+    if (worktree) {
+      window.on("focus", () => {
+        if (active) installApplicationMenu();
+      });
+      if (window.isFocused()) installApplicationMenu();
+    }
+  };
+  installCanvasFrameGuards(canvasFrameGuardWebContents(window), {
+    serverUrl: () => activeServerUrl,
+  });
+  closeCanvasPrototypesWith(canvasPrototypeOwnerContents(window), () => canvasPrototypeSurface);
+  window.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+    if (!isMainFrame || isInPlace) return;
+    menuBarOpenThreads.delete(window.id);
+    updateHostTray();
+  });
+  // The renderer keeps its interaction marks inside its own process; the
+  // opt-in trace also writes each one to its console so the host can put
+  // renderer marks on the same stderr line stream as its own.
+  if (primary && !previewOrigin && hostInteractionTraceEnabled()) {
+    window.webContents.on("console-message", (_event, _level, message) => {
+      const mark = readHostInteractionMark(message);
+      if (mark !== undefined) {
+        process.stderr.write(`${formatHostInteractionMark(mark)}\n`);
+      }
+    });
+  }
+  const publishWindowState = (): void => {
+    window.webContents.send(IPC_CHANNELS.resolvedMaterial, resolvedMaterial);
+    window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedWindowMaterial);
+    window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
+    window.webContents.send(IPC_CHANNELS.windowFullScreen, window.isFullScreen());
+    window.webContents.send(IPC_CHANNELS.windowActive, window.isFocused());
+    while (primary && pendingDesktopDeepLinks.length > 0) {
+      window.webContents.send(IPC_CHANNELS.desktopDeepLink, pendingDesktopDeepLinks.shift());
+    }
+  };
+  window.webContents.on("did-finish-load", publishWindowState);
+
+  if (!previewOrigin)
+    contents.on("render-process-gone", (_event, details) => {
+      if (!active) return;
+      codeOperationApprovalViews?.closeWindow(windowId);
+      browserExtensionPopupHost?.close(windowId);
+      void Promise.all([
+        browserSurfaceHost?.closeOwnerContexts(windowId),
+        closeAuthority(),
+      ]).finally(() => {
+        if (!active) return;
+        if (!primary) {
+          if (!window.isDestroyed()) window.destroy();
+          return;
+        }
+        void recoverWindowAfterRendererExit(details.reason, () => {
+          if (!window.isDestroyed()) window.destroy();
+        }).catch(handleFatalStartup);
+      });
+    });
+  reportWindowFullScreen(window);
+  reportWindowActive(window);
+  // A second close event during the bounded state flush must not start
+  // another one.
+  let windowCloseFlush = false;
+  window.on("close", (event) => {
+    if (quitPrepared) return;
+    if (primary) event.preventDefault();
+    // An internal exit — updater restart or OS shutdown — never asks
+    // about Files and never waits behind a question already standing.
+    const bypassFiles = quittingForNativeUpdate || systemShuttingDown();
+    if (!bypassFiles && !preparingQuit && !retainedHostMayClose(window) && worktree?.busy) {
+      event.preventDefault();
+      return;
+    }
+    const closeDirectly = () => {
+      if (!primary || windowCloseFlush) return;
+      windowCloseFlush = true;
+      void saveWindowStateWithoutBlocking({
+        flushWindowState,
+        log: logQuitProblem,
+      }).finally(() => {
+        windowCloseFlush = false;
+        if (window.isDestroyed()) return;
+        // A released approval closes nothing: only a still-held one or a
+        // noninteractive shutdown may end the window after the flush.
+        // `preparingQuit` alone cannot stand in for consent while an
+        // interactive quit still holds uncommitted approvals — the flush
+        // finishing before the confirmation must not destroy the window.
+        if (
+          filesClose.holds(window) ||
+          quitPrepared ||
+          retainedHostMayClose(window) ||
+          bypassFiles ||
+          (preparingQuit && (interactiveQuitWindows === undefined || quitAccepted))
+        )
+          window.destroy();
+      });
+    };
+    // While a Quit preflight owns the close question — or holds the
+    // approvals the quit has not yet committed — a manual close may not
+    // consume them. This stands ahead of the noninteractive bypass: the
+    // same `preparingQuit` covers both an interactive quit's pending
+    // confirmation and a shutdown that never asked.
+    if (
+      !bypassFiles &&
+      (filesClose.preflighting() ||
+        (interactiveQuitWindows !== undefined && !quitAccepted && !retainedHostMayClose(window)))
+    ) {
+      event.preventDefault();
+      return;
+    }
+    // Noninteractive shutdown never waits on a Files answer.
+    if (bypassFiles || preparingQuit || retainedHostMayClose(window)) {
+      closeDirectly();
+      return;
+    }
+    // An approved Files close keeps the window's old finish: the bounded
+    // state flush, then destroy.
+    if (filesClose.holds(window)) {
+      closeDirectly();
+      return;
+    }
+    event.preventDefault();
+    void filesClose.prepare(window).then((allowed) => {
+      if (allowed && filesClose.holds(window) && !window.isDestroyed()) window.close();
+    });
+  });
+
+  window.once("closed", () => {
+    preparationCleanup.dispose();
+    if (!active) return;
+    worktree?.closed(window);
+    retire();
+    if (primary) {
+      void closeAuthority();
+      hostLifecycle.onLastWindowClosed();
+    } else {
+      void closeAuthority().finally(() => secondaryWindowLifecycles.delete(lifecycle));
+    }
+  });
+  filesClose.install(window);
+  windowAsk.install(window);
+  installIpcHandlers();
+  return { activate, publishWindowState };
 }
 
 async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<void> {
@@ -3648,235 +4236,32 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
         return window;
       },
       prepare: (window, closeAuthority) => {
-        installNativeEditingMenus(window);
-        if (windowCapability === undefined) {
+        if (windowCapability === undefined)
           throw new Error("Octant Project window capability is unavailable.");
-        }
-        const picker = createProjectRootPicker<BrowserWindow>({
-          brokerHeaders: desktopBrokerHeaders,
-          dialog: {
-            showOpenDialog: (owner, options) =>
-              dialog.showOpenDialog(owner, { properties: [...options.properties] }),
-          },
-          resolveOwnedWindow: (sender) => {
-            const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-            return owner !== null && owner === window ? owner : undefined;
-          },
-          serverUrl,
-          windowId,
-        });
-        const localPluginFolderPicker = createLocalPluginFolderPicker<BrowserWindow>({
-          brokerHeaders: desktopBrokerHeaders,
-          dialog: {
-            showOpenDialog: (owner, options) =>
-              dialog.showOpenDialog(owner, { properties: [...options.properties] }),
-          },
-          resolveOwnedWindow: (sender) => {
-            const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-            return owner !== null && owner === window ? owner : undefined;
-          },
-          serverUrl,
-          windowId,
-        });
-        const runtimeBinaryPicker = createRuntimeBinaryPicker<BrowserWindow>({
-          brokerHeaders: desktopBrokerHeaders,
-          dialog: {
-            showOpenDialog: (owner, options) =>
-              dialog.showOpenDialog(owner, { properties: [...options.properties] }),
-          },
-          resolveOwnedWindow: (sender) => {
-            const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-            return owner !== null && owner === window ? owner : undefined;
-          },
-          serverUrl,
-          windowId,
-        });
-        const supportBundleSaver = createSupportBundleSaver<BrowserWindow>({
-          brokerHeaders: desktopBrokerHeaders,
-          dialog: {
-            showSaveDialog: async (owner, options) => {
-              const chosen = await dialog.showSaveDialog(owner, {
-                title: options.title,
-                defaultPath: options.defaultPath,
-                buttonLabel: options.buttonLabel,
-                filters: [...options.filters],
-                properties: [...options.properties],
-              });
-              return { canceled: chosen.canceled, filePath: chosen.filePath ?? "" };
-            },
-          },
-          defaultDirectory: app.getPath("downloads"),
-          resolveOwnedWindow: (sender) => {
-            const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-            return owner !== null && owner === window ? owner : undefined;
-          },
-          serverUrl,
-        });
-        const browserProofSaver = createBrowserProofSaver<BrowserWindow>({
-          dialog: {
-            showOpenDialog: async (owner, options) => {
-              const chosen = await dialog.showOpenDialog(owner, {
-                title: options.title,
-                buttonLabel: options.buttonLabel,
-                defaultPath: options.defaultPath,
-                properties: [...options.properties],
-              });
-              return { canceled: chosen.canceled, filePaths: chosen.filePaths };
-            },
-          },
-          defaultDirectory: app.getPath("downloads"),
-          resolveOwnedWindow: (sender) => {
-            const owner = BrowserWindow.fromWebContents(sender as Electron.WebContents);
-            return owner !== null && owner === window ? owner : undefined;
-          },
-        });
-        let resolvedMaterial: ResolvedSidebarMaterial = presentation.material;
-        let resolvedWindowMaterial: WindowMaterial | null = presentation.windowMaterial;
-        let resolvedGlassRefusal: GlassRefusal | null = presentation.glassRefusal;
-        const controller = createWindowPresentationController({
-          window: {
-            applyWindowMaterial: (material) =>
-              applyWindowMaterial(window, material, process.platform, windowGlass(writeDiagnostic)),
-            publishResolvedMaterial: (material) => {
-              resolvedMaterial = material;
-              if (!window.webContents.isDestroyed()) {
-                window.webContents.send(IPC_CHANNELS.resolvedMaterial, material);
-              }
-            },
-            publishWindowMaterial: (material) => {
-              resolvedWindowMaterial = material;
-              if (!window.webContents.isDestroyed()) {
-                window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, material);
-              }
-            },
-            publishGlassRefusal: (refusal) => {
-              resolvedGlassRefusal = refusal;
-              if (!window.webContents.isDestroyed()) {
-                window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, refusal);
-              }
-            },
-          },
-          nativeTheme,
-          platform: process.platform,
-          sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
-          sidebarVibrancyMode: "off",
-          compositionSupported: nativeMaterialSupported(process.platform, systemRelease()),
-          nativeGlassAvailable: windowGlass(writeDiagnostic).available,
-          performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
-          report: writeDiagnostic,
-        });
-        preparationCleanup.trackPresentationController(controller);
-        preparationCleanup.trackThermalObserver(
-          observeThermalPerformance({
-            platform: process.platform,
-            powerMonitor,
-            report: writeDiagnostic,
-            updatePerformanceSafe: (performanceSafe) => controller.update({ performanceSafe }),
-          }),
-        );
-        desktopWindows.register(window, {
-          windowId,
-          capability: windowCapability,
-          primary: false,
-          picker,
-          localPluginFolderPicker,
-          runtimeBinaryPicker,
-          supportBundleSaver,
-          browserProofSaver,
-          presentationController: controller,
-          refreshAuthorityAfterHostRestart: createProjectWindowAuthorityRefresh(
-            initialAuthorityInstanceId,
-            (replacementHost) =>
-              refreshDesktopProjectWindowAuthorityAfterHostRestart({
-                host: replacementHost,
-                lifecycle,
-                primary: false,
-                window,
-                windowId,
-              }),
-          ),
-        });
         installRendererNavigationGuards(
           rendererNavigationWebContents(window),
           rendererNavigationPolicyOptions(),
         );
-        installCanvasFrameGuards(canvasFrameGuardWebContents(window), {
-          serverUrl: () => activeServerUrl,
+        const prepared = prepareDesktopProjectWindow({
+          window,
+          windowId,
+          primary: false,
+          lifecycle,
+          closeAuthority,
+          capability: windowCapability,
+          initialAuthorityInstanceId,
+          presentation,
+          serverUrl,
+          preparationCleanup,
+          worktree: createWorktreePreview(window),
+          rendererGeneration: 0,
+          previewOrigin: null,
         });
-        closeCanvasPrototypesWith(
-          canvasPrototypeOwnerContents(window),
-          () => canvasPrototypeSurface,
-        );
-        window.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
-          if (!isMainFrame || isInPlace) return;
-          menuBarOpenThreads.delete(window.id);
-          updateHostTray();
-        });
-        window.webContents.on("did-finish-load", () => {
-          window.webContents.send(IPC_CHANNELS.resolvedMaterial, resolvedMaterial);
-          window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedWindowMaterial);
-          window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
-          window.webContents.send(IPC_CHANNELS.windowFullScreen, window.isFullScreen());
-          window.webContents.send(IPC_CHANNELS.windowActive, window.isFocused());
-        });
-        window.webContents.on("render-process-gone", () => {
-          codeOperationApprovalViews?.closeWindow(windowId);
-          browserExtensionPopupHost?.close(windowId);
-          void Promise.all([
-            browserSurfaceHost?.closeOwnerContexts(windowId),
-            closeAuthority(),
-          ]).finally(() => {
-            if (!window.isDestroyed()) window.destroy();
-          });
-        });
+        prepared.activate();
         window.once("ready-to-show", () => {
           markHostInteraction("native-window", "ready-to-show");
           window.show();
         });
-        reportWindowFullScreen(window);
-        reportWindowActive(window);
-        window.on("close", (event) => {
-          if (quitPrepared) return;
-          // An internal exit — updater restart or OS shutdown — never asks
-          // about Files and never waits behind a question already standing.
-          const bypassFiles = quittingForNativeUpdate || systemShuttingDown();
-          // While a Quit preflight owns the question, or holds approvals the
-          // quit has not yet committed, a manual close may not consume one.
-          // This stands ahead of the noninteractive bypass: `preparingQuit`
-          // covers an interactive quit's pending confirmation as well.
-          if (
-            !bypassFiles &&
-            (filesClose.preflighting() ||
-              (interactiveQuitWindows !== undefined &&
-                !quitAccepted &&
-                !retainedHostMayClose(window)))
-          ) {
-            event.preventDefault();
-            return;
-          }
-          // Shutdown closes the window the way it always did; only the
-          // person's own close asks about unsaved Files first.
-          if (bypassFiles || preparingQuit || retainedHostMayClose(window)) return;
-          if (filesClose.holds(window)) return;
-          event.preventDefault();
-          void filesClose.prepare(window).then((allowed) => {
-            if (allowed && filesClose.holds(window) && !window.isDestroyed()) window.close();
-          });
-        });
-        window.once("closed", () => {
-          codeOperationApprovalViews?.closeWindow(windowId);
-          browserExtensionPopupHost?.close(windowId);
-          approvalPalettesByWindow.delete(windowId);
-          void browserSurfaceHost?.closeOwnerContexts(windowId).catch(() => undefined);
-          unregisterTrustedRendererRequestContext(window);
-          desktopWindows.remove(window);
-          forgetAttentionBadge(window.id);
-          preparationCleanup.dispose();
-          void closeAuthority().finally(() => secondaryWindowLifecycles.delete(lifecycle));
-        });
-        filesClose.install(window);
-        windowAsk.install(window);
-        installIpcHandlers();
       },
       load: async (window) => {
         const developmentUrl = process.env.OCTANT_WEB_URL;
@@ -4479,12 +4864,21 @@ function installUpdateControls(authorize: (event: IpcMainInvokeEvent) => void) {
     // disagree with it exactly when it mattered. `workInFlight` is that shared
     // reading; the host's `attentionRequired` is not, because a provider that
     // only needs sign-in sets it with nothing running.
-    return appUpdates().install(
-      await workInFlight({
-        refreshActivity: refreshHostActivity,
-        snapshot: hostLifecycle.snapshot,
-      }),
-    );
+    const release = acquireBundledMaintenance(event);
+    if (!release) return { kind: "not-ready" };
+    let installing = false;
+    try {
+      const result = await appUpdates().install(
+        await workInFlight({
+          refreshActivity: refreshHostActivity,
+          snapshot: hostLifecycle.snapshot,
+        }),
+      );
+      installing = result.kind === "installing";
+      return result;
+    } finally {
+      if (!installing) release();
+    }
   });
   ipcMain.handle(IPC_CHANNELS.appUpdateAutomatic, (event, value: unknown) => {
     authorize(event);
@@ -4559,13 +4953,21 @@ function installComputerControls(authorize: (event: IpcMainInvokeEvent) => void)
 function installIpcHandlers(): void {
   if (handlersInstalled) return;
   handlersInstalled = true;
-  ipcMain.handle(IPC_CHANNELS.downloadThreadVideoArchive, (event, ticket: unknown) =>
-    startThreadVideoArchiveDownload(
-      ownedTopLevelWindowContext(event).window.webContents,
-      activeServerUrl,
-      ticket,
-    ),
-  );
+  if (worktreeEntry)
+    ipcMain.handle(IPC_CHANNELS.worktreeFrontendReady, (event) => {
+      const current = ownedTopLevelWindowContext(event);
+      current.worktree?.ready(current.window);
+    });
+  ipcMain.handle(IPC_CHANNELS.downloadThreadVideoArchive, (event, ticket: unknown) => {
+    const { window, previewOrigin } = ownedTopLevelWindowContext(event);
+    if (previewOrigin && !worktreeOwner(window)) return false;
+    // A preview cannot initiate downloads. Main redeems only the single-use
+    // archive ticket on the fixed host path, in a session with no renderer.
+    const download = previewOrigin
+      ? session.fromPartition("octant-worktree-archive", { cache: false })
+      : window.webContents;
+    return startThreadVideoArchiveDownload(download, activeServerUrl, ticket);
+  });
   installCodeOperationApprovalViews();
   installProviderCredentialIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),
@@ -5311,7 +5713,10 @@ function installIpcHandlers(): void {
     ownedTopLevelWindowContext(event);
     if (rest.length !== 0 || backupRestoreControl === undefined)
       throw new Error("Octant rejected a Restore request.");
-    return backupRestoreControl.restore();
+    const release = acquireBundledMaintenance(event);
+    if (!release)
+      return { kind: "refused", message: "Restore the bundled UI in all windows first." };
+    return backupRestoreControl.restore().finally(release);
   });
   ipcMain.handle(IPC_CHANNELS.keepAwakeStatus, (event) => {
     ownedTopLevelWindowContext(event);
@@ -5351,7 +5756,9 @@ function installIpcHandlers(): void {
     ipcMain.handle(IPC_CHANNELS.nightlyDataImport, (event, ...rest: ReadonlyArray<unknown>) => {
       ownedTopLevelWindowContext(event);
       if (rest.length !== 1) throw new Error("Octant Nightly rejected an import request.");
-      return octantImport.import(rest[0], event.sender.id);
+      const release = acquireBundledMaintenance(event);
+      if (!release) return { kind: "refused", reason: "busy" };
+      return octantImport.import(rest[0], event.sender.id).finally(release);
     });
   }
   if (nightlyDataControl !== undefined) {
@@ -6246,7 +6653,7 @@ function ownedWindowContext(
 ): Readonly<DesktopWindowContext & { readonly window: BrowserWindow }> {
   const window = BrowserWindow.fromWebContents(event.sender);
   const context = desktopWindows.resolve(window);
-  if (!currentRendererNavigationPolicy().allows(event.senderFrame?.url ?? "")) {
+  if (!rendererFrameAllowed(event)) {
     throw new Error("Octant rejected an IPC request from an untrusted renderer origin.");
   }
   return context;
@@ -6258,6 +6665,11 @@ function ownedTopLevelWindowContext(
   const context = ownedWindowContext(event);
   if (event.senderFrame !== context.window.webContents.mainFrame) {
     throw new Error("Octant rejected a non-top-level Browser surface request.");
+  }
+  if (context.previewOrigin !== null) {
+    if (!isWorktreePage(context.previewOrigin, event.senderFrame.url))
+      throw new Error("Octant rejected an unexpected preview origin.");
+    return context;
   }
   const senderUrl = event.senderFrame.url;
   const developmentUrl = process.env.OCTANT_WEB_URL;
@@ -6747,6 +7159,7 @@ async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
     interactiveQuitWindows = undefined;
     preparingQuit = false;
     settingsRelaunch.quitCancelled();
+    resumeFrontendRecovery();
     // A native or portable-image update restart may have arrived while the
     // interactive confirmation dialog was open; re-enter quit now that it ended.
     if (quittingForNativeUpdate) app.quit();
@@ -6767,6 +7180,7 @@ async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
       interactiveQuitWindows = undefined;
       preparingQuit = false;
       settingsRelaunch.quitCancelled();
+      resumeFrontendRecovery();
       if (quittingForNativeUpdate) app.quit();
       return;
     }
@@ -6777,6 +7191,7 @@ async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
   desktopBackendSupervisor.release();
   // Closing admission here fences a client arriving during the later flush.
   quitAccepted = true;
+  endFrontendTransitions();
   // A person's quit asks the host to hold, not continue, the turns it cuts
   // off; a quit the system asked for continues them at the next start. Sent
   // before the host stops, while it still answers, and bounded so it never
@@ -7230,6 +7645,12 @@ function requestInteractiveQuit(): void {
     return;
   }
   if (decision === "already-quitting") return;
+  // A PUT already in flight may have committed. Ask the windows that
+  // actually survive it. Forced exits bypass this interactive path.
+  if (stagedFrontends.size > 0) {
+    quitAfterFrontendCommit = true;
+    return;
+  }
   // One preflight owns the question at a time; a second ask joins nothing —
   // and must not cancel the relaunch the in-flight preflight owns.
   if (filesClose.preflighting() || interactiveQuitWindows !== undefined) return;
@@ -7256,13 +7677,17 @@ function requestInteractiveQuit(): void {
         // not this quit's to release.
         if (allowed) for (const window of expected) filesClose.release(window);
         settingsRelaunch.quitCancelled();
+        resumeFrontendRecovery();
         return;
       }
       interactiveQuitWindows = expected;
       quitCanPrompt = true;
       app.quit();
     },
-    (error) => logQuitProblem(`Octant could not ask its windows before quitting: ${String(error)}`),
+    (error) => {
+      resumeFrontendRecovery();
+      logQuitProblem(`Octant could not ask its windows before quitting: ${String(error)}`);
+    },
   );
 }
 
@@ -7270,12 +7695,21 @@ function requestInteractiveQuit(): void {
 let viewMenuShortcuts: ViewMenuShortcuts = DEFAULT_VIEW_MENU_SHORTCUTS;
 
 function installApplicationMenu(): void {
+  const focused = worktreeEntry ? BrowserWindow.getFocusedWindow() : null;
+  const worktree =
+    focused === null
+      ? undefined
+      : desktopWindows
+          .active()
+          .find(({ window }) => window === focused)
+          ?.worktree?.menu(focused);
   const developerTools = developerToolsAllowed({
     packaged: app.isPackaged,
     version: app.getVersion(),
   });
   const options = {
     appName: app.name,
+    ...(worktree === undefined ? {} : { worktree }),
     developerTools,
     viewShortcuts: viewMenuShortcuts,
     pageIsInert: windowAsk.dialogOpen,
@@ -7583,6 +8017,7 @@ app.on("before-quit", (event) => {
       filesClose.releaseAll();
       interactiveQuitWindows = undefined;
       settingsRelaunch.quitCancelled();
+      resumeFrontendRecovery();
       if (result === "failed") {
         logQuitProblem("Octant could not finish closing its local windows.");
       }
@@ -7604,6 +8039,7 @@ app.on("before-quit", (event) => {
   void prepareToQuit();
 });
 app.on("will-quit", () => {
+  endFrontendTransitions();
   remoteServerPagesInstance?.stop();
   desktopClientLifetime.dispose();
 });

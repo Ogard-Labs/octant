@@ -153,7 +153,11 @@ export class ToolsOffThreadService {
     return thread;
   }
 
-  async send(input: unknown, signal: AbortSignal): Promise<FolderlessTurn> {
+  async send(
+    input: unknown,
+    signal: AbortSignal,
+    onDispatched?: () => void,
+  ): Promise<FolderlessTurn> {
     const message = decodeInput(decodeToolsOffMessage, input);
     const { threadId, submissionId, expectedVersion, prompt } = message;
     const { persistence, clock, uuid } = this.#options;
@@ -263,6 +267,7 @@ export class ToolsOffThreadService {
             if (step === "credential") return;
             reservation.start();
             outcome = "interrupted";
+            onDispatched?.();
           });
           usage = response.usage;
           if (!signal.aborted && response.text !== undefined) {

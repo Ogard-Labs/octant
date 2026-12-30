@@ -115,6 +115,35 @@ describe("WindowAuthorityStore", () => {
     );
   });
 
+  it("retains a preview's origin and generation on refresh, restart and late close", () => {
+    const profile = {
+      rendererGeneration: 2,
+      expectedOrigin: "octant-worktree://" + "42".repeat(24),
+      previewProfile: true,
+    };
+    const current = {
+      windowId: firstWindow,
+      capability: capability(),
+      rendererIdentity: rendererIdentity(),
+    };
+    const store = new WindowAuthorityStore(undefined, { worktreePreviewEnabled: true });
+    store.register({ ...current, profile, now: 1 });
+    store.registerOrRefresh({ windowId: firstWindow, capability: current.capability, now: 2 });
+    expect(store.currentAuthority(firstWindow, 3)).toEqual({ windowId: firstWindow, ...profile });
+    const close = { requestedBy: "desktop", appQuitting: false } as const;
+    expect(store.revokeDesktop(firstWindow, 1, close)).toBe(false);
+    expect(store.hasWorktreeOrigin(profile.expectedOrigin, 4)).toBe(true);
+    expect(store.authenticateRenderer(current.capability, current.rendererIdentity, 4)).toBe(
+      firstWindow,
+    );
+    expect(() =>
+      store.registerOrRefresh({ ...current, rendererIdentity: rendererIdentity(), now: 4 }),
+    ).toThrow(WindowAuthorityError);
+    expect(store.revokeDesktop(firstWindow, 2, close)).toBe(true);
+    expect(store.hasWorktreeOrigin(profile.expectedOrigin, 5)).toBe(false);
+    expect(store.currentAuthority(firstWindow, 5)).toBeUndefined();
+  });
+
   it("registerOrRefresh rejects a mismatched capability for an existing window", () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId: firstWindow, capability: capability(), now: 0 });

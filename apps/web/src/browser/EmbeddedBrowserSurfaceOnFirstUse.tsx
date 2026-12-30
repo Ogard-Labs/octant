@@ -2,6 +2,7 @@ import { Component, Suspense, lazy, useState, type ComponentProps, type ReactNod
 import type { EmbeddedBrowserSurface } from "./EmbeddedBrowserSurface";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { windowRecovery } from "../shell/windowRecovery";
 
 type EmbeddedBrowserSurfaceProps = ComponentProps<typeof EmbeddedBrowserSurface>;
 
@@ -32,23 +33,23 @@ class SurfaceLoadBoundary extends Component<
     // HTML change whatwg/html#10327, which Chromium ships behind a flag), so a
     // Retry that failed too asks for a reload, as a workspace surface's
     // failed load does.
-    if (this.props.retried)
+    if (this.props.retried) {
+      const { action, message } = windowRecovery("Reload Octant to try again.");
       return (
         <OctantAlert
           action={
-            <OctantButton
-              onClick={() => window.location.reload()}
-              type="button"
-              variant="secondary"
-            >
-              Reload Octant
-            </OctantButton>
+            action === undefined ? null : (
+              <OctantButton onClick={action.onClick} type="button" variant="secondary">
+                {action.label}
+              </OctantButton>
+            )
           }
           tone="warning"
         >
-          The Browser page could not load. Reload Octant to try again.
+          The Browser page could not load. {message}
         </OctantAlert>
       );
+    }
     return (
       <OctantAlert onRetry={this.props.onRetry} tone="danger">
         The Browser page could not load.

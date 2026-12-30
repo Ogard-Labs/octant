@@ -1,5 +1,6 @@
 import { Component, createContext, useEffect, useRef, type ReactNode } from "react";
 import type { OctantToastAction } from "../ui/base/OctantToast";
+import { windowRecovery } from "./windowRecovery";
 
 /**
  * What the window's notice stack says about something that belongs to the app
@@ -68,19 +69,16 @@ export const WindowNoticeContext = createContext<((notice: WindowNotice) => void
  */
 export const WindowNoticeStackContext = createContext<HTMLElement | null>(null);
 
-const RELOAD: OctantToastAction = {
-  label: "Reload",
-  inPlace: true,
-  onSelect: () => globalThis.location.reload(),
-};
-
 /** The notice for a part of the window that could not be loaded. It stays: the part is missing on every page. */
 export function couldNotLoadNotice(what: string): WindowNotice {
+  const { message, action } = windowRecovery("Reload the window to try again.");
   return {
     title: `Couldn't load ${what}`,
-    detail: "Reload the window to try again.",
+    detail: message,
     tone: "danger",
-    action: RELOAD,
+    ...(action === undefined
+      ? {}
+      : { action: { label: "Reload", inPlace: true, onSelect: action.onClick } }),
   };
 }
 

@@ -1122,7 +1122,13 @@ export function SettingsView(props: SettingsViewProps) {
                     >
                       <SettingsLinkedSetting.Provider value={route.focusedSetting}>
                         <SettingsLinkedWhole.Provider value={linkedWhole}>
-                          <SecretStoresClientContext.Provider value={props.secretStoresClient}>
+                          <SecretStoresClientContext.Provider
+                            value={
+                              props.hostBridge?.worktreeFrontendReady === undefined
+                                ? props.secretStoresClient
+                                : undefined
+                            }
+                          >
                             <ActiveSectionContent
                               activeSection={route.activeSection}
                               capabilities={capabilities}
@@ -1294,6 +1300,16 @@ interface ActiveSectionContentProps {
   readonly onSelectProviderHost: (hostId: string) => void;
 }
 
+function WorktreeAdministrationNotice() {
+  return (
+    <SettingsSection title="Worktree preview">
+      <p className="settings-section-line">
+        Choose View → Restore Bundled UI to manage this computer in Octant Nightly.
+      </p>
+    </SettingsSection>
+  );
+}
+
 function ActiveSectionContent({
   activeSection,
   focusedSetting,
@@ -1355,6 +1371,7 @@ function ActiveSectionContent({
         />
       </div>
     );
+  const worktreePreview = props.hostBridge?.worktreeFrontendReady !== undefined;
   switch (activeSection) {
     // The folded pages are never the active one (their links are redirected
     // before they reach the route); they share the page that holds them now.
@@ -1393,13 +1410,19 @@ function ActiveSectionContent({
               onProjectLinearTargetChange={props.onProjectLinearTargetChange}
             />
           ))}
-          <WebSearchSettingsView
-            {...(props.hostControlClient === undefined ? {} : { client: props.hostControlClient })}
-            {...(focusedSetting === undefined ? {} : { focusedSetting })}
-            onOpenResearchRoute={() =>
-              onApplyDeepLink({ section: "threads", setting: settingId("text-research-backend") })
-            }
-          />
+          {worktreePreview ? (
+            <WorktreeAdministrationNotice />
+          ) : (
+            <WebSearchSettingsView
+              {...(props.hostControlClient === undefined
+                ? {}
+                : { client: props.hostControlClient })}
+              {...(focusedSetting === undefined ? {} : { focusedSetting })}
+              onOpenResearchRoute={() =>
+                onApplyDeepLink({ section: "threads", setting: settingId("text-research-backend") })
+              }
+            />
+          )}
         </div>
       );
     case "appearance":
@@ -1735,6 +1758,7 @@ function ActiveSectionContent({
                     focusedSetting={focusedSetting}
                     onSettingsChange={props.onSettingsChange}
                     settings={props.settings}
+                    worktreePreview={worktreePreview}
                   />
                 </ProviderAdvancedSettings>
               </div>
@@ -1996,13 +2020,14 @@ function ActiveSectionContent({
             settings={props.settings}
             onSettingsChange={props.onSettingsChange}
           />
-          {publicEntrance}
+          {worktreePreview ? <WorktreeAdministrationNotice /> : publicEntrance}
         </div>
       );
     }
     case "remote-access":
     case "octant-connect":
     case "sync":
+      if (worktreePreview) return <WorktreeAdministrationNotice />;
       return (
         <Suspense
           fallback={<SettingsState kind="loading">Loading Computers & devices…</SettingsState>}
@@ -2030,6 +2055,14 @@ function ActiveSectionContent({
           props={props}
         />
       );
+      if (worktreePreview) {
+        return (
+          <section aria-label="This computer" className="settings-section-stack" id="settings-host">
+            <WorktreeAdministrationNotice />
+            {maintenance}
+          </section>
+        );
+      }
       return props.hostControlClient !== undefined ? (
         <HostSettingsSection
           view="computer"
@@ -2047,6 +2080,7 @@ function ActiveSectionContent({
       );
     }
     case "diagnostics": {
+      if (worktreePreview) return <WorktreeAdministrationNotice />;
       const reports = (
         <DiagnosticsReportsSection
           focusedSetting={focusedSetting}
@@ -2088,6 +2122,7 @@ function ActiveSectionContent({
       );
     }
     case "secret-stores":
+      if (worktreePreview) return <WorktreeAdministrationNotice />;
       return (
         <SecretStoresSettingsSection
           client={props.secretStoresClient}
@@ -2154,6 +2189,14 @@ function ActiveSectionContent({
           <TodoListHostSettings focusedSetting={focusedSetting} />
         </>
       );
+      if (worktreePreview) {
+        return (
+          <div className="settings-section-stack" id="settings-data">
+            <WorktreeAdministrationNotice />
+            {kept}
+          </div>
+        );
+      }
       if (hostControlClient === undefined) {
         return (
           <div className="settings-section-stack" id="settings-data">

@@ -1,6 +1,7 @@
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import {
   DEFAULT_FOLDER_ENVIRONMENT,
   DESKTOP_DATA_CHOICE_FILE,
@@ -163,6 +164,35 @@ export function octantDefaultDataDirectory(
   if (platform === "darwin" || platform === "linux")
     return octantDataDirectory(home, platform, env);
   return join(xdgDirectory(env.XDG_DATA_HOME, home, ".local/share"), "octant");
+}
+
+// The ordinary developer override may name any folder. Never offer custom
+// code access when the actual data resolves into Octant, even through a link.
+// Octant might not have run yet, so resolve the nearest existing ancestor.
+export function hasSeparateWorktreeData(data: string, octant: string): boolean {
+  function physicalPath(path: string): string {
+    try {
+      return realpathSync.native(path);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT" &&
+        dirname(path) !== path
+      ) {
+        return join(physicalPath(dirname(path)), basename(path));
+      }
+      throw error;
+    }
+  }
+  try {
+    return (
+      !desktopDataDirectoriesOverlap(resolve(data), resolve(octant)) &&
+      !desktopDataDirectoriesOverlap(realpathSync.native(data), physicalPath(resolve(octant)))
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** The same XDG rule the host-runtime path resolver applies. */

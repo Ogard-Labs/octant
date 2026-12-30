@@ -90,6 +90,8 @@ export interface ComposerThreadDraftStore {
     knownThreadIds: ReadonlyArray<string>,
   ) => ComposerDraftPersistResult;
   readonly clearAll: () => ComposerDraftPersistResult;
+  /** Drafts edited in this window, even after navigating away from the thread. */
+  readonly hasLocalDrafts: () => boolean;
   readonly revision: (mode: ComposerDraftMode, threadId: string | undefined) => number;
   readonly persistError: () => string | undefined;
   readonly subscribe: (listener: () => void) => () => void;
@@ -176,6 +178,7 @@ export function createComposerThreadDraftStore(
   const pendingChangedKeys = new Set<string>();
   let listenVersion = 0;
   const revisions = new Map<string, number>();
+  const localDrafts = new Set<string>();
   const listeners = new Set<() => void>();
 
   function purgeReceipts(
@@ -288,7 +291,11 @@ export function createComposerThreadDraftStore(
         : { status: "unpersisted", reason: "write-failed" };
     }
     if (!silent) {
-      for (const key of changedKeys) bump(key);
+      for (const key of changedKeys) {
+        bump(key);
+        if (next.has(key)) localDrafts.add(key);
+        else localDrafts.delete(key);
+      }
     }
     snapshot = next.size === 0 ? EMPTY_SNAPSHOT : next;
     if (!immediate && persistDebounceMs > 0) {
@@ -355,11 +362,15 @@ export function createComposerThreadDraftStore(
           JSON.stringify(current.reviewFindingReferences ?? []) ||
         previous.reviewFindingReferencesInvalid !== current.reviewFindingReferencesInvalid
       ) {
+        localDrafts.delete(key);
         bump(key);
       }
     }
     for (const key of snapshot.keys()) {
-      if (!next.has(key)) bump(key);
+      if (!next.has(key)) {
+        localDrafts.delete(key);
+        bump(key);
+      }
     }
     snapshot = next.size === 0 ? EMPTY_SNAPSHOT : next;
     notify();
@@ -647,6 +658,7 @@ export function createComposerThreadDraftStore(
         true,
       );
     },
+    hasLocalDrafts: () => localDrafts.size > 0,
     revision: (mode, threadId) => revisions.get(composerDraftRecordKey(mode, threadId)) ?? 0,
     persistError: () => persistError,
     subscribe: (listener) => {

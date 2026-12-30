@@ -30,6 +30,30 @@ export interface LaunchMemory {
 
 const REMEMBERED_SERVER_PREFIX = "octant:launch-server:";
 
+/** A preview can only use the packaged Nightly test host. Its custom scheme
+ * can serialize as a null origin, so never look up or store a tab address. */
+function worktreeLaunch(url: URL, windowId: string | undefined): ShellLaunchResolution {
+  const serverUrl = url.searchParams.get("serverUrl");
+  if (
+    windowId === undefined ||
+    url.protocol !== "octant-worktree:" ||
+    !/^[0-9a-f]{48}$/u.test(url.host) ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.hash ||
+    url.searchParams.size !== 2 ||
+    url.searchParams.get("windowId") !== windowId ||
+    (serverUrl !== "http://127.0.0.1:13774/" && serverUrl !== "http://127.0.0.1:13774")
+  ) {
+    return { status: "absent" };
+  }
+  return {
+    status: "accepted",
+    launch: { serverUrl: new URL(serverUrl).href, windowId: decodeWindowId(windowId) },
+  };
+}
+
 function rememberedServerUrl(memory: LaunchMemory | undefined, origin: string): string | null {
   try {
     return memory?.getItem(REMEMBERED_SERVER_PREFIX + origin) ?? null;
@@ -67,9 +91,16 @@ export function tabLaunchMemory(): LaunchMemory | undefined {
  * that does not falls back to the address this tab was launched with, judged
  * again exactly like a typed one.
  */
-export function launchFromLocation(href: string, memory?: LaunchMemory): ShellLaunchResolution {
+export function launchFromLocation(
+  href: string,
+  memory?: LaunchMemory,
+  preview?: { readonly windowId?: string },
+): ShellLaunchResolution {
   try {
     const url = new URL(href);
+    if (preview !== undefined || url.protocol === "octant-worktree:") {
+      return worktreeLaunch(url, preview?.windowId);
+    }
     const launchTokenFragment = url.hash.startsWith("#launchToken=");
     const windowIdParam = url.searchParams.get("windowId");
     const namedServerUrl = url.searchParams.get("serverUrl");

@@ -37,6 +37,22 @@ const folderThread = "00000000-0000-4000-8000-000000000802";
 const checkoutThread = "00000000-0000-4000-8000-000000000803";
 
 describe("composer thread draft store", () => {
+  it("ignores other windows' persisted drafts when checking this window before a preview", () => {
+    const storage = memoryStorage();
+    const first = createComposerThreadDraftStore(storage);
+    const draft = { text: "Mine", caretIndex: 4, stagedDropped: false };
+    first.write("code", checkoutThread, draft);
+    const second = createComposerThreadDraftStore(storage);
+    expect(first.hasLocalDrafts()).toBe(true);
+    expect(second.hasLocalDrafts()).toBe(false);
+    second.write("code", checkoutThread, { ...draft, text: "Replacement" });
+    first.reloadFromStorage();
+    expect(first.hasLocalDrafts()).toBe(false);
+    expect(second.hasLocalDrafts()).toBe(true);
+    second.clear("code", checkoutThread);
+    expect(second.hasLocalDrafts()).toBe(false);
+  });
+
   it.each(["caret", "unchanged", "empty write", "empty clear"] as const)(
     "keeps queue draft identity across a %s update",
     (update) => {

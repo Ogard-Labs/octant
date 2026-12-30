@@ -23,6 +23,20 @@ const ids = {
 describe("WorkspaceView Code chunk failure", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("directs a worktree preview to the native menu instead of reloading the page", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubGlobal("octantHost", { worktreeFrontendReady: vi.fn() });
+    try {
+      render(<WorkspaceView {...props()} />);
+      expect(
+        await screen.findByText(/View → Reload Worktree Frontend or Restore Bundled UI/),
+      ).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Reload Octant" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps the workspace usable with an actionable unavailable state", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     render(<WorkspaceView {...props()} />);

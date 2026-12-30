@@ -11,6 +11,17 @@ import {
 } from "./windowNotice";
 
 describe("a part of the window that loads on first use", () => {
+  it("keeps page reload out of worktree preview error notices", () => {
+    vi.stubGlobal("octantHost", { worktreeFrontendReady: vi.fn() });
+    try {
+      const notice = couldNotLoadNotice("the menu");
+      expect(notice.detail).toContain("View → Reload Worktree Frontend or Restore Bundled UI");
+      expect(notice.action).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("says it could not load in the notice stack, and leaves the rest drawn", async () => {
     const say = vi.fn();
     const Missing = lazy(() => Promise.reject(new Error("chunk failed")));

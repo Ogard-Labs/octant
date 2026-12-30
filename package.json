@@ -37,6 +37,8 @@
   "scripts": {
     "build": "bun scripts/run-verification.ts run turbo run build",
     "dev": "bun scripts/dev-desktop.ts",
+    "build:web:worktree": "bun scripts/worktree-frontend.ts",
+    "dev:web:watch": "bun scripts/worktree-frontend.ts --watch",
     "paths:check": "bun test scripts/check-path-collisions.test.ts && bun scripts/check-path-collisions.ts",
     "wiring:check": "bun test scripts/check-module-wiring.test.ts && bun scripts/check-module-wiring.ts",
     "renderer:check": "bun test scripts/benchmark-initial-renderer.test.ts && bun scripts/benchmark-initial-renderer.ts --check",
@@ -56,6 +58,8 @@
     "package:linux-deb": "bun scripts/package-linux-deb.ts",
     "feed:sign": "bun scripts/sign-update-feed.ts",
     "nightly:preflight": "bun scripts/nightly-preflight.ts",
+    "smoke:worktree-frontend": "bun scripts/smoke-worktree-frontend.ts",
+    "smoke:worktree-frontend:linux": "bun scripts/smoke-worktree-frontend-linux.ts",
     "smoke:nightly-client": "bun scripts/smoke-nightly-client.ts",
     "smoke:packaged-nightly-unsigned": "bun scripts/smoke-packaged-nightly-unsigned.ts",
     "smoke:packaged-chat": "bun scripts/smoke-packaged-chat.ts",

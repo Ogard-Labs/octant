@@ -36,7 +36,25 @@ interface NativeLease {
   cancel: () => void;
 }
 
+export interface DesktopRendererProfile {
+  readonly rendererGeneration: number;
+  readonly previewProfile: boolean;
+  readonly expectedOrigin: string | null;
+}
+
+export function isWorktreeRendererOrigin(origin: unknown): origin is string {
+  return typeof origin === "string" && /^octant-worktree:\/\/[0-9a-f]{48}$/.test(origin);
+}
+
+interface DesktopRenderer {
+  readonly profile: DesktopRendererProfile;
+  readonly lifetime: AbortController;
+  /** Shared across renderer rotations, never across a window revocation. */
+  readonly windowLifetime: AbortController;
+}
+
 interface AuthorityRecord {
+  readonly renderer?: DesktopRenderer;
   readonly windowId: WindowId;
   readonly expiresAt: number;
   readonly native?: NativeLease;
@@ -45,7 +63,35 @@ interface AuthorityRecord {
   readonly nativeMainToken?: string;
 }
 
+// Main can lose the response to a rotation or a restart registration.
+// A byte-for-byte match on the active authority is safe to acknowledge
+// without changing its expiry, interrupting readers or minting new trust.
+function sameRenderer(
+  record: AuthorityRecord,
+  identity: string,
+  profile: DesktopRendererProfile,
+): boolean {
+  const current = record.renderer?.profile;
+  return (
+    record.rendererIdentity === identity &&
+    current?.rendererGeneration === profile.rendererGeneration &&
+    current.expectedOrigin === profile.expectedOrigin &&
+    current.previewProfile === profile.previewProfile
+  );
+}
+
+// Provider turns are owned by the logical window. Its native lease generation
+// is independent of which local renderer is currently presenting that window.
+function authorityOf(windowId: WindowId, record: AuthorityRecord | undefined) {
+  return {
+    windowId,
+    ...(record?.native === undefined ? {} : { generation: record.native.source.generation }),
+    ...record?.renderer?.profile,
+  } as const;
+}
+
 export interface WindowAuthorityStoreOptions {
+  readonly worktreePreviewEnabled?: boolean;
   readonly elapsedNow?: () => number;
   readonly schedule?: (delayMs: number, callback: () => void) => () => void;
   /**
@@ -77,6 +123,7 @@ export interface WindowAuthorityStoreOptions {
 
 export class WindowAuthorityStore {
   #nativeClosed = false;
+  readonly #worktreePreviewEnabled: boolean;
   readonly #byCapability = new Map<string, AuthorityRecord>();
   readonly #capabilityByWindow = new Map<WindowId, string>();
   readonly #clampNow: (wallClockMs: number) => number;
@@ -88,6 +135,7 @@ export class WindowAuthorityStore {
     private readonly onRevoked?: (windowId: WindowId, revocation?: WindowRevocation) => void,
     options?: WindowAuthorityStoreOptions,
   ) {
+    this.#worktreePreviewEnabled = options?.worktreePreviewEnabled === true;
     this.#clampNow = options?.clampNow ?? ((wallClockMs) => wallClockMs);
     this.#clockPosture = options?.clockPosture ?? (() => "ok");
     this.#elapsedNow = options?.elapsedNow ?? (() => uptime() * 1_000);
@@ -101,6 +149,7 @@ export class WindowAuthorityStore {
   }
 
   register(input: {
+    readonly profile?: DesktopRendererProfile;
     readonly windowId: WindowId;
     readonly capability: string;
     readonly rendererIdentity?: string;
@@ -113,15 +162,133 @@ export class WindowAuthorityStore {
       throw new WindowAuthorityError("invalid", "Window authority registration is invalid.");
     }
     validateRendererIdentity(input.rendererIdentity);
-    if (this.#byCapability.has(input.capability) || this.#capabilityByWindow.has(input.windowId)) {
+    const current = this.#byCapability.get(input.capability);
+    if (input.profile !== undefined) {
+      if (
+        !this.#worktreePreviewEnabled ||
+        !input.rendererIdentity ||
+        input.profile.rendererGeneration <= 0
+      ) {
+        throw new WindowAuthorityError("invalid", "Window renderer registration is unavailable.");
+      }
+      if (
+        current?.windowId === input.windowId &&
+        sameRenderer(current, input.rendererIdentity, input.profile)
+      )
+        return;
+    }
+    if (current !== undefined || this.#capabilityByWindow.has(input.windowId)) {
       throw new WindowAuthorityError("conflict", "Window authority is already registered.");
     }
+    let renderer: DesktopRenderer | undefined;
+    if (this.#worktreePreviewEnabled && input.rendererIdentity !== undefined) {
+      const profile = input.profile ?? {
+        rendererGeneration: 0,
+        previewProfile: false,
+        expectedOrigin: null,
+      };
+      this.#requireFreshRenderer(input.capability, input.rendererIdentity, profile);
+      renderer = {
+        profile: { ...profile },
+        lifetime: new AbortController(),
+        windowLifetime: new AbortController(),
+      };
+    }
     this.#byCapability.set(input.capability, {
+      ...(renderer === undefined ? {} : { renderer }),
       windowId: input.windowId,
       expiresAt: now + WINDOW_AUTHORITY_TTL_MS,
       ...(input.rendererIdentity === undefined ? {} : { rendererIdentity: input.rendererIdentity }),
     });
     this.#capabilityByWindow.set(input.windowId, input.capability);
+  }
+
+  #requireFreshRenderer(
+    capability: string,
+    identity: string,
+    profile: DesktopRendererProfile,
+  ): void {
+    if (
+      !isCanonical256BitToken(capability) ||
+      !isCanonical256BitToken(identity) ||
+      capability === identity ||
+      !Number.isSafeInteger(profile.rendererGeneration) ||
+      profile.rendererGeneration < 0 ||
+      (profile.previewProfile
+        ? !isWorktreeRendererOrigin(profile.expectedOrigin)
+        : profile.expectedOrigin !== null)
+    ) {
+      throw new WindowAuthorityError("invalid", "Window renderer registration is invalid.");
+    }
+    for (const [token, record] of this.#byCapability) {
+      if (
+        token === capability ||
+        token === identity ||
+        record.rendererIdentity === capability ||
+        record.rendererIdentity === identity ||
+        (profile.expectedOrigin !== null &&
+          record.renderer?.profile.expectedOrigin === profile.expectedOrigin)
+      ) {
+        throw new WindowAuthorityError("conflict", "Window renderer is already registered.");
+      }
+    }
+  }
+
+  rotateRenderer(input: {
+    readonly windowId: WindowId;
+    readonly expectedGeneration: number;
+    readonly newCapability: string;
+    readonly newRendererIdentity: string;
+    readonly newExpectedOrigin: string | null;
+    readonly previewProfile: boolean;
+    readonly now: number;
+  }): void {
+    if (
+      !this.#worktreePreviewEnabled ||
+      !Number.isSafeInteger(input.expectedGeneration) ||
+      input.expectedGeneration < 0 ||
+      input.expectedGeneration >= Number.MAX_SAFE_INTEGER
+    ) {
+      throw new WindowAuthorityError("invalid", "Window renderer rotation is unavailable.");
+    }
+    const now = this.#clampNow(input.now);
+    this.#requireIssuancePosture();
+    this.#removeExpired(now);
+    const capability = this.#capabilityByWindow.get(input.windowId);
+    const current = capability === undefined ? undefined : this.#byCapability.get(capability);
+    if (capability === undefined || current?.renderer === undefined) {
+      throw new WindowAuthorityError("conflict", "Window renderer is not current.");
+    }
+    const previous = current.renderer;
+    const profile = {
+      rendererGeneration: input.expectedGeneration + 1,
+      expectedOrigin: input.newExpectedOrigin,
+      previewProfile: input.previewProfile,
+    };
+    if (
+      capability === input.newCapability &&
+      sameRenderer(current, input.newRendererIdentity, profile)
+    )
+      return;
+    if (previous.profile.rendererGeneration !== input.expectedGeneration) {
+      throw new WindowAuthorityError("conflict", "Window renderer is not current.");
+    }
+    this.#requireFreshRenderer(input.newCapability, input.newRendererIdentity, profile);
+    // Install the new authority before aborting readers, whose callbacks can
+    // run synchronously. No window-revocation hook runs on this path.
+    this.#byCapability.delete(capability);
+    this.#byCapability.set(input.newCapability, {
+      windowId: input.windowId,
+      expiresAt: now + WINDOW_AUTHORITY_TTL_MS,
+      rendererIdentity: input.newRendererIdentity,
+      renderer: {
+        profile,
+        lifetime: new AbortController(),
+        windowLifetime: previous.windowLifetime,
+      },
+    });
+    this.#capabilityByWindow.set(input.windowId, input.newCapability);
+    previous.lifetime.abort();
   }
 
   registerOrRefresh(input: {
@@ -152,7 +319,12 @@ export class WindowAuthorityStore {
       throw new WindowAuthorityError("conflict", "Window authority is already registered.");
     }
     const rendererIdentity = input.rendererIdentity ?? existingByCapability?.rendererIdentity;
+    const renderer = existingByCapability?.renderer;
+    if (renderer !== undefined && rendererIdentity !== existingByCapability?.rendererIdentity) {
+      throw new WindowAuthorityError("conflict", "Window renderer is not current.");
+    }
     this.#byCapability.set(input.capability, {
+      ...(renderer === undefined ? {} : { renderer }),
       windowId: input.windowId,
       expiresAt: now + WINDOW_AUTHORITY_TTL_MS,
       ...(rendererIdentity === undefined ? {} : { rendererIdentity }),
@@ -268,16 +440,29 @@ export class WindowAuthorityStore {
     return this.#authenticateRecord(capability, this.#clampNow(rawNow)).windowId;
   }
 
-  authenticateAuthority(
-    capability: string,
-    rawNow: number,
-  ): {
-    readonly windowId: WindowId;
-    readonly generation?: number;
-  } {
+  authenticateAuthority(capability: string, rawNow: number) {
     const windowId = this.authenticate(capability, rawNow);
-    const native = this.#byCapability.get(capability)?.native;
-    return { windowId, ...(native === undefined ? {} : { generation: native.source.generation }) };
+    return authorityOf(windowId, this.#byCapability.get(capability));
+  }
+
+  rendererRequest(capability: string, rawNow: number) {
+    const renderer = this.#byCapability.get(capability)?.renderer;
+    if (renderer === undefined) return undefined;
+    this.#authenticateRecord(capability, this.#clampNow(rawNow));
+    return {
+      ...renderer.profile,
+      signal: renderer.lifetime.signal,
+      windowSignal: renderer.windowLifetime.signal,
+    };
+  }
+
+  hasWorktreeOrigin(origin: string, rawNow: number): boolean {
+    if (!this.#worktreePreviewEnabled || !isWorktreeRendererOrigin(origin)) return false;
+    this.#removeExpired(this.#clampNow(rawNow));
+    for (const { renderer } of this.#byCapability.values()) {
+      if (renderer?.profile.expectedOrigin === origin) return true;
+    }
+    return false;
   }
 
   authenticateRenderer(capability: string, rendererIdentity: string, rawNow: number): WindowId {
@@ -415,6 +600,20 @@ export class WindowAuthorityStore {
     return native.lifetime.signal;
   }
 
+  revokeDesktop(
+    windowId: WindowId,
+    rendererGeneration: number,
+    revocation: WindowRevocation,
+  ): boolean {
+    const capability = this.#capabilityByWindow.get(windowId);
+    if (capability === undefined) return false;
+    const current = this.#byCapability.get(capability);
+    if (!current || (current.renderer?.profile.rendererGeneration ?? 0) !== rendererGeneration)
+      return false;
+    this.#delete(capability, windowId, revocation);
+    return true;
+  }
+
   revoke(windowId: WindowId, revocation?: WindowRevocation): void {
     const capability = this.#capabilityByWindow.get(windowId);
     if (capability !== undefined) this.#delete(capability, windowId, revocation);
@@ -430,19 +629,12 @@ export class WindowAuthorityStore {
    * Absent for a window that is not registered or has expired. A turn that
    * runs in this window acts as this principal, never as one built for it.
    */
-  currentAuthority(
-    windowId: WindowId,
-    rawNow: number = Date.now(),
-  ): { readonly windowId: WindowId; readonly generation?: number } | undefined {
+  currentAuthority(windowId: WindowId, rawNow: number = Date.now()) {
     const now = this.#clampNow(rawNow);
     this.#removeExpired(now);
     const capability = this.#capabilityByWindow.get(windowId);
     const record = capability === undefined ? undefined : this.#byCapability.get(capability);
-    if (record === undefined) return undefined;
-    return {
-      windowId: record.windowId,
-      ...(record.native === undefined ? {} : { generation: record.native.source.generation }),
-    };
+    return record === undefined ? undefined : authorityOf(windowId, record);
   }
 
   /** Snapshot of currently registered (non-expired) local window ids. */
@@ -483,9 +675,12 @@ export class WindowAuthorityStore {
   }
 
   #delete(capability: string, windowId: WindowId, revocation?: WindowRevocation): void {
-    const native = this.#byCapability.get(capability)?.native;
+    const record = this.#byCapability.get(capability);
+    const native = record?.native;
     this.#byCapability.delete(capability);
     this.#capabilityByWindow.delete(windowId);
+    record?.renderer?.windowLifetime.abort();
+    record?.renderer?.lifetime.abort();
     native?.lifetime.abort();
     native?.cancel();
     try {

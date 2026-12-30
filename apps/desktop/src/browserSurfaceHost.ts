@@ -5033,6 +5033,8 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     state: (contextId: BrowserContextId | string): BrowserSurfaceState =>
       readState(contextId, surface(contextId)),
     closeContext,
+    hasOwnerContexts: (windowId: string): boolean =>
+      [...surfaces.values()].some((owned) => owned.owner.windowId === windowId),
     closeOwnerContexts: async (windowId: string): Promise<void> => {
       const ownedIds = [...surfaces.entries()]
         .filter(([, owned]) => owned.owner.windowId === windowId)

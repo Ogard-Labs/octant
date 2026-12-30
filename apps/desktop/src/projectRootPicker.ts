@@ -182,7 +182,17 @@ export function createProjectRootPicker<TWindow extends OwnedWindowPort>(
   }
 }
 
+export interface WindowRendererTransition {
+  /** A host restart reissues the current profile without consuming a generation. */
+  readonly kind: "rotate" | "resume";
+  readonly generation: number;
+  readonly origin: string | null;
+}
+
 interface ProjectWindowAuthorityOptions {
+  readonly renderer?: WindowRendererTransition;
+  readonly sameHost?: () => boolean;
+  readonly uncertain?: () => void;
   /**
    * A capability the window was already built with, for the launch window
    * that loads while its host starts; registering it is what makes it valid.
@@ -207,6 +217,83 @@ export function generateProjectBridgeToken(
   return Buffer.from(randomBytes(32)).toString("base64url");
 }
 
+export async function confirmsWindowRenderer(
+  serverUrl: string,
+  proof: {
+    readonly origin: string | null;
+    readonly capability: string;
+    readonly rendererIdentity: string;
+  },
+  fetch: FetchPort = globalThis.fetch,
+): Promise<boolean> {
+  // The shell already exists. A read proves both tokens and (for previews)
+  // the exact origin without registering a workspace or exposing the secret.
+  const response = await safeFetch(fetch, new URL("/api/shell/bootstrap", serverUrl).href, {
+    method: "GET",
+    redirect: "error",
+    signal: AbortSignal.timeout(3000),
+    headers: {
+      "x-octant-window-capability": proof.capability,
+      "x-octant-renderer-identity": proof.rendererIdentity,
+      ...(proof.origin === null ? {} : { origin: proof.origin }),
+    },
+  });
+  void response.body?.cancel().catch(() => undefined);
+  return response.status === 200;
+}
+
+export async function revokeUncertainWindowRenderer(
+  options: Pick<
+    ProjectWindowAuthorityOptions,
+    "windowId" | "desktopBridgeSecret" | "serverUrl" | "appQuitting" | "fetch"
+  > & { readonly sameHost: () => boolean },
+  candidate: {
+    readonly capability: string;
+    readonly rendererIdentity: string;
+    readonly origin: string | null;
+    readonly generation: number;
+  },
+): Promise<void> {
+  const fetch = options.fetch ?? globalThis.fetch;
+  if (
+    !options.sameHost() ||
+    !(await confirmsWindowRenderer(options.serverUrl, candidate, fetch)) ||
+    !options.sameHost()
+  )
+    return;
+  await revokeProjectWindowAuthority(options, candidate.generation);
+}
+
+async function revokeProjectWindowAuthority(
+  options: Pick<
+    ProjectWindowAuthorityOptions,
+    "windowId" | "desktopBridgeSecret" | "serverUrl" | "appQuitting" | "fetch"
+  >,
+  generation: number | undefined,
+): Promise<void> {
+  const revoke = (body: object) =>
+    safeFetch(options.fetch ?? globalThis.fetch, authorityUrl(options.serverUrl), {
+      method: "DELETE",
+      headers: desktopHeaders(options.desktopBridgeSecret),
+      body: JSON.stringify(body),
+      ...(generation === undefined
+        ? {}
+        : { redirect: "error", signal: AbortSignal.timeout(3_000) }),
+    });
+  const quitting = options.appQuitting?.() === true;
+  let response = await revoke({
+    windowId: options.windowId,
+    ...(generation === undefined ? {} : { rendererGeneration: generation }),
+    ...(quitting ? { desktopQuitAccepted: true } : {}),
+  });
+  // Releases predating the quit statement refuse the unknown key.
+  if (generation === undefined && quitting && response.status === 400)
+    response = await revoke({ windowId: options.windowId });
+  if (response.status !== 204) {
+    throw new ProjectRootPickerError("Octant could not revoke this Project window.");
+  }
+}
+
 export async function createProjectWindowAuthority(
   options: ProjectWindowAuthorityOptions,
 ): Promise<{
@@ -220,37 +307,74 @@ export async function createProjectWindowAuthority(
     options.rendererIdentity ?? generateProjectBridgeToken(options.randomBytes);
   const url = authorityUrl(options.serverUrl);
   const headers = desktopHeaders(options.desktopBridgeSecret);
-  const response = await safeFetch(fetch, url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ windowId: options.windowId, capability, rendererIdentity }),
-  });
-  if (response.status === 503) {
+  const renderer = options.renderer;
+  const windowId = options.windowId;
+  const body =
+    renderer?.kind === "rotate"
+      ? {
+          windowId,
+          expectedGeneration: renderer.generation - 1,
+          newCapability: capability,
+          newRendererIdentity: rendererIdentity,
+          newExpectedOrigin: renderer.origin,
+          previewProfile: renderer.origin !== null,
+        }
+      : {
+          windowId,
+          capability,
+          rendererIdentity,
+          ...(renderer === undefined
+            ? {}
+            : {
+                rendererGeneration: renderer.generation,
+                expectedOrigin: renderer.origin,
+                previewProfile: renderer.origin !== null,
+              }),
+        };
+  const send = () =>
+    safeFetch(fetch, url, {
+      method: renderer?.kind === "rotate" ? "PUT" : "POST",
+      headers,
+      body: JSON.stringify(body),
+      ...(renderer === undefined ? {} : { redirect: "error", signal: AbortSignal.timeout(5_000) }),
+    });
+  // A lost reply is ambiguous. The host accepts only an identical retry of
+  // the same transition. Never retry a refusal as a new registration.
+  async function register(): Promise<number> {
+    if (!renderer) return (await send()).status;
+    if (options.sameHost?.() === false) throw new ProjectRootPickerError("The local host changed.");
+    try {
+      return (
+        await send().catch((error) => {
+          if (options.sameHost?.() === false) throw error;
+          return send();
+        })
+      ).status;
+    } catch (error) {
+      if (options.sameHost?.() === false) throw error;
+      if (
+        await confirmsWindowRenderer(
+          options.serverUrl,
+          { capability, rendererIdentity, origin: renderer.origin },
+          fetch,
+        ).catch(() => false)
+      )
+        return 204;
+      options.uncertain?.();
+      throw error;
+    }
+  }
+  const status = await register();
+  if (status === 503) {
     throw new ProjectWindowAuthorityUnavailableError();
   }
-  if (response.status !== 204) {
+  if (status !== 204) {
     throw new ProjectRootPickerError("Octant could not authorize this Project window.");
   }
   return Object.freeze({
     capability,
     rendererIdentity,
-    revoke: async () => {
-      const revoke = (body: object) =>
-        safeFetch(fetch, url, { method: "DELETE", headers, body: JSON.stringify(body) });
-      const quitting = options.appQuitting?.() === true;
-      let revokeResponse = await revoke(
-        quitting
-          ? { windowId: options.windowId, desktopQuitAccepted: true }
-          : { windowId: options.windowId },
-      );
-      // A host that predates the statement refuses the unknown key; the window
-      // still has to lose its authority, so ask again without it.
-      if (quitting && revokeResponse.status === 400)
-        revokeResponse = await revoke({ windowId: options.windowId });
-      if (revokeResponse.status !== 204) {
-        throw new ProjectRootPickerError("Octant could not revoke this Project window.");
-      }
-    },
+    revoke: () => revokeProjectWindowAuthority(options, renderer?.generation),
   });
 }
 

@@ -26,6 +26,7 @@ it("keeps remote access, pairing and host identity in Octant", () => {
     DESKTOP_IPC_CHANNELS.pairedComputerPair,
     DESKTOP_IPC_CHANNELS.remoteServerPageOpen,
     DESKTOP_IPC_CHANNELS.nightlyInstall,
+    DESKTOP_IPC_CHANNELS.worktreeFrontendReady,
   ])
     expect(nightlyClientChannelClass(channel)).toBe("octant-only");
   expect(nightlyClientChannelClass("octant:unlisted")).toBe("octant-only");

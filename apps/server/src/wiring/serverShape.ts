@@ -195,6 +195,7 @@ export interface StartOctantServerOptions {
   readonly linearOAuthClientId?: string;
   readonly linearOAuthRedirectUri?: string;
   readonly packagedProviderSmokeControl?: true;
+  readonly nightlyWorktreePreview?: true;
   readonly acquirePersistence?: Effect.Effect<PersistenceService, PersistenceStartupFailed>;
   readonly serve?: Serve;
   readonly providerRuntimeRegistry?: ProviderRuntimeRegistry;

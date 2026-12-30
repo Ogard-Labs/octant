@@ -1,4 +1,8 @@
 import { request } from "node:http";
+import { randomBytes } from "node:crypto";
+import { decodeWindowId } from "@octant/contracts";
+import { WindowAuthorityStore } from "./windowAuthorityStore";
+import { createWorktreePreviewGateway } from "./worktreePreviewGateway";
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_FOLDERLESS_ATTACHMENT_BYTES,
@@ -772,4 +776,77 @@ describe("nodeServe", () => {
       await server.stop(true);
     }
   });
+});
+
+it("closes an old preview's HTTP stream without sending more bytes and refuses an upgrade on the wire", async () => {
+  const store = new WindowAuthorityStore(undefined, { worktreePreviewEnabled: true });
+  const windowId = decodeWindowId("00000000-0000-4000-8000-000000000595");
+  const token = () => randomBytes(32).toString("base64url");
+  const capability = token();
+  const rendererIdentity = token();
+  const origin = "octant-worktree://" + "a0".repeat(24);
+  store.register({
+    windowId,
+    capability,
+    rendererIdentity,
+    now: Date.now(),
+    profile: { rendererGeneration: 1, expectedOrigin: origin, previewProfile: true },
+  });
+  const headers = {
+    origin,
+    "x-octant-window-capability": capability,
+    "x-octant-renderer-identity": rendererIdentity,
+  };
+  const stopped = vi.fn();
+  const dispatch = vi.fn(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("data: ready\n\n"));
+          },
+          cancel: stopped,
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+  );
+  const server = await nodeServe({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: createWorktreePreviewGateway(store, undefined)(dispatch),
+  });
+  try {
+    const url = new URL("/api/machine/changes?afterSequence=0", server.url);
+    const upgrade = await rawRequest(url, {
+      method: "GET",
+      headers: {
+        ...headers,
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        "sec-websocket-version": "13",
+      },
+    });
+    expect(upgrade.status).toBe(403);
+    expect(dispatch).not.toHaveBeenCalled();
+    const response = await fetch(url, { headers });
+    expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+    if (response.body === null) throw new Error("Missing event stream.");
+    const reader = response.body.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe("data: ready\n\n");
+    const pending = reader.read();
+    store.rotateRenderer({
+      windowId,
+      expectedGeneration: 1,
+      newCapability: token(),
+      newRendererIdentity: token(),
+      newExpectedOrigin: null,
+      previewProfile: false,
+      now: Date.now(),
+    });
+    expect(stopped).toHaveBeenCalledOnce();
+    await expect(pending).rejects.toThrow();
+  } finally {
+    await server.stop(true);
+  }
 });

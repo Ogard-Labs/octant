@@ -262,6 +262,37 @@ function browserNotification(requestPermission: () => Promise<NotificationPermis
 }
 
 describe("SettingsView", () => {
+  it("keeps ordinary provider settings available in a worktree preview without host credential grants", async () => {
+    const { container } = renderSettings({
+      initialDeepLink: { section: "providers", setting: "provider-credential-pass-through-add" },
+      hostBridge: { worktreeFrontendReady: vi.fn() } as never,
+      providerController: providerControllerFixture(),
+      discoveryController: discoveryControllerFixture(),
+    });
+    await waitFor(() => expect(screen.getByText(/View → Restore Bundled UI/)).toBeVisible());
+    expect(screen.queryByLabelText("Variable to let through")).toBeNull();
+    expect(
+      container.querySelector("[data-setting-id='provider-own-telemetry']"),
+    ).toBeInTheDocument();
+  });
+
+  it.each(["host", "data", "remote-access", "secret-stores", "diagnostics"] as const)(
+    "redirects worktree preview administration to the bundled UI for %s",
+    (section) => {
+      const status = vi.fn(async () => ({}));
+      renderSettings({
+        initialDeepLink: { section },
+        hostBridge: { worktreeFrontendReady: vi.fn() } as never,
+        hostControlClient: { status, readDataMap: vi.fn(async () => ({})) } as never,
+      });
+      expect(screen.getByText(/View → Restore Bundled UI/)).toBeVisible();
+      expect(status).not.toHaveBeenCalled();
+      if (section === "host") {
+        expect(screen.getByRole("button", { name: "Reset pane layout" })).toBeVisible();
+      }
+    },
+  );
+
   // The page is a chunk of its own. Reading it here keeps the first test that
   // opens it from timing its import against a busy machine.
   beforeAll(async () => {

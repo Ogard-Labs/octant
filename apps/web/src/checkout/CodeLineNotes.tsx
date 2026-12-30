@@ -1,5 +1,6 @@
 import "./code-line-notes.css";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useLiveComposerDraft } from "../composer/liveComposerDrafts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -117,6 +118,7 @@ export function CodeLineNotes(props: {
   const forgeName = props.forgeName ?? "GitHub";
   const [notes, setNotes] = useState<ReadonlyArray<CodeLineNote>>([]);
   const [draft, setDraft] = useState<Draft>();
+  useLiveComposerDraft(notes.length > 0 || (draft?.text ?? "").trim() !== "");
   const [pendingAnchor, setPendingAnchor] = useState<CodeLineNoteAnchor>();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string>();
