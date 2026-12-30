@@ -438,8 +438,8 @@ describe("thread rest from the sidebar", () => {
     await user.keyboard("{Control>}k{/Control}");
     // The rows name no thread: they act on the one in front, which the pin
     // below proves by the thread it reaches.
-    const pin = await screen.findByRole("option", { name: /^Pin$/ });
-    expect(screen.getByRole("option", { name: /^Settle$/ })).toBeVisible();
+    const pin = await screen.findByRole("option", { name: /^Pin.*Keep it at the top/ });
+    expect(screen.getByRole("option", { name: /^Settle.*You are done with it/ })).toBeVisible();
     expect(screen.getByRole("option", { name: /^Snooze · Custom…/ })).toBeVisible();
     await user.click(pin);
     await waitFor(() =>
