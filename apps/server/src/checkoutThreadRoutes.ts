@@ -35,6 +35,14 @@ import {
   decodeCodeLineAttributionResult,
   type CodeLineAttributionQuery,
 } from "@octant/contracts/code-operations";
+import {
+  decodeCoordinatorFallbackCommand,
+  decodeCoordinatorFallbackOutcome,
+  decodeCoordinatorWorkspaceGraphSnapshot,
+  type CoordinatorFallbackCommand,
+  type CoordinatorFallbackOutcome,
+  type CoordinatorWorkspaceGraphSnapshot,
+} from "@octant/contracts/coordinator-delegation-graph";
 import type { EventActor } from "@octant/contracts";
 import { requiresLiveCodeReviewAuthority } from "./checkout/codeReviewAuthority";
 import {
@@ -643,6 +651,18 @@ export interface CheckoutThreadRouteService {
     signal: AbortSignal,
     actor: EventActor,
   ) => Promise<CodePlannerProposalOutcome> | CodePlannerProposalOutcome;
+  readonly readCoordinatorGraph?: (
+    authenticatedWindowId: WindowId,
+    coordinatorThreadId: ThreadId,
+  ) =>
+    | Promise<CoordinatorWorkspaceGraphSnapshot | undefined>
+    | CoordinatorWorkspaceGraphSnapshot
+    | undefined;
+  readonly executeCoordinatorFallback?: (
+    authenticatedWindowId: WindowId,
+    command: CoordinatorFallbackCommand,
+    actor: EventActor,
+  ) => Promise<CoordinatorFallbackOutcome> | CoordinatorFallbackOutcome;
   readonly readFollowUp?: (
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
@@ -1597,6 +1617,10 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
                   : request.signal,
                 {
                   actor: callerActor,
+                  // A grant's tick lets an outside agent archive threads. It
+                  // is not a person's answer about this one, so the archive
+                  // may not drop work a person approved.
+                  ...(agentGrantSession ? { agentUnasked: true as const } : {}),
                   ...(owner && setsHelperModel ? { fromPerson: true as const } : {}),
                   ...(checkWait && { checkWaits: checkWaitSession() }),
                   ...(owner &&
@@ -2557,6 +2581,92 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
                 authenticatedWindowId,
                 command,
                 request.signal,
+                callerActor,
+              ),
+            ),
+            200,
+            origin,
+          );
+        }
+        case "coordinator-graph": {
+          if (request.method !== "GET") {
+            throw new CheckoutThreadRouteRejected("Thread request is invalid.", 400);
+          }
+          const rawThreadId = url.searchParams.get("coordinatorThreadId") ?? "";
+          let coordinatorThreadId: ThreadId;
+          try {
+            coordinatorThreadId = decodeThreadId(rawThreadId);
+          } catch {
+            throw new CheckoutThreadRouteRejected("Coordinator thread ID is invalid.", 400);
+          }
+          if (dependencies.service.readCoordinatorGraph === undefined) {
+            return failureResponse(
+              {
+                category: "unavailable",
+                message: "Coordinator dependency graph is unavailable.",
+              },
+              503,
+              origin,
+            );
+          }
+          const snapshot = await dependencies.service.readCoordinatorGraph(
+            authenticatedWindowId,
+            coordinatorThreadId,
+          );
+          if (snapshot === undefined) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "The coordinator graph is not authorized for this thread.",
+              },
+              403,
+              origin,
+            );
+          }
+          return jsonResponse(decodeCoordinatorWorkspaceGraphSnapshot(snapshot), 200, origin, {
+            "cache-control": "no-store",
+          });
+        }
+        case "coordinator-fallback-commands": {
+          requireMethodAndEmptyQuery(request, url, "POST");
+          requireJsonContentType(request);
+          if (operationInitiator !== "user" || agentGrantSession) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Only you, from a window or a device you paired, can resolve a fallback review.",
+              },
+              origin,
+            );
+          }
+          if (dependencies.service.executeCoordinatorFallback === undefined) {
+            return failureResponse(
+              {
+                category: "unavailable",
+                message: "Coordinator fallback reviews are unavailable.",
+              },
+              503,
+              origin,
+            );
+          }
+          const body = await readBoundedBytes(request, jsonLimit);
+          const value = parseJson(body);
+          refuseRendererAuthoredIdentity(value);
+          let command: CoordinatorFallbackCommand;
+          try {
+            command = decodeCoordinatorFallbackCommand(value);
+          } catch {
+            throw new CheckoutThreadRouteRejected(
+              "The coordinator fallback command is invalid.",
+              400,
+            );
+          }
+          return jsonResponse(
+            decodeCoordinatorFallbackOutcome(
+              await dependencies.service.executeCoordinatorFallback(
+                authenticatedWindowId,
+                command,
                 callerActor,
               ),
             ),
@@ -3782,6 +3892,8 @@ type MatchedRoute =
         | "board"
         | "planner-commands"
         | "planner-proposal-commands"
+        | "coordinator-graph"
+        | "coordinator-fallback-commands"
         | "forge-accounts"
         | "project-pull-requests"
         | "project-pull-requests-refresh"
@@ -3978,6 +4090,12 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/planner/commands") return { kind: "planner-commands" };
   if (pathname === "/api/code/planner/proposals/commands") {
     return { kind: "planner-proposal-commands" };
+  }
+  if (pathname === "/api/code/coordinator/graph") {
+    return { kind: "coordinator-graph" };
+  }
+  if (pathname === "/api/code/coordinator/fallback/commands") {
+    return { kind: "coordinator-fallback-commands" };
   }
   const planner = /^\/api\/code\/planner\/([^/]+)$/.exec(pathname);
   if (planner !== null) return { kind: "planner", projectId: planner[1]! };

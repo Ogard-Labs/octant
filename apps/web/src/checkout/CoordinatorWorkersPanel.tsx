@@ -24,7 +24,10 @@ import {
   type CoordinatorWorkerRow,
 } from "./coordinatorWorkerPanel";
 import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
-import type { CoordinatorBranchPreviewContext } from "./CoordinatorWorkersSidePanel";
+import type {
+  CoordinatorBranchPreviewContext,
+  CoordinatorGraphContext,
+} from "./CoordinatorWorkersSidePanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
@@ -134,6 +137,11 @@ function WorkerCard(props: {
         <span className="coordinator-worker-card__title" title={row.title}>
           {row.title}
         </span>
+        {row.waitingReason === undefined ? null : (
+          <span className="coordinator-worker-card__waiting" title={row.waitingReason}>
+            {row.waitingReason}
+          </span>
+        )}
         <span className="coordinator-worker-card__model">{row.modelLabel}</span>
         <span className="coordinator-worker-card__state">
           <StatusMark state={presentation} />
@@ -292,6 +300,7 @@ export function CoordinatorWorkersPanelSlot(props: {
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
   readonly onPreviewBranches?: () => void;
   readonly branchPreview?: CoordinatorBranchPreviewContext;
+  readonly graphContext?: CoordinatorGraphContext;
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? (

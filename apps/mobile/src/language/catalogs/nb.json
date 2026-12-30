@@ -5427,6 +5427,7 @@
   "Worked for {0}": "Arbeidet i {0}",
   "Worker": "Arbeider",
   "Worker approved and started.": "Arbeideren er godkjent og startet.",
+  "Worker approved. It starts when the work it waits for is done.": "Arbeideren er godkjent. Den starter når arbeidet den venter på, er ferdig.",
   "Worker declined.": "Arbeideren er avslått.",
   "Worker of {0}": "Arbeider for {0}",
   "Worker · waiting for approval": "Arbeider · venter på godkjenning",

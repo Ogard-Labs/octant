@@ -178,6 +178,66 @@ describe("a coordinator's proposals on the phone", () => {
     expect(container.textContent).toContain("Open it to retry.");
   });
 
+  it("queues a worker that waits for earlier work and never says it started", async () => {
+    const BUILD = "84000000-0000-4000-8000-000000000010";
+    const WAITING = {
+      ...PENDING,
+      proposal: {
+        ...PENDING.proposal,
+        workerOptions: { executionPolicy: "approval-gated", after: [BUILD] },
+      },
+    };
+    const calls: Array<{ readonly method: string; readonly path: string; readonly body?: string }> =
+      [];
+    let queued = false;
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async (request: { method: string; path: string; body?: string }) => {
+        calls.push(request);
+        if (request.method === "GET")
+          return Response.json({
+            designation: { kind: "none", projectId: PROJECT, updatedAt: NOW },
+            designationVersion: 0,
+            proposals: queued ? [] : [WAITING],
+          });
+        if (request.path === "/api/code/planner/proposals/commands") {
+          queued = true;
+          return Response.json({
+            status: "queued",
+            proposal: {
+              ...WAITING.proposal,
+              status: "queued",
+              resolvedAt: NOW,
+              stagedStartId: "90000000-0000-4000-8000-000000000001",
+              waitingFor: [BUILD],
+            },
+            stagedStartId: "90000000-0000-4000-8000-000000000001",
+            waitingFor: [BUILD],
+          });
+        }
+        return Response.json({}, { status: 503 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const container = await renderPanel(transport, true);
+    // The phone cannot tell whether the earlier work is done, so the button
+    // promises approval and not a start.
+    expect(container.textContent).not.toContain("Approve and start");
+    await approve(container, "Approve");
+
+    const commands = calls.filter((call) => call.path === "/api/code/planner/proposals/commands");
+    expect(commands).toHaveLength(1);
+    expect(JSON.parse(String(commands[0]?.body))).toEqual({
+      kind: "queue-planner-work-proposal",
+      proposalId: WAITING.proposal.id,
+      expectedVersion: 1,
+    });
+    // Nothing was created or started from the phone.
+    expect(calls.some((call) => call.path === "/api/code/commands")).toBe(false);
+    expect(container.textContent).toContain(
+      "Worker approved. It starts when the work it waits for is done.",
+    );
+  });
+
   it("keeps foreground wakes on a single polling chain and ignores superseded reads", async () => {
     vi.useFakeTimers();
     const listeners = new Set<(state: string) => void>();
@@ -379,11 +439,12 @@ describe("a coordinator's proposals on the phone", () => {
   });
 });
 
-async function approve(container: HTMLElement) {
+async function approve(container: HTMLElement, label = "Approve and start") {
   const button = [...container.querySelectorAll<HTMLElement>("[role=button]")].find(
-    (candidate) => candidate.textContent === "Approve and start",
+    (candidate) => candidate.textContent === label,
   );
-  await act(async () => button?.click());
+  if (button === undefined) throw new Error(`No ${label} button.`);
+  await act(async () => button.click());
   for (let round = 0; round < 5; round += 1)
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));

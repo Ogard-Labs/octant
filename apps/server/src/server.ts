@@ -596,6 +596,7 @@ export function startOctantServer(
       spendCeilingHolder,
       structuredOutputs,
       threadAwaitsHarnessApproval,
+      readThreadHarnessPendingApproval,
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
@@ -1606,6 +1607,7 @@ export function startOctantServer(
       onPullRequestSnapshotRefreshed,
       onWindowRevoked,
       threadAwaitsHarnessApproval,
+      readThreadHarnessPendingApproval,
       agentMessageService,
       agentRunPersistence,
       agentsManagedToolsFor,

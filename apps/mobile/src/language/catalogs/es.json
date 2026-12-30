@@ -5427,6 +5427,7 @@
   "Worked for {0}": "Trabajó durante {0}",
   "Worker": "Ayudante",
   "Worker approved and started.": "Ayudante aprobado e iniciado.",
+  "Worker approved. It starts when the work it waits for is done.": "Ayudante aprobado. Empieza cuando termine el trabajo que espera.",
   "Worker declined.": "Ayudante rechazado.",
   "Worker of {0}": "Ayudante de {0}",
   "Worker · waiting for approval": "Ayudante · esperando aprobación",

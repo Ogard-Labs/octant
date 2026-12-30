@@ -780,6 +780,64 @@ describe("Code routes", () => {
     expect(invocation?.[2]?.aborted).toBe(true);
   });
 
+  it("marks an outside agent's archive as one no person was asked about, and a paired device's as the person's", async () => {
+    const execute = vi.fn(async () => ({ kind: "thread-updated" }));
+    const route = routeFixture({ execute });
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000950";
+    const archiveFrom = (principal: {
+      readonly origin: string;
+      readonly admittedBy?: "host-person";
+    }) => {
+      const remote = request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: THREAD_COMMAND.checkout.changeLifecycle,
+          threadId,
+          expectedVersion: 1,
+          lifecycle: "archived",
+        }),
+      });
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000951" as never,
+          ...principal,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return remote;
+    };
+
+    // The grant's tick lets the agent archive. The host still says nobody was
+    // asked about this thread, so the service can keep approved work.
+    expect(
+      (await route(archiveFrom({ origin: AGENT_ACCESS_ORIGIN, admittedBy: "host-person" })))
+        ?.status,
+    ).toBe(200);
+    expect(execute).toHaveBeenLastCalledWith(
+      remoteDeviceId,
+      expect.objectContaining({ lifecycle: "archived" }),
+      expect.anything(),
+      expect.objectContaining({ agentUnasked: true }),
+    );
+
+    expect(
+      (await route(archiveFrom({ origin: "https://octant.invalid", admittedBy: "host-person" })))
+        ?.status,
+    ).toBe(200);
+    expect(execute).toHaveBeenLastCalledWith(
+      remoteDeviceId,
+      expect.objectContaining({ lifecycle: "archived" }),
+      expect.anything(),
+      expect.not.objectContaining({ agentUnasked: true }),
+    );
+  });
+
   it("lets a device the host's own person paired raise a thread and the default to Full access, and an agent grant's session only what its own guard admitted", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated" }));
     const route = routeFixture({ execute });

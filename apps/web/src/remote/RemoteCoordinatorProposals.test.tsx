@@ -322,4 +322,138 @@ describe("a coordinator's proposals on a paired browser", () => {
     expect(executePlannerProposal).toHaveBeenCalledTimes(2);
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it("queues a worker that waits for earlier work and does not call it started", async () => {
+    const waiting = proposal("02", {
+      workerOptions: {
+        executionPolicy: "approval-gated",
+        after: ["20000000-0000-4000-8000-000000000090"],
+      },
+    });
+    const readPlanner = vi.fn(async () =>
+      decodeCodePlannerView({
+        designation: { kind: "none", projectId: PROJECT, updatedAt: now },
+        designationVersion: 0,
+        proposals: [waiting],
+      }),
+    );
+    const execute = vi.fn();
+    const executePlannerProposal = vi.fn(async () => ({
+      status: "queued",
+      proposal: {
+        ...waiting.proposal,
+        status: "queued",
+        resolvedAt: now,
+        stagedStartId: "90000000-0000-4000-8000-000000000002",
+        waitingFor: ["20000000-0000-4000-8000-000000000090"],
+      },
+      stagedStartId: "90000000-0000-4000-8000-000000000002",
+      waitingFor: ["20000000-0000-4000-8000-000000000090"],
+    }));
+    render(
+      <RemoteCoordinatorProposals
+        actsAsHostPerson
+        client={{ readPlanner, execute, executePlannerProposal } as never}
+        thread={coordinator}
+      />,
+    );
+
+    const card = await screen.findByRole("article", { name: "Proposed worker: Worker 02" });
+    // It will not start now, so the button does not promise a start.
+    expect(within(card).queryByRole("button", { name: "Approve and start" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Approve" }));
+
+    await screen.findByText("Worker approved. It starts when the work it waits for is done.");
+    expect(executePlannerProposal).toHaveBeenCalledWith({
+      kind: "queue-planner-work-proposal",
+      proposalId: waiting.proposal.id,
+      expectedVersion: 1,
+    });
+    // The host holds it. This browser creates no thread for it.
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("says how many approved workers started and how many wait after Approve all", async () => {
+    const first = proposal("01", { workerOptions: { executionPolicy: "approval-gated" } });
+    const second = proposal("02", {
+      workerOptions: { executionPolicy: "approval-gated", after: [first.proposal.id] },
+    });
+    const readPlanner = vi.fn(async () =>
+      decodeCodePlannerView({
+        designation: { kind: "none", projectId: PROJECT, updatedAt: now },
+        designationVersion: 0,
+        proposals: [first, second],
+      }),
+    );
+    const execute = vi.fn(async () => ({
+      kind: "checkout-prepared",
+      bindingRevisionId: "70000000-0000-4000-8000-000000000002",
+      checkout: {
+        id: coordinator.checkoutId,
+        repositoryId: coordinator.repositoryId,
+        kind: "existing-worktree",
+        availability: "available",
+        head: { kind: "branch", name: "main", oid: "a".repeat(40) },
+        observedAt: now,
+      },
+    }));
+    const executePlannerProposal = vi.fn(
+      async (command: { kind: string; creation?: { threadId: string } }) =>
+        command.kind === "queue-planner-work-proposal"
+          ? {
+              status: "queued",
+              proposal: {
+                ...second.proposal,
+                status: "queued",
+                resolvedAt: now,
+                stagedStartId: "90000000-0000-4000-8000-000000000002",
+                waitingFor: [first.proposal.id],
+              },
+              stagedStartId: "90000000-0000-4000-8000-000000000002",
+              waitingFor: [first.proposal.id],
+            }
+          : {
+              status: "confirmed",
+              proposal: { ...first.proposal, status: "confirmed" },
+              creation: {
+                kind: "managed-thread-created",
+                thread: { ...coordinator, id: command.creation?.threadId, coordinator: undefined },
+              },
+            },
+    );
+    const putEvidence = vi.fn(async () => ({
+      contentId: "60000000-0000-4000-8000-000000000001",
+      digest: "a".repeat(64),
+      byteLength: 20,
+    }));
+    const executeOperation = vi.fn(async (command: { operationId: string }) => ({
+      kind: "provider-turn-state",
+      operationId: command.operationId,
+      state: "running",
+    }));
+    render(
+      <RemoteCoordinatorProposals
+        actsAsHostPerson
+        client={
+          {
+            readPlanner,
+            execute,
+            executePlannerProposal,
+            putEvidence,
+            executeOperation,
+            bootstrap: async () => ({ settings: {} }),
+          } as never
+        }
+        thread={coordinator}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Approve all (2)" }));
+
+    await screen.findByText("Approved 2 workers (1 started, 1 waiting for earlier work).");
+    expect(executePlannerProposal.mock.calls.map(([command]) => command.kind)).toEqual([
+      "confirm-planner-work-proposal",
+      "queue-planner-work-proposal",
+    ]);
+  });
 });

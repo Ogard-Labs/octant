@@ -5607,6 +5607,7 @@
   "Worked for {0}": "Praca trwała {0}",
   "Worker": "Wykonawca",
   "Worker approved and started.": "Wykonawcę zatwierdzono i uruchomiono.",
+  "Worker approved. It starts when the work it waits for is done.": "Wykonawcę zatwierdzono. Zacznie, gdy skończy się praca, na którą czeka.",
   "Worker declined.": "Odrzucono wykonawcę.",
   "Worker of {0}": "Wykonawca wątku {0}",
   "Worker · waiting for approval": "Wykonawca · czeka na zatwierdzenie",

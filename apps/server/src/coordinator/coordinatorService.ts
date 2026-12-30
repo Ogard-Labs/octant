@@ -3,25 +3,38 @@ import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeAgentMessageSent,
   decodeCheckoutThreadCommand,
+  decodeThreadId,
   decodeThreadWithCheckout,
   decodeCoordinatorStartInput,
   decodeCoordinatorWorkerEscalationInput,
   decodeUtcTimestamp,
+  MAX_CHECKOUT_THREAD_TITLE_LENGTH,
   SIBLING_THREAD_EVENT_NAMES,
+  type AggregateVersion,
   type CheckoutThreadCommand,
   type CheckoutThreadCommandResult,
+  type CodePlannerProposalRefusalReason,
   type CodePlannerWorkProposal,
   type CheckoutSettings,
   type ThreadWithCheckout,
   type ThreadId,
+  type CoordinatorAutomaticRoutingRecord,
   type CoordinatorBounds,
   type CoordinatorDoneWhen,
+  type CoordinatorDoneWhenConditionEvidence,
+  type CoordinatorFallbackCommand,
+  type CoordinatorFallbackOutcome,
+  type CoordinatorFallbackReview,
   type CoordinatorStartInput,
   type CoordinatorChoices,
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerEscalationInput,
   type CoordinatorWorkerRole,
+  type CoordinatorWorkerRoleName,
+  type CoordinatorWorkerSize,
   type CoordinatorWorkerState,
+  type CoordinatorWorkerTask,
+  type CoordinatorWorkspaceGraphSnapshot,
   type MessageSender,
   type NativeHarnessSlotCandidate,
   type Project,
@@ -31,6 +44,7 @@ import {
   type ProviderModelId,
   type ProviderModelOption,
   type ProviderModelOptionValues,
+  type EventActor,
   type SiblingThreadState,
   type WindowId,
   type WorkerWake,
@@ -38,9 +52,11 @@ import {
 import type { PlaybookRun } from "@octant/contracts/playbook";
 import type { ReviewFlow, ReviewFlowsDocument } from "@octant/contracts/review-flows";
 import {
+  buildCoordinatorDependencyGraph,
   chooseWorkerModel,
   coordinatorAutoReviewFor,
   coordinatorChoicesInForce,
+  coordinatorDoneWhenItemKey,
   coordinatorDoneWhenKey,
   coordinatorDoneWhenPullRequestKey,
   coordinatorDoneWhenWakePrompt,
@@ -51,16 +67,21 @@ import {
   describeWorkerCandidateRejection,
   effectiveWorkerRoleSlot,
   evaluateCoordinatorDoneWhen,
+  evaluateFirstTurnFallbackEligibility,
   formatCoordinatorEvidenceFacts,
+  matchPullRequestCheckEvidence,
   MAX_OPEN_WORKER_ESCALATIONS,
   nextCoordinatorDoneWhenCheck,
   nextWorkerFallback,
   parseAnySiblingThreadReference,
   readsAsCoordinator,
+  redactCoordinatorGraphForViewer,
   requestedWorkerRole,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
+  summarizeEarlierSpend,
   validateCoordinatorAfter,
+  validateCoordinatorProposalConfig,
   WORKER_ROLE_CALL_NAMES,
   WORKER_ROLE_NAMES,
   WORKER_ROLE_ORDER,
@@ -77,11 +98,17 @@ import {
   type CoordinatorDoneWhenThreadFact,
   type CoordinatorEvidenceFacts,
   type MessageWakeDefaults,
+  type CoordinatorAfterEnded,
+  type CoordinatorAfterWorkerFact,
   type OfferedProviderModels,
+  type RecordedProposalGraphInput,
+  type RecordedStagedStartGraphInput,
+  type RecordedWorkerGraphInput,
   type WorkerCandidateVerdict,
   type WorkerChoiceRequest,
   type WorkerModelChoice,
   type WorkerRoles,
+  type WorkerSpendInput,
 } from "@octant/domain";
 import { agentThreadMessageWakePrompt } from "@octant/domain/agent-thread-message";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
@@ -113,7 +140,12 @@ import type {
   EscalationWords,
   OpenCoordinatorEscalation,
 } from "./coordinatorEscalationJournal";
-import type { CoordinatorStagedStarts, QueuedCoordinatorStart } from "./coordinatorStagedJournal";
+import type {
+  CoordinatorAutomaticStartRecorded,
+  CoordinatorStagedStartRecord,
+  CoordinatorStagedStarts,
+  QueuedCoordinatorStart,
+} from "./coordinatorStagedJournal";
 import type { CoordinatorWakes, OpenCoordinatorWake } from "./coordinatorWakeJournal";
 import { describeWorkerOutcome, workerOutcome, type CoordinatorTurn } from "./workerOutcome";
 import type { CoordinatorCandidateFacts, WorkerModelRef } from "./coordinatorWorkerFacts";
@@ -141,6 +173,38 @@ interface CoordinatorStartCall {
 export interface CoordinatorServicePorts {
   readonly linkedWorkers?: () => LinkedWorkerPort | undefined;
   readonly readAssignmentProposal?: (id: string) => CodePlannerWorkProposal | undefined;
+  readonly readProposals?: (projectId: ProjectId) => ReadonlyArray<{
+    readonly proposal: CodePlannerWorkProposal;
+    readonly proposalVersion: number;
+  }>;
+  readonly workerPendingRequests?: (workerThreadId: string) => ReadonlyArray<{
+    readonly requestKey: string;
+    readonly kind: "permission" | "question" | "escalation";
+    readonly summary: string;
+  }>;
+  readonly workerSpend?: (
+    workerIds: ReadonlyArray<string>,
+  ) => ReadonlyMap<string, WorkerSpendInput>;
+  readonly spendCeilingAvailable?: (input: {
+    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
+  }) => { readonly ok: true } | { readonly ok: false; readonly message: string };
+  /**
+   * Tells the planner that the worker of a queued proposal now exists, so the
+   * proposal reads as confirmed with its thread instead of queued for ever.
+   */
+  readonly proposalStarted?: (proposalId: string, workerThreadId: string) => void;
+  readonly workerPullRequestHead?: (workerThreadId: string) =>
+    | {
+        readonly repositoryOwner: string;
+        readonly repositoryName: string;
+        readonly number: number;
+        readonly state: "open" | "draft" | "merged" | "closed";
+        readonly checks?: "passing" | "pending" | "failing" | "unknown";
+        readonly headSha?: string;
+        readonly checksHeadSha?: string;
+      }
+    | undefined;
   readonly isProjectConversation?: (thread: ThreadWithCheckout) => boolean;
   readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   /** Includes coordinators, designated planners and all workers, even archived workers. */
@@ -209,6 +273,8 @@ export interface CoordinatorServicePorts {
       readonly coordinatorChoice?: CoordinatorWorkerChoice;
       /** The review flow the start named; journaled on the worker's record. */
       readonly coordinatorFlow?: string;
+      /** Recorded sibling worker prerequisites this worker waited on or started after. */
+      readonly coordinatorAfter?: ReadonlyArray<ThreadId>;
     },
   ) => Promise<CheckoutThreadCommandResult>;
   /**
@@ -239,6 +305,15 @@ export interface CoordinatorServicePorts {
     worker: ThreadWithCheckout,
     model: WorkerModelRef,
     choice: CoordinatorWorkerChoice,
+    /** The person whose approval moves the worker. Absent, the host moves it. */
+    approvedBy?: EventActor,
+    /**
+     * Set when the move puts a worker back on the model a fallback moved it
+     * from. It carries the model options the worker had there. A return is
+     * not a new choice of model, so it is not refused because that provider
+     * is still down.
+     */
+    back?: { readonly modelOptionValues?: ProviderModelOptionValues | undefined },
   ) => Promise<"moved" | "refused">;
   /**
    * Whether a worker's first turn failed for availability before any output
@@ -269,12 +344,22 @@ export interface CoordinatorServicePorts {
       readonly executionPolicy: string;
       readonly choice?: CoordinatorWorkerChoice;
       readonly modelName?: string;
+      readonly needsImages?: true;
+      readonly reviewedProviderKind?: string;
+      readonly reviews?: string;
+      readonly role?: CoordinatorWorkerRoleName;
+      readonly risk?: "high";
       /** The review flow the start named, by the name Settings holds for it. */
       readonly flow?: string;
-      /** Earlier sibling workers of the same coordinator this start depends on. */
+      /** Earlier sibling workers or pending proposals of the same coordinator this start depends on. */
       readonly after?: ReadonlyArray<string>;
       /** When true with one `after` worker, branch from that settled worker's branch. */
       readonly baseFromDependency?: true;
+      readonly task?: CoordinatorWorkerTask;
+      readonly size?: CoordinatorWorkerSize;
+      readonly branchBase?: string;
+      readonly destinationFolder?: string;
+      readonly fixedWorkerLevel?: true;
     },
     assignmentId?: string,
   ) =>
@@ -387,6 +472,21 @@ function isLocalWorker(
   return (
     thread?.coordinatorThreadId === coordinator.id && thread.projectId === coordinator.projectId
   );
+}
+
+/** Clamps and trims a string safely to a contract `BoundedText(maxLength)` limit. */
+function clampBoundedText(text: string, maxLength: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLength) return trimmed;
+  if (maxLength <= 1) return trimmed.slice(0, maxLength).trim();
+  const body = trimmed.slice(0, maxLength - 1).trimEnd();
+  return body.length > 0 ? `${body}…` : trimmed.slice(0, maxLength).trim();
+}
+
+function optionalBoundedText(text: string | undefined, maxLength: number): string | undefined {
+  if (text === undefined) return undefined;
+  const clamped = clampBoundedText(text, maxLength);
+  return clamped.length > 0 ? clamped : undefined;
 }
 
 /** A continued-on-fallback notice sits beside the worker's state notice, never in its place. */
@@ -517,6 +617,24 @@ interface ResolvedWorkerModel {
  * starts the same worker on the next model. The prompt stays in memory only
  * and is dropped when the watch ends.
  */
+/**
+ * The model a worker sat on before a fallback moved it, with the choice that
+ * explained it and the model options it ran with.
+ */
+interface FallbackMovedFrom extends WorkerModelRef {
+  readonly choice?: CoordinatorWorkerChoice | undefined;
+  readonly modelOptionValues?: ProviderModelOptionValues | undefined;
+}
+
+/**
+ * How putting a worker back went. `taken` means a person or another turn has
+ * the worker now, so it is theirs and stays. `refused` means the host tried
+ * and the model change did not go through.
+ */
+type WorkerReturnOutcome = "returned" | "taken" | "refused";
+
+const FIRST_TURN_NOT_STARTED = "The worker was created, but its first turn did not start.";
+
 interface WatchedFirstTurn {
   readonly operationId: string;
   /** The model the watched turn runs on; a change by anyone else ends the watch. */
@@ -562,6 +680,61 @@ export class CoordinatorService {
   /** Guards against overlapping async done-when checks for the same coordinator. */
   readonly #checkingDoneWhen = new Set<string>();
   readonly #inMemoryStaged = new Map<string, QueuedCoordinatorStart>();
+  readonly #inMemoryStagedHistory = new Map<string, CoordinatorStagedStartRecord>();
+  readonly #inMemoryAutomaticRecords = new Map<
+    string,
+    Map<string, CoordinatorAutomaticRoutingRecord>
+  >();
+  /**
+   * Latest pull-request observations from host done-when sweeps, keyed by
+   * coordinator and pull request. Two coordinators can watch one pull
+   * request for different things, and a read made for one that only waits
+   * for the merge carries no checks, so each keeps its own.
+   */
+  readonly #lastObservedPullRequests = new Map<
+    string,
+    | {
+        readonly status: "observed";
+        readonly fact: Extract<CoordinatorDoneWhenPullRequestFact, { readonly status: "observed" }>;
+        readonly observedAt: number;
+        readonly workerHeadSha?: string | undefined;
+        readonly workerChecks?: "passing" | "pending" | "failing" | "unknown" | undefined;
+        readonly workerState?: "open" | "draft" | "merged" | "closed" | undefined;
+      }
+    | {
+        readonly status: "unavailable";
+        readonly observedAt: number;
+        readonly workerHeadSha?: string | undefined;
+        readonly workerChecks?: "passing" | "pending" | "failing" | "unknown" | undefined;
+        readonly workerState?: "open" | "draft" | "merged" | "closed" | undefined;
+      }
+  >();
+  /** Pending, running, and resolved first-turn fallback reviews keyed by fallbackId. */
+  readonly #fallbackReviews = new Map<string, CoordinatorFallbackReview>();
+  /** Synchronously reserves a fallback decision before any async move/turn await. */
+  readonly #fallbackInFlight = new Set<string>();
+  readonly #fallbackWatchMeta = new Map<
+    string,
+    {
+      readonly watch: WatchedFirstTurn;
+      readonly candidate: NativeHarnessSlotCandidate;
+      readonly choice: CoordinatorWorkerChoice;
+      /** Strictly anchored to `watch.startedAt + FIRST_TURN_WATCH_MS` (original prompt lifetime). */
+      readonly expiresAtMs: number;
+      readonly movedToProposed?: true;
+      /** Where the worker was before the move, so an offer that ends unused puts it back. */
+      readonly movedFrom?: FallbackMovedFrom;
+    }
+  >();
+  /**
+   * Offers that ended after their worker was already moved. The sweep puts
+   * those workers back. A graph read ends an expired offer too, and a read
+   * must change no thread, so it only leaves the work here.
+   */
+  readonly #fallbackReturns = new Map<
+    string,
+    { readonly review: CoordinatorFallbackReview; readonly movedFrom: FallbackMovedFrom }
+  >();
   /** Host-written lines each coordinator's next turn reads once. */
   readonly #rosterAlerts = new Map<string, Array<string>>();
   /** Workers whose request is being handed over, so no sweep judges it halfway. */
@@ -573,6 +746,12 @@ export class CoordinatorService {
   /** Turns the host started with words the person sent earlier, until they start. */
   readonly #resentTurns = new Set<string>();
   readonly #dispatchingStaged = new Set<string>();
+  /**
+   * Approved queued starts that are ready and wait only for room: an open
+   * worker slot or spend under the ceiling. Kept in memory, since the next
+   * sweep works it out again.
+   */
+  readonly #stagedCapacityWaits = new Map<string, string>();
   readonly #autoReviewedWorkers = new Set<string>();
   readonly #pendingAutoReviewWorkers = new Set<string>();
   /**
@@ -1160,10 +1339,13 @@ export class CoordinatorService {
     }
   }
 
-  async #dispatchStaged(input: CoordinatorStartCall, stagedStartId: string): Promise<ToolAnswer> {
+  async #dispatchStaged(
+    input: CoordinatorStartCall,
+    stagedItem: QueuedCoordinatorStart,
+  ): Promise<ToolAnswer> {
     const owner = input.callerThreadId;
     const previous = this.#startsInFlight.get(owner);
-    const start = () => this.#start(input, stagedStartId);
+    const start = () => this.#start(input, stagedItem);
     const starting = previous === undefined ? start() : previous.then(start, start);
     this.#startsInFlight.set(owner, starting);
     try {
@@ -1175,8 +1357,9 @@ export class CoordinatorService {
 
   async #start(
     input: CoordinatorStartCall,
-    dispatchingStagedStartId?: string,
+    dispatchingStagedItem?: QueuedCoordinatorStart,
   ): Promise<ToolAnswer> {
+    const dispatchingStagedStartId = dispatchingStagedItem?.stagedStartId;
     let call: CoordinatorStartInput;
     try {
       call = decodeCoordinatorStartInput(input.fields);
@@ -1214,7 +1397,11 @@ export class CoordinatorService {
         };
       }
       const proposal = this.#ports.readAssignmentProposal?.(input.assignmentId);
-      if (proposal?.plannerThreadId === caller.id && proposal.projectId === caller.projectId) {
+      if (
+        dispatchingStagedStartId === undefined &&
+        proposal?.plannerThreadId === caller.id &&
+        proposal.projectId === caller.projectId
+      ) {
         return proposal.status === "confirmed"
           ? {
               result: {
@@ -1224,9 +1411,18 @@ export class CoordinatorService {
               },
               isError: false,
             }
-          : proposal.status === "declined"
-            ? refusedAnswer("policy", "This assignment was declined.")
-            : { result: { status: "proposed", proposalId: proposal.id }, isError: false };
+          : proposal.status === "queued"
+            ? {
+                result: {
+                  status: "queued",
+                  stagedStartId: proposal.stagedStartId,
+                  waitingFor: proposal.waitingFor.map((id) => `${id}@${caller.projectId}`),
+                },
+                isError: false,
+              }
+            : proposal.status === "declined"
+              ? refusedAnswer("policy", "This assignment was declined.")
+              : { result: { status: "proposed", proposalId: proposal.id }, isError: false };
       }
       const queued =
         dispatchingStagedStartId !== undefined
@@ -1260,11 +1456,27 @@ export class CoordinatorService {
     const settings = this.#ports.readSettings();
     const now = this.#ports.now();
     const workers = caller === undefined ? [] : this.#openWorkers(caller);
-    const openStagedCount = this.#openStagedFor(input.callerThreadId).filter(
+    const otherOpenStaged = this.#openStagedFor(input.callerThreadId).filter(
       (entry) => entry.stagedStartId !== dispatchingStagedStartId,
-    ).length;
-    const startsInLastHour =
-      (caller === undefined ? 0 : this.#startsInLastHour(caller, now)) + openStagedCount;
+    );
+    const openStagedCount = otherOpenStaged.length;
+    const approvedQueuedProposal =
+      dispatchingStagedItem !== undefined &&
+      (dispatchingStagedItem.approvedFromProposal === true ||
+        (input.assignmentId !== undefined &&
+          this.#ports.readAssignmentProposal?.(input.assignmentId)?.status === "queued"));
+    // The hourly limit counts each start once. A proposal was counted when the
+    // coordinator made it, so a queued approved proposal is not counted again
+    // as a reservation, and starting it is not held to the limit a second
+    // time. A start the coordinator queued on its own was not counted yet, so
+    // it holds a place until it starts.
+    const startsInLastHour = approvedQueuedProposal
+      ? 0
+      : (caller === undefined ? 0 : this.#startsInLastHour(caller, now)) +
+        otherOpenStaged.filter((entry) => entry.approvedFromProposal !== true).length;
+    const approvedExecutionPolicy = approvedQueuedProposal
+      ? dispatchingStagedItem?.approvedExecutionPolicy
+      : undefined;
     const decision = decideCoordinatorStart({
       caller:
         caller === undefined
@@ -1286,19 +1498,24 @@ export class CoordinatorService {
         overrides: settings?.coordinatorStartingByProject,
         projectId: caller === undefined ? "" : String(caller.projectId),
       }),
+      // Queued starts hold a place so the coordinator cannot start more than
+      // the limit while they wait. An approved start that is ready needs only
+      // a free place among the running workers. Counting the others waiting
+      // beside it would let a full queue block itself for good.
       openWorkers:
         workers.length +
-        openStagedCount +
+        (approvedQueuedProposal ? 0 : openStagedCount) +
         (this.#ports.linkedWorkers?.()?.openCount(input.callerThreadId) ?? 0),
       openWorkerLimit: settings?.coordinatorOpenWorkerLimit,
       startsInLastHour,
       bounds: caller?.coordinatorBounds,
-      requestedLevel: call.level,
+      requestedLevel: approvedExecutionPolicy === "plan" ? undefined : call.level,
       fixedWorkerLevel: caller?.coordinatorWorkerLevel,
     });
     if (decision.status === "refused") return refusedAnswer(decision.reason, decision.message);
     // Narrowed by the decision: a refused caller never reaches here.
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
+    const effectiveLevel: ProviderExecutionPolicy = approvedExecutionPolicy ?? decision.level;
     const project = this.#ports.readProject(caller.projectId);
     if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Project is not active.");
@@ -1386,7 +1603,143 @@ export class CoordinatorService {
     let resolved: ResolvedWorkerModel;
     let request: WorkerChoiceRequest | undefined;
     let asksFirst = false;
-    if (roles !== undefined && workerRolesConfigured(roles)) {
+    if (
+      approvedQueuedProposal &&
+      dispatchingStagedItem?.approvedProviderInstanceId !== undefined &&
+      dispatchingStagedItem.approvedModelId !== undefined
+    ) {
+      const approvedProviderId = String(dispatchingStagedItem.approvedProviderInstanceId);
+      const approvedModelId = String(dispatchingStagedItem.approvedModelId);
+      if (this.#ports.providerModels !== undefined) {
+        const matched = resolveProviderInstanceIdentifier(
+          approvedProviderId,
+          this.#ports.providerModels(),
+        );
+        if (matched === undefined || matched === "ambiguous" || matched.enabled === false) {
+          return refusedAnswer(
+            "provider-unavailable",
+            "The approved provider is no longer available on this host.",
+          );
+        }
+      } else if (!this.#ports.providerKnown(approvedProviderId)) {
+        return refusedAnswer(
+          "provider-unavailable",
+          "The approved provider is no longer available on this host.",
+        );
+      }
+      const reviewedWorker =
+        call.reviews === undefined ? undefined : this.#ownWorker(caller, call.reviews);
+      const reviewedKind =
+        dispatchingStagedItem.approvedReviewedProviderKind ??
+        dispatchingStagedItem.approvedChoice?.reviewedProviderKind ??
+        (reviewedWorker === undefined
+          ? undefined
+          : this.#ports.candidateFacts?.(project, reviewedWorker).providerKind);
+      const fact = this.#ports.candidateFacts?.(project, {
+        providerInstanceId: dispatchingStagedItem.approvedProviderInstanceId,
+        modelId: dispatchingStagedItem.approvedModelId,
+      });
+      const otherProviderAvailableForReview =
+        reviewedKind !== undefined && roles !== undefined
+          ? WORKER_ROLE_ORDER.some((role) =>
+              (effectiveWorkerRoleSlot(roles, role)?.candidates ?? []).some((candidate) => {
+                const cf = this.#ports.candidateFacts?.(project, candidate);
+                return (
+                  cf !== undefined &&
+                  cf.providerKind !== reviewedKind &&
+                  cf.notReady === undefined &&
+                  cf.usageLimit === undefined &&
+                  cf.allowed &&
+                  cf.toolsVerified
+                );
+              }),
+            )
+          : undefined;
+      const unavailableReason =
+        fact === undefined
+          ? undefined
+          : fact.notReady !== undefined
+            ? `${fact.label} (${fact.providerName}) is ${statusOf(fact)}.`
+            : fact.usageLimit !== undefined
+              ? `${fact.label} (${fact.providerName}) is ${statusOf(fact)}.`
+              : undefined;
+      const liveValidation = validateCoordinatorProposalConfig({
+        ...(call.task === undefined ? {} : { task: call.task }),
+        executionPolicy: effectiveLevel,
+        coordinatorStrict: this.#ports.isStrict?.(String(caller.id)) !== false,
+        coordinatorLevel: caller.executionPolicy,
+        coordinatorMarked: this.#ports.isMarked(String(caller.id)),
+        ...(caller.coordinatorWorkerLevel === undefined
+          ? {}
+          : { fixedWorkerLevel: caller.coordinatorWorkerLevel }),
+        ...(project.accessLimit === undefined ? {} : { projectAccessLimit: project.accessLimit }),
+        ...(dispatchingStagedItem.approvedNeedsImages === true || call.needsImages === true
+          ? { needsImages: true }
+          : {}),
+        ...(this.#ports.seesImagesAvailable === undefined
+          ? {}
+          : { seesImagesAvailable: this.#ports.seesImagesAvailable(project) }),
+        ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+        ...(otherProviderAvailableForReview === undefined
+          ? {}
+          : { otherProviderAvailableForReview }),
+        ...(fact === undefined
+          ? {}
+          : {
+              candidate: {
+                available: fact.notReady === undefined && fact.usageLimit === undefined,
+                ...(unavailableReason === undefined ? {} : { unavailableReason }),
+                allowed: fact.allowed,
+                toolsVerified: fact.toolsVerified,
+                readsImages: fact.readsImages,
+                providerKind: fact.providerKind,
+              },
+            }),
+      });
+      if (!liveValidation.valid) {
+        return refusedAnswer(
+          liveValidation.reason === "model-unavailable" ? "model-not-eligible" : "policy",
+          liveValidation.message,
+        );
+      }
+      resolved = {
+        providerInstanceId: approvedProviderId,
+        modelId: approvedModelId,
+        ...(dispatchingStagedItem.approvedModelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: dispatchingStagedItem.approvedModelOptionValues }),
+        ...(dispatchingStagedItem.approvedChoice === undefined
+          ? {}
+          : { choice: dispatchingStagedItem.approvedChoice }),
+        ...(dispatchingStagedItem.approvedModelName !== undefined
+          ? { modelName: dispatchingStagedItem.approvedModelName }
+          : fact?.label === undefined
+            ? {}
+            : { modelName: fact.label.slice(0, 256) }),
+        ...(dispatchingStagedItem.approvedNeedsImages === true
+          ? { needsImages: true as const }
+          : {}),
+        ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+      };
+      if (roles !== undefined && workerRolesConfigured(roles)) {
+        request = {
+          task: call.task ?? "feature",
+          size: call.size ?? "normal",
+          ...(call.why === undefined
+            ? dispatchingStagedItem.approvedChoice?.why === undefined
+              ? {}
+              : { why: dispatchingStagedItem.approvedChoice.why }
+            : { why: call.why }),
+          ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+          ...(call.risk === undefined ? {} : { risk: call.risk }),
+          ...(call.role === undefined ? {} : { role: call.role }),
+          ...(dispatchingStagedItem.approvedNeedsImages === true || call.needsImages === true
+            ? { needsImages: true }
+            : {}),
+          ...(flow === undefined ? {} : { flowBuildRole: reviewFlowBuildRole(flow) }),
+        };
+      }
+    } else if (roles !== undefined && workerRolesConfigured(roles)) {
       const chosen = this.#chooseFromRoles(
         caller,
         project,
@@ -1446,7 +1799,26 @@ export class CoordinatorService {
       resolved = {
         providerInstanceId: resolvedProviderId,
         modelId: call.modelId ?? String(caller.modelId),
+        ...(dispatchingStagedItem?.approvedModelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: dispatchingStagedItem.approvedModelOptionValues }),
       };
+    }
+    if (approvedQueuedProposal && dispatchingStagedItem?.approvedProviderInstanceId === undefined) {
+      const liveValidation = validateCoordinatorProposalConfig({
+        ...(call.task === undefined ? {} : { task: call.task }),
+        executionPolicy: effectiveLevel,
+        coordinatorStrict: this.#ports.isStrict?.(String(caller.id)) !== false,
+        coordinatorLevel: caller.executionPolicy,
+        coordinatorMarked: this.#ports.isMarked(String(caller.id)),
+        ...(caller.coordinatorWorkerLevel === undefined
+          ? {}
+          : { fixedWorkerLevel: caller.coordinatorWorkerLevel }),
+        ...(project.accessLimit === undefined ? {} : { projectAccessLimit: project.accessLimit }),
+      });
+      if (!liveValidation.valid) {
+        return refusedAnswer("policy", liveValidation.message);
+      }
     }
     if (call.reasoning !== undefined || call.options !== undefined) {
       if (this.#ports.readModelOptions === undefined) {
@@ -1468,11 +1840,15 @@ export class CoordinatorService {
         resolved = { ...resolved, modelOptionValues: resolvedOpt.modelOptionValues };
       }
     }
-    const afterDecision = this.#evaluateAfter(caller, call);
+    const willPropose = !approvedQueuedProposal && (decision.status === "propose" || asksFirst);
+    const afterDecision = this.#evaluateAfter(caller, call, {
+      allowPendingProposals: willPropose || dispatchingStagedItem !== undefined,
+      queuedStart: dispatchingStagedItem !== undefined,
+    });
     if (afterDecision.status === "refused") {
       return refusedAnswer(afterDecision.reason, afterDecision.message);
     }
-    if (decision.status === "propose" || asksFirst) {
+    if (willPropose) {
       this.#ports.counts.recordStart(input.callerThreadId, now);
       const modelNamed =
         resolved.choice !== undefined ||
@@ -1495,11 +1871,22 @@ export class CoordinatorService {
           ...(request?.reviewedProviderKind === undefined
             ? {}
             : { reviewedProviderKind: request.reviewedProviderKind }),
+          ...(call.reviews === undefined ? {} : { reviews: call.reviews }),
+          ...(call.role === undefined ? {} : { role: call.role }),
+          ...(call.risk === undefined ? {} : { risk: call.risk }),
           ...(flow === undefined ? {} : { flow: flow.name }),
           ...(afterDecision.dependencyIds.length === 0
             ? {}
             : { after: afterDecision.dependencyIds }),
           ...(call.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
+          ...(call.task === undefined ? {} : { task: call.task }),
+          ...(call.size === undefined ? {} : { size: call.size }),
+          ...(caller.deliveryTarget.proposedBaseBranch === undefined
+            ? {}
+            : { branchBase: caller.deliveryTarget.proposedBaseBranch }),
+          ...(caller.coordinatorWorkerLevel === undefined
+            ? {}
+            : { fixedWorkerLevel: true as const }),
         },
         input.assignmentId,
       );
@@ -1518,6 +1905,20 @@ export class CoordinatorService {
         : refusedAnswer("unavailable", proposed.message);
     }
     if (afterDecision.status === "wait") {
+      if (dispatchingStagedItem !== undefined) {
+        // A prerequisite reopened between the sweep's check and this one. The
+        // start keeps waiting as the item it already is. Queueing it again
+        // would drop what the person approved (level, model, choice) and the
+        // new item would start at the coordinator's level.
+        return {
+          result: {
+            status: "queued",
+            stagedStartId: dispatchingStagedItem.stagedStartId,
+            waitingFor: afterDecision.pendingIds.map((id) => `${id}@${String(caller.projectId)}`),
+          },
+          isError: false,
+        };
+      }
       const stagedStartId = this.#ports.uuid();
       // Keep a stable assignment id so crash recovery replays idempotently
       // without creating duplicate workers or losing queued work.
@@ -1544,17 +1945,27 @@ export class CoordinatorService {
         isError: false,
       };
     }
-    this.#ports.counts.recordStart(input.callerThreadId, now);
+    const spendCheck = this.#ports.spendCeilingAvailable?.({
+      projectId: caller.projectId,
+      threadId: caller.id,
+    });
+    if (spendCheck !== undefined && !spendCheck.ok) {
+      return refusedAnswer("policy", spendCheck.message);
+    }
+    if (!approvedQueuedProposal) this.#ports.counts.recordStart(input.callerThreadId, now);
     return await this.#createWorker(
       input.windowId,
       caller,
+      project,
       call,
-      decision.level,
+      effectiveLevel,
       resolved,
       request,
+      approvedQueuedProposal ? "proposal" : "automatic",
       input.assignmentId,
       flow?.name,
       afterDecision.baseBranch,
+      afterDecision.dependencyIds,
     );
   }
 
@@ -2548,6 +2959,7 @@ export class CoordinatorService {
     }
     const pullRequests = new Map<string, CoordinatorDoneWhenPullRequestFact>();
     for (const [key, target] of prRequests) {
+      const workerPrBefore = this.#matchingWorkerPullRequest(coordinator, target);
       const fact: CoordinatorDoneWhenPullRequestFact =
         this.#ports.observePullRequest === undefined
           ? { status: "unavailable" }
@@ -2562,7 +2974,75 @@ export class CoordinatorService {
                 { requiredChecks: target.requiredChecks },
               )
               .catch(() => ({ status: "unavailable" as const }));
-      pullRequests.set(key, fact);
+      // Re-read the worker's live PR revision and check state AFTER awaiting the
+      // forge response and BEFORE recording observations or Done when satisfaction.
+      const matchingWorkerPr = this.#matchingWorkerPullRequest(coordinator, target);
+      const observedAt = this.#ports.now();
+      if (fact.status === "observed") {
+        // The forge answer stands. The saved pull request row counts every
+        // check, required or not, and can be older than the forge answer, so
+        // it never replaces a verdict. It is read before and after the forge
+        // call for one purpose: a row that moved in between means the answer
+        // may already be out of date.
+        let effectiveFact = fact;
+        if (workerPrBefore !== undefined && matchingWorkerPr !== undefined) {
+          const headAfter = matchingWorkerPr.headSha?.toLowerCase();
+          const headMoved =
+            workerPrBefore.headSha !== undefined &&
+            headAfter !== undefined &&
+            workerPrBefore.headSha.toLowerCase() !== headAfter &&
+            fact.headSha?.toLowerCase() !== headAfter;
+          const stateAfter: "open" | "merged" | "closed" =
+            matchingWorkerPr.state === "draft" ? "open" : matchingWorkerPr.state;
+          const stateMoved =
+            workerPrBefore.state !== matchingWorkerPr.state && stateAfter !== fact.state;
+          const checksMovedOffPassing =
+            workerPrBefore.checks !== matchingWorkerPr.checks &&
+            matchingWorkerPr.checks !== "passing" &&
+            fact.requiredChecks === "green";
+          if (headMoved || stateMoved || checksMovedOffPassing) {
+            effectiveFact = {
+              ...fact,
+              ...(stateMoved ? { state: stateAfter } : {}),
+              // Checks read for the old head are stale for the new one. The
+              // policy sees the two revisions differ and leaves it unmet.
+              ...(headMoved && matchingWorkerPr.headSha !== undefined
+                ? { headSha: matchingWorkerPr.headSha }
+                : {}),
+              // Some check left passing during the read. Whether it is a
+              // required one is unknown, so green is not accepted this time
+              // and the next check reads the forge again.
+              ...(checksMovedOffPassing ? { requiredChecks: "unavailable" as const } : {}),
+            };
+          }
+        }
+        pullRequests.set(key, effectiveFact);
+        this.#lastObservedPullRequests.set(`${String(coordinator.id)}:${key}`, {
+          status: "observed",
+          fact: effectiveFact,
+          observedAt,
+          ...(matchingWorkerPr?.headSha === undefined
+            ? {}
+            : { workerHeadSha: matchingWorkerPr.headSha }),
+          ...(matchingWorkerPr?.checks === undefined
+            ? {}
+            : { workerChecks: matchingWorkerPr.checks }),
+          ...(matchingWorkerPr?.state === undefined ? {} : { workerState: matchingWorkerPr.state }),
+        });
+      } else {
+        pullRequests.set(key, fact);
+        this.#lastObservedPullRequests.set(`${String(coordinator.id)}:${key}`, {
+          status: "unavailable",
+          observedAt,
+          ...(matchingWorkerPr?.headSha === undefined
+            ? {}
+            : { workerHeadSha: matchingWorkerPr.headSha }),
+          ...(matchingWorkerPr?.checks === undefined
+            ? {}
+            : { workerChecks: matchingWorkerPr.checks }),
+          ...(matchingWorkerPr?.state === undefined ? {} : { workerState: matchingWorkerPr.state }),
+        });
+      }
     }
     const threadFacts = new Map<string, CoordinatorDoneWhenThreadFact>();
     for (const item of condition.items) {
@@ -2699,18 +3179,23 @@ export class CoordinatorService {
   async #createWorker(
     windowId: WindowId,
     caller: ThreadWithCheckout,
+    project: Project,
     call: CoordinatorStartInput,
-    level: Exclude<ProviderExecutionPolicy, "plan">,
+    level: ProviderExecutionPolicy,
     resolved: ResolvedWorkerModel,
     request: WorkerChoiceRequest | undefined,
+    dispatchMode: "automatic" | "proposal",
     assignmentId?: string,
     /** The review flow the start named, by the name Settings holds for it. */
     flow?: string,
     /** Settled dependency worker's delivery branch when `baseFromDependency` is set. */
     sourceBranchOverride?: string,
+    /** Host-recorded sibling worker prerequisites this worker started after. */
+    dependencyIds?: ReadonlyArray<string>,
   ): Promise<ToolAnswer> {
     const hop = this.#hopFrom(String(caller.id));
     let workerId: ThreadId;
+    let recordedSourceBranch = caller.deliveryTarget.proposedBaseBranch;
     try {
       const prepared = await this.#ports.executeCode(
         windowId,
@@ -2753,6 +3238,7 @@ export class CoordinatorService {
         /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(deliveryTarget.proposedBaseBranch);
       const marked = this.#ports.isMarked(String(caller.id));
       const sourceBranch = sourceBranchOverride ?? deliveryTarget.proposedBaseBranch;
+      recordedSourceBranch = sourceBranch;
       const command = decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
@@ -2766,7 +3252,13 @@ export class CoordinatorService {
           : { modelOptionValues: resolved.modelOptionValues }),
         executionPolicy: level,
         permissionPersistence: "current-session",
-        ...(caller.autoApprove === true && level === caller.executionPolicy
+        // A start the coordinator made on its own inherits its auto-approve.
+        // A start a person approved from a proposal does not: they approved a
+        // level, and the proposal offered no auto-approve to agree to.
+        ...(dispatchMode === "automatic" &&
+        caller.autoApprove === true &&
+        level !== "plan" &&
+        level === caller.executionPolicy
           ? { autoApprove: true }
           : {}),
         deliveryTarget: {
@@ -2792,10 +3284,23 @@ export class CoordinatorService {
       if (command.kind !== THREAD_COMMAND.checkout.createManaged) {
         return refusedAnswer("unavailable", "The worker could not be described.");
       }
+      const coordinatorAfter =
+        dependencyIds === undefined || dependencyIds.length === 0
+          ? undefined
+          : dependencyIds.flatMap((id) => {
+              try {
+                return [decodeThreadId(id)];
+              } catch {
+                return [];
+              }
+            });
       const created = await this.#ports.executeCode(windowId, command, {
         coordinatorThreadId: caller.id,
         ...(resolved.choice === undefined ? {} : { coordinatorChoice: resolved.choice }),
         ...(flow === undefined ? {} : { coordinatorFlow: flow }),
+        ...(coordinatorAfter === undefined || coordinatorAfter.length === 0
+          ? {}
+          : { coordinatorAfter }),
         ...(marked
           ? {
               inheritedMark: {
@@ -2809,6 +3314,41 @@ export class CoordinatorService {
         return refusedAnswer("unavailable", "The host did not create the worker thread.");
       }
       workerId = command.threadId;
+      if (dispatchMode === "automatic") {
+        const fact = this.#ports.candidateFacts?.(project, {
+          providerInstanceId: resolved.providerInstanceId as ProviderInstanceId,
+          modelId: resolved.modelId as ProviderModelId,
+        });
+        const selectionReason = resolved.choice?.why ?? resolved.choice?.reason ?? call.why;
+        // Strict as the host resolves it for the worker itself: a worker
+        // follows its own Project and Settings, like every thread.
+        const workerStrict = this.#ports.isStrict?.(String(workerId));
+        const recorded: CoordinatorAutomaticStartRecorded = {
+          dispatchMode: "automatic",
+          assignmentId: assignmentId ?? String(workerId),
+          workerThreadId: workerId,
+          title: call.title.slice(0, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+          destinationProjectId: caller.projectId,
+          destinationProjectName: (project.name || "Project").slice(0, 160),
+          checkoutKind: "managed-worktree",
+          ...(recordedSourceBranch === undefined || recordedSourceBranch.trim() === ""
+            ? {}
+            : { branchBase: recordedSourceBranch.slice(0, 256) }),
+          providerInstanceId: resolved.providerInstanceId as ProviderInstanceId,
+          providerName: (fact?.providerName ?? resolved.providerInstanceId).slice(0, 160),
+          modelId: resolved.modelId as ProviderModelId,
+          modelName: (fact?.label ?? resolved.modelName ?? resolved.modelId).slice(0, 256),
+          ...(resolved.choice?.role === undefined ? {} : { role: resolved.choice.role }),
+          ...(selectionReason === undefined || selectionReason.trim() === ""
+            ? {}
+            : { selectionReason: selectionReason.slice(0, 400) }),
+          accessLevel: level,
+          ...(workerStrict === undefined ? {} : { strict: workerStrict }),
+          prerequisites: (dependencyIds ?? []).slice(0, 8),
+          recordedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+        };
+        this.#recordAutomaticStart(String(caller.id), recorded);
+      }
     } catch (error) {
       return refusedAnswer(
         "unavailable",
@@ -2872,7 +3412,176 @@ export class CoordinatorService {
    * approval, or none at all, leaves the worker as it is for the coordinator
    * and the person.
    */
+  #expireStaleFallbackReviews(): void {
+    const nowMs = this.#ports.now();
+    for (const [fallbackId, review] of Array.from(this.#fallbackReviews)) {
+      if (review.status !== "pending") continue;
+      if (this.#fallbackInFlight.has(fallbackId)) continue;
+      const meta = this.#fallbackWatchMeta.get(fallbackId);
+      const expiresAtMs = meta?.expiresAtMs ?? Date.parse(review.createdAt) + FIRST_TURN_WATCH_MS;
+      if (Number.isFinite(expiresAtMs) && nowMs >= expiresAtMs) {
+        const expired: CoordinatorFallbackReview = {
+          ...review,
+          status: "superseded",
+          version: (Number(review.version) + 1) as AggregateVersion,
+          updatedAt: decodeUtcTimestamp(new Date(nowMs).toISOString()),
+          resultNote: "Replacement model offer expired after 15 minutes.",
+        };
+        this.#fallbackReviews.set(fallbackId, expired);
+        if (meta?.movedFrom !== undefined) {
+          this.#fallbackReturns.set(fallbackId, { review: expired, movedFrom: meta.movedFrom });
+        }
+        this.#fallbackWatchMeta.delete(fallbackId);
+      }
+    }
+  }
+
+  /**
+   * Puts a worker back on the model it failed on, when an offer that had
+   * already moved it ends without a turn. Without this the worker would stay
+   * on a model nobody agreed to, and its next message would run there.
+   *
+   * Only an untouched worker goes back: still on the offered model, with the
+   * failed turn still its latest. Anything else means a person or a turn has
+   * taken the worker on since, and it is theirs.
+   */
+  async #returnMovedWorker(input: {
+    readonly workerThreadId: string;
+    readonly offered: WorkerModelRef;
+    readonly failedOperationId: string;
+    readonly movedFrom: FallbackMovedFrom;
+    readonly offeredChoice: CoordinatorWorkerChoice;
+  }): Promise<WorkerReturnOutcome> {
+    const move = this.#ports.moveWorkerToModel;
+    const untouched = (thread: ThreadWithCheckout | undefined): thread is ThreadWithCheckout =>
+      thread !== undefined &&
+      String(thread.providerInstanceId) === String(input.offered.providerInstanceId) &&
+      String(thread.modelId) === String(input.offered.modelId) &&
+      this.#ports.threadActivity(input.workerThreadId).latestTurn?.id === input.failedOperationId;
+    const worker = this.#ports.readThread(input.workerThreadId);
+    if (!untouched(worker)) return "taken";
+    if (move === undefined) return "refused";
+    const moved = await move(
+      worker,
+      {
+        providerInstanceId: input.movedFrom.providerInstanceId,
+        modelId: input.movedFrom.modelId,
+      },
+      // A worker with no recorded choice keeps none, whatever is passed here.
+      input.movedFrom.choice ?? input.offeredChoice,
+      undefined,
+      { modelOptionValues: input.movedFrom.modelOptionValues },
+    ).then(
+      (outcome) => ({ outcome }),
+      (error: unknown) => ({ outcome: "refused" as const, error }),
+    );
+    if (moved.outcome === "moved") return "returned";
+    // Someone changed the worker while the host was moving it, which is why
+    // the move was stale. It is theirs now, and nothing failed.
+    if (!untouched(this.#ports.readThread(input.workerThreadId))) return "taken";
+    this.#ports.onError?.(
+      "A worker could not return to its model.",
+      "error" in moved
+        ? moved.error
+        : new Error(`Worker ${input.workerThreadId} stays on ${String(input.offered.modelId)}.`),
+    );
+    return "refused";
+  }
+
+  #returnReviewedWorker(
+    review: CoordinatorFallbackReview,
+    movedFrom: FallbackMovedFrom,
+  ): Promise<WorkerReturnOutcome> {
+    return this.#returnMovedWorker({
+      workerThreadId: String(review.workerThreadId),
+      offered: {
+        providerInstanceId: review.proposedProviderInstanceId,
+        modelId: review.proposedModelId,
+      },
+      failedOperationId: review.failedOperationId,
+      movedFrom,
+      offeredChoice: review.choice,
+    });
+  }
+
+  /** Puts back the workers of offers that ended after the move, and says so on the review. */
+  async #returnWorkersOfEndedFallbacks(): Promise<void> {
+    for (const [fallbackId, ended] of Array.from(this.#fallbackReturns)) {
+      this.#fallbackReturns.delete(fallbackId);
+      const back = await this.#returnReviewedWorker(ended.review, ended.movedFrom);
+      const current = this.#fallbackReviews.get(fallbackId);
+      if (current === undefined || current.status === "pending" || current.status === "running") {
+        continue;
+      }
+      // A worker someone has taken on is theirs, and the review says nothing
+      // more about it.
+      const where =
+        back === "returned"
+          ? `The worker is back on ${current.failedModelName}.`
+          : back === "refused"
+            ? `The worker is still on ${current.proposedModelName}. Change its model before it runs again.`
+            : undefined;
+      if (where === undefined) continue;
+      this.#fallbackReviews.set(fallbackId, {
+        ...current,
+        version: (Number(current.version) + 1) as AggregateVersion,
+        updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+        resultNote: clampBoundedText(`${current.resultNote ?? ""} ${where}`, 400),
+      });
+    }
+  }
+
   async #watchFirstTurns(): Promise<void> {
+    this.#expireStaleFallbackReviews();
+    await this.#returnWorkersOfEndedFallbacks().catch((error: unknown) =>
+      this.#ports.onError?.("A worker could not return to its model.", error),
+    );
+    // Refresh running first-turn fallback reviews so the status follows the turn.
+    for (const [fallbackId, review] of Array.from(this.#fallbackReviews)) {
+      if (review.status !== "running") continue;
+      const worker = this.#ports.readThread(String(review.workerThreadId));
+      const { state, latestTurn } = this.#ports.threadActivity(String(review.workerThreadId));
+      const close = (status: "completed" | "superseded", resultNote?: string): void => {
+        this.#fallbackReviews.set(fallbackId, {
+          ...review,
+          status,
+          version: (Number(review.version) + 1) as AggregateVersion,
+          updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+          ...(resultNote === undefined ? {} : { resultNote: clampBoundedText(resultNote, 400) }),
+        });
+      };
+      if (worker === undefined || worker.lifecycle === "archived") {
+        close("superseded");
+        continue;
+      }
+      if (review.startedOperationId === undefined || latestTurn === undefined) continue;
+      if (latestTurn.id !== review.startedOperationId) {
+        // The failed turn still reading as latest means the new one has not
+        // been projected yet. Any other turn began after the replacement
+        // turn, which a thread runs one at a time, so that turn is over.
+        if (latestTurn.id !== review.failedOperationId) {
+          close("completed", `The turn on ${review.proposedModelName} ended.`);
+        }
+        continue;
+      }
+      // A turn parked on a question or cut short at a usage limit is not
+      // over. Calling it completed would hide that the worker still waits.
+      const underWay =
+        state === "working" ||
+        latestTurn.parked === true ||
+        (latestTurn.running ?? state === "waiting-for-person");
+      if (underWay) continue;
+      if (latestTurn.failed) {
+        close(
+          "superseded",
+          `The turn on ${review.proposedModelName} failed. Open the worker to see why.`,
+        );
+      } else if (latestTurn.stopped === true) {
+        close("superseded", `The turn on ${review.proposedModelName} was stopped.`);
+      } else {
+        close("completed", `Fallback turn on ${review.proposedModelName} completed.`);
+      }
+    }
     // A copy: a restart sets its worker's new watch, which this pass must not visit.
     for (const [workerId, watch] of Array.from(this.#firstTurns)) {
       const worker = this.#ports.readThread(workerId);
@@ -2884,7 +3593,7 @@ export class CoordinatorService {
         latestTurn?.id !== watch.operationId ||
         String(worker.providerInstanceId) !== watch.providerInstanceId ||
         String(worker.modelId) !== watch.modelId ||
-        this.#ports.now() - watch.startedAt > FIRST_TURN_WATCH_MS
+        this.#ports.now() >= watch.startedAt + FIRST_TURN_WATCH_MS
       ) {
         this.#firstTurns.delete(workerId);
         continue;
@@ -2907,6 +3616,8 @@ export class CoordinatorService {
   async #restartOnNextModel(worker: ThreadWithCheckout, watch: WatchedFirstTurn): Promise<void> {
     const failedProvider = String(worker.providerInstanceId);
     this.#ports.markProviderDown?.(failedProvider);
+    const expiresAtMs = watch.startedAt + FIRST_TURN_WATCH_MS;
+    if (this.#ports.now() >= expiresAtMs) return;
     const coordinator =
       worker.coordinatorThreadId === undefined
         ? undefined
@@ -2915,6 +3626,8 @@ export class CoordinatorService {
     const roles = this.#rolesFor(worker);
     if (
       coordinator === undefined ||
+      coordinator.lifecycle !== "active" ||
+      this.#isCoordinatorDone(coordinator) ||
       !this.#readsAsCoordinator(coordinator) ||
       project === undefined ||
       roles === undefined
@@ -2927,7 +3640,7 @@ export class CoordinatorService {
       // The named model is the one that failed; the next start walks the role.
       model: undefined,
     });
-    if (choice.kind !== "start") return;
+    if (choice.kind === "refused") return;
     const failedName =
       this.#ports.candidateFacts?.(project, worker).label ?? String(worker.modelId);
     const resolved = this.#resolvedFrom(
@@ -2937,27 +3650,1654 @@ export class CoordinatorService {
       `first request on ${failedName} failed before any work`,
       watch.request,
     );
+    if (choice.kind === "propose") {
+      if (resolved.choice === undefined) return;
+      const expectedSlotRole: CoordinatorWorkerRole =
+        typeof resolved.choice.rank === "object" && "borrowed" in resolved.choice.rank
+          ? resolved.choice.rank.borrowed
+          : choice.role;
+      const consentRole: CoordinatorWorkerRole =
+        effectiveWorkerRoleSlot(roles, expectedSlotRole)?.askBeforeUsing === true
+          ? expectedSlotRole
+          : choice.role;
+      // Record a versioned first-turn fallback review so the person can review
+      // the replacement model, cost, and reason before starting it once.
+      this.#recordPendingFallbackReview({
+        coordinator,
+        project,
+        workerThreadId: worker.id,
+        workerTitle: worker.title,
+        failedProviderInstanceId: worker.providerInstanceId,
+        failedModelId: worker.modelId,
+        failedName,
+        watch,
+        candidate: choice.candidate,
+        role: choice.role,
+        consentRole,
+        choice: resolved.choice,
+        resolvedModelName: resolved.modelName,
+        expiresAtMs,
+      });
+      return;
+    }
     if (resolved.choice === undefined || this.#ports.moveWorkerToModel === undefined) return;
-    const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, resolved.choice);
+    const offeredChoice = resolved.choice;
+    const movedFrom: FallbackMovedFrom = {
+      providerInstanceId: worker.providerInstanceId,
+      modelId: worker.modelId,
+      choice: worker.coordinatorChoice,
+      modelOptionValues: worker.modelOptionValues,
+    };
+    const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, offeredChoice);
     if (moved !== "moved") return;
-    const turn = await this.#ports.startHostTurn(
-      worker.id,
-      watch.prompt,
-      coordinatorSender(coordinator),
-    );
-    if (turn.status !== "started") return;
-    this.#ports.counts.recordHostTurn(String(worker.id), {
-      operationId: turn.operationId,
-      hop: this.#ports.counts.hostTurn(String(worker.id))?.hop ?? 0,
+    // From here the worker sits on a model it has not run on. Every way out
+    // that starts no turn puts it back first, so it is never left on a model
+    // nobody agreed to, and a host that stops has seconds, not the length of
+    // an offer, in which to strand it there.
+    const putBack = () =>
+      this.#returnMovedWorker({
+        workerThreadId: String(worker.id),
+        offered: choice.candidate,
+        failedOperationId: watch.operationId,
+        movedFrom,
+        offeredChoice,
+      });
+    // Revalidate live coordinator, project, worker, original 15-minute prompt
+    // lifetime, live role eligibility, and Ask before using consent AFTER the
+    // async move and IMMEDIATELY BEFORE admitting the replacement turn.
+    const nowMs = this.#ports.now();
+    const liveCoordinator = this.#ports.readThread(String(coordinator.id));
+    const liveWorker = this.#ports.readThread(String(worker.id));
+    const liveProject =
+      liveWorker === undefined ? undefined : this.#ports.readProject(liveWorker.projectId);
+    const liveRoles = liveWorker === undefined ? undefined : this.#rolesFor(liveWorker);
+    if (
+      nowMs >= expiresAtMs ||
+      liveCoordinator === undefined ||
+      liveCoordinator.lifecycle !== "active" ||
+      this.#isCoordinatorDone(liveCoordinator) ||
+      !this.#readsAsCoordinator(liveCoordinator) ||
+      liveWorker === undefined ||
+      liveWorker.lifecycle !== "active" ||
+      liveWorker.completedAt !== undefined ||
+      liveWorker.markedDoneAt !== undefined ||
+      liveProject === undefined ||
+      liveProject.type !== THREAD_ROUTE.checkout ||
+      liveProject.lifecycle !== "active" ||
+      liveRoles === undefined ||
+      !workerRolesConfigured(liveRoles)
+    ) {
+      await putBack();
+      return;
+    }
+    const { latestTurn } = this.#ports.threadActivity(String(liveWorker.id));
+    if (
+      latestTurn?.id !== watch.operationId ||
+      String(liveWorker.providerInstanceId) !== String(choice.candidate.providerInstanceId) ||
+      String(liveWorker.modelId) !== String(choice.candidate.modelId)
+    ) {
+      // A person or another turn has taken the worker on. It is theirs.
+      return;
+    }
+    const expectedSlotRole: CoordinatorWorkerRole =
+      typeof resolved.choice.rank === "object" && "borrowed" in resolved.choice.rank
+        ? resolved.choice.rank.borrowed
+        : choice.role;
+    const liveSlot = effectiveWorkerRoleSlot(liveRoles, expectedSlotRole);
+    const stillListedInLiveRole =
+      liveSlot !== undefined &&
+      liveSlot.candidates.some(
+        (candidate) =>
+          String(candidate.providerInstanceId) === String(choice.candidate.providerInstanceId) &&
+          String(candidate.modelId) === String(choice.candidate.modelId),
+      );
+    const liveChoiceFacts = this.#choiceFacts(liveProject, liveRoles, tried);
+    const candidateFact = this.#ports.candidateFacts?.(liveProject, choice.candidate);
+    const imagesSatisfied =
+      watch.request.needsImages !== true ||
+      candidateFact === undefined ||
+      candidateFact.readsImages ||
+      liveChoiceFacts.seesImagesAvailable === true;
+    const reviewedKind = watch.request.reviewedProviderKind;
+    const independentReviewSatisfied =
+      reviewedKind === undefined ||
+      candidateFact === undefined ||
+      candidateFact.providerKind !== reviewedKind ||
+      liveSlot === undefined ||
+      !liveSlot.candidates.some((candidate) => {
+        const cf = this.#ports.candidateFacts?.(liveProject, candidate);
+        return (
+          cf !== undefined &&
+          cf.providerKind !== reviewedKind &&
+          !tried.includes(`${String(candidate.providerInstanceId)}:${String(candidate.modelId)}`) &&
+          cf.notReady === undefined &&
+          cf.usageLimit === undefined &&
+          cf.allowed &&
+          cf.toolsVerified
+        );
+      });
+    const candidateEligible =
+      stillListedInLiveRole &&
+      imagesSatisfied &&
+      independentReviewSatisfied &&
+      (candidateFact === undefined ||
+        (candidateFact.notReady === undefined &&
+          candidateFact.usageLimit === undefined &&
+          candidateFact.allowed &&
+          candidateFact.toolsVerified));
+    if (!candidateEligible) {
+      await putBack();
+      return;
+    }
+    const liveChoice = chooseWorkerModel(liveRoles, liveChoiceFacts, {
+      ...watch.request,
+      model: undefined,
     });
-    this.#firstTurns.set(String(worker.id), {
+    if (liveChoice.kind === "refused") {
+      await putBack();
+      return;
+    }
+    const requiresLiveConsent =
+      liveChoice.kind === "propose" ||
+      effectiveWorkerRoleSlot(liveRoles, choice.role)?.askBeforeUsing === true ||
+      liveSlot?.askBeforeUsing === true;
+    // What the offer needs once the worker is back where it was. A worker the
+    // host could not put back keeps the record of the move, so a decline or
+    // the end of the offer tries again.
+    const offerAfter = (back: "returned" | "refused") =>
+      back === "returned" ? {} : { movedToProposed: true as const, movedFrom };
+    if (requiresLiveConsent) {
+      const consentRole: CoordinatorWorkerRole =
+        liveSlot?.askBeforeUsing === true ? expectedSlotRole : choice.role;
+      // The setting asked for a person only after the move. The worker goes
+      // back before the offer is made, so it waits where it failed and not on
+      // the model the person has yet to agree to.
+      const back = await putBack();
+      // A person or another turn took the worker on meanwhile. It is theirs,
+      // and an offer for it could be neither approved nor usefully declined.
+      if (back === "taken") return;
+      this.#recordPendingFallbackReview({
+        coordinator: liveCoordinator,
+        project: liveProject,
+        workerThreadId: liveWorker.id,
+        workerTitle: liveWorker.title,
+        failedProviderInstanceId: worker.providerInstanceId,
+        failedModelId: worker.modelId,
+        failedName,
+        watch,
+        candidate: choice.candidate,
+        role: choice.role,
+        consentRole,
+        choice: offeredChoice,
+        resolvedModelName: resolved.modelName,
+        expiresAtMs,
+        ...offerAfter(back),
+      });
+      return;
+    }
+    const turn = await this.#ports
+      .startHostTurn(liveWorker.id, watch.prompt, coordinatorSender(liveCoordinator))
+      .catch(
+        (error: unknown) =>
+          ({
+            status: "refused",
+            message:
+              error instanceof Error && error.message.length > 0
+                ? error.message.slice(0, 400)
+                : "The turn did not start.",
+          }) as const,
+      );
+    if (turn.status !== "started") {
+      // The host chose this model by itself and then could not start on it.
+      // The watch is over, so nothing would try again. The worker goes back
+      // and the start becomes an offer a person can approve to retry.
+      const back = await putBack();
+      // The start was refused because a person or another turn took the
+      // worker on first. It is theirs, so no offer is made for it.
+      if (back === "taken") return;
+      const proposedName =
+        this.#ports.candidateFacts?.(liveProject, choice.candidate).label ??
+        resolved.modelName ??
+        String(choice.candidate.modelId);
+      this.#recordPendingFallbackReview({
+        coordinator: liveCoordinator,
+        project: liveProject,
+        workerThreadId: liveWorker.id,
+        workerTitle: liveWorker.title,
+        failedProviderInstanceId: worker.providerInstanceId,
+        failedModelId: worker.modelId,
+        failedName,
+        watch,
+        candidate: choice.candidate,
+        role: choice.role,
+        consentRole: choice.role,
+        choice: offeredChoice,
+        resolvedModelName: resolved.modelName,
+        expiresAtMs,
+        reason: `${failedName} failed before any work, and the start on ${proposedName} was refused: ${turn.message}`,
+        ...offerAfter(back),
+      });
+      return;
+    }
+    this.#ports.counts.recordHostTurn(String(liveWorker.id), {
+      operationId: turn.operationId,
+      hop: this.#ports.counts.hostTurn(String(liveWorker.id))?.hop ?? 0,
+    });
+    this.#firstTurns.set(String(liveWorker.id), {
       ...watch,
       operationId: turn.operationId,
       providerInstanceId: resolved.providerInstanceId,
       modelId: resolved.modelId,
       tried: [...tried, `${resolved.providerInstanceId}:${resolved.modelId}`],
-      startedAt: this.#ports.now(),
+      startedAt: watch.startedAt,
     });
+  }
+
+  #recordPendingFallbackReview(input: {
+    readonly coordinator: ThreadWithCheckout;
+    readonly project: Project;
+    readonly workerThreadId: ThreadId;
+    readonly workerTitle: string;
+    readonly failedProviderInstanceId: ThreadWithCheckout["providerInstanceId"];
+    readonly failedModelId: ThreadWithCheckout["modelId"];
+    readonly failedName: string;
+    readonly watch: WatchedFirstTurn;
+    readonly candidate: NativeHarnessSlotCandidate;
+    readonly role: CoordinatorWorkerRole;
+    readonly consentRole: CoordinatorWorkerRole;
+    readonly choice: CoordinatorWorkerChoice;
+    readonly resolvedModelName: string | undefined;
+    readonly expiresAtMs: number;
+    readonly movedToProposed?: true;
+    readonly movedFrom?: FallbackMovedFrom;
+    /** Why a person is asked, when it is not the role's Ask before using. */
+    readonly reason?: string;
+  }): void {
+    const existing = [...this.#fallbackReviews.values()].find(
+      (item) =>
+        String(item.workerThreadId) === String(input.workerThreadId) &&
+        item.failedOperationId === input.watch.operationId &&
+        (item.status === "pending" || item.status === "running"),
+    );
+    if (existing !== undefined) return;
+    const nowMs = this.#ports.now();
+    if (nowMs >= input.expiresAtMs) return;
+    const proposedFact = this.#ports.candidateFacts?.(input.project, input.candidate);
+    const proposedModelName =
+      proposedFact?.label ?? input.resolvedModelName ?? String(input.candidate.modelId);
+    const nowIso = decodeUtcTimestamp(new Date(nowMs).toISOString());
+    const fallbackId = this.#ports.uuid();
+    const review: CoordinatorFallbackReview = {
+      fallbackId,
+      coordinatorThreadId: input.coordinator.id,
+      projectId: input.project.id,
+      workerThreadId: input.workerThreadId,
+      workerTitle: clampBoundedText(input.workerTitle, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+      failedOperationId: clampBoundedText(input.watch.operationId, 128),
+      failedProviderInstanceId: input.failedProviderInstanceId,
+      failedModelId: input.failedModelId,
+      failedModelName: clampBoundedText(input.failedName, 256),
+      proposedProviderInstanceId: input.candidate.providerInstanceId,
+      proposedModelId: input.candidate.modelId,
+      proposedModelName: clampBoundedText(proposedModelName, 256),
+      role: input.role,
+      choice: input.choice,
+      reasonForConsent: clampBoundedText(
+        input.reason ??
+          `${input.failedName} failed before any work; ${WORKER_ROLE_NAMES[input.consentRole]} asks before using ${proposedModelName}.`,
+        400,
+      ),
+      requiresApproval: true,
+      status: "pending",
+      version: 1 as AggregateVersion,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    this.#fallbackReviews.set(fallbackId, review);
+    this.#fallbackWatchMeta.set(fallbackId, {
+      watch: input.watch,
+      candidate: input.candidate,
+      choice: input.choice,
+      expiresAtMs: input.expiresAtMs,
+      ...(input.movedToProposed === true ? { movedToProposed: true as const } : {}),
+      ...(input.movedFrom === undefined ? {} : { movedFrom: input.movedFrom }),
+    });
+  }
+
+  /** Lists first-turn fallback reviews owned by one coordinator. */
+  fallbackReviewsOf(coordinatorThreadId: string): ReadonlyArray<CoordinatorFallbackReview> {
+    this.#expireStaleFallbackReviews();
+    return [...this.#fallbackReviews.values()].filter(
+      (review) => String(review.coordinatorThreadId) === coordinatorThreadId,
+    );
+  }
+
+  /**
+   * Re-reads live coordinator, project, worker, expiry, and role-eligibility
+   * state for an in-progress first-turn fallback approval. Invoked BOTH before
+   * `moveWorkerToModel` and immediately after `await moveWorkerToModel` prior
+   * to `startHostTurn` so a coordinator completed, stopped, or reconfigured
+   * mid-move can never admit a replacement turn.
+   */
+  #validateFallbackApprovalLive(
+    coordinatorThreadId: string,
+    review: CoordinatorFallbackReview,
+    meta: {
+      readonly watch: WatchedFirstTurn;
+      readonly candidate: NativeHarnessSlotCandidate;
+      readonly choice: CoordinatorWorkerChoice;
+      readonly expiresAtMs: number;
+      readonly movedToProposed?: true;
+    },
+    movedToProposed: boolean,
+  ):
+    | {
+        readonly ok: true;
+        readonly worker: ThreadWithCheckout;
+        readonly coordinator: ThreadWithCheckout;
+        readonly project: Project;
+      }
+    | {
+        readonly ok: false;
+        readonly outcome: Extract<CoordinatorFallbackOutcome, { readonly status: "refused" }>;
+        readonly settleReview?: { readonly status: "superseded"; readonly resultNote: string };
+      } {
+    const nowMs = this.#ports.now();
+    const worker = this.#ports.readThread(String(review.workerThreadId));
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    const project = worker === undefined ? undefined : this.#ports.readProject(worker.projectId);
+    if (
+      worker === undefined ||
+      coordinator === undefined ||
+      coordinator.lifecycle !== "active" ||
+      this.#isCoordinatorDone(coordinator) ||
+      !this.#readsAsCoordinator(coordinator) ||
+      project?.type !== THREAD_ROUTE.checkout ||
+      project.lifecycle !== "active"
+    ) {
+      const coordinatorDone = coordinator !== undefined && this.#isCoordinatorDone(coordinator);
+      const message = coordinatorDone
+        ? "The coordinator is already completed and cannot start a replacement turn."
+        : "The worker or coordinator is no longer available for fallback.";
+      return {
+        ok: false,
+        outcome: { status: "refused", reason: "worker-changed", message },
+        settleReview: { status: "superseded", resultNote: clampBoundedText(message, 400) },
+      };
+    }
+    if (nowMs >= meta.expiresAtMs) {
+      return {
+        ok: false,
+        outcome: {
+          status: "refused",
+          reason: "fallback-not-eligible",
+          message: "This fallback review expired after 15 minutes.",
+        },
+        settleReview: {
+          status: "superseded",
+          resultNote: "Replacement model offer expired after 15 minutes.",
+        },
+      };
+    }
+    // Re-run live role selection eligibility: refuse if roles were cleared or
+    // the proposed replacement model was removed from its live role slot.
+    const liveRoles = this.#rolesFor(worker);
+    const expectedSlotRole: CoordinatorWorkerRole =
+      typeof review.choice.rank === "object" && "borrowed" in review.choice.rank
+        ? review.choice.rank.borrowed
+        : review.role;
+    const liveSlot =
+      liveRoles !== undefined && workerRolesConfigured(liveRoles)
+        ? effectiveWorkerRoleSlot(liveRoles, expectedSlotRole)
+        : undefined;
+    const stillListedInLiveRole =
+      liveSlot !== undefined &&
+      liveSlot.candidates.some(
+        (candidate) =>
+          String(candidate.providerInstanceId) === String(review.proposedProviderInstanceId) &&
+          String(candidate.modelId) === String(review.proposedModelId),
+      );
+    const { latestTurn } = this.#ports.threadActivity(String(worker.id));
+    const personChangedModel = movedToProposed
+      ? String(worker.providerInstanceId) !== String(review.proposedProviderInstanceId) ||
+        String(worker.modelId) !== String(review.proposedModelId)
+      : String(worker.providerInstanceId) !== String(review.failedProviderInstanceId) ||
+        String(worker.modelId) !== String(review.failedModelId);
+    const failedBeforeAnyWork =
+      this.#ports.firstTurnFailedBeforeWork?.(String(worker.id), review.failedOperationId) === true;
+    const candidateFact = this.#ports.candidateFacts?.(project, meta.candidate);
+    // The models this worker already failed on. An offer outlives the few
+    // minutes a failed provider reads as down, and once that mark clears the
+    // failed model would count as the better choice again and refuse the
+    // approval. The automatic path skips them the same way.
+    const tried = [
+      ...meta.watch.tried,
+      `${String(review.failedProviderInstanceId)}:${String(review.failedModelId)}`,
+    ];
+    const choiceFacts =
+      liveRoles === undefined ? undefined : this.#choiceFacts(project, liveRoles, tried);
+    const imagesSatisfied =
+      meta.watch.request.needsImages !== true ||
+      candidateFact === undefined ||
+      candidateFact.readsImages ||
+      choiceFacts?.seesImagesAvailable === true;
+    const reviewedKind = meta.watch.request.reviewedProviderKind;
+    const independentReviewSatisfied =
+      reviewedKind === undefined ||
+      candidateFact === undefined ||
+      candidateFact.providerKind !== reviewedKind ||
+      liveSlot === undefined ||
+      !liveSlot.candidates.some((candidate) => {
+        const cf = this.#ports.candidateFacts?.(project, candidate);
+        return (
+          cf !== undefined &&
+          cf.providerKind !== reviewedKind &&
+          !tried.includes(`${String(candidate.providerInstanceId)}:${String(candidate.modelId)}`) &&
+          cf.notReady === undefined &&
+          cf.usageLimit === undefined &&
+          cf.allowed &&
+          cf.toolsVerified
+        );
+      });
+    const candidateEligible =
+      stillListedInLiveRole &&
+      imagesSatisfied &&
+      independentReviewSatisfied &&
+      (candidateFact === undefined ||
+        (candidateFact.notReady === undefined &&
+          candidateFact.usageLimit === undefined &&
+          candidateFact.allowed &&
+          candidateFact.toolsVerified));
+    const eligibility = evaluateFirstTurnFallbackEligibility({
+      isFirstTurn: latestTurn?.id === review.failedOperationId,
+      failedBeforeAnyWork,
+      availabilityFailure: true,
+      workerActive: worker.lifecycle === "active",
+      workerSettled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
+      personChangedModel,
+      hasEligibleReplacement: candidateEligible,
+    });
+    if (!eligibility.eligible) {
+      return {
+        ok: false,
+        outcome: {
+          status: "refused",
+          reason:
+            eligibility.reason === "no-eligible-replacement"
+              ? "model-unavailable"
+              : "fallback-not-eligible",
+          message: eligibility.message,
+        },
+      };
+    }
+    return { ok: true, worker, coordinator, project };
+  }
+
+  /**
+   * Resolves a versioned first-turn fallback review (approve or decline).
+   * Enforces the 15-minute expiry TTL anchored to the original prompt start,
+   * revalidates live role selection, coordinator/worker eligibility, model
+   * availability, and version on the host BOTH before and after
+   * `moveWorkerToModel`, atomically reserves the decision before any async
+   * move/turn call so concurrent approve/decline never both succeed, and
+   * preserves recoverable post-move state if `moveWorkerToModel` succeeds while
+   * `startHostTurn` is temporarily refused.
+   */
+  async resolveFallbackReview(
+    coordinatorThreadId: string,
+    command: CoordinatorFallbackCommand,
+    /** The person deciding, as the route resolved them. Journaled on the move. */
+    actor?: EventActor,
+  ): Promise<CoordinatorFallbackOutcome> {
+    this.#expireStaleFallbackReviews();
+    const review = this.#fallbackReviews.get(command.fallbackId);
+    if (review === undefined || String(review.coordinatorThreadId) !== coordinatorThreadId) {
+      return {
+        status: "refused",
+        reason: "fallback-not-found",
+        message: "The fallback review was not found.",
+      };
+    }
+    if (this.#fallbackInFlight.has(review.fallbackId)) {
+      return {
+        status: "refused",
+        reason: "fallback-changed",
+        message: "Another decision for this fallback review is already in progress.",
+      };
+    }
+    if (review.status === "running") {
+      return {
+        status: "already-running",
+        review,
+        message: `Fallback on ${review.proposedModelName} is already running. Duplicate approval and retry are suppressed.`,
+      };
+    }
+    if (
+      review.status === "superseded" &&
+      review.resultNote?.includes("expired after 15 minutes") === true
+    ) {
+      return {
+        status: "refused",
+        reason: "fallback-not-eligible",
+        message: "This fallback review expired after 15 minutes.",
+      };
+    }
+    if (Number(review.version) !== Number(command.expectedVersion)) {
+      return {
+        status: "refused",
+        reason: "fallback-changed",
+        message: "This fallback review changed. Refresh before deciding.",
+      };
+    }
+    if (review.status !== "pending") {
+      return {
+        status: "refused",
+        reason: "fallback-not-eligible",
+        message: "This fallback review is no longer pending.",
+      };
+    }
+    const nowMs = this.#ports.now();
+    const nowIso = decodeUtcTimestamp(new Date(nowMs).toISOString());
+    if (command.kind === "decline-first-turn-fallback") {
+      // A start that was refused after the move left the worker on the model
+      // now being declined. It goes back first, so declining means the worker
+      // does not run there.
+      const movedFrom = this.#fallbackWatchMeta.get(review.fallbackId)?.movedFrom;
+      let where = "";
+      if (movedFrom !== undefined) {
+        this.#fallbackInFlight.add(review.fallbackId);
+        try {
+          const back = await this.#returnReviewedWorker(review, movedFrom);
+          where =
+            back === "returned"
+              ? ` The worker is back on ${review.failedModelName}.`
+              : back === "refused"
+                ? ` The worker is still on ${review.proposedModelName}. Change its model before it runs again.`
+                : "";
+        } finally {
+          this.#fallbackInFlight.delete(review.fallbackId);
+        }
+      }
+      const declined: CoordinatorFallbackReview = {
+        ...review,
+        status: "declined",
+        version: (Number(review.version) + 1) as AggregateVersion,
+        updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+        resultNote: clampBoundedText(`Replacement model declined.${where}`, 400),
+      };
+      this.#fallbackReviews.set(review.fallbackId, declined);
+      this.#fallbackWatchMeta.delete(review.fallbackId);
+      return { status: "declined", review: declined };
+    }
+    const meta = this.#fallbackWatchMeta.get(review.fallbackId);
+    if (meta === undefined) {
+      return {
+        status: "refused",
+        reason: "worker-changed",
+        message: "The worker or coordinator is no longer available for fallback.",
+      };
+    }
+    const alreadyMovedToProposed = meta.movedToProposed === true;
+    const preCheck = this.#validateFallbackApprovalLive(
+      coordinatorThreadId,
+      review,
+      meta,
+      alreadyMovedToProposed,
+    );
+    if (!preCheck.ok) {
+      if (preCheck.settleReview !== undefined) {
+        const settled: CoordinatorFallbackReview = {
+          ...review,
+          status: preCheck.settleReview.status,
+          version: (Number(review.version) + 1) as AggregateVersion,
+          updatedAt: nowIso,
+          resultNote: preCheck.settleReview.resultNote,
+        };
+        this.#fallbackReviews.set(review.fallbackId, settled);
+        if (meta.movedFrom !== undefined) {
+          this.#fallbackReturns.set(review.fallbackId, {
+            review: settled,
+            movedFrom: meta.movedFrom,
+          });
+        }
+        this.#fallbackWatchMeta.delete(review.fallbackId);
+      }
+      return preCheck.outcome;
+    }
+    const moveWorkerToModel = this.#ports.moveWorkerToModel;
+    if (!alreadyMovedToProposed && moveWorkerToModel === undefined) {
+      return {
+        status: "refused",
+        reason: "turn-not-started",
+        message: "Moving the worker to another model is unavailable on this host.",
+      };
+    }
+    // Atomically reserve this fallback decision BEFORE awaiting any async move
+    // or turn start so a concurrent decline or duplicate approve cannot race.
+    this.#fallbackInFlight.add(review.fallbackId);
+    try {
+      let activeWorker = preCheck.worker;
+      let activeCoordinator = preCheck.coordinator;
+      if (!alreadyMovedToProposed && moveWorkerToModel !== undefined) {
+        const movedFrom: FallbackMovedFrom = {
+          providerInstanceId: activeWorker.providerInstanceId,
+          modelId: activeWorker.modelId,
+          choice: activeWorker.coordinatorChoice,
+          modelOptionValues: activeWorker.modelOptionValues,
+        };
+        const moved = await moveWorkerToModel(activeWorker, meta.candidate, meta.choice, actor);
+        if (moved !== "moved") {
+          return {
+            status: "refused",
+            reason: "worker-changed",
+            message: "The worker changed before it could move to the replacement model.",
+          };
+        }
+        // Persist recoverable post-move state so a temporary turn refusal
+        // (e.g. spend ceiling or capacity) can retry without tripping
+        // `personChangedModel` or re-moving the worker. It also records where
+        // the worker came from, so a decline or the end of the offer puts it
+        // back.
+        const movedMeta = { ...meta, movedToProposed: true as const, movedFrom };
+        this.#fallbackWatchMeta.set(review.fallbackId, movedMeta);
+        // Revalidate live coordinator, project, worker, expiry, and role
+        // eligibility AFTER `await moveWorkerToModel` and BEFORE admitting the
+        // replacement turn so completion or role changes mid-move cannot start
+        // a turn.
+        const postCheck = this.#validateFallbackApprovalLive(
+          coordinatorThreadId,
+          review,
+          movedMeta,
+          true,
+        );
+        if (!postCheck.ok) {
+          if (postCheck.settleReview !== undefined) {
+            const settled: CoordinatorFallbackReview = {
+              ...review,
+              status: postCheck.settleReview.status,
+              version: (Number(review.version) + 1) as AggregateVersion,
+              updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+              resultNote: postCheck.settleReview.resultNote,
+            };
+            this.#fallbackReviews.set(review.fallbackId, settled);
+            this.#fallbackReturns.set(review.fallbackId, { review: settled, movedFrom });
+            this.#fallbackWatchMeta.delete(review.fallbackId);
+          }
+          return postCheck.outcome;
+        }
+        activeWorker = postCheck.worker;
+        activeCoordinator = postCheck.coordinator;
+      }
+      const turn = await this.#ports
+        .startHostTurn(activeWorker.id, meta.watch.prompt, coordinatorSender(activeCoordinator))
+        .catch(
+          (error: unknown) =>
+            ({
+              status: "refused",
+              message:
+                error instanceof Error && error.message.length > 0
+                  ? error.message.slice(0, 400)
+                  : "The turn did not start.",
+            }) as const,
+        );
+      if (turn.status !== "started") {
+        this.#fallbackReviews.set(review.fallbackId, {
+          ...review,
+          updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+          resultNote: clampBoundedText(
+            `Moved to ${review.proposedModelName}, but the turn did not start: ${turn.message}`,
+            400,
+          ),
+        });
+        return {
+          status: "refused",
+          reason: "turn-not-started",
+          message: turn.message,
+        };
+      }
+      this.#ports.counts.recordHostTurn(String(activeWorker.id), {
+        operationId: turn.operationId,
+        hop: this.#ports.counts.hostTurn(String(activeWorker.id))?.hop ?? 0,
+      });
+      const completedNowIso = decodeUtcTimestamp(new Date(this.#ports.now()).toISOString());
+      const running: CoordinatorFallbackReview = {
+        ...review,
+        status: "running",
+        version: (Number(review.version) + 1) as AggregateVersion,
+        updatedAt: completedNowIso,
+        startedOperationId: turn.operationId,
+        resultNote: clampBoundedText(`Started on ${review.proposedModelName}.`, 400),
+      };
+      this.#fallbackReviews.set(review.fallbackId, running);
+      this.#fallbackWatchMeta.delete(review.fallbackId);
+      this.#firstTurns.set(String(activeWorker.id), {
+        ...meta.watch,
+        operationId: turn.operationId,
+        providerInstanceId: String(meta.candidate.providerInstanceId),
+        modelId: String(meta.candidate.modelId),
+        tried: [
+          ...meta.watch.tried,
+          `${String(meta.candidate.providerInstanceId)}:${String(meta.candidate.modelId)}`,
+        ],
+        startedAt: meta.watch.startedAt,
+      });
+      return { status: "started", review: running };
+    } finally {
+      this.#fallbackInFlight.delete(review.fallbackId);
+    }
+  }
+
+  /**
+   * Revalidates a pending proposal's configuration (and capacity/spend when
+   * dispatching) against current host facts before saving edits or starting.
+   */
+  validateProposalForHost(input: {
+    readonly proposal: CodePlannerWorkProposal;
+    readonly mode: "edit" | "dispatch";
+    readonly providerInstanceId?: ProviderInstanceId | undefined;
+    readonly modelId?: ProviderModelId | undefined;
+    readonly executionPolicy: ProviderExecutionPolicy;
+  }):
+    | { readonly status: "ok"; readonly modelName?: string | undefined }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      } {
+    const coordinator = this.#ports.readThread(String(input.proposal.plannerThreadId));
+    if (
+      coordinator === undefined ||
+      !this.#readsAsCoordinator(coordinator) ||
+      this.#isCoordinatorDone(coordinator)
+    ) {
+      return {
+        status: "refused",
+        reason: "creation-not-started",
+        message: "The coordinator is no longer active.",
+      };
+    }
+    const project = this.#ports.readProject(input.proposal.projectId);
+    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
+      return {
+        status: "refused",
+        reason: "creation-not-started",
+        message: "The destination Project is no longer active.",
+      };
+    }
+    const providerId =
+      input.providerInstanceId ??
+      input.proposal.workerOptions?.providerInstanceId ??
+      coordinator.providerInstanceId;
+    const modelId = input.modelId ?? input.proposal.workerOptions?.modelId ?? coordinator.modelId;
+    const fact = this.#ports.candidateFacts?.(project, {
+      providerInstanceId: providerId,
+      modelId,
+    });
+    const roles = this.#rolesFor(coordinator);
+    const reviewedKind = input.proposal.workerOptions?.reviewedProviderKind;
+    let otherProviderAvailableForReview: boolean | undefined;
+    if (reviewedKind !== undefined && roles !== undefined) {
+      otherProviderAvailableForReview = WORKER_ROLE_ORDER.some((role) =>
+        (effectiveWorkerRoleSlot(roles, role)?.candidates ?? []).some((candidate) => {
+          const cf = this.#ports.candidateFacts?.(project, candidate);
+          return (
+            cf !== undefined &&
+            cf.providerKind !== reviewedKind &&
+            cf.notReady === undefined &&
+            cf.usageLimit === undefined &&
+            cf.allowed &&
+            cf.toolsVerified
+          );
+        }),
+      );
+    }
+    const unavailableReason =
+      fact === undefined
+        ? undefined
+        : fact.notReady !== undefined
+          ? `${fact.label} (${fact.providerName}) is ${statusOf(fact)}.`
+          : fact.usageLimit !== undefined
+            ? `${fact.label} (${fact.providerName}) is ${statusOf(fact)}.`
+            : undefined;
+    const validation = validateCoordinatorProposalConfig({
+      ...(input.proposal.workerOptions?.task === undefined
+        ? {}
+        : { task: input.proposal.workerOptions.task }),
+      executionPolicy: input.executionPolicy,
+      coordinatorStrict: this.#ports.isStrict?.(String(coordinator.id)) !== false,
+      coordinatorLevel: coordinator.executionPolicy,
+      coordinatorMarked: this.#ports.isMarked(String(coordinator.id)),
+      ...(coordinator.coordinatorWorkerLevel === undefined
+        ? {}
+        : { fixedWorkerLevel: coordinator.coordinatorWorkerLevel }),
+      ...(project.accessLimit === undefined ? {} : { projectAccessLimit: project.accessLimit }),
+      ...(input.proposal.workerOptions?.executionPolicy === undefined
+        ? {}
+        : { originalProposedLevel: input.proposal.workerOptions.executionPolicy }),
+      ...(input.proposal.workerOptions?.needsImages === true ? { needsImages: true } : {}),
+      ...(this.#ports.seesImagesAvailable === undefined
+        ? {}
+        : { seesImagesAvailable: this.#ports.seesImagesAvailable(project) }),
+      ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+      ...(otherProviderAvailableForReview === undefined ? {} : { otherProviderAvailableForReview }),
+      ...(fact === undefined
+        ? {}
+        : {
+            candidate: {
+              available: fact.notReady === undefined && fact.usageLimit === undefined,
+              ...(unavailableReason === undefined ? {} : { unavailableReason }),
+              allowed: fact.allowed,
+              toolsVerified: fact.toolsVerified,
+              readsImages: fact.readsImages,
+              providerKind: fact.providerKind,
+            },
+          }),
+    });
+    if (!validation.valid) {
+      return { status: "refused", reason: validation.reason, message: validation.message };
+    }
+    if (input.mode === "dispatch") {
+      const settings = this.#ports.readSettings();
+      const openLimit = settings?.coordinatorOpenWorkerLimit ?? 6;
+      const openCount =
+        this.#openWorkers(coordinator).length +
+        this.#openStagedFor(String(coordinator.id)).length +
+        (this.#ports.linkedWorkers?.()?.openCount(String(coordinator.id)) ?? 0);
+      if (openCount >= openLimit) {
+        return {
+          status: "refused",
+          reason: "capacity-unavailable",
+          message: `This coordinator already has ${String(openLimit)} open or queued workers. Wait for one to settle before dispatching more.`,
+        };
+      }
+      const spend = this.#ports.spendCeilingAvailable?.({
+        projectId: project.id,
+        threadId: coordinator.id,
+      });
+      if (spend !== undefined && !spend.ok) {
+        return {
+          status: "refused",
+          reason: "spend-ceiling-exceeded",
+          message: spend.message,
+        };
+      }
+    }
+    return {
+      status: "ok",
+      ...(fact?.label === undefined ? {} : { modelName: fact.label.slice(0, 256) }),
+    };
+  }
+
+  /**
+   * Durably queues an approved coordinator proposal whose prerequisites are
+   * still running or pending, preserving its stable `assignmentId` (`proposal.id`)
+   * without creating a worktree or worker thread yet.
+   */
+  queueApprovedProposalStart(input: {
+    readonly proposal: CodePlannerWorkProposal;
+    readonly windowId: WindowId;
+    readonly after: ReadonlyArray<string>;
+    readonly stagedStartId?: string;
+  }):
+    | {
+        readonly status: "queued";
+        readonly stagedStartId: string;
+        readonly waitingFor: ReadonlyArray<string>;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      } {
+    const coordinator = this.#ports.readThread(String(input.proposal.plannerThreadId));
+    if (
+      coordinator === undefined ||
+      !this.#readsAsCoordinator(coordinator) ||
+      this.#isCoordinatorDone(coordinator)
+    ) {
+      return {
+        status: "refused",
+        reason: "creation-not-started",
+        message: "The coordinator is no longer active.",
+      };
+    }
+    const options = input.proposal.workerOptions;
+    const approvedExecutionPolicy: ProviderExecutionPolicy =
+      options?.executionPolicy ?? "approval-gated";
+    // The model the person approved: the one the proposal names, else the
+    // coordinator's at approval, which is what an immediate start would use.
+    // Pinned here so that changing the coordinator's model while this start
+    // waits cannot move the worker to a model nobody approved.
+    const approvedModel =
+      options?.providerInstanceId !== undefined && options.modelId !== undefined
+        ? { providerInstanceId: options.providerInstanceId, modelId: options.modelId }
+        : { providerInstanceId: coordinator.providerInstanceId, modelId: coordinator.modelId };
+    const call: CoordinatorStartInput = {
+      operation: "start",
+      title: input.proposal.title,
+      prompt: input.proposal.intent,
+      ...(approvedExecutionPolicy === "plan" ? {} : { level: approvedExecutionPolicy }),
+      ...(options?.task === undefined ? {} : { task: options.task }),
+      ...(options?.size === undefined ? {} : { size: options.size }),
+      ...(options?.reviews === undefined ? {} : { reviews: options.reviews }),
+      ...(options?.role === undefined ? {} : { role: options.role }),
+      ...(options?.risk === undefined ? {} : { risk: options.risk }),
+      ...(options?.needsImages === true ? { needsImages: true } : {}),
+      ...(options?.choice?.why === undefined ? {} : { why: options.choice.why }),
+      ...(options?.flow === undefined ? {} : { flow: options.flow }),
+      after: [...input.after],
+      ...(options?.baseFromDependency === true ? { baseFromDependency: true } : {}),
+    };
+    const stagedStartId = input.stagedStartId ?? this.#ports.uuid();
+    const item: QueuedCoordinatorStart = {
+      stagedStartId,
+      coordinatorThreadId: String(coordinator.id),
+      projectId: String(input.proposal.projectId),
+      windowId: String(input.windowId),
+      after: [...input.after],
+      ...(options?.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
+      profileAllowsStart: true,
+      assignmentId: String(input.proposal.id),
+      call,
+      queuedAt: new Date(this.#ports.now()).toISOString(),
+      approvedFromProposal: true,
+      approvedExecutionPolicy,
+      approvedProviderInstanceId: approvedModel.providerInstanceId,
+      approvedModelId: approvedModel.modelId,
+      ...(options?.modelOptionValues === undefined
+        ? {}
+        : { approvedModelOptionValues: options.modelOptionValues }),
+      ...(options?.choice === undefined ? {} : { approvedChoice: options.choice }),
+      ...(options?.modelName === undefined ? {} : { approvedModelName: options.modelName }),
+      ...(options?.needsImages === true ? { approvedNeedsImages: true as const } : {}),
+      ...(options?.reviewedProviderKind === undefined
+        ? {}
+        : { approvedReviewedProviderKind: options.reviewedProviderKind }),
+    };
+    this.#queueStagedStart(item);
+    return {
+      status: "queued",
+      stagedStartId,
+      waitingFor: [...input.after],
+    };
+  }
+
+  /**
+   * Takes the queued start of a proposal a person declined out of the queue.
+   * Refused while the sweep is creating its worker. From that point the
+   * worker exists or is about to, and declining would no longer stop it.
+   */
+  cancelQueuedProposalStart(proposal: CodePlannerWorkProposal):
+    | { readonly status: "cancelled" }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      } {
+    if (proposal.status !== "queued") return { status: "cancelled" };
+    if (this.#dispatchingStaged.has(proposal.stagedStartId)) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This assignment is starting now. Open its worker to stop it.",
+      };
+    }
+    const coordinatorThreadId = String(proposal.plannerThreadId);
+    // The worker of a queued proposal takes the proposal's id. One that
+    // exists was started, even where the host stopped before it said so.
+    const made = this.#ports.readThread(String(proposal.id));
+    if (made !== undefined && String(made.coordinatorThreadId) === coordinatorThreadId) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This assignment already started. Open its worker to stop it.",
+      };
+    }
+    const open = this.#openStagedFor(coordinatorThreadId).some(
+      (item) => item.stagedStartId === proposal.stagedStartId,
+    );
+    if (open) {
+      this.#settleStagedStart(coordinatorThreadId, proposal.stagedStartId, "cancelled", {
+        reason: "Declined before it started.",
+      });
+    }
+    return { status: "cancelled" };
+  }
+
+  /**
+   * Builds a strictly read-only snapshot of the coordinator's live worker
+   * dependency graph, recorded spend, automatic routing records, first-turn
+   * fallback reviews, and `Done when` evidence.
+   *
+   * Hard line: inspecting or refreshing this snapshot never starts a worker,
+   * creates a checkout, consumes a start, or calls a model.
+   */
+  workspaceGraphSnapshot(
+    coordinatorThreadId: string,
+    options?: {
+      readonly canViewProject?: (projectId: ProjectId) => boolean;
+    },
+  ): CoordinatorWorkspaceGraphSnapshot | undefined {
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
+    const project = this.#ports.readProject(coordinator.projectId);
+    if (project === undefined) return undefined;
+    const settings = this.#ports.readSettings();
+    const startingMode = coordinatorStartingFor({
+      settings: settings?.coordinatorStarting,
+      overrides: settings?.coordinatorStartingByProject,
+      projectId: String(coordinator.projectId),
+    });
+    const allOwnWorkers = this.#ports
+      .readThreads()
+      .filter((thread) => String(thread.coordinatorThreadId) === String(coordinator.id));
+    const stagedHistory = this.#historyStagedFor(coordinatorThreadId);
+    const referencedArchivedIds = new Set<string>();
+    for (const staged of stagedHistory) {
+      for (const depId of staged.after) referencedArchivedIds.add(depId);
+      // Retain settled/archived dispatched workers linked from staged history so
+      // their terminal state never regresses to queued.
+      if (staged.workerThreadId !== undefined) referencedArchivedIds.add(staged.workerThreadId);
+    }
+    for (const worker of allOwnWorkers) {
+      for (const depId of worker.coordinatorAfter ?? []) referencedArchivedIds.add(String(depId));
+    }
+    const proposalEntries = (this.#ports.readProposals?.(coordinator.projectId) ?? []).filter(
+      (entry) =>
+        entry.proposal.fromCoordinator === true &&
+        String(entry.proposal.plannerThreadId) === coordinatorThreadId,
+    );
+    for (const entry of proposalEntries) {
+      for (const depId of entry.proposal.workerOptions?.after ?? [])
+        referencedArchivedIds.add(depId);
+      if (entry.proposal.status === "confirmed") {
+        referencedArchivedIds.add(String(entry.proposal.createdThreadId));
+      }
+    }
+    const visibleWorkers = allOwnWorkers.filter(
+      (worker) => worker.lifecycle !== "archived" || referencedArchivedIds.has(String(worker.id)),
+    );
+    const evidenceById =
+      visibleWorkers.length === 0 ? undefined : this.#ports.threadEvidence?.(visibleWorkers);
+    const fallbackByWorker = new Map<string, CoordinatorFallbackReview>();
+    for (const review of this.fallbackReviewsOf(coordinatorThreadId)) {
+      if (review.status === "pending" || review.status === "running") {
+        fallbackByWorker.set(String(review.workerThreadId), review);
+      }
+    }
+    const openLimit = settings?.coordinatorOpenWorkerLimit ?? 6;
+    const openWorkerCount = this.#openWorkers(coordinator).length;
+    const atCapacity = openWorkerCount >= openLimit;
+
+    const workerInputs: RecordedWorkerGraphInput[] = visibleWorkers.map((worker) => {
+      const workerId = String(worker.id);
+      const { state, outcome, turnId } = this.#workerActivity(worker);
+      // The queue's record of a first turn that did not begin holds only
+      // until a turn does. A person who retries the worker ends it.
+      const stalledStart =
+        turnId === undefined
+          ? stagedHistory.find(
+              (item) => item.status === "blocked" && item.workerThreadId === workerId,
+            )
+          : undefined;
+      // The recorded reason already says the first turn did not start.
+      const firstTurnNotStarted =
+        stalledStart === undefined ? undefined : (stalledStart.reason ?? FIRST_TURN_NOT_STARTED);
+      const evidence = evidenceById?.get(workerId);
+      const prHead = this.#ports.workerPullRequestHead?.(workerId);
+      const pendingRequests = this.#ports.workerPendingRequests?.(workerId) ?? [];
+      const openEscalation = (this.#ports.escalations?.openFor(workerId) ?? []).find(
+        (esc) => esc.asks === "person" && !this.answerWaits(workerId, esc.escalationId),
+      );
+      const rawPendingRequest =
+        pendingRequests[0] ??
+        (openEscalation === undefined
+          ? undefined
+          : {
+              requestKey: `escalation:${openEscalation.escalationId}`,
+              kind: "escalation" as const,
+              summary: openEscalation.summary,
+            });
+      const pendingRequest =
+        rawPendingRequest === undefined
+          ? undefined
+          : {
+              requestKey: clampBoundedText(rawPendingRequest.requestKey, 256),
+              kind: rawPendingRequest.kind,
+              summary: clampBoundedText(rawPendingRequest.summary, 400),
+            };
+      const fact = this.#ports.candidateFacts?.(project, worker);
+      const settled = worker.completedAt !== undefined || worker.markedDoneAt !== undefined;
+      const failed = outcome.latestTurnFailed === true;
+      const prOpen =
+        prHead?.state === "open" ||
+        prHead?.state === "draft" ||
+        evidence?.pullRequest?.state === "open" ||
+        evidence?.pullRequest?.state === "draft";
+      const status: RecordedWorkerGraphInput["status"] =
+        pendingRequest !== undefined || state === "waiting-for-person"
+          ? "needs-you"
+          : state === "working"
+            ? "working"
+            : settled
+              ? "settled"
+              : worker.lifecycle === "archived"
+                ? "cancelled"
+                : failed
+                  ? "failed"
+                  : prOpen
+                    ? "in-review"
+                    : "finished";
+      const staleChecksRevision =
+        prHead?.headSha !== undefined &&
+        prHead.checksHeadSha !== undefined &&
+        prHead.headSha.toLowerCase() !== prHead.checksHeadSha.toLowerCase()
+          ? (true as const)
+          : undefined;
+      const pullRequest =
+        prHead !== undefined
+          ? {
+              repositoryOwner: clampBoundedText(prHead.repositoryOwner, 128),
+              repositoryName: clampBoundedText(prHead.repositoryName, 128),
+              number: prHead.number,
+              state: prHead.state,
+              ...(prHead.checks === undefined ? {} : { checks: prHead.checks }),
+              ...(prHead.headSha === undefined ? {} : { headSha: prHead.headSha }),
+              ...(prHead.checksHeadSha === undefined
+                ? {}
+                : { checksHeadSha: prHead.checksHeadSha }),
+              ...(staleChecksRevision === undefined ? {} : { staleChecksRevision }),
+            }
+          : undefined;
+      const changedFilesCount = evidence?.changedFiles;
+      const hasPartialEdits =
+        (changedFilesCount !== undefined && changedFilesCount > 0) ||
+        (evidence?.committedAhead !== undefined && evidence.committedAhead > 0) ||
+        evidence?.committedChanges === true;
+      const fallbackReview = fallbackByWorker.get(workerId);
+      const selectionReason = optionalBoundedText(
+        worker.coordinatorChoice?.why ?? worker.coordinatorChoice?.reason,
+        400,
+      );
+      const strict = this.#ports.isStrict?.(workerId);
+      const workerProjectName = clampBoundedText(
+        this.#ports.readProject(worker.projectId)?.name ?? project.name,
+        160,
+      );
+      const branchBase = optionalBoundedText(worker.deliveryTarget.proposedBaseBranch, 256);
+      const providerName = optionalBoundedText(fact?.providerName, 160);
+      const modelName = optionalBoundedText(fact?.label, 256);
+      return {
+        assignmentId: workerId,
+        threadId: worker.id,
+        title: clampBoundedText(worker.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+        status,
+        ...(worker.lifecycle === "archived" ? { archived: true } : {}),
+        projectId: worker.projectId,
+        projectName: workerProjectName,
+        ...(branchBase === undefined ? {} : { branchBase }),
+        providerInstanceId: worker.providerInstanceId,
+        ...(providerName === undefined ? {} : { providerName }),
+        modelId: worker.modelId,
+        ...(modelName === undefined ? {} : { modelName }),
+        ...(worker.coordinatorChoice?.role === undefined
+          ? {}
+          : { role: worker.coordinatorChoice.role }),
+        ...(selectionReason === undefined ? {} : { selectionReason }),
+        accessLevel: worker.executionPolicy,
+        ...(strict === undefined ? {} : { strict }),
+        ...(worker.coordinatorAfter === undefined
+          ? {}
+          : { after: worker.coordinatorAfter.map(String) }),
+        ...(pendingRequest === undefined ? {} : { pendingRequest }),
+        ...(firstTurnNotStarted === undefined
+          ? {}
+          : { firstTurnNotStarted: clampBoundedText(firstTurnNotStarted, 400) }),
+        ...(hasPartialEdits ? { hasPartialEdits: true } : {}),
+        ...(changedFilesCount === undefined ? {} : { changedFilesCount }),
+        ...(fallbackReview === undefined ? {} : { fallbackReviewId: fallbackReview.fallbackId }),
+        ...(pullRequest === undefined ? {} : { pullRequest }),
+        createdAt: worker.createdAt,
+        updatedAt: worker.updatedAt,
+      };
+    });
+
+    const stagedInputs: RecordedStagedStartGraphInput[] = stagedHistory.map((item) => {
+      const providerId =
+        item.approvedProviderInstanceId ??
+        (item.call.providerInstanceId === undefined
+          ? undefined
+          : (item.call.providerInstanceId as ProviderInstanceId));
+      const modelId =
+        item.approvedModelId ??
+        (item.call.modelId === undefined ? undefined : (item.call.modelId as ProviderModelId));
+      const fact =
+        providerId !== undefined && modelId !== undefined
+          ? this.#ports.candidateFacts?.(project, { providerInstanceId: providerId, modelId })
+          : undefined;
+      const selectionReason = optionalBoundedText(
+        item.approvedChoice?.why ?? item.approvedChoice?.reason ?? item.call.why,
+        400,
+      );
+      const accessLevel = item.approvedExecutionPolicy ?? item.call.level;
+      const summary = optionalBoundedText(item.call.prompt, 4_000);
+      // A person who declines a blocked assignment has dealt with it. It
+      // reads as cancelled from then on, not as a block still to resolve.
+      const declined =
+        item.approvedFromProposal === true &&
+        item.assignmentId !== undefined &&
+        item.status !== "dispatched" &&
+        this.#ports.readAssignmentProposal?.(item.assignmentId)?.status === "declined";
+      const blockReason = optionalBoundedText(
+        declined ? "Declined before it started." : item.reason,
+        400,
+      );
+      const branchBase = optionalBoundedText(coordinator.deliveryTarget.proposedBaseBranch, 256);
+      const providerName = optionalBoundedText(fact?.providerName, 160);
+      const modelName = optionalBoundedText(item.approvedModelName ?? fact?.label, 256);
+      return {
+        stagedStartId: item.stagedStartId,
+        assignmentId: item.assignmentId ?? item.stagedStartId,
+        title: clampBoundedText(item.call.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+        ...(summary === undefined ? {} : { summary }),
+        outcome: declined ? "cancelled" : item.status,
+        ...(item.workerThreadId === undefined
+          ? {}
+          : { workerThreadId: decodeThreadId(item.workerThreadId) }),
+        ...(blockReason === undefined ? {} : { blockReason }),
+        ...(this.#stagedCapacityWaits.has(item.stagedStartId)
+          ? {
+              capacityWaitReason: clampBoundedText(
+                this.#stagedCapacityWaits.get(item.stagedStartId) ?? "",
+                400,
+              ),
+            }
+          : atCapacity
+            ? {
+                capacityWaitReason: clampBoundedText(
+                  `Waiting for worker capacity (${String(openWorkerCount)} of ${String(openLimit)} open workers running).`,
+                  400,
+                ),
+              }
+            : {}),
+        projectId: coordinator.projectId,
+        projectName: clampBoundedText(project.name, 160),
+        ...(branchBase === undefined ? {} : { branchBase }),
+        ...(providerId === undefined ? {} : { providerInstanceId: providerId }),
+        ...(providerName === undefined ? {} : { providerName }),
+        ...(modelId === undefined ? {} : { modelId }),
+        ...(modelName === undefined ? {} : { modelName }),
+        ...(item.approvedChoice?.role === undefined ? {} : { role: item.approvedChoice.role }),
+        ...(selectionReason === undefined ? {} : { selectionReason }),
+        ...(accessLevel === undefined ? {} : { accessLevel }),
+        after: item.after,
+        ...(item.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
+        queuedAt: decodeUtcTimestamp(item.queuedAt),
+      };
+    });
+
+    const proposalInputs: RecordedProposalGraphInput[] = proposalEntries.map(({ proposal }) => {
+      const options = proposal.workerOptions;
+      const fact =
+        options?.providerInstanceId !== undefined && options.modelId !== undefined
+          ? this.#ports.candidateFacts?.(project, {
+              providerInstanceId: options.providerInstanceId,
+              modelId: options.modelId,
+            })
+          : undefined;
+      const selectionReason = optionalBoundedText(
+        options?.choice?.why ?? options?.choice?.reason,
+        400,
+      );
+      const summary = optionalBoundedText(proposal.intent, 4_000);
+      const folder = optionalBoundedText(options?.destinationFolder, 512);
+      const branchBase = optionalBoundedText(
+        options?.branchBase ?? coordinator.deliveryTarget.proposedBaseBranch,
+        256,
+      );
+      const providerName = optionalBoundedText(fact?.providerName, 160);
+      const modelName = optionalBoundedText(options?.modelName ?? fact?.label, 256);
+      return {
+        proposalId: String(proposal.id),
+        assignmentId: String(proposal.id),
+        title: clampBoundedText(proposal.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+        ...(summary === undefined ? {} : { summary }),
+        status: proposal.status,
+        ...(proposal.held === undefined ? {} : { held: proposal.held }),
+        ...(proposal.status === "confirmed" ? { createdThreadId: proposal.createdThreadId } : {}),
+        ...(proposal.status === "queued" ? { stagedStartId: proposal.stagedStartId } : {}),
+        projectId: proposal.projectId,
+        projectName: clampBoundedText(project.name, 160),
+        ...(folder === undefined ? {} : { folder }),
+        ...(branchBase === undefined ? {} : { branchBase }),
+        ...(options?.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: options.providerInstanceId }),
+        ...(providerName === undefined ? {} : { providerName }),
+        ...(options?.modelId === undefined ? {} : { modelId: options.modelId }),
+        ...(modelName === undefined ? {} : { modelName }),
+        ...(options?.choice?.role === undefined ? {} : { role: options.choice.role }),
+        ...(selectionReason === undefined ? {} : { selectionReason }),
+        ...(options?.executionPolicy === undefined ? {} : { accessLevel: options.executionPolicy }),
+        ...(options?.after === undefined ? {} : { after: options.after }),
+        ...(options?.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
+        proposedAt: proposal.proposedAt,
+      };
+    });
+
+    const { nodes, edges } = buildCoordinatorDependencyGraph({
+      workers: workerInputs,
+      stagedStarts: stagedInputs,
+      proposals: proposalInputs,
+    });
+
+    const automaticRecords: CoordinatorAutomaticRoutingRecord[] = [
+      ...this.#automaticRecordsFor(coordinatorThreadId),
+    ];
+
+    // A worker moved to a Project this viewer cannot reach is hidden as a
+    // whole: its node, its automatic start record, the conditions that name
+    // it, and its share of earlier spend.
+    const canViewProject = options?.canViewProject;
+    const hiddenWorkerIds = new Set<string>(
+      canViewProject === undefined
+        ? []
+        : allOwnWorkers
+            .filter((worker) => !canViewProject(worker.projectId))
+            .map((worker) => String(worker.id)),
+    );
+    const spendWorkers = allOwnWorkers.filter((worker) => !hiddenWorkerIds.has(String(worker.id)));
+    const spendByWorker = this.#ports.workerSpend?.(
+      spendWorkers.map((worker) => String(worker.id)),
+    );
+    const earlierSpend = summarizeEarlierSpend(
+      spendWorkers.map(
+        (worker) => spendByWorker?.get(String(worker.id)) ?? { kind: "unavailable" },
+      ),
+    );
+
+    const doneWhen = this.#doneWhenEvidenceFor(coordinator, visibleWorkers);
+
+    const snapshot: CoordinatorWorkspaceGraphSnapshot = {
+      coordinatorThreadId: coordinator.id,
+      projectId: coordinator.projectId,
+      startingMode,
+      observedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+      earlierSpend,
+      nodes: [...nodes],
+      edges: [...edges],
+      fallbackReviews: [...this.fallbackReviewsOf(coordinatorThreadId)],
+      doneWhen,
+      automaticRecords,
+    };
+    return canViewProject === undefined
+      ? snapshot
+      : redactCoordinatorGraphForViewer(snapshot, canViewProject, hiddenWorkerIds);
+  }
+
+  #matchingWorkerPullRequest(
+    coordinator: ThreadWithCheckout,
+    target: {
+      readonly repositoryOwner: string;
+      readonly repositoryName: string;
+      readonly number: number;
+    },
+  ) {
+    if (this.#ports.workerPullRequestHead === undefined) return undefined;
+    for (const thread of this.#ports.readThreads()) {
+      if (!isLocalWorker(thread, coordinator)) continue;
+      const pr = this.#ports.workerPullRequestHead(String(thread.id));
+      if (
+        pr !== undefined &&
+        pr.repositoryOwner.toLowerCase() === target.repositoryOwner.toLowerCase() &&
+        pr.repositoryName.toLowerCase() === target.repositoryName.toLowerCase() &&
+        pr.number === target.number
+      ) {
+        return pr;
+      }
+    }
+    return undefined;
+  }
+
+  #doneWhenEvidenceFor(
+    coordinator: ThreadWithCheckout,
+    workers: ReadonlyArray<ThreadWithCheckout>,
+  ): Array<CoordinatorDoneWhenConditionEvidence> {
+    const condition = coordinator.coordinatorDoneWhen;
+    if (condition === undefined) return [];
+    // The host recorded the whole condition as met and checks it no more.
+    // The forge reads it was met on live in memory, so a restart drops them
+    // and none is made again. An item with no read left shows the recorded
+    // outcome, where "not read yet" would stay unmet for good.
+    const tracker = this.#doneWhenTrackers.get(String(coordinator.id));
+    const recordedMet =
+      tracker?.schedule.status === "satisfied" &&
+      tracker.conditionKey === coordinatorDoneWhenKey(condition);
+    const results: CoordinatorDoneWhenConditionEvidence[] = [];
+    for (const item of condition.items) {
+      const itemKey = clampBoundedText(coordinatorDoneWhenItemKey(item), 256);
+      if (item.kind === "thread-done") {
+        const targetId = String(item.threadId);
+        const found = this.#ports.readThread(targetId);
+        // A condition reads a thread inside the coordinator's Project only. A
+        // thread moved elsewhere counts as gone: its title and its pending
+        // request belong to that other Project and are not shown here.
+        const movedAway =
+          found !== undefined && String(found.projectId) !== String(coordinator.projectId);
+        const worker = movedAway ? undefined : found;
+        const settled =
+          worker !== undefined &&
+          (worker.completedAt !== undefined || worker.markedDoneAt !== undefined);
+        const pending =
+          worker === undefined ? undefined : this.#ports.workerPendingRequests?.(targetId)?.[0];
+        const statusReason = clampBoundedText(
+          movedAway
+            ? "Thread is no longer in this Project."
+            : worker === undefined
+              ? "Thread was not found."
+              : worker.lifecycle === "archived" && !settled
+                ? "Thread was archived before settling."
+                : settled
+                  ? "Settled by this computer."
+                  : pending !== undefined
+                    ? `Waiting on request (${clampBoundedText(pending.summary, 362)}) before settling.`
+                    : "Not settled yet; stays open until this computer accepts settlement.",
+          400,
+        );
+        results.push({
+          itemKey,
+          kind: "thread-done",
+          label: clampBoundedText(worker?.title ?? `Thread ${targetId}`, 256),
+          met: settled,
+          statusReason,
+          ...(worker === undefined ? {} : { workerThreadId: worker.id }),
+          ...(pending === undefined
+            ? {}
+            : { pendingRequestKey: clampBoundedText(pending.requestKey, 256) }),
+          settled,
+        });
+        continue;
+      }
+      const prLabel = `${item.repositoryOwner}/${item.repositoryName}#${String(item.number)}`;
+      const prKey = coordinatorDoneWhenPullRequestKey(
+        item.repositoryOwner,
+        item.repositoryName,
+        item.number,
+      );
+      const recorded = this.#lastObservedPullRequests.get(`${String(coordinator.id)}:${prKey}`);
+      const matchingWorker = workers.find((worker) => {
+        const pr = this.#ports.workerPullRequestHead?.(String(worker.id));
+        return (
+          pr !== undefined &&
+          pr.repositoryOwner.toLowerCase() === item.repositoryOwner.toLowerCase() &&
+          pr.repositoryName.toLowerCase() === item.repositoryName.toLowerCase() &&
+          pr.number === item.number
+        );
+      });
+      const workerPr =
+        matchingWorker === undefined
+          ? undefined
+          : this.#ports.workerPullRequestHead?.(String(matchingWorker.id));
+      if (recordedMet && recorded === undefined) {
+        results.push({
+          itemKey,
+          kind: item.kind,
+          label: clampBoundedText(
+            item.kind === "pull-request-merged"
+              ? `Pull request ${prLabel} merged`
+              : `Required checks on ${prLabel}`,
+            256,
+          ),
+          met: true,
+          statusReason:
+            item.kind === "pull-request-merged"
+              ? "Pull request was merged when this condition was met."
+              : "Required checks passed when this condition was met.",
+          ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
+          repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+          repositoryName: clampBoundedText(item.repositoryName, 128),
+          pullRequestNumber: item.number,
+        });
+        continue;
+      }
+      // Honor an explicit unavailable forge observation instead of falling back
+      // to cached worker PR checks until new verified forge evidence arrives.
+      if (recorded?.status === "unavailable") {
+        const expectedHeadSha = workerPr?.headSha ?? recorded.workerHeadSha;
+        results.push({
+          itemKey,
+          kind: item.kind,
+          label: clampBoundedText(
+            item.kind === "pull-request-merged"
+              ? `Pull request ${prLabel} merged`
+              : `Required checks on ${prLabel}`,
+            256,
+          ),
+          met: false,
+          statusReason: clampBoundedText(
+            item.kind === "pull-request-merged"
+              ? "Pull request status is unavailable and could not be verified from the forge."
+              : "Required checks are unavailable and could not be verified from the forge.",
+            400,
+          ),
+          ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
+          repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+          repositoryName: clampBoundedText(item.repositoryName, 128),
+          pullRequestNumber: item.number,
+          ...(expectedHeadSha === undefined
+            ? {}
+            : { expectedHeadSha: clampBoundedText(expectedHeadSha, 64) }),
+        });
+        continue;
+      }
+      const liveObserved = recorded?.fact;
+      // The saved pull request row never supplies a required-checks verdict:
+      // it counts every check, required or not. It shows two things only.
+      // A head that moved since the forge read makes that read stale. And
+      // its state is a fact, so a pull request that has since merged or
+      // closed reads as such.
+      const workerHeadChangedSinceObserved =
+        workerPr?.headSha !== undefined &&
+        recorded !== undefined &&
+        recorded.workerHeadSha?.toLowerCase() !== workerPr.headSha.toLowerCase() &&
+        liveObserved?.headSha?.toLowerCase() !== workerPr.headSha.toLowerCase();
+      const workerStateChangedSinceObserved =
+        workerPr !== undefined &&
+        recorded !== undefined &&
+        ((recorded.workerState !== undefined && recorded.workerState !== workerPr.state) ||
+          (recorded.workerState === undefined &&
+            liveObserved !== undefined &&
+            liveObserved.state === "open" &&
+            (workerPr.state === "merged" || workerPr.state === "closed")));
+      const observedState =
+        workerPr !== undefined && (liveObserved === undefined || workerStateChangedSinceObserved)
+          ? workerPr.state
+          : liveObserved?.state;
+      const observedHeadSha = workerHeadChangedSinceObserved
+        ? workerPr.headSha
+        : liveObserved?.headSha;
+      const observedChecksHeadSha = liveObserved?.checksHeadSha;
+      if (item.kind === "pull-request-merged") {
+        const met = observedState === "merged";
+        results.push({
+          itemKey,
+          kind: item.kind,
+          label: clampBoundedText(`Pull request ${prLabel} merged`, 256),
+          met,
+          statusReason: clampBoundedText(
+            observedState === undefined
+              ? "Pull request status has not been observed yet."
+              : met
+                ? "Pull request is merged."
+                : observedState === "closed"
+                  ? "Pull request is closed without merging."
+                  : "Pull request is still open.",
+            400,
+          ),
+          ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
+          repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+          repositoryName: clampBoundedText(item.repositoryName, 128),
+          pullRequestNumber: item.number,
+          ...(observedHeadSha === undefined ? {} : { expectedHeadSha: observedHeadSha }),
+        });
+        continue;
+      }
+      const checkMatch =
+        liveObserved === undefined
+          ? {
+              status: "unavailable" as const,
+              met: false as const,
+              reason: "Required checks have not been read from the forge yet.",
+            }
+          : matchPullRequestCheckEvidence({
+              expected: {
+                repositoryOwner: item.repositoryOwner,
+                repositoryName: item.repositoryName,
+                number: item.number,
+                ...(observedHeadSha === undefined ? {} : { headSha: observedHeadSha }),
+              },
+              observed: {
+                ...(liveObserved.repositoryOwner === undefined
+                  ? {}
+                  : { repositoryOwner: liveObserved.repositoryOwner }),
+                ...(liveObserved.repositoryName === undefined
+                  ? {}
+                  : { repositoryName: liveObserved.repositoryName }),
+                ...(liveObserved.number === undefined ? {} : { number: liveObserved.number }),
+                ...(liveObserved.headSha === undefined ? {} : { headSha: liveObserved.headSha }),
+                ...(liveObserved.checksHeadSha === undefined
+                  ? {}
+                  : { checksHeadSha: liveObserved.checksHeadSha }),
+                ...(liveObserved.requiredChecks === undefined
+                  ? {}
+                  : { requiredChecks: liveObserved.requiredChecks }),
+              },
+            });
+      results.push({
+        itemKey,
+        kind: item.kind,
+        label: clampBoundedText(`Required checks on ${prLabel}`, 256),
+        met: checkMatch.met,
+        statusReason: clampBoundedText(
+          checkMatch.status === "matched"
+            ? checkMatch.checks === "green"
+              ? "Required checks passed on the current revision."
+              : checkMatch.checks === "failing"
+                ? "Required checks are failing on the current revision."
+                : "Required checks are pending on the current revision."
+            : checkMatch.reason,
+          400,
+        ),
+        ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
+        repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+        repositoryName: clampBoundedText(item.repositoryName, 128),
+        pullRequestNumber: item.number,
+        ...(observedHeadSha === undefined ? {} : { expectedHeadSha: observedHeadSha }),
+        ...(observedChecksHeadSha === undefined ? {} : { observedHeadSha: observedChecksHeadSha }),
+        ...(checkMatch.status === "stale-revision" ? { staleRevision: true as const } : {}),
+      });
+    }
+    return results;
   }
 
   /**
@@ -3610,13 +5950,79 @@ export class CoordinatorService {
         );
   }
 
+  #historyStagedFor(coordinatorThreadId: string): ReadonlyArray<CoordinatorStagedStartRecord> {
+    if (this.#ports.stagedStarts?.historyFor !== undefined) {
+      return this.#ports.stagedStarts.historyFor(coordinatorThreadId);
+    }
+    if (this.#ports.stagedStarts !== undefined) {
+      return this.#ports.stagedStarts
+        .openFor(coordinatorThreadId)
+        .map((item) => ({ ...item, status: "queued" as const }));
+    }
+    return [...this.#inMemoryStagedHistory.values()].filter(
+      (item) => item.coordinatorThreadId === coordinatorThreadId,
+    );
+  }
+
+  #recordAutomaticStart(
+    coordinatorThreadId: string,
+    record: CoordinatorAutomaticStartRecorded,
+  ): void {
+    if (this.#ports.stagedStarts?.recordAutomaticStart !== undefined) {
+      this.#ports.stagedStarts.recordAutomaticStart(coordinatorThreadId, record);
+    } else {
+      const map =
+        this.#inMemoryAutomaticRecords.get(coordinatorThreadId) ??
+        new Map<string, CoordinatorAutomaticRoutingRecord>();
+      map.set(String(record.workerThreadId), record);
+      this.#inMemoryAutomaticRecords.set(coordinatorThreadId, map);
+    }
+  }
+
+  #automaticRecordsFor(
+    coordinatorThreadId: string,
+  ): ReadonlyArray<CoordinatorAutomaticRoutingRecord> {
+    if (this.#ports.stagedStarts?.automaticStartsFor !== undefined) {
+      return this.#ports.stagedStarts.automaticStartsFor(coordinatorThreadId);
+    }
+    const map = this.#inMemoryAutomaticRecords.get(coordinatorThreadId);
+    return map === undefined ? [] : [...map.values()];
+  }
+
   #queueStagedStart(item: QueuedCoordinatorStart): void {
     if (this.#ports.stagedStarts !== undefined) {
       const { coordinatorThreadId, ...payload } = item;
       this.#ports.stagedStarts.queued(coordinatorThreadId, payload);
     } else {
       this.#inMemoryStaged.set(item.stagedStartId, item);
+      this.#inMemoryStagedHistory.set(item.stagedStartId, { ...item, status: "queued" });
     }
+  }
+
+  /**
+   * Why a ready, approved start cannot run yet, when the reason can pass and
+   * the start should therefore wait, not fail.
+   */
+  #stagedCapacityWait(coordinator: ThreadWithCheckout): string | undefined {
+    // An archived Project runs nothing, and a person can restore it. An agent
+    // can archive a Project with Strict off, and that must not drop work a
+    // person approved, so the start waits there.
+    const project = this.#ports.readProject(coordinator.projectId);
+    if (project !== undefined && project.lifecycle !== "active") {
+      return "Waiting for its Project to be restored.";
+    }
+    const openLimit = this.#ports.readSettings()?.coordinatorOpenWorkerLimit ?? 6;
+    const open =
+      this.#openWorkers(coordinator).length +
+      (this.#ports.linkedWorkers?.()?.openCount(String(coordinator.id)) ?? 0);
+    if (open >= openLimit) {
+      return `Waiting for worker capacity (${String(open)} of ${String(openLimit)} open workers running).`;
+    }
+    const spend = this.#ports.spendCeilingAvailable?.({
+      projectId: coordinator.projectId,
+      threadId: coordinator.id,
+    });
+    return spend !== undefined && !spend.ok ? spend.message : undefined;
   }
 
   #settleStagedStart(
@@ -3625,6 +6031,7 @@ export class CoordinatorService {
     outcome: "dispatched" | "blocked" | "cancelled",
     extra?: { readonly workerThreadId?: string; readonly reason?: string },
   ): void {
+    this.#stagedCapacityWaits.delete(stagedStartId);
     if (this.#ports.stagedStarts !== undefined) {
       this.#ports.stagedStarts.settled(coordinatorThreadId, {
         stagedStartId,
@@ -3634,19 +6041,47 @@ export class CoordinatorService {
       });
     } else {
       this.#inMemoryStaged.delete(stagedStartId);
+      const existing = this.#inMemoryStagedHistory.get(stagedStartId);
+      if (existing !== undefined) {
+        this.#inMemoryStagedHistory.set(stagedStartId, {
+          ...existing,
+          status: outcome,
+          ...(extra?.workerThreadId === undefined ? {} : { workerThreadId: extra.workerThreadId }),
+          ...(extra?.reason === undefined ? {} : { reason: extra.reason.slice(0, 400) }),
+          settledAt: new Date(this.#ports.now()).toISOString(),
+        });
+      }
     }
   }
 
-  #evaluateAfter(caller: ThreadWithCheckout, call: CoordinatorStartInput) {
-    const ownWorkers = new Map<
-      string,
-      {
-        readonly id: string;
-        readonly lifecycle: string;
-        readonly settled: boolean;
-        readonly branchIntent?: string;
-      }
-    >();
+  #evaluateAfter(
+    caller: ThreadWithCheckout,
+    call: CoordinatorStartInput,
+    options?: {
+      readonly allowPendingProposals?: boolean;
+      /**
+       * The start was queued earlier, when every name in `after` was checked.
+       * A name the host no longer finds was therefore removed since.
+       */
+      readonly queuedStart?: boolean;
+    },
+  ) {
+    const ownWorkers = new Map<string, CoordinatorAfterWorkerFact>();
+    // A prerequisite the host knows can never settle. Naming why lets work
+    // queued after it stop with a reason a person can act on, where an
+    // unknown reference would read as a mistake and a still-open one would
+    // wait for good.
+    const ended = (
+      key: string,
+      why: CoordinatorAfterEnded,
+      title: string | undefined,
+    ): CoordinatorAfterWorkerFact => ({
+      id: key,
+      lifecycle: "archived",
+      settled: false,
+      ended: why,
+      ...(title === undefined ? {} : { title }),
+    });
     for (const thread of this.#ports.readThreads()) {
       if (!isLocalWorker(thread, caller)) continue;
       ownWorkers.set(String(thread.id), {
@@ -3655,6 +6090,113 @@ export class CoordinatorService {
         settled: thread.completedAt !== undefined || thread.markedDoneAt !== undefined,
         branchIntent: thread.deliveryTarget.branchIntent,
       });
+    }
+    // Sibling staged starts (queued or dispatched) keep multi-stage chains
+    // (`A -> B -> C`) waiting cleanly while `B` is still queued or running, and
+    // resolve `B` to its real worker thread once `B` dispatches and settles.
+    for (const staged of this.#historyStagedFor(String(caller.id))) {
+      const keys = [
+        staged.stagedStartId,
+        ...(staged.assignmentId === undefined ? [] : [staged.assignmentId]),
+      ];
+      if (staged.status === "queued") {
+        for (const key of keys) {
+          if (!ownWorkers.has(key)) {
+            ownWorkers.set(key, {
+              id: key,
+              lifecycle: "active",
+              settled: false,
+            });
+          }
+        }
+      } else if (
+        // A start blocked because its worker's first turn did not begin still
+        // made that worker. A person can retry it, so work queued after it
+        // follows the worker, whichever of the start's names it used.
+        (staged.status === "dispatched" || staged.status === "blocked") &&
+        staged.workerThreadId !== undefined
+      ) {
+        const worker = this.#ports.readThread(staged.workerThreadId);
+        if (worker !== undefined && isLocalWorker(worker, caller)) {
+          const fact = {
+            id: String(worker.id),
+            lifecycle: worker.lifecycle,
+            settled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
+            branchIntent: worker.deliveryTarget.branchIntent,
+          };
+          for (const key of keys) {
+            ownWorkers.set(key, fact);
+          }
+        } else {
+          // The worker this start made is gone from here. Deleting a thread
+          // keeps no record that it settled, so the host cannot count it done.
+          for (const key of [...keys, staged.workerThreadId]) {
+            if (!ownWorkers.has(key)) {
+              ownWorkers.set(
+                key,
+                ended(key, worker === undefined ? "deleted" : "moved", staged.call.title),
+              );
+            }
+          }
+        }
+      } else if (staged.status === "blocked" || staged.status === "cancelled") {
+        for (const key of keys) {
+          if (!ownWorkers.has(key)) {
+            ownWorkers.set(key, ended(key, "not-started", staged.call.title));
+          }
+        }
+      }
+    }
+    if (options?.allowPendingProposals === true) {
+      for (const { proposal } of this.#ports.readProposals?.(caller.projectId) ?? []) {
+        if (
+          proposal.fromCoordinator !== true ||
+          String(proposal.plannerThreadId) !== String(caller.id)
+        ) {
+          continue;
+        }
+        const proposalKey = String(proposal.id);
+        if (proposal.status === "pending" || proposal.status === "queued") {
+          if (!ownWorkers.has(proposalKey)) {
+            ownWorkers.set(proposalKey, {
+              id: proposalKey,
+              lifecycle: "active",
+              settled: false,
+            });
+          }
+        } else if (proposal.status === "confirmed") {
+          const worker = this.#ports.readThread(String(proposal.createdThreadId));
+          if (worker !== undefined && isLocalWorker(worker, caller)) {
+            ownWorkers.set(proposalKey, {
+              id: String(worker.id),
+              lifecycle: worker.lifecycle,
+              settled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
+              branchIntent: worker.deliveryTarget.branchIntent,
+            });
+          } else if (ownWorkers.get(proposalKey)?.ended !== "moved") {
+            ownWorkers.set(
+              proposalKey,
+              ended(proposalKey, worker === undefined ? "deleted" : "moved", proposal.title),
+            );
+          }
+        } else if (proposal.status === "declined") {
+          // Says more than the cancelled queue entry a decline leaves behind.
+          const known = ownWorkers.get(proposalKey);
+          if (known === undefined || known.ended !== undefined) {
+            ownWorkers.set(proposalKey, ended(proposalKey, "declined", proposal.title));
+          }
+        }
+      }
+    }
+    for (const reference of call.after ?? []) {
+      const id = reference.split("@")[0] ?? reference;
+      if (ownWorkers.has(id)) continue;
+      const thread = this.#ports.readThread(id);
+      if (thread !== undefined && thread.coordinatorThreadId === caller.id) {
+        ownWorkers.set(id, ended(id, "moved", undefined));
+      } else if (thread === undefined && options?.queuedStart === true) {
+        ownWorkers.set(id, ended(id, "deleted", undefined));
+      }
     }
     return validateCoordinatorAfter({
       after: call.after,
@@ -3678,6 +6220,36 @@ export class CoordinatorService {
   async #processStagedStarts(): Promise<void> {
     for (const item of this.#openStagedAll()) {
       if (this.#dispatchingStaged.has(item.stagedStartId)) continue;
+      if (item.approvedFromProposal === true && item.assignmentId !== undefined) {
+        const backingProposal = this.#ports.readAssignmentProposal?.(item.assignmentId);
+        const made = this.#workerMadeForStaged(item, backingProposal);
+        if (made !== undefined) {
+          // The host stopped after it made the worker and before it settled
+          // this start. The worker is the outcome whatever the roster, the
+          // spend ceiling or the proposal record say now, so it is recorded
+          // first, by whether its first turn began.
+          const activity = this.#ports.threadActivity(String(made.id));
+          await this.#recordStagedWorker(item, {
+            workerThreadId: String(made.id),
+            reference: `${String(made.id)}@${String(made.projectId)}`,
+            firstTurn: activity.latestTurn === undefined ? "not-started" : "started",
+          });
+          continue;
+        }
+        if (
+          backingProposal !== undefined &&
+          (backingProposal.status !== "queued" ||
+            backingProposal.stagedStartId !== item.stagedStartId)
+        ) {
+          this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
+            reason:
+              backingProposal.status === "declined"
+                ? "Declined before it started."
+                : "Backing proposal is no longer queued.",
+          });
+          continue;
+        }
+      }
       const coordinator = this.#ports.readThread(item.coordinatorThreadId);
       const coordinatorDone = coordinator !== undefined && this.#isCoordinatorDone(coordinator);
       if (
@@ -3694,7 +6266,10 @@ export class CoordinatorService {
         });
         continue;
       }
-      const decision = this.#evaluateAfter(coordinator, item.call);
+      const decision = this.#evaluateAfter(coordinator, item.call, {
+        allowPendingProposals: true,
+        queuedStart: true,
+      });
       if (decision.status === "wait") continue;
       if (decision.status === "refused") {
         this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
@@ -3709,6 +6284,16 @@ export class CoordinatorService {
         }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
         continue;
       }
+      if (item.approvedFromProposal === true) {
+        // A person approved this start. Room comes back on its own, so a
+        // full roster or a reached spend ceiling makes it wait, not fail.
+        const waitsFor = this.#stagedCapacityWait(coordinator);
+        if (waitsFor !== undefined) {
+          this.#stagedCapacityWaits.set(item.stagedStartId, waitsFor);
+          continue;
+        }
+      }
+      this.#stagedCapacityWaits.delete(item.stagedStartId);
       this.#dispatchingStaged.add(item.stagedStartId);
       try {
         // Dispatch with a stable assignmentId BEFORE appending terminal
@@ -3728,9 +6313,41 @@ export class CoordinatorService {
             profileAllowsStart: item.profileAllowsStart,
             assignmentId: item.assignmentId ?? item.stagedStartId,
           },
-          item.stagedStartId,
+          item,
         );
         const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
+        if (
+          !answer.isError &&
+          typeof answer.result === "object" &&
+          answer.result !== null &&
+          "status" in answer.result &&
+          answer.result.status === "queued"
+        ) {
+          // Still waiting on a prerequisite: the item stays queued, untouched.
+          continue;
+        }
+        if (item.approvedFromProposal === true && answer.isError) {
+          // The roster filled or the spend ceiling was reached between the
+          // check above and the start. Both pass by themselves, so the start
+          // waits. Any other refusal blocks it below.
+          const limited =
+            typeof answer.result === "object" &&
+            answer.result !== null &&
+            "reason" in answer.result &&
+            (answer.result.reason === "limit-reached" || answer.result.reason === "rate-limited");
+          const waitsFor = limited
+            ? typeof answer.result === "object" &&
+              answer.result !== null &&
+              "message" in answer.result &&
+              typeof answer.result.message === "string"
+              ? answer.result.message
+              : "Waiting for worker capacity."
+            : this.#stagedCapacityWait(coordinator);
+          if (waitsFor !== undefined) {
+            this.#stagedCapacityWaits.set(item.stagedStartId, waitsFor);
+            continue;
+          }
+        }
         if (answer.isError) {
           const reason =
             typeof answer.result === "object" &&
@@ -3772,40 +6389,92 @@ export class CoordinatorService {
             typeof answer.result.message === "string"
               ? answer.result.message
               : undefined;
-          const workerThreadId = reference?.split("@")[0];
-          if (firstTurn === "not-started") {
-            const reason =
-              resultMessage ?? "The worker was created, but its first turn did not start.";
-            this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
-              ...(workerThreadId === undefined ? {} : { workerThreadId }),
-              reason,
-            });
-            alerts.push(
-              reference === undefined
-                ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
-                : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
-            );
-            this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
-            await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
-              kind: "notice",
-              playbook: true,
-            }).catch((error: unknown) =>
-              this.#ports.onError?.("A wake turn failed to start.", error),
-            );
-          } else {
-            this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
-              ...(workerThreadId === undefined ? {} : { workerThreadId }),
-            });
-            if (reference !== undefined) {
-              alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
-              this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
-            }
-          }
+          await this.#recordStagedWorker(item, {
+            workerThreadId: reference?.split("@")[0],
+            reference,
+            firstTurn,
+            message: resultMessage,
+          });
         }
       } finally {
         this.#dispatchingStaged.delete(item.stagedStartId);
       }
     }
+  }
+
+  /**
+   * The worker a queued approved start already made, if any. The worker of a
+   * queued proposal takes the proposal's id, so it is found by that id even
+   * when the host stopped before it recorded the start.
+   */
+  #workerMadeForStaged(
+    item: QueuedCoordinatorStart,
+    proposal: CodePlannerWorkProposal | undefined,
+  ): ThreadWithCheckout | undefined {
+    if (item.assignmentId === undefined) return undefined;
+    const worker = this.#ports.readThread(
+      proposal?.status === "confirmed" ? String(proposal.createdThreadId) : item.assignmentId,
+    );
+    return worker !== undefined && String(worker.coordinatorThreadId) === item.coordinatorThreadId
+      ? worker
+      : undefined;
+  }
+
+  /**
+   * Settles a queued start whose worker exists and tells the coordinator.
+   * A first turn that did not start blocks the start and raises an alert.
+   * Either way the worker exists, so its proposal reads as started from here
+   * and can no longer be declined.
+   */
+  async #recordStagedWorker(
+    item: QueuedCoordinatorStart,
+    outcome: {
+      readonly workerThreadId: string | undefined;
+      readonly reference: string | undefined;
+      readonly firstTurn: string | undefined;
+      readonly message?: string | undefined;
+    },
+  ): Promise<void> {
+    const { workerThreadId, reference } = outcome;
+    const firstTurnMissing = outcome.firstTurn === "not-started";
+    const reason = outcome.message ?? FIRST_TURN_NOT_STARTED;
+    this.#settleStagedStart(
+      item.coordinatorThreadId,
+      item.stagedStartId,
+      firstTurnMissing ? "blocked" : "dispatched",
+      {
+        ...(workerThreadId === undefined ? {} : { workerThreadId }),
+        ...(firstTurnMissing ? { reason } : {}),
+      },
+    );
+    if (
+      item.approvedFromProposal === true &&
+      item.assignmentId !== undefined &&
+      workerThreadId !== undefined
+    ) {
+      try {
+        this.#ports.proposalStarted?.(item.assignmentId, workerThreadId);
+      } catch (error) {
+        this.#ports.onError?.("Could not record a queued proposal as started.", error);
+      }
+    }
+    const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
+    if (!firstTurnMissing) {
+      if (reference === undefined) return;
+      alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
+      this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+      return;
+    }
+    alerts.push(
+      reference === undefined
+        ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
+        : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
+    );
+    this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+    await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
+      kind: "notice",
+      playbook: true,
+    }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
   }
 
   /** A coordinator's workers that are not archived, most recently changed first. */

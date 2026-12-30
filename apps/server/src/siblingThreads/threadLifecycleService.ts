@@ -116,8 +116,12 @@ export interface CheckoutThreadLifecycleDeps {
     windowId: WindowId,
     command: CheckoutThreadCommand,
     signal?: AbortSignal,
-    /** Host-only: who a Settle is recorded as, never read from the command. */
-    context?: { readonly settledBy?: "agent" },
+    /**
+     * Host-only, never read from the command. `settledBy` is who a Settle is
+     * recorded as. `agentUnasked` says no person was asked about a settle or
+     * an archive, so it may not drop work a person approved.
+     */
+    context?: { readonly settledBy?: "agent"; readonly agentUnasked?: true },
   ) => Promise<CheckoutThreadCommandResult>;
   readonly executeCodeOperation: (
     windowId: WindowId,
@@ -939,11 +943,18 @@ export function createCheckoutThreadLifecyclePort(
                   : undefined;
       if (command === undefined) return fail("invalid-organize-action");
       try {
+        // Under Strict the person just approved this very action, so it is
+        // theirs. Without it nobody was asked.
+        const unasked = input.strict ? undefined : ({ agentUnasked: true } as const);
         await deps.executeCheckoutThreadCommand(
           input.windowId,
           command,
           signal,
-          input.action === "settle" ? { settledBy: "agent" } : undefined,
+          input.action === "settle"
+            ? { settledBy: "agent", ...unasked }
+            : input.action === "archive"
+              ? unasked
+              : undefined,
         );
       } catch (error) {
         return fail("organize-failed", error instanceof Error ? error.message : "Failed.");

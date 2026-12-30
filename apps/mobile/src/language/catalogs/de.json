@@ -5430,6 +5430,7 @@
   "Worked for {0}": "{0} gearbeitet",
   "Worker": "Worker",
   "Worker approved and started.": "Worker genehmigt und gestartet.",
+  "Worker approved. It starts when the work it waits for is done.": "Worker genehmigt. Er startet, sobald die Arbeit, auf die er wartet, fertig ist.",
   "Worker declined.": "Worker abgelehnt.",
   "Worker of {0}": "Worker von {0}",
   "Worker · waiting for approval": "Worker · wartet auf Genehmigung",

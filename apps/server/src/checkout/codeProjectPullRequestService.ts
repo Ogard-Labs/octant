@@ -993,6 +993,55 @@ export class CodeProjectPullRequestService {
   }
 
   /**
+   * Synchronous read of the latest cached remote GitHub observation for one PR
+   * target (remote `headRefOid` and checks observed in the same list read).
+   * Returns `undefined` when uncached or revoked, never substituting local Git HEAD.
+   */
+  cachedPullRequestForTarget(
+    projectId: ProjectId,
+    repositoryOwner: string,
+    repositoryName: string,
+    number: number,
+  ):
+    | {
+        readonly repositoryOwner: string;
+        readonly repositoryName: string;
+        readonly number: number;
+        readonly state: "open" | "draft" | "merged" | "closed";
+        readonly checks?: "passing" | "pending" | "failing" | "unknown";
+        readonly headSha?: string;
+        readonly checksHeadSha?: string;
+      }
+    | undefined {
+    if (this.#githubRevoked || this.#cache === undefined) return undefined;
+    const match = this.#cache.rows.find(
+      (row) =>
+        row.forge === undefined &&
+        String(row.projectId) === String(projectId) &&
+        row.repositoryOwner.toLowerCase() === repositoryOwner.toLowerCase() &&
+        row.repositoryName.toLowerCase() === repositoryName.toLowerCase() &&
+        row.number === number,
+    );
+    if (match === undefined) return undefined;
+    const row = this.#canonicalizeRow(match);
+    if (row.state === "unknown") return undefined;
+    const state: "open" | "draft" | "merged" | "closed" =
+      row.state === "open" && row.draft ? "draft" : row.state;
+    const checks: "passing" | "pending" | "failing" | "unknown" = row.checks;
+    const headSha = row.headSha;
+    const checksHeadSha = headSha !== undefined && checks !== "unknown" ? headSha : undefined;
+    return {
+      repositoryOwner: row.repositoryOwner,
+      repositoryName: row.repositoryName,
+      number: row.number,
+      state,
+      checks,
+      ...(headSha === undefined ? {} : { headSha }),
+      ...(checksHeadSha === undefined ? {} : { checksHeadSha }),
+    };
+  }
+
+  /**
    * Like `mergedPullRequestsForThread`, also returning the PR's head branch,
    * recorded head commit SHA, and fork flag so worktree cleanup can verify
    * delivery by commit identity for squash/rebase-merged pull requests without

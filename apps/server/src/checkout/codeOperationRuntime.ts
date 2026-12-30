@@ -1730,6 +1730,11 @@ export interface CodeOperationRuntime {
    */
   pendingRequests?(windowId: WindowId): Promise<ReadonlyArray<PendingRequest>>;
   /**
+   * Passive, synchronous, side-effect-free lookup of live pending approvals and
+   * questions for one thread. Never triggers second-opinion model calls.
+   */
+  passivePendingRequestsForThread?(threadId: string): ReadonlyArray<CheckoutTurnPendingRequest>;
+  /**
    * Gives up the app-managed tool asks (a Browser session, a device effect, a
    * terminal command, a pull-request change) a thread's turn is parked on,
    * when the thread is archived or deleted. They wait with no expiry, so the
@@ -3460,6 +3465,8 @@ export function createCodeOperationRuntime(
     raiseHarnessQuestion: (input) => turns.raiseHarnessQuestion(input),
     withdrawHarnessQuestion: (input) => turns.withdrawHarnessQuestion(input),
     pendingRequests: (windowId) => service.listPendingForWindow(windowId),
+    passivePendingRequestsForThread: (threadId) =>
+      turns.pendingRequests().filter((request) => String(request.threadId) === threadId),
     withdrawThreadAsks: (threadId) => turns.withdrawThreadAsks(threadId),
     admitsTurn: (windowId, thread) => service.admitsTurn(windowId, thread),
     turnAwaitsPerson: (threadId) => turns.awaiting(threadId) !== undefined,

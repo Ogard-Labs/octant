@@ -1,4 +1,10 @@
 import {
+  CoordinatorFallbackOutcome,
+  CoordinatorWorkspaceGraphSnapshot,
+  decodeCoordinatorFallbackCommand,
+  type CoordinatorFallbackCommand,
+} from "@octant/contracts/coordinator-delegation-graph";
+import {
   THREAD_COMMAND_PATH,
   serializeThreadCommand,
   THREAD_COMMAND,
@@ -398,8 +404,17 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
   readPlanner?(projectId: ProjectId): Promise<CodePlannerView>;
   /** Designate or undesignate the Project's planner thread; refusals are values. */
   executePlanner?(command: CodePlannerCommand): Promise<CodePlannerCommandOutcome>;
-  /** Confirm (creating through the ordinary path) or decline one proposal. */
+  /** Confirm (creating through the ordinary path), edit, hold, resume, queue, or decline one proposal. */
   executePlannerProposal?(command: CodePlannerProposalCommand): Promise<CodePlannerProposalOutcome>;
+  /** Read-only live coordinator workspace dependency graph, spend, and fallback review snapshot. */
+  readCoordinatorGraph?(
+    coordinatorThreadId: ThreadId,
+    signal?: AbortSignal,
+  ): Promise<CoordinatorWorkspaceGraphSnapshot>;
+  /** Approve or decline a versioned first-turn fallback review. */
+  executeCoordinatorFallback?(
+    command: CoordinatorFallbackCommand,
+  ): Promise<CoordinatorFallbackOutcome>;
   putEvidence(threadId: ThreadId, text: string): Promise<CodeEvidenceReference>;
   /**
    * Hand the host one image for a thread's next turn. The host answers with
@@ -1206,6 +1221,44 @@ export function createCheckoutThreadClient(
         decodeHostAnswer(CodePlannerProposalOutcome),
       );
     },
+    readCoordinatorGraph(coordinatorThreadId, signal) {
+      let validated: ThreadId;
+      try {
+        validated = decodeThreadId(coordinatorThreadId);
+      } catch {
+        throw invalidCommand();
+      }
+      const url = new URL("/api/code/coordinator/graph", options.baseUrl);
+      url.searchParams.set("coordinatorThreadId", String(validated));
+      return request(
+        fetch,
+        url.toString(),
+        {
+          method: "GET",
+          headers,
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(CoordinatorWorkspaceGraphSnapshot),
+      );
+    },
+    async executeCoordinatorFallback(command) {
+      let validated: CoordinatorFallbackCommand;
+      try {
+        validated = decodeCoordinatorFallbackCommand(command);
+      } catch {
+        throw invalidCommand();
+      }
+      return request(
+        fetch,
+        new URL("/api/code/coordinator/fallback/commands", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(CoordinatorFallbackOutcome),
+      );
+    },
     async conversation(threadId, afterCursor, limit, signal) {
       try {
         decodeThreadId(threadId);
@@ -1270,14 +1323,14 @@ export function createCheckoutThreadClient(
       try {
         body = await response.json();
       } catch {
-        throw malformedResponse();
+        throw malformedResponse(response.ok ? undefined : response.status);
       }
       if (!response.ok) {
         let failure: CheckoutThreadFailure;
         try {
           failure = decodeHostAnswer(CheckoutThreadFailure)(body);
         } catch {
-          throw malformedResponse();
+          throw malformedResponse(response.status);
         }
         throw new CheckoutThreadClientFailure(failure, response.status);
       }
@@ -1318,14 +1371,14 @@ export function createCheckoutThreadClient(
       try {
         body = await response.json();
       } catch {
-        throw malformedResponse();
+        throw malformedResponse(response.ok ? undefined : response.status);
       }
       if (!response.ok) {
         let failure: CheckoutThreadFailure;
         try {
           failure = decodeHostAnswer(CheckoutThreadFailure)(body);
         } catch {
-          throw malformedResponse();
+          throw malformedResponse(response.status);
         }
         throw new CheckoutThreadClientFailure(failure, response.status);
       }
@@ -1543,14 +1596,17 @@ export function createCheckoutThreadClient(
       try {
         body = await response.json();
       } catch {
-        throw malformedResponse();
+        throw malformedResponse(response.ok ? undefined : response.status);
       }
       if (!response.ok) {
         try {
-          throw new CheckoutThreadClientFailure(decodeHostAnswer(CheckoutThreadFailure)(body));
+          throw new CheckoutThreadClientFailure(
+            decodeHostAnswer(CheckoutThreadFailure)(body),
+            response.status,
+          );
         } catch (error) {
           if (error instanceof CheckoutThreadClientFailure) throw error;
-          throw malformedResponse();
+          throw malformedResponse(response.status);
         }
       }
       const result = decodeSaveResponse(body);
@@ -1916,14 +1972,17 @@ async function readJsonAnswer<T>(response: Response, decode: (value: unknown) =>
   try {
     body = await response.json();
   } catch {
-    throw malformedResponse();
+    throw malformedResponse(response.ok ? undefined : response.status);
   }
   if (!response.ok) {
     try {
-      throw new CheckoutThreadClientFailure(decodeHostAnswer(CheckoutThreadFailure)(body));
+      throw new CheckoutThreadClientFailure(
+        decodeHostAnswer(CheckoutThreadFailure)(body),
+        response.status,
+      );
     } catch (error) {
       if (error instanceof CheckoutThreadClientFailure) throw error;
-      throw malformedResponse();
+      throw malformedResponse(response.status);
     }
   }
   try {
@@ -1992,10 +2051,13 @@ async function rejectFailure(response: Response): Promise<never> {
   let body: unknown;
   try {
     body = await response.json();
-    throw new CheckoutThreadClientFailure(decodeHostAnswer(CheckoutThreadFailure)(body));
+    throw new CheckoutThreadClientFailure(
+      decodeHostAnswer(CheckoutThreadFailure)(body),
+      response.status,
+    );
   } catch (error) {
     if (error instanceof CheckoutThreadClientFailure) throw error;
-    throw malformedResponse();
+    throw malformedResponse(response.status);
   }
 }
 
@@ -2217,9 +2279,12 @@ function invalidCursor(): CheckoutThreadClientFailure {
   });
 }
 
-function malformedResponse(): CheckoutThreadClientFailure {
-  return new CheckoutThreadClientFailure({
-    category: "unavailable",
-    message: "The thread service returned an invalid response.",
-  });
+function malformedResponse(status?: number): CheckoutThreadClientFailure {
+  return new CheckoutThreadClientFailure(
+    {
+      category: "unavailable",
+      message: "The thread service returned an invalid response.",
+    },
+    status,
+  );
 }
