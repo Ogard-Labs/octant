@@ -50,7 +50,7 @@ describe("a month of a routine's future", () => {
         }),
       ],
       month: AUGUST,
-      now: AUGUST,
+      now: "2026-07-20T12:00:00.000Z",
       timeZone: "UTC",
     });
 
@@ -66,6 +66,40 @@ describe("a month of a routine's future", () => {
       "2026-08-31",
     ]);
     expect(mondays[0]?.entries[0]?.label).toBe("9:00");
+  });
+
+  it("draws no time that has passed, which would read as a run that happened", () => {
+    const daily = automationSummaryFixture({
+      displayName: "Standup",
+      trigger: decodeAutomationTrigger({
+        kind: "weekly-local",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        localTime: "09:00",
+        timeZone: "UTC",
+      }),
+    });
+    const sweep = automationSummaryFixture({
+      displayName: "Inbox sweep",
+      trigger: decodeAutomationTrigger({
+        kind: "interval",
+        intervalMinutes: 15,
+        anchorAt: "2026-08-01T00:00:00.000Z",
+      }),
+    });
+    const names = (date: string) =>
+      entriesOn(
+        buildRoutineCalendarMonth({
+          routines: [daily, sweep],
+          month: AUGUST,
+          now: AUGUST,
+          timeZone: "UTC",
+        }),
+        date,
+      ).map((entry) => entry.displayName);
+    expect(names("2026-08-17")).toEqual([]);
+    // Nine o'clock has gone by at noon, and the sweep still has the afternoon.
+    expect(names("2026-08-18")).toEqual(["Inbox sweep"]);
+    expect(names("2026-08-19")).toEqual(["Inbox sweep", "Standup"]);
   });
 
   it("says the cadence instead of burying a day under a routine that runs all day", () => {
@@ -160,7 +194,7 @@ describe("a month of a routine's future", () => {
         }),
       ],
       month: "2026-11-05T12:00:00.000Z",
-      now: "2026-11-05T12:00:00.000Z",
+      now: "2026-10-30T12:00:00.000Z",
       timeZone: "America/New_York",
     });
 

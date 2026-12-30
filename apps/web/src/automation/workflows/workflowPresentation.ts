@@ -211,8 +211,15 @@ function suspendedWords(
 ): Omit<WorkflowOverlayWords, "heading"> {
   const { admits = [], pause } = run;
   const answerable = asks || admits.some((button) => button !== "cancel");
-  const answer =
-    "You can answer now. Octant keeps your answer, and nothing starts until you turn Workflows on again in Settings.";
+  // "Answer" is for a question on the page. A pause takes a button, so it names them.
+  const choices = admits
+    .filter((button) => button !== "cancel")
+    .map((button) => WORKFLOW_BUTTON_WORDS[button].label);
+  const answer = `${
+    asks || choices.length === 0
+      ? "You can answer now. Octant keeps your answer"
+      : `You can press ${choices.join(", ").replace(/, ([^,]*)$/, " or $1")} now. Octant keeps your choice`
+  }, and nothing starts until you turn Workflows on again in Settings.`;
   if (pause === undefined) {
     // Turning Workflows on does not end a sleep or a wait, so this promises no more.
     return {
@@ -242,7 +249,7 @@ function suspendedWords(
           ? undefined
           : pause.seq === undefined
             ? answer
-            : `${answer} A step's time limit counts from your answer.`,
+            : `${answer} A step's time limit counts from then.`,
   };
 }
 

@@ -2637,7 +2637,8 @@ panel](workspace-presentation.md#right-dock-and-bottom-panel)). It is never open
 It shows the thread's newest task list, the same one the transcript shows (read
 from the thread's own view, so the two never disagree), kept open whether or
 not the turn runs, with the same header and wording rules; a thread whose view
-shows no list says "No task list yet". The Propose plan entry above still adds
+shows no list says "No task list yet", that the agent writes one by itself when
+the work has several steps, and that a person can ask for one. The Propose plan entry above still adds
 nothing to the dock; the Tasks tool is the provider's list, not the plan. Neither this list nor the journaled plan borrows progress,
 completion, or authority from the subagent group.
 

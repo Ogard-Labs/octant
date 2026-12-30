@@ -3505,7 +3505,8 @@ that work not yet reported is lost and that a stopped run cannot be resumed,
 and the answers are **Cancel** and **Stop run**. The Artifacts toolbar is search, one
 Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
-header; it opens a menu of Describe with Octant and Create manually, each with
+header, bright until a form is open: that form ends in a bright Save, so the
+button is outlined beside it. It opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
 gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
@@ -3548,8 +3549,14 @@ Project that has no thread in a worktree of its own cannot hold an automation
 yet, and a line under the select names it and says to start one there first.
 While the form is open on a page with no automations, the suggestions step
 aside. With an automation open beside the list, the 30-day totals take their
-own line under the search and the controls, and a calendar entry shows its time
-alone, with the name in its label.
+own line under the search and the controls, a name takes up to two lines, and a
+calendar entry shows its time alone, with the name in its label. The calendar
+draws only what is still to come: a time that has passed would read as a run
+that happened, also on days before the automation was made, and what did run
+stands in its Run history. There a run's first line ends in **Open thread**, and
+whether a notification was sent stands under it. A Webhook source's fields that
+group and skip deliveries say under them what they do and what to write. An
+input folder that is the Project's own folder reads "the Project folder".
 Whether push notifications can be delivered is said once, in Settings ›
 Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the

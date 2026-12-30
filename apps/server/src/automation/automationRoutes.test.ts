@@ -1254,7 +1254,7 @@ describe("automation routes", () => {
     [
       "fold-by",
       "number",
-      "“Wait only for deliveries with the same” takes a field, like body.pull_request.number.",
+      "“Group deliveries by this field” takes a field, like body.pull_request.number.",
     ],
     [
       "max-age-minutes",
@@ -1264,7 +1264,7 @@ describe("automation routes", () => {
     [
       "replay-key",
       "body.id",
-      "“Skip repeats within seven days, told apart by” takes a value from the delivery in double braces, like {{body.id}}.",
+      "“Skip repeats for seven days, by this value” takes a value from the delivery in double braces, like {{body.id}}.",
     ],
   ])(
     "says which field of a webhook automation a save cannot read: %s",

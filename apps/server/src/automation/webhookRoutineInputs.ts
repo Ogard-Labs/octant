@@ -26,9 +26,9 @@ const FILTER_VALUE_MAX = 256;
 /** What the automation form and an approval card call each key that is no condition. */
 export const WEBHOOK_KEY_LABELS = {
   [AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER]: "Wait and start one run for all that come within",
-  [AUTOMATION_WEBHOOK_FOLD_BY_FILTER]: "Wait only for deliveries with the same",
+  [AUTOMATION_WEBHOOK_FOLD_BY_FILTER]: "Group deliveries by this field",
   [AUTOMATION_WEBHOOK_MAX_AGE_FILTER]: "Skip deliveries older than",
-  [AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER]: "Skip repeats within seven days, told apart by",
+  [AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER]: "Skip repeats for seven days, by this value",
 } as const;
 
 const SCALAR_INPUTS = [

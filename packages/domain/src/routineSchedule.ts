@@ -11,6 +11,11 @@ export function threadWaitPhrase(
   return condition === "done" ? say`is settled` : say`finishes its turn`;
 }
 
+/** The input folder in words: the Project's own folder is stored as ".". */
+export function routineFolderWords(directory: string, say: Say = inEnglish): string {
+  return directory === "." ? say`the Project folder` : directory;
+}
+
 /** The zone a time reads in; the viewer's own when absent. */
 export interface RoutineScheduleFormatOptions extends LabelLanguage {
   readonly timeZone?: string;
@@ -34,7 +39,7 @@ export function routineScheduleLabel(
     case "integration-event":
       return trigger.sourceLabel ?? say`Integration events`;
     case "file-arrival":
-      return say`File arrivals in ${trigger.directory}`;
+      return say`File arrivals in ${routineFolderWords(trigger.directory, say)}`;
     case "thread-finished": {
       const finished = threadWaitPhrase(trigger.condition, say);
       if (trigger.targetMemberId === undefined) return say`When the thread ${finished}`;

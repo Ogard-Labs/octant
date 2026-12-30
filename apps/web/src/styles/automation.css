@@ -52,6 +52,15 @@
   container-type: inline-size;
 }
 
+/* Beside an open automation the list is narrow, and a name cut there no longer
+   tells one row from the next, so it takes a second line. */
+.automation-center__body[data-detail-open="true"] .automation-row .surface-table__label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
 /* The suggestions are independently actionable objects, so they keep their
    lift: each is a button drawn as a card with its one hairline. Without it, in light, the card fill is the
    page's own white and the card read as loose text. The sections around them
@@ -512,6 +521,24 @@
   color: var(--oct-meta);
 }
 
+/* A button in a value is a link among the words: no box of its own height or
+   room, so the value stands on its name's line. */
+.automation-detail__facts .automation-history__thread {
+  margin-inline-start: var(--oct-space-2);
+  line-height: inherit;
+}
+
+.automation-detail .automation-history__thread {
+  height: auto;
+  padding: 0;
+  border: 0;
+}
+
+/* In a run's row it ends the first line, so it never wraps to one of its own. */
+.automation-history__entry > .automation-history__thread {
+  margin-inline-start: auto;
+}
+
 .automation-detail__facts dd {
   min-width: 0;
   margin: 0;
@@ -611,7 +638,8 @@
   gap: var(--oct-space-1);
 }
 
-.automation-history__failure {
+.automation-history__failure,
+.automation-history__delivery {
   flex-basis: 100%;
   color: var(--oct-muted);
 }
