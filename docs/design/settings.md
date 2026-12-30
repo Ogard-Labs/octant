@@ -925,7 +925,8 @@ this computer, and **Spend ceiling**, which says that a ceiling belongs to a
 thread or a Project and opens the switch on Usage that shows it there, since
 there is no ceiling for the whole computer to set here.
 
-Every other limit is one line (`SettingsCompactRow`): its name, which opens what
+Every other limit is one line (`SettingsCompactRow`), under a section whose one
+sentence says what its limits are about: its name, which opens what
 it counts and what holds beside it, and its value at the row's end. The default
 is named beside the field once the value differs, so a changed limit stands out
 in a plain list; a limit where 0 lifts it says "0 is no limit" while it is 0,
