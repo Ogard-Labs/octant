@@ -1093,7 +1093,9 @@ and the envelope, refused every sheet with a cell.
   read as a formula (=, +, -, or @ first, not a number) leads with an
   apostrophe, the mark for text that a CSV export also uses, as does text that
   itself starts with an apostrophe, and a sheet here reads a typed or pasted
-  leading apostrophe the same way. The editor and the formula bar show text
+  leading apostrophe the same way. A number typed with its thousands set apart,
+  by spaces or by the commas the grid draws (`1 320`, `1,320`), is that number.
+  The editor and the formula bar show text
   the cell would read as something else (a formula, a number, `TRUE`, or text
   starting with an apostrophe) with that apostrophe, so committing it
   unchanged keeps it text. Paste writes tab-separated text
@@ -1106,7 +1108,10 @@ and the envelope, refused every sheet with a cell.
   so a row is typed without leaving the grid. The formula bar
   shows and edits the active cell's raw value. A column is widened at its
   header's edge, by dragging or with the arrow keys (8px a step, 32px with
-  Shift). Frozen rows stay under the header and frozen columns after the row
+  Shift). In a sheet to edit the columns nobody set a width for share the room a
+  wide window leaves, up to twice their own width, and the grid is as tall as the
+  window has room for (at least 480px); neither is stored, and a set width is
+  always kept. Frozen rows stay under the header and frozen columns after the row
   numbers.
 - **The formula bar.** While a formula is typed, the functions the name before
   the caret may become (up to eight, in alphabetical order) hang under the bar
@@ -1236,10 +1241,10 @@ and the envelope, refused every sheet with a cell.
   names that row by its number in the sheet ("Delete row 3") (2026-12-29). The
   actions take the sheet's own ink and size, and only the title is muted
   (2026-12-29: a delete stood between the two adds, and the row read as small
-  grey words). In a sheet under 448px wide what works on the selected cells stands in one **…**
-  menu after **Add column**, the formula takes the rest of the name box's row and
-  **Filter rows** a row of its own: the words took three rows there, with
-  **Delete row** alone on the last. **Add sheet** after the tabs has the same look.
+  grey words). In a sheet under 640px wide, as in the side panel, what works on the
+  selected cells stands in one **…** menu after **Add column**, so the actions are
+  one row; under 448px the formula also takes the rest of the name box's row and
+  **Filter rows** a row of its own. **Add sheet** after the tabs has the same look.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
   right of the formula bar's row, keeps the rows any of whose cells holds the
@@ -1258,13 +1263,21 @@ and the envelope, refused every sheet with a cell.
 - **Summaries.** From Canvas schema version 50 a sheet's `summaries` (up to 4) group its rows by one or two columns and total up to 8 columns for each
   group with the totals row's `sum`, `average`, `count`, `min`, and `max`.
   **Summarize** groups by the selection's first column and sums each column
-  after it that holds numbers, or counts it otherwise; a selection of one
-  column counts its rows. A summary is drawn after its sheet's tabs as a
+  after it that holds numbers, or counts it otherwise. One selected cell stands
+  for the whole table, every filled column of the sheet; several cells of one
+  column count its rows. A column holds numbers when every filled cell is one or
+  writes one: figures with spaces, commas, or a currency (`1 320`, `$1,320.50`,
+  `12,5 kr`) are read as numbers, a decimal comma in one cell reads the whole
+  column that way, and a column in two currencies is counted. When no column has
+  a name of its own, a first row of words that stands over figures, or is frozen,
+  is the heading: it names the columns ("Revenue by Month") and is no group.
+  Empty rows are left out, and so is a row that only adds up the rows above it,
+  which would count twice. A summary is drawn after its sheet's tabs as a
   table: the first column's groups in the order they first appear, each with
   its second column's groups in the order they first appear within it, a
   blank as `(blank)` and last at each level, each value headed as its total
   ("Total of Cost", "Average of Hours") in its column's format, and an
-  **All rows** row that totals every row. A summary with no title is named
+  **All rows** row that totals every row it reads. A summary with no title is named
   for what it measures ("Cost by Team"). A computed title or heading longer
   than a label's 512 characters ends in an ellipsis, so the grid, the
   exports, and a share read the same words. It is computed from

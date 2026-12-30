@@ -9090,6 +9090,11 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   box-shadow: inset 0 0 0 1px var(--oct-border);
 }
 
+/* A sheet to edit is as tall as the window has room for, over its tabs. */
+.canvas-spreadsheet[data-editable] > .canvas-spreadsheet__scroll {
+  max-height: max(480px, 64dvh);
+}
+
 .canvas-spreadsheet__grid {
   width: max-content;
   table-layout: fixed;
