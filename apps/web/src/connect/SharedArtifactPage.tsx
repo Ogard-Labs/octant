@@ -1031,6 +1031,12 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
         { value: "report", label: "Report…" },
       ];
 
+  const handleBack = async () => {
+    const ok = await flushPendingEdits("Could not save your latest edits before closing.");
+    if (!ok) return;
+    props.onClose();
+  };
+
   return (
     <div
       className="shared-artifact-page"
@@ -1040,7 +1046,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       }}
     >
       <header className="shared-artifact-page__bar">
-        <OctantButton onClick={props.onClose} size="sm" type="button" variant="ghost">
+        <OctantButton onClick={() => void handleBack()} size="sm" type="button" variant="ghost">
           <ArrowLeft aria-hidden="true" size={16} />
           Back
         </OctantButton>

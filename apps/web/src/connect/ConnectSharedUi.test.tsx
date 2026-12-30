@@ -1878,4 +1878,78 @@ describe("Connect shared artifacts UI", () => {
       expect(preserve.edit.command.expectedSequence).toBe(2);
     }
   });
+
+  it("flushes pending edits before Back closes the page and keeps the editor open if saving fails", async () => {
+    let failEdit = true;
+    const onClose = vi.fn();
+    const { edits, hub } = makeSharesHub({
+      status: emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Back Flush Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: "edit",
+            changedAt: NOW_ISO,
+            standing: { kind: "in-step" },
+          },
+        ],
+      }),
+      pageGet: () => ({
+        outcome: {
+          kind: "ready",
+          version: sampleVersion("Back Flush Plan", "- [ ] Pending change"),
+        },
+        meta: {
+          title: "Back Flush Plan",
+          share: SHARE_ID,
+          may: "edit",
+          standing: { kind: "in-step" },
+          from: { name: "Anna", address: "anna@example.org" },
+          passedOver: [],
+        },
+      }),
+      onEdit: () =>
+        failEdit
+          ? {
+              kind: "denied",
+              denialCode: "unavailable",
+              message: "Save failed temporarily.",
+            }
+          : {
+              kind: "accepted",
+              canvasId: CANVAS_ID,
+              versionId: VERSION_2,
+              sequence: 3,
+            },
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={onClose}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    expect(await screen.findByText("Unsaved changes")).toBeVisible();
+
+    // Clicking Back while save fails keeps the editor open and surfaces an error.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(
+      await screen.findByText("Could not save your latest edits before closing."),
+    ).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Once save succeeds, clicking Back flushes and closes the page cleanly.
+    failEdit = false;
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(edits.filter((e) => e.edit.kind === "document").length).toBeGreaterThanOrEqual(2);
+  });
 });

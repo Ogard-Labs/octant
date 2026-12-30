@@ -423,6 +423,7 @@ export class SharedGuest {
             this.#sequenceOf(kept, version) === retiredSequence ||
             version.place === retiredSequence,
         );
+        this.#supersedeWorks(share);
         this.#saveWork({
           share,
           kind: "unsent",
@@ -1865,6 +1866,21 @@ export class SharedGuest {
         }
       }
     }
+    const nextShareId = kept?.book.closed?.next;
+    const nextKept = nextShareId === undefined ? undefined : computer.share(nextShareId);
+    const carriedOldDraft =
+      nextKept?.guest?.carriedFrom === share &&
+      nextKept.guest.draft !== undefined &&
+      nextKept.guest.draft.baseEntry === "" &&
+      nextKept.guest.draft.revision === 1
+        ? nextKept.guest.draft
+        : undefined;
+    if (carriedOldDraft !== undefined) {
+      for (const shown of carriedOldDraft.shows) {
+        if (!availableShows.has(shown.name)) availableShows.set(shown.name, shown);
+      }
+    }
+
     if (beforeArtifact === undefined && (matchingWork ?? existingWork) !== undefined) {
       const sourceWork = matchingWork ?? existingWork;
       if (sourceWork !== undefined) {
@@ -1873,6 +1889,25 @@ export class SharedGuest {
         from ??= sourceWork.from;
         for (const shown of sourceWork.shows) availableShows.set(shown.name, shown);
       }
+    }
+    let sweptFallback = false;
+    if (beforeArtifact === undefined && carriedOldDraft !== undefined) {
+      beforeArtifact = carriedOldDraft.artifact;
+      sweptFallback = true;
+    }
+    if (beforeArtifact === undefined && kept !== undefined && kept.isMet === true) {
+      // Signed close / end already swept this share's encrypted versions and keys; preserve the
+      // guest's local dirty buffer directly into 30-day Kept work with no merge base.
+      const fallbackTitle =
+        command.title !== undefined && command.title.trim() !== ""
+          ? command.title.trim().slice(0, TITLE_MOST)
+          : "Shared artifact";
+      beforeArtifact = decodeConnectSharedArtifact({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        title: fallbackTitle,
+        blocks: [],
+      });
+      sweptFallback = true;
     }
     if (beforeArtifact === undefined) {
       return denied("unavailable", "This shared artifact could not be read.");
@@ -1917,11 +1952,27 @@ export class SharedGuest {
       beforeDef,
       candidateDef: admitted.next.definition,
       availableShows,
+      allowUnmatchedExistingMedia: sweptFallback,
     });
     if ("refused" in checked) {
       return denied("malformed-request", checked.refused);
     }
 
+    // If an older autosaved draft had already been auto-carried into a successor before this
+    // newer dirty buffer was preserved, withdraw that unsent carried draft so the owner never
+    // receives the older text behind the guest's back.
+    if (
+      nextShareId !== undefined &&
+      nextKept?.guest !== undefined &&
+      carriedOldDraft !== undefined
+    ) {
+      const { draft: _dropCarried, ...restNextGuest } = nextKept.guest;
+      computer.setGuest(nextShareId, compactGuestKept(restNextGuest));
+    }
+
+    // Permanently supersede older kept works for this share so discarding this newer buffer
+    // can never resurrect previously withdrawn drafts during Begin anew.
+    this.#supersedeWorks(share);
     const workId = this.#saveWork({
       share,
       kind: "unsent",
@@ -2632,6 +2683,7 @@ function validateGuestEdit(input: {
   readonly beforeDef: CanvasDefinition;
   readonly candidateDef: CanvasDefinition;
   readonly availableShows: ReadonlyMap<string, SharedKeptShown>;
+  readonly allowUnmatchedExistingMedia?: boolean;
 }):
   | {
       readonly artifact: ConnectSharedArtifact;
@@ -2639,7 +2691,8 @@ function validateGuestEdit(input: {
       readonly shows: ReadonlyArray<SharedKeptShown>;
     }
   | { readonly refused: string } {
-  const { availableShows, before, beforeDef, candidateDef, share } = input;
+  const { allowUnmatchedExistingMedia, availableShows, before, beforeDef, candidateDef, share } =
+    input;
   if (candidateDef.blocks.some((block) => block.kind === "action")) {
     return { refused: "Shared artifacts cannot contain action blocks." };
   }
@@ -2707,7 +2760,7 @@ function validateGuestEdit(input: {
       }
       continue;
     }
-    if (!beforeNames.has(enclosure.name)) {
+    if (!beforeNames.has(enclosure.name) && allowUnmatchedExistingMedia !== true) {
       return { refused: "Only the artifact's owner can add new images, videos, or files." };
     }
   }
