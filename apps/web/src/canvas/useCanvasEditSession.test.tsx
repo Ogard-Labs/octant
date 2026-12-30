@@ -915,4 +915,46 @@ describe("useCanvasEditSession", () => {
     expect(result.current.dirty).toBe(true);
     expect(result.current.errorMessage).toBe("Second save failed.");
   });
+
+  it("discardIfUnchanged only clears the buffer when the draft has not changed", () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Base",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 1_000,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("Draft 1");
+    });
+    const firstSnapshot = result.current.getDraft();
+    act(() => {
+      result.current.edit("Draft 2");
+    });
+
+    // Stale snapshot must NOT clear newer "Draft 2".
+    let cleared = true;
+    act(() => {
+      cleared = result.current.discardIfUnchanged(firstSnapshot);
+    });
+    expect(cleared).toBe(false);
+    expect(result.current.draft).toBe("Draft 2");
+    expect(result.current.dirty).toBe(true);
+
+    // Matching snapshot clears cleanly.
+    const latestSnapshot = result.current.getDraft();
+    act(() => {
+      cleared = result.current.discardIfUnchanged(latestSnapshot);
+    });
+    expect(cleared).toBe(true);
+    expect(result.current.draft).toBe("Base");
+    expect(result.current.dirty).toBe(false);
+  });
 });

@@ -3579,4 +3579,82 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
       t1: "Caption for Anna's picture",
     });
   }, 25_000);
+
+  it("retains last-sent work for 30 days from share close after preserve-work without auto-republishing it", async () => {
+    const { anna, ben, share } = await shareBetweenHosts("edit");
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    // 1. Ben sends an edit so `kept.guest.lastSent` is recorded.
+    const initial = await ben.shares.pageGet({ kind: "share", share });
+    if (initial.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(initial.outcome.version.canvasId);
+    const sentEdit = await ben.shares.pageEdit(
+      share,
+      docEdit(cid, initial.outcome.version.sequence, [paragraph("t1", "Ben's sent version")]),
+    );
+    expect(sentEdit.result.kind).toBe("accepted");
+    await ben.waits();
+    await anna.looks();
+
+    // 2. Anna downgrades Ben to view-only and Ben preserves a newer unsaved dirty buffer.
+    const { list } = await anna.does({ kind: "list", share });
+    const benPerson = list?.people.find((p) => p.own !== true);
+    if (benPerson === undefined) throw new Error("expected Ben");
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+    await ben.looks();
+
+    const afterSend = await ben.shares.pageGet({ kind: "share", share });
+    if (afterSend.outcome.kind !== "ready") throw new Error("expected ready");
+    const preserved = await ben.shares.pageEdit(share, {
+      kind: "preserve-work",
+      command: docEdit(cid, afterSend.outcome.version.sequence, [
+        paragraph("t1", "Newer preserved buffer"),
+      ]).command,
+    });
+    expect(preserved.result.kind).toBe("accepted");
+    expect(preserved.workId).toBeDefined();
+
+    // `lastSent` must NOT be prematurely promoted into Kept work while the share stays open.
+    expect(ben.status.work?.filter((w) => w.share === share && w.kind === "sent")).toHaveLength(0);
+
+    // 3. Age all existing Kept records by 31 days in SQLite and restart Ben while the share remains
+    //    open and readable: the older unsent kept work expires, while `lastSent` stays on the share
+    //    and remains eligible for full 30-day retention when the share later closes.
+    const { readdirSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { openSqlite } = await import("../../persistence/sqlitePort");
+    const expiredIso = new Date(Date.now() - 31 * 24 * 60 * 60 * 1_000).toISOString();
+    await ben.restarts(() => {
+      const shareRoot = join(ben.has.folder, "connect-shares");
+      const dbPath = join(shareRoot, readdirSync(shareRoot)[0]!, "shares.sqlite");
+      const sqlite = openSqlite(dbPath);
+      try {
+        const rows = sqlite.prepare("SELECT work_id, kept FROM work").all() as ReadonlyArray<{
+          readonly work_id: string;
+          readonly kept: string;
+        }>;
+        for (const row of rows) {
+          const parsed = JSON.parse(row.kept) as { keptAt: string };
+          parsed.keptAt = expiredIso;
+          sqlite
+            .prepare("UPDATE work SET kept = ? WHERE work_id = ?")
+            .run(JSON.stringify(parsed), row.work_id);
+        }
+      } finally {
+        sqlite.close();
+      }
+    });
+    await ben.looks();
+    expect((ben.status.work ?? []).some((w) => w.workId === preserved.workId)).toBe(false);
+
+    // 4. Anna now closes the share: Ben retains his sent version for a full 30 days from close.
+    await anna.does({ kind: "stop", share });
+    await ben.looks();
+    const sentWork = ben.status.work?.find((w) => w.share === share && w.kind === "sent");
+    expect(sentWork).toBeDefined();
+    const sentPage = await ben.shares.pageGet({ kind: "work", workId: sentWork!.workId });
+    if (sentPage.outcome.kind !== "ready") throw new Error("expected sent kept work ready");
+    expect(texts(sentPage.outcome.version.definition)).toEqual({ t1: "Ben's sent version" });
+  }, 25_000);
 });

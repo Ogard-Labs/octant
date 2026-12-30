@@ -416,12 +416,16 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
               answer.workId ??
               answer.shares.work?.find((entry) => entry.share === share && entry.kind === "unsent")
                 ?.workId;
-            setPreservedWork(savedWorkId);
-            editSession.discard();
-            setActionError(undefined);
-            setActionMessage(
-              "Editing access ended. Your unsaved edits were saved to this computer for 30 days.",
-            );
+            const cleared = editSession.discardIfUnchanged(draftToSave);
+            if (cleared) {
+              setPreservedWork(savedWorkId);
+              setActionError(undefined);
+              setActionMessage(
+                "Editing access ended. Your unsaved edits were saved to this computer for 30 days.",
+              );
+            } else if (!canEditRef.current) {
+              setPreservedWork(savedWorkId);
+            }
             return savedWorkId === undefined ? { ok: true } : { ok: true, workId: savedWorkId };
           }
           setActionError(
@@ -443,7 +447,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     },
     [
       canvasId,
-      editSession.discard,
+      editSession.discardIfUnchanged,
       editSession.getBaseSequence,
       props.target,
       setPreservedWork,

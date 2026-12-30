@@ -55,6 +55,11 @@ export interface CanvasEditSession<T> {
   readonly takeOwnStep: (sequence: number) => void;
   /** Discard local unsaved edits and adopt the latest authoritative baseValue. */
   readonly discard: () => void;
+  /**
+   * Discard local unsaved edits ONLY if the current synchronous draft is still `expectedDraft`
+   * and no commit is in flight (returns true when cleared, false if a newer edit intervened).
+   */
+  readonly discardIfUnchanged: (expectedDraft: T) => boolean;
   /** Handle Cmd+Z / Ctrl+Z and Shift+Cmd+Z / Ctrl+Y inside editable surfaces. */
   readonly handleKeyDown: (event: {
     readonly key: string;
@@ -486,6 +491,21 @@ export function useCanvasEditSession<T>(
     setErrorMessage(undefined);
   }, [clearTimer, options.baseSequence, options.baseValue]);
 
+  const discardIfUnchanged = useCallback(
+    (expectedDraft: T): boolean => {
+      if (
+        !Object.is(draftRef.current, expectedDraft) ||
+        inFlightFlushRef.current !== null ||
+        inFlightCommitRef.current
+      ) {
+        return false;
+      }
+      discard();
+      return true;
+    },
+    [discard],
+  );
+
   const handleKeyDown = useCallback(
     (event: {
       readonly key: string;
@@ -536,6 +556,7 @@ export function useCanvasEditSession<T>(
     flush,
     takeOwnStep,
     discard,
+    discardIfUnchanged,
     handleKeyDown,
   };
 }

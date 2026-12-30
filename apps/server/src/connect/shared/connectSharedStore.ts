@@ -104,6 +104,8 @@ export interface SharedGuestLastSent {
   readonly shows: ReadonlyArray<SharedKeptShown>;
   /** Uncached bytes already auto-pinned for this sent snapshot (persisted across restarts). */
   readonly autoPinnedBytes?: number;
+  /** Set when a newer local edit or preserved buffer supersedes auto-carry while keeping 30-day retention at close. */
+  readonly superseded?: true;
 }
 
 /** Metadata snapshot of one locally cached encrypted piece file. */

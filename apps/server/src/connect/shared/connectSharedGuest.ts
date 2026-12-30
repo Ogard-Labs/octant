@@ -420,6 +420,7 @@ export class SharedGuest {
         if (isOver || droppedFromFifty) {
           const sentAtMs = Date.parse(nextLastSent.at);
           const supersededByNewer =
+            nextLastSent.superseded === true ||
             nextDraft !== undefined ||
             [...store.works.values()].some(
               (work) =>
@@ -1360,10 +1361,13 @@ export class SharedGuest {
       writtenAt: nowMs,
       autoPinnedBytes: existingDraft?.autoPinnedBytes ?? 0,
     };
-    const { both: _clearBoth, ...restGuest } = kept.guest ?? {};
+    const { both: _clearBoth, lastSent: existingLastSent, ...restGuest } = kept.guest ?? {};
     const carriedFrom = restGuest.carriedFrom ?? kept.book.after?.share;
     computer.setGuest(share, {
       ...restGuest,
+      ...(existingLastSent === undefined
+        ? {}
+        : { lastSent: { ...existingLastSent, superseded: true } }),
       ...(carriedFrom === undefined ? {} : { carriedFrom }),
       draft,
     });
@@ -1983,12 +1987,17 @@ export class SharedGuest {
       computer.setGuest(nextShareId, compactGuestKept(restNextGuest));
     }
 
-    // Retire any active draft or lastSent still sitting on `kept.guest` (for example while the
-    // share is held) before superseding older kept works so neither Begin anew nor later close
-    // reconciliation can republish the withdrawn draft or supersede this newer preserved buffer.
+    // Retire any active draft still sitting on `kept.guest` (for example while the share is held)
+    // before superseding older kept works so neither Begin anew nor later close reconciliation can
+    // republish the withdrawn draft or supersede this newer preserved buffer. Keep `lastSent` on
+    // `kept.guest` with `superseded: true` so its 30-day manual recovery clock still begins when
+    // the share closes or drops past 50 versions while never auto-publishing.
     if (kept !== undefined && kept.guest !== undefined) {
       const { draft: activeDraft, lastSent: activeLastSent, ...restGuest } = kept.guest;
-      if (activeDraft !== undefined || activeLastSent !== undefined) {
+      if (
+        activeDraft !== undefined ||
+        (activeLastSent !== undefined && activeLastSent.superseded !== true)
+      ) {
         let nextFloor = restGuest.floor;
         if (activeDraft !== undefined) {
           const latest = kept.book.versions.at(-1);
@@ -2001,23 +2010,13 @@ export class SharedGuest {
             sequence: floorSequence,
           };
         }
-        if (activeLastSent !== undefined) {
-          this.#saveWork({
-            share,
-            kind: "sent",
-            ...(from === undefined ? {} : { from }),
-            writtenAt: activeLastSent.at,
-            keptAt: nowIso,
-            artifact: activeLastSent.artifact,
-            shows: activeLastSent.shows,
-            sentPlace: activeLastSent.place,
-            superseded: true,
-          });
-        }
         computer.setGuest(
           share,
           compactGuestKept({
             ...restGuest,
+            ...(activeLastSent === undefined
+              ? {}
+              : { lastSent: { ...activeLastSent, superseded: true } }),
             ...(nextFloor === undefined ? {} : { floor: nextFloor }),
           }),
         );
@@ -2504,7 +2503,11 @@ export class SharedGuest {
       return "carried";
     }
 
-    if (oldGuest.lastSent !== undefined && oldGuest.lastSent.place > afterPlace) {
+    if (
+      oldGuest.lastSent !== undefined &&
+      oldGuest.lastSent.superseded !== true &&
+      oldGuest.lastSent.place > afterPlace
+    ) {
       const { lastSent } = oldGuest;
       const forkVersion = (oldKept.end?.before ?? oldKept.book).versions.findLast(
         (v) => v.place <= afterPlace,

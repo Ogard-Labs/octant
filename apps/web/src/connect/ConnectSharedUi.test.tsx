@@ -2093,4 +2093,152 @@ describe("Connect shared artifacts UI", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(saveCall).toBe(3);
   });
+
+  it("does not erase a newer edit when a delayed preserve-work finishes after editing is restored and Back is clicked", async () => {
+    const onClose = vi.fn();
+    let currentMay: "edit" | "view" = "edit";
+    let changedAt = "2026-12-29T12:00:00.000Z";
+    let resolvePreserve:
+      | ((value: {
+          readonly result: {
+            readonly kind: "accepted";
+            readonly canvasId: typeof CANVAS_ID;
+            readonly versionId: typeof VERSION_2;
+            readonly sequence: number;
+          };
+          readonly shares: ConnectSharedHostStatus;
+          readonly workId: string;
+        }) => void)
+      | undefined;
+    const committedDocs: unknown[] = [];
+
+    const statusFor = (): ConnectSharedHostStatus =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Delayed Preserve Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: currentMay,
+            changedAt: decodeUtcTimestamp(changedAt),
+            standing: { kind: "in-step" },
+          },
+        ],
+      });
+
+    let currentStatus = statusFor();
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: vi.fn(async (kind: string, body?: unknown) => {
+        if (kind === "connect-shares") return { status: 200, body: currentStatus };
+        if (kind === "connect-shares-page-get") {
+          return {
+            status: 200,
+            body: {
+              outcome: {
+                kind: "ready",
+                version: sampleVersion(
+                  "Delayed Preserve Plan",
+                  "- [ ] First item\n- [ ] Second item",
+                ),
+              },
+              meta: {
+                title: "Delayed Preserve Plan",
+                share: SHARE_ID,
+                may: currentMay,
+                standing: { kind: "in-step" },
+                from: { name: "Anna", address: "anna@example.org" },
+                passedOver: [],
+              },
+            },
+          };
+        }
+        if (kind === "connect-shares-page-edit") {
+          const payload = body as {
+            readonly edit: { readonly kind: string; readonly command?: unknown };
+          };
+          if (payload.edit.kind === "preserve-work") {
+            const response = await new Promise<{
+              readonly result: {
+                readonly kind: "accepted";
+                readonly canvasId: typeof CANVAS_ID;
+                readonly versionId: typeof VERSION_2;
+                readonly sequence: number;
+              };
+              readonly shares: ConnectSharedHostStatus;
+              readonly workId: string;
+            }>((resolve) => {
+              resolvePreserve = resolve;
+            });
+            return { status: 200, body: response };
+          }
+          committedDocs.push(payload.edit.command);
+          return {
+            status: 200,
+            body: {
+              result: {
+                kind: "accepted",
+                canvasId: CANVAS_ID,
+                versionId: VERSION_2,
+                sequence: 3,
+              },
+              shares: currentStatus,
+            },
+          };
+        }
+        return { status: 404, body: {} };
+      }),
+    } as never;
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={onClose}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    // 1. Check checkbox #1 while editable.
+    const checkboxes = await screen.findAllByRole("checkbox", {}, { timeout: 5_000 });
+    expect(checkboxes).toHaveLength(2);
+    fireEvent.click(checkboxes[0]!);
+
+    // 2. Revoke editing -> delayed `preserve-work` begins for draft #1.
+    currentMay = "view";
+    changedAt = "2026-12-29T12:01:00.000Z";
+    currentStatus = statusFor();
+    await connectSharesOf(hub).refresh();
+    await waitFor(() => expect(resolvePreserve).toBeDefined());
+
+    // 3. Restore editing while `preserve-work` is still in flight.
+    currentMay = "edit";
+    changedAt = "2026-12-29T12:02:00.000Z";
+    currentStatus = statusFor();
+    await connectSharesOf(hub).refresh();
+
+    // 4. Click Back and check checkbox #2 while `preserve-work` is still pending.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    const liveCheckboxes = screen.getAllByRole("checkbox");
+    fireEvent.click(liveCheckboxes[1]!);
+
+    // 5. Complete delayed `preserve-work` -> MUST NOT discard draft #2; Back must flush BOTH checkboxes!
+    resolvePreserve?.({
+      result: {
+        kind: "accepted",
+        canvasId: CANVAS_ID,
+        versionId: VERSION_2,
+        sequence: 2,
+      },
+      shares: currentStatus,
+      workId: "work-delayed-1",
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(committedDocs).toHaveLength(1);
+    const savedText = JSON.stringify(committedDocs[0]);
+    expect(savedText).toContain("[x] First item");
+    expect(savedText).toContain("[x] Second item");
+  });
 });

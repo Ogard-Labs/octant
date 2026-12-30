@@ -537,16 +537,56 @@ copy them to another place too, with something that keeps hard links, such as
 `rsync -aH`. They leave out `.env`, which holds your mail
 password, so keep that where you keep passwords.
 
-To put one back, hand its folders `library` and `shares` and then its `connect.sqlite` to the
-`connect` service, and restore it. Published pages are put back only on an empty share service, because one that
-was withdrawn since the backup would be public again:
+To put one back, stay in the repository root, point `backup` at the backup folder you want to
+restore, verify `SHA256SUMS`, and hand its `library` and `shares` folders and then its
+`connect.sqlite` to the `connect` service. Published pages are put back only on an empty share
+service, because one that was withdrawn since the backup would be public again:
 
 ```sh
-tar -cf - library shares | docker compose -f apps/connect/compose.yaml exec -T connect tar -C /data --skip-old-files -xf -
-docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > /data/restore.sqlite' < connect.sqlite
-connect restore /data/restore.sqlite
-docker compose -f apps/connect/compose.yaml exec connect rm /data/restore.sqlite
-docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < share.tar.gz
+(
+  set -eu
+  backup=/var/backups/octant-connect/<timestamp>
+  test -f "$backup/SHA256SUMS"
+  test -s "$backup/connect.sqlite"
+  test -s "$backup/share.tar.gz"
+  test -d "$backup/library"
+  test -d "$backup/shares"
+  tmp=$(mktemp -d)
+  inside=""
+  trap 'rm -rf -- "$tmp"; if [ -n "$inside" ]; then docker compose -f apps/connect/compose.yaml exec -T connect rm -f -- "$inside" 2>/dev/null || true; fi' EXIT
+  (
+    cd "$backup"
+    printf '%s\n' connect.sqlite share.tar.gz > "$tmp/expected.raw"
+    find library shares -type f >> "$tmp/expected.raw"
+    LC_ALL=C sort "$tmp/expected.raw" > "$tmp/expected"
+    awk '{
+      if (length($0) < 67 || substr($0, 1, 64) !~ /^[0-9a-fA-F]+$/ || substr($0, 65, 1) != " " || (substr($0, 66, 1) != " " && substr($0, 66, 1) != "*")) exit 1
+      print substr($0, 67)
+    }' SHA256SUMS > "$tmp/listed.raw"
+    LC_ALL=C sort "$tmp/listed.raw" > "$tmp/listed"
+    cmp -s "$tmp/expected" "$tmp/listed"
+    sha256sum -c SHA256SUMS
+  )
+  {
+    if tar -C "$backup" -cf - library shares; then
+      printf '0\n' > "$tmp/tar_status"
+    else
+      printf '1\n' > "$tmp/tar_status"
+    fi
+  } | docker compose -f apps/connect/compose.yaml exec -T connect tar -C /data --skip-old-files -xf -
+  test "$(cat "$tmp/tar_status")" = 0
+  candidate=$(docker compose -f apps/connect/compose.yaml exec -T connect mktemp /data/.restore.XXXXXX)
+  case $candidate in
+    /data/.restore.[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]) inside=$candidate ;;
+    *) exit 1 ;;
+  esac
+  docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > "$1"' sh "$inside" < "$backup/connect.sqlite"
+  connect restore "$inside"
+  docker compose -f apps/connect/compose.yaml exec -T connect rm -f -- "$inside"
+  inside=""
+)
+# Only on an empty share service, after SHA256SUMS verification succeeds above:
+docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < /var/backups/octant-connect/<timestamp>/share.tar.gz
 ```
 
 A backup holds email addresses, computer names, profiles, shared thread settings
