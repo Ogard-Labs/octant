@@ -219,11 +219,16 @@
 .coordinator-workers-panel__facts {
   display: flex;
   min-width: 0;
-  gap: var(--oct-space-2);
+  flex-wrap: wrap;
+  column-gap: var(--oct-space-2);
   color: var(--oct-fg-2);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-body);
+}
+
+.coordinator-workers-panel__facts[data-directed] {
+  flex-wrap: nowrap;
 }
 
 .coordinator-workers-panel__model {
@@ -233,19 +238,44 @@
   white-space: nowrap;
 }
 
-/* Where the line is short, who added it gives way first, then the time.
-   The steps are this far apart so the next one is not cut by a hair. */
-.coordinator-workers-panel__model[data-fact="added"] {
-  flex-shrink: 10000000;
+/* A name longer than the whole line breaks, so it is still read whole. */
+.coordinator-workers-panel__model[data-fact="project"],
+.coordinator-workers-panel__facts[data-directed] > .coordinator-workers-panel__model {
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
 }
 
-.coordinator-workers-panel__model[data-fact="time"] {
-  flex-shrink: 1000;
+.coordinator-workers-panel__facts > .coordinator-workers-panel__model[data-fact="handed-back"] {
+  flex: none;
+  white-space: nowrap;
 }
 
-/* The model stays whole. A long Project or flow name beside it gives way. */
-.coordinator-workers-panel__model[data-fact="model"] {
-  max-width: 75%;
+/* One line high. A fact that does not fit whole wraps below it and is not
+   drawn. The empty item in front lets the first fact wrap away too. */
+.coordinator-workers-panel__gives {
+  display: flex;
+  height: 1lh;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  column-gap: var(--oct-space-2);
+  overflow: hidden;
+}
+
+.coordinator-workers-panel__gives::before {
+  width: 0;
+  height: 1lh;
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+  content: "";
+}
+
+/* It takes only the room the others leave. */
+.coordinator-workers-panel__gives[data-first] {
+  flex: 1 1 0;
+}
+
+.coordinator-workers-panel__gives > .coordinator-workers-panel__model {
   flex: none;
 }
 

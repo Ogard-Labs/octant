@@ -111,6 +111,89 @@ function formatIntegrationPlanPrompt(plan: BranchIntegrationPlan): string {
  * is first opened, so it costs the window's first load nothing.
  */
 
+/**
+ * The line of facts under a title. A fact shows whole or not at all. On a
+ * thread the person put here the line stays one line and gives way from its
+ * end; on a worker it takes another line, since each fact there says something
+ * no other place does.
+ */
+function WorkerFacts(props: {
+  readonly row: CoordinatorWorkerRow;
+  readonly now: number;
+  readonly handedBack: boolean;
+}) {
+  const { row } = props;
+  const model = (
+    <span className="coordinator-workers-panel__model" data-fact="model" title={row.modelLabel}>
+      {row.modelLabel}
+    </span>
+  );
+  const flow =
+    row.flow === undefined ? null : (
+      <span
+        className="coordinator-workers-panel__model"
+        data-fact="flow"
+        title={`Review flow: ${row.flow}`}
+      >
+        <span className="sr-only">Review flow: </span>
+        {row.flow}
+      </span>
+    );
+  const time =
+    row.updatedAt === undefined ? null : (
+      <span className="coordinator-workers-panel__model" data-fact="time" title={row.updatedAt}>
+        {relativeTimeLabel(row.updatedAt, props.now)}
+      </span>
+    );
+  if (row.directed !== true)
+    return (
+      <span className="coordinator-workers-panel__facts">
+        {row.projectName === undefined ? null : (
+          <span
+            className="coordinator-workers-panel__model"
+            data-fact="project"
+            title={`Works in ${row.projectName}`}
+          >
+            <span className="sr-only">Works in </span>
+            {row.projectName}
+          </span>
+        )}
+        {model}
+        {flow}
+        {time}
+      </span>
+    );
+  // Beside a pull request the line has no room for the model too, so the label
+  // comes first there instead of standing after an empty place.
+  const short = row.pullRequest !== undefined;
+  if (props.handedBack)
+    return (
+      <span className="coordinator-workers-panel__facts" data-directed="">
+        {short ? null : <span className="coordinator-workers-panel__gives">{model}</span>}
+        <span className="coordinator-workers-panel__model" data-fact="handed-back">
+          Handed back
+        </span>
+        <span className="coordinator-workers-panel__gives" data-first="">
+          {short ? model : null}
+          {flow}
+          {time}
+        </span>
+      </span>
+    );
+  return (
+    <span className="coordinator-workers-panel__facts" data-directed="">
+      {model}
+      <span className="coordinator-workers-panel__gives" data-first="">
+        {flow}
+        {time}
+        <span className="coordinator-workers-panel__model" data-fact="added">
+          Added by you
+        </span>
+      </span>
+    </span>
+  );
+}
+
 function WorkerRow(props: {
   readonly row: CoordinatorWorkerRow;
   readonly headingId: string;
@@ -153,55 +236,7 @@ function WorkerRow(props: {
             {waitingReason}
           </span>
         )}
-        <span className="coordinator-workers-panel__facts">
-          {row.projectName === undefined ? null : (
-            <span
-              className="coordinator-workers-panel__model"
-              data-fact="project"
-              title={`Works in ${row.projectName}`}
-            >
-              <span className="sr-only">Works in </span>
-              {row.projectName}
-            </span>
-          )}
-          <span
-            className="coordinator-workers-panel__model"
-            data-fact="model"
-            title={row.modelLabel}
-          >
-            {row.modelLabel}
-          </span>
-          {/* The flow the worker was started with: one more fact on the line,
-              shortened like the model beside it. */}
-          {row.flow === undefined ? null : (
-            <span
-              className="coordinator-workers-panel__model"
-              data-fact="flow"
-              title={`Review flow: ${row.flow}`}
-            >
-              <span className="sr-only">Review flow: </span>
-              {row.flow}
-            </span>
-          )}
-          {row.updatedAt === undefined ? null : (
-            <span
-              className="coordinator-workers-panel__model"
-              data-fact="time"
-              title={row.updatedAt}
-            >
-              {relativeTimeLabel(row.updatedAt, props.now)}
-            </span>
-          )}
-          {/* Last on the line, since it is the first to give way. */}
-          {row.directed !== true ? null : (
-            <span
-              className="coordinator-workers-panel__model"
-              data-fact={props.handedBack ? "handed-back" : "added"}
-            >
-              {props.handedBack ? "Handed back" : "Added by you"}
-            </span>
-          )}
-        </span>
+        <WorkerFacts handedBack={props.handedBack} now={props.now} row={row} />
       </OctantButton>
       {row.pullRequest === undefined ? null : (
         <PullRequestChip

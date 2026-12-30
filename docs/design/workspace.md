@@ -1068,7 +1068,8 @@ where a coordinator and its workers appear.
   the same window thread list the Agents dock's Workers section reads, so a
   worker this window cannot see is never listed, and it is offered only for a
   thread on this window's host. A thread a person put under the coordinator is
-  listed with the workers, says that the person added it and has **Hand back**.
+  listed with the workers and has **Hand back**. What the row says shows whole or
+  not at all, and that the person added it gives way first.
   Preview branches and the Auto-fix offers leave it out, because the coordinator
   did not start it.
 - **Worker cards.** In the coordinator's transcript, each worker it started has

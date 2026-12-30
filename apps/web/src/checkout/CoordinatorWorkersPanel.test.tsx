@@ -989,7 +989,48 @@ describe("branch combination preview from Workers panel", () => {
     expect(document.body.innerHTML).not.toContain("Secret merger");
   });
 
-  it("lets the Project name give way before the model", () => {
+  it("gives way whole from the end of a directed row, and keeps what it says of a handback", () => {
+    const rows = [
+      row("plain", "idle", { directed: true }),
+      row("reviewed", "idle", {
+        directed: true,
+        pullRequest: { identity: { number: 12 }, state: "open", checks: "passing" },
+      }),
+    ];
+    const panel = (left: ReadonlyArray<CoordinatorWorkerRow>) => (
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{ rows: left, onOpenWorker: vi.fn(), onHandBack: vi.fn() }}
+      />
+    );
+    /** The facts that always stand, then those that go when the line is short, last first. */
+    const facts = () =>
+      [...document.querySelectorAll(".coordinator-workers-panel__facts")].map((line) => {
+        const all = [...line.querySelectorAll<HTMLElement>("[data-fact]")];
+        const gives = (fact: HTMLElement) =>
+          fact.closest(".coordinator-workers-panel__gives") !== null;
+        const names = (of: ReadonlyArray<HTMLElement>) => of.map(({ dataset }) => dataset["fact"]);
+        return [names(all.filter((fact) => !gives(fact))), names(all.filter(gives))];
+      });
+    const { rerender } = render(panel(rows));
+    expect(facts()).toEqual([
+      [["model"], ["time", "added"]],
+      [["model"], ["time", "added"]],
+    ]);
+    for (const name of ["plain", "reviewed"])
+      fireEvent.click(screen.getByRole("button", { name: `Hand back Worker ${name}` }), {
+        detail: 1,
+      });
+    rerender(panel([]));
+    expect(facts()).toEqual([
+      [["handed-back"], ["model", "time"]],
+      [["handed-back"], ["model", "time"]],
+    ]);
+  });
+
+  it("shows the Project name whole beside the model", () => {
     render(
       <CoordinatorWorkersPanel
         coordinatorThreadId="c-long"
@@ -1004,8 +1045,12 @@ describe("branch combination preview from Workers panel", () => {
     const model = document.querySelector('.coordinator-workers-panel__model[data-fact="model"]');
     expect(model).toHaveTextContent(row("w", "working").modelLabel);
     const css = readFileSync(join(process.cwd(), "src/checkout/coordinator-workers.css"), "utf8");
-    const rule = /\.coordinator-workers-panel__model\[data-fact="model"\] \{([^}]*)\}/.exec(css);
-    expect(rule?.[1]).toContain("flex: none;");
+    // A name longer than the line takes another one. It is never cut.
+    const rule = /\.coordinator-workers-panel__model\[data-fact="project"\],[^{]*\{([^}]*)\}/.exec(
+      css,
+    );
+    expect(rule?.[1]).toContain("white-space: normal;");
+    expect(rule?.[1]).toContain("text-overflow: clip;");
   });
 
   it("shows flat inline waiting reasons on worker list rows and omits the List/Graph toggle when graphContext is absent", () => {

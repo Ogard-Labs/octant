@@ -5,7 +5,7 @@ import {
   type CodeBoardQuery,
 } from "@octant/contracts/code-operations";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { CheckoutBoard } from "../checkout/CheckoutBoard";
 import { WorkerOfStrip } from "../checkout/CoordinatorWorkersPanel";
 import CoordinatorWorkersPanel from "../checkout/CoordinatorWorkersSidePanel";
@@ -75,6 +75,7 @@ const row = (
 
 /** A directed thread's header strip, and the panel that lists it with the workers. */
 function PanelScene() {
+  const [handedBack, setHandedBack] = useState<ReadonlyArray<string>>([]);
   return (
     <div style={{ display: "flex", height: "100vh", justifyContent: "space-between" }}>
       <div style={{ flex: "1 1 0", minWidth: 0, overflow: "hidden", padding: "16px 0" }}>
@@ -98,9 +99,17 @@ function PanelScene() {
               } as NonNullable<CoordinatorWorkerRow["pullRequest"]>,
             }),
             row(21, "Check the upgrade path", "working"),
-          ],
+            row(22, "Pin the export format of the ledger service", "idle", {
+              projectName: "Ledger service",
+              pullRequest: {
+                identity: { number: 4822 },
+                state: "open",
+                checks: "passing",
+              } as NonNullable<CoordinatorWorkerRow["pullRequest"]>,
+            }),
+          ].filter(({ threadId }) => !handedBack.includes(threadId)),
           onOpenWorker: noop,
-          onHandBack: noop,
+          onHandBack: (threadId) => setHandedBack((before) => [...before, threadId]),
         }}
       />
     </div>
