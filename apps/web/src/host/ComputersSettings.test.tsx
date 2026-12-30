@@ -542,6 +542,14 @@ describe("Settings › Computers & devices", () => {
     );
   });
 
+  it("leads a paired browser to another computer's pairing page, and no other window", () => {
+    const { unmount } = render(<ComputersSettingsWith />);
+    expect(screen.getByRole("textbox", { name: "Computer address" })).toBeVisible();
+    unmount();
+    render(<ComputersSettingsWith administration={bridge(off)} />);
+    expect(screen.queryByRole("textbox", { name: "Computer address" })).toBeNull();
+  });
+
   it("states the listener prerequisite instead of a device-control failure while the listener is off", async () => {
     // The host has no remote gateway to answer a device inventory until the
     // listener exists, so its refusal here is the prerequisite the page
