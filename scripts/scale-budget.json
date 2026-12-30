@@ -609,6 +609,15 @@
             "SEARCH checkout_planner_projection USING INDEX sqlite_autoindex_checkout_planner_projection_1 (project_id=?)"
           ]
         },
+        "df3328bf03b5": {
+          "sql": "SELECT DISTINCT status, json_extract(proposal_json, '$.plannerThreadId') AS thread_id FROM check",
+          "without": [
+            "SEARCH checkout_planner_proposal_projection USING COVERING INDEX checkout_planner_proposal_open_proposer_idx (status=? AND <expr>=?)"
+          ],
+          "with": [
+            "SEARCH checkout_planner_proposal_projection USING COVERING INDEX checkout_planner_proposal_open_proposer_idx (status=? AND <expr>=?)"
+          ]
+        },
         "e856ea1a319b": {
           "sql": "SELECT head.aggregate_id, head.aggregate_version FROM (SELECT stream FROM aggregate_heads WHERE ",
           "without": [
@@ -781,6 +790,15 @@
           ],
           "with": [
             "SEARCH checkout_planner_projection USING INDEX sqlite_autoindex_checkout_planner_projection_1 (project_id=?)"
+          ]
+        },
+        "df3328bf03b5": {
+          "sql": "SELECT DISTINCT status, json_extract(proposal_json, '$.plannerThreadId') AS thread_id FROM check",
+          "without": [
+            "SEARCH checkout_planner_proposal_projection USING COVERING INDEX checkout_planner_proposal_open_proposer_idx (status=? AND <expr>=?)"
+          ],
+          "with": [
+            "SEARCH checkout_planner_proposal_projection USING COVERING INDEX checkout_planner_proposal_open_proposer_idx (status=? AND <expr>=?)"
           ]
         },
         "e856ea1a319b": {
@@ -1073,6 +1091,15 @@
             "SEARCH t USING INDEX thread_by_activity (stream=?)",
             "SEARCH r USING INDEX sqlite_autoindex_usage_resume_projection_1 (stream=? AND aggregate_id=?) LEFT-JOIN",
             "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        "df3328bf03b5": {
+          "sql": "SELECT DISTINCT status, json_extract(proposal_json, '$.plannerThreadId') AS thread_id FROM check",
+          "without": [
+            "SEARCH checkout_planner_proposal_projection USING COVERING INDEX checkout_planner_proposal_open_proposer_idx (status=? AND <expr>=?)"
+          ],
+          "with": [
+            "SEARCH checkout_planner_proposal_projection USING COVERING INDEX checkout_planner_proposal_open_proposer_idx (status=? AND <expr>=?)"
           ]
         },
         "e856ea1a319b": {
