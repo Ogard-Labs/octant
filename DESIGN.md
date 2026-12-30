@@ -603,9 +603,9 @@ The import order in `styles.css` is load-bearing: Tailwind, `octant.css`, `octan
 
 **What a style may cost.** A key typed, or a word arriving in an answer, changes text and nothing else, so it must not make the browser work out the window's styles again. Two shapes of `:has()` do, and one such rule is enough: a `:has()` that asks for `:empty`, and a `:has()` ahead of a part with no class or id of its own. A place that other parts draw into says whether it holds anything with `data-holds` (`apps/web/src/ui/holds.ts`), and a styled part is named by its class. `apps/web/src/theme/selectorCostContract.test.ts` holds both.
 
-**Visual check.** The `visual-check.yml` workflow draws the key screens in a pinned Chromium. It runs on a change to `apps/web`, the theme, this file or the workflow, and on a pull request with the `design change` label. A screen that never becomes ready, throws an error or holds a measured fault always fails. On a pull request the same screens are also drawn from its base and compared. Both sides are drawn in one job, each by its own code, so the repository keeps no pictures. The pictures of a pull request are the short list in `apps/web/src/visualCheck/chosenPictures.test-support.ts`. Every scene is drawn once a week and by a manual run, for breakage alone. The scenes are listed in `apps/web/src/visualCheck/sceneList.ts`. A design round adds a scene for each area it changes that has none. The check does not cover the packaged app, the native material, or anything that moves.
+**Visual check.** The `visual-check.yml` workflow draws the key screens in a pinned Chromium, on a change to `apps/web`, the theme, the libraries, this file or the workflow. It fails on a screen that never becomes ready, throws an error or holds a measured fault. It never fails because a screen looks different: that is for a person to judge. A pull request draws the short list in `apps/web/src/visualCheck/chosenPictures.test-support.ts`. Every scene is drawn once a week and by a manual run. The scenes are listed in `apps/web/src/visualCheck/sceneList.ts`. A design round adds a scene for each area it changes that has none. The check does not cover the packaged app, the native material, or anything that moves.
 
-**Measured faults** (`visualCheck/layoutFaults.test-support.ts`). These fail whatever the pictures say, and no label accepts them:
+**Measured faults** (`visualCheck/layoutFaults.test-support.ts`). These fail however the screen looks:
 
 - **Sideways scroll.** The window, a Settings page or a dialog scrolls sideways, or holds a part that runs past its edge. Code, a table, a strip of tabs, an editor and a terminal may scroll inside themselves.
 - **A squeezed ask.** The stack of cards that ask is smaller than its card needs while there is room, or stands partly outside the window.
@@ -614,12 +614,12 @@ The import order in `styles.css` is load-bearing: Tailwind, `octant.css`, `octan
 
 Every Settings page is measured at two widths, and the approval card above a very long transcript at four sizes.
 
-**A visible change.** A picture that differs from the base fails the pull request until it carries the `design change` label, and so does a picture that only one side has.
+**Before and after.** The key screens can also be drawn from another version and shown beside each other, each side by its own code. The repository keeps no pictures. There are three ways to get them:
 
-1. Open the summary of the failed run. It lists each picture and what differs.
-2. Download the `visual-check` artifact and open `index.html` in it, which shows before, after and difference. It expires after 14 days.
-3. Intended: add the label, and the check runs again and accepts the pictures. Not intended: fix it and push.
+- A pull request that changes a library does it by itself, since a library can change the look with no line of ours changed.
+- For a design round, run the workflow by hand on the branch with `compare` on.
+- On your own machine, put the other version in a second checkout, install its dependencies and run `OCTANT_VISUAL_BASE=<folder> bun run --cwd apps/web visual:check`.
 
-In a design round the reviewer accepts the pictures screen by screen and writes one line on what became better and what became worse.
+`index.html` in the `visual-check` artifact shows before, after and difference. It expires after 14 days. In a design round the reviewer goes through it screen by screen and writes one line on what became better and what became worse.
 
-To compare on your own machine, put the other version in a second checkout, install its dependencies and run `OCTANT_VISUAL_BASE=<folder> bun run --cwd apps/web visual:check`. Add `OCTANT_VISUAL_SCENES=all` for every scene. A new scene is added to `sceneList.ts` and `scenes.tsx`, and a new surface also to the short list.
+Add `OCTANT_VISUAL_SCENES=all` for every scene. A new scene is added to `sceneList.ts` and `scenes.tsx`, and a new surface also to the short list.

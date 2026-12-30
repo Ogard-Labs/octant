@@ -1,6 +1,6 @@
 /**
- * The pictures every pull request is compared by, each named by its scene, its
- * theme and its width: one or two for each surface, not every scene there is.
+ * The pictures every pull request draws, each named by its scene, its theme and
+ * its width: one or two for each surface, not every scene there is.
  *
  * - Light at 1280 (1600 for the whole window) for each main page and part.
  * - Dark where dark has rules of its own: fills, code colours, charts, floats.
