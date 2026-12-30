@@ -88,6 +88,43 @@ describe("the coordinator's Workers panel", () => {
     row("d2", "settled"),
   ];
 
+  it("hands back only a thread a person put there, and combines no branch of it", async () => {
+    const onHandBack = vi.fn();
+    const shipped = { createdAt: "2026-11-15T10:01:00.000Z" };
+    const mine = row("mine", "in-review", { ...shipped, directed: true });
+    const started = row("started", "in-review", shipped);
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        onPreviewBranches={vi.fn()}
+        source={{ rows: [started, mine], onOpenWorker: vi.fn(), onHandBack }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Worker mine/ })).toHaveTextContent("Added by you");
+    expect(screen.getByRole("button", { name: /^Worker started/ })).not.toHaveTextContent(
+      "Added by you",
+    );
+    expect(screen.queryByRole("button", { name: "Preview branches" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Hand back/ }));
+    expect(onHandBack).toHaveBeenCalledExactlyOnceWith("mine");
+    // It has no place in the transcript either: no turn there started it.
+    const turns = [{ startedAt: "2026-11-15T10:00:00.000Z", endKey: "reply" }];
+    const groups = placeWorkerGroups(
+      { rows: [mine], onOpenWorker: vi.fn() },
+      turns,
+      new Set<string>(),
+    );
+    const { container } = render(
+      <>
+        {groups.afterRow("reply")}
+        {groups.atEnd}
+      </>,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("puts decisions first and names the state once above each group's titles, models and times", async () => {
     const onOpenWorker = vi.fn();
     const onSelectPullRequest = vi.fn();
@@ -543,6 +580,12 @@ describe("a worker's pane header", () => {
     expect(screen.getByText("Worker of Backlog")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Back to coordinator" }));
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("calls a thread a person put there directed, not a worker", () => {
+    render(<WorkerOfStrip coordinatorTitle="Backlog" directed onBack={vi.fn()} />);
+    expect(screen.getByText("Directed by Backlog")).toBeVisible();
+    expect(screen.queryByRole("img", { name: /Worker of/ })).toBeNull();
   });
 });
 

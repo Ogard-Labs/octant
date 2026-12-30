@@ -3161,7 +3161,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                           }
                           onDismissLine={props.controller.dismissPullRequestOffer}
                           onOpenWorker={props.coordinatorWorkers.onOpenWorker}
-                          workers={props.coordinatorWorkers.rows}
+                          // Automatic fixes follow who started the thread.
+                          workers={props.coordinatorWorkers.rows.filter(
+                            (row) => row.directed !== true,
+                          )}
                         />
                       )}
                       {props.projectReport}

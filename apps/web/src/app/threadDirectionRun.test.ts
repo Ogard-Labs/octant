@@ -1,0 +1,173 @@
+import type { ThreadId } from "@octant/contracts/thread-id";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  coordinateThreads,
+  handThreadsBack,
+  type ThreadDirectionClient,
+} from "./threadDirectionRun";
+import { nextThreadRestChange } from "./threadRestRowActions";
+import { threadRestUndoStore } from "./threadRestUndoStore";
+
+const LEAD = "lead" as ThreadId;
+const TITLES: Readonly<Record<string, string>> = { lead: "Release train", a: "Login", b: "Docs" };
+type HandedBack = Awaited<ReturnType<ThreadDirectionClient["handBackThread"]>>;
+
+const direction = (id: string, wake = false) =>
+  ({
+    directionId: `direction-${id}`,
+    coordinatorThreadId: LEAD,
+    since: "2026-12-01T00:00:00.000Z",
+    ...(wake ? { wake: true } : {}),
+  }) as never;
+
+function setup(overrides: Partial<ThreadDirectionClient> = {}) {
+  const standing = {
+    previewThreadDirection: vi.fn(async (_lead: ThreadId, ids: ReadonlyArray<ThreadId>) => ({
+      status: "ready" as const,
+      wake: "available" as const,
+      threads: ids.map((threadId) => ({
+        status: "eligible" as const,
+        threadId,
+        version: 8 as never,
+        state: "idle" as const,
+      })),
+    })),
+    directThreads: vi.fn(
+      async (_lead: ThreadId, threads: ReadonlyArray<{ threadId: ThreadId }>) => ({
+        status: "ok" as const,
+        threads: threads.map(
+          ({ threadId }) =>
+            ({ id: threadId, coordinatorDirection: direction(String(threadId)) }) as never,
+        ),
+      }),
+    ),
+    handBackThread: vi.fn(async (threadId: ThreadId): Promise<HandedBack> => ({
+      status: "ok",
+      direction: direction(String(threadId), true),
+      version: 8 as never,
+    })),
+  } satisfies ThreadDirectionClient;
+  const client = { ...standing, ...overrides } as typeof standing;
+  const say = vi.fn();
+  const act = {
+    client,
+    say,
+    sequence: nextThreadRestChange(),
+    titleOf: (id: string) => TITLES[id],
+  };
+  return { act, client, say };
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const threads = [
+  { threadId: "a" as ThreadId, expectedVersion: 3 as never },
+  { threadId: "b" as ThreadId, expectedVersion: 4 as never },
+];
+
+beforeEach(() => threadRestUndoStore.dismiss());
+
+describe("Coordinate and its Undo", () => {
+  it("directs the reviewed threads once, and Undo hands back those directions alone", async () => {
+    const { act, client } = setup();
+    expect(await coordinateThreads(act, { coordinatorId: LEAD, threads, wake: true })).toBe(
+      undefined,
+    );
+    expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(LEAD, threads, true);
+    expect(threadRestUndoStore.current()).toMatchObject({
+      title: "Release train now directs 2 threads",
+      detail: "Login, Docs",
+    });
+    threadRestUndoStore.current()?.undo();
+    await settled();
+    expect(client.handBackThread.mock.calls).toEqual([
+      ["a", "direction-a"],
+      ["b", "direction-b"],
+    ]);
+  });
+
+  it("says why the host refused and offers no Undo", async () => {
+    const { act } = setup({
+      directThreads: async () => ({ status: "refused", message: "Review them again." }),
+    });
+    expect(await coordinateThreads(act, { coordinatorId: LEAD, threads, wake: false })).toBe(
+      "Review them again.",
+    );
+    expect(threadRestUndoStore.current()).toBe(undefined);
+  });
+});
+
+describe("Hand back and its Undo", () => {
+  it("hands back each thread, names the refused one and puts back the rest with a new review", async () => {
+    const { act, client, say } = setup();
+    client.handBackThread.mockResolvedValueOnce({ status: "refused", message: "Not directed." });
+    await handThreadsBack(act, ["b", "a"] as unknown as ReadonlyArray<ThreadId>);
+    expect(threadRestUndoStore.current()).toMatchObject({
+      title: "Handed back the thread · 1 refused",
+      detail: "Docs: Not directed.",
+    });
+    threadRestUndoStore.current()?.undo();
+    await settled();
+    expect(client.previewThreadDirection).toHaveBeenCalledExactlyOnceWith(LEAD, ["a"]);
+    expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(
+      LEAD,
+      [{ threadId: "a", expectedVersion: 8 }],
+      true,
+    );
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it("restores no waking the coordinator no longer allows, and says so", async () => {
+    const { act, client, say } = setup();
+    client.previewThreadDirection.mockImplementationOnce(async (_lead, ids) => ({
+      status: "ready",
+      wake: "switched-off" as never,
+      threads: ids.map((threadId) => ({
+        status: "eligible",
+        threadId,
+        version: 8 as never,
+        state: "idle",
+      })),
+    }));
+    await handThreadsBack(act, ["a" as ThreadId]);
+    threadRestUndoStore.current()?.undo();
+    await settled();
+    expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(LEAD, [expect.anything()], false);
+    expect(say).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: "Directed again, without waking" }),
+    );
+  });
+
+  it("leaves a thread that changed since the handback as it is", async () => {
+    const { act, client, say } = setup();
+    client.previewThreadDirection.mockImplementationOnce(async (_lead, ids) => ({
+      status: "ready",
+      wake: "available",
+      threads: ids.map((threadId) => ({
+        status: "eligible",
+        threadId,
+        version: 9 as never,
+        state: "idle",
+      })),
+    }));
+    await handThreadsBack(act, ["a" as ThreadId]);
+    threadRestUndoStore.current()?.undo();
+    await settled();
+    expect(client.directThreads).not.toHaveBeenCalled();
+    expect(say).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: "Couldn't undo hand back",
+        detail: "Login: It changed since, so it stays as it is.",
+      }),
+    );
+  });
+
+  it("offers nothing when every thread was refused", async () => {
+    const { act, say } = setup({
+      handBackThread: async () => ({ status: "refused", message: "Not directed." }),
+    });
+    await handThreadsBack(act, ["a" as ThreadId]);
+    expect(threadRestUndoStore.current()).toBe(undefined);
+    expect(say).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ detail: "Login: Not directed." }),
+    );
+  });
+});

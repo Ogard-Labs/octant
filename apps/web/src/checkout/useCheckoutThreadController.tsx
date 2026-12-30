@@ -19,6 +19,8 @@ import type {
   CoordinatorBounds,
   CoordinatorChange,
   CoordinatorChangePreviewed,
+  CoordinatorDirection,
+  CoordinatorDirectionPreviewed,
   CoordinatorChoices,
   CoordinatorDoneWhen,
   CoordinatorOpenWorkerLimit,
@@ -185,6 +187,9 @@ import {
   setCheckoutThreadCoordinatorDoneWhen,
   setCheckoutThreadCoordinatorScope,
   setCheckoutThreadCoordinatorWake,
+  directCheckoutThreads,
+  handBackCheckoutThread,
+  previewCheckoutThreadDirection,
   setCheckoutThreadMessageWake,
   setCheckoutThreadAutoSettle,
   setCheckoutThreadRestartContinuation,
@@ -192,6 +197,7 @@ import {
   snoozeCheckoutThreadUntilChecks,
   wakeCheckoutThread,
 } from "./checkoutThreadCommands";
+import { coordinatableThreads } from "./threadDirection";
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import { keepArchivedThreads, rememberThreads } from "./keptArchivedThreads";
 
@@ -213,6 +219,26 @@ export type CheckoutTurnStatus =
 
 /** What completing, reopening, snoozing, or waking a thread answered. */
 export type CheckoutThreadRestOutcome = ThreadRestOutcome;
+
+interface HostRefusal {
+  readonly status: "refused";
+  readonly message: string;
+}
+/** What Coordinate would do for each thread, or why the host would not say. */
+export type ThreadDirectionPreview =
+  | ({ readonly status: "ready" } & Pick<CoordinatorDirectionPreviewed, "wake" | "threads">)
+  | HostRefusal;
+export type ThreadsDirectedOutcome =
+  | { readonly status: "ok"; readonly threads: ReadonlyArray<ThreadWithCheckout> }
+  | HostRefusal;
+/** The direction that ended, and the version an Undo of it starts from. */
+export type ThreadHandedBackOutcome =
+  | {
+      readonly status: "ok";
+      readonly direction: CoordinatorDirection;
+      readonly version: ThreadWithCheckout["version"];
+    }
+  | HostRefusal;
 
 /**
  * A move's answer: the rest outcome, a queued intent dropped by its own
@@ -350,6 +376,12 @@ export interface CheckoutThreadNavigationItem {
   readonly leftProposals?: true;
   /** The coordinator that started this worker; the host records it at creation. */
   readonly coordinatorThreadId?: ThreadId;
+  /** The coordinator a person put this thread under. Its starter stays its own. */
+  readonly directorThreadId?: ThreadId;
+  /** The person let the thread and its director wake each other. */
+  readonly directionWake?: true;
+  /** An ordinary thread with a coordinator in its Project, so Coordinate is offered. */
+  readonly coordinatable?: true;
   /** Mode of the owning coordinator; defaults to Code when same-mode. */
   readonly coordinatorMode?: ThreadRoute;
   /** How the host chose a worker's model from the roles. */
@@ -3146,6 +3178,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     const activeThreads = (bootstrap?.threads ?? []).filter(
       (thread) => thread.lifecycle !== "archived",
     );
+    const coordinatable =
+      bootstrap === undefined
+        ? new Set<string>()
+        : coordinatableThreads(bootstrap, plannerThreadIds);
     const activeWorkerOwners = new Set(
       activeThreads
         .filter(
@@ -3268,6 +3304,15 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
               : {
                   coordinatorThreadId: thread.coordinatorThreadId,
                   coordinatorMode: thread.coordinatorMode ?? THREAD_ROUTE.checkout,
+                }),
+            ...(coordinatable.has(String(thread.id)) ? { coordinatable: true as const } : {}),
+            ...(thread.coordinatorDirection === undefined
+              ? {}
+              : {
+                  directorThreadId: thread.coordinatorDirection.coordinatorThreadId,
+                  ...(thread.coordinatorDirection.wake === true
+                    ? { directionWake: true as const }
+                    : {}),
                 }),
             ...(thread.coordinatorChoice === undefined
               ? {}
@@ -4126,6 +4171,85 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       return result?.kind === "coordinator-change-previewed"
         ? { status: "ready", digest: result.digest, effects: result.effects }
         : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
+    },
+    [execute],
+  );
+  /** What Coordinate would do for each thread now. It changes nothing. */
+  const previewThreadDirection = useCallback(
+    async (
+      coordinatorId: ThreadId,
+      threadIds: ReadonlyArray<ThreadId>,
+    ): Promise<ThreadDirectionPreview> => {
+      const listed = () => findThreadWithCheckout(bootstrapRef.current?.threads, coordinatorId);
+      const coordinator = listed();
+      if (coordinator === undefined) {
+        return { status: "refused", message: "This coordinator is no longer in the list." };
+      }
+      const ask = async (current: ThreadWithCheckout): Promise<ThreadDirectionPreview> => {
+        const request = previewCheckoutThreadDirection(current, threadIds);
+        const result = await execute(request);
+        return result?.kind === "thread-direction-previewed"
+          ? { status: "ready", wake: result.wake, threads: result.threads }
+          : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
+      };
+      const answer = await ask(coordinator);
+      const now = listed();
+      return answer.status === "refused" && now !== undefined && now.version !== coordinator.version
+        ? ask(now)
+        : answer;
+    },
+    [execute],
+  );
+  /** Puts the threads under the coordinator at the versions the person reviewed. */
+  const directThreads = useCallback(
+    async (
+      coordinatorId: ThreadId,
+      threads: Parameters<typeof directCheckoutThreads>[1],
+      wake: boolean,
+    ): Promise<ThreadsDirectedOutcome> => {
+      const coordinator = findThreadWithCheckout(bootstrapRef.current?.threads, coordinatorId);
+      if (coordinator === undefined) {
+        return { status: "refused", message: "This coordinator is no longer in the list." };
+      }
+      const request = directCheckoutThreads(coordinator, threads, wake);
+      const result = await execute(request);
+      return result?.kind === "threads-directed"
+        ? { status: "ok", threads: result.threads }
+        : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
+    },
+    [execute],
+  );
+  /**
+   * Ends the direction the person sees on the thread. A thread that only moved
+   * on meanwhile, with the same direction, is asked once more at its version.
+   */
+  const handBackThread = useCallback(
+    async (threadId: ThreadId, directionId?: string): Promise<ThreadHandedBackOutcome> => {
+      const listed = () => findThreadWithCheckout(bootstrapRef.current?.threads, threadId);
+      const thread = listed();
+      const direction = thread?.coordinatorDirection;
+      if (
+        thread === undefined ||
+        direction === undefined ||
+        (directionId !== undefined && String(direction.directionId) !== directionId)
+      ) {
+        return { status: "refused", message: "That coordinator no longer directs this thread." };
+      }
+      const send = async (current: ThreadWithCheckout): Promise<ThreadHandedBackOutcome> => {
+        const request = handBackCheckoutThread(current);
+        const result = await execute(request);
+        return result?.kind === "thread-updated"
+          ? { status: "ok", direction, version: result.thread.version }
+          : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
+      };
+      const answer = await send(thread);
+      const now = listed();
+      return answer.status === "refused" &&
+        now !== undefined &&
+        now.version !== thread.version &&
+        now.coordinatorDirection?.directionId === direction.directionId
+        ? send(now)
+        : answer;
     },
     [execute],
   );
@@ -5250,6 +5374,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     setThreadCoordinatorDoneWhen,
     setThreadCoordinatorScope,
     previewThreadCoordinatorChange,
+    previewThreadDirection,
+    directThreads,
+    handBackThread,
     setThreadCoordinatorWake,
     setThreadMessageWake,
     setThreadRestartContinuation,

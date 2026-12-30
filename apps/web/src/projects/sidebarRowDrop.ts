@@ -1,5 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { DragEvent } from "react";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /**
  * Where a sidebar thread row can land inside the sidebar itself: Pinned, the
@@ -15,7 +17,8 @@ export type SidebarRowDropZone =
   | "list"
   | "ungrouped"
   | `group:${string}`
-  | `thread:${ThreadRoute}:${string}`;
+  | `thread:${ThreadRoute}:${string}`
+  | `coordinator:${string}`;
 
 /** What a drop in the sidebar asks of the thread; each is an existing row-menu action. */
 export type SidebarRowDropAction =
@@ -26,7 +29,8 @@ export type SidebarRowDropAction =
   | "wake"
   | "leave-group"
   | `move-to-group:${string}`
-  | `group-with:${ThreadRoute}:${string}`;
+  | `group-with:${ThreadRoute}:${string}`
+  | `coordinate:${string}`;
 
 /** What the dragged row was when the drag started. */
 export interface SidebarRowDropState {
@@ -36,6 +40,29 @@ export interface SidebarRowDropState {
   readonly fromPinned?: boolean;
   /** A Project conversation: its Project owns everything but its pin. */
   readonly pinOnly?: boolean;
+  /** An ordinary Code thread a coordinator of its Project can take. */
+  readonly coordinatable?: boolean;
+}
+
+/**
+ * Marks a coordinator's row as a place an ordinary thread of its Project can be
+ * dropped on. The row may take a drop for a group as well, so this is a mark of
+ * its own.
+ */
+export function coordinatorDropTarget(thread: ThreadNavigationItem): {
+  readonly "data-coordinator-drop"?: string;
+  readonly "data-coordinator-drop-project"?: string;
+} {
+  return thread.mode === THREAD_ROUTE.checkout &&
+    thread.projectId !== undefined &&
+    thread.projectConversationShortcut !== true &&
+    (thread.projectConversation === true ||
+      (thread.coordinator === true && thread.planner !== true))
+    ? {
+        "data-coordinator-drop": thread.threadId,
+        "data-coordinator-drop-project": thread.projectId,
+      }
+    : {};
 }
 
 /**
@@ -48,6 +75,11 @@ export function lightSidebarRowDropZone(zone: SidebarRowDropZone | undefined): v
   for (const element of document.querySelectorAll<HTMLElement>("[data-sidebar-row-drop]")) {
     if (element.dataset.sidebarRowDrop === zone) element.dataset.dropLit = "true";
     else delete element.dataset.dropLit;
+  }
+  for (const element of document.querySelectorAll<HTMLElement>("[data-coordinator-drop]")) {
+    if (`coordinator:${element.dataset.coordinatorDrop ?? ""}` === zone)
+      element.dataset.dropLit = "true";
+    else if (element.dataset.sidebarRowDrop !== zone) delete element.dataset.dropLit;
   }
 }
 

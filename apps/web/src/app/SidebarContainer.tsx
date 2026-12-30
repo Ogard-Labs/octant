@@ -207,6 +207,8 @@ export interface SidebarContainerProps {
     | "setCheckoutThreadAutoSettle"
     | "setFolderlessThreadRestartContinuation"
     | "setCheckoutThreadCoordinator"
+    | "reviewCheckoutThreadDirection"
+    | "handBackCheckoutThreads"
     | "setCheckoutThreadCoordinatorWake"
     | "setCheckoutThreadMessageWake"
     | "setCheckoutThreadRestartContinuation"

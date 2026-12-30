@@ -3167,7 +3167,7 @@ export const CodeBoardQuery = Schema.Struct({
   pullRequest: Schema.optional(CodeBoardPullRequestFilter),
   checks: Schema.optional(CodeBoardCheckFilter),
   followUp: Schema.optional(CodeBoardFollowUpFilter),
-  /** Keeps only the workers one coordinator started (docs/design/coordinator-threads.md). */
+  /** Keeps only the threads one coordinator directs (docs/design/coordinator-threads.md). */
   coordinatorThreadId: Schema.optional(ThreadId),
 });
 export type CodeBoardQuery = typeof CodeBoardQuery.Type;
@@ -3239,6 +3239,8 @@ export const CodeBoardCard = Schema.Struct({
    * is never a card.
    */
   coordinatorThreadId: Schema.optional(ThreadId),
+  /** The coordinator a person put this thread under. Its starter stays its own. */
+  directorThreadId: Schema.optional(ThreadId),
   /** Fresh finished-with-proof mark; absent when none exists or when stale. Never moves the column. */
   finishedReceipt: Schema.optional(ThreadBoardFinishedMark),
 });

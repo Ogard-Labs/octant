@@ -2189,6 +2189,7 @@ function expectAskAboveComposer(card: HTMLElement) {
 describe("WorkspaceView coordinator composer", () => {
   it("opens the Workers panel beside a Project's conversation", async () => {
     const workerId = "40000000-0000-4000-8000-0000000000ab";
+    const onHandBack = vi.fn();
     const base = propsFor(codeTab("thread", "Octant"));
     const controller = base.checkoutThreadController as unknown as {
       readonly bootstrap?: Record<string, unknown>;
@@ -2207,6 +2208,7 @@ describe("WorkspaceView coordinator composer", () => {
         <WorkspaceView
           {...base}
           projects={[codeProject("active")]}
+          onHandBackCheckoutThreads={onHandBack}
           checkoutThreadController={
             {
               ...controller,
@@ -2236,6 +2238,12 @@ describe("WorkspaceView coordinator composer", () => {
                   title: "Fix the site",
                   coordinatorThreadId: codeIds.thread,
                 },
+                {
+                  threadId: "40000000-0000-4000-8000-0000000000ad",
+                  projectId: ids.project,
+                  title: "Mine already",
+                  directorThreadId: codeIds.thread,
+                },
               ],
             } as never
           }
@@ -2249,6 +2257,9 @@ describe("WorkspaceView coordinator composer", () => {
     );
     expect(panel.closest(".project-conversation")).not.toBeNull();
     expect(panel).toHaveTextContent("Fix the parser");
+    // One the person put here is directed as well, and can be handed back from here.
+    fireEvent.click(within(panel).getByRole("button", { name: "Hand back Mine already" }));
+    expect(onHandBack).toHaveBeenCalledExactlyOnceWith(["40000000-0000-4000-8000-0000000000ad"]);
     // The window does not know the other worker's Project, so it says no more.
     expect(within(panel).getByRole("button", { name: /Fix the site/ })).toHaveTextContent(
       "Works in Another Project",

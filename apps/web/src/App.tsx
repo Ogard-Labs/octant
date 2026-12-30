@@ -906,6 +906,10 @@ import {
 } from "./decisions/decisionAccess";
 import { NO_PLACES, placesFrom, samePlaces } from "./projects/coordinatorPlaces";
 import { CoordinatorPlacesHost } from "./app/CoordinatorPlacesHost";
+import { checkoutThreadCoordinatorActions } from "./app/checkoutThreadCoordinatorActions";
+import { threadDirectionActions } from "./app/threadDirectionActions";
+import { ThreadDirectionHost, type ThreadDirectionRequest } from "./app/ThreadDirectionHost";
+import { PROJECT_CONVERSATION_TITLE, threadDirector } from "./checkout/threadDirection";
 import { coordinatorTitleByWorker } from "./checkout/codeBoardCoordinators";
 import { failureMessage } from "./lib/failureMessage";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
@@ -2359,7 +2363,10 @@ function LaunchedShell(
         rules.runSidebarRowDrop(
           destination.action,
           row,
-          threadRestRowActions(actions)[row.mode],
+          {
+            ...threadRestRowActions(actions)[row.mode],
+            onCoordinateThreads: checkoutThreadCoordinatorActions(actions).onCoordinateThreads,
+          },
           threadGroupsRef.current,
         );
         return;
@@ -2904,6 +2911,7 @@ function LaunchedShell(
   const [coordinatorBoundsThreadId, setCoordinatorBoundsThreadId] = useState<ThreadId>();
   // The thread whose Projects & folders dialog is open.
   const [coordinatorPlacesThreadId, setCoordinatorPlacesThreadId] = useState<ThreadId>();
+  const [threadDirectionRequest, setThreadDirectionRequest] = useState<ThreadDirectionRequest>();
   const [preparationTarget, setPreparationTarget] = useState<PreparationTarget>();
   const [worktreeLaunches, setWorktreeLaunches] = useState<ReadonlyMap<ThreadId, WorktreeLaunch>>(
     () => new Map(),
@@ -7777,7 +7785,7 @@ function LaunchedShell(
         .filter((thread) => thread.coordinator === true || thread.projectConversation === true)
         .map((thread) => [
           String(thread.threadId),
-          thread.projectConversation === true ? "Project conversation" : thread.title,
+          thread.projectConversation === true ? PROJECT_CONVERSATION_TITLE : thread.title,
         ]),
     );
     const workerLineage = (
@@ -7861,6 +7869,7 @@ function LaunchedShell(
               ? {}
               : { coordinatorProgress: thread.coordinatorProgress }),
             ...workerLineage(thread.coordinatorThreadId, thread.coordinatorMode),
+            ...threadDirector(thread, codeCoordinatorTitles),
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),
@@ -8469,6 +8478,10 @@ function LaunchedShell(
   // Every action a surface can ask of the shell, each with one identity for
   // the life of the shell; see `useStableActions`. An entry that names a
   // controller method hands that method over as it is.
+  const threadDirection = threadDirectionActions({
+    controller: checkoutThreadController,
+    say: setWindowNotice,
+  });
   const actions = useStableActions((): ShellActions => ({
     activateContentTab: controller.activateContentTab,
     activatePane: controller.activatePane,
@@ -8755,6 +8768,8 @@ function LaunchedShell(
     setCheckoutThreadCoordinator: checkoutThreadController.setThreadCoordinator,
     editCheckoutThreadCoordinatorBounds: setCoordinatorBoundsThreadId,
     editCheckoutThreadCoordinatorPlaces: setCoordinatorPlacesThreadId,
+    reviewCheckoutThreadDirection: setThreadDirectionRequest,
+    handBackCheckoutThreads: (threadIds) => threadDirection.handBack(threadIds),
     setCheckoutThreadCoordinatorWake: checkoutThreadController.setThreadCoordinatorWake,
     setCheckoutThreadMessageWake: checkoutThreadController.setThreadMessageWake,
     setCheckoutThreadAutoSettle: checkoutThreadController.setThreadAutoSettle,
@@ -14414,6 +14429,15 @@ function LaunchedShell(
           onClose={() => setCoordinatorPlacesThreadId(undefined)}
           projects={projectController.allProjects}
           threadId={coordinatorPlacesThreadId}
+        />
+      )}
+      {threadDirectionRequest === undefined ? null : (
+        <ThreadDirectionHost
+          controller={checkoutThreadController}
+          onClose={() => setThreadDirectionRequest(undefined)}
+          onCoordinate={threadDirection.coordinate}
+          projects={projectController.allProjects}
+          request={threadDirectionRequest}
         />
       )}
     </ZenContainer>

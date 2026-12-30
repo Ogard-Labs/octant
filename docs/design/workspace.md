@@ -1010,13 +1010,18 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   only when resolved. Routine workers stay out unless Show workers lists them
   for their destination Project, in which case each appears by its own state
   with its coordinator named on the row.
+  A thread a person put under a coordinator is still their own. It keeps its
+  place, its icon and its row whatever Show workers says, and its row and hover
+  card name the coordinator. Only coordinators lists it with them.
 - **Board.** A coordinator is never a board card: the host's board read
   leaves it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the
   Filters bar has no Coordinator choice for it. With it on, each worker's
   card carries the worker mark and names its coordinator (the id comes from the
   host), and the **Coordinator** choice asks the host for one coordinator's
-  workers. A person's pick of a coordinator that stops being offered stops
+  workers and the threads a person put under it. Such a thread's card is on the
+  board whatever Show workers says. It names the coordinator and has no worker
+  mark. A person's pick of a coordinator that stops being offered stops
   filtering.
 - **New coordinator.** There is one way to start a thread, **New thread**, and
   **Coordinator** is an option on the page it opens
@@ -1049,7 +1054,12 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   step of the same dialog. **Back** and Escape return to the list with every tick
   kept, and **Save changes** saves. The dialog keeps its size and place between
   the steps. A Project conversation and a
-  designated planner stay with their Project and offer neither; on a coordinator
+  designated planner stay with their Project and offer neither. An ordinary
+  Code thread in a Project with a coordinator has **Coordinate…**. Once a
+  person has put it under one it has **Hand back** and the **Wake
+  automatically** checkbox instead, and no **Make coordinator**. With several
+  rows selected, their menu has **Coordinate…** when every one can be
+  coordinated and **Hand back** when every one is directed; on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
   the coordinator's host-checked **Done when** conditions (view, add, remove,
   clear), and Save, without the workers' level, since the host refuses a later
@@ -1094,6 +1104,21 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   read-only where they are: an archived Project and a stale snapshot. A
   refused choice says so in place of its one-line description
   ([Review flows: A Project's choice](review-flows.md#a-projects-choice)).
+- **Coordinate.** The review is a dialog, "Coordinate this thread?" or
+  "Coordinate 3 threads?". A **Coordinator** choice is on top, with the Project's
+  first one chosen, or the one a thread was dropped on. If that one is gone, the
+  review chooses no other. Each thread has its title and its state in words, or
+  "Stays as it is." with the reason. Then come what the choice does and **Wake
+  automatically**, which is off and cannot be turned on while the coordinator's
+  **Wake when a message arrives** is off. **Coordinate** is pressable once the
+  host has answered and at least one thread can be coordinated. A refusal stays
+  in the dialog with **Check again**. The receipt line has **Undo**, and so does
+  the one **Hand back** leaves.
+- **Dropping on a coordinator.** A thread row dragged over a named
+  coordinator's row in the same Project lights that row and reads
+  **Coordinate…**. Letting go opens the review. Any other row keeps what a drop
+  on it did, and a drop on a composer still attaches the thread once. A drag
+  takes one row. For several, and with a keyboard or by touch, use the menus.
 - **Show workers.** Settings › Orchestration › Coordinators › **Show workers** is one
   select among the page's selects, **Nowhere else** by default: **In the
   sidebar** (workers listed folded under their coordinator), **On the board**
@@ -1167,6 +1192,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   else is true of it. The panel reads the same window thread list the Agents
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
+  A thread a person put there is in the panel with the workers, says **Added by
+  you** and has **Hand back**. Preview branches and the Auto-fix offers leave it
+  out, because the coordinator did not start it.
 - **Worker cards.** In the coordinator's transcript, each worker it started
   has a small card (title, model with that note, live state in the panel's
   words) at the end of the turn that was running when the host created the
@@ -1209,7 +1237,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   ([Pull requests: The same offer at the coordinator](pull-requests.md#local-actions)).
 - **Opening a worker.** A worker opened from the panel, the pill, a card, or Needs you
   has a header line "Worker of <coordinator>" with the worker mark and a **Back
-  to coordinator** control. Being open does not list it in the sidebar.
+  to coordinator** control. Being open does not list it in the sidebar. A thread
+  a person put there says "Directed by <coordinator>" on that line, without the
+  worker mark. The phone says the same.
 - **Marks.** The coordinator mark (the network glyph, "Coordinator") and the
   worker mark (the same glyph one step smaller and quieter, "Worker of
   <coordinator>") are a pair. Wherever a worker shows outside its coordinator
@@ -1260,7 +1290,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   mark and "via" its coordinator beside the worker's title, from the window's
   thread list. Requests are never hidden by Show workers.
 - **Search.** Search lists workers, marked as workers, whatever Show workers
-  says.
+  says. A thread a person put under a coordinator names it on its result and is
+  found by the coordinator's name.
 
 ### Sidebar thread status
 

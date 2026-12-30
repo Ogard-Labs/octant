@@ -37,6 +37,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import type { ThreadDirectionRequest } from "./ThreadDirectionHost";
 import type { ThreadRestRow, ThreadRestOutcome } from "./threadRestRowActions";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
@@ -466,6 +467,11 @@ export type ShellActions = {
   /** Opens Projects & folders for a coordinator, or for a thread about to become one. */
   readonly editCheckoutThreadCoordinatorPlaces: (
     threadId: Parameters<CheckoutThreadController["setThreadCoordinator"]>[0],
+  ) => void;
+  /** Opens the Coordinate review: these threads, and the coordinator they were dropped on. */
+  readonly reviewCheckoutThreadDirection: (request: ThreadDirectionRequest) => void;
+  readonly handBackCheckoutThreads: (
+    threadIds: ReadonlyArray<Parameters<CheckoutThreadController["handBackThread"]>[0]>,
   ) => void;
   readonly setCheckoutThreadCoordinatorWake: CheckoutThreadController["setThreadCoordinatorWake"];
   readonly setCheckoutThreadMessageWake: CheckoutThreadController["setThreadMessageWake"];

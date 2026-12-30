@@ -2117,6 +2117,9 @@ function controller(): CheckoutThreadController {
     setThreadCoordinatorChoices: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorDoneWhen: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorScope: vi.fn(async () => ({ status: "ok" as const })),
+    previewThreadDirection: vi.fn(async () => ({ status: "refused" as const, message: "" })),
+    directThreads: vi.fn(async () => ({ status: "refused" as const, message: "" })),
+    handBackThread: vi.fn(async () => ({ status: "refused" as const, message: "" })),
     previewThreadCoordinatorChange: vi.fn(async () => ({
       status: "refused" as const,
       message: "No preview here.",

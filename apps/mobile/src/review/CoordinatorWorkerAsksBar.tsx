@@ -69,7 +69,7 @@ interface LiveAsksSnapshot {
  * individual pending worker request at a time with inline answer controls
  * (reusing existing mobile approval and question cards via the worker's own
  * request and device identity, keeping the coordinator agent out of approvals),
- * plus a "Worker of …" jump strip on a worker thread.
+ * plus a "Worker of …" or "Directed by …" jump strip on a thread it directs.
  */
 export function CoordinatorWorkerAsksBar(props: {
   readonly selected: MobileInboxRow;
@@ -91,15 +91,16 @@ export function CoordinatorWorkerAsksBar(props: {
   const lastIndexRef = useRef(0);
   const reloadGenerationRef = useRef(0);
 
+  const directorId = props.selected.coordinatorThreadId ?? props.selected.directorThreadId;
   const parentCoordinator = useMemo(() => {
-    if (props.selected.coordinatorThreadId === undefined) return undefined;
+    if (directorId === undefined) return undefined;
     return props.rows.find(
       (row) =>
         row.hostId === props.selected.hostId &&
         row.mode === props.selected.mode &&
-        row.threadId === props.selected.coordinatorThreadId,
+        row.threadId === directorId,
     );
-  }, [props.rows, props.selected.coordinatorThreadId, props.selected.hostId, props.selected.mode]);
+  }, [props.rows, directorId, props.selected.hostId, props.selected.mode]);
 
   const childWorkers = useMemo(() => {
     if (props.selected.coordinator !== true) return [];
@@ -107,7 +108,7 @@ export function CoordinatorWorkerAsksBar(props: {
       (row) =>
         row.hostId === props.selected.hostId &&
         row.mode === props.selected.mode &&
-        row.coordinatorThreadId === props.selected.threadId,
+        (row.coordinatorThreadId ?? row.directorThreadId) === props.selected.threadId,
     );
   }, [
     props.rows,
@@ -239,7 +240,9 @@ export function CoordinatorWorkerAsksBar(props: {
         <View style={styles.stripLead}>
           <Icon color={colors.textSecondary} name="layers-outline" size={14} />
           <Text numberOfLines={1} style={[styles.stripLabel, { color: colors.textSecondary }]}>
-            {t`Worker of ${parentTitle}`}
+            {props.selected.coordinatorThreadId === undefined
+              ? t`Directed by ${parentTitle}`
+              : t`Worker of ${parentTitle}`}
           </Text>
         </View>
         <Pressable

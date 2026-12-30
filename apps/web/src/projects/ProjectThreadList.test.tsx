@@ -2883,6 +2883,45 @@ describe("coordinator threads in a thread row's menu", () => {
     ).toBeNull();
   });
 
+  it("offers Coordinate on a thread a coordinator can take, and hands back a directed one", async () => {
+    const actions = {
+      onSetCoordinator: vi.fn(),
+      onEditCoordinatorPlaces: vi.fn(),
+      onCoordinateThreads: vi.fn(),
+      onHandBackThreads: vi.fn(),
+      onSetCoordinatorWake: vi.fn(),
+    };
+    const list = (row: Parameters<typeof ProjectThreadRows>[0]["threads"][number]) => (
+      <ProjectThreadRows actions={actions} onSelectThread={vi.fn()} threads={[row]} />
+    );
+    const { rerender } = render(list({ ...thread, coordinatable: true }));
+    await openMenu(/Controller foundation/);
+    await openMore();
+    expect(screen.queryByRole("menuitem", { name: "Hand back" })).toBeNull();
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Coordinate…" }));
+    expect(actions.onCoordinateThreads).toHaveBeenCalledExactlyOnceWith(["thread-one"]);
+
+    rerender(list({ ...thread, directorThreadId: "lead", directorTitle: "Release train" }));
+    expect(
+      screen.getByRole("button", { name: /Controller foundation.*Coordinator: Release train/ }),
+    ).toBeVisible();
+    await openMenu(/Controller foundation/);
+    await openMore();
+    expect(screen.queryByRole("menuitem", { name: "Coordinate…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Make coordinator" })).toBeNull();
+    const wake = await screen.findByRole("menuitemcheckbox", { name: "Wake automatically" });
+    expect(wake).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Hand back" }));
+    expect(actions.onHandBackThreads).toHaveBeenCalledExactlyOnceWith(["thread-one"]);
+
+    // An ordinary thread without a coordinator in its Project gets no dead item.
+    rerender(list(thread));
+    await openMenu(/Controller foundation/);
+    await openMore();
+    await screen.findByRole("menuitem", { name: "Make coordinator" });
+    expect(screen.queryByRole("menuitem", { name: "Coordinate…" })).toBeNull();
+  });
+
   it("offers a worker Wake for coordinator in place of the coordinator role", async () => {
     const onSetCoordinator = vi.fn();
     const onSetCoordinatorWake = vi.fn();

@@ -1,6 +1,8 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { Thread } from "@octant/contracts/thread";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { PROJECT_CONVERSATION_TITLE } from "../checkout/threadDirection";
 import { matchesSidebarSearch, type SidebarActivityMode } from "./activityViewModel";
 
 export type ThreadSearchLifecycle = "active" | "archived" | "deleting" | "deleted";
@@ -18,12 +20,14 @@ export interface ThreadSearchThread {
   readonly updatedAt?: string;
   /** Code only: the title of the coordinator this thread is a worker of. */
   readonly workerOf?: string;
+  /** Code only: the title of the coordinator a person put this thread under. */
+  readonly directedBy?: string;
 }
 
 type SearchRecord = Pick<
   Thread,
   "id" | "title" | "projectId" | "lifecycle" | "updatedAt" | "quietUpdate" | "coordinatorThreadId"
->;
+> & { readonly coordinatorDirection?: { readonly coordinatorThreadId: string } | undefined };
 
 /** Merge each authorized listing separately. An archive read replaces a
  * stale live entry only on its own route, even when old ids coincide. */
@@ -40,11 +44,15 @@ export function listedSearchThreads(input: {
     mode === THREAD_ROUTE.checkout
       ? new Map(current.map((thread) => [thread.id, thread.title]))
       : undefined;
+  const titleOf = (coordinatorId: string): string =>
+    input.projectConversationIds?.has(coordinatorId) === true
+      ? PROJECT_CONVERSATION_TITLE
+      : (coordinators?.get(coordinatorId as ThreadId) ?? "its coordinator");
   for (const thread of archived) byId.set(thread.id, thread);
   const rows: ThreadSearchThread[] = [];
   for (const thread of byId.values()) {
     if (input.projectConversationIds?.has(thread.id)) continue;
-    const { lifecycle, coordinatorThreadId } = thread;
+    const { lifecycle, coordinatorDirection, coordinatorThreadId } = thread;
     rows.push({
       mode,
       threadId: thread.id,
@@ -53,6 +61,9 @@ export function listedSearchThreads(input: {
       ...(coordinators === undefined || coordinatorThreadId === undefined
         ? {}
         : { workerOf: coordinators.get(coordinatorThreadId) ?? "its coordinator" }),
+      ...(coordinators === undefined || coordinatorDirection === undefined
+        ? {}
+        : { directedBy: titleOf(coordinatorDirection.coordinatorThreadId) }),
       lifecycle: lifecycle === "waiting" || lifecycle === "interrupted" ? "active" : lifecycle,
       updatedAt: threadActivityTime<string>({
         updatedAt: thread.updatedAt,
@@ -96,6 +107,8 @@ export interface ThreadSearchHit {
   readonly archived: boolean;
   /** The result is a worker of the coordinator with this title; it wears the worker mark. */
   readonly workerOf?: string;
+  /** The coordinator a person put it under, by title. */
+  readonly directedBy?: string;
   readonly turnId?: string;
   /** Where the host found the text; absent on a title match made from the listed threads. */
   readonly field?: ThreadSearchField;
@@ -173,7 +186,12 @@ export function buildThreadSearchResults(
 
   const titleMatches = input.threads
     .filter((thread) => thread.lifecycle === "active" || thread.lifecycle === "archived")
-    .filter((thread) => needle === "" || normalize(thread.title).includes(needle))
+    .filter(
+      (thread) =>
+        needle === "" ||
+        normalize(thread.title).includes(needle) ||
+        normalize(thread.directedBy ?? "").includes(needle),
+    )
     .sort(compareThreads);
 
   // A host title match for a thread the listed titles already matched would
@@ -257,6 +275,7 @@ function toTitleHit(
     folderLabel,
     archived: thread.lifecycle === "archived",
     ...(thread.workerOf === undefined ? {} : { workerOf: thread.workerOf }),
+    ...(thread.directedBy === undefined ? {} : { directedBy: thread.directedBy }),
   };
 }
 
@@ -412,7 +431,12 @@ export function buildSidebarSearchResults(
   const listed = input.threads
     .filter((thread) => thread.lifecycle === "active" || thread.lifecycle === "archived")
     .filter((thread) =>
-      matchesSidebarSearch(input.query, thread.title, folderLabelOf(thread.projectId)),
+      matchesSidebarSearch(
+        input.query,
+        thread.title,
+        folderLabelOf(thread.projectId),
+        ...(thread.directedBy === undefined ? [] : [thread.directedBy]),
+      ),
     )
     .sort(compareThreads);
   for (const thread of listed) {

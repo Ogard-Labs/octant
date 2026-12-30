@@ -342,7 +342,47 @@ export function setCheckoutThreadRestartContinuation(
   };
 }
 
-/** A worker's Wake for coordinator switch. */
+/** Asks what putting these threads under the coordinator would do. It changes nothing. */
+export function previewCheckoutThreadDirection(
+  coordinator: ThreadWithCheckout,
+  threadIds: ReadonlyArray<ThreadId>,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.previewDirection,
+    threadId: coordinator.id,
+    expectedVersion: coordinator.version,
+    threadIds,
+  };
+}
+
+/** Coordinate: all of these threads as the person reviewed them, or none. */
+export function directCheckoutThreads(
+  coordinator: ThreadWithCheckout,
+  threads: ReadonlyArray<{
+    readonly threadId: ThreadId;
+    readonly expectedVersion: AggregateVersion;
+  }>,
+  wake: boolean,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.directThreads,
+    threadId: coordinator.id,
+    expectedVersion: coordinator.version,
+    threads,
+    wake,
+  };
+}
+
+/** Hand back: ends the direction of this thread. */
+export function handBackCheckoutThread(thread: ThreadWithCheckout): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.handBack,
+    threadId: thread.id,
+    expectedVersion: thread.version,
+  };
+}
+
+/** Wake for coordinator on a worker, and Wake automatically on a thread a person put there. */
 export function setCheckoutThreadCoordinatorWake(
   thread: ThreadWithCheckout,
   wake: boolean,

@@ -561,6 +561,13 @@ export function applyResult(
       });
       return { ...current, runtime, threads: replaceById(current.threads, thread) };
     }
+    case "threads-directed":
+      return result.threads.reduce<CheckoutThreadBootstrap>((next, thread) => {
+        const previous = next.threads.find((item) => item.id === thread.id);
+        return previous !== undefined && previous.version > thread.version
+          ? next
+          : { ...next, threads: replaceById(next.threads, thread) };
+      }, current);
     case "thread-lifecycle-changed":
       return {
         ...current,
@@ -659,6 +666,10 @@ export function withUpdatedThread(
       thread: { ...current.thread, lifecycle: result.lifecycle, version: result.version },
     };
   }
+  if (result.kind === "threads-directed") {
+    const thread = result.threads.find((item) => String(item.id) === String(current.thread.id));
+    return thread === undefined ? current : { ...current, thread };
+  }
   if (result.kind !== "thread-updated") return current;
   if (String(result.thread.id) !== String(current.thread.id)) return current;
   return { ...current, thread: result.thread };
@@ -675,6 +686,9 @@ export function commandReloadsThread(command: CheckoutThreadCommand, threadId: T
     "threadId" in command &&
     command.threadId === threadId &&
     command.kind !== THREAD_COMMAND.checkout.previewCoordinatorChange &&
+    command.kind !== THREAD_COMMAND.checkout.previewDirection &&
+    command.kind !== THREAD_COMMAND.checkout.directThreads &&
+    command.kind !== THREAD_COMMAND.checkout.handBack &&
     command.kind !== THREAD_COMMAND.checkout.changeProvider &&
     command.kind !== THREAD_COMMAND.checkout.changeDocumentDelivery
   );

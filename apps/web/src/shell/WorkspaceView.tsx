@@ -231,7 +231,7 @@ import {
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
 } from "../checkout/CoordinatorWorkersPanel";
-import { coordinatorWorkerRows } from "../checkout/coordinatorWorkerPanel";
+import { coordinatorWorkerRows, directsThread } from "../checkout/coordinatorWorkerPanel";
 import { workCoordinatorWorkerRows } from "../folder/workCoordinatorWorkerPanel";
 import type { ThreadNavigationItem } from "./navigationModel";
 import { modelDisplayName } from "../providers/providerModelLabel";
@@ -575,6 +575,8 @@ export interface WorkspaceViewProps {
   readonly onFocus: (paneId: PaneId) => void;
   readonly onPinCheckoutThread?: (threadId: string, pinned: boolean) => void;
   readonly onOpenCheckoutThread: (threadId: ThreadId, title: string, projectId?: ProjectId) => void;
+  /** Hands threads back from the coordinator a person put them under. */
+  readonly onHandBackCheckoutThreads?: (threadIds: ReadonlyArray<ThreadId>) => void;
   /** A pane's own thread items for its header menu, such as a checkout thread's coordinator items. */
   readonly threadMenuItems?: SplitWorkspaceProps["threadMenuItems"];
   readonly threadHeader?: SplitWorkspaceProps["threadHeader"];
@@ -1771,7 +1773,7 @@ function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): Rea
 }
 
 /**
- * A coordinator's workers as the window's thread list names them, with the
+ * The threads a coordinator directs as the window's thread list names them, with the
  * action that opens one, or undefined for any other thread. Reading them from
  * the window's list means a worker this window cannot see is never listed.
  */
@@ -1788,10 +1790,7 @@ function coordinatorWorkersFor(
   const threads = props.checkoutThreadController.navigation ?? [];
   const coordinator = threads.find((thread) => String(thread.threadId) === threadId);
   if (coordinator?.coordinator !== true) return undefined;
-  const workers = threads.filter(
-    (thread) =>
-      thread.coordinatorThreadId !== undefined && String(thread.coordinatorThreadId) === threadId,
-  );
+  const workers = threads.filter((thread) => directsThread(threadId, thread));
   if (workers.length === 0) return undefined;
   return {
     workers: workers.map((thread) => ({ threadId: String(thread.threadId), title: thread.title })),
@@ -1820,6 +1819,7 @@ function coordinatorWorkersSourceFor(
     return undefined;
   }
   const groups = props.checkoutProviderGroups ?? props.draftProviderGroups ?? [];
+  const handBack = props.onHandBackCheckoutThreads;
   return {
     rows: coordinatorWorkerRows(threads, String(tab.threadId), (thread) =>
       thread.modelId === undefined
@@ -1839,6 +1839,9 @@ function coordinatorWorkersSourceFor(
           },
     ),
     homeProjectId: String(coordinator.projectId),
+    ...(handBack === undefined
+      ? {}
+      : { onHandBack: (threadId: string) => handBack([decodeThreadId(threadId)]) }),
     onOpenWorker: (threadId) => {
       const thread = threads.find((candidate) => String(candidate.threadId) === threadId);
       if (thread !== undefined)
@@ -1868,7 +1871,8 @@ function workerEscalationsFor(surface: WorkspaceTab, props: WorkspaceViewProps):
   const thread = (props.checkoutThreadController.navigation ?? []).find(
     (candidate) => String(candidate.threadId) === String(surface.threadId),
   );
-  if (thread?.coordinatorThreadId === undefined) return null;
+  if (thread?.coordinatorThreadId === undefined && thread?.directorThreadId === undefined)
+    return null;
   return (
     <WorkerEscalations
       controllers={props.checkoutThreadControllers}

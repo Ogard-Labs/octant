@@ -10,6 +10,7 @@ import {
   Gauge,
   Network,
   RotateCw,
+  Undo2,
   type IconComponent,
 } from "../ui/icons";
 import type { ReactNode } from "react";
@@ -157,11 +158,18 @@ export interface ThreadRowActions {
   readonly onEditCoordinatorBounds?: (threadId: string) => void;
   /** Opens Projects & folders, on a coordinator and on a thread about to become one. */
   readonly onEditCoordinatorPlaces?: (threadId: string) => void;
+  /**
+   * Opens the Coordinate review for these threads, with the coordinator they
+   * were dropped on. Absent where the host has no coordinators.
+   */
+  readonly onCoordinateThreads?: (threadIds: ReadonlyArray<string>, coordinatorId?: string) => void;
+  /** Hand back: ends the direction of each of these threads. */
+  readonly onHandBackThreads?: (threadIds: ReadonlyArray<string>) => void;
   /** The thread's Wake when a message arrives switch, in Code and Work. Absent in Chat. */
   readonly onSetMessageWake?: (threadId: string, wake: boolean) => void;
   /** Whether this row's kind has the message wake, in a list that mixes kinds. */
   readonly canSetMessageWake?: (threadId: string) => boolean;
-  /** A worker's Wake for coordinator switch, offered only on a worker. */
+  /** Wake for coordinator on a worker, and Wake automatically on a directed thread. */
   readonly onSetCoordinatorWake?: (threadId: string, wake: boolean) => void;
   /** The thread's Continue after restart switch, in every mode. */
   readonly onSetRestartContinuation?: (threadId: string, continueAfterRestart: boolean) => void;
@@ -198,6 +206,8 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onSetCoordinator === undefined &&
     actions.onEditCoordinatorBounds === undefined &&
     actions.onEditCoordinatorPlaces === undefined &&
+    actions.onCoordinateThreads === undefined &&
+    actions.onHandBackThreads === undefined &&
     actions.onSetMessageWake === undefined &&
     actions.onSetCoordinatorWake === undefined &&
     actions.onSetRestartContinuation === undefined &&
@@ -211,6 +221,8 @@ export type ThreadCoordinatorActions = Pick<
   | "onSetCoordinator"
   | "onEditCoordinatorBounds"
   | "onEditCoordinatorPlaces"
+  | "onCoordinateThreads"
+  | "onHandBackThreads"
   | "onSetMessageWake"
   | "onSetCoordinatorWake"
   | "onSetRestartContinuation"
@@ -223,15 +235,21 @@ export type ThreadCoordinatorActions = Pick<
  * A worker belongs to the coordinator that started it and never becomes one,
  * so it offers the worker's own switch in place of the role. The designated
  * planner coordinates because of its designation, which a person removes
- * from the Project overview, so the role item would do nothing there.
+ * from the Project overview, so the role item would do nothing there. A
+ * thread a person put under a coordinator can be handed back, and takes no role
+ * of its own until then.
  */
 export function coordinatorMenuChoices(
   thread: ThreadNavigationItem,
   actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">,
 ) {
   const worker = thread.coordinatorThreadId !== undefined;
+  const directed = thread.directorThreadId !== undefined;
   return {
-    role: worker || thread.planner === true ? undefined : actions.onSetCoordinator,
+    role: worker || directed || thread.planner === true ? undefined : actions.onSetCoordinator,
+    coordinate: thread.coordinatable === true ? actions.onCoordinateThreads : undefined,
+    handBack: directed ? actions.onHandBackThreads : undefined,
+    directionWake: directed ? actions.onSetCoordinatorWake : undefined,
     // The designated planner holds no bounds of its own: it is not a
     // coordinator on its record, and the host refuses bounds for it.
     bounds:
@@ -239,7 +257,8 @@ export function coordinatorMenuChoices(
         ? actions.onEditCoordinatorBounds
         : undefined,
     // The planner stays with its Project, as its designation does.
-    places: worker || thread.planner === true ? undefined : actions.onEditCoordinatorPlaces,
+    places:
+      worker || directed || thread.planner === true ? undefined : actions.onEditCoordinatorPlaces,
     messageWake:
       actions.canSetMessageWake?.(thread.navigationId ?? thread.threadId) === false
         ? undefined
@@ -259,6 +278,9 @@ export function threadCoordinatorMenuOffers(
     choices.role !== undefined ||
     choices.bounds !== undefined ||
     choices.places !== undefined ||
+    choices.coordinate !== undefined ||
+    choices.handBack !== undefined ||
+    choices.directionWake !== undefined ||
     choices.messageWake !== undefined ||
     choices.coordinatorWake !== undefined ||
     choices.restartContinuation !== undefined ||
@@ -271,8 +293,18 @@ export function ThreadCoordinatorMenuItems(props: {
   readonly actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">;
 }) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
-  const { role, bounds, places, messageWake, coordinatorWake, restartContinuation, autoSettle } =
-    coordinatorMenuChoices(props.thread, props.actions);
+  const {
+    role,
+    coordinate,
+    handBack,
+    directionWake,
+    bounds,
+    places,
+    messageWake,
+    coordinatorWake,
+    restartContinuation,
+    autoSettle,
+  } = coordinatorMenuChoices(props.thread, props.actions);
   const coordinator = props.thread.coordinator === true;
   return (
     <OctantContextMenuGroup>
@@ -329,6 +361,34 @@ export function ThreadCoordinatorMenuItems(props: {
             )}
           </OctantContextMenuSubContent>
         </OctantContextMenuSub>
+      )}
+      {coordinate === undefined ? null : (
+        <OctantContextMenuItem
+          className="thread-row-context-menu__item"
+          label="Coordinate…"
+          onClick={() => coordinate([threadId])}
+        >
+          <MenuContent icon={Network}>Coordinate…</MenuContent>
+        </OctantContextMenuItem>
+      )}
+      {handBack === undefined ? null : (
+        <OctantContextMenuItem
+          className="thread-row-context-menu__item"
+          label="Hand back"
+          onClick={() => handBack([threadId])}
+        >
+          <MenuContent icon={Undo2}>Hand back</MenuContent>
+        </OctantContextMenuItem>
+      )}
+      {directionWake === undefined ? null : (
+        <OctantContextMenuCheckboxItem
+          checked={props.thread.directionWake === true}
+          className="thread-row-context-menu__item"
+          label="Wake automatically"
+          onCheckedChange={(checked) => directionWake(threadId, checked)}
+        >
+          <MenuContent icon={BellRing}>Wake automatically</MenuContent>
+        </OctantContextMenuCheckboxItem>
       )}
       {bounds === undefined ? null : (
         <OctantContextMenuItem

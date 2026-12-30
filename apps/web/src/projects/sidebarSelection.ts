@@ -140,6 +140,10 @@ export interface SidebarSelectionOffers {
   readonly unpin: boolean;
   readonly markRead: boolean;
   readonly markUnread: boolean;
+  /** Every selected thread can go under a coordinator of its Project. */
+  readonly coordinate: boolean;
+  /** Every selected thread is under a coordinator a person chose. */
+  readonly handBack: boolean;
   readonly archive: boolean;
   /** What each selected thread can be grouped with; absent while groups are off. */
   readonly grouping: ReadonlyArray<ThreadRowGrouping> | undefined;
@@ -168,6 +172,15 @@ export function sidebarSelectionOffers(
     unpin: every((entry) => pinned(entry) && entry.actions.onPinThread !== undefined),
     markRead: every((entry) => unread(entry) && entry.actions.onMarkThreadRead !== undefined),
     markUnread: every((entry) => !unread(entry) && entry.actions.onMarkThreadUnread !== undefined),
+    coordinate: every(
+      (entry) =>
+        entry.thread.coordinatable === true && entry.actions.onCoordinateThreads !== undefined,
+    ),
+    handBack: every(
+      (entry) =>
+        entry.thread.directorThreadId !== undefined &&
+        entry.actions.onHandBackThreads !== undefined,
+    ),
     archive: every((entry) => entry.actions.onArchiveThread !== undefined),
     grouping: groupings.length > 0 && groupings.length === entries.length ? groupings : undefined,
   };

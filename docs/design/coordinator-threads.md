@@ -588,6 +588,13 @@ history and never changes.
 - **Review and save.** The review lists each thread as eligible or says why it
   is not, and it changes nothing. A save names the version of each thread the
   person saw. The host checks all of them again and takes all or none.
+- **Where a person chooses it.** **Coordinate…** is in a thread's menus, in the
+  menu of a selection of threads, and answers a thread dropped on a
+  coordinator. Each opens the same review and grants nothing by itself. A drop
+  never saves. The review names the coordinator, lists the threads that will be
+  coordinated and the ones that stay as they are with the reason, and says what
+  follows. It offers **Wake automatically**, off each time it opens.
+  ([Workspace: Coordinators](workspace.md#coordinators))
 - **Waking.** Direction never wakes either side unless the person chose **Wake
   automatically**. The one choice covers both ways, and it can be granted only
   while the coordinator's **Wake when a message arrives** is on. The hard line is
@@ -620,8 +627,12 @@ history and never changes.
   instruction still waiting. The coordinator's next turn says the thread was
   taken back. A request that waited for the coordinator asks the person. The
   running turn goes on. Handing back does not
-  change what threads in one Project may already do with each other. An Undo is a
-  new direction with a new id and every check again.
+  change what threads in one Project may already do with each other. An Undo of it
+  is a new direction with a new id and every check again, at the version the
+  thread had when it was handed back. A thread that changed since stays as it
+  is. The wake permission returns only if the review still allows it, and the
+  person is told when it does not. The Undo of **Coordinate** hands back the
+  directions that save made and no later one.
 - **When the coordinator ends.** **Stop coordinating**, Archive and Done on the
   coordinator release every thread it directs in the same write, and so does
   moving it to another Project. The review of **Stop coordinating** names them.

@@ -345,6 +345,18 @@ export interface ThreadNavigationItem {
   /** The worker's coordinator's title, when that coordinator is still listed. */
   readonly coordinatorTitle?: string;
   /**
+   * Code only: the coordinator a person put this thread under. It is the
+   * person's own thread, so it keeps its place in every list; only who started
+   * a thread nests it under a coordinator.
+   */
+  readonly directorThreadId?: string;
+  /** That coordinator's title, when it is still listed. */
+  readonly directorTitle?: string;
+  /** Code only: the person let the thread and that coordinator wake each other. */
+  readonly directionWake?: boolean;
+  /** Code only: an ordinary thread with a coordinator in its Project, so Coordinate is offered. */
+  readonly coordinatable?: boolean;
+  /**
    * Internal sidebar hint for an unlisted attention worker: names the Project
    * whose `hiddenProjectWorkers` bucket counted this worker (permanent Project
    * conversation owner), or `null` when owned by a named coordinator that is

@@ -118,8 +118,10 @@ function WorkerRow(props: {
   readonly waitingReason?: string | undefined;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
+  readonly onHandBack?: ((threadId: string) => void) | undefined;
 }) {
   const { row } = props;
+  const handBack = row.directed === true ? props.onHandBack : undefined;
   const select = props.onSelectPullRequest;
   const waitingReason = row.waitingReason ?? props.waitingReason;
   return (
@@ -160,6 +162,7 @@ function WorkerRow(props: {
               {row.projectName}
             </span>
           )}
+          {row.directed === true ? <span>Added by you</span> : null}
           <span
             className="coordinator-workers-panel__model"
             data-fact="model"
@@ -193,6 +196,17 @@ function WorkerRow(props: {
           {...(select === undefined ? {} : { onOpen: () => select(row) })}
         />
       )}
+      {handBack === undefined ? null : (
+        <OctantButton
+          aria-label={`Hand back ${row.title}`}
+          onClick={() => handBack(row.threadId)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Hand back
+        </OctantButton>
+      )}
     </li>
   );
 }
@@ -204,6 +218,7 @@ function Section(props: {
   readonly waitingByThreadId?: ReadonlyMap<string, string> | undefined;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
+  readonly onHandBack?: ((threadId: string) => void) | undefined;
 }) {
   const headingId = useId();
   const folded = props.state === "settled";
@@ -224,6 +239,7 @@ function Section(props: {
               key={row.threadId}
               now={props.now}
               onOpen={props.onOpen}
+              onHandBack={props.onHandBack}
               onSelectPullRequest={props.onSelectPullRequest}
               row={row}
               waitingReason={props.waitingByThreadId?.get(row.threadId)}
@@ -336,7 +352,9 @@ export default function CoordinatorWorkersPanel(props: {
   }, [graph.snapshot, homeProjectId]);
   const combinableCount = props.source.rows.filter(
     (row) =>
-      row.projectName === undefined && (row.state === "in-review" || row.state === "settled"),
+      row.directed !== true &&
+      row.projectName === undefined &&
+      (row.state === "in-review" || row.state === "settled"),
   ).length;
   const branchChoices = useMemo(
     () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview, props.source.rows),
@@ -574,6 +592,7 @@ export default function CoordinatorWorkersPanel(props: {
             <Section
               key={sectionState}
               now={now}
+              onHandBack={props.source.onHandBack}
               onOpen={props.source.onOpenWorker}
               onSelectPullRequest={props.onSelectPullRequest}
               rows={props.source.rows.filter((row) => row.state === sectionState)}

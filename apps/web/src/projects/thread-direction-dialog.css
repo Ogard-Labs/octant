@@ -1,0 +1,91 @@
+/* The review before threads go under a coordinator. Every row has two lines
+   from the start, so the host's answer moves nothing. */
+.thread-direction-dialog {
+  --octant-dialog-width: var(--oct-dialog-md);
+  --octant-dialog-part-margin: 0px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+}
+
+.thread-direction-dialog > * {
+  flex: none;
+}
+
+.thread-direction-dialog__destination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--oct-space-6) * 11);
+  align-items: center;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-base);
+}
+
+.thread-direction-dialog > .thread-direction-dialog__threads {
+  flex: 0 1 auto;
+  min-height: calc(var(--oct-space-6) * 2);
+  max-height: calc(var(--oct-space-6) * 10);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.thread-direction-dialog__threads > li {
+  display: grid;
+  padding-block: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-base);
+}
+
+.thread-direction-dialog__threads > li[data-stays] {
+  color: var(--oct-muted);
+}
+
+.thread-direction-dialog__threads > li > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-direction-dialog__follows {
+  display: grid;
+  align-content: start;
+  min-height: calc(var(--oct-space-6) * 4);
+}
+
+.thread-direction-dialog__follows > ul {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding-left: var(--oct-space-4);
+  list-style: disc;
+}
+
+.thread-direction-dialog__wake {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+  min-height: calc(var(--oct-space-6) * 2 + var(--oct-space-3));
+  color: var(--oct-fg);
+  font-size: var(--oct-text-base);
+}
+
+.thread-direction-dialog__wake > input {
+  margin-top: var(--oct-space-1);
+}
+
+.thread-direction-dialog__wake > span {
+  display: grid;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .thread-direction-dialog__destination {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .thread-direction-dialog__follows {
+    min-height: calc(var(--oct-space-6) * 5);
+  }
+}

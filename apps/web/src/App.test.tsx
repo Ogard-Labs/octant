@@ -595,8 +595,12 @@ describe("App", () => {
         shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
-    const across = await screen.findByRole("group", { name: "Across Projects" });
-    expect(within(across).getByText("Release lead")).toBeVisible();
+    // The list is drawn again as the window finishes loading, so each look starts from the screen.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("group", { name: "Across Projects" })).getByText("Release lead"),
+      ).toBeVisible(),
+    );
   });
 
   it.each(["composer", "planner", "planner, where the host sends the message"] as const)(

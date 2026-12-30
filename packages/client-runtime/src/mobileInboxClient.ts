@@ -243,6 +243,8 @@ export interface MobileInboxRow {
   readonly coordinator?: true;
   /** The coordinator thread that started this worker thread, when it is a worker. */
   readonly coordinatorThreadId?: string;
+  /** The coordinator a person put this thread under; the thread is still their own. */
+  readonly directorThreadId?: string;
   /** Host-derived concise progress line for a coordinator row; absent for ordinary threads. */
   readonly coordinatorProgress?: CoordinatorProgressLine;
   readonly routineBackgroundOnly?: true;
@@ -446,6 +448,12 @@ function threadRow(hostId: string, source: ThreadListRow | BootstrapThread): Mob
   const thread = "thread" in source ? source.thread : source;
   const runtime = "thread" in source ? source.runtime : source;
   const live = mobileThreadLiveState(runtime);
+  const directorThreadId =
+    "directorThreadId" in thread
+      ? thread.directorThreadId
+      : "coordinatorDirection" in thread && thread.coordinatorDirection !== undefined
+        ? String(thread.coordinatorDirection.coordinatorThreadId)
+        : undefined;
   return {
     hostId,
     mode: source.mode,
@@ -470,6 +478,7 @@ function threadRow(hostId: string, source: ThreadListRow | BootstrapThread): Mob
     ...(thread.coordinatorThreadId === undefined
       ? {}
       : { coordinatorThreadId: thread.coordinatorThreadId }),
+    ...(directorThreadId === undefined ? {} : { directorThreadId }),
     ...(source.reviewState === undefined ? {} : { reviewState: source.reviewState }),
     ...runtimeFacts(runtime),
   };

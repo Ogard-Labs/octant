@@ -242,6 +242,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "coordinator-away-workers", narrow: true },
   // And on a paired browser: one to approve, one on hold, one only to decline.
   { id: "coordinator-paired-proposals", narrow: true },
+  // Putting threads a person started under a coordinator: the review with three to
+  // direct and one that stays, its two other answers, and where the thread then says so.
+  { id: "coordinator-direct-review", narrow: true },
+  { id: "coordinator-direct-review-no-wake" },
+  { id: "coordinator-direct-review-refused", narrow: true },
+  { id: "coordinator-direct-panel", narrow: true },
+  { id: "coordinator-direct-sidebar" },
+  { id: "coordinator-direct-search", narrow: true },
+  { id: "coordinator-direct-board", narrow: true },
   // A coordinator's Model routing dialog scrolled to its end: a role on the
   // Project's list, a role on the coordinator's own, and its two flows choices.
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },

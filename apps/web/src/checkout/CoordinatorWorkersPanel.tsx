@@ -39,6 +39,8 @@ export interface CoordinatorWorkersSource {
   readonly homeProjectId?: string;
   readonly onOpenWorker: (threadId: string) => void;
   readonly onOpenBeside?: ((threadId: string) => void) | undefined;
+  /** Hands back a thread a person put under this coordinator. Absent where none can be. */
+  readonly onHandBack?: ((threadId: string) => void) | undefined;
 }
 
 /**
@@ -78,20 +80,27 @@ export function CoordinatorWorkersToggle(props: {
 }
 
 /**
- * What a worker's pane header says: whose worker it is and the way back. The
+ * What a directed thread's pane header says: who directs it and the way back. The
  * worker is listed nowhere new by being open (docs/design/workspace.md#coordinators).
  */
 export function WorkerOfStrip(props: {
   readonly backLabel?: string;
   readonly onOpenProject?: () => void;
   readonly coordinatorTitle: string;
+  /** A person put the thread there, so it is directed and not a worker. */
+  readonly directed?: boolean;
   readonly onBack: () => void;
 }) {
+  const words = `${props.directed === true ? "Directed by" : "Worker of"} ${props.coordinatorTitle}`;
   return (
     <span className="worker-of-strip window-no-drag">
-      <WorkerMark coordinatorName={props.coordinatorTitle} size={16} />
-      <span className="worker-of-strip__label" title={`Worker of ${props.coordinatorTitle}`}>
-        {`Worker of ${props.coordinatorTitle}`}
+      {props.directed === true ? (
+        <Network aria-hidden="true" className="worker-mark" size={16} />
+      ) : (
+        <WorkerMark coordinatorName={props.coordinatorTitle} size={16} />
+      )}
+      <span className="worker-of-strip__label" title={words}>
+        {words}
       </span>
       <OctantButton
         onClick={props.onBack}
@@ -261,9 +270,11 @@ export function placeWorkerGroups(
   turns: ReadonlyArray<ThreadTurnSpan>,
   openedWorkers: Set<string>,
 ) {
+  // A thread a person put here has no turn of the coordinator's that started it.
+  const started = source.rows.filter((row) => row.directed !== true);
   const { byRow, placed } = placeByTurn(
     turns,
-    source.rows,
+    started,
     (row) => row.createdAt,
     (row) => row.threadId,
   );
@@ -272,7 +283,7 @@ export function placeWorkerGroups(
   );
   return {
     afterRow: (rowKey: string) => group(byRow.get(rowKey) ?? []),
-    atEnd: group(source.rows.filter((row) => !placed.has(row.threadId))),
+    atEnd: group(started.filter((row) => !placed.has(row.threadId))),
   };
 }
 
