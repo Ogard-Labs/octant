@@ -2113,4 +2113,98 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     const benNext = ben.status.others.find((o) => o.share === nextShareId);
     expect(benNext?.may).toBe("view");
   }, 20_000);
+
+  it("reconciles a newly added guest computer onto the successor instead of silently omitting it on resumed begin-anew", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+
+    const written = await anna.has.write("Two Computers");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+
+    const reviewOf = async () => {
+      const { list } = await anna.does({ kind: "list", share });
+      return [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+    };
+
+    // 1. Interrupt replacement after transferring Ben (1 card) into `nextShare`.
+    let nextShareId: string | undefined;
+    anna.instead.add = async (request) => {
+      if (request.share !== share) {
+        nextShareId = request.share;
+        return await anna.service.add(request);
+      }
+      if (nextShareId !== undefined) return { status: "refused", kind: "unavailable" };
+      return await anna.service.add(request);
+    };
+    expect(
+      await anna.refusal({ kind: "begin-anew", shares: [share], reviewed: await reviewOf() }),
+    ).toBe("unavailable");
+    delete anna.instead.add;
+    expect(nextShareId).toBeDefined();
+
+    // 2. Ben adds a second computer (`benTwo`) which is admitted to the predecessor `share`,
+    //    while its admission to `nextShare` fails.
+    const benTwo = await ben.accepts("Ben-2", OTHER);
+    await benTwo.looks();
+    ben.instead.add = async (request) => {
+      if (request.share === nextShareId) return { status: "refused", kind: "unavailable" };
+      return await ben.service.add(request);
+    };
+    await ben.looks();
+    delete ben.instead.add;
+
+    // 3. Anna refreshes, reviews Ben with BOTH cards, and resumes `begin-anew`.
+    await anna.looks();
+    const reviewedTwoCards = await reviewOf();
+    expect(reviewedTwoCards[0]?.people[0]?.cards).toHaveLength(2);
+    const completed = await anna.does({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed: reviewedTwoCards,
+    });
+    expect(completed.begunAnew).toEqual([{ from: share, next: nextShareId, reinvite: [] }]);
+
+    // 4. Ben's second computer MUST immediately open `nextShare` (without relying on `ben` to admit it),
+    //    and Ben's first computer must also keep working on `nextShare`!
+    await benTwo.looks();
+    expect(benTwo.status.others.some((o) => o.share === nextShareId)).toBe(true);
+    const pageTwo = await benTwo.shares.pageGet({
+      kind: "share",
+      share: nextShareId as typeof share,
+    });
+    if (pageTwo.outcome.kind !== "ready") throw new Error("expected Ben-2 ready on nextShare");
+    expect(texts(pageTwo.outcome.version.definition)).toEqual({ t1: "Two Computers" });
+
+    await ben.looks();
+    const pageOne = await ben.shares.pageGet({
+      kind: "share",
+      share: nextShareId as typeof share,
+    });
+    if (pageOne.outcome.kind !== "ready") throw new Error("expected Ben-1 ready on nextShare");
+    expect(texts(pageOne.outcome.version.definition)).toEqual({ t1: "Two Computers" });
+  }, 20_000);
 });

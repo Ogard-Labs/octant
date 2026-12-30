@@ -778,7 +778,7 @@ export class ConnectSharedService {
         if (
           nextKept === undefined ||
           nextKept.end !== undefined ||
-          !successorMatchesTargets(nextKept, targets)
+          !successorMatchesTargets(nextKept, targets, { requireAllTargets: true })
         ) {
           continue;
         }
@@ -2023,7 +2023,7 @@ export class ConnectSharedService {
           if (
             matched !== undefined &&
             member.may === matched.may &&
-            member.cards.every((card) => matched.cards.has(card))
+            cardsMatchTarget(member.cards, matched.cards)
           ) {
             settled.add(matched.person);
           }
@@ -2312,10 +2312,22 @@ function reviewedSnapshotOf(kept: KeptShare): ConnectSharedHostBeginAnewReviewed
   } as ConnectSharedHostBeginAnewReviewed;
 }
 
+function cardsMatchTarget(
+  memberCards: ReadonlyArray<string>,
+  targetCards: ReadonlySet<string>,
+): boolean {
+  const unique = new Set(memberCards);
+  if (unique.size !== targetCards.size) return false;
+  for (const card of unique) {
+    if (!targetCards.has(card)) return false;
+  }
+  return true;
+}
+
 /**
- * Verifies that live non-owner membership, rights, and cards in `nextKept` strictly match
- * `targets`, with no unreviewed guests, rights, or cards. When `requireAllTargets` is true,
- * every target not in `allowMissing` must also be active in `nextKept`.
+ * Verifies that live non-owner membership, rights, and exact card sets in `nextKept` match
+ * `targets`, with no unreviewed guests, rights, extra cards, or omitted reviewed cards.
+ * When `requireAllTargets` is true, every target not in `allowMissing` must be active in `nextKept`.
  */
 function successorMatchesTargets(
   nextKept: KeptShare,
@@ -2333,7 +2345,7 @@ function successorMatchesTargets(
     if (matched === undefined) return false;
     if (matchedTargets.has(matched.person)) return false;
     if (member.may !== matched.may) return false;
-    if (member.cards.some((card) => !matched.cards.has(card))) return false;
+    if (!cardsMatchTarget(member.cards, matched.cards)) return false;
     matchedTargets.add(matched.person);
   }
   if (options?.requireAllTargets === true) {
@@ -2347,8 +2359,9 @@ function successorMatchesTargets(
 }
 
 /**
- * Reconciles live non-owner membership and rights in `nextShare` against `targets`,
- * revoking anyone excluded or holding unreviewed cards (with key rotation) and updating changed rights.
+ * Reconciles live non-owner membership, rights, and exact card sets in `nextShare` against
+ * `targets`, revoking anyone excluded or mismatched in cards (with key rotation) and updating
+ * changed rights.
  */
 async function reconcileSuccessorMembership(
   { computer, sync }: Engine,
@@ -2364,7 +2377,7 @@ async function reconcileSuccessorMembership(
     const member = nextKept.book.people[nextPerson];
     if (member === undefined || !member.isIn) continue;
     const matched = matchTarget(member.cards);
-    if (matched === undefined || member.cards.some((card) => !matched.cards.has(card))) {
+    if (matched === undefined || !cardsMatchTarget(member.cards, matched.cards)) {
       const revokeStop = await sync.say(
         nextShare,
         (run) => {
