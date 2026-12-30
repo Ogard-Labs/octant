@@ -1,5 +1,5 @@
 import { THREAD_COMMAND_PATH, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { type PermissionMode } from "@octant/contracts";
+import { type CheckoutSettings, type PermissionMode } from "@octant/contracts";
 import { readHostCheckoutSettings, readHostFolderSettings } from "./hostSettings";
 import { threadAccessOf, folderThreadAccessOfPermissionMode } from "@octant/domain";
 import { failureMessage, type OpenedLocalControlSession } from "./localControl";
@@ -72,6 +72,7 @@ export async function runSettingsCliCommand(input: {
         defaultExecutionPolicy: access.executionPolicy,
         defaultPermissionPersistence: settings.defaultPermissionPersistence,
         defaultAutoApprove: access.autoApprove,
+        ...storedEditor(settings),
       },
     });
     if (executed.status !== 200) {
@@ -118,6 +119,11 @@ export async function runSettingsCliCommand(input: {
   return 0;
 }
 
+/** The host drops the external editor when an update leaves it out. */
+function storedEditor({ externalEditor }: CheckoutSettings) {
+  return externalEditor === undefined ? {} : { externalEditor };
+}
+
 async function runSandboxDefault(
   input: {
     readonly session: OpenedLocalControlSession;
@@ -147,6 +153,7 @@ async function runSandboxDefault(
         defaultExecutionPolicy: settings.defaultExecutionPolicy,
         defaultPermissionPersistence: settings.defaultPermissionPersistence,
         defaultFullAccessSandbox: command.sandboxed,
+        ...storedEditor(settings),
       },
     });
     if (executed.status !== 200) {
