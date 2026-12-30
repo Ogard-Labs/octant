@@ -28,6 +28,7 @@ import {
   CoordinatorAutoReviewByProject,
   CoordinatorBounds,
   CoordinatorChoices,
+  CoordinatorScope,
   CoordinatorOpenWorkerLimit,
   CoordinatorStartingByProject,
   CoordinatorWorkerListing,
@@ -477,6 +478,13 @@ export const ThreadCheckoutFields = {
    * Only a person sets it, and Stop coordinating drops it with the role.
    */
   coordinatorChoices: Schema.optional(CoordinatorChoices),
+  /**
+   * The Projects and folders beside its home Project's main folder that a
+   * person lets this coordinator send work to; see {@link CoordinatorScope}.
+   * Absent, it works in its home Project alone. Only a person sets it, and
+   * Stop coordinating drops it with the role.
+   */
+  coordinatorScope: Schema.optional(CoordinatorScope),
   /**
    * How the host chose this worker's model from the model roles, recorded at
    * creation (and again only when its first request failed before any work

@@ -1,0 +1,183 @@
+import type { CoordinatorScope } from "@octant/contracts";
+
+/**
+ * Where a coordinator may send work (docs/design/coordinator-threads.md,
+ * Projects and folders). The scope a person recorded names the destinations.
+ * It grants no access, so the host asks here again each time one is used. The
+ * server gathers the facts and acts on the decision.
+ */
+
+/** The parts of a coordinator's record that say where it works. */
+export interface CoordinatorPlace {
+  readonly id: string;
+  readonly projectId: string;
+  readonly coordinatorScope?: CoordinatorScope | undefined;
+}
+
+/** What the host reads now of a Project a coordinator works in. */
+export interface CoordinatorScopeProjectFacts {
+  readonly projectId: string;
+  /** An active Code Project on this computer that is not a scratch Project. */
+  readonly available: boolean;
+  /** Its person lets agents in other Projects work with threads there. */
+  readonly openToOtherProjects: boolean;
+  /** The ids of the extra folders approved there now. */
+  readonly approvedFolderIds: ReadonlyArray<string>;
+}
+
+export interface CoordinatorScopeModel {
+  readonly providerInstanceId: string;
+  readonly modelId: string;
+}
+
+export type CoordinatorDestinationClosedReason =
+  | "project-unavailable"
+  | "agents-off"
+  | "provider-rule";
+
+export type CoordinatorDestinationDecision =
+  | {
+      readonly status: "ok";
+      /** The scope entry the work goes under; absent in the home Project. */
+      readonly entryId?: string;
+    }
+  | { readonly status: "out-of-scope" }
+  | {
+      readonly status: "closed";
+      readonly reason: CoordinatorDestinationClosedReason;
+      /** The Project that closes it: the destination, or the one whose provider rule refuses. */
+      readonly projectId: string;
+    }
+  | { readonly status: "folder-gone" };
+
+/** Whether a person lets this coordinator work outside its home Project now. */
+export function coordinatorSpansProjects(place: CoordinatorPlace): boolean {
+  return (place.coordinatorScope?.projects ?? []).some(
+    (entry) => String(entry.projectId) !== String(place.projectId),
+  );
+}
+
+/** The home Project first, then every other Project in the scope, each once. */
+export function coordinatorScopeProjects(place: CoordinatorPlace): ReadonlyArray<string> {
+  return [
+    ...new Set([
+      String(place.projectId),
+      ...(place.coordinatorScope?.projects ?? []).map((entry) => String(entry.projectId)),
+    ]),
+  ];
+}
+
+/**
+ * Whether a thread the coordinator started still belongs to it: in the home
+ * Project, in one in scope, or in one a person removed while the worker was
+ * there. A worker moved anywhere else, and every worker outside the home
+ * Project after Stop coordinating dropped the scope, does not.
+ */
+export function workerBelongsToCoordinator(
+  worker: { readonly projectId: string; readonly coordinatorThreadId?: string | undefined },
+  place: CoordinatorPlace,
+): boolean {
+  if (
+    worker.coordinatorThreadId === undefined ||
+    String(worker.coordinatorThreadId) !== String(place.id)
+  ) {
+    return false;
+  }
+  const projectId = String(worker.projectId);
+  return (
+    projectId === String(place.projectId) ||
+    [...(place.coordinatorScope?.projects ?? []), ...(place.coordinatorScope?.removed ?? [])].some(
+      (entry) => String(entry.projectId) === projectId,
+    )
+  );
+}
+
+/**
+ * The Projects whose provider rule every model in the assignment must pass.
+ * One Project alone keeps its own rule, checked where it always was, so this
+ * is empty for it. A removed Project counts while a worker is still open
+ * there, since what it learns still reaches the coordinator.
+ */
+export function coordinatorRuleProjects(
+  place: CoordinatorPlace,
+  openWorkerProjectIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const removed = new Set(
+    (place.coordinatorScope?.removed ?? []).map((entry) => String(entry.projectId)),
+  );
+  const lingering = openWorkerProjectIds.map(String).filter((id) => removed.has(id));
+  const projects = new Set([...coordinatorScopeProjects(place), ...lingering]);
+  return projects.size === 1 ? [] : [...projects];
+}
+
+/** The first Project in the assignment whose provider rule refuses one of the models. */
+export function coordinatorModelRefusal(input: {
+  readonly projectIds: ReadonlyArray<string>;
+  readonly models: ReadonlyArray<CoordinatorScopeModel>;
+  readonly admits: (projectId: string, model: CoordinatorScopeModel) => boolean;
+}): { readonly projectId: string; readonly model: CoordinatorScopeModel } | undefined {
+  for (const projectId of input.projectIds) {
+    for (const model of input.models) {
+      if (!input.admits(projectId, model)) return { projectId, model };
+    }
+  }
+  return undefined;
+}
+
+/** Why another Project is shut to a coordinator now, whatever its scope says. */
+export function coordinatorProjectClosed(
+  facts: CoordinatorScopeProjectFacts | undefined,
+): Exclude<CoordinatorDestinationClosedReason, "provider-rule"> | undefined {
+  if (facts === undefined || !facts.available) return "project-unavailable";
+  return facts.openToOtherProjects ? undefined : "agents-off";
+}
+
+/**
+ * Whether new work may go to a Project and folder now. The home Project keeps
+ * its own checks, which the caller already runs. Another Project must stand in
+ * the scope, be open, and share its assignment's models with every Project in
+ * it.
+ */
+export function decideCoordinatorDestination(input: {
+  readonly place: CoordinatorPlace;
+  readonly projectId: string;
+  readonly folderId?: string | undefined;
+  /** What the host reads of the destination now; absent when it has no such Project. */
+  readonly destination: CoordinatorScopeProjectFacts | undefined;
+  /** From {@link coordinatorRuleProjects}. */
+  readonly ruleProjectIds: ReadonlyArray<string>;
+  readonly models: ReadonlyArray<CoordinatorScopeModel>;
+  readonly admits: (projectId: string, model: CoordinatorScopeModel) => boolean;
+}): CoordinatorDestinationDecision {
+  const projectId = String(input.projectId);
+  const away = projectId !== String(input.place.projectId);
+  const entry = (input.place.coordinatorScope?.projects ?? []).find(
+    (candidate) => String(candidate.projectId) === projectId,
+  );
+  if (away) {
+    if (entry === undefined) return { status: "out-of-scope" };
+    const reason = coordinatorProjectClosed(input.destination);
+    if (reason !== undefined) return { status: "closed", reason, projectId };
+  }
+  const refusal = coordinatorModelRefusal({
+    projectIds: input.ruleProjectIds,
+    models: input.models,
+    admits: input.admits,
+  });
+  if (refusal !== undefined) {
+    return { status: "closed", reason: "provider-rule", projectId: refusal.projectId };
+  }
+  if (input.folderId !== undefined) {
+    const chosen = (input.place.coordinatorScope?.folders ?? []).some(
+      (folder) =>
+        String(folder.projectId) === projectId && String(folder.folderId) === input.folderId,
+    );
+    if (!chosen) return { status: "out-of-scope" };
+    if (!(input.destination?.approvedFolderIds ?? []).includes(input.folderId)) {
+      return { status: "folder-gone" };
+    }
+  }
+  return away && entry !== undefined
+    ? { status: "ok", entryId: String(entry.entryId) }
+    : { status: "ok" };
+}

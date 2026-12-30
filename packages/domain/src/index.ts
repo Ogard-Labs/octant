@@ -281,6 +281,7 @@ export * from "./coordinatorChoicesPolicy";
 export * from "./coordinatorPolicy";
 export * from "./coordinatorProgressPolicy";
 export * from "./coordinatorQuietPolicy";
+export * from "./coordinatorScopePolicy";
 export * from "./workCoordinatorPolicy";
 export * from "./coordinatorWorkerChoicePolicy";
 export * from "./providerAvailabilityPolicy";

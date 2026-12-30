@@ -1274,6 +1274,48 @@ describe("Code persistence contracts", () => {
     ).toThrow();
   });
 
+  it("carries a coordinator's scope, and replays journals written before it unchanged", () => {
+    const other = "10000000-0000-4000-8000-0000000000d1";
+    const entry = {
+      projectId: other,
+      entryId: "10000000-0000-4000-8000-0000000000e1",
+      addedAt: "2026-12-30T10:00:00.000Z",
+    };
+    const removed = {
+      projectId: other,
+      entryId: entry.entryId,
+      removedAt: "2026-12-30T11:00:00.000Z",
+    };
+    const folders = [{ projectId: ids.project, folderId: `folder_${"a".repeat(64)}` }];
+    const decode = codeContracts.decodeCheckoutThreadPersistenceEventPayload;
+    for (const coordinatorScope of [
+      { projects: [entry] },
+      { projects: [], folders },
+      { projects: [], removed: [removed] },
+    ]) {
+      const coordinator = { ...thread, coordinator: true, coordinatorScope };
+      expect(decode("thread.updated@1", { kind: "thread-updated", thread: coordinator })).toEqual({
+        kind: "thread-updated",
+        thread: coordinator,
+      });
+    }
+    expect(decodeThreadWithCheckout(thread)).not.toHaveProperty("coordinatorScope");
+    for (const refused of [
+      { projects: [] },
+      { projects: [entry, entry] },
+      { projects: [entry], removed: [removed] },
+      { projects: [entry], folders: [...folders, ...folders] },
+      { projects: [{ ...entry, folder: "docs" }] },
+    ]) {
+      expect(() =>
+        decode("thread.updated@1", {
+          kind: "thread-updated",
+          thread: { ...thread, coordinatorScope: refused },
+        }),
+      ).toThrow();
+    }
+  });
+
   it("refuses a managed thread creation command that carries a coordinator's own choices", () => {
     const managed = {
       kind: THREAD_COMMAND.checkout.createManaged,

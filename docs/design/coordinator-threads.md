@@ -214,6 +214,35 @@ also hold write authority over the checkout. Keeping its own actions read-only
 means every change happens in a worker that has its own worktree, branch and
 review, which the person already knows how to check and settle.
 
+## Projects and folders
+
+A named Code coordinator has one home Project and may span other active Code
+Projects on the same computer. Its home Project is where its thread lives and is
+never listed in the scope. A coordinator with no scope recorded works in its
+home Project alone, as every coordinator did before scopes existed.
+
+- **The record.** One field on the coordinator's own thread record,
+  `coordinatorScope`, holds the other Projects, the chosen folders and the
+  Projects a person removed. Each added Project carries an entry id that is new
+  every time it is added. A new thread's creation command may not carry the
+  field, and an older client drops it when it reads the thread.
+- **Who changes it.** Only the host's person changes the scope. An agent, a
+  routine or a peer cannot.
+- **What it grants.** Scope says where the coordinator may send work. It grants
+  no access.
+- **Which workers belong to it.** A worker the coordinator started belongs to it
+  in the home Project, in a Project in scope, and in a Project removed while the
+  worker was there. A worker moved to any other Project does not.
+- **Folders.** An extra folder approved in the home Project or in a Project in
+  scope can be chosen as a place where workers may begin. The worker still gets
+  its own worktree. The folder is its working folder and is shared, as it is for
+  every thread ([Workspace: Projects with several folders](workspace.md#projects-with-several-folders)). A chosen folder that
+  is no longer approved refuses the start and is never swapped for another.
+  Extra folders in the home Project keep the coordinator in one Project.
+
+A Project conversation stays with its own Project, and so does a Work
+coordinator.
+
 ## Starting workers
 
 A coordinator starts a worker with the `start` operation of `octant_threads`.

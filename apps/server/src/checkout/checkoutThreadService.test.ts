@@ -7225,6 +7225,59 @@ describe("CheckoutThreadService commands", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
+  describe("a coordinator's scope", () => {
+    const scope = {
+      projects: [
+        {
+          projectId: "10000000-0000-4000-8000-0000000000d1" as never,
+          entryId: "10000000-0000-4000-8000-0000000000e1" as never,
+          addedAt: "2026-12-30T10:00:00.000Z" as never,
+        },
+      ],
+    };
+    const scoped = () =>
+      thread({ coordinator: true, messageWake: true, coordinatorScope: scope as never });
+    const last = (fixture: ReturnType<typeof serviceFixture>) =>
+      fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
+
+    it("refuses a new thread that names one", async () => {
+      const fixture = serviceFixture({ threads: [] });
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: thread({ executionPolicy: "approval-gated", coordinatorScope: scope as never }),
+        }),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { kind: THREAD_COMMAND.checkout.setCoordinatorBounds, bounds: { rounds: 4 } },
+      { kind: THREAD_COMMAND.checkout.setCoordinatorChoices, choices: { defaultFlow: "Security" } },
+      { kind: THREAD_COMMAND.checkout.setMessageWake, wake: false },
+    ] as const)("keeps it through $kind", async (command) => {
+      const fixture = serviceFixture({ threads: [scoped()] });
+      await fixture.service.execute(ids.window, {
+        ...command,
+        threadId: ids.thread,
+        expectedVersion: 1,
+      } as never);
+      expect(last(fixture).coordinatorScope).toEqual(scope);
+    });
+
+    it("drops it with the role at Stop coordinating", async () => {
+      const fixture = serviceFixture({ threads: [scoped()] });
+      await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.setCoordinator,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        coordinator: false,
+      });
+      expect("coordinatorScope" in last(fixture)).toBe(false);
+      expect(last(fixture).messageWake).toBe(true);
+    });
+  });
+
   describe("a coordinator's own choices", () => {
     const model = (modelId: string) => ({
       hostId: "00000000-0000-4000-8000-0000000010aa" as never,

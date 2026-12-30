@@ -15,8 +15,10 @@ import {
   NativeHarnessSlotId,
   nativeHarnessSlotCandidateKey,
 } from "./nativeHarnessRouting";
+import { AggregateId, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ReviewFlowName } from "./reviewFlowNames";
+import { ProjectWorkingFolderId } from "./workingDirectory";
 
 /**
  * Coordinator threads (docs/design/coordinator-threads.md): the start
@@ -108,6 +110,88 @@ export const CoordinatorBounds = Schema.Struct({
   ),
 });
 export type CoordinatorBounds = typeof CoordinatorBounds.Type;
+
+/** At most this many Projects beside the home Project in one coordinator's scope. */
+export const MAX_COORDINATOR_SCOPE_PROJECTS = 16;
+/** The Projects a person removed that the record still names, newest kept. */
+export const MAX_COORDINATOR_SCOPE_REMOVED = 32;
+/** At most this many chosen folders in one coordinator's scope. */
+export const MAX_COORDINATOR_SCOPE_FOLDERS = 32;
+
+/** One Project beside the home Project that a coordinator may send work to. */
+export const CoordinatorScopeProject = Schema.Struct({
+  projectId: ProjectId,
+  /**
+   * New each time a person adds the Project. Work queued under an earlier
+   * entry does not count as approved under this one.
+   */
+  entryId: AggregateId,
+  addedAt: UtcTimestamp,
+});
+export type CoordinatorScopeProject = typeof CoordinatorScopeProject.Type;
+
+/** A Project a person took out of the scope while the coordinator goes on. */
+export const CoordinatorScopeRemovedProject = Schema.Struct({
+  projectId: ProjectId,
+  entryId: AggregateId,
+  removedAt: UtcTimestamp,
+});
+export type CoordinatorScopeRemovedProject = typeof CoordinatorScopeRemovedProject.Type;
+
+/** An approved extra folder, in the home Project or another in scope, where a worker may begin. */
+export const CoordinatorScopeFolder = Schema.Struct({
+  projectId: ProjectId,
+  folderId: ProjectWorkingFolderId,
+});
+export type CoordinatorScopeFolder = typeof CoordinatorScopeFolder.Type;
+
+/**
+ * Where a person lets a coordinator send work beside its home Project's main
+ * folder. The home Project is implied and never listed. It names destinations
+ * and grants no access: the host checks each one again when it is used.
+ */
+export const CoordinatorScope = Schema.Struct({
+  projects: Schema.Array(CoordinatorScopeProject).check(
+    Schema.isMaxLength(MAX_COORDINATOR_SCOPE_PROJECTS),
+  ),
+  folders: Schema.optional(
+    Schema.Array(CoordinatorScopeFolder).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_SCOPE_FOLDERS),
+      Schema.makeFilter(
+        (folders) => new Set(folders.map((entry) => entry.folderId)).size === folders.length,
+        { message: "A folder may stand in the scope once." },
+      ),
+    ),
+  ),
+  /**
+   * Projects a person removed. No new work starts there, and a worker already
+   * there still belongs to the coordinator. Newest last.
+   */
+  removed: Schema.optional(
+    Schema.Array(CoordinatorScopeRemovedProject).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_SCOPE_REMOVED),
+    ),
+  ),
+}).check(
+  Schema.makeFilter(
+    (scope) =>
+      scope.projects.length > 0 || scope.folders !== undefined || scope.removed !== undefined,
+    { message: "A scope with nothing in it is left out." },
+  ),
+  Schema.makeFilter(
+    (scope) => {
+      const entries = [...scope.projects, ...(scope.removed ?? [])];
+      return (
+        new Set(entries.map((entry) => entry.projectId)).size === entries.length &&
+        new Set(entries.map((entry) => entry.entryId)).size === entries.length
+      );
+    },
+    { message: "A Project may stand in the scope once." },
+  ),
+);
+export type CoordinatorScope = typeof CoordinatorScope.Type;
 
 /**
  * One model role as a coordinator keeps it for itself: the role's models in

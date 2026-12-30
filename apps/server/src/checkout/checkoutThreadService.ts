@@ -1775,6 +1775,31 @@ type CoordinatorEdit = CommandOf<
   | typeof THREAD_COMMAND.checkout.setCoordinatorWake
 >;
 
+/** The fields a coordinator edit may write; one named as undefined is dropped. */
+type CoordinatorRoleChanges = {
+  readonly [
+    Field in
+      | "coordinator"
+      | "coordinatorBounds"
+      | "coordinatorChoices"
+      | "coordinatorDoneWhen"
+      | "coordinatorScope"
+      | "coordinatorWorkerLevel"
+      | "messageWake"
+      | "coordinatorWakeOff"
+  ]?: ThreadWithCheckout[Field] | undefined;
+};
+
+/** The thread with only the named role fields changed, at its next version. */
+function threadWithRoleChanges(
+  thread: ThreadWithCheckout,
+  changes: CoordinatorRoleChanges,
+  stamp: { readonly version: number; readonly updatedAt: UtcTimestamp },
+): ThreadWithCheckout {
+  const kept = Object.entries({ ...thread, ...changes }).filter(([, value]) => value !== undefined);
+  return decodeThreadWithCheckout({ ...Object.fromEntries(kept), ...stamp });
+}
+
 // These edits share a single, versioned thread update. Commands with their own
 // event streams or idempotency rules finish before this point.
 type ThreadEdit = CommandOf<
@@ -5881,6 +5906,7 @@ export class CheckoutThreadService {
       command.thread.coordinatorDoneWhen !== undefined ||
       command.thread.coordinatorWorkerLevel !== undefined ||
       command.thread.coordinatorChoices !== undefined ||
+      command.thread.coordinatorScope !== undefined ||
       command.thread.messageWake !== undefined ||
       command.thread.coordinatorWakeOff !== undefined ||
       command.thread.snooze?.checkWaitGeneration !== undefined ||
@@ -8446,30 +8472,13 @@ export class CheckoutThreadService {
     command: CoordinatorEdit,
     updatedAt: UtcTimestamp,
   ): ThreadWithCheckout {
-    const {
-      coordinator: _coordinator,
-      coordinatorBounds: _bounds,
-      coordinatorDoneWhen: _doneWhen,
-      coordinatorWorkerLevel: _workerLevel,
-      messageWake: _messageWake,
-      coordinatorWakeOff: _wakeOff,
-      ...withoutRole
-    } = current;
-    // The bounds, done-when condition, and workers' level stay with the role
-    // through every change here except Stop coordinating or their own command.
-    const rest = {
-      ...withoutRole,
-      ...(current.coordinatorBounds === undefined
-        ? {}
-        : { coordinatorBounds: current.coordinatorBounds }),
-      ...(current.coordinatorDoneWhen === undefined
-        ? {}
-        : { coordinatorDoneWhen: current.coordinatorDoneWhen }),
-      ...(current.coordinatorWorkerLevel === undefined
-        ? {}
-        : { coordinatorWorkerLevel: current.coordinatorWorkerLevel }),
-    };
-    const stamp = { version: command.expectedVersion + 1, updatedAt };
+    // Every field of the role stays as it is unless a command names it, so a
+    // field added to the role is never lost by a command that predates it.
+    const edited = (changes: CoordinatorRoleChanges) =>
+      threadWithRoleChanges(current, changes, {
+        version: command.expectedVersion + 1,
+        updatedAt,
+      });
     if (command.kind === THREAD_COMMAND.checkout.setCoordinatorChoices) {
       // A coordinator a person made keeps choices of its own. The Project
       // conversation and a designated planner keep none.
@@ -8490,12 +8499,7 @@ export class CheckoutThreadService {
       if (outside !== undefined) throw this.#failure("invalid", outside.message);
       const choices = storedCoordinatorChoices(command.choices);
       if (isDeepStrictEqual(current.coordinatorChoices, choices)) return current;
-      const { coordinatorChoices: _previous, ...kept } = current;
-      return decodeThreadWithCheckout({
-        ...kept,
-        ...(choices === undefined ? {} : { coordinatorChoices: choices }),
-        ...stamp,
-      });
+      return edited({ coordinatorChoices: choices });
     }
     if (command.kind === THREAD_COMMAND.checkout.setCoordinatorBounds) {
       if (current.coordinator !== true) {
@@ -8506,19 +8510,8 @@ export class CheckoutThreadService {
         current.coordinatorBounds?.rounds === command.bounds.rounds &&
         current.coordinatorBounds?.startsPerHour === command.bounds.startsPerHour;
       if (unchanged) return current;
-      return decodeThreadWithCheckout({
-        ...withoutRole,
-        coordinator: true,
-        ...(Object.keys(command.bounds).length === 0 ? {} : { coordinatorBounds: command.bounds }),
-        ...(current.coordinatorDoneWhen === undefined
-          ? {}
-          : { coordinatorDoneWhen: current.coordinatorDoneWhen }),
-        ...(current.coordinatorWorkerLevel === undefined
-          ? {}
-          : { coordinatorWorkerLevel: current.coordinatorWorkerLevel }),
-        ...(current.messageWake === true ? { messageWake: true } : {}),
-        ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
-        ...stamp,
+      return edited({
+        coordinatorBounds: Object.keys(command.bounds).length === 0 ? undefined : command.bounds,
       });
     }
     if (command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen) {
@@ -8557,40 +8550,16 @@ export class CheckoutThreadService {
         }
       }
       if (coordinatorDoneWhenEqual(current.coordinatorDoneWhen, command.doneWhen)) return current;
-      return decodeThreadWithCheckout({
-        ...withoutRole,
-        coordinator: true,
-        ...(current.coordinatorBounds === undefined
-          ? {}
-          : { coordinatorBounds: current.coordinatorBounds }),
-        ...(command.doneWhen === undefined ? {} : { coordinatorDoneWhen: command.doneWhen }),
-        ...(current.coordinatorWorkerLevel === undefined
-          ? {}
-          : { coordinatorWorkerLevel: current.coordinatorWorkerLevel }),
-        ...(current.messageWake === true ? { messageWake: true } : {}),
-        ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
-        ...stamp,
-      });
+      return edited({ coordinatorDoneWhen: command.doneWhen });
     }
     if (command.kind === THREAD_COMMAND.checkout.setMessageWake) {
-      return decodeThreadWithCheckout({
-        ...rest,
-        ...(current.coordinator === true ? { coordinator: true } : {}),
-        ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
-        ...(command.wake ? { messageWake: true } : {}),
-        ...stamp,
-      });
+      return edited({ messageWake: command.wake ? true : undefined });
     }
     if (command.kind === THREAD_COMMAND.checkout.setCoordinatorWake) {
       if (current.coordinatorThreadId === undefined) {
         throw this.#failure("invalid", "Only a worker thread has a coordinator to wake for.");
       }
-      return decodeThreadWithCheckout({
-        ...rest,
-        ...(current.messageWake === true ? { messageWake: true } : {}),
-        ...(command.wake ? {} : { coordinatorWakeOff: true }),
-        ...stamp,
-      });
+      return edited({ coordinatorWakeOff: command.wake ? undefined : true });
     }
     if (
       command.workerLevel !== undefined &&
@@ -8636,24 +8605,16 @@ export class CheckoutThreadService {
     });
     if (decision.status === "refused") throw this.#failure("invalid", decision.message);
     if (decision.status === "unchanged") return current;
-    // A coordinator's own choices belong to the role: Stop coordinating drops
-    // them, and a thread made a coordinator starts with none.
-    const { coordinatorChoices: _choices, ...withoutChoices } = withoutRole;
-    return decodeThreadWithCheckout({
-      ...withoutChoices,
-      ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
-      ...(command.coordinator
-        ? {
-            coordinator: true,
-            messageWake: true,
-            ...(command.workerLevel === undefined
-              ? {}
-              : { coordinatorWorkerLevel: command.workerLevel }),
-          }
-        : current.messageWake === true
-          ? { messageWake: true }
-          : {}),
-      ...stamp,
+    // Everything the person set for the role belongs to it: Stop coordinating
+    // drops it, and a thread made a coordinator starts with none of it.
+    return edited({
+      coordinator: command.coordinator ? true : undefined,
+      coordinatorBounds: undefined,
+      coordinatorDoneWhen: undefined,
+      coordinatorChoices: undefined,
+      coordinatorScope: undefined,
+      coordinatorWorkerLevel: command.coordinator ? command.workerLevel : undefined,
+      ...(command.coordinator ? { messageWake: true as const } : {}),
     });
   }
 
