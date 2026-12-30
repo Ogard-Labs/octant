@@ -206,10 +206,25 @@ export class McpServerSignIn {
   readonly #serverResources = new Map<string, Set<string>>();
   readonly #removals = new Map<string, number>();
   #commits: Promise<unknown> = Promise.resolve();
+  #authRevision = 0;
 
   constructor(options: McpServerSignInOptions) {
     this.#options = options;
     this.#fetch = options.fetch ?? globalThis.fetch;
+  }
+
+  /**
+   * Synchronous monotonic revision bumped whenever any sign-in grant, reported
+   * account, pending attempt, sign-out transition, or client setup mutates.
+   * Allows multi-connector confirmations to fail closed when auth state changes
+   * across async account reads without introducing another await before commit.
+   */
+  authRevision(): number {
+    return this.#authRevision;
+  }
+
+  #bumpAuthRevision(): void {
+    this.#authRevision += 1;
   }
 
   // Setup and consent for one resource cannot interleave while discovery or
@@ -847,6 +862,7 @@ export class McpServerSignIn {
       const oldRef = previous?.clientAuthentication?.secretRef;
       const previouslyReserved = nextRef !== undefined && this.#retiredClientSecrets.has(nextRef);
       this.#registrations.set(key, registration);
+      this.#bumpAuthRevision();
       if (nextRef !== undefined) this.#retiredClientSecrets.delete(nextRef);
       const reservedOld = this.#reserveUnownedSecret(oldRef);
       try {
@@ -854,6 +870,7 @@ export class McpServerSignIn {
       } catch {
         if (previous === undefined) this.#registrations.delete(key);
         else this.#registrations.set(key, previous);
+        this.#bumpAuthRevision();
         if (previouslyReserved && nextRef !== undefined) this.#retiredClientSecrets.add(nextRef);
         if (reservedOld && oldRef !== undefined) this.#retiredClientSecrets.delete(oldRef);
         return refused("unavailable", "The client setup could not be saved. Try again.");
@@ -1217,6 +1234,7 @@ export class McpServerSignIn {
             device,
             view,
           });
+          this.#bumpAuthRevision();
           return view;
         }
         // Verification address failed host/https check: cancel and fall back to relay.
@@ -1302,6 +1320,7 @@ export class McpServerSignIn {
         ...(device === undefined ? {} : { device }),
         view,
       });
+      this.#bumpAuthRevision();
       return view;
     }
     return viewOf(state, discovered.issuer);
@@ -1386,6 +1405,7 @@ export class McpServerSignIn {
         descriptor: pending.descriptor,
         issuer: pending.discovered.issuer,
       });
+      this.#bumpAuthRevision();
       this.#reserveUnownedSecret(previousRef);
       await this.#persist();
       committed = true;
@@ -1473,10 +1493,16 @@ export class McpServerSignIn {
         (state.flow === "authorization-code-pkce" || state.flow === "device-code")) ||
       terminal
     )) {
-      pending.statusUnavailable = true;
+      if (pending.statusUnavailable !== true) {
+        pending.statusUnavailable = true;
+        this.#bumpAuthRevision();
+      }
       return statusUnavailable();
     }
-    pending.statusUnavailable = false;
+    if (pending.statusUnavailable === true) {
+      pending.statusUnavailable = false;
+      this.#bumpAuthRevision();
+    }
     if (state.kind === "signed-in") {
       return this.#commitSignedInGrant(key, pending, state.credentialRef);
     }
@@ -1485,6 +1511,7 @@ export class McpServerSignIn {
       await this.#commit(async () => {
         if (this.#attempts.get(key) !== pending || pending.cancelPending) return;
         this.#attempts.delete(key);
+        this.#bumpAuthRevision();
         if (pending.relayable) this.#recordSettledRelay(pending.attemptId, pending.device);
         removed = true;
         if (this.#reserveUnownedSecret(pending.descriptor.clientAuthentication?.secretRef))
@@ -1512,6 +1539,7 @@ export class McpServerSignIn {
             };
         const updated = { ...pending, view };
         this.#attempts.set(key, updated);
+        if (JSON.stringify(pending.view) !== JSON.stringify(view)) this.#bumpAuthRevision();
         return viewForCaller(updated, device);
       }
       if (state.flow === "device-code") {
@@ -1527,6 +1555,7 @@ export class McpServerSignIn {
           expiresAt: state.expiresAt,
         };
         this.#attempts.set(key, { ...pending, view });
+        if (JSON.stringify(pending.view) !== JSON.stringify(view)) this.#bumpAuthRevision();
         return view;
       }
     }
@@ -1705,6 +1734,7 @@ export class McpServerSignIn {
             await this.#commit(async () => {
               if (this.#attempts.get(key) !== pending || pending.cancelPending) return;
               this.#attempts.delete(key);
+              this.#bumpAuthRevision();
               this.#recordSettledRelay(pending.attemptId, pending.device);
               if (this.#reserveUnownedSecret(pending.descriptor.clientAuthentication?.secretRef))
                 await this.#persist();
@@ -1742,7 +1772,10 @@ export class McpServerSignIn {
   ): Promise<boolean> {
     const pending = this.#attempts.get(key);
     if (pending === undefined) return true;
-    pending.cancelPending = true;
+    if (!pending.cancelPending) {
+      pending.cancelPending = true;
+      this.#bumpAuthRevision();
+    }
     let result: Awaited<ReturnType<HostOAuthService["cancel"]>>;
     try {
       result = await this.#options.oauth.cancel({
@@ -1759,6 +1792,7 @@ export class McpServerSignIn {
     await this.#commit(async () => {
       if (this.#attempts.get(key) === pending) {
         this.#attempts.delete(key);
+        this.#bumpAuthRevision();
         if (pending.relayable) this.#recordSettledRelay(pending.attemptId, pending.device);
       }
       if (this.#reserveUnownedSecret(pending.descriptor.clientAuthentication?.secretRef))
@@ -1799,6 +1833,7 @@ export class McpServerSignIn {
           return;
         pending = current.signOutPending ? current : { ...current, signOutPending: true };
         this.#signIns.set(key, pending);
+        this.#bumpAuthRevision();
         await this.#persist();
       });
     } catch {
@@ -1844,12 +1879,14 @@ export class McpServerSignIn {
       await this.#commit(async () => {
         if (this.#signIns.get(key) !== owner) return;
         this.#signIns.delete(key);
+        this.#bumpAuthRevision();
         const secretRef = owner.descriptor.clientAuthentication?.secretRef;
         const reserved = this.#reserveUnownedSecret(secretRef);
         try {
           await this.#persist();
         } catch (error) {
           this.#signIns.set(key, owner);
+          this.#bumpAuthRevision();
           if (reserved && secretRef !== undefined) this.#retiredClientSecrets.delete(secretRef);
           throw error;
         }
@@ -2151,6 +2188,7 @@ export class McpServerSignIn {
           const current = this.#signIns.get(key);
           if (current === undefined) return;
           this.#signIns.set(key, { ...current, refreshRequired: true });
+          this.#bumpAuthRevision();
           await this.#persist();
         });
       },
@@ -2223,10 +2261,12 @@ export class McpServerSignIn {
           if (current?.refreshRequired !== true) return;
           const { refreshRequired: _required, ...clean } = current;
           this.#signIns.set(key, clean);
+          this.#bumpAuthRevision();
           try {
             await this.#persist();
           } catch (error) {
             this.#signIns.set(key, current);
+            this.#bumpAuthRevision();
             throw error;
           }
         });
@@ -2296,10 +2336,12 @@ export class McpServerSignIn {
           : { kind: "sign-in-again", reason: observed.kind };
       const updated = { ...owner, account: observed.account };
       this.#signIns.set(key, updated);
+      this.#bumpAuthRevision();
       try {
         await this.#persist();
       } catch (error) {
         this.#signIns.set(key, owner);
+        this.#bumpAuthRevision();
         throw error;
       }
       return answer;
@@ -2322,6 +2364,7 @@ export class McpServerSignIn {
         const owner = this.#signIns.get(key);
         if (owner === undefined) return;
         this.#signIns.set(key, { ...owner, signInAgain: reason });
+        this.#bumpAuthRevision();
         changed = true;
         await this.#persist();
       });

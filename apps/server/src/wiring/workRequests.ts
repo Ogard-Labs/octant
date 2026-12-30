@@ -146,6 +146,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "workProjectStatusReader"
   > &
   Pick<ProvidersWiring, "providerDataDirectory"> &
+  Partial<Pick<ProvidersWiring, "connectorOfferProposals">> &
   Pick<
     CheckoutRuntimeWiring,
     | "activeWorkProjects"
@@ -194,6 +195,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     baseRouteCheckoutThreadService,
     browserToolApprovalService,
     extensionToolApprovalService,
+    connectorOfferProposals,
     serviceOffers,
     windowCanOpenThread,
     projectMemoryAccess,
@@ -510,6 +512,11 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           threadSecrets: deps.threadSecrets.waiting(String(reader.scopeId), {
             paired: reader.kind === "person-paired-device",
           }),
+          connectorProposals:
+            connectorOfferProposals?.list(reader.scopeId, {
+              actsAsHostPerson:
+                reader.kind === "local-window" || reader.kind === "person-paired-device",
+            }) ?? [],
         },
         readWaitingAskThread,
       ),

@@ -1,4 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type {
   ExtensionEffectiveSnapshot,
   ExtensionEffectiveStateQuery,
@@ -20,12 +21,10 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { Schema } from "effect";
-import {
-  buildCatalogs,
-  pinnedSelections,
-  type ExtensionSelectionSubject,
-} from "./folderlessExtensionResolver";
+import type { ExtensionInstallInfo } from "../persistence/extensionProjection";
+import { buildCatalogs, type ExtensionSelectionSubject } from "./folderlessExtensionResolver";
 import { draftAddressing, rebindDraftSelections } from "./selectedExtensions";
+import { planThreadMcpOffers } from "./threadMcpOfferPlanner";
 
 const decodeProviderFamily = Schema.decodeUnknownSync(ExtensionProviderFamily);
 
@@ -38,12 +37,16 @@ export type ThreadMcpSignInRequest = Extract<
 export interface ThreadMcpSignInThread {
   readonly projectId: ProjectId | null;
   readonly version: number;
+  readonly createdAt?: string;
+  readonly createdSequence?: number;
   readonly providerInstanceId: ExtensionSelectionSubject["providerInstanceId"];
   readonly modelId: ExtensionSelectionSubject["modelId"];
   readonly providerFamily: ExtensionProviderFamily;
   readonly pinnedExtensionIds: ReadonlyArray<string>;
+  readonly suppressedExtensionIds?: ReadonlyArray<string>;
   /** The connectors the thread was created with because they were marked for every new thread. */
   readonly offeredExtensionIds: ReadonlyArray<string>;
+  readonly reinstalledExtensions?: ReadonlyMap<string, ExtensionInstallInfo>;
   /**
    * The thread works in a Project on a server, whose turns carry only
    * connectors reached over an address.
@@ -64,6 +67,9 @@ export function createThreadMcpSignInThreads(records: {
     thread: ThreadWithFolderGrant | ThreadWithCheckout,
   ) => boolean | undefined;
   readonly pinnedExtensionIds: (projectId: string) => ReadonlyArray<string>;
+  readonly suppressedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
+  readonly extensionInstallInfo?: (extensionId: string) => ExtensionInstallInfo | undefined;
+  readonly threadCreatedSequence?: (threadId: string) => number | undefined;
   readonly platform: string;
 }): (mode: ThreadRoute, threadId: string) => ThreadMcpSignInThread | undefined {
   return (mode, threadId) => {
@@ -76,14 +82,30 @@ export function createThreadMcpSignInThreads(records: {
     if (bound && records.carriesAppManagedTools(thread) === false) return undefined;
     const driverKind = records.driverKind(thread.providerInstanceId);
     if (driverKind === undefined) return undefined;
+    const offeredExtensionIds = (thread.offeredExtensionIds ?? []).map(String);
+    const reinstalledExtensions = new Map<string, ExtensionInstallInfo>();
+    if (records.extensionInstallInfo !== undefined) {
+      for (const extId of offeredExtensionIds) {
+        const info = records.extensionInstallInfo(extId);
+        if (info !== undefined) reinstalledExtensions.set(extId, info);
+      }
+    }
+    const createdSequence = records.threadCreatedSequence?.(threadId);
+    const suppressedExtensionIds = bound
+      ? (records.suppressedExtensionIds?.(thread.projectId) ?? [])
+      : [];
     return {
       projectId: thread.projectId ?? null,
       version: thread.version,
+      createdAt: thread.createdAt,
+      ...(createdSequence === undefined ? {} : { createdSequence }),
       providerInstanceId: thread.providerInstanceId,
       modelId: thread.modelId,
       providerFamily: decodeProviderFamily(driverKind),
       pinnedExtensionIds: bound ? records.pinnedExtensionIds(thread.projectId) : [],
-      offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
+      ...(suppressedExtensionIds.length === 0 ? {} : { suppressedExtensionIds }),
+      offeredExtensionIds,
+      ...(reinstalledExtensions.size === 0 ? {} : { reinstalledExtensions }),
       ...(bound && records.onServer(thread.projectId) ? { onServer: true } : {}),
     };
   };
@@ -91,12 +113,9 @@ export function createThreadMcpSignInThreads(records: {
 
 /**
  * Which servers the thread's next turn would get but cannot use until someone
- * signs in. A server counts only through the checks that turn makes: the
- * Project's pins and the selections the turn would carry, against the thread's
- * own activation, and the connectors the thread was created with because they
-were marked for every new thread. It connects nothing: the turn also drops a server whose
- * connection failed, and a missing sign-in is what makes it fail, so asking
- * the sessions would hide every server this read exists to name.
+ * signs in. Uses the shared passive `planThreadMcpOffers` planner so Project
+ * suppressions, pins, explicit `@` selections, and reinstall invalidation agree
+ * with actual turn placement. It connects nothing.
  */
 export function createThreadMcpSignInReader(options: {
   readonly snapshot: () => ExtensionSnapshot;
@@ -146,36 +165,45 @@ export function createThreadMcpSignInReader(options: {
     // The composer refuses a server whose connection failed, so its draft holds
     // the name alone; the name is resolved here as the composer resolves one.
     const namedBy = new Map<string, string[]>();
-    const named = references.flatMap((reference) => {
+    const draftRefs: Array<{
+      readonly reference: string;
+      readonly extensionId: string;
+      readonly componentId: string;
+    }> = [];
+    for (const reference of references) {
       const resolved = resolveDraftExtensionReference(reference, addressing, "draft");
-      if (resolved.kind !== "selected") return [];
-      if (resolved.selection.kind === "plugin") {
-        const key = `${resolved.selection.extensionId}/${resolved.selection.componentId}`;
-        namedBy.set(key, [...(namedBy.get(key) ?? []), reference]);
-      }
-      return [resolved.selection];
-    });
-    const pinned = pinnedSelections(
-      thread.pinnedExtensionIds,
-      carried,
+      if (resolved.kind !== "selected" || resolved.selection.kind !== "plugin") continue;
+      if (resolved.selection.componentId === undefined) continue;
+      const extId = String(resolved.selection.extensionId);
+      const compId = String(resolved.selection.componentId);
+      const key = `${extId}/${compId}`;
+      namedBy.set(key, [...(namedBy.get(key) ?? []), reference]);
+      draftRefs.push({ reference, extensionId: extId, componentId: compId });
+    }
+    const projectOverrides = new Map<string, ExtensionProjectOfferMode>();
+    for (const id of thread.suppressedExtensionIds ?? []) projectOverrides.set(id, "suppress");
+    for (const id of thread.pinnedExtensionIds) projectOverrides.set(id, "pin");
+    const plan = planThreadMcpOffers({
+      mode,
+      threadId,
+      projectId: thread.projectId === null ? null : String(thread.projectId),
+      ...(thread.createdAt === undefined ? {} : { threadCreatedAt: thread.createdAt }),
+      ...(thread.createdSequence === undefined
+        ? {}
+        : { threadCreatedSequence: thread.createdSequence }),
       addressing,
-      `pin:${String(thread.projectId)}`,
-    );
-    const used = new Set(
-      [
-        ...carried,
-        ...named,
-        ...pinned,
-        ...pinnedSelections(
-          thread.offeredExtensionIds,
-          [...carried, ...pinned],
-          addressing,
-          `offer:${threadId}`,
-        ),
-      ].flatMap((selection) =>
-        selection.kind === "plugin" ? [`${selection.extensionId}/${selection.componentId}`] : [],
-      ),
-    );
+      snapshot,
+      effectiveSnapshot: effective,
+      explicitSelections: carried,
+      draftReferences: draftRefs,
+      projectOverrides,
+      offeredExtensionIds: thread.offeredExtensionIds,
+      carriesTools: true,
+      ...(thread.reinstalledExtensions === undefined
+        ? {}
+        : { installInfoByExtension: thread.reinstalledExtensions }),
+    });
+    const used = plan.placedServerKeys;
     if (used.size === 0) return none;
     const { servers } = await options.connections(used);
     return {
@@ -187,8 +215,8 @@ export function createThreadMcpSignInReader(options: {
         if (thread.onServer === true && server.transport !== "streamable-http") return [];
         // The composer resolves these names again once this server no longer
         // waits on a sign-in, and leaves the names of other servers alone.
-        const references = namedBy.get(key);
-        return [references === undefined ? server : { ...server, references }];
+        const refs = namedBy.get(key);
+        return [refs === undefined ? server : { ...server, references: refs }];
       }),
     };
   };

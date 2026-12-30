@@ -133,6 +133,31 @@ export interface ProjectedExtensionRecord {
     readonly sequence: number;
     readonly reason: Exclude<ExtensionToolGrantRevocationReason, "person">;
   };
+  /**
+   * Monotonic count of `install-committed` events for this extension aggregate,
+   * distinguishing a fresh installation that reused a deterministic
+   * `extensionId` after uninstall from an earlier installation.
+   */
+  readonly installGeneration?: number;
+  /** Timestamp of the latest `install-committed` event. */
+  readonly installedAt?: string;
+  /** Global journal sequence of the latest `install-committed` event. */
+  readonly installedSequence?: number;
+  /**
+   * Timestamp and journal sequence of the latest `install-committed` that
+   * followed an uninstall (`package-uninstalled`), so pre-reinstall threads do
+   * not silently reactivate historical `offeredExtensionIds`.
+   */
+  readonly reinstalledAt?: string;
+  readonly reinstalledSequence?: number;
+  /**
+   * Global journal sequence of the latest `package-uninstalled` event, kept
+   * across subsequent trust revocations and reinstalls so standing Project
+   * overrides and new-thread marks recorded before an uninstall never
+   * reactivate for a later installation even when an older build left a
+   * tombstone without forgetting them.
+   */
+  readonly uninstalledSequence?: number;
   readonly aggregateVersion: number;
   /** Last admission-changing lifecycle event, rebuilt from the authoritative journal. */
   readonly activationVersion?: number;
@@ -315,8 +340,26 @@ function applyLifecycle(
             message: "Updated package capabilities require review.",
           })
         : next.diagnostics;
+      const isInstall = payload.kind === "install-committed";
+      const wasUninstalled =
+        isInstall &&
+        (next.tombstoned ||
+          next.grantsEnded?.reason === "plugin-uninstalled" ||
+          next.uninstalledSequence !== undefined ||
+          (next.installGeneration ?? 0) > 0);
+      const installMeta = isInstall
+        ? {
+            installGeneration: (next.installGeneration ?? 0) + 1,
+            installedAt: occurredAt,
+            installedSequence: lastSequence,
+            ...(wasUninstalled
+              ? { reinstalledAt: occurredAt, reinstalledSequence: lastSequence }
+              : {}),
+          }
+        : {};
       return withPublisherStanding({
         ...withoutFailedStart(withoutSourceUpdate(withoutPending(next))),
+        ...installMeta,
         // Lost trust is the whole hold for a publisher's key; the state
         // says quarantined only where a review or an admission is owed.
         lifecycleState: expanded || outsideDriver ? "quarantined" : "installed",
@@ -466,6 +509,7 @@ function applyLifecycle(
         ...withoutSourceUpdate(next),
         lifecycleState: "uninstalled",
         grantsEnded: { sequence: lastSequence, reason: "plugin-uninstalled" },
+        uninstalledSequence: lastSequence,
         trusted: false,
         pluginDesired: false,
         componentDesired: {},
@@ -1070,6 +1114,130 @@ function target(
     version: payload.version,
     digest: payload.digest,
   };
+}
+
+export interface ExtensionInstallInfo {
+  readonly installGeneration: number;
+  readonly installedAt?: string;
+  readonly installedSequence?: number;
+  readonly reinstalledAt?: string;
+  readonly reinstalledSequence?: number;
+}
+
+/**
+ * Reinstall generation metadata for an installed extension, rebuilt from the
+ * authoritative extension lifecycle journal. Migration 155 rewinds the
+ * extension projection on upgrade so historical reinstallations replay cleanly
+ * with the same generation and reinstall sequence as a full rebuild.
+ */
+export function readExtensionInstallInfo(
+  connection: SqliteConnection,
+  extensionId: string,
+): ExtensionInstallInfo | undefined {
+  const record = readExtensionRecord(connection, extensionId);
+  if (record === undefined || record.tombstoned || record.current === undefined) return undefined;
+  return {
+    installGeneration: record.installGeneration ?? 1,
+    ...(record.installedAt === undefined ? {} : { installedAt: record.installedAt }),
+    ...(record.installedSequence === undefined
+      ? {}
+      : { installedSequence: record.installedSequence }),
+    ...(record.reinstalledAt === undefined ? {} : { reinstalledAt: record.reinstalledAt }),
+    ...(record.reinstalledSequence === undefined
+      ? {}
+      : { reinstalledSequence: record.reinstalledSequence }),
+  };
+}
+
+interface OfferCutoffRow {
+  readonly reinstalled_sequence: number | null;
+  readonly uninstalled_sequence: number | null;
+  readonly grants_ended_reason: string | null;
+  readonly grants_ended_sequence: number | null;
+}
+
+function cutoffSequenceFromRow(row: OfferCutoffRow | undefined): number | undefined {
+  if (row === undefined) return undefined;
+  const reinstalled =
+    typeof row.reinstalled_sequence === "number" ? row.reinstalled_sequence : undefined;
+  const uninstalled =
+    typeof row.uninstalled_sequence === "number"
+      ? row.uninstalled_sequence
+      : row.grants_ended_reason === "plugin-uninstalled" &&
+          typeof row.grants_ended_sequence === "number"
+        ? row.grants_ended_sequence
+        : undefined;
+  if (reinstalled === undefined && uninstalled === undefined) return undefined;
+  return Math.max(reinstalled ?? 0, uninstalled ?? 0);
+}
+
+/**
+ * Latest journal sequence at which standing offer choices (Project overrides
+ * and new-thread marks) for an extension ended — either at an uninstall or at
+ * a subsequent reinstall. Standing choices recorded at `lastSequence < cutoff`
+ * are treated as expired (`inherit` / unmarked) so pre-uninstall choices never
+ * silently reactivate a later installation.
+ */
+export function readExtensionOfferCutoffSequence(
+  connection: SqliteConnection,
+  extensionId: string,
+): number | undefined {
+  const row = connection
+    .prepare(
+      `SELECT
+         json_extract(record_json, '$.reinstalledSequence') AS reinstalled_sequence,
+         json_extract(record_json, '$.uninstalledSequence') AS uninstalled_sequence,
+         json_extract(record_json, '$.grantsEnded.reason') AS grants_ended_reason,
+         json_extract(record_json, '$.grantsEnded.sequence') AS grants_ended_sequence
+       FROM extension_package_projection
+       WHERE extension_id = ?`,
+    )
+    .get(extensionId) as OfferCutoffRow | undefined;
+  return cutoffSequenceFromRow(row);
+}
+
+/**
+ * Map of `extensionId -> offer cutoff sequence` for every extension that has
+ * ever been uninstalled or reinstalled.
+ */
+export function readExtensionOfferCutoffSequences(
+  connection: SqliteConnection,
+): ReadonlyMap<string, number> {
+  const rows = connection
+    .prepare(
+      `SELECT
+         extension_id,
+         json_extract(record_json, '$.reinstalledSequence') AS reinstalled_sequence,
+         json_extract(record_json, '$.uninstalledSequence') AS uninstalled_sequence,
+         json_extract(record_json, '$.grantsEnded.reason') AS grants_ended_reason,
+         json_extract(record_json, '$.grantsEnded.sequence') AS grants_ended_sequence
+       FROM extension_package_projection`,
+    )
+    .all() as ReadonlyArray<OfferCutoffRow & { readonly extension_id: string }>;
+  const cutoffs = new Map<string, number>();
+  for (const row of rows) {
+    const cutoff = cutoffSequenceFromRow(row);
+    if (cutoff !== undefined) cutoffs.set(row.extension_id, cutoff);
+  }
+  return cutoffs;
+}
+
+/**
+ * First journal sequence recorded for a thread aggregate, so reinstall checks
+ * remain deterministic even when two events share the same clock timestamp.
+ */
+export function readThreadCreatedSequence(
+  connection: SqliteConnection,
+  threadId: string,
+): number | undefined {
+  const row = connection
+    .prepare(
+      `SELECT min(global_sequence) AS seq FROM event_journal
+       WHERE aggregate_id = ?
+         AND stream IN ('thread.text', 'thread.folder', 'thread.checkout')`,
+    )
+    .get(threadId) as { readonly seq: number | null } | undefined;
+  return typeof row?.seq === "number" ? row.seq : undefined;
 }
 
 function assertEnvelope(condition: boolean): asserts condition {

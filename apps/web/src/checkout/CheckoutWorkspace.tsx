@@ -327,6 +327,8 @@ import {
 import type { ToolKind } from "@octant/domain/tool-kinds";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
+import { ConnectorOfferProposalPrompt } from "../extensions/ConnectorOfferProposalPrompt";
+import { ThreadConnectorsPopover } from "../extensions/ThreadConnectorsPopover";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
 import { TerminalBrowserApprovalPrompt } from "./TerminalBrowserApprovalPrompt";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
@@ -472,6 +474,8 @@ export interface CheckoutWorkspaceProps {
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   /** Opens Settings at Providers, where the composer's Set up a provider leads. */
   readonly onOpenSettings?: () => void;
+  /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
+  readonly onOpenConnectorSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
   /** Opens the pull-request surface from the checkout bar. Absent hides the control. */
@@ -4366,6 +4370,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               threadId={String(props.threadId)}
               turnActive={busy}
             />
+            <ConnectorOfferProposalPrompt
+              client={readOnly ? undefined : props.extensionClient}
+              threadId={String(props.threadId)}
+              turnActive={busy}
+            />
             {props.coordinatorProposals}
             <ServiceOfferPrompt
               client={props.serviceOfferClient}
@@ -4525,6 +4534,20 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   disabled={accessChanging}
                   providerInstanceId={thread.providerInstanceId}
                   threadId={String(thread.id)}
+                />
+                <ThreadConnectorsPopover
+                  client={props.extensionClient}
+                  mode={THREAD_ROUTE.checkout}
+                  projectId={String(thread.projectId)}
+                  receipts={extensionDraft.receipts}
+                  threadId={String(thread.id)}
+                  {...(props.onOpenConnectorSettings !== undefined ||
+                  props.onOpenSettings !== undefined
+                    ? {
+                        onOpenConnectorSettings:
+                          props.onOpenConnectorSettings ?? props.onOpenSettings,
+                      }
+                    : {})}
                 />
                 <CommandCredentialRequests
                   threadId={String(props.threadId)}

@@ -10,6 +10,7 @@ import type {
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { connectorPackageName } from "@octant/domain";
 import { HostPlatformContext } from "../platform";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { McpServersSettings, type McpServersSettingsProps } from "./McpServersSettings";
@@ -24,6 +25,7 @@ type Mutable = {
 interface Fixture extends Mutable {
   readonly name: string;
   readonly number: number;
+  readonly slug?: string;
   readonly connection?: Partial<McpServerConnection>;
   readonly failedStart?: "did-not-start" | "timed-out" | "ended";
 }
@@ -49,7 +51,7 @@ function toPackage(server: Fixture): Package {
   return {
     extensionId: extensionIdOf(server.number),
     packageId: packageIdOf(server.number),
-    slug: server.name.toLowerCase(),
+    slug: server.slug ?? server.name.toLowerCase(),
     displayName: server.name,
     stateVersion: 3,
     version: "1.2.0",
@@ -452,25 +454,137 @@ describe("Settings › MCP servers", () => {
     await waitFor(() => expect(client.projectPins).toHaveBeenCalledTimes(2));
   });
 
-  it("offers a server to each Project from its details", async () => {
+  it("offers 3-way Project overrides from server details on current hosts and falls back on older hosts without overrides", async () => {
     const user = userEvent.setup();
     const projectId = "72000000-0000-4000-8000-00000000000a";
-    const listing = { projects: [{ projectId, name: "Studio", type: "code" }], pins: [] };
+    const extId = extensionIdOf(1);
+
+    // 1. Older host without `overrides`: Only with @ is disabled with explanation; Default / Always offer use legacy `set`.
+    const legacyListing = { projects: [{ projectId, name: "Studio", type: "code" }], pins: [] };
+    const legacyProjectPins = vi
+      .fn()
+      .mockResolvedValueOnce(legacyListing)
+      .mockResolvedValue({ ...legacyListing, pins: [{ projectId, extensionId: extId }] });
+    const first = page(
+      host([fixture("Docs", 1)], { overrides: { projectPins: legacyProjectPins } }).client,
+    );
+    await user.click(await screen.findByRole("button", { name: "Docs" }));
+    await user.click(await screen.findByText("Use in a Project"));
+    const legacyGroup = await screen.findByRole("group", { name: "Use in Studio" });
+    expect(within(legacyGroup).getByRole("button", { name: "Default" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(legacyGroup).getByRole("button", { name: "Only with @" })).toBeDisabled();
+    expect(screen.getByText(/Only with @ requires a newer version of Octant/i)).toBeVisible();
+    await user.click(within(legacyGroup).getByRole("button", { name: "Always offer" }));
+    await waitFor(() =>
+      expect(legacyProjectPins).toHaveBeenLastCalledWith({
+        kind: "set",
+        projectId,
+        extensionId: extId,
+        pinned: true,
+      }),
+    );
+    first.unmount();
+
+    // 2. Current host with `overrides`: Default -> Always offer -> Only with @ -> Default via `set-offer`.
+    const modernListing = {
+      projects: [{ projectId, name: "Studio", type: "code" }],
+      pins: [],
+      overrides: [],
+    };
+    const modernProjectPins = vi
+      .fn()
+      .mockResolvedValueOnce(modernListing)
+      .mockResolvedValueOnce({
+        ...modernListing,
+        pins: [{ projectId, extensionId: extId }],
+        overrides: [{ projectId, extensionId: extId, mode: "pin" }],
+      })
+      .mockResolvedValueOnce({
+        ...modernListing,
+        pins: [],
+        overrides: [{ projectId, extensionId: extId, mode: "suppress" }],
+      })
+      .mockResolvedValueOnce(modernListing);
+    page(host([fixture("Docs", 1)], { overrides: { projectPins: modernProjectPins } }).client);
+    await user.click(await screen.findByRole("button", { name: "Docs" }));
+    const offerSwitch = await screen.findByText("Offer in every new thread");
+    const useInProject = screen.getByText("Use in a Project");
+    expect(
+      Boolean(offerSwitch.compareDocumentPosition(useInProject) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    await user.click(useInProject);
+    const modernGroup = await screen.findByRole("group", { name: "Use in Studio" });
+    const defaultBtn = within(modernGroup).getByRole("button", { name: "Default" });
+    const alwaysBtn = within(modernGroup).getByRole("button", { name: "Always offer" });
+    const onlyAtBtn = within(modernGroup).getByRole("button", { name: "Only with @" });
+    expect(defaultBtn).toHaveAttribute("aria-pressed", "true");
+    expect(onlyAtBtn).not.toBeDisabled();
+
+    await user.click(alwaysBtn);
+    await waitFor(() =>
+      expect(modernProjectPins).toHaveBeenLastCalledWith({
+        kind: "set-offer",
+        projectId,
+        extensionId: extId,
+        mode: "pin",
+      }),
+    );
+    await user.click(onlyAtBtn);
+    await waitFor(() =>
+      expect(modernProjectPins).toHaveBeenLastCalledWith({
+        kind: "set-offer",
+        projectId,
+        extensionId: extId,
+        mode: "suppress",
+      }),
+    );
+    await user.click(defaultBtn);
+    await waitFor(() =>
+      expect(modernProjectPins).toHaveBeenLastCalledWith({
+        kind: "set-offer",
+        projectId,
+        extensionId: extId,
+        mode: "inherit",
+      }),
+    );
+  });
+
+  it("passes 3-way Project overrides into Connector settings… opened from a connector row", async () => {
+    const user = userEvent.setup();
+    const projectId = "72000000-0000-4000-8000-00000000000a";
+    const extId = extensionIdOf(1);
+    const listing = {
+      projects: [{ projectId, name: "Studio", type: "code" }],
+      pins: [],
+      overrides: [],
+    };
     const projectPins = vi
       .fn()
       .mockResolvedValueOnce(listing)
-      .mockResolvedValue({ ...listing, pins: [{ projectId, extensionId: extensionIdOf(1) }] });
-    const { client } = host([fixture("Docs", 1)], { overrides: { projectPins } });
+      .mockResolvedValueOnce({
+        ...listing,
+        overrides: [{ projectId, extensionId: extId, mode: "suppress" }],
+      });
+    const { client } = host([fixture("Linear", 1, { slug: connectorPackageName("linear") })], {
+      overrides: { projectPins },
+    });
     page(client);
-    await user.click(await screen.findByRole("button", { name: "Docs" }));
-    await user.click(await screen.findByText("Use in a Project"));
-    await user.click(await screen.findByRole("switch", { name: "Use in Studio" }));
+    await user.click(await screen.findByRole("button", { name: "Linear" }));
+    await user.click(await screen.findByRole("button", { name: "Connector settings…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Linear" });
+    await within(dialog).findByRole("switch", { name: "Offer in every new thread" });
+    await user.click(within(dialog).getByText("Use in a Project"));
+    const group = await within(dialog).findByRole("group", { name: "Use in Studio" });
+    await user.click(within(group).getByRole("button", { name: "Only with @" }));
     await waitFor(() =>
       expect(projectPins).toHaveBeenLastCalledWith({
-        kind: "set",
+        kind: "set-offer",
         projectId,
-        extensionId: extensionIdOf(1),
-        pinned: true,
+        extensionId: extId,
+        mode: "suppress",
       }),
     );
   });

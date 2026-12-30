@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Box, ChevronDown, ChevronUp } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type {
@@ -234,7 +235,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   }, [props.client, surface, discoveredRevision]);
 
   useEffect(() => {
-    if (surface !== "skills" || !props.client.toolGrantsAvailable) return;
+    if (!props.client.toolGrantsAvailable) return;
     let cancelled = false;
     props.client
       .projectPins({ kind: "list" })
@@ -413,6 +414,34 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     { available: 0, needsReview: 0, other: 0 },
   );
   const standaloneSkillCollisions = new Set(snapshot.collisions.map((collision) => collision.name));
+  const setProjectOfferMode = async (
+    extensionId: string,
+    projectId: string,
+    mode: ExtensionProjectOfferMode,
+  ) => {
+    try {
+      const supportsTriState = projectPins?.overrides !== undefined;
+      setProjectPins(
+        await props.client.projectPins(
+          supportsTriState
+            ? {
+                kind: "set-offer",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                mode,
+              }
+            : {
+                kind: "set",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                pinned: mode === "pin",
+              },
+        ),
+      );
+    } catch {
+      setFailure("The Project connector setting could not be changed.");
+    }
+  };
 
   return (
     <section
@@ -445,6 +474,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           {...(snapshot.newThreadOffers === undefined
             ? {}
             : { newThreadOffers: snapshot.newThreadOffers.map(String) })}
+          {...(projectPins === undefined
+            ? {}
+            : {
+                projectPins,
+                onSetProjectOffer: setProjectOfferMode,
+              })}
           onConnected={() => {
             setDiscoveredRevision((revision) => revision + 1);
             void reload();

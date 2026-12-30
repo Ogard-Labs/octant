@@ -19,6 +19,23 @@ import {
   type LiveTurnState,
 } from "@octant/domain/live-turn-policy";
 
+export interface LiveTurnMcpServerAttachment {
+  readonly extensionId: string;
+  readonly packageId: string;
+  readonly componentId: string;
+  readonly packageName: string;
+  readonly serverName: string;
+  readonly source: "explicit" | "project-pin" | "inherited";
+  readonly runtimeAtStart: "live-connected" | "cached-deferred";
+  readonly toolNames: ReadonlyArray<string>;
+}
+
+/** Immutable snapshot of MCP servers and tools attached when a turn began. */
+export interface LiveTurnMcpSnapshot {
+  readonly turnStartedAt: UtcTimestamp;
+  readonly servers: ReadonlyArray<LiveTurnMcpServerAttachment>;
+}
+
 /** What a navigation row may carry about a thread whose turn is running. */
 export interface LiveTurnFacts {
   readonly turnStartedAt: UtcTimestamp;
@@ -57,6 +74,11 @@ export interface LiveTurnTracker {
   /** Records the connection the turn acquired; it is forgotten at `end`. */
   connect(connection: LiveTurnConnection): void;
   /**
+   * Freezes the immutable MCP connector/tool attachment snapshot for this turn
+   * once it starts. Later Project override edits or disconnects never mutate it.
+   */
+  setMcpSnapshot?(servers: ReadonlyArray<LiveTurnMcpServerAttachment>): void;
+  /**
    * The runtime accepted the turn's prompt: the connection's `send` returned.
    * A runtime takes a person's note from here on, even before it says anything.
    */
@@ -92,6 +114,7 @@ interface LiveTurn {
   tasks?: Map<string, boolean>;
   replacements?: Map<string, boolean>;
   connection?: LiveTurnConnection;
+  mcpSnapshot?: LiveTurnMcpSnapshot;
   /** Whether the runtime has the turn's prompt: it was sent, or it answered. */
   answering?: true;
   /** Messages from a paired device this turn took, or is being asked to take. */
@@ -288,6 +311,21 @@ export class LiveTurnRegistry {
         const turn = own();
         if (turn !== undefined) turn.connection = connection;
       },
+      setMcpSnapshot: (servers) => {
+        const turn = own();
+        if (turn === undefined || turn.mcpSnapshot !== undefined) return;
+        turn.mcpSnapshot = Object.freeze({
+          turnStartedAt: turn.startedAt,
+          servers: Object.freeze(
+            servers.map((server) =>
+              Object.freeze({
+                ...server,
+                toolNames: Object.freeze([...server.toolNames]),
+              }),
+            ),
+          ),
+        });
+      },
       promptSent: () => {
         const turn = own();
         if (turn?.connection !== undefined) turn.answering = true;
@@ -359,6 +397,11 @@ export class LiveTurnRegistry {
    */
   personMessages(threadId: string): number {
     return this.#turns.get(threadId)?.personMessages ?? 0;
+  }
+
+  /** The immutable MCP attachment snapshot frozen when the thread's running turn started. */
+  mcpSnapshot(threadId: string): LiveTurnMcpSnapshot | undefined {
+    return this.#turns.get(threadId)?.mcpSnapshot;
   }
 
   /** The thread's live-turn facts, or nothing when no turn is running. */

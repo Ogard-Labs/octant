@@ -1,5 +1,6 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
+import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
@@ -61,13 +62,17 @@ import {
   type ProviderModelId,
   type ProviderInstanceId,
   type ProviderProbeResult,
+  type ProviderResumeCursor,
   type ProviderRuntimeEvent,
+  type ProviderToolDefinition,
   type UtcTimestamp,
   decodeProjectId,
   decodeToolExtensionId,
   type ToolExtensionId,
   decodeUtcTimestamp,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { McpPlanServerProvider } from "@octant/contracts/mcp-plan-read-only";
 import type { BlockableToolProvider } from "@octant/contracts/blocked-tools";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
@@ -254,7 +259,7 @@ import { McpPlanReadOnlyService } from "../providers/mcpPlanReadOnlyService";
 import { ProviderToolingService } from "../providers/providerToolingService";
 import { runProviderToolingProcess } from "../providers/providerToolingRunner";
 import { makeProviderToolingJournalRecorder } from "../providers/providerToolingJournal";
-import { ExtensionApiService, isExtensionInstalled } from "../extensions/extensionApiService";
+import { ExtensionApiService } from "../extensions/extensionApiService";
 import { ExtensionActivationService } from "../extensions/extensionActivationService";
 import { createPersistedExtensionActivationPolicy } from "../extensions/persistedExtensionActivationPolicy";
 import { ExtensionLifecycleService } from "../extensions/extensionLifecycleService";
@@ -293,6 +298,26 @@ import {
   createThreadMcpSignInReader,
   createThreadMcpSignInThreads,
 } from "../extensions/threadMcpSignIn";
+import type { ThreadRoute, WindowId } from "@octant/contracts";
+import {
+  createThreadMcpDiagnosticsReader,
+  type ThreadMcpDiagnosticsThread,
+} from "../extensions/threadMcpDiagnostics";
+import { ConnectorOfferProposalService } from "../extensions/connectorOfferProposalService";
+import { isInheritedOfferInvalidatedByReinstall } from "../extensions/threadMcpOfferPlanner";
+import { folderlessImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
+import {
+  readExtensionInstallInfo,
+  readThreadCreatedSequence,
+} from "../persistence/extensionProjection";
+import { readFolderlessThreadView } from "../persistence/folderlessThreadProjection";
+import {
+  isAgentGrantSession,
+  principalActsAsHostPerson,
+  principalIsDirectlyPaired,
+} from "../clientPrincipal";
+import type { PrincipalRouteContext } from "../principalRouteContext";
+import { toolCatalogContinuation as assessCodexToolCatalogContinuation } from "../providers/codexDriver";
 import { githubRoutineEventSources } from "../extensions/githubRoutineEventSources";
 import { ExtensionProjectPinStore } from "../extensions/extensionProjectPinStore";
 import { ExtensionNewThreadOfferStore } from "../extensions/extensionNewThreadOfferStore";
@@ -300,6 +325,7 @@ import { BundledPluginSwitchStore } from "../extensions/bundledPluginSwitchStore
 import type {
   ExtensionProjectPinListing,
   McpServerSignInView,
+  ThreadNextTurnConnector,
 } from "@octant/contracts/extension-rpc";
 import { LocalPluginImportReceiptStore } from "../extensions/localPluginImportReceiptStore";
 import { trustedHostStdioLaunchAllowed } from "../extensions/trustedHostStdioLaunch";
@@ -805,7 +831,11 @@ export type ProvidersDependencies = Pick<
   Pick<
     AuthorityWiring,
     | "extensionToolApprovalService"
+    | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
+    | "liveTurns"
+    | "machineChangeFeed"
+    | "onWaitingAsk"
     | "processAuthorityNow"
     | "processAuthorityTime"
     | "windowAuthorityStore"
@@ -840,7 +870,8 @@ export type ProvidersDependencies = Pick<
     | "folderThreadProjection"
     | "resolveThreadStrict"
     | "resolveHostStrict"
-  > & {
+  > &
+  Partial<Pick<FoundationsWiring, "folderTurnProjection">> & {
     readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered" | "forTurn">;
     /** A connector app's thread reads, bound once the Canvas routes are built. */
     readonly connectorAppReads: ConnectorAppReadsSlot;
@@ -861,10 +892,14 @@ export function wireProviders(deps: ProvidersDependencies) {
     codeRepository,
     computerUseProcess,
     extensionToolApprovalService,
+    isPairedDeviceScope,
     externalContentIngestionStore,
     externalLinkedWorktrees,
     githubExtensionSnapshot,
     isRestrictedDeviceScope,
+    liveTurns,
+    machineChangeFeed,
+    onWaitingAsk,
     managedWorktreeReceipts,
     managedWorktreeSetReceipts,
     nativeHarnessRouter,
@@ -1336,6 +1371,12 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const pinnedExtensionIds = (projectId: string): ReadonlyArray<string> =>
       extensionProjectPinStore.list(projectId);
+    const suppressedExtensionIds = (projectId: string): ReadonlyArray<string> =>
+      extensionProjectPinStore.listSuppressed(projectId);
+    const readInstallInfo = (extensionId: string) =>
+      readExtensionInstallInfo(persistence.connection, extensionId);
+    const readCreatedSequence = (threadId: string) =>
+      readThreadCreatedSequence(persistence.connection, threadId);
     // A connector marked for every new thread is copied into each Chat, Work
     // and checkout thread as it is created; turns read the thread's copy, so a
     // change to the marks never alters a thread that is already running.
@@ -1562,6 +1603,12 @@ export function wireProviders(deps: ProvidersDependencies) {
         isExtensionCompatibilityCompatible(packageState.compatibility, version, process.platform),
       catalogStatus: () => "offline",
     });
+    const installedExtensionIds = new Set(
+      extensionLifecycleService
+        .snapshot()
+        .packages.filter((pkg) => pkg.activation.installed)
+        .map((pkg) => String(pkg.extensionId)),
+    );
     const extensionApiService = new ExtensionApiService({
       lifecycle: extensionLifecycleService,
       resolver: extensionPackageResolver,
@@ -1583,12 +1630,14 @@ export function wireProviders(deps: ProvidersDependencies) {
         // Uninstall, rollback, and withdrawn trust end the package's remembered
         // tool approvals, so bringing it back restores none of them.
         extensionToolGrantStore.revokeForLifecycleChange(command);
-        if (
-          command.kind === "uninstall-package" &&
-          !isExtensionInstalled(snapshot, command.extensionId)
-        ) {
-          extensionProjectPinStore.forgetExtension(String(command.extensionId));
-          extensionNewThreadOfferStore.forgetExtension(String(command.extensionId));
+        for (const extensionId of collectUninstalledExtensionIds(
+          installedExtensionIds,
+          snapshot,
+          command,
+        )) {
+          extensionProjectPinStore.forgetExtension(extensionId);
+          extensionNewThreadOfferStore.forgetExtension(extensionId);
+          connectorOfferProposals.forgetExtension(extensionId);
         }
         // Settings has no thread authority. Drain only package/components whose
         // lifecycle state changed; unrelated in-flight MCP calls remain intact.
@@ -1647,6 +1696,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           componentId,
         ),
       connectorOff,
+      extensionInstallInfo: readInstallInfo,
+      threadCreatedSequence: readCreatedSequence,
+      inspectScope: (scope, targets) => agentPluginMcpSessionManager.inspectScope(scope, targets),
       carriesAppManagedTools: (thread) => {
         const observed = providerRuntimeRegistry.observedState(thread.providerInstanceId);
         return (
@@ -1772,9 +1824,262 @@ export function wireProviders(deps: ProvidersDependencies) {
             appToolLevelForThread(persistence, thread, deps.resolveThreadStrict(String(thread.id))),
           ),
         pinnedExtensionIds,
+        suppressedExtensionIds,
+        extensionInstallInfo: readInstallInfo,
+        threadCreatedSequence: readCreatedSequence,
         platform: process.platform,
       }),
     });
+    const canAccessMentionProject = createThreadProviderMentionsAccess({
+      listLiveWindowIds: () => windowAuthorityStore.listWindowIds(),
+      readWorkspace: readWindowReach,
+      readProject: (projectId) => persistence.readProject(projectId),
+      readDevices: () => readDeviceRegistrations(persistence.connection),
+      approvedByPerson: deps.personDevices.isPersonDevice,
+      isRestrictedDeviceScope,
+    });
+    const passiveSignInStatus = (extensionId: string, componentId: string) =>
+      signInOrUnavailable(extensionId, componentId, (signIn) =>
+        signIn.status(extensionId, componentId, "remote-device"),
+      );
+    const readDiagnosticsThread = (
+      mode: ThreadRoute,
+      threadId: string,
+    ): ThreadMcpDiagnosticsThread | undefined => {
+      let decodedThreadId: ReturnType<typeof decodeThreadId>;
+      try {
+        decodedThreadId = decodeThreadId(threadId);
+      } catch {
+        return undefined;
+      }
+      const checkoutThread =
+        mode === THREAD_ROUTE.checkout
+          ? persistence.readThreadWithCheckout(decodedThreadId)
+          : undefined;
+      const folderThread =
+        mode === THREAD_ROUTE.folder ? folderThreadProjection.read(decodedThreadId) : undefined;
+      const textThread =
+        mode === THREAD_ROUTE.text
+          ? persistence.readThreadWithoutFolder(decodedThreadId)
+          : undefined;
+      const thread = checkoutThread ?? folderThread ?? textThread;
+      if (thread === undefined) return undefined;
+      const instance = persistence.readProviderInstance(thread.providerInstanceId);
+      if (instance === undefined) return undefined;
+      const bound = mode !== THREAD_ROUTE.text;
+      const projectId = thread.projectId ?? null;
+      const project = projectId === null ? undefined : persistence.readProject(projectId);
+      const onServer =
+        bound && projectId !== null && serverProjectStore.project(String(projectId)) !== undefined;
+      const windowsStrict =
+        process.platform === "win32" && !onServer && deps.resolveThreadStrict(String(thread.id));
+      const observed = providerRuntimeRegistry.observedState(thread.providerInstanceId);
+      const rawCarries =
+        checkoutThread !== undefined
+          ? browserToolTransport(
+              observed,
+              String(checkoutThread.modelId),
+              appToolLevelForThread(
+                persistence,
+                checkoutThread,
+                deps.resolveThreadStrict(String(checkoutThread.id)),
+              ),
+            )
+          : folderThread !== undefined
+            ? browserToolTransport(
+                observed,
+                String(folderThread.modelId),
+                appToolLevelForThread(
+                  persistence,
+                  folderThread,
+                  deps.resolveThreadStrict(String(folderThread.id)),
+                ),
+              )
+            : browserToolTransport(observed, String(thread.modelId));
+      const carriesTools: boolean | "unknown" = rawCarries === undefined ? "unknown" : rawCarries;
+      const projectOverrides = new Map<string, "inherit" | "pin" | "suppress">();
+      if (bound && projectId !== null) {
+        for (const override of extensionProjectPinStore.listOverrides(String(projectId))) {
+          projectOverrides.set(override.extensionId, override.mode);
+        }
+      }
+      const createdSequence = readCreatedSequence(String(thread.id));
+      return {
+        mode,
+        threadId: String(thread.id),
+        lifecycle: thread.lifecycle,
+        projectId,
+        ...(project === undefined ? {} : { projectName: project.name }),
+        projectActive: projectId === null ? true : project?.lifecycle === "active",
+        version: thread.version,
+        createdAt: thread.createdAt,
+        ...(createdSequence === undefined ? {} : { createdSequence }),
+        providerInstanceId: thread.providerInstanceId,
+        modelId: thread.modelId,
+        providerFamily: Schema.decodeUnknownSync(ExtensionProviderFamily)(instance.driverKind),
+        carriesTools,
+        ...("toolsOff" in thread && thread.toolsOff === true ? { toolsOff: true } : {}),
+        ...(windowsStrict ? { windowsStrict: true } : {}),
+        ...(onServer ? { onServer: true } : {}),
+        offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
+        projectOverrides,
+      };
+    };
+    const readSavedCodexResumeCursor = (
+      thread: ThreadMcpDiagnosticsThread,
+    ): ProviderResumeCursor | undefined => {
+      if (thread.providerFamily !== "codex") return undefined;
+      try {
+        const decodedId = decodeThreadId(thread.threadId);
+        if (thread.mode === THREAD_ROUTE.checkout) {
+          const latest = persistence.journal.latestThreadEvents({
+            aggregateType: THREAD_PROTOCOL.checkoutOperation,
+            threadId: thread.threadId,
+            kind: "provider-session-ready",
+            limit: 1,
+          })[0];
+          if (latest === undefined) return undefined;
+          const frame = decodeCodeOperationEventFrame(latest.payload);
+          if (
+            frame.event.kind === "provider-session-ready" &&
+            String(frame.event.providerInstanceId) === String(thread.providerInstanceId) &&
+            frame.event.resumeCursor?.driverKind === "codex"
+          ) {
+            return frame.event.resumeCursor;
+          }
+          return undefined;
+        }
+        if (thread.mode === THREAD_ROUTE.folder) {
+          const turns = deps.folderTurnProjection?.listForThread(decodedId) ?? [];
+          for (let index = turns.length - 1; index >= 0; index -= 1) {
+            const cursor = turns[index]?.resumeCursor;
+            if (cursor !== undefined) {
+              return cursor.driverKind === "codex" ? cursor : undefined;
+            }
+          }
+          return undefined;
+        }
+        const chatView = readFolderlessThreadView(persistence.connection, decodedId);
+        if (chatView === undefined) return undefined;
+        for (let turnIndex = chatView.turns.length - 1; turnIndex >= 0; turnIndex -= 1) {
+          const attempts = chatView.turns[turnIndex]?.attempts ?? [];
+          for (let attemptIndex = attempts.length - 1; attemptIndex >= 0; attemptIndex -= 1) {
+            const cursor = attempts[attemptIndex]?.resumeCursor;
+            if (cursor !== undefined) {
+              return cursor.driverKind === "codex" ? cursor : undefined;
+            }
+          }
+        }
+        return undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    const readThreadMcpDiagnostics = createThreadMcpDiagnosticsReader({
+      snapshot: () => extensionApiService.snapshot(),
+      resolveEffectiveState: (snapshot, query) =>
+        extensionActivationService.resolve(snapshot, query),
+      readThread: readDiagnosticsThread,
+      inspectScope: (scope, targets) => agentPluginMcpSessionManager.inspectScope(scope, targets),
+      liveTurnMcpSnapshot: (threadId) => liveTurns.mcpSnapshot(threadId),
+      signInStatus: passiveSignInStatus,
+      addedInSettings: (sourceRef) => userAddedMcpServers.owns(sourceRef),
+      readConfiguration: (packageState, componentId) =>
+        extensionPackageStore.readVerifiedConfiguration(
+          {
+            extensionId: packageState.extensionId,
+            packageId: packageState.packageId,
+            version: packageState.version,
+            digest: packageState.digest,
+          },
+          componentId,
+        ),
+      connectorOff,
+      extensionInstallInfo: readInstallInfo,
+      assessFixedToolContinuation: ({ thread, nextTurn, toolDefinitionsByComponent }) =>
+        assessCodexFixedToolContinuation({
+          providerFamily: thread.providerFamily,
+          resumeCursor: readSavedCodexResumeCursor(thread),
+          nextTurn,
+          toolDefinitionsByComponent,
+        }),
+    });
+    const isConnectorProposalScopeCurrent = (scopeId: WindowId): boolean =>
+      windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+      (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId));
+    const connectorOfferProposals = new ConnectorOfferProposalService({
+      projectPins: extensionProjectPinStore,
+      readSnapshot: () => extensionApiService.snapshot(),
+      extensionInstallInfo: readInstallInfo,
+      readSignInStatus: passiveSignInStatus,
+      readStandingAccessIdentity: async (extensionId, componentId) => {
+        const signIn = mcpServerSignInHolder.current;
+        if (signIn === undefined) return undefined;
+        return await signIn.standingAccessIdentity(extensionId, componentId);
+      },
+      readAccountAuthRevision: () => mcpServerSignInHolder.current?.authRevision() ?? 0,
+      connectorOff,
+      readProject: (projectId) => {
+        try {
+          const project = persistence.readProject(decodeProjectId(projectId));
+          if (project === undefined || project.type === THREAD_ROUTE.text) return undefined;
+          return {
+            id: project.id,
+            name: project.name,
+            type: project.type,
+            lifecycle: project.lifecycle,
+          };
+        } catch {
+          return undefined;
+        }
+      },
+      threadActiveInProject: (mode, threadId, projectId) =>
+        isThreadActiveForConnectorProposal({
+          mode,
+          threadId,
+          projectId,
+          readProject: (id) => persistence.readProject(id),
+          readCheckoutThread: (id) => persistence.readThreadWithCheckout(id),
+          readFolderThread: (id) => folderThreadProjection.read(id),
+        }),
+      isInheritedInThread: (mode, threadId, extensionId) => {
+        const diagThread = readDiagnosticsThread(mode, threadId);
+        if (diagThread === undefined) return false;
+        if (!diagThread.offeredExtensionIds.includes(extensionId)) return false;
+        return !isInheritedOfferInvalidatedByReinstall({
+          info: readInstallInfo(extensionId),
+          ...(diagThread.createdAt === undefined ? {} : { threadCreatedAt: diagThread.createdAt }),
+          ...(diagThread.createdSequence === undefined
+            ? {}
+            : { threadCreatedSequence: diagThread.createdSequence }),
+        });
+      },
+      isScopeCurrent: isConnectorProposalScopeCurrent,
+      uuid: randomUUID,
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+      onAsked: onWaitingAsk,
+    });
+    const canOfferOverrideExtension = (extensionId: string): boolean =>
+      extensionApiService
+        .snapshot()
+        .packages.some(
+          (pkg) =>
+            String(pkg.extensionId) === extensionId &&
+            pkg.activation.installed &&
+            pkg.source.kind !== "bundled",
+        );
+    const isActiveWorkOrCodeProject = (projectId: string): boolean => {
+      try {
+        const project = persistence.readProject(decodeProjectId(projectId));
+        return (
+          project !== undefined &&
+          project.lifecycle === "active" &&
+          project.type !== THREAD_ROUTE.text
+        );
+      } catch {
+        return false;
+      }
+    };
     const extensionRoutes = createExtensionRouteHandler({
       service: extensionApiService,
       connectorAccess: (request, actor) =>
@@ -1785,6 +2090,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           ),
         ),
       windowAuthorityStore,
+      isPrincipalScopeCurrent: (scopeId) =>
+        windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+        isPairedDeviceScope(scopeId),
       maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
       ...(options.desktopBridgeSecret === undefined
         ? {}
@@ -1837,18 +2145,69 @@ export function wireProviders(deps: ProvidersDependencies) {
             extensionId:
               pin.extensionId as ExtensionProjectPinListing["pins"][number]["extensionId"],
           })),
+          overrides: extensionProjectPinStore.listAllOverrides().map((override) => ({
+            projectId:
+              override.projectId as ExtensionProjectPinListing["pins"][number]["projectId"],
+            extensionId:
+              override.extensionId as ExtensionProjectPinListing["pins"][number]["extensionId"],
+            mode: override.mode,
+          })),
         }),
         set: (projectId, extensionId, pinned, actor) => {
-          const project = persistence.readProject(decodeProjectId(projectId));
-          if (
-            project === undefined ||
-            project.lifecycle !== "active" ||
-            project.type === THREAD_ROUTE.text
-          ) {
-            return "refused";
-          }
+          if (!isActiveWorkOrCodeProject(projectId)) return "refused";
+          if (pinned && !canOfferOverrideExtension(extensionId)) return "refused";
           return extensionProjectPinStore.set(projectId, extensionId, pinned, actor);
         },
+        setOffer: (projectId, extensionId, mode, actor) => {
+          if (!isActiveWorkOrCodeProject(projectId)) return "refused";
+          if ((mode === "pin" || mode === "suppress") && !canOfferOverrideExtension(extensionId)) {
+            return "refused";
+          }
+          return extensionProjectPinStore.setMode(projectId, extensionId, mode, actor);
+        },
+      },
+      threadMcpDiagnostics: async ({ request, principalContext }) => {
+        const diagThread = readDiagnosticsThread(request.mode, request.threadId);
+        if (diagThread === undefined) {
+          return { status: "not-found", message: "That thread could not be found." };
+        }
+        const allowed = authorizeThreadMcpDiagnostics({
+          requestMode: request.mode,
+          thread: diagThread,
+          principalContext,
+          isWindowLive: (scopeId) =>
+            windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)),
+          readWindowReach,
+          isPairedDeviceScope,
+        });
+        if (!allowed) {
+          return {
+            status: "unauthorized",
+            message: "Connector diagnostics for that thread are unauthorized.",
+          };
+        }
+        const actsAsHostPerson = principalActsAsHostPerson(principalContext.principal);
+        const view = await readThreadMcpDiagnostics(request, { actsAsHostPerson });
+        if (view === undefined) {
+          return { status: "not-found", message: "That thread could not be found." };
+        }
+        return { status: "ok", view };
+      },
+      connectorOfferProposals: {
+        list: ({ principalContext, threadId }) =>
+          connectorOfferProposals.list(principalContext.scopeId, {
+            actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
+            ...(threadId === undefined ? {} : { threadId }),
+          }),
+        decide: ({ principalContext, proposalId, decision, actor }) =>
+          connectorOfferProposals.decide(
+            {
+              scopeId: principalContext.scopeId,
+              actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
+              actor,
+            },
+            { proposalId, decision },
+          ),
       },
       mcpServerSignIn: {
         prepareClient: (extensionId, componentId, principalKind) =>
@@ -2383,8 +2742,16 @@ export function wireProviders(deps: ProvidersDependencies) {
         actorId: OCTANT_LOCAL_ACTOR_ID,
         serverUrl: mcpServerSignInAddress,
         serverPolicy: mcpServerSignInPolicy,
-        onAuthenticationChanged: (extensionId, componentId, change) =>
-          agentPluginMcpSessionManager.invalidateAuthentication(extensionId, componentId, change),
+        onAuthenticationChanged: (extensionId, componentId, change) => {
+          if (change?.grant !== "unchanged") {
+            connectorOfferProposals.forgetExtension(extensionId);
+          }
+          return agentPluginMcpSessionManager.invalidateAuthentication(
+            extensionId,
+            componentId,
+            change,
+          );
+        },
         ...(options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
           ? {}
           : {
@@ -2858,14 +3225,6 @@ export function wireProviders(deps: ProvidersDependencies) {
         });
       },
     });
-    const canAccessMentionProject = createThreadProviderMentionsAccess({
-      listLiveWindowIds: () => windowAuthorityStore.listWindowIds(),
-      readWorkspace: readWindowReach,
-      readProject: (projectId) => persistence.readProject(projectId),
-      readDevices: () => readDeviceRegistrations(persistence.connection),
-      approvedByPerson: deps.personDevices.isPersonDevice,
-      isRestrictedDeviceScope,
-    });
     const readScopedProviderData = (
       windowId: ProjectModelSelection["windowId"],
       request: ProjectModelSelection["request"],
@@ -3290,6 +3649,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      suppressedExtensionIds,
+      readThreadMcpDiagnostics,
+      connectorOfferProposals,
       newThreadOfferIds,
       connectorOff,
       reviewedModelManifest,
@@ -3309,4 +3671,220 @@ function blockableToolProvider(kind: ProviderDriverKind): BlockableToolProvider 
     kind === "oh-my-pi"
     ? kind
     : undefined;
+}
+
+/**
+ * Tracks installed extension IDs across lifecycle snapshots and returns every
+ * extension that transitioned from `installed === true` to `installed === false`
+ * (including tombstoned uninstalls) or disappeared on `uninstall-package`.
+ */
+export function collectUninstalledExtensionIds(
+  installedExtensionIds: Set<string>,
+  snapshot: Pick<import("@octant/contracts/extension-rpc").ExtensionSnapshot, "packages">,
+  command: Pick<import("@octant/contracts/extension-rpc").ExtensionCommand, "kind"> & {
+    readonly extensionId?: unknown;
+  },
+): ReadonlyArray<string> {
+  const nowInstalled = new Set(
+    snapshot.packages
+      .filter((candidate) => candidate.activation.installed)
+      .map((candidate) => String(candidate.extensionId)),
+  );
+  const uninstalled = new Set<string>();
+  for (const previousId of installedExtensionIds) {
+    if (!nowInstalled.has(previousId)) uninstalled.add(previousId);
+  }
+  if (
+    command.kind === "uninstall-package" &&
+    command.extensionId !== undefined &&
+    !nowInstalled.has(String(command.extensionId))
+  ) {
+    uninstalled.add(String(command.extensionId));
+  }
+  installedExtensionIds.clear();
+  for (const id of nowInstalled) installedExtensionIds.add(id);
+  return [...uninstalled];
+}
+
+/**
+ * Production predicate verifying that a Work or Code thread is still active,
+ * not marked Done/completed, and bound to an active Project before suggesting
+ * or confirming a Project connector override proposal.
+ */
+export function isThreadActiveForConnectorProposal(input: {
+  readonly mode: FolderBoundRoute;
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly readProject: (
+    projectId: ReturnType<typeof decodeProjectId>,
+  ) => { readonly type: string; readonly lifecycle: string } | undefined;
+  readonly readCheckoutThread: (threadId: ReturnType<typeof decodeThreadId>) =>
+    | {
+        readonly projectId: ReturnType<typeof decodeProjectId>;
+        readonly lifecycle: string;
+        readonly markedDoneAt?: unknown;
+        readonly completedAt?: unknown;
+      }
+    | undefined;
+  readonly readFolderThread: (threadId: ReturnType<typeof decodeThreadId>) =>
+    | {
+        readonly projectId: ReturnType<typeof decodeProjectId>;
+        readonly lifecycle: string;
+        readonly completionConfirmed?: boolean | undefined;
+        readonly markedDoneAt?: unknown;
+        readonly completedAt?: unknown;
+      }
+    | undefined;
+}): boolean {
+  try {
+    const decodedProjectId = decodeProjectId(input.projectId);
+    const decodedThreadId = decodeThreadId(input.threadId);
+    const project = input.readProject(decodedProjectId);
+    if (project === undefined || project.lifecycle !== "active" || project.type !== input.mode) {
+      return false;
+    }
+    if (input.mode === THREAD_ROUTE.checkout) {
+      const thread = input.readCheckoutThread(decodedThreadId);
+      return (
+        thread !== undefined &&
+        thread.lifecycle === "active" &&
+        thread.markedDoneAt === undefined &&
+        thread.completedAt === undefined &&
+        String(thread.projectId) === input.projectId
+      );
+    }
+    const thread = input.readFolderThread(decodedThreadId);
+    return (
+      thread !== undefined &&
+      thread.lifecycle === "active" &&
+      thread.completionConfirmed !== true &&
+      thread.markedDoneAt === undefined &&
+      thread.completedAt === undefined &&
+      String(thread.projectId) === input.projectId
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Production thread-read authorization policy for passive thread connector
+ * diagnostics across Chat, Work, and Code (including archived threads/Projects).
+ *
+ * - Refuses outside agent grant sessions, hub-introduced devices, and revoked scopes.
+ * - Enforces live workspace/window reach (`readWindowReach` + `windowAdmitsProject`)
+ *   for local windows across Chat, Work, and Code (never bypassing Chat or archived Projects).
+ * - Admits directly paired active devices (read-only, approve-and-steer, and Full)
+ *   for threads they may read (Chat threads and active Work/Code Projects).
+ */
+export function authorizeThreadMcpDiagnostics(input: {
+  readonly requestMode: ThreadRoute;
+  readonly thread: Pick<
+    ThreadMcpDiagnosticsThread,
+    "mode" | "lifecycle" | "projectId" | "projectActive" | "onServer"
+  >;
+  readonly principalContext: PrincipalRouteContext;
+  readonly isWindowLive: (scopeId: WindowId) => boolean;
+  readonly readWindowReach: (scopeId: WindowId) => WindowReach | undefined;
+  readonly isPairedDeviceScope: (scopeId: WindowId) => boolean;
+}): boolean {
+  const { principalContext, thread, requestMode } = input;
+  const { principal, scopeId } = principalContext;
+  if (isAgentGrantSession(principal)) return false;
+  if (
+    principalContext.abortSignal?.aborted === true ||
+    principalContext.authorityEnded?.aborted === true
+  ) {
+    return false;
+  }
+  if (thread.lifecycle === "deleted" || thread.lifecycle === "deleting") return false;
+  if (thread.mode !== requestMode) return false;
+
+  if (principal.kind === "remote-device") {
+    if (
+      !principalIsDirectlyPaired(principal) ||
+      String(principal.deviceId) !== String(scopeId) ||
+      !input.isPairedDeviceScope(scopeId)
+    ) {
+      return false;
+    }
+    if (requestMode === THREAD_ROUTE.text) return true;
+    return thread.projectId !== null && (thread.projectActive || thread.onServer === true);
+  }
+
+  if (!input.isWindowLive(scopeId)) return false;
+  const workspace = input.readWindowReach(scopeId);
+  if (workspace === undefined) return false;
+  if (requestMode === THREAD_ROUTE.text) {
+    return folderlessImageScopeAllowedForWindow({
+      admitsFolderlessThread: (projectId) =>
+        windowAdmitsProject(
+          workspace,
+          THREAD_ROUTE.text,
+          projectId === null ? null : decodeProjectId(projectId),
+        ),
+      thread: {
+        ...(thread.projectId === null ? {} : { projectId: String(thread.projectId) }),
+        lifecycle: thread.lifecycle ?? "active",
+      },
+    });
+  }
+  if (thread.projectId === null) return false;
+  if (!thread.projectActive && thread.onServer !== true) return false;
+  return windowAdmitsProject(workspace, requestMode, thread.projectId);
+}
+
+/**
+ * Passive Codex fixed-tool continuation assessment backed by
+ * `codexDriver.toolCatalogContinuation`. Reports `"continue"` or
+ * `"handoff-required"` whenever the thread's saved Codex session fingerprints
+ * and passive tool definitions can decide continuity, falling back to
+ * `"unknown"` only when evidence is unavailable and `"not-applicable"` for
+ * non-fixed-tool providers.
+ */
+export function assessCodexFixedToolContinuation(input: {
+  readonly providerFamily: ThreadMcpDiagnosticsThread["providerFamily"];
+  readonly resumeCursor: ProviderResumeCursor | undefined;
+  readonly nextTurn: ReadonlyArray<ThreadNextTurnConnector>;
+  readonly toolDefinitionsByComponent: ReadonlyMap<string, ReadonlyArray<ProviderToolDefinition>>;
+}): "continue" | "handoff-required" | "not-applicable" | "unknown" {
+  if (input.providerFamily !== "codex") return "not-applicable";
+  const eligibleItems = input.nextTurn.filter((item) => item.eligible);
+  const cursor = input.resumeCursor;
+  if (cursor === undefined || cursor.driverKind !== "codex") {
+    return eligibleItems.length > 0 ? "unknown" : "not-applicable";
+  }
+  if (cursor.adopted === true) return "continue";
+  if (cursor.toolDefinitions === undefined) {
+    return eligibleItems.length > 0 ? "handoff-required" : "unknown";
+  }
+  if (eligibleItems.length === 0) return "continue";
+
+  const knownTools: ProviderToolDefinition[] = [];
+  let hasUncachedEligible = false;
+  for (const item of eligibleItems) {
+    if (!item.toolsKnown) {
+      hasUncachedEligible = true;
+      continue;
+    }
+    const defs = input.toolDefinitionsByComponent.get(`${item.extensionId}/${item.componentId}`);
+    if (defs === undefined || (defs.length === 0 && item.toolNames.length > 0)) {
+      hasUncachedEligible = true;
+      continue;
+    }
+    knownTools.push(...defs);
+  }
+
+  if (
+    knownTools.length > 0 &&
+    assessCodexToolCatalogContinuation({ resumeCursor: cursor, tools: knownTools }) ===
+      "handoff-required"
+  ) {
+    return "handoff-required";
+  }
+  if (hasUncachedEligible) return "unknown";
+  return assessCodexToolCatalogContinuation({ resumeCursor: cursor, tools: knownTools }) ===
+    "unchanged"
+    ? "continue"
+    : "handoff-required";
 }

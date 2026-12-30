@@ -307,7 +307,7 @@ import { isCoordinatorHostTurn } from "../wiring/threadSecrets";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
 import type { RuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
-import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import type { LiveTurnMcpServerAttachment, LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
   decodeAgentRunAdmittedContext,
   MAX_SHIELD_REASON_LENGTH,
@@ -1549,6 +1549,7 @@ export interface CodeOperationRuntimeOptions {
   readonly resolveProfileSkills?: CodeOperationServiceOptions["resolveProfileSkills"];
   readonly resolveSelectedExtensions?: CodeOperationServiceOptions["resolveSelectedExtensions"];
   readonly pinnedExtensionIds?: CodeOperationServiceOptions["pinnedExtensionIds"];
+  readonly suppressedExtensionIds?: CodeOperationServiceOptions["suppressedExtensionIds"];
   /**
    * Where a curated scaffold runs. Absent on a host that offers none, which
    * refuses the operation rather than running a generator nobody configured.
@@ -2436,6 +2437,9 @@ export function createCodeOperationRuntime(
     ...(options.pinnedExtensionIds === undefined
       ? {}
       : { pinnedExtensionIds: options.pinnedExtensionIds }),
+    ...(options.suppressedExtensionIds === undefined
+      ? {}
+      : { suppressedExtensionIds: options.suppressedExtensionIds }),
     ...(options.resolveProfileSkills === undefined
       ? {}
       : { resolveProfileSkills: options.resolveProfileSkills }),
@@ -4651,6 +4655,8 @@ interface ActiveTurn {
   readonly computerUseDestination?: ComputerUseDestinationSelection;
   /** The selected MCP servers' tools, resolved when the turn was accepted. */
   readonly extensionTools?: AppManagedToolSet;
+  /** Frozen MCP servers attached when this turn started. */
+  readonly attachedMcpServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
   /**
    * A server Project's turn: the harness's tools on the server, bound when
    * the turn was taken on. They are the turn's whole tool set; nothing of
@@ -6134,6 +6140,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(forkMerges.records.length === 0 ? {} : { pendingForkMerges: forkMerges.records }),
       ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
       ...(input.extensionTools === undefined ? {} : { extensionTools: input.extensionTools }),
+      ...(input.attachedMcpServers === undefined
+        ? {}
+        : { attachedMcpServers: input.attachedMcpServers }),
       // A server thread's runtime runs on its server, where this host's
       // attachments folder is not.
       ...(input.attachmentsFolder === undefined || remoteThread
@@ -10063,10 +10072,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.liveTurns === undefined
             ? {}
             : {
-                liveTurn: this.#options.liveTurns.tracker(
-                  String(active.thread.id),
-                  THREAD_NAVIGATION_TOPIC.checkout,
-                ),
+                liveTurn: (() => {
+                  const tracker = this.#options.liveTurns.tracker(
+                    String(active.thread.id),
+                    THREAD_NAVIGATION_TOPIC.checkout,
+                  );
+                  const snapshotServers = active.attachedMcpServers ?? [];
+                  return {
+                    ...tracker,
+                    begin: (startedAt: string) => {
+                      tracker.begin(startedAt);
+                      tracker.setMcpSnapshot?.(snapshotServers);
+                    },
+                  };
+                })(),
               }),
           ...(this.#options.nativeHarness === undefined
             ? {}

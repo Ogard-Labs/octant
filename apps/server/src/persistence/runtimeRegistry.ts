@@ -306,6 +306,7 @@ import {
   ExtensionToolGrantRecorded,
   ExtensionToolGrantRevoked,
   EXTENSION_PROJECT_PIN_EVENT_NAMES,
+  ExtensionProjectOfferChanged,
   ExtensionProjectPinChanged,
   EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES,
   ExtensionNewThreadOfferChanged,
@@ -1182,6 +1183,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded, 1, ExtensionToolGrantRecorded)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.revoked, 1, ExtensionToolGrantRevoked)
     .register(EXTENSION_PROJECT_PIN_EVENT_NAMES.changed, 1, ExtensionProjectPinChanged)
+    .register(EXTENSION_PROJECT_PIN_EVENT_NAMES.offerChanged, 1, ExtensionProjectOfferChanged)
     .register(EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES.changed, 1, ExtensionNewThreadOfferChanged)
     .register(BUNDLED_PLUGIN_SWITCH_EVENT_NAMES.switched, 1, BundledPluginSwitched)
     .register(THREAD_NATIVE_SETUP_EVENT_NAMES.changed, 1, ThreadNativeSetupChanged)

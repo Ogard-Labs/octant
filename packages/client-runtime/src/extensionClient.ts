@@ -1,6 +1,8 @@
 import type {
   ConnectorAccessRequest,
   ConnectorAccessView,
+  ConnectorOfferProposalDecisionResult,
+  ConnectorOfferProposalList,
   CreateSkillRequest,
   CreateSkillResult,
   DiscoveredAgentToolingListing,
@@ -24,6 +26,8 @@ import type {
   McpServerSignInRequest,
   McpServerSignInView,
   RuntimeCompactionDefaults,
+  ThreadMcpDiagnosticsRequest,
+  ThreadMcpDiagnosticsView,
   UserAddedMcpServerRequest,
 } from "@octant/contracts/extension-rpc";
 import { decodeHostAnswer } from "@octant/contracts";
@@ -107,8 +111,24 @@ export interface ExtensionClient {
     readonly extensionId: string;
     readonly componentId: string;
   }): Promise<McpServerReconnectResult>;
-  /** The plugins pinned to Projects; `set` changes one pin and answers with the whole list. */
+  /** The plugins pinned or suppressed per Project; mutations answer with the whole list. */
   projectPins(request: ExtensionProjectPinRequest): Promise<ExtensionProjectPinListing>;
+  /** Passive read-only connector diagnostics for one thread's active and next turn. */
+  threadMcpDiagnostics?(
+    request: ThreadMcpDiagnosticsRequest,
+    signal?: AbortSignal,
+  ): Promise<ThreadMcpDiagnosticsView>;
+  /** Lists agent-suggested Project connector override proposals for this window/device. */
+  listConnectorOfferProposals?(
+    threadId?: string,
+    signal?: AbortSignal,
+  ): Promise<ConnectorOfferProposalList>;
+  /** Confirms or declines a pending Project connector override proposal. */
+  decideConnectorOfferProposal?(
+    proposalId: string,
+    decision: "confirm" | "decline",
+    signal?: AbortSignal,
+  ): Promise<ConnectorOfferProposalDecisionResult>;
 }
 
 export class ExtensionClientFailure extends Error {
@@ -161,6 +181,40 @@ export function createExtensionClient(options: ExtensionClientOptions): Extensio
                 body: JSON.stringify(skill),
               },
               decodeHostAnswer(CreateSkillResult),
+            );
+          },
+          async listConnectorOfferProposals(threadId?: string, signal?: AbortSignal) {
+            const { ConnectorOfferProposalList } = await loadExtensionRpc();
+            return request(
+              fetch,
+              new URL("/api/extensions/project-offer-proposals", options.baseUrl).toString(),
+              {
+                method: "POST",
+                headers: { ...headers, "content-type": "application/json" },
+                body: JSON.stringify(
+                  threadId === undefined ? { kind: "list" } : { kind: "list", threadId },
+                ),
+                ...(signal === undefined ? {} : { signal }),
+              },
+              decodeHostAnswer(ConnectorOfferProposalList),
+            );
+          },
+          async decideConnectorOfferProposal(
+            proposalId: string,
+            decision: "confirm" | "decline",
+            signal?: AbortSignal,
+          ) {
+            const { ConnectorOfferProposalDecisionResult } = await loadExtensionRpc();
+            return request(
+              fetch,
+              new URL("/api/extensions/project-offer-proposals", options.baseUrl).toString(),
+              {
+                method: "POST",
+                headers: { ...headers, "content-type": "application/json" },
+                body: JSON.stringify({ kind: "decide", proposalId, decision }),
+                ...(signal === undefined ? {} : { signal }),
+              },
+              decodeHostAnswer(ConnectorOfferProposalDecisionResult),
             );
           },
         }
@@ -370,6 +424,20 @@ export function createExtensionClient(options: ExtensionClientOptions): Extensio
           body: JSON.stringify(pin),
         },
         decodeHostAnswer(ExtensionProjectPinListing),
+      );
+    },
+    async threadMcpDiagnostics(diagnosticsRequest, signal) {
+      const { ThreadMcpDiagnosticsView } = await loadExtensionRpc();
+      return request(
+        fetch,
+        new URL("/api/extensions/thread-diagnostics", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(diagnosticsRequest),
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(ThreadMcpDiagnosticsView),
       );
     },
     async mcpServerConnections() {

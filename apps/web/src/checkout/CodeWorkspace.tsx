@@ -233,6 +233,7 @@ export interface CodeWorkspaceProps {
   readonly browserAutomationClient?: BrowserAutomationClient;
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly onOpenSettings?: () => void;
+  readonly onOpenConnectorSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
@@ -384,6 +385,9 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           ? {}
           : { desktopPaneClient: props.desktopPaneClient })}
         {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
+        {...(props.onOpenConnectorSettings === undefined
+          ? {}
+          : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
         {...(props.onOpenImageSettings === undefined
           ? {}
           : { onOpenImageSettings: props.onOpenImageSettings })}

@@ -18,6 +18,7 @@ import {
 import { THREAD_READ_POSITION_AGGREGATE_TYPE } from "@octant/contracts/thread-read-positions";
 import { PROJECT_INSTRUCTIONS_AGGREGATE_TYPE } from "@octant/contracts/octant-instructions";
 import { PROJECT_PLAYBOOKS_AGGREGATE_TYPE } from "@octant/contracts/playbook";
+import { EXTENSION_PROJECT_PIN_AGGREGATE } from "@octant/contracts/extension-events";
 import {
   CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE,
   CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE,
@@ -419,6 +420,13 @@ export function erasePurgedProjectData(input: {
       `${CODE_DEBUG_CONFIGURATION_AGGREGATE}:${projectId}`,
       { aggregateType: CODE_DEBUG_CONFIGURATION_AGGREGATE, aggregateId: projectId },
     ],
+    // Per-Project connector offer overrides belong to the Project; erasing the
+    // Project removes both journal history and projection rows, while archiving
+    // preserves them.
+    [
+      `${EXTENSION_PROJECT_PIN_AGGREGATE}:${projectId}`,
+      { aggregateType: EXTENSION_PROJECT_PIN_AGGREGATE, aggregateId: projectId },
+    ],
   ]);
   // A language server's egress records are the Project's, one aggregate per
   // launch: they name the thread whose read started the server only inside
@@ -492,6 +500,9 @@ export function erasePurgedProjectData(input: {
         .prepare("DELETE FROM project_memory_projection WHERE project_id = ?")
         .run(projectId);
       connection.prepare("DELETE FROM browser_page_projection WHERE project_id = ?").run(projectId);
+      connection
+        .prepare("DELETE FROM extension_project_pin_projection WHERE project_id = ?")
+        .run(projectId);
       eraseReplicaArtifactCopies(connection, input.canvasIds);
       deleteJournalEvents(connection, [...aggregates.values()]);
       reconcileAggregateHeads(connection);

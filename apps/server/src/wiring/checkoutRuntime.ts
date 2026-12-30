@@ -729,6 +729,7 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     | "verifyModelToolsOnFirstUse"
     | "resolveSelectedExtensions"
     | "pinnedExtensionIds"
+    | "suppressedExtensionIds"
     | "worktreePreparation"
   > &
   Pick<
@@ -912,6 +913,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     recordAppleEvidence,
     resolveSelectedExtensions,
     pinnedExtensionIds,
+    suppressedExtensionIds,
     worktreePreparation,
     roots,
     runtimeOutsideContentMarks,
@@ -2421,6 +2423,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         helperQuestions,
         resolveSelectedExtensions,
         pinnedExtensionIds,
+        suppressedExtensionIds,
         threadDesktopDestination,
         computerUseTools: ({ windowId, thread, operationId, destination, ask }) =>
           computerToolsFor(

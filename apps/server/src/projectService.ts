@@ -294,6 +294,7 @@ export class ProjectService implements ProjectServiceApi {
   readonly #archiveListeners = new Set<
     (project: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>) => void
   >();
+  readonly #projectArchiveListeners = new Set<(project: BoundProject) => void>();
   readonly #accessLimitListeners = new Set<
     (project: BoundProject, actor: EventActor | undefined) => void
   >();
@@ -354,6 +355,15 @@ export class ProjectService implements ProjectServiceApi {
   ): () => void {
     this.#archiveListeners.add(listener);
     return () => this.#archiveListeners.delete(listener);
+  }
+
+  /**
+   * Registers a server-internal observer for any Work or Code Project archive.
+   * The Project transition has already committed when observers run.
+   */
+  onProjectArchived(listener: (project: BoundProject) => void): () => void {
+    this.#projectArchiveListeners.add(listener);
+    return () => this.#projectArchiveListeners.delete(listener);
   }
 
   /**
@@ -1587,12 +1597,23 @@ export class ProjectService implements ProjectServiceApi {
         }
       }
       if (
-        current?.type === THREAD_ROUTE.folder &&
+        current !== undefined &&
+        current.type !== THREAD_ROUTE.text &&
         current.lifecycle === "active" &&
-        authoritative.type === THREAD_ROUTE.folder &&
+        authoritative.type !== THREAD_ROUTE.text &&
         authoritative.lifecycle === "archived"
       ) {
-        for (const listener of this.#archiveListeners) {
+        if (current.type === THREAD_ROUTE.folder && authoritative.type === THREAD_ROUTE.folder) {
+          for (const listener of this.#archiveListeners) {
+            try {
+              listener(authoritative);
+            } catch {
+              // The Project archive is already authoritative. Dependent services
+              // independently fail closed and reconcile again after restart.
+            }
+          }
+        }
+        for (const listener of this.#projectArchiveListeners) {
           try {
             listener(authoritative);
           } catch {

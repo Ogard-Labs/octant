@@ -33,6 +33,7 @@ import {
 import {
   ConnectorAccessBinding,
   ConnectorAccessMode,
+  ExtensionProjectOfferMode,
   ExtensionToolGrantId,
   extensionToolGrantRecordedFields,
 } from "./extensionEvents";
@@ -708,16 +709,22 @@ export const decodeMcpServerReconnectResult = Schema.decodeUnknownSync(
 );
 
 /**
- * Plugins pinned to Projects: a pin offers the plugin on every Work or Code
- * turn in that Project without a per-send selection. The listing names the
- * Projects a local window may pin to, so Settings can show a switch per
- * Project.
+ * Plugins pinned to or overridden in Projects: a pin offers the plugin on every
+ * Work or Code turn in that Project without a per-send selection, while
+ * `suppress` turns off automatic offers from `thread.offeredExtensionIds` while
+ * keeping explicit `@` selection working under normal permission checks.
  */
 export const ExtensionProjectPin = Schema.Struct({
   projectId: ProjectId,
   extensionId: ToolExtensionId,
 });
 export type ExtensionProjectPin = typeof ExtensionProjectPin.Type;
+export const ExtensionProjectOfferOverride = Schema.Struct({
+  projectId: ProjectId,
+  extensionId: ToolExtensionId,
+  mode: Schema.Literals(["pin", "suppress"]),
+});
+export type ExtensionProjectOfferOverride = typeof ExtensionProjectOfferOverride.Type;
 export const ExtensionProjectPinListing = Schema.Struct({
   projects: Schema.Array(
     Schema.Struct({
@@ -727,6 +734,13 @@ export const ExtensionProjectPinListing = Schema.Struct({
     }),
   ).check(Schema.isMaxLength(512)),
   pins: Schema.Array(ExtensionProjectPin).check(Schema.isMaxLength(4096)),
+  /**
+   * Non-default Project offer overrides (`pin` or `suppress`). Absent from
+   * older hosts that only support binary pinning.
+   */
+  overrides: Schema.optional(
+    Schema.Array(ExtensionProjectOfferOverride).check(Schema.isMaxLength(4096)),
+  ),
 });
 export type ExtensionProjectPinListing = typeof ExtensionProjectPinListing.Type;
 export const decodeExtensionProjectPinListing = Schema.decodeUnknownSync(
@@ -741,10 +755,231 @@ export const ExtensionProjectPinRequest = Schema.Union([
     extensionId: ToolExtensionId,
     pinned: Schema.Boolean,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("set-offer"),
+    projectId: ProjectId,
+    extensionId: ToolExtensionId,
+    mode: ExtensionProjectOfferMode,
+  }),
 ]);
 export type ExtensionProjectPinRequest = typeof ExtensionProjectPinRequest.Type;
 export const decodeExtensionProjectPinRequest = Schema.decodeUnknownSync(
   ExtensionProjectPinRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * Closed set of host-authored reasons explaining why a connector is or is not
+ * offered on a thread's next turn. Never carries raw errors, stderr, commands,
+ * paths, URLs, or secrets.
+ */
+export const ThreadConnectorReasonCode = Schema.Literals([
+  "attached",
+  "eligible",
+  "eligible-cold-cache",
+  "project-suppressed",
+  "reinstalled-since-thread-created",
+  "needs-sign-in",
+  "client-setup-required",
+  "agent-access-off",
+  "model-incompatible",
+  "server-project-stdio-unsupported",
+  "windows-strict",
+  "tools-off",
+  "plugin-disabled",
+  "component-disabled",
+  "untrusted",
+  "review-required",
+  "incompatible",
+  "quarantined",
+  "broken",
+  "unavailable",
+  "host-prohibited",
+  "scope-prohibited",
+  "connection-failed",
+  "catalog-setup-changed",
+  "not-installed",
+]);
+export type ThreadConnectorReasonCode = typeof ThreadConnectorReasonCode.Type;
+
+export const ThreadConnectorOfferSource = Schema.Literals([
+  "explicit",
+  "project-pin",
+  "inherited",
+  "project-suppressed",
+]);
+export type ThreadConnectorOfferSource = typeof ThreadConnectorOfferSource.Type;
+
+export const ThreadConnectorRuntimeState = Schema.Literals([
+  "live-connected",
+  "connecting",
+  "cached-deferred",
+  "cold",
+  "failed",
+  "off",
+  "blocked",
+  "needs-sign-in",
+]);
+export type ThreadConnectorRuntimeState = typeof ThreadConnectorRuntimeState.Type;
+
+export const ThreadActiveTurnConnector = Schema.Struct({
+  extensionId: ToolExtensionId,
+  packageId: ExtensionPackageId,
+  componentId: ExtensionComponentId,
+  packageName: boundedText(256),
+  serverName: boundedText(256),
+  source: Schema.Literals(["explicit", "project-pin", "inherited"]),
+  runtimeAtStart: Schema.Literals(["live-connected", "cached-deferred"]),
+  currentRuntimeState: ThreadConnectorRuntimeState,
+  toolNames: Schema.Array(boundedText(256)).check(Schema.isMaxLength(256)),
+});
+export type ThreadActiveTurnConnector = typeof ThreadActiveTurnConnector.Type;
+
+export const ThreadNextTurnConnector = Schema.Struct({
+  extensionId: ToolExtensionId,
+  packageId: ExtensionPackageId,
+  componentId: ExtensionComponentId,
+  packageName: boundedText(256),
+  serverName: boundedText(256),
+  transport: Schema.Literals(["stdio", "streamable-http", "unknown"]),
+  source: ThreadConnectorOfferSource,
+  projectOverride: ExtensionProjectOfferMode,
+  offeredInThisThread: Schema.Boolean,
+  eligible: Schema.Boolean,
+  reasonCode: ThreadConnectorReasonCode,
+  reason: boundedText(256),
+  runtimeState: ThreadConnectorRuntimeState,
+  toolsKnown: Schema.Boolean,
+  toolNames: Schema.Array(boundedText(256)).check(Schema.isMaxLength(256)),
+  toolsSource: Schema.Literals(["live", "cached", "unknown"]),
+  needsSignIn: Schema.Boolean,
+  checkedAt: Schema.optional(UtcTimestamp),
+  /**
+   * Underlying activation/access flag independent of person-facing
+   * `project-suppressed` reason: true when the installation is disabled,
+   * untrusted, uninstalled, or has Agent access Off, so agent inspection
+   * omits uncaptured hidden installations.
+   */
+  hiddenFromAgent: Schema.optional(Schema.Boolean),
+});
+export type ThreadNextTurnConnector = typeof ThreadNextTurnConnector.Type;
+
+export const ThreadMcpDiagnosticsRequest = Schema.Struct({
+  mode: ThreadRoute,
+  threadId: GuidString,
+  selections: Schema.optional(Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32))),
+  references: Schema.optional(Schema.Array(boundedText(256)).check(Schema.isMaxLength(32))),
+});
+export type ThreadMcpDiagnosticsRequest = typeof ThreadMcpDiagnosticsRequest.Type;
+export const decodeThreadMcpDiagnosticsRequest = Schema.decodeUnknownSync(
+  ThreadMcpDiagnosticsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ThreadMcpDiagnosticsView = Schema.Struct({
+  mode: ThreadRoute,
+  threadId: GuidString,
+  projectId: Schema.NullOr(ProjectId),
+  projectName: Schema.optional(boundedText(256)),
+  canEditProjectOverride: Schema.Boolean,
+  canSignIn: Schema.Boolean,
+  providerCarriesTools: Schema.Literals(["supported", "unsupported", "unknown"]),
+  fixedToolContinuation: Schema.Literals([
+    "continue",
+    "handoff-required",
+    "not-applicable",
+    "unknown",
+  ]),
+  activeTurn: Schema.optional(
+    Schema.Struct({
+      turnStartedAt: UtcTimestamp,
+      servers: Schema.Array(ThreadActiveTurnConnector).check(Schema.isMaxLength(128)),
+    }),
+  ),
+  nextTurn: Schema.Array(ThreadNextTurnConnector).check(Schema.isMaxLength(128)),
+});
+export type ThreadMcpDiagnosticsView = typeof ThreadMcpDiagnosticsView.Type;
+export const decodeThreadMcpDiagnosticsView = Schema.decodeUnknownSync(
+  ThreadMcpDiagnosticsView,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * One connector override change inside an agent-suggested Project connector
+ * proposal. A proposal contains either 1 change or a strict 1-for-1
+ * substitution (1 removal/suppress/inherit + 1 addition/pin).
+ */
+export const ConnectorOfferProposalChange = Schema.Struct({
+  extensionId: ToolExtensionId,
+  label: boundedText(256),
+  fromMode: ExtensionProjectOfferMode,
+  toMode: ExtensionProjectOfferMode,
+});
+export type ConnectorOfferProposalChange = typeof ConnectorOfferProposalChange.Type;
+
+export const ConnectorOfferProposal = Schema.Struct({
+  proposalId: GuidString,
+  threadId: GuidString,
+  projectId: ProjectId,
+  projectName: boundedText(256),
+  summary: boundedText(300),
+  reason: boundedText(500),
+  changes: Schema.Array(ConnectorOfferProposalChange).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(2),
+  ),
+  requestedAt: UtcTimestamp,
+  expiresAt: UtcTimestamp,
+}).annotate(personDecides);
+export type ConnectorOfferProposal = typeof ConnectorOfferProposal.Type;
+
+export const ConnectorOfferProposalList = Schema.Array(ConnectorOfferProposal).check(
+  Schema.isMaxLength(32),
+);
+export type ConnectorOfferProposalList = typeof ConnectorOfferProposalList.Type;
+export const decodeConnectorOfferProposalList = Schema.decodeUnknownSync(
+  ConnectorOfferProposalList,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectorOfferProposalRequest = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("list"),
+    threadId: Schema.optional(GuidString),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("decide"),
+    proposalId: GuidString,
+    decision: Schema.Literals(["confirm", "decline"]),
+  }),
+]);
+export type ConnectorOfferProposalRequest = typeof ConnectorOfferProposalRequest.Type;
+export const decodeConnectorOfferProposalRequest = Schema.decodeUnknownSync(
+  ConnectorOfferProposalRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectorOfferProposalDecisionResult = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("applied"), proposalId: GuidString }),
+  Schema.Struct({ kind: Schema.Literal("declined"), proposalId: GuidString }),
+  Schema.Struct({
+    kind: Schema.Literal("stale"),
+    proposalId: GuidString,
+    message: boundedText(512),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("not-found"),
+    proposalId: GuidString,
+    message: boundedText(512),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("unauthorized"),
+    message: boundedText(512),
+  }),
+]);
+export type ConnectorOfferProposalDecisionResult = typeof ConnectorOfferProposalDecisionResult.Type;
+export const decodeConnectorOfferProposalDecisionResult = Schema.decodeUnknownSync(
+  ConnectorOfferProposalDecisionResult,
   STRICT_DECODE_OPTIONS,
 );
 

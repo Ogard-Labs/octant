@@ -342,6 +342,8 @@ import { approvalReason } from "../transcript/approvalReason";
 import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
+import { ConnectorOfferProposalPrompt } from "../extensions/ConnectorOfferProposalPrompt";
+import { ThreadConnectorsPopover } from "../extensions/ThreadConnectorsPopover";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
 import { SideTaskInline, sideTasksAfterTurn, useThreadSideTasks } from "../followUps/SideTaskCards";
 import {
@@ -965,6 +967,8 @@ export interface FolderWorkspaceProps {
   readonly serviceOfferClient?: ServiceOfferClient;
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   readonly onOpenSettings?: () => void;
+  /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
+  readonly onOpenConnectorSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
@@ -4886,6 +4890,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               threadId={String(props.threadId)}
               turnActive={turnRunning}
             />
+            <ConnectorOfferProposalPrompt
+              client={readOnly ? undefined : props.extensionClient}
+              threadId={String(props.threadId)}
+              turnActive={turnRunning}
+            />
             <ServiceOfferPrompt
               client={props.serviceOfferClient}
               keptIn="project"
@@ -4984,6 +4993,20 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         disabled={accessChanging || creating || completionLocked}
                         providerInstanceId={thread.providerInstanceId}
                         threadId={String(thread.id)}
+                      />
+                      <ThreadConnectorsPopover
+                        client={props.extensionClient}
+                        mode={THREAD_ROUTE.folder}
+                        projectId={String(thread.projectId)}
+                        receipts={extensionDraft.receipts}
+                        threadId={String(thread.id)}
+                        {...(props.onOpenConnectorSettings !== undefined ||
+                        props.onOpenSettings !== undefined
+                          ? {
+                              onOpenConnectorSettings:
+                                props.onOpenConnectorSettings ?? props.onOpenSettings,
+                            }
+                          : {})}
                       />
                       <ActiveThreadSecrets
                         threadId={String(props.threadId)}

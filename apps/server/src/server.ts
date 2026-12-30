@@ -123,6 +123,7 @@ import { continuationResolver } from "./continuationDesign";
 import { previewHtmlForThread, publishedVisualText } from "./canvas/htmlVisualPreview";
 import { activeProjectOfMode } from "./canvasRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
+import { threadsMarkedDoneBy } from "./threadArchiveWatch";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
 import {
   CANVAS_DESIGN_FRAME_MAX_HEIGHT,
@@ -278,6 +279,7 @@ import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { FolderThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadFolderHostPort } from "./threadFolders/threadFolderTools";
+import { createConnectorsHostPort } from "./extensions/connectorsAgentTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
@@ -918,6 +920,9 @@ export function startOctantServer(
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      suppressedExtensionIds,
+      readThreadMcpDiagnostics,
+      connectorOfferProposals,
       newThreadOfferIds,
       connectorOff,
       reviewedModelManifest,
@@ -952,7 +957,11 @@ export function startOctantServer(
       externalContentIngestionStore,
       externalLinkedWorktrees,
       githubExtensionSnapshot,
+      isPairedDeviceScope,
       isRestrictedDeviceScope,
+      liveTurns,
+      machineChangeFeed,
+      onWaitingAsk,
       latencyStats,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -967,6 +976,7 @@ export function startOctantServer(
       version,
       windowAuthorityStore,
       folderThreadProjection,
+      folderTurnProjection,
     });
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
@@ -1690,6 +1700,7 @@ export function startOctantServer(
       browserToolApprovalService,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      suppressedExtensionIds,
       resolveThreadExtraFolders,
       roots,
       runtimeOutsideContentMarks,
@@ -2275,6 +2286,9 @@ export function startOctantServer(
       resolveCanvasWorkspace,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      suppressedExtensionIds,
+      readThreadMcpDiagnostics,
+      connectorOfferProposals,
       roots,
       routeCheckoutThreadService,
       runtimeOutsideContentMarks,
@@ -2967,6 +2981,7 @@ export function startOctantServer(
       agentRunInteractions,
       browserToolApprovalService,
       extensionToolApprovalService,
+      connectorOfferProposals,
       serviceOffers,
       windowCanOpenThread,
       projectMemoryAccess,
@@ -3122,6 +3137,17 @@ export function startOctantServer(
       onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
+    onWindowRevoked((window) => connectorOfferProposals.revokeWindow(window));
+    projectService.onProjectArchived((project) =>
+      connectorOfferProposals.forgetProject(String(project.id)),
+    );
+    onThreadArchived((threadId) => connectorOfferProposals.forgetThread(threadId));
+    const unsubscribeConnectorProposalDone = persistence.journal.subscribeCommitted((append) => {
+      for (const threadId of threadsMarkedDoneBy(append)) {
+        connectorOfferProposals.forgetThread(threadId);
+      }
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(unsubscribeConnectorProposalDone));
     yield* Effect.addFinalizer(() => Effect.sync(() => commands.close()));
     const commandRoutes = commandCredentialRoutes(
       commands,
@@ -3411,6 +3437,26 @@ export function startOctantServer(
           ...(input.threadId === undefined ? {} : { sourceThreadId: input.threadId }),
           service: threadFolderService,
         }),
+        ...(() => {
+          const connectors = createConnectorsHostPort({
+            windowId: input.windowId,
+            mode: input.mode,
+            threadId: input.threadId,
+            projectId: input.projectId,
+            isHostRun: workflowsHostRun,
+            isRestrictedDevice: isRestrictedDeviceScope(input.windowId),
+            inspectThread: () =>
+              readThreadMcpDiagnostics(
+                { mode: input.mode, threadId: input.threadId },
+                { actsAsHostPerson: false },
+              ),
+            inPlan: () => input.readPosture?.() === "plan",
+            fullAccess: () => input.readPosture?.() === "full-access",
+            ...(input.mode === THREAD_ROUTE.checkout ? { proposals: connectorOfferProposals } : {}),
+            allowed: () => scopeAllows(),
+          });
+          return connectors === undefined ? {} : { connectors };
+        })(),
       };
       const set = composeBuiltinPlatformToolSet({
         port,
@@ -4221,6 +4267,8 @@ export function startOctantServer(
       canvasCommentService,
       imageJobService,
       evictGeneratedImageScope: (scopeId) => imageRoutes.evictScope(scopeId),
+      forgetConnectorOfferProposalsForProject: (projectId) =>
+        connectorOfferProposals.forgetProject(projectId),
       liveTurns,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,

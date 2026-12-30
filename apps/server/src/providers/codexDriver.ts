@@ -2081,7 +2081,7 @@ function isBuiltInOctantTool(name: string): boolean {
   return name.startsWith("octant_") && !name.startsWith("octant_plugin_");
 }
 
-function toolCatalogContinuation(input: {
+export function toolCatalogContinuation(input: {
   readonly resumeCursor: ProviderResumeCursor;
   readonly tools: ReadonlyArray<ProviderToolDefinition>;
 }): "unchanged" | "handoff-required" {

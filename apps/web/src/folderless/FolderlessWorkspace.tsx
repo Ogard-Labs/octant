@@ -199,6 +199,7 @@ import { canvasRecipeFillTurn } from "../canvas/canvasRecipeFill";
 import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
+import { ThreadConnectorsPopover } from "../extensions/ThreadConnectorsPopover";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useRequestRereadMs,
@@ -258,6 +259,8 @@ export interface FolderlessWorkspaceProps {
   readonly providerSnapshot?: ProviderRegistrySnapshot;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   readonly onOpenSettings?: () => void;
+  /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
+  readonly onOpenConnectorSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
   readonly pendingExtensionSelections?: ReadonlyArray<FolderlessComposerExtensionSelection>;
@@ -2635,6 +2638,22 @@ function OrdinaryFolderlessWorkspace(
                   disabled={isSending}
                   providerInstanceId={view.thread.providerInstanceId}
                   threadId={String(view.thread.id)}
+                />
+                <ThreadConnectorsPopover
+                  client={props.extensionClient}
+                  mode={THREAD_ROUTE.text}
+                  projectId={
+                    view.thread.projectId === undefined ? null : String(view.thread.projectId)
+                  }
+                  receipts={pendingExtensionSelections}
+                  threadId={String(view.thread.id)}
+                  {...(props.onOpenConnectorSettings !== undefined ||
+                  props.onOpenSettings !== undefined
+                    ? {
+                        onOpenConnectorSettings:
+                          props.onOpenConnectorSettings ?? props.onOpenSettings,
+                      }
+                    : {})}
                 />
                 <ContinueElsewhere
                   mode={THREAD_ROUTE.text}

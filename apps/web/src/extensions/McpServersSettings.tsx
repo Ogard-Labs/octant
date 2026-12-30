@@ -1,5 +1,6 @@
 import type { BlockedToolsClient } from "@octant/client-runtime/blocked-tools-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type {
@@ -31,7 +32,6 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { CONNECTION_LABEL } from "./ConnectionStatus";
 import { blockedReason, foundIn, ORIGIN_LABEL } from "./discoveredServer";
@@ -57,6 +57,7 @@ import {
   NewThreadOfferSwitch,
   setNewThreadOffer,
 } from "./NewThreadOfferSwitch";
+import { ProjectConnectorOverridesList } from "./ProjectConnectorOverrideControl";
 import { providerFit } from "./providerFit";
 
 export interface McpServersSettingsProps {
@@ -473,18 +474,36 @@ export function McpServersSettings(props: McpServersSettingsProps) {
     }
   };
 
-  const pin = async (server: InstalledServer, projectId: string, pinned: boolean) => {
+  const setProjectOfferMode = async (
+    extensionId: string,
+    projectId: string,
+    mode: ExtensionProjectOfferMode,
+    errorKey?: string,
+  ) => {
     try {
+      const supportsTriState = pins?.overrides !== undefined;
       setPins(
-        await client.projectPins({
-          kind: "set",
-          projectId: projectId as never,
-          extensionId: server.pkg.extensionId,
-          pinned,
-        }),
+        await client.projectPins(
+          supportsTriState
+            ? {
+                kind: "set-offer",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                mode,
+              }
+            : {
+                kind: "set",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                pinned: mode === "pin",
+              },
+        ),
       );
     } catch {
-      setFailure({ key: server.key, message: "The Project could not be changed. Try again." });
+      setFailure({
+        ...(errorKey === undefined ? {} : { key: errorKey }),
+        message: "The Project could not be changed. Try again.",
+      });
     }
   };
 
@@ -594,12 +613,19 @@ export function McpServersSettings(props: McpServersSettingsProps) {
       >
         <InstalledDetails
           busy={busy !== undefined}
+          canEdit={mayChange}
           name={name}
           {...(pins === undefined || server.component === undefined
             ? {}
             : {
                 pins,
-                onPin: (projectId: string, pinned: boolean) => void pin(server, projectId, pinned),
+                onSetOffer: (projectId: string, mode: ExtensionProjectOfferMode) =>
+                  void setProjectOfferMode(
+                    String(server.pkg.extensionId),
+                    projectId,
+                    mode,
+                    server.key,
+                  ),
               })}
           offerable={offerable}
           offer={
@@ -1087,6 +1113,13 @@ export function McpServersSettings(props: McpServersSettingsProps) {
           {...(snapshot.newThreadOffers === undefined
             ? {}
             : { newThreadOffers: snapshot.newThreadOffers.map(String) })}
+          {...(pins === undefined
+            ? {}
+            : {
+                projectPins: pins,
+                onSetProjectOffer: (extensionId, projectId, mode) =>
+                  setProjectOfferMode(extensionId, projectId, mode),
+              })}
           onCloseDetail={() => setConnector(undefined)}
           onConnected={() => void Promise.all([readState(), readFound()])}
           onOpen={() => setConnector(undefined)}
@@ -1129,13 +1162,14 @@ function InstalledDetails(props: {
   readonly server: InstalledServer;
   readonly name: string;
   readonly busy: boolean;
+  readonly canEdit: boolean;
   readonly signIn: ReactNode;
   /** Whether the person may have every new thread start with it. */
   readonly offerable: boolean;
   readonly offer: ReactNode;
   readonly actions: ReactNode;
   readonly pins?: ExtensionProjectPinListing;
-  readonly onPin?: (projectId: string, pinned: boolean) => void;
+  readonly onSetOffer?: (projectId: string, mode: ExtensionProjectOfferMode) => void;
 }) {
   const display = useSettingsDisplay();
   const { server } = props;
@@ -1194,30 +1228,13 @@ function InstalledDetails(props: {
       {props.offer}
       {props.pins === undefined || props.pins.projects.length === 0 ? null : (
         <SettingsDisclosure title="Use in a Project" variant="inline">
-          <p className="mcp-servers__note">
-            Threads in the Project can then use this server without you typing @. Its tools still
-            ask before they act.
-          </p>
-          <ul aria-label="Projects" className="extensions-settings__pins">
-            {props.pins.projects.map((project) => (
-              <li className="extensions-settings__pin" key={String(project.projectId)}>
-                <OctantSwitch
-                  checked={
-                    props.pins?.pins.some(
-                      (entry) =>
-                        String(entry.projectId) === String(project.projectId) &&
-                        String(entry.extensionId) === String(pkg.extensionId),
-                    ) === true
-                  }
-                  disabled={props.busy || !usable}
-                  {...(usable ? {} : { disabledReason: "Turn the server on first." })}
-                  label={`Use in ${project.name}`}
-                  onCheckedChange={(next) => props.onPin?.(String(project.projectId), next)}
-                />
-                <span className="extensions-settings__pin-name">{project.name}</span>
-              </li>
-            ))}
-          </ul>
+          <ProjectConnectorOverridesList
+            canEdit={props.canEdit}
+            disabled={props.busy || !usable}
+            extensionId={String(pkg.extensionId)}
+            onSetMode={(projectId, mode) => props.onSetOffer?.(projectId, mode)}
+            projectPins={props.pins}
+          />
         </SettingsDisclosure>
       )}
       {props.actions === null ? null : <div className="mcp-servers__actions">{props.actions}</div>}
