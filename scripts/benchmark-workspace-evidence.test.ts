@@ -618,6 +618,18 @@ describe("workspace performance evidence aggregation", () => {
       pollIntervalMs: 90,
     });
     expect(profiles).toHaveLength(2);
+    const report = buildWorkspaceEvidenceReport({
+      revision: "abc1234",
+      runtime: "bun",
+      generatedAt: "2026-12-29T10:00:00.000Z",
+      machine: { arch: "arm64", logicalCpus: 10, memoryMiB: 32_768, osRelease: "24.0.0" },
+      pairedTraffic: profiles,
+    });
+    const markdown = renderWorkspaceEvidenceMarkdown(report);
+    expect(markdown).toContain("ms CPU over");
+    expect(markdown).not.toContain("over 0.0 s");
+    expect(markdown).toContain("Client 3:");
+    expect(markdown).toContain("To-dos refreshes:");
     const [single, triple] = profiles;
     expect(single?.transport).toBe("loopback-shared-paired-refresh");
     expect(triple?.transport).toBe("loopback-shared-paired-refresh");

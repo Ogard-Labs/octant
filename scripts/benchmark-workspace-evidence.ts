@@ -972,7 +972,13 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
     if ("status" in sample) {
       return `- ${label}: ${sample.status} (${sample.reason})`;
     }
-    return `- ${label} (${sample.processRole}): ${sample.percentOfCore.toFixed(2)}% of 1 core over ${(sample.elapsedMs / 1000).toFixed(1)} s, RSS start ${sample.startMiB.toFixed(1)} MiB / peak ${sample.peakMiB.toFixed(1)} MiB / end ${sample.endMiB.toFixed(1)} MiB`;
+    // Restoring or reconnecting can take only a few milliseconds. Show the
+    // actual work for a burst instead of a core percentage over "0.0 s".
+    const cpu =
+      sample.elapsedMs < 1000
+        ? `${sample.cpuMs.toFixed(2)} ms CPU over ${sample.elapsedMs.toFixed(2)} ms`
+        : `${sample.percentOfCore.toFixed(2)}% of 1 core over ${(sample.elapsedMs / 1000).toFixed(1)} s`;
+    return `- ${label} (${sample.processRole}): ${cpu}, RSS start ${sample.startMiB.toFixed(1)} MiB / peak ${sample.peakMiB.toFixed(1)} MiB / end ${sample.endMiB.toFixed(1)} MiB`;
   };
   lines.push(
     formatIdle("Empty early", report.idleAndBackground.noClientHostIdle.emptyEarly),
