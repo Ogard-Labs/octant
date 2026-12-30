@@ -795,7 +795,10 @@ describe("the shell's edges and gaps", () => {
   });
 
   it("gives a details mark 24px at the least, so one that carries words keeps them on a line", () => {
-    const summary = rule(settings, ".setrow-more__summary");
+    const summary = rule(
+      readFileSync(resolve(process.cwd(), "src/settings/setting-row-note.css"), "utf8"),
+      ".setrow-more__summary",
+    );
     expect(summary).toMatch(/(?<!-)min-width:\s*24px;/);
     expect(summary).not.toMatch(/(?<!-)width:/);
   });
