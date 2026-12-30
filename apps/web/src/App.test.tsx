@@ -558,9 +558,52 @@ describe("App", () => {
     expect(screen.queryByText("Starting the first turn…")).not.toBeInTheDocument();
   });
 
-  it.each(["composer", "planner"] as const)(
+  it("lists a coordinator under Across Projects once the host records other Projects for it", async () => {
+    chooseProjectTree();
+    const awayId = "00000000-0000-4000-8000-0000000009a1";
+    const base = codes();
+    const initial = await base.bootstrap();
+    const facts = projectBootstrap();
+    const home = facts.active.find((project) => project.type === "code");
+    if (home === undefined) throw new Error("Expected a Code Project");
+    const threads = initial.threads.map((thread) =>
+      decodeThreadWithCheckout({
+        ...thread,
+        title: "Release lead",
+        coordinator: true,
+        coordinatorScope: {
+          projects: [{ projectId: awayId, entryId: awayId, addedAt: thread.createdAt }],
+        },
+      }),
+    );
+    render(
+      <App
+        checkoutThreadClient={{ ...base, bootstrap: async () => ({ ...initial, threads }) }}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({
+          ...facts,
+          active: [
+            ...facts.active,
+            decodeProjectSummary({ ...home, id: awayId, name: "Website", rank: "9/1" }),
+          ],
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    const across = await screen.findByRole("group", { name: "Across Projects" });
+    expect(within(across).getByText("Release lead")).toBeVisible();
+  });
+
+  it.each(["composer", "planner", "planner, where the host sends the message"] as const)(
     "moves managed-worktree progress below the first prompt from the %s",
     async (source) => {
+      const planned = source !== "composer";
+      const hostSends = planned && source !== "planner";
       await Promise.all([
         import("./environment/CheckoutEnvironment"),
         import("./checkout/CodeWorkspaceTab"),
@@ -646,6 +689,7 @@ describe("App", () => {
             createdThreadId: creation.thread.id,
           },
           creation,
+          ...(hostSends ? { firstMessage: "sent" as const } : {}),
         };
       });
       const codeApi: CheckoutThreadClient = {
@@ -658,7 +702,7 @@ describe("App", () => {
             : base.executeOperation(command, signal),
         ),
         subscribeOperation: vi.fn(async function* () {}),
-        ...(source === "planner"
+        ...(planned
           ? {
               readPlanner: async () => planner,
               executePlannerProposal,
@@ -705,7 +749,7 @@ describe("App", () => {
       const initial = checkoutDraftShellBootstrap(projectId);
       let shell = initial;
       let projectApi = projects();
-      if (source === "planner") {
+      if (planned) {
         const workspace = applyWorkspaceOperation(
           initial.workspace,
           decodeWorkspaceOperation({
@@ -749,7 +793,7 @@ describe("App", () => {
       );
       // The planner's window puts its thread back; the composer's opens Home.
       if (source === "composer") await backFromLaunchHome(user);
-      if (source === "planner") {
+      if (planned) {
         // The page opens on its threads and says a proposal waits.
         await user.click(await screen.findByRole("button", { name: "Review" }, { timeout: 8000 }));
         await user.click(
@@ -794,10 +838,16 @@ describe("App", () => {
       expect(
         prompt.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(progress).toHaveTextContent(
-        source === "planner" ? "Check out filesDone" : "Done · 83 ms",
-      );
+      expect(progress).toHaveTextContent(planned ? "Check out filesDone" : "Done · 83 ms");
       expect(prompt).toHaveTextContent(promptText);
+      if (hostSends) {
+        await within(pane).findByText("Worktree ready");
+        expect(codeApi.putEvidence).not.toHaveBeenCalled();
+        expect(codeApi.executeOperation).not.toHaveBeenCalledWith(
+          expect.objectContaining({ kind: "start-provider-turn" }),
+        );
+        return;
+      }
       await waitFor(() =>
         expect(codeApi.putEvidence).toHaveBeenCalledExactlyOnceWith(view.thread.id, promptText),
       );

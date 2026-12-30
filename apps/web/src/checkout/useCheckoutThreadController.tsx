@@ -358,6 +358,8 @@ export interface CheckoutThreadNavigationItem {
   readonly messageWake?: true;
   /** A person turned off this worker's Wake for coordinator. */
   readonly coordinatorWakeOff?: true;
+  /** The other Projects a person let this coordinator work in. */
+  readonly coordinatorScopeProjectIds?: ReadonlyArray<string>;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: true;
   /** A person set this thread to never settle automatically. */
@@ -3260,6 +3262,14 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
               : { coordinatorFlow: thread.coordinatorFlow }),
             ...(thread.messageWake === true ? { messageWake: true as const } : {}),
             ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true as const } : {}),
+            ...(thread.coordinatorScope === undefined ||
+            thread.coordinatorScope.projects.length === 0
+              ? {}
+              : {
+                  coordinatorScopeProjectIds: thread.coordinatorScope.projects.map((entry) =>
+                    String(entry.projectId),
+                  ),
+                }),
             ...(thread.restartContinuationOff === true
               ? { restartContinuationOff: true as const }
               : {}),

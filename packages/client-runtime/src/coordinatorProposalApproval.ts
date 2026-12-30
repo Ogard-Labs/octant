@@ -79,6 +79,11 @@ export function coordinatorProposalLevel(entry: CoordinatorProposalEntry): Provi
  * thread in one versioned command and journals the device as the actor, and
  * the proposal's request is then sent as the worker's first message.
  *
+ * Work for another Project needs nothing prepared here: the host puts that
+ * Project's own checkout, base branch and remote in place of what this sends.
+ * It also sends the first message itself where the approving window does not
+ * show that Project, and says so, so the message never goes out twice.
+ *
  * A paired client has no creation review, so it offers only what was asked;
  * choosing another provider, checkout or lower level stays with the review at
  * a window on the host.
@@ -95,22 +100,26 @@ export async function approveCoordinatorProposal(input: {
   if (
     proposal.status !== "pending" ||
     proposal.fromCoordinator !== true ||
-    String(proposal.plannerThreadId) !== String(coordinator.id) ||
-    String(proposal.projectId) !== String(coordinator.projectId)
+    String(proposal.plannerThreadId) !== String(coordinator.id)
   ) {
     return {
       status: "refused",
       message: "This proposal is no longer waiting in this coordinator. Refresh before deciding.",
     };
   }
-  const prepared = await input.port.execute(
-    decodeCheckoutThreadCommand({
-      kind: "prepare-code-project-checkout",
-      projectId: proposal.projectId,
-    }),
-  );
-  if (prepared?.kind !== "checkout-prepared") {
-    return { status: "refused", message: "The host could not prepare the Project's checkout." };
+  const away = String(proposal.projectId) !== String(coordinator.projectId);
+  let bindingRevisionId = coordinator.bindingRevisionId;
+  if (!away) {
+    const prepared = await input.port.execute(
+      decodeCheckoutThreadCommand({
+        kind: "prepare-code-project-checkout",
+        projectId: proposal.projectId,
+      }),
+    );
+    if (prepared?.kind !== "checkout-prepared") {
+      return { status: "refused", message: "The host could not prepare the Project's checkout." };
+    }
+    bindingRevisionId = prepared.bindingRevisionId;
   }
   const threadId = (input.uuid ?? (() => globalThis.crypto.randomUUID()))();
   // A worker starts from the base branch on a branch of its own; the
@@ -129,7 +138,7 @@ export async function approveCoordinatorProposal(input: {
       kind: THREAD_COMMAND.checkout.createManaged,
       threadId,
       projectId: proposal.projectId,
-      bindingRevisionId: prepared.bindingRevisionId,
+      bindingRevisionId,
       title: proposal.title,
       ...named,
       ...(requested?.modelOptionValues !== undefined &&
@@ -175,6 +184,7 @@ export async function approveCoordinatorProposal(input: {
     return { status: "refused", message: "The host did not confirm the worker it created." };
   }
   const thread = outcome.creation.thread;
+  if (outcome.firstMessage === "sent") return { status: "approved", thread };
   // The worker is durable whether or not its first turn starts.
   const notStarted = (message?: string): CoordinatorProposalApproval => ({
     status: "not-started",

@@ -51,7 +51,12 @@ export async function createPlannerProposalTask(
   creation: CheckoutPlannerThreadCreation,
   storage: PlannerAttemptStorage | undefined = plannerAttemptStorage(),
 ): Promise<
-  | { readonly status: "confirmed"; readonly creation: Created }
+  | {
+      readonly status: "confirmed";
+      readonly creation: Created;
+      /** The host already sent the worker its first message; nobody sends it again. */
+      readonly firstMessageSent?: true;
+    }
   | {
       readonly status: "unconfirmed";
       readonly message: string;
@@ -110,7 +115,11 @@ export async function createPlannerProposalTask(
         String(result.creation.thread.projectId) === String(projectId)
       ) {
         finishPlannerAttempt(review, storage);
-        return { status: "confirmed", creation: result.creation };
+        return {
+          status: "confirmed",
+          creation: result.creation,
+          ...(result.firstMessage === "sent" ? { firstMessageSent: true as const } : {}),
+        };
       }
       if (result.status === "refused" && result.reason === "creation-not-started")
         return {

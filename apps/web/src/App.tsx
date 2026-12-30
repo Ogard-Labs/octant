@@ -7866,6 +7866,9 @@ function LaunchedShell(
               : { coordinatorChoice: thread.coordinatorChoice }),
             ...(thread.messageWake === true ? { messageWake: true } : {}),
             ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
+            ...(thread.coordinatorScopeProjectIds === undefined
+              ? {}
+              : { coordinatorScopeProjectIds: thread.coordinatorScopeProjectIds }),
             ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
             ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
             ...threadRest(thread, {
@@ -11670,6 +11673,7 @@ function LaunchedShell(
         );
       }
       let creationRefused = false;
+      let firstMessageSent = false;
       if (plannerReview === undefined)
         created = await checkoutThreadController.execute(
           command,
@@ -11703,6 +11707,7 @@ function LaunchedShell(
           return false;
         }
         created = outcome.creation;
+        firstMessageSent = outcome.firstMessageSent === true;
         // Planner confirmation used its own route; update navigation without
         // delaying the confirmed task's ordinary first-turn path on another read.
         void checkoutThreadController.refreshNavigation();
@@ -11821,6 +11826,11 @@ function LaunchedShell(
       if (stay === undefined) {
         setHomeOpen(false);
         await controller.openThread(THREAD_ROUTE.checkout, created.thread);
+      }
+      if (firstMessageSent) {
+        worktreeLaunch?.update({ turn: "started" });
+        checkoutThreadControllers.refreshConversation(created.thread.id);
+        return true;
       }
       const attachmentIds = await stageCodeImages(created.thread.id, input.images ?? []);
       worktreeLaunch?.update({ turn: "starting" });

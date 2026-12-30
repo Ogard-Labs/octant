@@ -7782,6 +7782,33 @@ describe("useCheckoutThreadController moveThread choices", () => {
     expect(result.current.pendingDraft).toBe("keep my draft");
   });
 
+  it("names the other Projects on a coordinator's record, and nothing for one Project", async () => {
+    const awayId = "00000000-0000-4000-8000-0000000009a1";
+    const homeId = decodeThreadId("00000000-0000-4000-8000-000000000905");
+    const scope = (projects: ReadonlyArray<unknown>) => ({ projects }) as never;
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({
+        ...bootstrap(),
+        threads: [
+          {
+            ...thread(1),
+            coordinator: true as const,
+            coordinatorScope: scope([
+              { projectId: awayId, entryId: awayId, addedAt: "2026-12-29T08:00:00.000Z" },
+            ]),
+          },
+          { ...thread(1), id: homeId, coordinator: true as const, coordinatorScope: scope([]) },
+        ],
+      })),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation.map((row) => row.coordinatorScopeProjectIds)).toEqual([
+      [awayId],
+      undefined,
+    ]);
+  });
+
   it("preserves explicit cross-mode coordinatorMode and defaults same-mode Code workers to code", async () => {
     const ownerId = decodeThreadId("00000000-0000-4000-8000-000000000901");
     const crossModeWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000902");

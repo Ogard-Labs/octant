@@ -1,6 +1,7 @@
 import { decodeThreadWithCheckout, type CodePlannerView } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
+  approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
   declineCoordinatorProposalBatch,
   editCoordinatorProposal,
@@ -58,6 +59,90 @@ function proposalEntry(suffix: string, title: string): CodePlannerView["proposal
     },
   };
 }
+
+describe("approving a proposal for another Project from the coordinator's home", () => {
+  const AWAY_ID = "10000000-0000-4000-8000-0000000000a1";
+  function awayApproval(firstMessage: "sent" | "not-sent" | undefined, readable = true) {
+    const entry = proposalEntry("41", "Fix the site");
+    const away: CodePlannerView["proposals"][number] = {
+      ...entry,
+      proposal: { ...entry.proposal, projectId: AWAY_ID as never },
+    };
+    const coordinator = coordinatorThread();
+    const port = {
+      execute: vi.fn(async () => {
+        throw new Error("This window does not show that Project.");
+      }),
+      executePlannerProposal: vi.fn(async (command) => ({
+        status: "confirmed",
+        proposal: { ...away.proposal, status: "confirmed" },
+        creation: {
+          kind: "managed-thread-created",
+          thread: decodeThreadWithCheckout({
+            ...coordinator,
+            id: command.creation.threadId,
+            projectId: AWAY_ID,
+            title: command.creation.title,
+            coordinator: undefined,
+          }),
+        },
+        ...(firstMessage === undefined ? {} : { firstMessage }),
+      })),
+      putEvidence: vi.fn(async () => {
+        if (!readable) throw new Error("This window does not show that Project.");
+        return {
+          contentId: "40000000-0000-4000-8000-000000000001",
+          digest: "a".repeat(64),
+          byteLength: 10,
+        };
+      }),
+      executeOperation: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+    };
+    return {
+      port,
+      result: approveCoordinatorProposal({
+        port: port as unknown as CoordinatorProposalDecisionPort,
+        entry: away,
+        coordinator,
+        now: () => new Date(NOW),
+      }),
+    };
+  }
+
+  it("prepares nothing there and sends no second message once the host sent it", async () => {
+    const { port, result } = awayApproval("sent");
+    expect(await result).toMatchObject({ status: "approved", thread: { projectId: AWAY_ID } });
+    expect(port.execute).not.toHaveBeenCalled();
+    expect(port.executePlannerProposal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "confirm-planner-work-proposal",
+        creation: expect.objectContaining({ projectId: AWAY_ID }),
+      }),
+    );
+    expect(port.putEvidence).not.toHaveBeenCalled();
+    expect(port.executeOperation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the host did not send it", "not-sent" as const],
+    ["the window shows that Project, so the host leaves it to the client", undefined],
+  ])("sends the first message once when %s", async (_name, firstMessage) => {
+    const { port, result } = awayApproval(firstMessage);
+    expect(await result).toMatchObject({ status: "approved" });
+    expect(port.putEvidence).toHaveBeenCalledTimes(1);
+    expect(port.putEvidence).toHaveBeenCalledWith(expect.anything(), "Implement Fix the site");
+    expect(port.executeOperation).toHaveBeenCalledTimes(1);
+  });
+
+  it("says to open the worker when neither the host nor this window could send it", async () => {
+    const { port, result } = awayApproval("not-sent", false);
+    expect(await result).toMatchObject({
+      status: "not-started",
+      message: expect.stringContaining("Open it to retry."),
+    });
+    expect(port.executeOperation).not.toHaveBeenCalled();
+  });
+});
 
 describe("coordinator proposal batch actions", () => {
   it("declines every pending proposal sequentially and stops on the first refusal", async () => {

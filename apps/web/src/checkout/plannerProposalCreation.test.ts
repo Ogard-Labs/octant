@@ -173,6 +173,32 @@ describe("creating the task a person approved from a planner proposal", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["sent", true],
+    ["not-sent", undefined],
+  ] as const)("says whether the host sent the first message: %s", async (firstMessage, sent) => {
+    const outcome = await createPlannerProposalTask(
+      {
+        executePlannerProposal: vi.fn(async () => ({
+          status: "confirmed" as const,
+          proposal: {
+            ...review.proposal,
+            status: "confirmed" as const,
+            resolvedAt: thread.createdAt,
+            createdThreadId: thread.id,
+          },
+          creation: { kind: "thread-created" as const, thread },
+          firstMessage,
+        })),
+        thread: vi.fn(),
+      },
+      review,
+      creation,
+      attemptStorage(),
+    );
+    expect(outcome.status === "confirmed" && outcome.firstMessageSent).toBe(sent);
+  });
+
   it.each(["lost reply", "concurrent decline"])(
     "inspects the submitted task without retrying after %s",
     async (reason) => {
