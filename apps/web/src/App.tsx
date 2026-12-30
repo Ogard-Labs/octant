@@ -1104,7 +1104,11 @@ const QUIT_HINT_VISIBLE_MS = 1500;
 
 export function App(props: AppProps) {
   const [locationLaunch] = useState(() =>
-    launchFromLocation(window.location.href, tabLaunchMemory()),
+    launchFromLocation(
+      window.location.href,
+      tabLaunchMemory(),
+      props.hostBridge?.worktreeFrontendReady === undefined ? undefined : props.hostBridge,
+    ),
   );
   const launch =
     props.launch ?? (locationLaunch.status === "accepted" ? locationLaunch.launch : undefined);
@@ -1311,7 +1315,6 @@ function LaunchedShell(
     props.hostBridge?.subscribeFilesCloseRequest && props.hostBridge.replyFilesClose
       ? openShutdown
       : undefined;
-  useDesktopFilesClose(props.hostBridge, moveInProgress);
   const hostReservesTitlebarInset =
     props.hostBridge?.windowChrome === "hidden-inset" && !hostFullScreen;
   useLayoutEffect(() => {
@@ -1635,6 +1638,8 @@ function LaunchedShell(
       setLinkedModels((current) => ({ ...current, [mode]: undefined }));
     },
   });
+  useDesktopFilesClose(props.hostBridge, moveInProgress, newTaskDrafts);
+  const worktreePreview = props.hostBridge?.worktreeFrontendReady !== undefined;
   // The to-do the open new-thread draft was started from. Any other new draft
   // clears it (resetNewTaskDraft), and the thread that draft creates is linked
   // to the to-do. Held in a ref too: the create handlers are async and read it
@@ -2621,7 +2626,7 @@ function LaunchedShell(
   // Project catalog the sidebar and the composer otherwise read.
   const serverCheckoutProjects = useServerCodeProjectsSource(
     launchedClients.serverProjectsClient,
-    launchedClients.shieldServersClient,
+    worktreePreview ? undefined : launchedClients.shieldServersClient,
   );
   // The auxiliary readers' revision context must not change identity on a
   // navigation or text notice, so it memoizes the four topics on its own.
@@ -13162,6 +13167,7 @@ function LaunchedShell(
       <AddRepositoryToComputerContext.Provider value={openBootstrap}>
         <CoordinatorProgressPrivacyContext.Provider value={coordinatorProgressPrivacy}>
           <ShellFrame
+            onReady={props.hostBridge?.worktreeFrontendReady}
             standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
             {...(shellBackdrop === undefined
               ? {}
@@ -14406,42 +14412,44 @@ function LaunchedShell(
             </Suspense>
           </LazyPartBoundary>
         ) : null}
-        <LazyPartBoundary what="the notices about this computer">
-          <Suspense fallback={null}>
-            <LazyHostNoticeToasts
-              bridge={props.hostBridge}
-              changeRevision={machineChanges.changeNotices}
-              onContinueFromPhone={
-                props.hostBridge?.subscribeCodeDeepLinks === undefined
-                  ? undefined
-                  : continueFromPhone
-              }
-              host={launchedClients.hostControlClient}
-              onOpenConnect={() =>
-                void openSettings({
-                  section: "octant-connect",
-                  setting: "connect-accept",
-                })
-              }
-              onOpenConnectRoom={() =>
-                void openSettings({
-                  section: "remote-access",
-                  setting: "sync-connect-space",
-                })
-              }
-              onOpenHost={() => void openSettings({ section: "host" })}
-              onOpenThread={openCommandThread}
-              onReview={() =>
-                void openSettings({
-                  section: "remote-access",
-                  setting: "access-activity",
-                })
-              }
-              port={launchedClients.accessActivityPort}
-              restartThreads={navigationThreads}
-            />
-          </Suspense>
-        </LazyPartBoundary>
+        {worktreePreview ? null : (
+          <LazyPartBoundary what="the notices about this computer">
+            <Suspense fallback={null}>
+              <LazyHostNoticeToasts
+                bridge={props.hostBridge}
+                changeRevision={machineChanges.changeNotices}
+                onContinueFromPhone={
+                  props.hostBridge?.subscribeCodeDeepLinks === undefined
+                    ? undefined
+                    : continueFromPhone
+                }
+                host={launchedClients.hostControlClient}
+                onOpenConnect={() =>
+                  void openSettings({
+                    section: "octant-connect",
+                    setting: "connect-accept",
+                  })
+                }
+                onOpenConnectRoom={() =>
+                  void openSettings({
+                    section: "remote-access",
+                    setting: "sync-connect-space",
+                  })
+                }
+                onOpenHost={() => void openSettings({ section: "host" })}
+                onOpenThread={openCommandThread}
+                onReview={() =>
+                  void openSettings({
+                    section: "remote-access",
+                    setting: "access-activity",
+                  })
+                }
+                port={launchedClients.accessActivityPort}
+                restartThreads={navigationThreads}
+              />
+            </Suspense>
+          </LazyPartBoundary>
+        )}
         <AttentionNotices
           notices={attentionNotifications.notices}
           onDismiss={attentionNotifications.dismissNotice}

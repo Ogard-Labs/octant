@@ -12,8 +12,8 @@ import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
  * - `replaced`: Nightly reaches the same outcome another way, such as the
  *   Browser's human presentation instead of an attached native view.
  *
- * Only Nightly's client mode reads this table. Nightly's test-host mode runs
- * the full host-owning main and keeps every channel.
+ * The bundled test-host window keeps every channel. Its optional worktree
+ * frontend uses this classification as an upper bound on workspace channels.
  */
 export type NightlyChannelClass = "local" | "brokered" | "octant-only" | "replaced";
 
@@ -104,6 +104,8 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   projectWindowCapability: "local",
   // A Nightly window opens only after its lease names a registered capability.
   windowStartup: "local",
+  // Only a verified build on Nightly’s own host can report preview readiness.
+  worktreeFrontendReady: "octant-only",
   maximizeOrRestore: "local",
   minimize: "local",
   openCodeExternalEditor: "local",

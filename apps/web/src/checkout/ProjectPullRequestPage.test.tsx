@@ -26,6 +26,7 @@ import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
 import { checksSummary, mergeCaution } from "./ProjectPullRequestSupport";
 import { PullRequestActionsContext, type PullRequestActions } from "./PullRequestActionsMenu";
 import { MAX_PULL_REQUEST_LINE_DRAFTS, pullRequestLineDraftsKey } from "./pullRequestLineDrafts";
+import { hasLiveComposerDrafts } from "../composer/liveComposerDrafts";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
@@ -1247,6 +1248,33 @@ describe("the pull-request reading pane", () => {
     expect(
       within(review).queryByRole("button", { name: "Submit review comments" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("protects review notes and unsaved line editor text before they reach session storage", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Adds manual refresh.", { diff: sampleDiff });
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      act: vi.fn(),
+      loadActionContext: actionContext,
+    });
+    await user.click(await screen.findByRole("tab", { name: "Timeline" }));
+    const review = await screen.findByRole("form", { name: "Review this pull request" });
+    const note = within(review).getByLabelText("Review");
+    await user.type(note, "Looks close.");
+    expect(hasLiveComposerDrafts()).toBe(true);
+    await user.clear(note);
+    expect(hasLiveComposerDrafts()).toBe(false);
+    await user.click(screen.getByRole("tab", { name: /Changes/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    const line = within(screen.getByRole("region", { name: "Line notes" })).getByLabelText("Note");
+    await user.type(line, "Why 42?");
+    expect(hasLiveComposerDrafts()).toBe(true);
+    await user.clear(line);
+    expect(hasLiveComposerDrafts()).toBe(false);
   });
 
   it("keeps a line comment and review note written while the review was being sent", async () => {

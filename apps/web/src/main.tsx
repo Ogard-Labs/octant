@@ -7,6 +7,7 @@ import { App } from "./App";
 import { followInputModality } from "./lib/inputModality";
 import { markInteraction, traceFirstThreadRows } from "./polling/interactionTrace";
 import { getInjectedHostBridge } from "./shell/hostBridge";
+import { windowRecovery } from "./shell/windowRecovery";
 import { applyRememberedThemeMode } from "./theme/firstPaintTheme";
 import { followSystemIncreasedContrast } from "./theme/increasedContrastAttribute";
 
@@ -25,10 +26,9 @@ class AppErrorBoundary extends Component<
     return (
       <main className="shell-boundary">
         <OctantEmpty
-          action={{ label: "Reload Octant", onClick: () => window.location.reload() }}
+          {...windowRecovery("Reload Octant to recover the window.")}
           eyebrow="Octant"
           layout="page"
-          message="Reload Octant to recover the window."
           role="alert"
           state="warning"
           title="Something went wrong"

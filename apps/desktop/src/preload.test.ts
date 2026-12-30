@@ -2786,3 +2786,54 @@ it("extracts native dropped paths through Electron and refuses synthetic or unav
   expect(bridge.getDroppedFilePath?.(file)).toBeUndefined();
   expect(ipc.invoke).not.toHaveBeenCalled();
 });
+
+it("keeps workspace access and readiness but omits administration in a worktree frontend", async () => {
+  const ipc = { invoke: vi.fn(async () => ({})), on: vi.fn(), removeListener: vi.fn() };
+  const exposeInMainWorld = vi.fn();
+  installHostBridge(
+    { exposeInMainWorld },
+    ipc,
+    projectWindowCapability,
+    undefined,
+    "darwin",
+    undefined,
+    false,
+    { flavor: "nightly", productName: "Octant Nightly", data: "test-data" },
+    false,
+    false,
+    vi.fn(),
+    true,
+  );
+  const bridge = exposeInMainWorld.mock.calls[0]?.[1];
+  for (const method of [
+    "readNightlyData",
+    "chooseNightlyData",
+    "removeNightlyTestData",
+    "previewNightlyOctantImport",
+    "importNightlyOctantData",
+    "relaunchNightly",
+    "restoreBackup",
+    "readBackupRestore",
+    "requestQuit",
+    "checkForAppUpdate",
+    "subscribeAppUpdateState",
+    "installAppUpdate",
+    "pairWithPairingCode",
+    "readDiagnosticBuild",
+    "checkComputerUseUpdates",
+    "checkManagedToolUpdates",
+    "setManagedToolAutomaticUpdates",
+    ...OCTANT_ONLY_BRIDGE_MEMBERS,
+  ]) {
+    expect(bridge, method).not.toHaveProperty(method);
+  }
+  expect(bridge.windowChrome).toBe("system-frame");
+  expect(bridge.projectWindowCapability).toBe(projectWindowCapability);
+  expect(bridge.attachBrowserSurface).toBeTypeOf("function");
+  await bridge.windowStarted();
+  await bridge.worktreeFrontendReady();
+  expect(ipc.invoke).toHaveBeenCalledWith(IPC_CHANNELS.worktreeFrontendReady);
+  expect(createHostBridge(ipc, projectWindowCapability)).not.toHaveProperty(
+    "worktreeFrontendReady",
+  );
+});

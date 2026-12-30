@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
 import { ComputerUseSettingsView } from "./ComputerUseSettingsView";
+import { ManagedToolsSettingsView } from "./ManagedToolsSettingsView";
 
 const status = {
   supported: true,
@@ -15,6 +16,53 @@ const status = {
 };
 
 describe("Computer use Settings", () => {
+  it.each([undefined, true] as const)(
+    "keeps update controls inactive without the update bridge and preserves the saved choice (%s)",
+    async (automaticUpdatesChosen) => {
+      const settings = {
+        enabled: true,
+        automaticUpdates: false,
+        ...(automaticUpdatesChosen === undefined ? {} : { automaticUpdatesChosen }),
+      };
+      const onSettingsChange = vi.fn();
+      const bridge = {
+        getComputerUseStatus: async () => status,
+        getManagedToolsStatus: async () => ({
+          supported: true,
+          automaticUpdates: true,
+          tools: [],
+        }),
+      };
+      render(
+        <ComputerUseSettingsView
+          bridge={bridge}
+          settings={settings}
+          onSettingsChange={onSettingsChange}
+          deviceTools={<ManagedToolsSettingsView bridge={bridge} />}
+        />,
+      );
+      fireEvent.click(screen.getByText("Tool updates"));
+      expect(await screen.findByText("CuaDriver 0.24.0")).toBeVisible();
+      expect(await screen.findByText("No device tools on this computer.")).toBeVisible();
+      for (const name of [
+        "Automatically update device tools",
+        "Automatically update Computer use",
+      ]) {
+        const toggle = screen.getByRole("switch", { name });
+        expect(toggle, name).toHaveAttribute("data-disabled");
+        fireEvent.click(toggle);
+      }
+      for (const name of ["Check device tools", "Check for updates"]) {
+        expect(screen.getByRole("button", { name })).toBeDisabled();
+      }
+      expect(onSettingsChange).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("switch", { name: "Enable Computer use" }));
+      expect(onSettingsChange).toHaveBeenCalledExactlyOnceWith({
+        computerUse: { ...settings, enabled: false },
+      });
+    },
+  );
+
   it("shows permission setup and persists the automatic-update choice", async () => {
     const requestComputerUsePermissions = vi.fn(async () => ({
       ...status,
@@ -25,7 +73,11 @@ describe("Computer use Settings", () => {
       <ComputerUseSettingsView
         settings={{ enabled: true, automaticUpdates: true }}
         onSettingsChange={onSettingsChange}
-        bridge={{ getComputerUseStatus: async () => status, requestComputerUsePermissions }}
+        bridge={{
+          getComputerUseStatus: async () => status,
+          requestComputerUsePermissions,
+          checkComputerUseUpdates: vi.fn(),
+        }}
       />,
     );
     expect(await screen.findByText("CuaDriver 0.24.0")).toBeInTheDocument();

@@ -18,6 +18,8 @@ import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 
 export interface ShellFrameProps {
   readonly children?: ReactNode;
+  /** Called once the bootstrapped workspace frame has committed. */
+  readonly onReady?: (() => void) | undefined;
   /** The open surface's actions, at the sheet's top-right corner. */
   readonly chrome: ReactNode;
   /**
@@ -280,6 +282,22 @@ function renderedSidebarWidth(frame: HTMLElement | null): number | undefined {
 
 export function ShellFrame(props: ShellFrameProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const reported = useRef(false);
+  useEffect(() => {
+    const notify = props.onReady;
+    if (reported.current || notify === undefined) return;
+    // Let this commit settle, including any descendant error boundary. A
+    // minimized window can have a usable layout without animation frames.
+    const timer = window.setTimeout(() => {
+      const frame = shellRef.current;
+      if (!frame?.isConnected) return;
+      if (frame.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false)
+        return;
+      reported.current = true;
+      notify();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [props.onReady]);
   const workspaceLayerRef = useRef<HTMLDivElement | null>(null);
   useDocumentOverlayFlag(
     "octantAppBackdrop",

@@ -1,6 +1,45 @@
 import { useEffect } from "react";
+import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
+import { hasLiveComposerDrafts } from "../composer/liveComposerDrafts";
+import type { NewTaskDrafts } from "../composer/useNewTaskPrompt";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { confirmFilesClose, filesCloseAsking } from "./filesCloseGuard";
+import { hasStoredPullRequestLineDrafts } from "./pullRequestLineDrafts";
+
+// The desktop stops timing a Files question when the person sees it. Only
+// bound the subsequent private storage read, never the person's answer.
+const PREVIEW_DRAFT_READ_TIMEOUT_MS = 2_000;
+
+async function frontendHasDrafts(
+  preview: boolean,
+  drafts: Pick<NewTaskDrafts, "hasContent"> | undefined,
+): Promise<boolean> {
+  const hasDrafts = () =>
+    drafts?.hasContent() ||
+    hasLiveComposerDrafts() ||
+    hasStoredPullRequestLineDrafts() ||
+    (preview ? composerThreadDrafts.getSnapshot().size > 0 : composerThreadDrafts.hasLocalDrafts());
+  // Only a preview loses the entire origin, including saved drafts and
+  // previously recovered replies. The bundled store can span other windows.
+  if (hasDrafts()) return true;
+  if (!preview) return false;
+  let timer: number | undefined;
+  try {
+    const stored = import("../composer/composerStashStore").then(({ hasStoredComposerDrafts }) =>
+      hasStoredComposerDrafts(),
+    );
+    const timeout = new Promise<boolean>((resolve) => {
+      timer = window.setTimeout(() => resolve(true), PREVIEW_DRAFT_READ_TIMEOUT_MS);
+    });
+    // A pending restore may have moved work into memory during this read.
+    return (await Promise.race([stored, timeout])) || hasDrafts();
+  } catch {
+    // Storage failure must still require explicit consent to discard.
+    return true;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 /**
  * Answers the desktop's Files close checks for this window. A `check` first
@@ -14,11 +53,18 @@ import { confirmFilesClose, filesCloseAsking } from "./filesCloseGuard";
  * answered Cancel rather than sharing the first one's consent.
  */
 export function useDesktopFilesClose(
-  hostBridge: Pick<OctantHostBridge, "replyFilesClose" | "subscribeFilesCloseRequest"> | undefined,
+  hostBridge:
+    | Pick<
+        OctantHostBridge,
+        "replyFilesClose" | "subscribeFilesCloseRequest" | "worktreeFrontendReady"
+      >
+    | undefined,
   moveInProgress?: { readonly current: boolean },
+  drafts?: Pick<NewTaskDrafts, "hasContent">,
 ): void {
   const subscribe = hostBridge?.subscribeFilesCloseRequest;
   const reply = hostBridge?.replyFilesClose;
+  const preview = hostBridge?.worktreeFrontendReady !== undefined;
   useEffect(() => {
     if (subscribe === undefined || reply === undefined) return;
     let activeId = 0;
@@ -78,7 +124,12 @@ export function useDesktopFilesClose(
           // must never see an allow beside a page that still accepts input.
           priorInert = document.body.inert;
           document.body.inert = true;
-          if (!(await reply(requestId, "allow"))) throw new Error("reply refused");
+          const warn =
+            request.kind === "check-frontend" && (await frontendHasDrafts(preview, drafts));
+          if (!current()) return;
+          if (moveInProgress?.current) throw new Error("move in progress");
+          if (!(await reply(requestId, warn ? "allow-with-drafts" : "allow")))
+            throw new Error("reply refused");
           // The request now stays held: only its release unlocks it.
         } catch {
           if (!current()) return;
@@ -97,5 +148,5 @@ export function useDesktopFilesClose(
       controller?.abort();
       finish();
     };
-  }, [subscribe, reply, moveInProgress]);
+  }, [subscribe, reply, moveInProgress, drafts, preview]);
 }

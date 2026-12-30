@@ -116,6 +116,7 @@ function createInMemoryIdbFactory() {
         return makeRequest(entry.id);
       },
       get: (id: string) => makeRequest(saved.get(id)),
+      count: () => makeRequest(saved.size),
       delete: (id: string) => {
         saved.delete(id);
         return makeRequest(undefined);
@@ -230,6 +231,29 @@ afterEach(() => {
 });
 
 describe("keeping New thread's draft", () => {
+  it("warns before losing saved or recoverable composer content in a temporary preview", async () => {
+    const { factory } = createInMemoryIdbFactory();
+    vi.stubGlobal("indexedDB", factory);
+    const store = composerStashStore.createComposerStashStore(factory);
+    const location = {
+      host: "local",
+      mode: "code" as const,
+      projectId: null,
+      composerId: "draft",
+      threadId: null,
+      windowId: "preview",
+    };
+    const empty = { text: "", files: [], caret: 0, context: [] };
+    const draft = { ...empty, text: "My work" };
+    const cleared = await store.track(location, empty);
+    expect(await composerStashStore.hasStoredComposerDrafts()).toBe(false);
+    await store.revise(cleared, draft, "");
+    expect(await composerStashStore.hasStoredComposerDrafts()).toBe(true);
+    await store.keep(location, draft);
+    expect(await store.readRecovery(location)).toBeUndefined();
+    expect(await composerStashStore.hasStoredComposerDrafts()).toBe(true);
+  });
+
   it("starts the next draft in the press's own turn once the store has loaded, so a key typed straight after lands there", async () => {
     vi.stubGlobal("indexedDB", {});
     stubStashStore();

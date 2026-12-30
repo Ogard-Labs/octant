@@ -28,9 +28,19 @@ import {
 
 const FILES_CLOSE_ACK_TIMEOUT_MS = 5_000;
 
-type CloseRequestPhase = "sent" | "acknowledged" | "confirming-unavailable" | "held";
+type CloseRequestPhase =
+  | "sent"
+  | "acknowledged"
+  | "confirming-unavailable"
+  | "confirming-drafts"
+  | "held";
+
+type ClosePurpose = "close" | "switch" | "restore";
 
 interface CloseRequest {
+  readonly purpose: ClosePurpose;
+  readonly previewClose: boolean;
+  hasDrafts?: boolean;
   readonly id: number;
   phase: CloseRequestPhase;
   readonly resolve: (allowed: boolean) => void;
@@ -65,7 +75,9 @@ export interface DesktopFilesClose {
    * held — refuses rather than opening a second prompt or bypassing the
    * first.
    */
-  readonly prepare: (window: BrowserWindow) => Promise<boolean>;
+  readonly prepare: (window: BrowserWindow, purpose?: ClosePurpose) => Promise<boolean>;
+  /** True only for the replace-frontend approval being held. */
+  readonly hasDrafts: (window: BrowserWindow) => boolean;
   /**
    * The window's renderer approved a close and still holds it. Only the
    * close path consumes this; nothing else may treat a hold as permission.
@@ -150,10 +162,12 @@ export function createDesktopFilesClose(options?: {
    * renderer simply refuses, as it always did.
    */
   readonly confirmUnavailable?: (window: BrowserWindow, signal: AbortSignal) => Promise<boolean>;
+  readonly previewWindow?: (window: BrowserWindow) => boolean;
+  readonly confirmDiscard?: (window: BrowserWindow, signal: AbortSignal) => Promise<boolean>;
+  readonly confirmRestore?: (window: BrowserWindow, signal: AbortSignal) => Promise<boolean>;
 }): DesktopFilesClose {
   const timer = options?.timer ?? realTimer;
   const ackTimeoutMs = options?.ackTimeoutMs ?? FILES_CLOSE_ACK_TIMEOUT_MS;
-  const confirmUnavailable = options?.confirmUnavailable;
   const requests = new Map<BrowserWindow, CloseRequest>();
   let nextRequestId = 1;
   let preflight = false;
@@ -202,7 +216,7 @@ export function createDesktopFilesClose(options?: {
 
   function pending(window: BrowserWindow): boolean {
     const phase = requests.get(window)?.phase;
-    return phase === "sent" || phase === "acknowledged" || phase === "confirming-unavailable";
+    return phase !== undefined && phase !== "held";
   }
 
   /** Raises the window that has a question for the person to answer. */
@@ -224,6 +238,14 @@ export function createDesktopFilesClose(options?: {
   function askUnavailable(window: BrowserWindow, request: CloseRequest): void {
     if (requests.get(window) !== request) return;
     if (request.phase !== "sent" && request.phase !== "acknowledged") return;
+    // A broken page cannot authorize a new build. Only returning to the
+    // bundled frontend has its own explicit native escape.
+    const confirmUnavailable =
+      request.purpose === "close"
+        ? options?.confirmUnavailable
+        : request.purpose === "restore"
+          ? options?.confirmRestore
+          : undefined;
     if (confirmUnavailable === undefined || window.isDestroyed()) {
       release(window);
       return;
@@ -271,13 +293,21 @@ export function createDesktopFilesClose(options?: {
       });
   }
 
-  function prepare(window: BrowserWindow): Promise<boolean> {
+  function prepare(window: BrowserWindow, purpose: ClosePurpose = "close"): Promise<boolean> {
     if (window.isDestroyed()) return Promise.resolve(false);
     if (requests.has(window)) return Promise.resolve(false);
     const id = nextRequestId;
     nextRequestId += 1;
     return new Promise<boolean>((resolve) => {
-      const request: CloseRequest = { id, phase: "sent", resolve, ackHandle: undefined };
+      const previewClose = purpose === "close" && options?.previewWindow?.(window) === true;
+      const request: CloseRequest = {
+        id,
+        purpose,
+        previewClose,
+        phase: "sent",
+        resolve,
+        ackHandle: undefined,
+      };
       requests.set(window, request);
       // Only the acknowledgement is timed: the person's answer may take as
       // long as it takes, and an acknowledgement that never arrives never
@@ -288,7 +318,7 @@ export function createDesktopFilesClose(options?: {
       try {
         window.webContents.send(DESKTOP_IPC_CHANNELS.filesCloseRequest, {
           requestId: id,
-          kind: "check",
+          kind: purpose === "close" && !previewClose ? "check" : "check-frontend",
         } satisfies FilesCloseRequestPayload);
       } catch {
         askUnavailable(window, request);
@@ -303,15 +333,20 @@ export function createDesktopFilesClose(options?: {
     if (request === undefined || request.id !== decoded.requestId) return false;
     // The native fallback owns the question now: nothing a late renderer
     // says — including a cancel — may answer for it.
-    if (request.phase === "confirming-unavailable") return false;
+    if (request.phase === "confirming-unavailable" || request.phase === "confirming-drafts")
+      return false;
     switch (decoded.answer) {
       case "checking":
         if (request.phase !== "sent") return false;
         request.phase = "acknowledged";
         timer.clear(request.ackHandle);
+        if (request.purpose !== "close" || request.previewClose) {
+          request.ackHandle = timer.set(() => askUnavailable(window, request), ackTimeoutMs);
+        }
         return true;
       case "prompting":
         if (request.phase !== "acknowledged") return false;
+        if (request.purpose !== "close" || request.previewClose) timer.clear(request.ackHandle);
         // The renderer is showing the question: the window holding it must
         // be visible to answer. Once per request — a retried prompt must
         // not yank focus back to it.
@@ -320,9 +355,36 @@ export function createDesktopFilesClose(options?: {
           reveal(window);
         }
         return true;
+      case "allow-with-drafts":
       case "allow":
+        if (
+          decoded.answer === "allow-with-drafts" &&
+          request.purpose === "close" &&
+          !request.previewClose
+        )
+          return false;
         // An allow only counts after the renderer acknowledged it is asking.
         if (request.phase !== "acknowledged") return false;
+        timer.clear(request.ackHandle);
+        request.hasDrafts = decoded.answer === "allow-with-drafts";
+        if (request.hasDrafts && request.previewClose) {
+          // A preview's browser storage goes away on window close and quit
+          // too. A renderer acknowledging drafts is never discard consent.
+          request.phase = "confirming-drafts";
+          const confirmation = new AbortController();
+          request.confirmation = confirmation;
+          void Promise.resolve()
+            .then(() => options?.confirmDiscard?.(window, confirmation.signal))
+            .catch(() => false)
+            .then((accepted) => {
+              if (requests.get(window) !== request || confirmation.signal.aborted) return;
+              request.confirmation = undefined;
+              if (!accepted || window.isDestroyed()) return release(window);
+              request.phase = "held";
+              request.resolve(true);
+            });
+          return true;
+        }
         request.phase = "held";
         request.resolve(true);
         return true;
@@ -408,6 +470,7 @@ export function createDesktopFilesClose(options?: {
       window.once("closed", () => invalidate(window));
     },
     prepare,
+    hasDrafts: (window) => holds(window) && requests.get(window)?.hasDrafts === true,
     holds,
     pending,
     preflighting: () => preflight,

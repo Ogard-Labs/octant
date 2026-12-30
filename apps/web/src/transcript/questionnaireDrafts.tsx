@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useLiveComposerDraft } from "../composer/liveComposerDrafts";
 
 export interface QuestionnaireDraftIdentity {
   readonly scope: string;
@@ -25,6 +26,16 @@ interface StoredDraft {
   readonly draft: QuestionnaireDraft;
 }
 
+function hasContent(draft: QuestionnaireDraft): boolean {
+  return (
+    draft.files.length > 0 ||
+    draft.comment.trim() !== "" ||
+    draft.answers.some(
+      (answer) => answer.selectedOptionIds.length > 0 || (answer.customAnswer ?? "").trim() !== "",
+    )
+  );
+}
+
 function createQuestionnaireDrafts() {
   const scopes = new Map<string, Map<string, StoredDraft>>();
   const listeners = new Set<() => void>();
@@ -32,6 +43,12 @@ function createQuestionnaireDrafts() {
     for (const listener of listeners) listener();
   };
   return {
+    hasContent: () => {
+      for (const requests of scopes.values()) {
+        for (const entry of requests.values()) if (hasContent(entry.draft)) return true;
+      }
+      return false;
+    },
     read: (identity: QuestionnaireDraftIdentity) =>
       scopes.get(identity.scope)?.get(identity.requestId),
     write: (identity: QuestionnaireDraftIdentity, value: StoredDraft | undefined) => {
@@ -75,6 +92,7 @@ export function QuestionnaireDraftsProvider(props: {
   readonly children: ReactNode;
 }) {
   const drafts = useMemo(createQuestionnaireDrafts, [props.serverUrl, props.windowId]);
+  useLiveComposerDraft(drafts.hasContent);
   return (
     <QuestionnaireDraftsContext.Provider value={drafts}>
       {props.children}
@@ -129,6 +147,7 @@ export function useQuestionnaireDraft(
       drafts?.write(identity, undefined);
   }, [drafts, identity, stored, definition]);
   const current = stored?.definition === definition ? stored.draft : local;
+  useLiveComposerDraft((identity === undefined || drafts === undefined) && hasContent(current));
   const setDraft = (update: (draft: QuestionnaireDraft) => QuestionnaireDraft) => {
     if (identity !== undefined && drafts !== undefined) {
       const latest = drafts.read(identity);

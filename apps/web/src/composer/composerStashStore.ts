@@ -194,6 +194,19 @@ function savedDraftsChanged<Value>(value: Value): Value {
   return value;
 }
 
+/** Replacing a preview expires its private origin, including explicitly saved drafts. */
+export async function hasStoredComposerDrafts(): Promise<boolean> {
+  if (globalThis.indexedDB === undefined) return false;
+  return inDraftStorage(globalThis.indexedDB, "readonly", async (saved, recovered) => {
+    const [count, records] = await Promise.all([
+      result(saved.count()),
+      result(recovered.getAll()) as Promise<ComposerDraftRecovery[]>,
+    ]);
+    // Completed moves can leave an empty recovery marker.
+    return count > 0 || records.some((record) => hasComposerStashContent(record.draft));
+  });
+}
+
 /** IndexedDB keeps the exact file bytes and serializes a move across renderer windows. */
 export function createComposerStashStore(factory: IDBFactory) {
   return {

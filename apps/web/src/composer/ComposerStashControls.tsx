@@ -1,4 +1,6 @@
 import { createContext, lazy, Suspense, type RefObject } from "react";
+import { hasComposerStashContent } from "./composerStashDraft";
+import { useLiveComposerDraft } from "./liveComposerDrafts";
 import type { ComposerStashBinding } from "./useComposerStash";
 
 export interface ComposerStashScope {
@@ -21,6 +23,7 @@ const ComposerStashActions = lazy(() =>
 );
 
 export function ComposerStashControls(props: ComposerStashControlsProps) {
+  useLiveComposerDraft(hasComposerStashContent(props.binding.draft));
   return (
     <Suspense fallback={null}>
       <ComposerStashActions {...props} />

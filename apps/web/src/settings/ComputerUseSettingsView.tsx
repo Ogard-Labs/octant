@@ -143,6 +143,7 @@ export function ComputerUseSettingsView(props: {
   const setup = useComputerUseSetup(bridge, props.settings.enabled);
   const { status, error, busy, run } = setup;
   const supported = status?.supported === true;
+  const canUpdate = supported && bridge?.checkComputerUseUpdates !== undefined;
   // Known to be unable to use its own apps: it is no Mac, or its own app
   // answers that it cannot.
   const unable =
@@ -402,7 +403,7 @@ export function ComputerUseSettingsView(props: {
                   label="Automatically update Computer use"
                   describedBy="computer-use-automatic-updates-description"
                   checked={props.settings.automaticUpdates}
-                  disabled={busy}
+                  disabled={busy || !canUpdate}
                   onCheckedChange={(automaticUpdates) =>
                     props.onSettingsChange({
                       computerUse: {
@@ -434,7 +435,7 @@ export function ComputerUseSettingsView(props: {
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={busy || !supported || bridge?.checkComputerUseUpdates === undefined}
+                  disabled={busy || !canUpdate}
                   onClick={() => void run(bridge?.checkComputerUseUpdates)}
                 >
                   Check for updates

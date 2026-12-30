@@ -363,6 +363,7 @@ export interface OctantHostBridge {
   readonly checkForAppUpdate: () => Promise<AppUpdateState>;
   readonly downloadAppUpdate: () => Promise<AppUpdateState>;
   readonly installAppUpdate: () => Promise<AppUpdateInstallOutcome>;
+  readonly setAppUpdateRing: (ring: string) => Promise<AppUpdateState>;
   readonly setAutomaticAppUpdateChecks: (enabled: boolean) => Promise<AppUpdateState>;
   readonly subscribeAppUpdateState: (listener: (state: AppUpdateState) => void) => () => void;
   readonly appUpdatePreferenceScope?: "local";
@@ -577,7 +578,7 @@ export interface OctantHostBridge {
    */
   readonly replyFilesClose: (
     requestId: number,
-    answer: "checking" | "prompting" | "allow" | "cancel",
+    answer: "checking" | "prompting" | "allow" | "allow-with-drafts" | "cancel",
   ) => Promise<boolean>;
   /**
    * The desktop asking this window to show a dialog it would otherwise show
@@ -747,7 +748,7 @@ function filesCloseMethods(ipc: IpcRendererPort) {
     },
     replyFilesClose: async (
       requestId: number,
-      answer: "checking" | "prompting" | "allow" | "cancel",
+      answer: "checking" | "prompting" | "allow" | "allow-with-drafts" | "cancel",
     ) => {
       if (
         !Number.isSafeInteger(requestId) ||
@@ -755,6 +756,7 @@ function filesCloseMethods(ipc: IpcRendererPort) {
         (answer !== "checking" &&
           answer !== "prompting" &&
           answer !== "allow" &&
+          answer !== "allow-with-drafts" &&
           answer !== "cancel")
       )
         throw new TypeError("Invalid Files close reply.");
@@ -4125,6 +4127,41 @@ function applicationIdentityArgument(
   );
 }
 
+/**
+ * Start with the existing client profile to omit pairing and host management.
+ * Nightly's own-data choice and local updates are also absent here. No method
+ * on this bridge may choose, reload or restore a worktree.
+ */
+function worktreeBridge(bridge: OctantHostBridge, ipc: IpcRendererPort) {
+  const {
+    managedInOctant: _client,
+    readDiagnosticBuild: _diagnostics,
+    readNightlyData: _data,
+    chooseNightlyData: _choose,
+    removeNightlyTestData: _remove,
+    relaunchNightly: _relaunch,
+    previewNightlyOctantImport: _previewImport,
+    importNightlyOctantData: _import,
+    checkComputerUseUpdates: _computerUpdates,
+    checkManagedToolUpdates: _toolUpdates,
+    setManagedToolAutomaticUpdates: _automaticTools,
+    checkForAppUpdate: _check,
+    downloadAppUpdate: _download,
+    installAppUpdate: _install,
+    setAutomaticAppUpdateChecks: _automatic,
+    subscribeAppUpdateState: _subscribe,
+    setAppUpdateRing: _ring,
+    ...workspace
+  } = bridge;
+  return {
+    ...workspace,
+    windowChrome: "system-frame",
+    worktreeFrontendReady: () => {
+      void ipc.invoke(IPC_CHANNELS.worktreeFrontendReady).catch(() => undefined);
+    },
+  };
+}
+
 export function installHostBridge(
   context: ContextBridgePort,
   ipc: IpcRendererPort,
@@ -4137,6 +4174,7 @@ export function installHostBridge(
   nightlyClient = process.argv.includes("--octant-nightly-client"),
   perfTrace = process.env.OCTANT_PERF_TRACE === "1",
   nameServerInLocation: (serverUrl: string) => void = nameServerInWindowLocation,
+  preview = process.argv.includes("--octant-worktree-preview"),
 ): void {
   // The renderer's opt-in interaction marks read this flag off the main
   // world, and contextIsolation gives them no process.env — the preload is
@@ -4153,17 +4191,19 @@ export function installHostBridge(
       return ipc.invoke(channel, ...args);
     },
   };
+  const worktree = preview && !nightlyClient && applicationIdentity?.data === "test-data";
+  const bridge = createHostBridge(
+    held,
+    projectWindowCapability,
+    initialProjectTarget,
+    platform,
+    windowId,
+    localUpdatePreferences,
+    applicationIdentity,
+    nightlyClient || worktree,
+  );
   context.exposeInMainWorld(HOST_BRIDGE_KEY, {
-    ...createHostBridge(
-      held,
-      projectWindowCapability,
-      initialProjectTarget,
-      platform,
-      windowId,
-      localUpdatePreferences,
-      applicationIdentity,
-      nightlyClient,
-    ),
+    ...(worktree ? worktreeBridge(bridge, held) : bridge),
     windowStarted: () => started,
   });
 }

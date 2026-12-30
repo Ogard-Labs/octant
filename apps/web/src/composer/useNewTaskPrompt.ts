@@ -111,6 +111,8 @@ export interface ToolsOffDraft {
 }
 
 export interface NewTaskDrafts {
+  /** Includes drafts in other panes and inactive start surfaces of this window. */
+  readonly hasContent: () => boolean;
   /** The window supplies the authority for durable background starts. */
   readonly firstSendHost?: () => Promise<string>;
   readonly readToolsOff: (scope: string) => ToolsOffDraft | undefined;
@@ -206,6 +208,13 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   };
   return {
     windowId,
+    hasContent: () =>
+      drafts.size > 0 ||
+      images.size > 0 ||
+      createFrom.size > 0 ||
+      mentionChips.size > 0 ||
+      extensionReceipts.size > 0 ||
+      toolsOff.size > 0,
     discardRecovery: (scope) => {
       if (globalThis.indexedDB === undefined) return;
       const done = Promise.all([discards.get(scope), import("./composerStashStore")])

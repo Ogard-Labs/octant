@@ -15,6 +15,7 @@ import { settingId } from "./registry";
  */
 export function ProviderRuntimeSettings(props: {
   readonly focusedSetting?: SettingsSettingId | undefined;
+  readonly worktreePreview?: boolean;
   readonly settings: ShellSettings;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => unknown;
 }) {
@@ -105,11 +106,30 @@ export function ProviderRuntimeSettings(props: {
           </SettingsFold>
         </div>
       </SettingsSection>
-      <ProviderCredentialPassThroughSettings
-        focusedSetting={focusedSetting}
-        onChange={(next) => props.onSettingsChange({ providerCredentialPassThrough: next })}
-        value={props.settings.providerCredentialPassThrough}
-      />
+      {props.worktreePreview ? (
+        <SettingsSection title="Host credentials">
+          <div className="setgroup">
+            <SettingRow
+              label="Provider access"
+              description="Choose View → Restore Bundled UI to change which host credentials providers can use."
+              focused={
+                focusedSetting === "provider-credential-pass-through-add" ||
+                focusedSetting === "provider-credential-pass-through"
+              }
+              scope="host"
+              settingId="provider-credential-pass-through"
+            >
+              {null}
+            </SettingRow>
+          </div>
+        </SettingsSection>
+      ) : (
+        <ProviderCredentialPassThroughSettings
+          focusedSetting={focusedSetting}
+          onChange={(next) => props.onSettingsChange({ providerCredentialPassThrough: next })}
+          value={props.settings.providerCredentialPassThrough}
+        />
+      )}
     </>
   );
 }

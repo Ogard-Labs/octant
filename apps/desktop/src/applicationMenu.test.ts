@@ -306,3 +306,51 @@ describe("Windows and Linux menu", () => {
     expect(window.close).toHaveBeenCalledOnce();
   });
 });
+
+describe("Nightly worktree commands", () => {
+  const view = (preview: boolean, inert = false) => {
+    const select = vi.fn();
+    const reload = vi.fn();
+    const restore = vi.fn();
+    const items = buildWindowsLinuxMenuTemplate({
+      appName: "Octant Nightly",
+      onOpenSettings: vi.fn(),
+      onQuit: vi.fn(),
+      developerTools: true,
+      onViewCommand: vi.fn(),
+      pageIsInert: () => inert,
+      worktree: preview
+        ? { kind: "preview", name: "example", newBuild: true, reload, restore }
+        : { kind: "bundled", select },
+    }).find(({ label }) => label === "View")?.submenu;
+    if (!Array.isArray(items)) throw new Error("View menu unavailable");
+    const click = (name: string) =>
+      items.find(({ label }) => label === name)?.click?.({} as never, {} as never, {} as never);
+    return { items, click, select, restore, reload };
+  };
+
+  it("offers selection only from the native menu and respects a modal question", () => {
+    const regular = view(false);
+    regular.click("Preview Worktree Frontend…");
+    expect(regular.select).toHaveBeenCalledOnce();
+    const busy = view(false, true);
+    busy.click("Preview Worktree Frontend…");
+    expect(busy.select).not.toHaveBeenCalled();
+  });
+
+  it("keeps restore reachable while the page is inert and replaces unguarded reload and fullscreen", () => {
+    const preview = view(true, true);
+    expect(preview.items.map((item) => item.role)).not.toEqual(expect.arrayContaining(["reload"]));
+    expect(
+      preview.items.some(({ role }) => role === "forceReload" || role === "togglefullscreen"),
+    ).toBe(false);
+    expect(preview.items.some(({ label }) => label?.includes("New build ready"))).toBe(true);
+    preview.click("Reload Worktree Frontend");
+    expect(preview.reload).not.toHaveBeenCalled();
+    preview.click("Restore Bundled UI");
+    expect(preview.restore).toHaveBeenCalledOnce();
+    const active = view(true);
+    active.click("Reload Worktree Frontend");
+    expect(active.reload).toHaveBeenCalledOnce();
+  });
+});

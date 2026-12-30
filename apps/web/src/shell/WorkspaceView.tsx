@@ -54,6 +54,7 @@ import { ComposerNoticeProvider, type ComposerNoticeItem } from "../composer/Com
 import { createPortal } from "react-dom";
 import { OctantToast } from "../ui/base/OctantToast";
 import { WindowNoticeStackContext } from "./windowNotice";
+import { windowRecovery } from "./windowRecovery";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
 import {
   OutsideContentProvider,
@@ -4269,9 +4270,8 @@ class CodeWorkspaceErrorBoundary extends Component<
     if (!this.state.failed) return this.props.children;
     return (
       <OctantEmpty
-        action={{ label: "Reload Octant", onClick: () => globalThis.location.reload() }}
+        {...windowRecovery("Reload Octant to try opening this view again.")}
         eyebrow="Workspace"
-        message="Reload Octant to try opening this view again."
         state="warning"
         title="View unavailable"
       />

@@ -3,6 +3,7 @@ import {
   ProjectRootPickerError,
   createProjectRootPicker,
   createProjectWindowAuthority,
+  revokeUncertainWindowRenderer,
   generateProjectBridgeToken,
 } from "./projectRootPicker";
 
@@ -447,3 +448,169 @@ describe("createProjectRootPicker", () => {
     }
   });
 });
+
+describe("Nightly renderer replacement", () => {
+  it("retries a lost reply with the same two tokens and revokes only this generation", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("response lost"))
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    const expectedOrigin = "octant-worktree://" + "1".repeat(48);
+    const next = await createProjectWindowAuthority({
+      desktopBridgeSecret,
+      fetch,
+      serverUrl,
+      windowId,
+      renderer: { kind: "rotate", generation: 3, origin: expectedOrigin },
+    });
+    expect(fetch.mock.calls[0]?.[1].method).toBe("PUT");
+    expect(fetch.mock.calls[1]?.[1].body).toBe(fetch.mock.calls[0]?.[1].body);
+    expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toEqual({
+      windowId,
+      expectedGeneration: 2,
+      newCapability: next.capability,
+      newRendererIdentity: next.rendererIdentity,
+      newExpectedOrigin: expectedOrigin,
+      previewProfile: true,
+    });
+    await next.revoke();
+    expect(JSON.parse(fetch.mock.calls[2]?.[1].body)).toEqual({ windowId, rendererGeneration: 3 });
+  });
+
+  it("restores only the restricted profile on a fresh host and never downgrades a refused rotation", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValue(new Response(null, { status: 409 }));
+    const origin = "octant-worktree://" + "2".repeat(48);
+    await createProjectWindowAuthority({
+      desktopBridgeSecret,
+      fetch,
+      serverUrl,
+      windowId,
+      renderer: { kind: "resume", generation: 1, origin },
+    });
+    expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toMatchObject({
+      windowId,
+      rendererGeneration: 1,
+      expectedOrigin: origin,
+      previewProfile: true,
+    });
+    await expect(
+      createProjectWindowAuthority({
+        desktopBridgeSecret,
+        fetch,
+        serverUrl,
+        windowId,
+        renderer: { kind: "rotate", generation: 2, origin: null },
+      }),
+    ).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1]?.[1].body)).toMatchObject({
+      newExpectedOrigin: null,
+      previewProfile: false,
+    });
+  });
+});
+
+it("confirms an ambiguous rotation through a read-only shell request with both new proofs", async () => {
+  const origin = "octant-worktree://" + "3".repeat(48);
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockResolvedValueOnce(new Response("{}"));
+  const current = await createProjectWindowAuthority({
+    desktopBridgeSecret,
+    fetch,
+    serverUrl,
+    windowId,
+    renderer: { kind: "rotate", generation: 3, origin },
+  });
+  expect(fetch.mock.calls[2]?.[0]).toBe(serverUrl + "api/shell/bootstrap");
+  expect(fetch.mock.calls[2]?.[1]).toMatchObject({
+    method: "GET",
+    redirect: "error",
+    headers: {
+      "x-octant-window-capability": current.capability,
+      "x-octant-renderer-identity": current.rendererIdentity,
+      origin,
+    },
+  });
+  expect(fetch.mock.calls[2]?.[1].headers).not.toHaveProperty("x-octant-desktop-secret");
+});
+it("does not replay the accepted origin or any proof to a replaced host", async () => {
+  let sameHost = true;
+  const fetch = vi.fn(async () => {
+    sameHost = false;
+    throw new Error("gone");
+  });
+  await expect(
+    createProjectWindowAuthority({
+      desktopBridgeSecret,
+      fetch,
+      serverUrl,
+      windowId,
+      sameHost: () => sameHost,
+      renderer: { kind: "rotate", generation: 1, origin: null },
+    }),
+  ).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it("never takes a failed bootstrap check as permission to load an ambiguous renderer", async () => {
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  const uncertain = vi.fn();
+  await expect(
+    createProjectWindowAuthority({
+      desktopBridgeSecret,
+      fetch,
+      serverUrl,
+      windowId,
+      uncertain,
+      renderer: { kind: "rotate", generation: 2, origin: null },
+    }),
+  ).rejects.toThrow();
+  expect(uncertain).toHaveBeenCalledOnce();
+  expect(fetch.mock.calls[2]?.[1].headers).not.toHaveProperty("origin");
+});
+
+it.each(["confirmed", "refused", "host-changed"] as const)(
+  "reconciles only a proven generation on final close (%s)",
+  async (outcome) => {
+    let same = true;
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        if (outcome === "host-changed") same = false;
+        return new Response("{}", { status: outcome === "refused" ? 401 : 200 });
+      })
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    await revokeUncertainWindowRenderer(
+      {
+        desktopBridgeSecret,
+        fetch,
+        serverUrl,
+        windowId,
+        sameHost: () => same,
+        appQuitting: () => true,
+      },
+      { capability: "candidate", rendererIdentity: "new", origin: null, generation: 2 },
+    );
+    expect(fetch.mock.calls[0]?.[1].method).toBe("GET");
+    expect(fetch.mock.calls[0]?.[1].headers).not.toHaveProperty("x-octant-desktop-secret");
+    expect(fetch).toHaveBeenCalledTimes(outcome === "confirmed" ? 2 : 1);
+    if (outcome === "confirmed") {
+      const req = fetch.mock.calls[1]?.[1];
+      expect(req.method).toBe("DELETE");
+      expect(JSON.parse(req.body)).toEqual({
+        windowId,
+        rendererGeneration: 2,
+        desktopQuitAccepted: true,
+      });
+    }
+  },
+);

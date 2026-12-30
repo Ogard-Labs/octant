@@ -85,3 +85,24 @@ describe("window startup gate", () => {
     expect(refuses("http://127.0.0.1:13773/api/shell/bootstrap")).toBe(false);
   });
 });
+
+it("does not give a replacement the old window's startup answer or a development origin exemption", async () => {
+  const gate = createWindowStartupGate();
+  gate.hold(9);
+  expect(
+    refusesHeldRendererRequest({
+      gate,
+      webContentsId: 9,
+      url: "http://127.0.0.1:13774/api/shell/bootstrap",
+    }),
+  ).toBe(true);
+  const old = gate.answer(9, () => undefined);
+  gate.end(9);
+  await expect(old).resolves.toBeNull();
+  await expect(
+    gate.answer(10, () => {
+      throw new Error("not registered");
+    }),
+  ).rejects.toThrow(WINDOW_START_REFUSED);
+  await expect(gate.answer(10, () => undefined)).resolves.toEqual({});
+});

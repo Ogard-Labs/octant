@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { hasLiveComposerDrafts } from "../composer/liveComposerDrafts";
 import { QuestionnaireDraftsProvider } from "./questionnaireDrafts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -539,9 +540,11 @@ describe("inline questionnaires", () => {
     await user.click(screen.getByRole("checkbox", { name: "PDF Recommended" }));
     await user.click(screen.getByRole("radio", { name: "Save only" }));
     await user.type(await openComment(user), "Submitted note");
+    expect(hasLiveComposerDrafts()).toBe(true);
     await user.click(screen.getByRole("button", { name: "Send answers" }));
     await user.click(await screen.findByText("Answers sent · Choices"));
     expect(screen.getByText("Submitted note")).toBeVisible();
+    expect(hasLiveComposerDrafts()).toBe(false);
     rerender(wrap(<p>Inbox</p>));
     rerender(wrap(card));
     expect(screen.getByRole("checkbox", { name: "PDF Recommended" })).not.toBeChecked();
@@ -584,8 +587,10 @@ describe("inline questionnaires", () => {
     await user.dblClick(screen.getByRole("button", { name: "Send answers" }));
     expect(submit).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Sending answers…" })).toBeDisabled();
+    expect(hasLiveComposerDrafts()).toBe(true);
     finish(true);
     expect(await screen.findByText("Answers sent · Choice")).toBeVisible();
+    expect(hasLiveComposerDrafts()).toBe(false);
   });
   it("reconstructs readable labels and comments from the saved response", async () => {
     const user = userEvent.setup();

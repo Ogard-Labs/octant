@@ -3,6 +3,7 @@ import {
   type CodeProjectPullRequestReviewLineComment,
 } from "@octant/contracts";
 import { useCallback, useState } from "react";
+import { useLiveComposerDraft } from "../composer/liveComposerDrafts";
 
 /**
  * A line comment the person drafted for GitHub. It belongs to the head it was
@@ -21,9 +22,10 @@ export interface PullRequestLineDraft {
 }
 
 export const MAX_PULL_REQUEST_LINE_DRAFTS = MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS;
+const LINE_DRAFTS_PREFIX = "octant.pullRequests.lineDrafts.v1:";
 
 export function pullRequestLineDraftsKey(repository: string, number: number): string {
-  return `octant.pullRequests.lineDrafts.v1:${repository}#${String(number)}`;
+  return `${LINE_DRAFTS_PREFIX}${repository}#${String(number)}`;
 }
 
 /** The comments of one review, in the order the person drafted them. */
@@ -66,6 +68,21 @@ function readDrafts(key: string): ReadonlyArray<PullRequestLineDraft> {
   }
 }
 
+/** A replacement window loses this tab's GitHub and GitLab reviews, even on older heads. */
+export function hasStoredPullRequestLineDrafts(): boolean {
+  try {
+    const storage = globalThis.sessionStorage;
+    if (storage === undefined) return false;
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(LINE_DRAFTS_PREFIX) && readDrafts(key).length > 0) return true;
+    }
+  } catch {
+    // A blocked store still has the open review's live draft check.
+  }
+  return false;
+}
+
 function writeDrafts(key: string, drafts: ReadonlyArray<PullRequestLineDraft>): void {
   try {
     if (drafts.length === 0) globalThis.sessionStorage?.removeItem(key);
@@ -83,6 +100,7 @@ function writeDrafts(key: string, drafts: ReadonlyArray<PullRequestLineDraft>): 
 export function usePullRequestLineDrafts(key: string) {
   const [state, setState] = useState(() => ({ key, drafts: readDrafts(key) }));
   const current = state.key === key ? state.drafts : readDrafts(key);
+  useLiveComposerDraft(current.length > 0);
   if (state.key !== key) setState({ key, drafts: current });
 
   const update = useCallback(

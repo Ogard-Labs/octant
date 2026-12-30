@@ -93,6 +93,7 @@ export const DESKTOP_IPC_CHANNELS = {
   close: "octant:window:close",
   projectWindowCapability: "octant:window:project-capability",
   windowStartup: "octant:window:startup",
+  worktreeFrontendReady: "octant:window:worktree-ready",
   maximizeOrRestore: "octant:window:maximize-or-restore",
   minimize: "octant:window:minimize",
   openCodeExternalEditor: "octant:code:open-external-editor",
@@ -202,12 +203,12 @@ export const DESKTOP_IPC_CHANNELS = {
  */
 export interface FilesCloseRequestPayload {
   readonly requestId: number;
-  readonly kind: "check" | "release";
+  readonly kind: "check" | "check-frontend" | "release";
 }
 
 export interface FilesCloseReplyPayload {
   readonly requestId: number;
-  readonly answer: "checking" | "prompting" | "allow" | "cancel";
+  readonly answer: "checking" | "prompting" | "allow" | "allow-with-drafts" | "cancel";
 }
 
 /** Decodes the Files close request at the boundary it enters; anything else is refused. */
@@ -218,7 +219,7 @@ export function decodeFilesCloseRequest(value: unknown): FilesCloseRequestPayloa
     typeof requestId !== "number" ||
     !Number.isSafeInteger(requestId) ||
     requestId < 1 ||
-    (kind !== "check" && kind !== "release")
+    (kind !== "check" && kind !== "check-frontend" && kind !== "release")
   )
     return undefined;
   return { requestId, kind };
@@ -232,7 +233,11 @@ export function decodeFilesCloseReply(value: unknown): FilesCloseReplyPayload | 
     typeof requestId !== "number" ||
     !Number.isSafeInteger(requestId) ||
     requestId < 1 ||
-    (answer !== "checking" && answer !== "prompting" && answer !== "allow" && answer !== "cancel")
+    (answer !== "checking" &&
+      answer !== "prompting" &&
+      answer !== "allow" &&
+      answer !== "allow-with-drafts" &&
+      answer !== "cancel")
   )
     return undefined;
   return { requestId, answer };

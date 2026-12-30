@@ -6,6 +6,7 @@ import type {
 } from "@octant/contracts";
 import { hasGitlabQuickActionLine } from "@octant/domain/gitlab-quick-actions";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLiveComposerDraft } from "../composer/liveComposerDrafts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -106,6 +107,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
   const [replyThread, setReplyThread] = useState<string>();
   const [reply, setReply] = useState("");
   const [reviewNote, setReviewNote] = useState("");
+  useLiveComposerDraft(comment.trim() !== "" || reply.trim() !== "" || reviewNote.trim() !== "");
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const readSequence = useRef(0);
   const { loadContext, onActionsOff } = props;
