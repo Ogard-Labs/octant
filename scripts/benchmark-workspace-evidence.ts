@@ -78,6 +78,8 @@ export interface CaptureProvenance {
 }
 
 export interface VisibleThreadSwitchAttempt {
+  readonly phase?: "idle" | "streaming";
+  readonly burstStartedAtMs?: number;
   readonly requestedThreadId: string;
   readonly requestedAtMs: number;
   readonly selectedAtMs?: number;
@@ -395,6 +397,19 @@ export function evaluateVisibleThreadSwitch(
       status: "incomplete",
       threadId: attempt.requestedThreadId,
       reason: "Invalid or non-monotonic switch timestamps.",
+    };
+  }
+  if (
+    attempt.phase === "streaming" &&
+    (attempt.burstStartedAtMs === undefined ||
+      !Number.isFinite(attempt.burstStartedAtMs) ||
+      attempt.burstStartedAtMs < attempt.requestedAtMs ||
+      attempt.burstStartedAtMs >= Math.max(attempt.transcriptReadyAtMs, attempt.composerUsableAtMs))
+  ) {
+    return {
+      status: "incomplete",
+      threadId: attempt.requestedThreadId,
+      reason: "No scripted burst started between the request and the usable pane.",
     };
   }
   const selectionMs =

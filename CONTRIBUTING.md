@@ -145,9 +145,10 @@ warmup pair per phase and records nine pairs in each store's
 `scale-benchmark.json`. Timing starts at `thread-open-requested` and ends at
 `thread-switch-ready` after paint, when the requested pane has both a visible
 transcript and a usable composer. The idle series sends no new replies. The
-streaming series triggers a scripted burst on every open. To include these
-series in the standalone scale command above, build `apps/web` first and set
-`OCTANT_SCALE_RENDERER=1`.
+streaming series triggers a scripted burst on every open. The report rejects
+a streaming sample unless the host started the burst between the request and
+the usable pane. To include these series in the standalone scale command
+above, build `apps/web` first and set `OCTANT_SCALE_RENDERER=1`.
 
 The paired simulation runs one and three clients through the shared refresh
 scheduler and navigation readers. Each profile excludes the initial load and

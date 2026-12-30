@@ -168,6 +168,28 @@ describe("workspace performance evidence aggregation", () => {
     });
   });
 
+  it("counts streaming switches only when a burst starts before the pane is ready", () => {
+    const attempt = {
+      phase: "streaming",
+      requestedThreadId: "a",
+      renderedThreadId: "a",
+      requestedAtMs: 10,
+      transcriptReadyAtMs: 18,
+      composerUsableAtMs: 22,
+    } as const;
+    expect(evaluateVisibleThreadSwitch(attempt).status).toBe("incomplete");
+    for (const burstStartedAtMs of [9, 22, 25, Number.NaN]) {
+      expect(evaluateVisibleThreadSwitch({ ...attempt, burstStartedAtMs }).status).toBe(
+        "incomplete",
+      );
+    }
+    for (const burstStartedAtMs of [10, 20]) {
+      expect(evaluateVisibleThreadSwitch({ ...attempt, burstStartedAtMs }).status).toBe(
+        "completed",
+      );
+    }
+  });
+
   it("keeps seeded renderer phases separate and flags a stale or missing phase", () => {
     const attempt = {
       requestedThreadId: "a",
@@ -192,7 +214,9 @@ describe("workspace performance evidence aggregation", () => {
         },
         large: {
           ...sampleScaleData(2000),
-          renderedSwitches: [{ ...attempt, phase: "streaming", composerUsableAtMs: 200 }],
+          renderedSwitches: [
+            { ...attempt, phase: "streaming", burstStartedAtMs: 12, composerUsableAtMs: 200 },
+          ],
         },
       },
     });

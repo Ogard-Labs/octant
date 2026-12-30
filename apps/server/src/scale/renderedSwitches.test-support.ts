@@ -14,6 +14,7 @@ interface RenderedSwitch {
   readonly requestedThreadId: string;
   readonly renderedThreadId: string;
   readonly requestedAtMs: number;
+  readonly burstStartedAtMs?: number;
   readonly transcriptReadyAtMs: number;
   readonly composerUsableAtMs: number;
 }
@@ -45,14 +46,16 @@ export async function measureRenderedSwitches(input: {
     const page = await context.newPage();
     page.setDefaultTimeout(45_000);
     let streamOnRequest = false;
-    let bursts = 0;
+    const burstStarts: number[] = [];
     page.on("console", (line) => {
       if (
         streamOnRequest &&
         line.text().startsWith("octant-perf renderer:thread-open-requested ")
       ) {
+        // Console delivery can lag behind the renderer. Record the actual host
+        // time so the report can reject bursts delivered after paint.
+        burstStarts.push(performance.timeOrigin + performance.now());
         input.burst();
-        bursts++;
       }
     });
     await context.route("**/*", async (route) => {
@@ -96,6 +99,7 @@ export async function measureRenderedSwitches(input: {
       { windowId: input.windowId, capability: input.capability },
     );
     await page.goto(input.origin);
+    const pageOrigin = await page.evaluate(() => performance.timeOrigin);
     // Setup opens over the initial pane, before either timed series starts.
     await page.getByRole("button", { name: "Skip setup", exact: true }).click({ timeout: 120_000 });
     console.log("Initial setup dismissed. Measuring seeded Code rows.");
@@ -108,7 +112,7 @@ export async function measureRenderedSwitches(input: {
             () => (globalThis as RendererTrace).__OCTANT_PERF_MARKS?.length ?? 0,
           );
           streamOnRequest = phase === "streaming";
-          const before = bursts;
+          const before = burstStarts.length;
           await row.click();
           const ready = await page.waitForFunction(
             ({ start, id }) => {
@@ -131,17 +135,20 @@ export async function measureRenderedSwitches(input: {
           );
           const timing = await ready.jsonValue();
           await ready.dispose();
-          if (streamOnRequest && bursts !== before + 1)
+          streamOnRequest = false;
+          if (phase === "streaming" && burstStarts.length !== before + 1)
             throw new Error("Missing streaming burst during switch");
           const pane = page.locator('.workspace-pane[data-active="true"]:visible');
           const renderedThreadId = await pane.getAttribute("data-pane-thread-id");
           if (!timing || renderedThreadId !== id) throw new Error("Wrong thread after paint");
           if (round >= input.warmupRuns) {
+            const burstStart = burstStarts[before];
             attempts.push({
               phase,
               requestedThreadId: id,
               renderedThreadId,
               requestedAtMs: timing.requestedAtMs,
+              ...(burstStart === undefined ? {} : { burstStartedAtMs: burstStart - pageOrigin }),
               // One production mark confirms both conditions after paint.
               transcriptReadyAtMs: timing.readyAtMs,
               composerUsableAtMs: timing.readyAtMs,
