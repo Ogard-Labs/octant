@@ -135,6 +135,16 @@ export function withoutPersonStop(text: string): string {
   return prefix === undefined ? text : text.slice(prefix.length).trimStart();
 }
 
+/**
+ * Whether a failed turn's own sentence says the account is what stopped it: a
+ * billing problem, or no sign-in. Sending the message again meets the same
+ * answer, so the way on is the provider's settings. The sentence is read
+ * because a turn's record keeps no cause of its own.
+ */
+export function stoppedByAccount(text: string): boolean {
+  return /\b(?:billing problem on this account|authentication is required)\./.test(text);
+}
+
 /** The host's sentence for a call that Stop ended. */
 const STOPPED_CALL = "App-managed action was cancelled.";
 

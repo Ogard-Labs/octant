@@ -1363,8 +1363,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-width: 0;
 }
 
-/* A long branch goes on to a second line. The Branch row below ends in an
-   ellipsis, so this is where the whole name is read. */
+/* A long branch goes on to a second line. The Branch row below has one line and
+   may end in an ellipsis, so this is where the whole name is read. */
 .code-where__choice-place {
   overflow-wrap: anywhere;
   /* A button keeps its label on one line; this one may take two. */
@@ -1415,7 +1415,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .code-where__row-value-text {
   min-width: 0;
-  max-width: 11rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

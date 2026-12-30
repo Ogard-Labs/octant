@@ -307,7 +307,11 @@ import {
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
-import { turnWorkedFor, withoutPersonStop } from "@octant/domain/turn-outcome-words";
+import {
+  stoppedByAccount,
+  turnWorkedFor,
+  withoutPersonStop,
+} from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { SideTaskInline } from "../followUps/SideTaskCards";
 import {
@@ -3829,6 +3833,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   turnUserMessage.promptUnavailable !== true &&
                                   messageSender(turnUserMessage) === undefined ? (
                                     <TurnResendAction
+                                      onOpenProviders={
+                                        !serverCheckout &&
+                                        stoppedByAccount(message.failureReason ?? message.text)
+                                          ? props.onOpenSettings
+                                          : undefined
+                                      }
                                       onResend={() => {
                                         const next = composerAfterRewind(
                                           turnUserMessage.text,

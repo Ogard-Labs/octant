@@ -4,6 +4,7 @@ import {
   folderlessAttemptFailureSentence,
   reviewVerdictWords,
   STOPPED_BY_ANOTHER,
+  stoppedByAccount,
   stoppedByPerson,
   toolCallStopped,
   turnDurationLabel,
@@ -141,5 +142,13 @@ describe("A reviewer's verdict", () => {
     expect(reviewVerdictWords({ reviewer: "provider", verdict: "deny", decidedAt })).toBe(
       "Denied by the provider's review",
     );
+  });
+});
+
+describe("A turn the account stopped", () => {
+  it("knows a billing problem and a missing sign-in from any other failure", () => {
+    expect(stoppedByAccount("Claude reported a billing problem on this account.")).toBe(true);
+    expect(stoppedByAccount("Claude authentication is required.")).toBe(true);
+    expect(stoppedByAccount("Claude execution failed.")).toBe(false);
   });
 });

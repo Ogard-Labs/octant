@@ -300,7 +300,7 @@ export function VitalsView(props: {
               freeBytes={disk.freeBytes}
               label="Disk space"
               meterLabel="Disk space used"
-              note="used"
+              note={`of ${formatBytes(disk.usedBytes + disk.freeBytes)}`}
               usedBytes={disk.usedBytes}
             />
           )}

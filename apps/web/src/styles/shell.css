@@ -3552,6 +3552,13 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   font-size: var(--oct-text-xs);
 }
 
+/* The buttons beside a usage limit's sentence. */
+.folder-workspace__limit-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
 .checkout-composer-adapter {
   display: flex;
   width: 100%;

@@ -55,6 +55,8 @@ describe("listWorktreeRefs", () => {
       remoteName: "origin",
     });
     expect(byName.has("origin/HEAD")).toBe(false);
+    // Git's own short name for that ref is the bare remote.
+    expect(byName.has("origin")).toBe(false);
   });
 
   it("fails closed with an empty list outside a repository", async () => {

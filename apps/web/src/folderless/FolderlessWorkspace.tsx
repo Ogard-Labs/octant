@@ -2148,6 +2148,16 @@ function OrdinaryFolderlessWorkspace(
               {...(props.emptyConversation === undefined
                 ? {}
                 : { emptyConversation: props.emptyConversation })}
+              {...(readOnly
+                ? {}
+                : {
+                    onUseExample: (question) => {
+                      const written = latestDraftRef.current;
+                      const next = written.trim() === "" ? question : `${written}\n${question}`;
+                      draftEditRevisionRef.current += 1;
+                      props.controller.setPendingDraft(next, next.length);
+                    },
+                  })}
               readAttachment={props.controller.readAttachment}
               readAttachmentThumbnail={props.controller.readAttachmentThumbnail}
               {...(props.onOpenCitedFile === undefined

@@ -141,7 +141,7 @@ describe("XtermTerminalAdapter", () => {
         const text = document.getElementById(hint ?? "")?.textContent ?? "";
 
         // The second terminal command on the chord does not run, so it is not named.
-        expect(text).toBe("Ctrl+K leaves the terminal");
+        expect(text).toBe("Press Ctrl+K to leave the terminal");
         terminal.focus();
         expect(interceptKey(press("k", { ctrlKey: true }))).toBe(true);
         expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
@@ -162,7 +162,7 @@ describe("XtermTerminalAdapter", () => {
           document.getElementById(terminal.getAttribute("aria-describedby") ?? "")?.textContent ??
           "";
 
-        expect(text).toBe("Ctrl+K or Ctrl+Shift+Escape leaves the terminal");
+        expect(text).toBe("Press Ctrl+K to leave the terminal");
       } finally {
         localStorage.removeItem("octant.keybindings.v1");
       }
@@ -297,7 +297,7 @@ describe("XtermTerminalAdapter", () => {
     it("tells keyboard users the chord while the terminal holds the keyboard", async () => {
       await mountBetweenControls();
       const terminal = screen.getByRole("region", { name: "Repository terminal" });
-      const hint = screen.getByText(/leaves the terminal/);
+      const hint = screen.getByText(/to leave the terminal/);
 
       expect(terminal).toHaveAccessibleDescription(hint.textContent ?? "");
       expect(hint).toHaveAttribute("data-visible", "false");

@@ -2876,6 +2876,44 @@ describe("CheckoutWorkspace", () => {
     expect(setPendingDraft).toHaveBeenLastCalledWith("Update it", "Update it".length);
   });
 
+  it("leads to the provider's settings when the account stopped the turn, also after a half reply", async () => {
+    const onOpenSettings = vi.fn();
+    const failed = (reason: string) => (
+      <CheckoutWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "ask",
+              role: "user",
+              text: "Update it",
+              operationId: "op-failed" as never,
+              at: "2026-09-30T08:00:00.000Z",
+            },
+            {
+              id: "failed",
+              operationId: "op-failed" as never,
+              role: "assistant",
+              text: "I will read it first.",
+              failureReason: reason,
+              status: "failed",
+              at: "2026-09-30T08:00:02.000Z",
+            },
+          ],
+          turnStatus: "failed",
+        })}
+        onOpenSettings={onOpenSettings}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(failed("Claude reported a billing problem on this account."));
+    await userEvent.click(screen.getByRole("button", { name: "Provider settings" }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Edit and resend" })).toBeVisible();
+
+    rerender(failed("Claude stopped before it finished."));
+    expect(screen.queryByRole("button", { name: "Provider settings" })).toBeNull();
+  });
+
   it("says why a turn failed over its half reply, and offers no message the person did not write", () => {
     render(
       <CheckoutWorkspace

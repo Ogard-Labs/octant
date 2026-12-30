@@ -1295,6 +1295,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-header__resend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
   margin: var(--oct-space-3) 0 0;
 }
 

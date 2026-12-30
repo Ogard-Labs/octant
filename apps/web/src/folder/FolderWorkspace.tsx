@@ -362,7 +362,7 @@ import {
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
-import { turnWorkedFor } from "@octant/domain/turn-outcome-words";
+import { stoppedByAccount, turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import {
   TranscriptHandoff,
@@ -733,6 +733,8 @@ function FolderTurnHeader(props: {
   readonly providerGroups: ReadonlyArray<PickerGroup>;
   /** Puts the stopped turn's prompt back in the composer to send again. */
   readonly onRestorePrompt?: (prompt: string) => void;
+  /** Where an account's billing problem is looked into. */
+  readonly onOpenProviders?: (() => void) | undefined;
   /** The thread's resume record, when it names this turn's stop. */
   readonly usageResume?: UsageResumeThreadState;
   /** What the card above the composer asks, which holds the running turn. */
@@ -790,14 +792,26 @@ function FolderTurnHeader(props: {
             ? {}
             : {
                 action: (
-                  <OctantButton
-                    onClick={() => props.onRestorePrompt?.(props.turn.prompt)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Edit and resend
-                  </OctantButton>
+                  <span className="folder-workspace__limit-actions">
+                    {usageLimit.kind !== "billing" || props.onOpenProviders === undefined ? null : (
+                      <OctantButton
+                        onClick={props.onOpenProviders}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Provider settings
+                      </OctantButton>
+                    )}
+                    <OctantButton
+                      onClick={() => props.onRestorePrompt?.(props.turn.prompt)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Edit and resend
+                    </OctantButton>
+                  </span>
                 ),
               })}
         />
@@ -1836,7 +1850,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       mayResend(turn) &&
       turn.failure?.usageLimit === undefined &&
       (outcome === "failed" || outcome === "interrupted") ? (
-      <TurnResendAction onResend={() => restorePrompt(turn.prompt)} />
+      <TurnResendAction
+        onOpenProviders={
+          stoppedByAccount(turn.failure?.message ?? "") ? props.onOpenSettings : undefined
+        }
+        onResend={() => restorePrompt(turn.prompt)}
+      />
     ) : null;
   }
 
@@ -4377,7 +4396,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                   serverUrl={props.serverUrl}
                                   windowCapability={props.windowCapability}
                                   {...(mayResend(row.head)
-                                    ? { onRestorePrompt: restorePrompt }
+                                    ? {
+                                        onRestorePrompt: restorePrompt,
+                                        onOpenProviders: props.onOpenSettings,
+                                      }
                                     : {})}
                                   providerGroups={props.providerGroups ?? []}
                                   turn={row.head}
@@ -4470,7 +4492,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           <FolderTurnHeader
                             serverUrl={props.serverUrl}
                             windowCapability={props.windowCapability}
-                            {...(mayResend(row.turn) ? { onRestorePrompt: restorePrompt } : {})}
+                            {...(mayResend(row.turn)
+                              ? {
+                                  onRestorePrompt: restorePrompt,
+                                  onOpenProviders: props.onOpenSettings,
+                                }
+                              : {})}
                             providerGroups={props.providerGroups ?? []}
                             turn={row.turn}
                             heldOn={heldOn}

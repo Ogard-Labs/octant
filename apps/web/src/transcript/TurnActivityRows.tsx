@@ -254,8 +254,11 @@ function stoppedTool(row: DisclosureRow): boolean {
 
 /** A call's timing in the meta ink, and "stopped" after it when Stop ended the call. */
 function callTimingLine(row: Extract<DisclosureRow, { readonly kind: "tool" }>): string {
+  // A call that took no time worth reading, and held no one up, names none: "0 ms".
   const timing =
-    row.durationMs === undefined ? undefined : callTimingLabel(row.durationMs, row.waitedMs);
+    row.durationMs === undefined || (row.durationMs < 10 && (row.waitedMs ?? 0) <= 0)
+      ? undefined
+      : callTimingLabel(row.durationMs, row.waitedMs);
   if (!stoppedTool(row)) return timing ?? "";
   return timing === undefined ? "Stopped" : `${timing} · stopped`;
 }
@@ -1147,7 +1150,10 @@ function ActivityDisclosure(props: {
   const name = mask && row.kind === "tool" ? mask(label) : label;
   const argument =
     row.kind === "tool" && !(stoppedTool(row) && row.argument === undefined)
-      ? toolPreview(toolKind(row.toolName), row.argument ?? row.summary)
+      ? toolPreview(
+          toolKind(row.toolName),
+          row.argument ?? (row.summary === NOTHING_TO_SAY ? undefined : row.summary),
+        )
       : undefined;
   // Extracting a JSON argument can decode text absent from the raw summary.
   const preview = mask && argument !== undefined ? mask(argument) : argument;
@@ -1259,11 +1265,24 @@ function outsideContentText(mark: ToolOutsideContentMark): string {
   return found === "" ? "Outside content" : `Outside content · ${found}`;
 }
 
+/** What a host records for a call whose provider said nothing about it. The row's tick says as much. */
+const NOTHING_TO_SAY = "Tool completed.";
+
 function activityDetail(
   row: DisclosureRow,
-  props: { readonly revealed: boolean; readonly onReveal: () => void },
+  props: {
+    readonly revealed: boolean;
+    readonly onReveal: () => void;
+    readonly onLoadRecords?: (() => void) | undefined;
+  },
 ): ReactNode {
   const summary = row.summary;
+  if (summary === NOTHING_TO_SAY) {
+    // The call's kept input and output stand below, where there are any.
+    return props.onLoadRecords === undefined ? (
+      <p className="turn-activity__empty-detail">Nothing more was recorded for this call.</p>
+    ) : null;
+  }
   if (summary === undefined) {
     return <p className="turn-activity__empty-detail">No summary was recorded.</p>;
   }

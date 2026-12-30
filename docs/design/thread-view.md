@@ -46,7 +46,14 @@ duration stay in the disclosure and an ongoing turn returns to its live line.
 The thread's last turn, when it failed or was cut off, ends with **Edit and
 resend**: the message goes back to the composer, before anything already written
 there, and nothing is sent until the person sends it, since the turn may have done
-part of the work. Chat offers **Retry** instead, and a usage limit its own notice.
+part of the work. When the account stopped the turn (a billing problem, or no
+sign-in), **Provider settings** stands before it, because sending again would meet
+the same answer; a server's checkout has no such button, since its providers are
+set up on the server. Chat offers **Retry** instead, beside **Copy support
+reference**, on the turn's newest attempt only, and a usage limit its own notice.
+A failure with no reason says that none was given. A turn whose agent program
+ended under it says that the agent stopped before it finished and that the work
+already done is still there.
 The line over the transcript that says what a Code turn waits on stays away when
 it would only repeat the header's word.
 
@@ -696,7 +703,7 @@ alone, since the count is already said, and none when it is the line's own. Its 
 total and the words ("11 tool calls: 5 reads, 4 commands, 2 edits"). Opened,
 each call is one row of fixed height: the kind icon, the name, a one-line
 preview in the meta ink (a command's first line, a file's name, a search's
-query) clipped with an ellipsis, and the call's duration when the host recorded one. A call that paused on the person's approval carries both
+query) clipped with an ellipsis, and the call's duration when the host recorded one. A duration under 10 ms with no wait is left out, since "0 ms" tells nothing. A call that paused on the person's approval carries both
 halves instead ("waited 4m · ran 2s"): the wait is the journaled ask-to-answer
 span of the approval that gated that call alone, never time a neighbouring
 call waited. Chat and Work calls carry the same recorded bounds as Code's; a
@@ -1767,7 +1774,8 @@ before one that only holds it.
 **+** opens one menu in a fixed order, under quiet captions: **Add to message**
 (files, pictures, mentions, whatever the mode can attach), **Thread** (what
 changes the thread) and **Draft** (Save draft, Saved drafts, Copy prompt link).
-Each prompt link says what it carries in a line under its name, and a draft row
+Each prompt link says that it opens a new thread and what it carries in a line
+under its name, and a draft row
 that waits for words says "Write a message first." there.
 A caption with no row under it is not drawn.
 
@@ -2573,7 +2581,10 @@ cannot also sit 3:1 from one another; the one-pixel gap and the name beside ever
 swatch carry the rest. `visualLanguageContract.test.ts` computes both from the
 stylesheet and owns the enforced floors. Red is left to the ring's near-full warning. **Free space and Reserved stay
 neutral**: no hue, the panel's ink mixed into its ground, with Free space drawn
-as the bar's empty track. Every part is named beside its swatch and carries its
+as the bar's empty track. Reserved says for whom: **Reserved for the reply** in a
+window Octant plans, **Reserved by the agent** in one the agent runs. Tools that
+are not in the window yet are counted as "when needed", never as "deferred".
+Every part is named beside its swatch and carries its
 tokens and share, so hue never stands alone. The exception is scoped to these
 segments in `visualLanguageContract.test.ts`: in `context.css` palette colour
 may appear only on the tone rules, the ring and the limit bars. Limit bars fill

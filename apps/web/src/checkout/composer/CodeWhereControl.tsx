@@ -273,13 +273,22 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           </OctantPopover>
         )}
         <div aria-hidden="true" className="code-where__separator" />
-        {remembered === undefined ? null : (
+        {remembered === undefined ? null : rememberedHere && !worktree ? (
+          // The Project already starts in its own checkout, so there is nothing
+          // to remember: the row says so as a fact. It is as tall as the choice
+          // that stands here otherwise, so choosing a place never moves the menu.
+          <div className="code-where__row code-where__row--check">
+            <span className="code-where__row-name">
+              <span aria-hidden="true" className="code-where__tick" />
+              <span className="code-where__choice-copy">
+                <span>New threads in this Project</span>
+                <span className="code-where__choice-place">Start in this checkout.</span>
+              </span>
+            </span>
+          </div>
+        ) : (
           <OctantButton
             aria-checked={rememberedHere}
-            // Remembering the default again would change nothing, so the row
-            // offers no press. Its line says what new threads start with, in
-            // both states, so choosing a place never moves the menu.
-            disabled={rememberedHere && !worktree}
             className="code-where__row code-where__row--check"
             onClick={() =>
               remembered.onChange(rememberedHere ? DEFAULT_NEW_THREAD_WORKSPACE : props.workspace)

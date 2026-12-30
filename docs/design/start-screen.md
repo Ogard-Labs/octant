@@ -1513,7 +1513,9 @@ line and is never cut; then, each behind its own icon,
 list, opening beside the row); **Subfolder ›** (the working-folder field in a
 pop-out beside the row, which keeps what was typed when it closes); **Remember
 for this Project** as a check over the line "New threads here start in this checkout." or "…in a new
-worktree.", where it can be recorded; and **Worktree
+worktree.", where it can be recorded, and as the plain fact "New threads in this
+Project: Start in this checkout." where that is already so and chosen, never a
+greyed box with a tick; and **Worktree
 options…**, a small dialog with the **Branch name** field (maintainer decision,
 2026-11-25), "Start from origin", the Remote and what the source resolved to,
 reachable once New worktree is chosen. The field shows the exact name the thread

@@ -5,6 +5,8 @@ import {
   failure,
   isSanitizedFailure,
   sanitizeFailure,
+  streamFailure,
+  claudeCheckFailureSentence,
 } from "./claudeAgentSdkDecoder";
 
 const openInput: ClaudeOpenQueryInput = {
@@ -37,6 +39,22 @@ describe("Claude failure sanitizer", () => {
     const unknown = sanitizeFailure(new Error("private initialization failure"), "initialization");
     expect(unknown.message).toBe("Claude initialization failed.");
     expect(JSON.stringify(unknown)).not.toContain("private");
+  });
+
+  it("says in plain words that a turn's runtime ended under it, and that its work is kept", () => {
+    const killed = streamFailure(new Error("private: stream closed"));
+    expect(killed).toEqual({
+      category: "provider-failed",
+      message: "Claude stopped before it finished. Any work it had already done is still there.",
+    });
+    const crashed = streamFailure(new Error("Claude Code process exited with code 137"));
+    expect(crashed.message).toBe(
+      "Claude stopped before it finished: the Claude runtime exited with code 137. Any work it had already done is still there.",
+    );
+    // An account's check still finds the reason in it.
+    expect(claudeCheckFailureSentence(crashed)).toBe(
+      "The last check failed because the Claude runtime exited with code 137. Check it again.",
+    );
   });
 
   it("marks only the failures it minted, so a raw stream payload is not forwarded", () => {

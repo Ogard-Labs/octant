@@ -42,6 +42,7 @@ import {
   object,
   runtimeErrorReason,
   sanitizeFailure,
+  streamFailure,
 } from "./claudeAgentSdkDecoder";
 import { BoundedAsyncInput, makeClaudeCloseCoordinator } from "./claudeAgentSdkLifecycle";
 import type { ClaudeProcessPort, SpawnClaudeCodeProcess } from "./claudeProcess";
@@ -2407,14 +2408,14 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                     console.error("Claude message stream failed.", {
                       reason: runtimeErrorReason(error) ?? "unclassified",
                     });
-                    streamEnded(sanitizeFailure(error, "message stream"));
+                    streamEnded(streamFailure(error));
                     throw error;
                   }
                 },
               }),
             };
             const decodedMessages = Stream.fromAsyncIterable(remaining, (error) =>
-              sanitizeFailure(error, "message stream"),
+              streamFailure(error),
             ).pipe(
               Stream.mapEffect((message) =>
                 Effect.try({
