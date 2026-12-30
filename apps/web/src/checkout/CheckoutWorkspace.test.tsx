@@ -1,4 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { TURN_ENDED_FOR_LEVEL } from "@octant/domain/turn-outcome-words";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
@@ -2516,6 +2517,33 @@ describe("CheckoutWorkspace", () => {
     expect(await queue()).toHaveTextContent("Nothing is sent until you resume.");
     rerender(thread({ turnStatus: "failed", conversation: ended({ status: "failed" }) }));
     expect(await queue()).toHaveTextContent("The last turn failed.");
+  });
+
+  it("shows a planning turn the person's approval ended without a failure mark", () => {
+    const ended = (reason: string) => (
+      <CheckoutWorkspace
+        controller={controller({
+          turnStatus: "interrupted",
+          conversation: [
+            { id: "turn:user", role: "user", text: "Plan the move" },
+            {
+              id: "turn:assistant",
+              role: "assistant",
+              text: "First the store.",
+              status: "interrupted",
+              failureReason: reason,
+            },
+          ] as never,
+        })}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(ended("The provider went away."));
+    expect(screen.getByText("Interrupted")).toBeVisible();
+
+    rerender(ended(TURN_ENDED_FOR_LEVEL.leavePlan));
+    expect(screen.getByText(TURN_ENDED_FOR_LEVEL.leavePlan)).toBeVisible();
+    expect(screen.queryByText("Interrupted")).not.toBeInTheDocument();
   });
 
   it("keeps a refused send's reason visible when no failed turn reached the transcript", () => {

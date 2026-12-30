@@ -129,6 +129,31 @@ export function stoppedByPerson(turn: {
   );
 }
 
+/**
+ * The host's sentences for a checkout turn it ended because the person approved
+ * what the agent asked: to plan first, or to carry its plan out.
+ */
+export const TURN_ENDED_FOR_LEVEL = {
+  enterPlan:
+    "The thread moved to Plan at the agent's request. Its next turn runs in Plan, read-only.",
+  leavePlan: "The plan was approved and the thread left Plan. Its next turn carries the plan out.",
+} as const;
+
+/**
+ * Whether an interrupted turn ended on purpose at the person's yes. The record
+ * says interrupted because the session was closed; nothing went wrong, so no
+ * client draws it as a fault. `text` is the reason the host gave for the end.
+ */
+export function endedForLevelChange(turn: {
+  readonly status?: string | undefined;
+  readonly text: string | undefined;
+}): boolean {
+  return (
+    turn.status === "interrupted" &&
+    Object.values(TURN_ENDED_FOR_LEVEL).some((sentence) => turn.text?.startsWith(sentence) === true)
+  );
+}
+
 /** A stopped turn's text without the host's sentence, which its heading already says. */
 export function withoutPersonStop(text: string): string {
   const prefix = personStopPrefix(text);

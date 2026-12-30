@@ -952,8 +952,11 @@ flowchart LR
   it behind such a continuation, in Chat, Work and Code alike. Each
   start keeps what it did as `restartRecovery` on the host control status (the
   threads continued and held, ids and reasons only), and a window shows it as
-  "Octant restarted. Continued N threads; M need you", naming and linking only
-  threads that window can open. A client decodes a hold reason it does not
+  "Octant restarted. Octant went on with N threads. Work in M threads stopped and
+  waits until you continue it.", naming and linking only
+  threads that window can open. It counts each thread once, whatever number of
+  its agents were held, leaves out a sentence that would count none, and never
+  says "needs you": held work asks no question, so the Inbox does not list it. A client decodes a hold reason it does not
   know as `other` and still shows the host's own sentence for it, so a reason
   a later host adds does not fail the status (maintainer decision,
   2026-11-13). The fallback and `uncertain-tool-call` shipped together, so the

@@ -214,7 +214,11 @@ import {
   type PullRequestTemplateRead,
 } from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
-import { agentStoppedEarly, STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
+import {
+  agentStoppedEarly,
+  STOPPED_BY_ANOTHER,
+  TURN_ENDED_FOR_LEVEL,
+} from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -8559,9 +8563,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       return answeredTurnState(active.state);
     const lostText = this.#flushBeforeStop(active);
     const ended =
-      change.to === "plan"
-        ? "The thread moved to Plan at the agent's request. Its next turn runs in Plan, read-only."
-        : "The plan was approved and the thread left Plan. Its next turn carries the plan out.";
+      change.to === "plan" ? TURN_ENDED_FOR_LEVEL.enterPlan : TURN_ENDED_FOR_LEVEL.leavePlan;
     active.interruptMessage = lostText === undefined ? ended : `${ended} ${lostText}`;
     if (change.to !== "plan") active.planApproved = true;
     active.state = "interrupted";
