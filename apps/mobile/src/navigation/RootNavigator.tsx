@@ -118,6 +118,7 @@ import {
 import {
   BESIDE_MIN_WIDTH,
   controlsColumn,
+  headRoom,
   inspectorColumnWidth,
   showsColumns,
   showsInspectorColumn,
@@ -154,7 +155,6 @@ import {
 import { OnWorkbenchStage } from "./stageBar";
 import { StageTopProvider, StageTopTone } from "./stageTop";
 import {
-  STAGE_BAR_HEIGHT,
   StageEmptyState,
   StageHeaderBar,
   StageSidebarToggle,
@@ -309,7 +309,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
       style={{
         position: "absolute",
         // Where the bar of an open thread has it.
-        top: topInset + (STAGE_BAR_HEIGHT - 44) / 2,
+        top: headRoom(topInset, 44),
         left: space.md,
         zIndex: 10,
       }}
@@ -1128,15 +1128,14 @@ function PadShell(props: {
   const openIssueKey = useIssueStage().openKey;
   const issuesListed = useIssuesPlace().list === "issues";
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
-  const { environment, hosts } = useMobileSession();
+  const { hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const controlsWidth = controlsColumn(insets).width;
+  const { fontScale, height } = useWindowDimensions();
   const newDisabled = accessReason !== undefined || hosts.length === 0;
   // Over the stage the sidebar starts closed: open, it covered the overview
   // the app opens on with a drawer nobody had asked for.
   const [sidebarOpen, setSidebarOpen] = useState(
-    () => !sidebarOverlaysStage(props.width, controlsWidth + insets.left),
+    () => !sidebarOverlaysStage(props.width, controlsColumn(insets).width + insets.left),
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const inspectorFits = showsInspectorColumn(props.width);
@@ -1171,6 +1170,7 @@ function PadShell(props: {
   const showInspector =
     inspectorFits && inspectorOpen && props.openThread !== undefined && inspectorNode !== null;
   const inspectorWidth = showInspector ? inspectorColumnWidth(props.width) : 0;
+  const controlsWidth = controlsColumn(insets, showInspector).width;
   // Too little room beside the sidebar (a narrow iPad window, a small
   // foldable's inner screen, the inspector open on an iPad upright): the
   // sidebar slides over the stage. Reserve insets.left explicitly so rotating
@@ -1252,11 +1252,12 @@ function PadShell(props: {
     if (sidebarOverlays && !byItself) setSidebarOpen(false);
   }, [opened, props.openThread, sidebarOverlays]);
 
+  const labelled = props.stageBanner !== undefined;
   const topInset = workbenchTopInset({
     insetsTop: insets.top,
     height,
-    isMock: props.stageBanner !== undefined || environment.kind === "mock",
     isIos: Platform.OS === "ios",
+    labelTextScale: labelled ? fontScale : undefined,
   });
   const stageBar = useMemo<StageBarControls>(
     () => ({
@@ -1266,10 +1267,12 @@ function PadShell(props: {
         setSoloThread(undefined);
         setSidebarOpen((open) => conversationOnly || !open);
       },
-      topInset,
+      // Under the demo's label the stage itself starts at the line.
+      topInset: labelled ? 0 : topInset,
+      inspectorInset: topInset,
       showPageActions: setPageActions,
     }),
-    [conversationOnly, sidebarOpen, topInset],
+    [conversationOnly, labelled, sidebarOpen, topInset],
   );
   const besideBar = useMemo<StageBarControls>(
     () => ({ ...stageBar, onCloseBeside: props.onCloseBeside }),
@@ -1369,6 +1372,7 @@ function PadShell(props: {
           sidebar={sidebar}
           stageBanner={props.stageBanner}
           stageState={stageState}
+          topInset={topInset}
           width={props.width}
         />
       </OpenBesideContext.Provider>
@@ -1391,6 +1395,7 @@ function PadShell(props: {
 
 function PadShellInner(props: {
   readonly width: number;
+  readonly topInset: number;
   readonly activePlace: MobilePlaceId;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly page: string | undefined;
@@ -1462,12 +1467,16 @@ function PadShellInner(props: {
               stage={
                 <View style={styles.fill}>
                   <StageTopTone />
-                  {props.stageBanner}
+                  {props.stageBanner === undefined ? null : (
+                    // The label hangs into the room over the head line's buttons.
+                    <View style={{ height: props.topInset, zIndex: 1 }}>{props.stageBanner}</View>
+                  )}
                   <View style={styles.fill}>
                     <PadStageStack />
                   </View>
                 </View>
               }
+              topInset={props.topInset}
               width={props.width}
             />
           </StageTopProvider>

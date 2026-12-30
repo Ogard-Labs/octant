@@ -7,10 +7,9 @@ import { presentStaleHostSecurity } from "@octant/domain";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space } from "../../design-system";
 import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
-import { SIDEBAR_FOOT_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
-import { SidebarHeader } from "../navigation/SidebarHeader";
+import { SidebarHeader, useSidebarFoot } from "../navigation/SidebarHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useLastContact } from "../hosts/useLastContact";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -459,11 +458,12 @@ export function ThreadsScreen(props: {
   ];
   const narrowed = searching || filtered || props.role !== "all";
 
+  const sidebarFoot = useSidebarFoot();
   const styles = useMemo(
     () =>
       StyleSheet.create({
         content: {
-          paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          paddingBottom: embedded ? sidebarFoot : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
         filters: { flexDirection: "row", alignItems: "center" },
@@ -472,7 +472,7 @@ export function ThreadsScreen(props: {
         views: { marginRight: space.md - VIEWS_GLYPH_ROOM },
         scope: { paddingHorizontal: SIDEBAR_ROW.edge },
       }),
-    [embedded],
+    [embedded, sidebarFoot],
   );
   const selection = useThreadSelection(listItems);
   const openOverview =

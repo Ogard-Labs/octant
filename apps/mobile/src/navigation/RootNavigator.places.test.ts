@@ -399,6 +399,29 @@ function roomUnder(testId: string): number {
     room += parseFloat(getComputedStyle(node).paddingBottom) || 0;
   return room;
 }
+/** How far down the window a control is centred, from the drawn styles. */
+function centreOf(testId: string): number {
+  const own = seen(testId);
+  if (own === undefined) throw new Error(`${testId} is not shown`);
+  const px = (value: string) => parseFloat(value) || 0;
+  const tall = (style: CSSStyleDeclaration) => Math.max(px(style.height), px(style.minHeight));
+  let centre = tall(getComputedStyle(own)) / 2;
+  for (let node = own; node.parentElement; node = node.parentElement) {
+    const around = getComputedStyle(node.parentElement);
+    const row = around.flexDirection === "row";
+    if (row && around.alignItems === "center" && tall(around) > 0) {
+      centre = (tall(around) + px(around.paddingTop)) / 2;
+      continue;
+    }
+    centre += px(around.paddingTop);
+    for (let above = row ? null : node.previousElementSibling; above;) {
+      const style = getComputedStyle(above);
+      if (style.position !== "absolute" && style.display !== "none") centre += tall(style);
+      above = above.previousElementSibling;
+    }
+  }
+  return centre;
+}
 async function press(testId: string): Promise<void> {
   const element = seen(testId);
   if (element === undefined) throw new Error(`${testId} is not shown`);
@@ -882,7 +905,7 @@ describe("the phone's navigation", () => {
       await move("mouseup", 396);
       expect(context.navigation).toEqual({ sidebarWidth: 420 });
       await resize(744);
-      expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("312");
+      expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("320");
       await resize(951);
       expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("420");
     } finally {
@@ -904,6 +927,30 @@ describe("the phone's navigation", () => {
       // The mark starts the sidebar's one line on the list's own edge.
       const line = seen("mobile-sidebar-brand")?.parentElement;
       expect(line && getComputedStyle(line).paddingLeft).toBe(`${String(SIDEBAR_ROW.edge)}px`);
+    } finally {
+      await resize(original);
+    }
+  });
+
+  it("heads the list, the open thread and the controls on one line, also under the demo's label", async () => {
+    const original = document.documentElement.clientWidth;
+    await resize(1200);
+    try {
+      await render();
+      await press("mobile-home-thread-row-code-code");
+      const heads = () =>
+        ["mobile-sidebar-brand", "mobile-sidebar-toggle", "mobile-new-thread"].map(centreOf);
+      const [line] = heads();
+      expect(heads()).toEqual([line, line, line]);
+      // Selecting threads puts its own line where the list's was.
+      await press("mobile-sidebar-title");
+      await press("mobile-sidebar-title-list-select");
+      expect(centreOf("mobile-selection-done")).toBe(line);
+      await press("mobile-selection-done");
+      await render({ stageBanner: createElement("div", null, "Offline demo") });
+      const [lowered] = heads();
+      expect(lowered).toBeGreaterThan(line ?? 0);
+      expect(heads()).toEqual([lowered, lowered, lowered]);
     } finally {
       await resize(original);
     }

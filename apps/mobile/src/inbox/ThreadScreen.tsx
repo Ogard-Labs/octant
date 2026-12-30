@@ -60,17 +60,17 @@ import {
 import { Option, Schema } from "effect";
 import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
-import {
-  STAGE_BAR_HEIGHT,
-  StageHeaderBar,
-  UnderBarFade,
-  type StageBarControls,
-} from "../navigation/StageHeaderBar";
+import { StageHeaderBar, UnderBarFade, type StageBarControls } from "../navigation/StageHeaderBar";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
 import { messageTiming } from "@octant/client-runtime/thread-queue-rules";
 import { STEERING_COPY } from "./thread/steeringCopy";
 import { queueSummaryWords, turnSend } from "./thread/turnSend";
-import { inspectorColumnWidth, showsInspectorColumn } from "../navigation/columns";
+import {
+  inspectorColumnWidth,
+  showsInspectorColumn,
+  STAGE_BAR_HEIGHT,
+  STAGE_COLUMN_WIDTH,
+} from "../navigation/columns";
 import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -2791,7 +2791,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           paddingBottom: mobileSpacing.xl,
           gap: mobileSpacing.sm,
           flexGrow: 1,
-          maxWidth: 760,
+          maxWidth: STAGE_COLUMN_WIDTH,
           width: "100%",
           alignSelf: "center",
           // The browser build's list is not a flex row's child, so it centres
@@ -2803,7 +2803,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         hiddenComposer: { display: "none" },
         composerColumn: {
           width: "100%",
-          maxWidth: 760,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         help: {
@@ -2928,14 +2928,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
       >
         <View
           style={{
-            minHeight: (props.stageBar?.topInset ?? 0) + 54,
-            paddingTop: props.stageBar?.topInset ?? 0,
+            minHeight: (props.stageBar?.inspectorInset ?? 0) + STAGE_BAR_HEIGHT,
+            paddingTop: props.stageBar?.inspectorInset ?? 0,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
             paddingHorizontal: mobileSpacing.md,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: colors.hairline,
           }}
         >
           <Text

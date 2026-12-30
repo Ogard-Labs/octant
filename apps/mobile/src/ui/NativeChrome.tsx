@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { markedText, type TextMark } from "./markedText";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import type { MobileIconName } from "./IconButton";
 import { SIDEBAR_ROW } from "./sidebarRow";
 import { useTextScale } from "./textSizes";
@@ -74,7 +75,7 @@ export function ListSection(props: ListSectionProps) {
         section: {
           marginBottom: space.lg,
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         header: {

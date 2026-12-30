@@ -10,7 +10,7 @@ import { MoreMenu, type MoreMenuSection } from "../ui/MoreMenu";
 import { PointerHover } from "../ui/PointerHover";
 import { StatusArea } from "../ui/StatusArea";
 import type { MobileIconName } from "../ui/symbols";
-import { controlsColumn } from "./columns";
+import { columnFoot, controlsColumn, headRoom } from "./columns";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { orderedPlaces, type Destination, type MobilePlaceId } from "./places";
 import { StageTopTone } from "./stageTop";
@@ -48,6 +48,8 @@ export interface PadControlsProps {
   readonly settingsNotice?: { readonly label: string; readonly tone: string } | undefined;
   /** Lets the workbench's full-bleed ground extend cleanly behind the trailing controls. */
   readonly backgroundVisible?: boolean | undefined;
+  /** The inspector stands between the stage and the controls. */
+  readonly besideInspector?: boolean | undefined;
 }
 
 /**
@@ -67,10 +69,13 @@ export function PadControls(props: PadControlsProps) {
   const roundSize = short ? 40 : 48;
   const placeSize = short ? 40 : 44;
   const gap = short ? 4 : 6;
-  const { inStrip, width, paddingRight } = controlsColumn(props.insets);
+  const { inStrip, overStage, width, paddingRight } = controlsColumn(
+    props.insets,
+    props.besideInspector,
+  );
   const [statusItems, setStatusItems] = useState(STATUS_ITEMS_HEIGHT);
-  const paddingTop = inStrip ? statusItems : props.topInset + 8;
-  const bottomInset = props.insets.bottom;
+  const paddingTop = inStrip ? statusItems : headRoom(props.topInset, roundSize);
+  const paddingBottom = columnFoot(props.insets.bottom);
   const transparentGround = props.backgroundVisible === true;
   const columnBackground = transparentGround
     ? reduceTransparency
@@ -85,11 +90,11 @@ export function PadControls(props: PadControlsProps) {
           paddingRight,
           backgroundColor: columnBackground,
         },
-        columnScroll: { flex: 1 },
+        columnScroll: { flex: 1, marginLeft: -overStage },
         columnContent: {
           flexGrow: 1,
           paddingTop,
-          paddingBottom: Math.max(bottomInset, 12) + 4,
+          paddingBottom,
           gap: short ? 8 : 12,
           alignItems: "center",
           justifyContent: "space-between",
@@ -157,11 +162,12 @@ export function PadControls(props: PadControlsProps) {
       }),
     [
       accentStyle,
-      bottomInset,
       colors,
       columnBackground,
       gap,
       increasedContrast,
+      overStage,
+      paddingBottom,
       paddingRight,
       paddingTop,
       placeSize,

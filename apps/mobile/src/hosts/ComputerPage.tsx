@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { carriedByRelay, readRemoteSessionStanding } from "@octant/client-runtime";
 import { space, useTheme } from "../../design-system";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { DeviceRevokePanel } from "../approvals/DeviceRevokePanel";
 import { MOBILE_COPY, mobileHostHealthLabel } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
   gutter: {
     alignSelf: "center",
     gap: space.sm,
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     paddingHorizontal: space.md,
     width: "100%",
   },

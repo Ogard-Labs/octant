@@ -7,6 +7,7 @@ import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { t } from "../language/translate";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -162,7 +163,7 @@ function IssueDetail(
           paddingTop: space.sm,
           paddingBottom: space.xl,
           width: "100%",
-          maxWidth: 820,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         lead: {
