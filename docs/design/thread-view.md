@@ -114,7 +114,13 @@ rather than on every turn; a launch outside Strict shows nothing. It has
 An archived Chat, Work or Code thread opens to be read, with one neutral
 message in its [composer's pill](../../DESIGN.md#the-composers-pill) that says so and offers
 **Restore** (maintainer request, 2026-12-19). The composer
-stays readable and holds sending until the thread is restored. Restore sends the thread's own mode's lifecycle command
+stays readable, its message box takes nothing and says "Restore this thread to
+send a message.", and sending waits until the thread is restored. A thread
+archived while it asked says "Archived while waiting for your answer.", and its
+question's card returns with Restore. That holds for a question the provider
+asked. Archiving withdraws what Octant itself asked, so nothing is left to
+answer: the thread only says it is archived, and the notice after Archive says
+the question was withdrawn. Restore sends the thread's own mode's lifecycle command
 with `active`; once the host accepts it the message goes, the thread is back in
 its list and the composer works, and the person may Undo it for five seconds
 ([Workspace: Undo](workspace.md#thread-visibility-and-completion)). A refusal
@@ -602,6 +608,11 @@ first line, redacted and with folders left out. What a command printed and what
 a connector answered are the call's output, never part of the row, so those say
 "Tool failed." OpenCode and Pi report a failure without words that can be told
 apart from output, and say the same.
+
+A call whose approval was denied never ran, so it is not a failed one: its row
+stays shut, wears no mark and says "Denied", and inside it reads "Denied, so it
+did not run." with the reason given, if any. An agent that does not say which
+call an approval is for keeps its own words.
 
 What the person answered to an agent's question stays in the turn once the card
 is gone: one line for each question where the agent asked it, with the question and the answer. It is no tool call,
@@ -2528,11 +2539,14 @@ or the sole stoppable managed agent. Otherwise each item is acted on by name in
   missed wake-up.
 - **Working subagents:** first line of the task and kind ("Managed agent",
   "Started by provider", or "Side task" for a thread a side task started),
-  with **Open** for every kind and **Stop** for managed runs only. An agent
+  with **Open** for every kind and **Stop** for managed runs only. A managed run
+  that will start by itself reads **Waiting**, and its second line is the one its
+  row in the thread has ("Waiting for a free place. It starts by itself."). The
+  pill tells such runs apart too ("Waiting on 3 agents 1 working, 2 waiting", or "all waiting"). An agent
   started from a side task is a managed agent named by the offer's title.
   With two or more managed runs to stop, **Stop all agents** asks once, naming how many. It stops every managed run of the
-  thread, those waiting to start or for an answer included, which the list
-  leaves out and the question counts: a run held for room would otherwise
+  thread, those waiting to start or for an answer included. The question counts
+  them all, and says how many wait without being in the list: a run held for room would otherwise
   start as the others stop. The runs that wait are stopped first. A run that
   ended by itself meanwhile is no failure; one the host still lists as live is,
   and Octant says so. It stays off the pill, where one press would stop

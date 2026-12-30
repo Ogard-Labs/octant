@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { decodeWindowId } from "@octant/contracts";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import {
+  AGENT_ACCESS_ORIGIN,
   ClientPrincipalError,
   assertNoPrincipalIdentityInPayload,
   createRemoteDevicePrincipal,
+  principalAnswererKind,
   principalIsUnproved,
   requireLocalWindowId,
   resolveAuthenticatedPrincipal,
@@ -141,6 +143,34 @@ describe("clientPrincipal adapter", () => {
     // Nothing recorded, or a stored word that proves nothing, stays unproved.
     expect(principalIsUnproved(device({ admittedBy: "hub-roster" }))).toBe(true);
     expect(principalIsUnproved(device({}))).toBe(true);
+  });
+
+  it("counts an answer as the person's own only from a device they paired at Full access", () => {
+    const device = (input: {
+      readonly origin?: string;
+      readonly admittedBy?: "host-person" | "hub-roster";
+      readonly accessLevel?: "approve-and-steer" | "read-only";
+    }) =>
+      createRemoteDevicePrincipal({
+        hostId,
+        deviceId,
+        credentialGeneration: 1,
+        origin: "https://remote.octant.local",
+        protocolVersion: 1,
+        capabilityDigest: digest,
+        sessionId,
+        ...input,
+      });
+    expect(principalAnswererKind(device({ admittedBy: "host-person" }))).toBe("host-person");
+    for (const other of [
+      device({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      device({ admittedBy: "host-person", accessLevel: "read-only" }),
+      device({ admittedBy: "hub-roster" }),
+      device({}),
+      device({ admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN }),
+    ]) {
+      expect(principalAnswererKind(other)).toBeUndefined();
+    }
   });
 
   it("rejects invalid remote principal materials", () => {

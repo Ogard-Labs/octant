@@ -5932,6 +5932,36 @@ describe("FolderTurnService", () => {
       });
     });
 
+    it("shows an archived thread's record and still refuses it a turn or a file", async () => {
+      const fixture = serviceFixture();
+      await settleTurns(fixture, 2);
+      const active = await fixture.threads.read();
+      fixture.threads.read.mockResolvedValue(undefined as never);
+      const opened = vi.fn(async () => ({ ...active, lifecycle: "archived" as const }));
+      Object.assign(fixture.threads, { thread: opened });
+
+      const window = await fixture.service.transcriptWindow(ids.window, ids.thread, { limit: 30 });
+      expect(window.turns.map((turn) => turn.prompt)).toEqual(["Prompt 1", "Prompt 2"]);
+      expect((await fixture.service.transcript(ids.window, ids.thread)).turns).toHaveLength(2);
+      await expect(
+        fixture.service.discardAttachment(
+          ids.window,
+          ids.thread,
+          "72000000-0000-4000-8000-0000000000aa" as never,
+        ),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+
+      // Any other thread `read` leaves out stays closed.
+      opened.mockResolvedValue({ ...active, lifecycle: "deleting" } as never);
+      await expect(
+        fixture.service.transcriptWindow(ids.window, ids.thread, { limit: 30 }),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      opened.mockRejectedValue(new Error("Thread was not found."));
+      await expect(
+        fixture.service.transcriptWindow(ids.window, ids.thread, { limit: 30 }),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    });
+
     it("opens a long folder thread on its newest turns", async () => {
       const fixture = serviceFixture();
       await settleTurns(fixture, 65);

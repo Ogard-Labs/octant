@@ -323,6 +323,9 @@ export class AutomationCommandService {
       return failure("invalid", "The host did not check the thread this automation would run in.", {
         automationId: command.automationId,
       });
+    // What an event source needs is the person's authority and a source the
+    // host bound itself. A thread named in `provenance` proves neither, and
+    // takes neither away: a proposal the host bound nothing for stops here.
     if (
       (command.kind === "create-automation" || command.kind === "update-automation") &&
       command.definition.trigger.kind === "integration-event" &&
@@ -332,7 +335,6 @@ export class AutomationCommandService {
         eventSource === undefined
       ) &&
       (!actsAsHostPerson(command.principal) ||
-        provenance !== undefined ||
         eventSource === undefined ||
         !eventSource.current() ||
         !isDeepStrictEqual(eventSource.definition, command.definition))

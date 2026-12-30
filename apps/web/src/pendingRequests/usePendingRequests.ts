@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
+import type { ListedPendingRequest } from "./pendingRequests";
 
 const EMPTY_WAITING_ASKS: ReadonlyArray<WaitingAsk> = [];
 const EMPTY_LOST_OFFER_MODES: ReadonlySet<WaitingAsk["mode"]> = new Set();
@@ -153,7 +154,14 @@ export function usePendingRequests(
               ),
             };
       const nextAsks = list.asks ?? EMPTY_WAITING_ASKS;
-      const requests = list.requests.filter(isThreadPendingRequest);
+      const answerInThread = new Set(list.answerInThread);
+      const requests: ReadonlyArray<ListedPendingRequest> = list.requests
+        .filter(isThreadPendingRequest)
+        .map((request) =>
+          request.deferralKey !== undefined && answerInThread.has(request.deferralKey)
+            ? { ...request, answerInThread: true }
+            : request,
+        );
       const workflowQuestions = list.requests.filter(
         (request): request is WorkflowQuestionPendingRequest =>
           request.kind === "workflow-question",

@@ -36,6 +36,7 @@ import {
   workflowRefusalWords,
   workflowRunButtons,
   workflowRunDuration,
+  workflowRunEndWords,
   workflowRunOverlay,
   workflowRunState,
   workflowSignalOpen,
@@ -167,6 +168,14 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const answersBelow =
     asks || props.answer.waits.some((wait) => workflowSignalOpen(wait, props.now));
   const overlay = workflowOverlayWords(run, answersBelow);
+  const { items: steps, next: moreSteps } = props.answer.steps;
+  const ending = workflowRunEndWords(
+    run,
+    moreSteps === undefined &&
+      props.stepsLeftOut === undefined &&
+      steps.every((step) => step.outcome === "done"),
+  );
+  const failure = run.outcome === "failed" ? run.reason : undefined;
   // The block under the title says why the run stands still, so the state beside it does not.
   const explained = pause !== undefined || overlay !== undefined;
   const suspended = workflowRunOverlay(run) === "suspended";
@@ -254,6 +263,13 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
       {pause === undefined || overlay !== undefined ? null : (
         <WorkflowPause onlyStop={onlyStop} onOpenLimits={props.onOpenLimits} pause={pause} />
       )}
+      {ending === undefined ? null : (
+        <section aria-label={ending.heading} className="workflow-detail__pause">
+          <h3>{ending.heading}</h3>
+          <p>{ending.reason}</p>
+          {ending.next === undefined ? null : <p className="oct-meta">{ending.next}</p>}
+        </section>
+      )}
 
       {orderedButtons.length === 0 && !suspended && notice === undefined ? null : (
         <div className="workflow-detail__answers">
@@ -331,7 +347,9 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
 
       <WorkflowStepList key={run.runId} {...props} />
 
-      {props.answer.log.length === 0 ? null : <WorkflowConsole log={props.answer.log} />}
+      {props.answer.log.length === 0 ? null : (
+        <WorkflowConsole failure={failure} log={props.answer.log} />
+      )}
 
       <OctantCollapsible className="workflow-detail__details" summary="Details">
         <dl>
@@ -349,8 +367,16 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
               <dd>{String(run.agentTurns)}</dd>
             </div>
           )}
+          {run.reason === undefined ? null : (
+            <div>
+              <dt>Reason</dt>
+              <dd>{run.reason}</dd>
+            </div>
+          )}
         </dl>
-        {props.answer.log.length === 0 ? <WorkflowConsole log={props.answer.log} /> : null}
+        {props.answer.log.length === 0 ? (
+          <WorkflowConsole failure={failure} log={props.answer.log} />
+        ) : null}
       </OctantCollapsible>
     </article>
   );
@@ -383,7 +409,14 @@ function WorkflowPause(props: {
   );
 }
 
-function WorkflowConsole({ log }: { readonly log: ReadonlyArray<string> }) {
+function WorkflowConsole({
+  failure,
+  log,
+}: {
+  /** The error a failed run ended on, which follows whatever it printed. */
+  readonly failure: string | undefined;
+  readonly log: ReadonlyArray<string>;
+}) {
   return (
     <section aria-label="Console" className="workflow-detail__log">
       <h3 className="workflow-detail__part">Console</h3>
@@ -393,6 +426,12 @@ function WorkflowConsole({ log }: { readonly log: ReadonlyArray<string> }) {
         <>
           <p className="oct-meta">The lines this workflow printed since Octant last started.</p>
           <pre className="workflow-detail__log-lines">{log.join("\n")}</pre>
+        </>
+      )}
+      {failure === undefined ? null : (
+        <>
+          <p className="oct-meta">The run ended on this error:</p>
+          <pre className="workflow-detail__log-lines">{failure}</pre>
         </>
       )}
     </section>
@@ -424,6 +463,9 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
   return (
     <section aria-label="Steps" className="workflow-detail__steps">
       <h3 className="workflow-detail__part">Steps</h3>
+      {props.answer.run.status === "ended" && props.answer.run.steps === 0 ? (
+        <p className="oct-meta">The run ended before its first step.</p>
+      ) : null}
       <ol className="workflow-steps">
         {props.answer.steps.items.map((step) => {
           const duration = workflowStepDuration(step, props.answer.run, props.now);

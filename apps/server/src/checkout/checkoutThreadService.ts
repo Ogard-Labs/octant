@@ -1215,6 +1215,8 @@ export interface CheckoutThreadServiceOptions {
    * navigation row would call a parked turn executing.
    */
   readonly turnAwaiting?: (threadId: string) => "approval" | "user-input" | undefined;
+  /** Whether archiving the thread withdraws everything that turn asks. */
+  readonly turnAsksEndOnArchive?: (threadId: string) => boolean;
   /**
    * What a coordinator's worker waits on after it escalated a request, and
    * since when. Its turn may have ended, so without this the worker would
@@ -2072,6 +2074,7 @@ export class CheckoutThreadService {
     | undefined;
   readonly #awaitsHarnessApproval: ((threadId: string) => boolean) | undefined;
   readonly #turnAwaiting: CheckoutThreadServiceOptions["turnAwaiting"];
+  readonly #turnAsksEndOnArchive: CheckoutThreadServiceOptions["turnAsksEndOnArchive"];
   readonly #workerRequestWait: CheckoutThreadServiceOptions["workerRequestWait"];
   readonly #issueContext?: GithubIssueContextPort;
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
@@ -2171,6 +2174,7 @@ export class CheckoutThreadService {
     this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read(new Set()));
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
+    this.#turnAsksEndOnArchive = options.turnAsksEndOnArchive;
     this.#workerRequestWait = options.workerRequestWait;
     this.#projectReportPage = options.projectReportPage;
     this.#projectReportActivity = options.projectReportActivity;
@@ -3028,7 +3032,13 @@ export class CheckoutThreadService {
     // after a restart took the turn: the approval stays until it is resumed.
     const parkedOn =
       this.#awaitsHarnessApproval?.(String(threadId)) === true ? ("approval" as const) : asked;
-    if (parkedOn !== undefined) return { executing: false, awaitingKind: parkedOn };
+    if (parkedOn !== undefined)
+      return {
+        executing: false,
+        awaitingKind: parkedOn,
+        askEndsOnArchive:
+          asked === undefined || this.#turnAsksEndOnArchive?.(String(threadId)) === true,
+      };
     // A worker still at work after it asked is working; its request waits in
     // Needs you either way. Once it stops, the request is what it waits on.
     const awaitingKind =
@@ -3101,8 +3111,13 @@ export class CheckoutThreadService {
     const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
     const rows = threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
-      const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
-        this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
+      const {
+        executing,
+        awaitingKind,
+        askEndsOnArchive,
+        runningTerminalCount,
+        runningSubagentCount,
+      } = this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
       const checkout = checkoutsById.get(String(thread.checkoutId));
       const checkoutChip = checkoutThreadNavigationCheckoutChip(checkout);
       // The board's three for clients that know only `pullRequestSummaries`,
@@ -3148,6 +3163,7 @@ export class CheckoutThreadService {
       if (parked) {
         row.awaitingInput = true;
         row.awaitingKind = awaitingKind;
+        if (askEndsOnArchive === true) row.askEndsOnArchive = true;
       }
       if (checkoutChip !== undefined) row.checkoutChip = checkoutChip;
       if (hasPullRequests) {

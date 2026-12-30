@@ -13,7 +13,7 @@ import { t, tShared } from "../language/translate";
  * "stopped" is a call the person's Stop ended and "unfinished" one its turn
  * left behind when it ended. Neither failed, so neither counts as a failure.
  */
-export type ToolCallStatus = "running" | "done" | "failed" | "stopped" | "unfinished";
+export type ToolCallStatus = "running" | "done" | "failed" | "denied" | "stopped" | "unfinished";
 
 export interface ToolCallRecordDetail {
   readonly inputText?: string;
@@ -68,6 +68,8 @@ function statusLabel(status: ToolCallStatus): string {
       return MOBILE_COPY.toolStatusRunning;
     case "failed":
       return MOBILE_COPY.toolStatusFailed;
+    case "denied":
+      return MOBILE_COPY.toolStatusDenied;
     case "stopped":
       return MOBILE_COPY.toolStatusStopped;
     case "unfinished":
@@ -257,7 +259,7 @@ function CallRow(props: {
         size="small"
         style={{ transform: [{ scale: 0.6 }] }}
       />
-    ) : ended ? (
+    ) : ended || call.status === "denied" ? (
       <Icon color={colors.textTertiary} name="ellipse-outline" size={12} />
     ) : (
       <Icon

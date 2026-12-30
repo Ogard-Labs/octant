@@ -144,7 +144,24 @@ export function findSetting(
   section: SettingsSectionEntry,
   settingId: SettingsSettingId,
 ): SettingsSettingEntry | undefined {
-  return section.settings.find((setting) => setting.id === settingId);
+  return (
+    section.settings.find((setting) => setting.id === settingId) ??
+    section.settings.find((setting) => isAccountRowOf(setting.id, settingId))
+  );
+}
+
+/**
+ * A provider account draws its own row of a setting every account has, with
+ * its id in the name: `provider-<account>-native-setup` is one account's
+ * `provider-native-setup`.
+ */
+function isAccountRowOf(setting: SettingsSettingId, row: SettingsSettingId): boolean {
+  return (
+    setting.startsWith("provider-") &&
+    row.startsWith("provider-") &&
+    row.length > setting.length + 1 &&
+    row.endsWith(setting.slice("provider".length))
+  );
 }
 
 export function normalizeSettingsQuery(value: string): string {
@@ -519,5 +536,5 @@ export function resolveDeepLink(
   if (link.setting === undefined) return { section, settingId: undefined };
   const setting = findSetting(section, link.setting);
   if (setting === undefined) return { section, settingId: undefined };
-  return { section, settingId: setting.id };
+  return { section, settingId: link.setting };
 }

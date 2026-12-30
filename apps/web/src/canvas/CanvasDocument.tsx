@@ -206,17 +206,19 @@ export function CanvasDocument({
   const pageCss = canvasPrintPageCss(definition.document);
   // What comments add to a block: its marker in the margin and the marks
   // people drew on it.
-  const commentMarks = (block: CanvasDefinition["blocks"][number]) =>
+  const commentMarks = (block: CanvasDefinition["blocks"][number], card = false) =>
     comments === undefined ? null : (
       <>
         {(comments.marks?.get(String(block.blockId)) ?? []).map((item) => (
           <BlockMark item={item} key={item.key} />
         ))}
-        <CommentMarker
-          count={comments.openCounts.get(String(block.blockId)) ?? 0}
-          label={comments.names?.get(String(block.blockId)) ?? canvasBlockLabel(block)}
-          onOpen={() => comments.onOpen(String(block.blockId))}
-        />
+        <CardControl card={card} control="comment">
+          <CommentMarker
+            count={comments.openCounts.get(String(block.blockId)) ?? 0}
+            label={comments.names?.get(String(block.blockId)) ?? canvasBlockLabel(block)}
+            onOpen={() => comments.onOpen(String(block.blockId))}
+          />
+        </CardControl>
       </>
     );
   // While the person edits, each block that reads at the top level has a grip
@@ -297,7 +299,12 @@ export function CanvasDocument({
       />
     );
   };
-  const blockSection = (block: CanvasDefinition["blocks"][number], top = false) => {
+  // A metric is a card wherever it stands; a dashboard makes one of any block.
+  const blockSection = (
+    block: CanvasDefinition["blocks"][number],
+    top = false,
+    card = block.kind === "metric",
+  ) => {
     const figure = prose.figures.get(String(block.blockId));
     const captionId = `${canvasBlockAnchorId(String(block.blockId))}-caption`;
     return (
@@ -311,7 +318,11 @@ export function CanvasDocument({
         {...(figure === undefined ? {} : { "aria-describedby": captionId })}
         {...(top ? reorderProps(String(block.blockId)) : {})}
       >
-        {top ? grip(block) : null}
+        {top && reorder !== undefined ? (
+          <CardControl card={card} control="grip">
+            {grip(block)}
+          </CardControl>
+        ) : null}
         <CanvasBlockRenderer
           block={block}
           allBlocks={definition.blocks}
@@ -357,14 +368,16 @@ export function CanvasDocument({
             {canvasResolveCrossReferences(figure.caption, prose.figures, (label) => label)}
           </p>
         )}
+        {commentMarks(block, card)}
         {pinToHome !== undefined && placement === "document" && isHomePinnableCanvasBlock(block) ? (
-          <PinToHomeButton
-            block={block}
-            onPin={() => pinToHome.onPin(block)}
-            pinned={pinToHome.isPinned(block.blockId)}
-          />
+          <CardControl card={card} control="pin">
+            <PinToHomeButton
+              block={block}
+              onPin={() => pinToHome.onPin(block)}
+              pinned={pinToHome.isPinned(block.blockId)}
+            />
+          </CardControl>
         ) : null}
-        {commentMarks(block)}
       </section>
     );
   };
@@ -392,7 +405,7 @@ export function CanvasDocument({
             cellKind={(block) => block.kind}
             renderCell={(block) => (
               <>
-                {blockSection(block)}
+                {blockSection(block, false, true)}
                 <DashboardFilterNote block={block} />
               </>
             )}
@@ -751,6 +764,24 @@ function BlockMark({ item }: { readonly item: CanvasBlockMark }) {
         height: `${String(mark.height)}%`,
       }}
     />
+  );
+}
+
+/**
+ * The ground a block's control stands on where the block is a card. A card
+ * has no margin of its own, so its controls stand across its top edge.
+ */
+function CardControl(props: {
+  readonly card: boolean;
+  readonly control: "comment" | "grip" | "pin";
+  readonly children: ReactNode;
+}) {
+  return props.card ? (
+    <span className="canvas-block__card-control" data-control={props.control}>
+      {props.children}
+    </span>
+  ) : (
+    props.children
   );
 }
 

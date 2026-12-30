@@ -4,6 +4,7 @@ import { resolveSettingsCliCommand, runSettingsCliCommand } from "./settingsComm
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
 
 const now = "2026-10-09T09:00:00.000Z";
+const externalEditor = { executable: "/usr/local/bin/code", arguments: ["--goto", "{file}"] };
 
 function host(options: { refuse?: boolean } = {}) {
   const seen: LocalControlRequest[] = [];
@@ -21,6 +22,7 @@ function host(options: { refuse?: boolean } = {}) {
             settings: {
               defaultExecutionPolicy: "approval-gated",
               defaultPermissionPersistence: "current-session",
+              externalEditor,
               version: 3,
               updatedAt: now,
             },
@@ -81,7 +83,7 @@ describe("settings access", () => {
     expect(resolveSettingsCliCommand(["access", "auto"], { bogus: true })).toBeUndefined();
   });
 
-  it("sets the global Code default through update-code-settings, keeping the stored persistence", async () => {
+  it("sets the global Code default through update-code-settings, keeping the stored persistence and external editor", async () => {
     const fake = host();
     const code = await runSettingsCliCommand({
       command: { action: "access", mode: "full-access", work: false },
@@ -97,6 +99,7 @@ describe("settings access", () => {
       defaultExecutionPolicy: "full-access",
       defaultPermissionPersistence: "current-session",
       defaultAutoApprove: false,
+      externalEditor,
     });
     expect(fake.out.join("")).toContain("Full access");
   });
@@ -161,6 +164,7 @@ describe("settings access", () => {
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
       defaultFullAccessSandbox: true,
+      externalEditor,
     });
 
     const work = host();

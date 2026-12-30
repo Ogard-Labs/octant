@@ -40,6 +40,7 @@ import { choiceIndexForKey } from "./choiceKey";
 import { DecisionReminder } from "./DecisionReminder";
 import { DecisionThreadLabel } from "./DecisionThreadLabel";
 import {
+  answeredOnlyInThread,
   approvedOnlyInThread,
   childRequestHeadline,
   isChildPendingRequest,
@@ -753,7 +754,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
             >
               Review request
             </AskAnswer>
-          ) : questionnaire !== undefined ? (
+          ) : questionnaire !== undefined || answeredOnlyInThread(request) ? (
             <AskAnswer
               disabled={busy}
               movesStep

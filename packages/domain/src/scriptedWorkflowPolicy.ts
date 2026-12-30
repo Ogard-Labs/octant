@@ -1391,7 +1391,7 @@ export function checkScriptedWorkflowNewCall(
     return {
       status: "refused",
       failure: "invalid-arguments",
-      message: `Step name "${call.name.slice(0, 128)}" is not a valid step name.`,
+      message: `Step name "${call.name.slice(0, 128)}" is not allowed. Use letters, numbers, dots, colons, dashes or underscores, no spaces, and start with a letter or a number. It may be at most 128 characters long.`,
     };
   }
   if (run.steps.some((step) => step.name === call.name)) {

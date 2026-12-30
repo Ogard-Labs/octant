@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "./automation/turnsAnsweredElsewhere";
 import {
   decodeComputerUseApprovalDecisionRequest,
   decodeComputerUseSessionList,
@@ -6,7 +7,7 @@ import {
   decodeComputerUseStopRequest,
 } from "@octant/contracts";
 import { ComputerUseRuntimeError, type ComputerUseRuntime } from "./computerUse/computerUseRuntime";
-import { principalActsAsHostPerson } from "./clientPrincipal";
+import { principalActsAsHostPerson, principalAnswererKind } from "./clientPrincipal";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
@@ -33,7 +34,7 @@ export function createComputerUseRouteHandler(options: {
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
    */
-  readonly answeredElsewhere?: (threadId: string) => void;
+  readonly answeredElsewhere?: MarkAnsweredElsewhere;
 }) {
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
@@ -66,6 +67,7 @@ export function createComputerUseRouteHandler(options: {
     let ownerWindowId;
     let pairedPerson = false;
     let pairedDeviceId = "";
+    let answerer: "host-person" | undefined;
     try {
       const context = authenticateRoutePrincipal({
         request,
@@ -86,6 +88,7 @@ export function createComputerUseRouteHandler(options: {
           );
         }
         pairedPerson = true;
+        answerer = principalAnswererKind(context.principal);
         pairedDeviceId = eventActorForPrincipal(context.principal).actorId;
       }
     } catch (error) {
@@ -143,7 +146,7 @@ export function createComputerUseRouteHandler(options: {
         }
       } else if (path === "/api/computer-use/approvals") {
         const decision = decodeComputerUseApprovalDecisionRequest(body.value);
-        if (pairedPerson) options.answeredElsewhere?.(String(decision.threadId));
+        if (pairedPerson) options.answeredElsewhere?.(String(decision.threadId), answerer);
         result = pairedPerson
           ? await options.runtime.decideForHostPerson(decision, { deviceId: pairedDeviceId })
           : await options.runtime.decide({ ownerWindowId, ...decision });

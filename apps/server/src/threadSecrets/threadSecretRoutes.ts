@@ -1,9 +1,14 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import {
   decodePairedThreadSecretCommand,
   decodeThreadSecretCommand,
 } from "@octant/contracts/thread-secrets";
 import { Result } from "effect";
-import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
+import {
+  isAgentGrantSession,
+  principalActsAsHostPerson,
+  principalAnswererKind,
+} from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { readPrincipalRouteContext, resolvePrincipalRouteContext } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
@@ -146,7 +151,7 @@ export function createPairedThreadSecretRoutes(
      * Marks the thread's running turn as answered from outside a local
      * window, so the turn's finish-wait keeps its card.
      */
-    readonly answeredElsewhere?: (threadId: string) => void;
+    readonly answeredElsewhere?: MarkAnsweredElsewhere;
   },
 ) {
   return async (request: Request): Promise<Response | undefined> => {
@@ -188,7 +193,8 @@ export function createPairedThreadSecretRoutes(
     const { success } = command;
     const scopeId = String(context.scopeId);
     const reader = { paired: true, actor: eventActorForPrincipal(principal), current };
-    if (success.kind !== "list") deps.answeredElsewhere?.(String(success.threadId));
+    if (success.kind !== "list")
+      deps.answeredElsewhere?.(String(success.threadId), principalAnswererKind(principal));
     return reply(
       success.kind === "list"
         ? { requests: service.view(scopeId, success.threadId, reader).requests, active: [] }

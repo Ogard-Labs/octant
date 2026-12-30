@@ -6,7 +6,16 @@ import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import "../styles/files-viewer.css";
 import type { CodeFileChangeNotice, CodeRelativePath, CheckoutThreadView } from "@octant/contracts";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { useDockBarControls, useDockBarLead, useDockBarPlacement } from "../shell/dockBarControls";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -32,6 +41,9 @@ const MonacoEditorPane = lazy(() =>
 
 /** Below this width the tree and the editor take turns instead of sharing the pane. */
 const NARROW_PANE_PX = 480;
+
+/** How long the second click of a double click may take, as macOS and Windows count it. */
+const DOUBLE_CLICK_MS = 500;
 
 interface OpenFile {
   readonly path: CodeRelativePath;
@@ -117,10 +129,13 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   const refreshActive = useRef<(() => void) | undefined>(undefined);
   const [changes, observeChanges] = useCheckoutChanges(props.controller.client, props.view);
 
-  const closeTreeIfNarrow = useCallback(() => {
+  const isNarrow = useCallback(() => {
     const width = root.current?.getBoundingClientRect().width ?? 0;
-    if (width > 0 && width < NARROW_PANE_PX) setTreeOpen(false);
+    return width > 0 && width < NARROW_PANE_PX;
   }, []);
+  const closeTreeIfNarrow = useCallback(() => {
+    if (isNarrow()) setTreeOpen(false);
+  }, [isNarrow]);
 
   const { beginChoice, cancelChoice } = useFileChoice(
     props.explorer.threadId ?? props.view?.thread.id,
@@ -323,8 +338,46 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   // open, since it is how a file is chosen, and Refresh sits by its filter.
   const nothingOpen = files.length === 0 && hostFiles.length === 0;
   const treeShown = treeOpen || nothingOpen;
+  // The first file brings the bar, which pushes the tree down a row and a
+  // half. It waits until a double click is over, so the second click lands on
+  // the row the first one did; the file itself opens at once.
+  const [barWaits, setBarWaits] = useState(false);
+  const barTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(barTimer.current), []);
+  const barStands = !nothingOpen && !barWaits;
+  const openFromTree = (path: CodeRelativePath) => {
+    treeChoice.current = path;
+    if (barLead !== null && !barStands && !isNarrow()) {
+      setBarWaits(true);
+      clearTimeout(barTimer.current);
+      barTimer.current = setTimeout(() => setBarWaits(false), DOUBLE_CLICK_MS);
+    }
+    open(path, false, true);
+  };
+  const keepFromTree = (path: CodeRelativePath) => {
+    clearTimeout(barTimer.current);
+    setBarWaits(false);
+    open(path, true, true);
+  };
+  // The browser counts clicks by place and time. A slow second click, or one
+  // in a narrow pane where the file took the tree's place, lands on something
+  // else: it still belongs to the row the first one opened.
+  const treeChoice = useRef<CodeRelativePath | undefined>(undefined);
+  const doubleClicked = useRef(false);
+  const takeSecondClick = (event: MouseEvent<HTMLDivElement>) => {
+    const path = treeChoice.current;
+    treeChoice.current = undefined;
+    doubleClicked.current =
+      event.detail === 2 &&
+      path !== undefined &&
+      filesRef.current.some((file) => file.path === path);
+    if (!doubleClicked.current || path === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    keepFromTree(path);
+  };
   useDockBarControls(
-    placement === undefined || unavailable || nothingOpen
+    placement === undefined || unavailable || !barStands
       ? []
       : [
           {
@@ -409,10 +462,14 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     <div
       className="code-files-viewer"
       data-unavailable={unavailable ? "true" : undefined}
+      onClickCapture={takeSecondClick}
+      onDoubleClickCapture={(event) => {
+        if (doubleClicked.current) event.stopPropagation();
+      }}
       ref={root}
     >
       {barLead !== null ? (
-        tabs === null ? null : (
+        tabs === null || barWaits ? null : (
           createPortal(tabs, barLead)
         )
       ) : (
@@ -479,12 +536,12 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         <aside aria-label="Files" className="code-files-viewer__tree">
           <CodeFileExplorerPanel
             {...props.explorer}
-            barControls={!nothingOpen}
+            barControls={barStands}
             changes={changes}
             onFilesChanged={onFilesChanged}
             onUnavailableChange={setListingFailed}
-            onKeepFile={(entry) => open(entry.path, true, true)}
-            onOpenFile={(entry) => open(entry.path, false, true)}
+            onKeepFile={(entry) => keepFromTree(entry.path)}
+            onOpenFile={(entry) => openFromTree(entry.path)}
             {...(active === undefined ? {} : { selectedPath: active })}
           />
         </aside>

@@ -155,7 +155,10 @@ import {
   type AutomationRouteDependencies,
 } from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
-import { createRoutineProposalTools } from "../automation/routineProposalTools";
+import {
+  createRoutineProposalTools,
+  WEBHOOK_ROUTINE_START_LIMIT,
+} from "../automation/routineProposalTools";
 import {
   createRoutineManagementOperations,
   createRoutineTools,
@@ -248,6 +251,11 @@ import { serverWorkBindingRevisionId } from "../serverProjects/serverFolderThrea
 import type { AutomationSourceBranch } from "../automation/automationCheckoutDispatchPort";
 import { endsAutomationRunTurn } from "../automation/automationRunTurnEnd";
 import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
+import {
+  EVENT_SOURCE_TURN_REFUSAL,
+  turnMaySetUpEventSource,
+  type EventSourceTurn,
+} from "../automation/eventSourceTurn";
 
 export type AutomationDependencies = {
   readonly workflowEngine?: ScriptedWorkflowEngine | undefined;
@@ -259,7 +267,10 @@ export type AutomationDependencies = {
   ) => boolean;
   readonly integrationEventSources: IntegrationEventSourceProvider;
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
-  readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
+  readonly turnsAnsweredElsewhere: Pick<
+    TurnsAnsweredElsewhere,
+    "answeredElsewhere" | "answeredByAnother"
+  >;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
   readonly decisionResolved: (key: string) => boolean;
   readonly checkoutTurnDecisions?: Pick<CheckoutTurnDecisions, "forThread" | "historyForThread">;
@@ -320,7 +331,12 @@ export type AutomationDependencies = {
     | "resolveThreadStrict"
   >;
 
+const PUBLIC_ENTRANCE_OFF =
+  "Turn on the public entrance in Settings › Experimental › Public entrance before creating a webhook routine.";
+
 export interface WebhookEndpointPort {
+  /** Whether the person has the public entrance on, which a new endpoint needs. */
+  readonly publicGranted: () => boolean;
   readonly view: () => {
     readonly endpoints: ReadonlyArray<{
       readonly endpointId: string;
@@ -2269,6 +2285,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     prepareEventSource,
     prepareFileSource,
     eventSourceChoices: integrationEventSources.choices,
+    // Deferred: who stands behind a turn is wired further down.
+    maySetUpEventSource: (turn) => turnSetsUpEventSource(turn),
     offerRun: (input) => automationDispatch.offer(input),
     pokeScheduler: () => automationScheduler.poke(),
     uuid: randomUUID,
@@ -2647,6 +2665,22 @@ export function wireAutomation(deps: AutomationDependencies) {
           capabilityGeneration: authority.generation ?? 0,
         };
   };
+  // An event source is the person's alone to set up, so an agent's turn sets one
+  // up only while that person stands behind the whole turn: a live window or a
+  // device they paired at Full access started it, and nobody else answered in it.
+  // A message sent into the running turn is the person's too: no other device's
+  // is taken (`createPersonSteering`).
+  const eventSourceTurnScopes = createHostPersonScopes({
+    localWindows: () => windowAuthorityStore.listWindowIds(),
+    devices: () => readDeviceRegistrations(persistence.connection),
+    approvedByPerson: deps.personDevices.isPersonDevice,
+    hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
+  });
+  const turnSetsUpEventSource = (turn: EventSourceTurn): boolean =>
+    turnMaySetUpEventSource(turn, {
+      actsAsHostPerson: eventSourceTurnScopes.actsAsHostPerson,
+      answeredByAnother: deps.turnsAnsweredElsewhere.answeredByAnother,
+    });
   routineProposalService.bindFinishWaitArmer(
     async ({ windowId, ...input }) => {
       const principal = turnPrincipal(windowId);
@@ -2739,6 +2773,13 @@ export function wireAutomation(deps: AutomationDependencies) {
       ? { status: "refused", kind: "unsupported" }
       : endpoints.setSecret(endpointId, secret, asked);
   });
+  routineProposalService.bindEventSourceRefusal((input) =>
+    !turnSetsUpEventSource(input)
+      ? EVENT_SOURCE_TURN_REFUSAL
+      : input.newWebhook && webhookEndpointSlot.current()?.publicGranted() !== true
+        ? { reason: "public-not-granted", message: PUBLIC_ENTRANCE_OFF }
+        : undefined,
+  );
   routineProposalService.bindWebhookCreator(async (input) => {
     if (!automationHistoryAvailable) {
       return {
@@ -2747,6 +2788,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         message: "Automation history could not be loaded, so Automations cannot change.",
       };
     }
+    if (!turnSetsUpEventSource(input)) return EVENT_SOURCE_TURN_REFUSAL;
     const endpoints = webhookEndpointSlot.current();
     if (endpoints === undefined) {
       return {
@@ -2800,7 +2842,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       if (minted.status === "refused") {
         const message =
           minted.kind === "public-not-granted"
-            ? "Turn on the public entrance in Settings › Experimental › Public entrance before creating a webhook routine."
+            ? PUBLIC_ENTRANCE_OFF
             : minted.kind === "full"
               ? "This computer already has 64 webhook endpoints. Remove one first."
               : minted.kind === "signature-header-dropped" && input.signature !== undefined
@@ -2832,7 +2874,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         sourceId: AUTOMATION_WEBHOOK_SOURCE_ID,
         filters: { ...input.keys, [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
         pollMinutes: 1,
-        automaticStartLimit: 8,
+        automaticStartLimit: WEBHOOK_ROUTINE_START_LIMIT,
       },
       missedRunPolicy: "skip",
       targetPolicy: input.inThread === true ? "same-thread" : "new-thread",
@@ -2851,7 +2893,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         definition: built.draft,
         sources: integrationEventSources,
         rearm: false,
-        current: () => !input.signal?.aborted,
+        current: () => !input.signal?.aborted && turnSetsUpEventSource(input),
         signal: input.signal ?? new AbortController().signal,
         now: () => new Date().toISOString() as UtcTimestamp,
       });
@@ -2933,6 +2975,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           message: "Automation history could not be loaded, so Automations cannot change.",
         };
       }
+      if (!turnSetsUpEventSource(input)) return EVENT_SOURCE_TURN_REFUSAL;
       const trigger = input.trigger;
       const built = draftThreadRoutine({
         threadId: decodeAutomationThreadId(input.threadId),
@@ -2962,7 +3005,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           definition: built.draft,
           sources: integrationEventSources,
           rearm: false,
-          current: () => !input.signal?.aborted,
+          current: () => !input.signal?.aborted && turnSetsUpEventSource(input),
           signal: input.signal ?? new AbortController().signal,
           now: () => new Date().toISOString() as UtcTimestamp,
         });

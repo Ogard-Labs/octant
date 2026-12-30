@@ -477,8 +477,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       )),
     ],
     [THREAD_ROUTE.checkout]: async (windowId, history) => [
-      ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
-      ...(await listCodeWorkerRequests(windowId)),
+      ...((await codeOperationRuntime?.pendingRequests?.(windowId, history?.onUnopened)) ?? []),
+      ...(await listCodeWorkerRequests(windowId, history?.onUnopened)),
       ...(await checkoutTurnDecisions.listForWindow(windowId, history)),
     ],
     [THREAD_ROUTE.text]: () => folderlessThreadService.listPendingQuestions(),

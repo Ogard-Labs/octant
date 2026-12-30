@@ -248,6 +248,11 @@ export class SpokeWebhookService {
     }
   }
 
+  /** Whether the person has the public entrance on, which every change to an endpoint needs. */
+  publicGranted(): boolean {
+    return this.#options.publicGranted();
+  }
+
   view(): SpokeWebhookView {
     const held = this.#load();
     return {

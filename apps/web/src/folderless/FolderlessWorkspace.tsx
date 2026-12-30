@@ -2441,7 +2441,7 @@ function OrdinaryFolderlessWorkspace(
               one order: the provider's own questions, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
           <PendingRequests>
-            {readOnly ? null : (
+            {readOnly || archived ? null : (
               <FolderlessPendingQuestions
                 onAnswerQuestion={({
                   turnId,
@@ -2584,6 +2584,9 @@ function OrdinaryFolderlessWorkspace(
               ...paneNotices,
               archivedThreadNotice({
                 archived,
+                awaitingAnswer: view.turns.some((turn) =>
+                  turn.attempts.some((attempt) => attempt.pendingQuestion !== undefined),
+                ),
                 busy: archiveRestore.busy,
                 onRestore: restoreThread,
               }),
@@ -3130,7 +3133,11 @@ function OrdinaryFolderlessWorkspace(
                   sendDisabledStands: !providerBeingChecked,
                 })}
             {...(archived
-              ? { sendDisabledReason: ARCHIVED_THREAD_SEND_REASON, sendDisabledStands: false }
+              ? {
+                  archived: true,
+                  sendDisabledReason: ARCHIVED_THREAD_SEND_REASON,
+                  sendDisabledStands: false,
+                }
               : {})}
           />
           <LinkedThreadParallelReviewFlow

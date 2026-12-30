@@ -42,10 +42,12 @@ across all threads, alongside other requests for attention.
   its open thread can count again. A page covering the thread also ends the
   suppression. A change in the count alone never causes another notification.
 - Read once for the window, with its enabled modes, Projects and host authority.
-  Reuse that read in the panel. The host lists the Projects the window has open,
-  so read again when it opens another. Until that read answers, the counts
+  Reuse that read in the panel. The host also lists what waits in a
+  Code Project the window has not opened: the question whole, with **Answer…** (which opens the
+  thread) and **Snooze**. Read again when the window opens another Project. Until that read answers, the counts
   and the rows drawn from it hold to the last one, so nothing blinks; only the panel clears its cards. A thread in a Project the read does not hold is counted from
-  its own attention signal and is a row that opens it. If a limit is reached, say so and fetch the
+  its own attention signal and is a row that opens it. An archived thread's question leaves
+  Needs you and every count, and returns when the thread is restored. If a limit is reached, say so and fetch the
   thread directly with the same checks before applying the limit. Counts then
   cover the returned cards. A paired computer's thread cannot borrow local
   records. Show paired computers’ current Code requests from the same

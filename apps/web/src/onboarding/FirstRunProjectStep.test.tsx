@@ -100,8 +100,11 @@ describe("FirstRunProjectStep folder choice", () => {
     await user.tab();
     expect(screen.getByRole("combobox", { name: "First thread folder" })).toHaveFocus();
     await user.keyboard("{Enter}");
-    await screen.findByRole("option", { name: "Atlas" });
-    await user.keyboard("{ArrowDown}{Enter}");
+    // Enter chooses the row that has the focus, which follows an arrow key a frame later.
+    await waitFor(() => expect(screen.getByRole("option", { name: "Storefront" })).toHaveFocus());
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(screen.getByRole("option", { name: "Atlas" })).toHaveFocus());
+    await user.keyboard("{Enter}");
 
     await waitFor(() => expect(onSelectProject).toHaveBeenCalledExactlyOnceWith(projects[1]?.id));
   });

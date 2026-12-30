@@ -8,6 +8,7 @@ import {
   composerProviderMentions,
   useComposerAtMenu,
 } from "../composer/useComposerAtMenu";
+import { archivedComposerInput } from "../composer/archivedThreadNotice";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
@@ -261,6 +262,8 @@ export interface FolderlessComposerProps {
    * that passes by itself (an upload) is only the prompt's description.
    */
   readonly sendDisabledStands?: boolean;
+  /** The thread is archived, so its message box takes nothing until Restore. */
+  readonly archived?: boolean;
   /** What the thread has to say in the composer's pill, before sending's own. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
   readonly stopDisabledReason?: string;
@@ -709,6 +712,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
           ? suggestionInput.placeholder
           : props.messagePlaceholder
       }
+      {...archivedComposerInput(props.archived === true)}
       ref={messageRef}
       value={props.draft}
     />

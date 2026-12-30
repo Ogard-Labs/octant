@@ -383,6 +383,9 @@ const SERVER_OPERATION_UNAVAILABLE =
 const PROVIDER_TERMINAL_PERSON_ONLY =
   "Only the person can open or type into a provider terminal, from their own window or a device they paired.";
 
+/** `opened` is what an operation needs; `browsed` only lists what waits there. */
+export type CodeProjectReach = "opened" | "browsed";
+
 export interface CodeOperationAuthorityPort {
   readonly currentProjectAccess?: (
     windowId: WindowId,
@@ -401,6 +404,8 @@ export interface CodeOperationAuthorityPort {
     windowId: WindowId,
     projectId: ThreadWithCheckout["projectId"],
   ) => Awaitable<boolean>;
+  /** Navigation reach: what a list may name. It never grants an operation. */
+  readonly canBrowseProject?: (projectId: ThreadWithCheckout["projectId"]) => boolean;
   /** Where a managed worktree's cleanup stands, when the host removed its folder. */
   readonly cleanedUpWorktree?: (
     checkout: CodeCheckoutIdentity,
@@ -4258,16 +4263,21 @@ export class CodeOperationService {
    * Code operation, `start-provider-turn` included, passes first (thread and
    * checkout identity, the window's checkout Project, an available checkout, an
    * active thread). A decision is offered only where its answer could land:
-   * the answer starts a turn in the thread's own posture.
+   * the answer starts a turn in the thread's own posture. With `browsed`, the
+   * Project need only be one the window may browse: whether the turn could
+   * start once the window opens the thread.
    */
   async admitsTurn(
     windowId: WindowId,
     thread: Pick<ThreadWithCheckout, "id" | "checkoutId">,
+    projectReach: CodeProjectReach = "opened",
   ): Promise<boolean> {
-    const scope = await this.#scope(windowId, {
-      threadId: thread.id,
-      checkoutId: thread.checkoutId,
-    });
+    const scope = await this.#scope(
+      windowId,
+      { threadId: thread.id, checkoutId: thread.checkoutId },
+      "primary-only",
+      projectReach,
+    );
     if ("failure" in scope) return false;
     return (
       scope.checkout.kind !== "remote-root" ||
@@ -4275,10 +4285,21 @@ export class CodeOperationService {
     );
   }
 
-  async listPendingForWindow(windowId: WindowId): Promise<ReadonlyArray<PendingRequest>> {
+  /**
+   * The requests this window could answer. With `onUnopened`, also those in
+   * Projects it may browse but has not opened, each named to that callback: it
+   * may show them, and `execute` refuses their answers until it opens them.
+   */
+  async listPendingForWindow(
+    windowId: WindowId,
+    onUnopened?: (request: PendingRequest) => void,
+  ): Promise<ReadonlyArray<PendingRequest>> {
     const pending: PendingRequest[] = [];
     for (const request of this.#options.turns.pendingRequests?.() ?? []) {
-      const scope = await this.#scope(windowId, request);
+      let scope = await this.#scope(windowId, request);
+      const unopened =
+        onUnopened !== undefined && "failure" in scope && scope.failure === "unauthorized";
+      if (unopened) scope = await this.#scope(windowId, request, "primary-only", "browsed");
       if ("failure" in scope) continue;
       const shared = {
         mode: THREAD_ROUTE.checkout,
@@ -4321,6 +4342,8 @@ export class CodeOperationService {
               },
             },
       );
+      const listed = pending.at(-1);
+      if (unopened && listed !== undefined) onUnopened?.(listed);
     }
     return pending;
   }
@@ -5553,6 +5576,7 @@ export class CodeOperationService {
     windowId: WindowId,
     command: Pick<CodeOperationCommand, "threadId" | "checkoutId">,
     reachScope: CodeCheckoutReachScope = "primary-only",
+    projectReach: CodeProjectReach = "opened",
   ): Promise<
     | { readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity }
     | { readonly failure: "invalid" | "unauthorized" | "waiting"; readonly message: string }
@@ -5566,8 +5590,12 @@ export class CodeOperationService {
       return { failure: "invalid", message: "Thread or checkout is invalid." };
     const reach = threadReachesCheckout(thread, command.checkoutId, reachScope);
     if (!reach.reachable) return { failure: "invalid", message: "Thread or checkout is invalid." };
-    if (!(await this.#options.authority.canAccessProject(windowId, thread.projectId)))
-      return { failure: "unauthorized", message: "Thread is unauthorized." };
+    const { authority } = this.#options;
+    const reached =
+      projectReach === "browsed"
+        ? authority.canBrowseProject?.(thread.projectId) === true
+        : await authority.canAccessProject(windowId, thread.projectId);
+    if (!reached) return { failure: "unauthorized", message: "Thread is unauthorized." };
     const checkout = this.#options.authority.readCheckout(command.checkoutId);
     if (
       checkout !== undefined &&

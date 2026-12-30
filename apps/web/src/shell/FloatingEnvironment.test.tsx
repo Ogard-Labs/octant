@@ -7,7 +7,11 @@ import {
   nativeSurfaceEnvironmentCardRect,
   rectClearOfEnvironmentCard,
 } from "../browser/useNativeBrowserSurface";
-import { PANE_TOOL_OPENED_EVENT, setEnvironmentCardHost } from "./environmentCardHost";
+import {
+  PANE_TOOL_OPENED_EVENT,
+  PANEL_TOOL_OPENED_EVENT,
+  setEnvironmentCardHost,
+} from "./environmentCardHost";
 import { writeEnvironmentPinned } from "./environmentPinned";
 import { useEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { EnvironmentPart } from "../environment/EnvironmentGroup";
@@ -586,6 +590,39 @@ describe("the floating Environment card", () => {
       vi.restoreAllMocks();
       pane.remove();
     }
+  });
+
+  it("gives the panel's column back when a tool is opened in it from outside the bar", () => {
+    const onClose = vi.fn();
+    const onStand = vi.fn();
+    // No thread pane: the card stands in the panel's column, over its tools.
+    const layer = document.createElement("div");
+    layer.className = "workspace-layer";
+    document.body.append(layer);
+    act(() => setEnvironmentCardHost(layer));
+    const { rerender } = render(
+      <FloatingEnvironment onClose={onClose} onStand={onStand} tools="busy">
+        <button type="button">Changes</button>
+      </FloatingEnvironment>,
+    );
+    expect(onStand).toHaveBeenLastCalledWith("covering");
+    act(() => {
+      window.dispatchEvent(new Event(PANEL_TOOL_OPENED_EVENT));
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+
+    // A card beside the panel covers none of its tools, so it stays.
+    rerender(
+      <FloatingEnvironment onClose={onClose} onStand={onStand}>
+        <button type="button">Changes</button>
+      </FloatingEnvironment>,
+    );
+    expect(onStand).toHaveBeenLastCalledWith("apart");
+    act(() => {
+      window.dispatchEvent(new Event(PANEL_TOOL_OPENED_EVENT));
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+    layer.remove();
   });
 
   it("stands in the margin beside the conversation where that holds it, so opening it moves nothing", async () => {

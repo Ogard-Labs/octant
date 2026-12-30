@@ -1048,7 +1048,7 @@ a repository's working tree once found, and asks a clone with no
 `worktrees` folder nothing. Spotlight is not used: it does not index `.git`
 files. A scan runs only when the person asks, one at a time, and its result
 is kept in memory until the host restarts; worktrees Octant owns are left
-out. Each row says whether its folder is gone, Git locked it, its commit is
+out, that of an agent that works or has yet to start among them. Each row says whether its folder is gone, Git locked it, its commit is
 pushed or merged, when Git last recorded using it, and a bounded size.
 Removing one works everything out again from Git: it refuses the
 repository's own checkout, a bare repository, a locked worktree, one Octant

@@ -714,6 +714,12 @@ export const FolderThreadNavigationRuntime = Schema.Struct({
    */
   awaitingKind: Schema.optional(Schema.Literals(["approval", "user-input"])),
   /**
+   * Octant itself asked what waits here, so archiving the thread withdraws it
+   * and Restore brings no card back. Absent when a provider's own request
+   * waits, which Restore returns to, and from an older host.
+   */
+  askEndsOnArchive: Schema.optional(Schema.Literal(true)),
+  /**
    * A dated line in the Project's `STATUS.md` that has passed or is near,
    * carried on the Project's newest open thread so the inbox can surface the
    * reminder. Optional so an older host's payload still

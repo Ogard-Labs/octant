@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import { APPROVAL_POSTURE_CHANGED_MESSAGE } from "@octant/domain";
 import { WorkRequestRuntime } from "./workRequestRuntime";
 import { Effect } from "effect";
@@ -95,7 +96,7 @@ function createService(
     }>;
     levelChanges?: WorkRequestLevelChangePort;
     declineReasons?: WorkRequestDeclineReasonPort;
-    answeredElsewhere?: (threadId: string) => void;
+    answeredElsewhere?: MarkAnsweredElsewhere;
     eventStore?: {
       append(input: {
         readonly requestId: WorkRequestId;
@@ -727,9 +728,13 @@ describe("WorkRequestService.resolve", () => {
       actorId: "00000000-0000-4000-8000-0000000000d2",
       deviceId: "00000000-0000-4000-8000-0000000000d2",
     } as never;
-    const markedBy = async (act: "resolve" | "cancel", answeredBy?: never) => {
-      const marked: Array<string> = [];
-      const { service } = createService({ answeredElsewhere: (threadId) => marked.push(threadId) });
+    const markedBy = async (
+      act: "resolve" | "cancel",
+      answeredBy?: never,
+      initiator?: "user" | "agent",
+    ) => {
+      const marked: Array<unknown> = [];
+      const { service } = createService({ answeredElsewhere: (...mark) => marked.push(mark) });
       const request = recordOne(service);
       if (act === "resolve") {
         await service.resolve(
@@ -740,6 +745,7 @@ describe("WorkRequestService.resolve", () => {
             resolution: { kind: "approval", approved: true },
           },
           answeredBy,
+          initiator,
         );
       } else {
         await service.cancel(
@@ -749,12 +755,16 @@ describe("WorkRequestService.resolve", () => {
             expectedVersion: request.version,
           },
           answeredBy,
+          initiator,
         );
       }
       return marked;
     };
     for (const act of ["resolve", "cancel"] as const) {
-      expect(await markedBy(act, device)).toEqual([String(ids.thread)]);
+      // Only the route's word that the person sent it makes the answer theirs.
+      expect(await markedBy(act, device)).toEqual([[String(ids.thread), undefined]]);
+      expect(await markedBy(act, device, "agent")).toEqual([[String(ids.thread), undefined]]);
+      expect(await markedBy(act, device, "user")).toEqual([[String(ids.thread), "host-person"]]);
       expect(await markedBy(act)).toEqual([]);
     }
   });

@@ -75,6 +75,7 @@ import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import { mayDirectThreads, prependEarlierTurns } from "@octant/domain";
 import { stoppedByPerson, withoutPersonStop } from "@octant/domain/turn-outcome-words";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { reapplyChange, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { replyBeatDelay } from "../transcript/replyBeat";
 import {
@@ -312,6 +313,8 @@ export interface CheckoutThreadNavigationItem {
   readonly awaitingInput?: boolean;
   /** What the person is asked. Absent from an older host, which only reported an approval. */
   readonly awaitingKind?: "approval" | "user-input";
+  /** Archiving withdraws what the thread asks, so Restore brings no question back. */
+  readonly askEndsOnArchive?: true;
   /** When the running turn began and its latest step; absent outside a live turn. */
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
@@ -3102,6 +3105,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       {
         readonly executing: boolean;
         readonly awaitingKind?: "approval" | "user-input";
+        readonly askEndsOnArchive?: true;
         readonly checkoutChip?: NonNullable<CheckoutThreadNavigationRuntime["checkoutChip"]>;
         readonly checkWaitSupported?: true;
         readonly checkWait?: CodeCheckWait;
@@ -3130,6 +3134,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       byThread.set(String(entry.threadId), {
         executing: entry.executing,
         ...(entry.awaitingInput === true ? { awaitingKind: entry.awaitingKind ?? "approval" } : {}),
+        ...(entry.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
         ...(entry.turnStartedAt === undefined ? {} : { turnStartedAt: entry.turnStartedAt }),
         ...(entry.liveStep === undefined ? {} : { liveStep: entry.liveStep }),
         ...(entry.turnProgress === undefined ? {} : { turnProgress: entry.turnProgress }),
@@ -3267,6 +3272,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.awaitingKind === undefined
               ? {}
               : { awaitingInput: true, awaitingKind: runtime.awaitingKind }),
+            ...(runtime?.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
             ...(runtime?.turnStartedAt === undefined
               ? {}
               : { turnStartedAt: runtime.turnStartedAt }),
@@ -4435,12 +4441,16 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     [client, failCommand, followUps, refreshFollowUp],
   );
 
+  // Settings are saved one change at a time, in the order they were made. Two
+  // sent side by side name the same version, and the host refuses one of them.
+  const settingsSaves = useRef<Promise<unknown>>(Promise.resolve());
   const updateSettings = useCallback(
     async (input: {
       readonly defaultModel?: CheckoutThreadBootstrap["settings"]["defaultModel"] | null;
       readonly defaultExecutionPolicy: ThreadWithCheckout["executionPolicy"];
       readonly defaultPermissionPersistence: ThreadWithCheckout["permissionPersistence"];
-      readonly externalEditor?: CodeExternalEditor;
+      /** Null removes the editor; absent keeps it. */
+      readonly externalEditor?: CodeExternalEditor | null;
       readonly requireGitRepository?: boolean;
       readonly defaultDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
       readonly bundledLanguageServer?: boolean;
@@ -4466,13 +4476,56 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       readonly worktrees?: CodeWorktreeSettings;
       readonly cloneEnvFilesProjectIds?: ReadonlyArray<ProjectId>;
     }): Promise<boolean> => {
-      if (bootstrap === undefined) return false;
-      const result = await execute({
-        kind: THREAD_COMMAND.checkout.updateSettings,
-        expectedVersion: bootstrap.settings.version,
-        ...input,
+      const shown = bootstrap?.settings;
+      if (shown === undefined) return false;
+      // The default access level is one choice kept in two fields. A page names
+      // the second only where the person picks the level, so a change that meets
+      // a newer save carries both or neither: mixed, they can give more access
+      // than either window chose.
+      const access =
+        input.defaultAutoApprove === undefined &&
+        input.defaultExecutionPolicy === shown.defaultExecutionPolicy
+          ? {}
+          : {
+              defaultExecutionPolicy: input.defaultExecutionPolicy,
+              defaultAutoApprove: input.defaultAutoApprove ?? shown.defaultAutoApprove === true,
+            };
+      const before = settingsBefore(shown, input);
+      const saveOnto = (saved: typeof shown) => {
+        // The host drops the editor when an update leaves it out.
+        const { externalEditor, ...rest } = reapplyChange(
+          before,
+          { externalEditor: shown.externalEditor, ...input },
+          saved,
+        );
+        return execute({
+          kind: THREAD_COMMAND.checkout.updateSettings,
+          expectedVersion: saved.version,
+          ...rest,
+          ...access,
+          ...(externalEditor == null ? {} : { externalEditor }),
+        });
+      };
+      const save = settingsSaves.current.then(async () => {
+        for (let attempt = 1; ; attempt += 1) {
+          const saved = bootstrapRef.current?.settings ?? shown;
+          const result = await saveOnto(saved);
+          if (result !== undefined) return result.kind === "settings-updated";
+          // Another window saved first, and `execute` has read what it saved.
+          const refusal = lastExecuteError.current?.category;
+          const newest = bootstrapRef.current?.settings;
+          if (
+            (refusal !== "stale" && refusal !== "conflict") ||
+            newest === undefined ||
+            newest.version <= saved.version ||
+            attempt >= SAVE_ATTEMPTS
+          ) {
+            return false;
+          }
+        }
       });
-      return result?.kind === "settings-updated";
+      settingsSaves.current = save.catch(() => undefined);
+      return await save;
     },
     [bootstrap, execute],
   );
@@ -5475,6 +5528,26 @@ export type CheckoutThreadController = Omit<
   /** A draft store injected by a test or fixture in place of the controller's own. */
   readonly editorDrafts?: EditorDraftStore | undefined;
 };
+
+/**
+ * What a change to the settings is measured from. A switch or a pick is named
+ * only by the change that makes it, so it is left out here and always counts:
+ * going back on a choice that is still being saved is a change too. Every
+ * change names the access level, how long an approval lasts and the editor, so
+ * those count only where they differ, as the parts of a larger record do.
+ */
+function settingsBefore(shown: object, change: object): object {
+  const named = new Map(Object.entries(change));
+  return Object.fromEntries(
+    Object.entries(shown).filter(
+      ([key]) =>
+        key === "defaultExecutionPolicy" ||
+        key === "defaultPermissionPersistence" ||
+        !named.has(key) ||
+        (typeof named.get(key) === "object" && key !== "coordinatorWorkerListing"),
+    ),
+  );
+}
 
 function required(value: string | undefined): string {
   if (value === undefined) throw new Error("The checkout controller requires launch authority.");

@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
@@ -86,7 +87,7 @@ export type ThreadSecretsDependencies = Pick<ServerStart, "options" | "persisten
       | ((step: SecretStoreBrowseStep, signal: AbortSignal) => Promise<SecretStoreBrowseResult>)
       | undefined;
     /** Marks a thread's running turn as answered from outside a local window. */
-    readonly answeredElsewhere: (threadId: string) => void;
+    readonly answeredElsewhere: MarkAnsweredElsewhere;
   };
 
 /** The secrets people give threads: one service for the host, and its private routes. */

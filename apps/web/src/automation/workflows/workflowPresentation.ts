@@ -271,6 +271,40 @@ export function workflowPauseMessage(pause: RunPause): string | undefined {
   return [...significantWords(message)].every((word) => said.has(word)) ? undefined : message;
 }
 
+/** What stands over the reason a run ended with; a completed run has nothing to explain. */
+const RUN_END_HEADINGS: Readonly<Record<string, string>> = {
+  failed: "Why it failed",
+  stopped: "Why it stopped",
+  skipped: "Why it was skipped",
+  cancelled: "Why it was cancelled",
+};
+
+export interface WorkflowRunEndWords {
+  readonly heading: string;
+  readonly reason: string;
+  readonly next?: string;
+}
+
+/** Why an ended run ended so, or nothing when it completed or its host gave no reason. */
+export function workflowRunEndWords(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "outcome" | "reason">,
+  /** The script itself failed: every step is read and none of them did. */
+  scriptFailed: boolean,
+): WorkflowRunEndWords | undefined {
+  const heading = RUN_END_HEADINGS[run.outcome ?? ""];
+  if (heading === undefined) return undefined;
+  if (run.outcome !== "failed") {
+    return run.reason === undefined ? undefined : { heading, reason: run.reason };
+  }
+  return {
+    heading,
+    reason: run.reason ?? "Octant has no reason recorded for this run.",
+    next: scriptFailed
+      ? "This run can't go on. Fix the workflow's file, review the change, then start a new run."
+      : "This run can't go on. Fix what stopped it, then start a new run.",
+  };
+}
+
 const FILLER = new Set(["the", "a", "an", "is", "was", "were", "it", "its", "this", "that", "s"]);
 
 function significantWords(text: string): ReadonlySet<string> {

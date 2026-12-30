@@ -153,7 +153,9 @@ panel for the active thread. It shows the thread's [turn figures and
 usage](thread-view.md#turn-figures-and-plan-usage), and **Turn details** opens
 the per-turn readings. It takes the keyboard when it opens, so the next Tab
 reaches its first row, and Escape closes it and gives the focus back to the
-plus. It scrolls only where the pane has no room for all its rows.
+plus. It scrolls only where the pane has no room for all its rows, and fades at
+an edge its rows run past. What a row unfolds, such as the access report, scrolls
+with the other rows, never in a box of its own.
 
 A choice made once for the thread lives here, not in the composer's strip. The
 strip holds where the thread runs and what a person changes from one message to
@@ -1255,7 +1257,8 @@ cannot rank the same facts differently.
   tick. A snoozed or settled thread says where it rests instead. A Work turn
   stopped on a limit, a stop a move released included, is therefore not reported
   as waiting on the person unless a request or a child the person must start
-  also waits (one that starts by itself counts as working), so it raises no
+  also waits (one that starts by itself waits for nobody: it keeps the thread at
+  work, and wherever it is listed or counted it says that it waits), so it raises no
   Needs you row, Inbox entry or early wake, as in Chat and Code. The receipt of
   a side task that started a thread still reads such a child as needing the
   person.
@@ -1810,6 +1813,8 @@ the preceding step. Never substitute a newer version. A refusal
 or lost access stops that thread's Undo. Refresh the list and say what
 succeeded if only the reopen went through.
 
+The Archive notice of a thread that was waiting for an answer says so and names
+Restore as the way back to the question.
 Archive is undone by Restore, the same lifecycle command with
 `active` (maintainer request, 2026-12-19), and Restore by Archive; an archived
 Work task that was marked Done is marked Done again after its Restore. Archive
@@ -2563,7 +2568,9 @@ tab that the next single click replaces, and that tab looks different from a
 kept one; a double click on the row or the tab, or an edit, keeps the tab. In a
 narrow tool the tree and the editor take turns: choosing a file closes the tree.
 The row a person presses stays under the pointer while a file opens, so a double
-click lands on one row. Save is offered only while the buffer is dirty. Open
+click lands on one row: the first file opens at once and its tab follows half a
+second later, and a second click that lands elsewhere still counts for the row
+the first one hit. Save is offered only while the buffer is dirty. Open
 externally, Commands, Find, Replace, Format, Go to line, Outline, Send selection
 to agent, Editor settings, Find references in checkout, Preview rename, Find
 quick fixes and **Open in main area** are actions of the tool, with Monaco's own

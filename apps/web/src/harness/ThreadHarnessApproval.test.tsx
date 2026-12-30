@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeHarnessSessionView } from "@octant/contracts";
 import { ThreadHarnessAsks } from "./ThreadHarnessAsks";
-import { ThreadHarnessSession } from "./ThreadHarnessCards";
+import {
+  ThreadHarnessSession,
+  useThreadRestartOwner,
+  type ThreadRestartOwner,
+} from "./ThreadHarnessCards";
 import { ThreadHarnessCards } from "./ThreadHarnessCards.test-support";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
@@ -73,6 +77,12 @@ function clientFor(read: () => Promise<NativeHarnessSessionView | null>) {
       approval: { ...approval, status: "approved", settledAt: "2026-10-16T12:06:05.000Z" },
     })),
   };
+}
+
+/** The pane's own part, which knows who owns the turn a restart cut off. */
+function OwnedBy({ owner }: { readonly owner: ThreadRestartOwner | undefined }) {
+  useThreadRestartOwner(owner, owner?.status ?? "none");
+  return null;
 }
 
 describe("the agent's approval card in a thread", () => {
@@ -339,6 +349,41 @@ describe("the agent's approval card in a thread", () => {
         }),
       );
       expect(client.decideApproval).not.toHaveBeenCalled();
+    });
+
+    it("offers no Resume beside a workflow run that owns the turn, nor while the host is asked", async () => {
+      const client = clientFor(async () => view({ status: "recovery-required", approvals: [] }));
+      const pane = (owner: ThreadRestartOwner | undefined) => (
+        <ThreadHarnessCards client={client as never} threadId={threadId}>
+          <OwnedBy owner={owner} />
+        </ThreadHarnessCards>
+      );
+      const { rerender } = render(pane(undefined));
+      expect(await screen.findByRole("button", { name: "Resume" })).toBeVisible();
+      rerender(pane({ status: "pending" }));
+      expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+      rerender(pane({ status: "owned", onOpenRun: vi.fn() }));
+      expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+      expect(screen.queryByText(/Review any changes before continuing/)).toBeNull();
+      rerender(pane(undefined));
+      expect(await screen.findByRole("button", { name: "Resume" })).toBeVisible();
+    });
+
+    it("sends a workflow turn's lost approval to its run, with words that agree", async () => {
+      const user = userEvent.setup();
+      const onOpenRun = vi.fn();
+      const client = clientFor(async () => view({ status: "recovery-required" }));
+      render(
+        <ThreadHarnessCards client={client as never} threadId={threadId}>
+          <OwnedBy owner={{ status: "owned", onOpenRun }} />
+        </ThreadHarnessCards>,
+      );
+      const card = await screen.findByRole("group", { name: "Approval was waiting at restart" });
+      expect(card).toHaveTextContent("Continue the turn from its workflow run");
+      expect(card).not.toHaveTextContent("Resume");
+      await user.click(within(card).getByRole("button", { name: "Open run" }));
+      expect(onOpenRun).toHaveBeenCalledOnce();
+      expect(client.command).not.toHaveBeenCalled();
     });
 
     it("shows what stands in the way when the resume is refused", async () => {

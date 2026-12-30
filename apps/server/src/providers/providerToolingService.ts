@@ -17,6 +17,8 @@ import {
   PROVIDER_TOOLING_NOTES,
   buildProviderToolingCommand,
   formatProviderToolingCommandLine,
+  providerToolingFailureMessage,
+  providerToolingListFailureMessage,
   type ProviderToolingCommand,
 } from "@octant/domain";
 import { redactHostSecrets, noteIssuedSecret } from "../process/secretRedaction";
@@ -129,7 +131,11 @@ export class ProviderToolingService {
             status: "failed" as const,
             entries: [],
             lines: [],
-            message: "The provider's command line tool could not be started.",
+            message: providerToolingListFailureMessage({
+              provider: account.provider,
+              startFailed: true,
+              timedOut: false,
+            }),
           };
         }
         return readSection({
@@ -355,11 +361,14 @@ export class ProviderToolingService {
         output,
         message: signingIn
           ? "Sign-in did not finish. Check that you can open a browser on this computer and try again."
-          : run.timedOut
-            ? "The provider did not finish in time. It may have changed nothing."
-            : run.startFailed
-              ? "The provider's command line tool could not be started."
-              : "The provider's command did not succeed.",
+          : providerToolingFailureMessage({
+              provider: account.provider,
+              commandKind: plan.command.commandKind,
+              name: plan.command.name,
+              startFailed: run.startFailed,
+              timedOut: run.timedOut,
+              answered: output.trim() !== "",
+            }),
       };
     } finally {
       await this.#discard(plan);

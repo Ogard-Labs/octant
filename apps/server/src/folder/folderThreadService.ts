@@ -1124,7 +1124,12 @@ export class FolderThreadService {
   ):
     | Pick<
         FolderThreadNavigationRuntime,
-        "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
+        | "awaitingInput"
+        | "awaitingKind"
+        | "askEndsOnArchive"
+        | "limited"
+        | "latestTurnFailed"
+        | "stoppedTurnId"
       >
     | undefined {
     if (
@@ -1154,6 +1159,7 @@ export class FolderThreadService {
       // Carried only when true, so an idle row's payload stays as it was.
       ...(activity.awaitingInput === true ? { awaitingInput: true } : {}),
       ...(activity.awaitingKind === undefined ? {} : { awaitingKind: activity.awaitingKind }),
+      ...(activity.askEndsOnArchive === true ? { askEndsOnArchive: true } : {}),
       ...limited,
       ...(turn !== undefined && folderTurnFailed(turn)
         ? { latestTurnFailed: true, stoppedTurnId: turn.turnId }
@@ -4021,6 +4027,8 @@ export interface FolderThreadRuntimeActivity {
   readonly executing: boolean;
   readonly awaitingInput?: boolean;
   readonly awaitingKind?: "approval" | "user-input";
+  /** Only the agent's own harness ask waits, which archiving the thread withdraws. */
+  readonly askEndsOnArchive?: true;
   /** `awaitingInput` is only because the latest turn's status is `waiting`. */
   readonly waitsOnTurnAlone?: boolean;
   /** Present while a turn runs: its start and latest step, already redacted. */

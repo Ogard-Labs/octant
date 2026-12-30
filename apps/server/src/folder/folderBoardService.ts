@@ -51,6 +51,8 @@ export interface WorkBoardRuntimeActivity {
   readonly executing: boolean;
   readonly awaitingInput: boolean;
   readonly awaitingKind?: "approval" | "user-input";
+  /** Only the agent's own harness ask waits, which archiving the thread withdraws. */
+  readonly askEndsOnArchive?: true;
   readonly interrupted: boolean;
   /**
    * `awaitingInput` is only because the latest turn's status is `waiting`: no
@@ -177,6 +179,7 @@ export function boardRuntimeActivityFromTurnsAndSignals(input: {
     ...(awaitingInput && pendingRequestKind !== undefined
       ? { awaitingKind: pendingRequestKind }
       : {}),
+    ...(pendingRequest && !input.pendingRequest ? { askEndsOnArchive: true as const } : {}),
     ...(!executing
       ? {
           blockingReason: awaitingInput

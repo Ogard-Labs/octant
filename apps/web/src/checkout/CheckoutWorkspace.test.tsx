@@ -1369,7 +1369,7 @@ describe("CheckoutWorkspace", () => {
       selector: ".guardrail-level__mode",
     });
     // A closed panel has no accessible name to find it by.
-    const panel = container.querySelector<HTMLElement>(".thread-info__panel")!;
+    const panel = container.querySelector<HTMLElement>(".thread-info__rows")!;
     // Nothing about the thread floats on the page: the level, the access
     // details and continuing elsewhere are rows of the one panel.
     expect(panel).toContainElement(level);
@@ -2542,7 +2542,13 @@ describe("CheckoutWorkspace", () => {
     expect(screen.getByText("Interrupted")).toBeVisible();
 
     rerender(ended(TURN_ENDED_FOR_LEVEL.leavePlan));
-    expect(screen.getByText(TURN_ENDED_FOR_LEVEL.leavePlan)).toBeVisible();
+    const approved = screen.getByText(TURN_ENDED_FOR_LEVEL.leavePlan);
+    expect(approved).toBeVisible();
+    // Approved after it was written, so the sentence follows the plan.
+    expect(
+      screen.getByText("First the store.").compareDocumentPosition(approved) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.queryByText("Interrupted")).not.toBeInTheDocument();
   });
 
@@ -3225,6 +3231,37 @@ describe("CheckoutWorkspace", () => {
     ).toBeVisible();
     expect(screen.queryByText("Working")).not.toBeInTheDocument();
     expect(document.querySelector(".turn-live-line")).toBeNull();
+  });
+
+  it("says an archived thread still waits for an answer instead of asking it", async () => {
+    const asking = controller({
+      turnStatus: "waiting",
+      providerRequests: [
+        { kind: "input", requestId: "req-1", prompt: "Which layout?", options: ["Grid"] },
+      ],
+    });
+    const pane = (lifecycle: "active" | "archived") => (
+      <CheckoutWorkspace
+        controller={{
+          ...asking,
+          activeView: {
+            ...asking.activeView!,
+            thread: { ...asking.activeView!.thread, lifecycle },
+          },
+        }}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(pane("archived"));
+    expect(noticePill()).toHaveTextContent("Archived while waiting for your answer.");
+    expect(screen.queryByText("Which layout?")).not.toBeInTheDocument();
+    const message = screen.getByLabelText("Follow-up message");
+    expect(message).toHaveAttribute("aria-disabled", "true");
+    expect(message).toHaveAttribute("placeholder", "Restore this thread to send a message.");
+
+    rerender(pane("active"));
+    expect(await screen.findByText("Which layout?")).toBeVisible();
+    expect(screen.getByLabelText("Follow-up message")).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("names the ask its card shows, not one that waits behind it", () => {

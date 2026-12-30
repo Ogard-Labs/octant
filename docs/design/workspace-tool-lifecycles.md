@@ -415,7 +415,9 @@ itself, and **Open Settings** leads to This computer, where the limits and
 Resume are. Leaving the panel stops nothing: opening it again finds the run. A
 run cancelled before its command started reads "Not started", never as a failed
 or empty result. Each failure stands first with the place it failed and the two
-values it compared; **Ask the agent to fix it** adds the failure to the thread's
+values it compared, under the test's own words where it has some. Two long values
+are cut to where they differ, and **See all in Output** opens the output at that
+test; **Ask the agent to fix it** adds the failure to the thread's
 unsent message for the person to read and send, and **Open file** opens its
 line. The tests that passed follow by name where the runner names them, else the
 files that passed, then the artifacts and the whole output, folded. The reader

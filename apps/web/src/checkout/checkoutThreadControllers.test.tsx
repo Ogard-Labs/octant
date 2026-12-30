@@ -982,6 +982,33 @@ describe("CheckoutThreadControllerSlots", () => {
     expect(readsB).not.toHaveBeenCalled();
   });
 
+  it("holds an archived thread's question back until the thread is restored", () => {
+    const registry = createCheckoutThreadControllers();
+    const asking = (lifecycle: "active" | "archived") =>
+      ({
+        activeView: { thread: { ...thread(threadA, checkoutA, "First"), lifecycle } },
+        providerRequests: [
+          { kind: "input", requestId: "req-1", prompt: "Which layout?", options: [] },
+        ],
+      }) as unknown as Parameters<typeof registry.publish>[1];
+    const snapshots: unknown[] = [];
+    registry.publish(threadA, asking("active"));
+    render(
+      <ProviderRequestReader
+        controllers={registry}
+        onRead={(snapshot) => snapshots.push(snapshot)}
+        threadIds={[threadA]}
+      />,
+    );
+    expect(snapshots.at(-1)).toHaveProperty(String(threadA));
+
+    act(() => registry.publish(threadA, asking("archived")));
+    expect(snapshots.at(-1)).toEqual({});
+
+    act(() => registry.publish(threadA, asking("active")));
+    expect(snapshots.at(-1)).toHaveProperty(String(threadA));
+  });
+
   it("returns the same provider-request snapshot when nothing changed", () => {
     const registry = createCheckoutThreadControllers();
     const snapshots: unknown[] = [];

@@ -852,7 +852,10 @@ installed version lacks (the section says so and offers nothing). A tool added
 this way lives in the provider's own folder, so it reaches an Octant thread only
 while that account runs as itself ([Key providers run as
 themselves](provider-registry.md#driver-policy-catalog-and-accounts)) or at Full access; the panel says so and links to
-that switch. Rationale: the maintainer asked for a GUI to add tools to Claude
+that switch, with the account opened. A plugin that comes with Claude Code
+(its marketplace is `builtin`) is listed without **Remove…**, and the host
+refuses to plan its removal; a command that fails says which change did not
+happen and what to do next. Rationale: the maintainer asked for a GUI to add tools to Claude
 Code and Codex per account; the provider's own commands are the supported way
 to change those files and keep them valid across versions, a shown command
 with a one-time confirmation keeps the person's authority over what runs, and

@@ -72,6 +72,7 @@ import {
 import { enabledModes } from "@octant/domain/mode-policy";
 import { sideChatTitle } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { reapplyChange, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { sendWithNewField } from "../lib/sendWithNewField";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import { threadSurface, type ThreadPaneTarget } from "./threadSurface";
@@ -383,6 +384,9 @@ export function useShellController(options: ShellControllerOptions) {
   // Changes to the panes asked for and not yet answered by the host.
   const [paneChanges, setPaneChanges] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string>();
+  // Why the host refused the last settings change outright; undefined when the
+  // same change may be made again.
+  const settingsRefusal = useRef<string | undefined>(undefined);
   const [crossContextOffer, setCrossContextOffer] = useState<
     | {
         readonly message: string;
@@ -1055,6 +1059,7 @@ export function useShellController(options: ShellControllerOptions) {
   async function commitSettings(
     previous: AuthoritativeShell,
     patch: Partial<ShellSettings>,
+    attempt = 1,
   ): Promise<boolean> {
     const generation = ++requestGeneration.current;
     const settings = { ...previous.settings, ...patch };
@@ -1118,9 +1123,37 @@ export function useShellController(options: ShellControllerOptions) {
         sameThreadViews(patch.mobileThreadViews, result.settings.mobileThreadViews)
       );
     } catch (error) {
+      const failure = shellFailure(error);
+      settingsRefusal.current =
+        failure.category === "conflict" || failure.category === "unavailable"
+          ? undefined
+          : failure.message;
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
-      await recoverCommandFailure(error);
-      return false;
+      if (failure.category !== "conflict") {
+        await recoverCommandFailure(error);
+        return false;
+      }
+      // Another window saved first. Read what it saved and put this change on it.
+      await load("refresh");
+      const newest = committedShell.current;
+      if (!mounted.current || newest === undefined) return false;
+      if (
+        patch.mobileThreadViews !== undefined &&
+        !sameThreadViews(previous.settings.mobileThreadViews, newest.settings.mobileThreadViews)
+      ) {
+        return false;
+      }
+      if (attempt >= SAVE_ATTEMPTS) {
+        announce(
+          "That change was not saved, because another window changed the settings at the same time. Make it again to save it.",
+        );
+        return false;
+      }
+      return await commitSettings(
+        newest,
+        reapplyChange(previous.settings, patch, newest.settings),
+        attempt + 1,
+      );
     }
   }
 
@@ -1580,6 +1613,7 @@ export function useShellController(options: ShellControllerOptions) {
     status,
     tabActivation,
     updateSettings,
+    readSettingsRefusal: () => settingsRefusal.current,
     workspace: authoritative?.workspace,
     /** The layout as the host last took it; `workspace` can run ahead of it. */
     committedWorkspace: committedShell.current?.workspace,

@@ -606,7 +606,10 @@ export class FolderTurnProjection {
    * running without mutating in-memory state, so callers can journal each
    * settlement before advancing memory.
    */
-  pendingRestartSettlements(updatedAt: string): ReadonlyArray<FolderTurnCutOffByRestart> {
+  pendingRestartSettlements(
+    updatedAt: string,
+    ownedByWorkflowRun: (turn: FolderTurnState) => boolean = () => false,
+  ): ReadonlyArray<FolderTurnCutOffByRestart> {
     const cutOff: FolderTurnCutOffByRestart[] = [];
     for (const [requestId, turn] of this.#byRequest) {
       if (turn.status !== "accepted" && turn.status !== "running" && turn.status !== "waiting") {
@@ -616,7 +619,9 @@ export class FolderTurnProjection {
       const reachedRuntime = turn.status !== "accepted";
       const failure = {
         category: "interrupted" as const,
-        message: RESTART_INTERRUPTED_MESSAGE,
+        message: ownedByWorkflowRun(turn)
+          ? WORKFLOW_RESTART_INTERRUPTED_MESSAGE
+          : RESTART_INTERRUPTED_MESSAGE,
         cause: reachedRuntime ? ("restart" as const) : ("restart-before-provider" as const),
       };
       const transcript = [
@@ -761,8 +766,13 @@ export function settleFolderTurnsCutOffByRestart(input: {
   readonly settledAt: string;
   readonly uuid: () => string;
   readonly actorId: string;
+  /** Whether a workflow run owns the turn, so the person goes on from the run. */
+  readonly ownedByWorkflowRun?: (turn: FolderTurnState) => boolean;
 }): ReadonlyArray<FolderTurnCutOffByRestart> {
-  const candidates = input.projection.pendingRestartSettlements(input.settledAt);
+  const candidates = input.projection.pendingRestartSettlements(
+    input.settledAt,
+    input.ownedByWorkflowRun,
+  );
   const settled: FolderTurnCutOffByRestart[] = [];
   for (const turn of candidates) {
     try {
@@ -842,6 +852,9 @@ export function journalFolderTurnRestartSettlements(
 
 const RESTART_INTERRUPTED_MESSAGE =
   "Octant restarted while this turn was running, so it did not finish. Send a new message to continue.";
+
+const WORKFLOW_RESTART_INTERRUPTED_MESSAGE =
+  "Octant restarted while this turn was running, so it did not finish. Continue it from its workflow run.";
 
 function applyFolderTurnEnvelope(
   projection: FolderTurnProjection,

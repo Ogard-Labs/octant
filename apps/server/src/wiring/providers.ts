@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
@@ -221,6 +222,7 @@ import {
   providerOwnChannelsFromSettings,
   withProviderOwnChannels,
 } from "../providers/providerOwnChannels";
+import { withDeniedCallWords } from "../providers/deniedCallWords";
 import { redactProviderRuntimeSecrets } from "../providers/secretRedactingDriver";
 import { withRecordedApprovalAnswers } from "../toolEffects/recordedApprovalAnswers";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
@@ -731,9 +733,10 @@ export function makeConfiguredProviderDriver(
   if (options.toolEffects !== undefined) {
     driver = withRecordedApprovalAnswers(driver, options.toolEffects);
   }
-  // Redaction comes first, so every consumer of the stream, the usage tap
-  // included, reads the redacted events.
-  const redacted = redactProviderRuntimeSecrets(driver);
+  // Redaction comes before every consumer of the stream, the usage tap
+  // included, so each reads the redacted events. A denied call's words carry
+  // the person's own reason, so they are put in below it.
+  const redacted = redactProviderRuntimeSecrets(withDeniedCallWords(driver));
   return options.onRuntimeEvent === undefined
     ? redacted
     : attachProviderRuntimeUsageLimits(redacted, { record: options.onRuntimeEvent });
@@ -877,7 +880,7 @@ export type ProvidersDependencies = Pick<
     /** A connector app's thread reads, bound once the Canvas routes are built. */
     readonly connectorAppReads: ConnectorAppReadsSlot;
     /** Marks a thread's running turn as answered from outside a local window. */
-    readonly answeredElsewhere: (threadId: string) => void;
+    readonly answeredElsewhere: MarkAnsweredElsewhere;
     /** Told as a runtime given a thread's scratch folder exits. */
     readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "launchExited">;
   };

@@ -1294,6 +1294,11 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   line-height: var(--oct-leading-detail);
 }
 
+/* A paragraph's space from the reply it closes. */
+.turn-header__reason--after {
+  margin-top: var(--oct-space-3);
+}
+
 .turn-header__resend {
   display: flex;
   flex-wrap: wrap;

@@ -1529,6 +1529,12 @@ export const FolderlessNavigationRow = Schema.Struct({
    * older host, which only ever reported an approval.
    */
   awaitingKind: Schema.optional(Schema.Literals(["approval", "user-input"])),
+  /**
+   * Octant itself asked what waits here, so archiving the thread withdraws it
+   * and Restore brings no card back. Absent when a provider's own request
+   * waits, which Restore returns to, and from an older host.
+   */
+  askEndsOnArchive: Schema.optional(Schema.Literal(true)),
   /** The latest turn's start and latest step while it runs; absent otherwise. */
   ...ThreadLiveTurnFields,
   /** The latest attempt's current usage-limit stop; absent otherwise. */

@@ -13,7 +13,9 @@ export interface TestFailureReading {
   readonly line?: number;
   readonly expected?: string;
   readonly received?: string;
-  /** The assertion's own sentence, for a failure that compares no two values. */
+  /** The two are the lines that differ in a larger value, not the whole of it. */
+  readonly partial?: true;
+  /** The failure in its runner's words, or the test's own words over two values. */
   readonly message?: string;
 }
 
@@ -102,6 +104,8 @@ interface Heading {
   readonly index: number;
   readonly name: string;
   readonly file?: string;
+  /** What the heading itself says went wrong. */
+  readonly message?: string;
 }
 
 /** Where each failure's own text starts, and what it is called. */
@@ -143,7 +147,12 @@ function failureHeadings(lines: ReadonlyArray<string>): ReadonlyArray<Heading> {
     } else if (bun?.[1] !== undefined) {
       headings.push({ index, name: lastPart(bun[1], ">") });
     } else if (pytest?.[1] !== undefined && pytest[2] !== undefined) {
-      headings.push({ index, name: pytest[2], file: pytest[1] });
+      headings.push({
+        index,
+        name: pytest[2],
+        file: pytest[1],
+        ...(pytest[3] === undefined ? {} : { message: pytest[3] }),
+      });
     }
   }
   return headings;
@@ -158,11 +167,13 @@ function lastPart(path: string, separator: string): string {
   );
 }
 
+type ComparedValues = Pick<TestFailureReading, "expected" | "received" | "partial">;
+
+/** The first line of a stack, or the rule Vitest draws after a failure. */
+const STACK_LINE = /^\s*(?:❯\s|at\s|⎯)/u;
+
 /** The two values a failure compared, as its runner wrote them. */
-function comparedValues(lines: ReadonlyArray<string>): {
-  readonly expected?: string;
-  readonly received?: string;
-} {
+function comparedValues(lines: ReadonlyArray<string>): ComparedValues {
   const labelled = (word: string) =>
     lines
       .map((line) => new RegExp(String.raw`^\s*${word}:\s+(.+)$`, "u").exec(line)?.[1]?.trim())
@@ -170,20 +181,94 @@ function comparedValues(lines: ReadonlyArray<string>): {
   const expected = labelled("Expected");
   const received = labelled("Received");
   if (expected !== undefined && received !== undefined) return { expected, received };
-  // Vitest prints a small difference: "- Expected", "+ Received", then the two
-  // lines that differ under the same signs.
-  const from = lines.findIndex((line) => /^\s*\+ Received\s*$/u.test(line));
-  if (from === -1) return {};
-  const values = (sign: string) =>
-    lines
-      .slice(from + 1)
-      .filter((line) => line.trimStart().startsWith(`${sign} `))
-      .map((line) => line.trimStart().slice(2).trim());
-  const [left, ...moreLeft] = values("-");
-  const [right, ...moreRight] = values("+");
-  return left === undefined || right === undefined || moreLeft.length > 0 || moreRight.length > 0
-    ? {}
-    : { expected: left, received: right };
+  // Vitest and Jest print a difference: "- Expected", "+ Received", then the
+  // lines that differ under the same signs. Jest counts them on those lines.
+  return (
+    differingLines(lines, /^\s*\+ Received(?:\s+\+ \d+)?\s*$/u) ?? nodeComparedValues(lines) ?? {}
+  );
+}
+
+/** The lines of a difference that only one side has, under its last heading line. */
+function differingLines(lines: ReadonlyArray<string>, heading: RegExp): ComparedValues | undefined {
+  const from = lines.findIndex((line) => heading.test(line));
+  if (from === -1) return undefined;
+  const end = lines.findIndex((line, index) => index > from && STACK_LINE.test(line));
+  const shown = lines.slice(from + 1, end === -1 ? undefined : end).map((line) => line.trim());
+  const partial = end !== -1 && shown.some((line) => line !== "" && !/^[-+] /u.test(line));
+  const side = (sign: string) => {
+    const own = shown.filter((line) => line.startsWith(`${sign} `));
+    const text = own.map((line) => line.slice(2).trim()).join("\n");
+    // The comma belongs to the value around it.
+    return partial ? text.replace(/,$/u, "") : text;
+  };
+  const expected = side("-");
+  const received = side("+");
+  if (expected === "" || received === "" || expected === received) return undefined;
+  return { expected, received, ...(partial ? { partial } : {}) };
+}
+
+/** The checks of Node's own assert that hold one value against another. */
+const NODE_COMPARISONS: ReadonlySet<string> = new Set([
+  "strictEqual",
+  "deepStrictEqual",
+  "partialDeepStrictEqual",
+  "deepEqual",
+  "==",
+  "match",
+]);
+
+/**
+ * Node writes what an assertion held as fields of its error, on a terminal
+ * and to a pipe alike: "actual: 1", "expected: 2". A value too large for one
+ * line is read from the lines that differ instead.
+ */
+function nodeComparedValues(lines: ReadonlyArray<string>): ComparedValues | undefined {
+  const fieldsAt = lines.findIndex((line) => /^\s+code: 'ERR_ASSERTION'/u.test(line));
+  if (fieldsAt === -1) return undefined;
+  const indent = /^\s+/u.exec(lines[fieldsAt] ?? "")?.[0] ?? "";
+  const nextField = new RegExp(String.raw`^${indent}(?:\w+:|\.{3})`, "u");
+  const field = (name: string) => {
+    const at = lines.findIndex(
+      (line, index) => index > fieldsAt && line.startsWith(`${indent}${name}: `),
+    );
+    if (at === -1 || !nextField.test(lines[at + 1] ?? "")) return undefined;
+    const value = lines[at]?.slice(indent.length + name.length + 2).replace(/,$/u, "");
+    // A piped report writes null as "~".
+    return value === "~" ? "null" : value;
+  };
+  const operator = field("operator")?.replaceAll("'", "");
+  if (operator === undefined || !NODE_COMPARISONS.has(operator)) return undefined;
+  // assert.ok() compares with true, which says less than the words it failed on.
+  if (lines.some((line) => line.includes("evaluated to a falsy value"))) return undefined;
+  const expected = field("expected");
+  const received = field("actual");
+  if (expected !== undefined && received !== undefined && expected !== received) {
+    return { expected, received };
+  }
+  return differingLines(lines, /^\s*\+ actual - expected/u);
+}
+
+/** What the runner said went wrong, whole, up to the stack under it. */
+function failureMessage(body: ReadonlyArray<string>): string | undefined {
+  const from = body.findIndex((line) =>
+    /^\w*(?:Error|error)(?: \[\w+\])?:/u.test(line.trimStart()),
+  );
+  const first = body[from];
+  if (first === undefined) return undefined;
+  const end = body.findIndex(
+    (line, index) =>
+      index > from &&
+      (STACK_LINE.test(line) || /^\s+(?:generatedMessage|code|name|stack): /u.test(line)),
+  );
+  // A piped Node report puts the words under "error: |-", or after it in quotes.
+  const block = /^\s*error: \|-?\s*$/u.test(first);
+  const said = body.slice(block ? from + 1 : from, end === -1 ? from + (block ? 2 : 1) : end);
+  const indent = /^\s*/u.exec(said[0] ?? "")?.[0].length ?? 0;
+  const text = said
+    .map((line) => line.slice(Math.min(indent, line.length - line.trimStart().length)).trimEnd())
+    .join("\n")
+    .trim();
+  return text === "" ? undefined : text.replace(/^error: '(.*)'$/u, "$1");
 }
 
 function readFailure(heading: Heading, body: ReadonlyArray<string>): TestFailureReading {
@@ -192,15 +277,66 @@ function readFailure(heading: Heading, body: ReadonlyArray<string>): TestFailure
     .find((found) => found !== null);
   const file = heading.file ?? place?.[1];
   const compared = comparedValues(body);
-  const message = body
-    .map((line) => line.trim())
-    .find((line) => /^\w*(?:Error|error)(?: \[\w+\])?:/u.test(line));
+  const said = failureMessage(body) ?? heading.message;
+  // The two values say all a generated sentence does; words the test gives
+  // itself are kept over them.
+  const ownWords = body.some((line) => /^\s+generatedMessage: false/u.test(line))
+    ? said?.split("\n\n", 1)[0]?.replace(/^AssertionError(?: \[\w+\])?: /u, "")
+    : undefined;
+  const message = compared.expected === undefined ? said : ownWords;
   return {
     name: heading.name,
     ...(file === undefined ? {} : { file }),
     ...(place?.[2] === undefined ? {} : { line: Number(place[2]) }),
     ...compared,
-    ...(compared.expected !== undefined || message === undefined ? {} : { message }),
+    ...(message === undefined ? {} : { message }),
+  };
+}
+
+const SHOWN_CHARACTERS = 240;
+const SHOWN_LINES = 8;
+
+export interface ShownFailure {
+  readonly expected?: string;
+  readonly received?: string;
+  readonly message?: string;
+  /** Whether something was cut, and is whole only in the output. */
+  readonly cut: boolean;
+}
+
+function shortened(text: string, from: number): string {
+  const end = text
+    .slice(from, from + SHOWN_CHARACTERS)
+    .split("\n")
+    .slice(0, SHOWN_LINES)
+    .join("\n");
+  return `${from > 0 ? "…" : ""}${end}${from + end.length < text.length ? "…" : ""}`;
+}
+
+/**
+ * A failure at the length its box has room for. Two long values are cut to
+ * the same stretch, from a little before they part, so what differs is shown.
+ */
+export function shownFailure(failure: TestFailureReading): ShownFailure {
+  const { expected, received, message } = failure;
+  const shownMessage = message === undefined ? undefined : shortened(message, 0);
+  const said = shownMessage === undefined ? {} : { message: shownMessage };
+  if (expected === undefined || received === undefined) {
+    return { ...said, cut: shownMessage !== message };
+  }
+  const long = Math.max(expected.length, received.length) > SHOWN_CHARACTERS;
+  let parts = 0;
+  while (parts < expected.length && expected[parts] === received[parts]) parts += 1;
+  const from = long && parts > SHOWN_CHARACTERS / 2 ? parts - 40 : 0;
+  const values = { expected: shortened(expected, from), received: shortened(received, from) };
+  return {
+    ...said,
+    ...values,
+    cut:
+      failure.partial === true ||
+      shownMessage !== message ||
+      values.expected !== expected ||
+      values.received !== received,
   };
 }
 

@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   type FolderBoundRoute,
@@ -130,7 +131,7 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<FoundationsWiring, "browserAuthority" | "resolveThreadStrict"> & {
     /** Marks a thread's running turn as answered from outside a local window. */
-    readonly answeredElsewhere: (threadId: string) => void;
+    readonly answeredElsewhere: MarkAnsweredElsewhere;
   };
 
 export function wireContext(deps: ContextDependencies) {

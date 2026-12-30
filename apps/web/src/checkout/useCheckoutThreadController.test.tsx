@@ -45,6 +45,8 @@ import {
 import { createComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { sendLineNotesAsFollowUp } from "../dockModules/ReviewModule";
 import { resumeStoppedPromptNow } from "./resumeStoppedPrompt";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
+import { CheckoutSettingsView } from "./CheckoutSettingsView";
 import { CheckoutWorkspace } from "./CheckoutWorkspace";
 import DocumentModule from "../dockModules/DocumentModule";
 import { DocumentComposerProvider, DocumentPaneActive } from "../preview/documentComposer";
@@ -355,8 +357,210 @@ describe("useCheckoutThreadController", () => {
       expectedVersion: 1,
       defaultExecutionPolicy: "plan",
       defaultPermissionPersistence: "current-session",
+      // The level is kept in two fields, which are always sent together.
+      defaultAutoApprove: false,
     });
     expect(result.current.bootstrap?.settings.defaultExecutionPolicy).toBe("plan");
+  });
+
+  it("keeps another window's access level when a change here meets its newer save", async () => {
+    const saved = {
+      ...bootstrap().settings,
+      defaultExecutionPolicy: "plan" as const,
+      version: 2 as never,
+    };
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce({ category: "stale", message: "Reload first." })
+      .mockResolvedValue({
+        kind: "settings-updated",
+        settings: { ...saved, defaultPermissionPersistence: "current-session", version: 3 },
+      });
+    const client = fakeClient({
+      bootstrap: vi
+        .fn()
+        .mockResolvedValueOnce(bootstrap())
+        .mockResolvedValue({ ...bootstrap(), settings: saved }),
+      execute,
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const before = result.current.bootstrap!.settings;
+    await act(async () => {
+      expect(
+        await result.current.updateSettings({
+          defaultExecutionPolicy: before.defaultExecutionPolicy,
+          defaultPermissionPersistence: before.defaultPermissionPersistence,
+          passCloudCredentialsToRuns: true,
+        } as never),
+      ).toBe(true);
+    });
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        expectedVersion: 2,
+        defaultExecutionPolicy: "plan",
+        passCloudCredentialsToRuns: true,
+      }),
+    );
+  });
+
+  it.each([
+    ["Auto", { defaultExecutionPolicy: "approval-gated", defaultAutoApprove: true }],
+    ["Ask first", { defaultExecutionPolicy: "approval-gated", defaultAutoApprove: false }],
+  ] as const)(
+    "saves %s as it was picked when another window saved Full access meanwhile",
+    async (_level, picked) => {
+      const saved = {
+        ...bootstrap().settings,
+        defaultExecutionPolicy: "full-access" as const,
+        version: 2 as never,
+      };
+      const execute = vi
+        .fn()
+        .mockRejectedValueOnce({ category: "stale", message: "Reload first." })
+        .mockResolvedValue({ kind: "settings-updated", settings: { ...saved, version: 3 } });
+      const opened = {
+        ...bootstrap(),
+        settings: {
+          ...bootstrap().settings,
+          defaultExecutionPolicy: "approval-gated" as const,
+        },
+      };
+      const client = fakeClient({
+        bootstrap: vi
+          .fn()
+          .mockResolvedValueOnce(opened)
+          .mockResolvedValue({ ...opened, settings: saved }),
+        execute,
+      });
+      const { result } = renderHook(() => useCheckoutThreadController({ client }));
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      await act(async () => {
+        expect(
+          await result.current.updateSettings({
+            defaultPermissionPersistence: opened.settings.defaultPermissionPersistence,
+            ...picked,
+          } as never),
+        ).toBe(true);
+      });
+      expect(execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({ expectedVersion: 2, ...picked }),
+      );
+    },
+  );
+
+  describe("Code settings changed twice before the first change is saved", () => {
+    /** A host that refuses a change made on settings it no longer holds, and answers when told to. */
+    function slowSettingsHost(held: Partial<CheckoutThreadBootstrap["settings"]>) {
+      let saved = { ...bootstrap().settings, ...held };
+      const waiting: Array<() => void> = [];
+      const client = fakeClient({
+        bootstrap: vi.fn(async () => ({ ...bootstrap(), settings: saved })),
+        execute: vi.fn(async (command: CheckoutThreadCommand) => {
+          await new Promise<void>((resolve) => waiting.push(resolve));
+          if (command.kind !== THREAD_COMMAND.checkout.updateSettings)
+            throw new Error("unexpected");
+          const { kind: _kind, expectedVersion, externalEditor, ...change } = command;
+          if (expectedVersion !== saved.version) {
+            throw { category: "stale", message: "Settings changed. Reload and try again." };
+          }
+          const { externalEditor: _dropped, ...rest } = saved;
+          saved = {
+            ...rest,
+            ...(externalEditor === undefined ? {} : { externalEditor }),
+            ...change,
+            version: Number(saved.version) + 1,
+          } as unknown as typeof saved;
+          return { kind: "settings-updated", settings: saved } as CheckoutThreadCommandResult;
+        }),
+      });
+      const answerAll = async () => {
+        for (let round = 0; round < 12; round += 1) {
+          await act(async () => waiting.splice(0).forEach((answer) => answer()));
+        }
+      };
+      return { client, saved: () => saved, answerAll };
+    }
+    function SettingsPage(props: {
+      readonly client: CheckoutThreadClient;
+      readonly part: "threads" | "editor";
+    }) {
+      const controller = useCheckoutThreadController({ client: props.client });
+      return controller.bootstrap === undefined ? null : (
+        <CheckoutSettingsView
+          onUpdate={controller.updateSettings}
+          part={props.part}
+          settings={controller.bootstrap.settings}
+        />
+      );
+    }
+
+    it("stores the access level just picked, not a mix with the one before it", async () => {
+      const host = slowSettingsHost({ defaultAutoApprove: true });
+      const user = userEvent.setup();
+      render(<SettingsPage client={host.client} part="threads" />);
+
+      await chooseSelectFieldOption(
+        user,
+        await screen.findByRole("combobox", { name: "Default access" }),
+        "Accept edits",
+      );
+      await user.click(screen.getByRole("switch", { name: "Continue after restart" }));
+      await host.answerAll();
+
+      expect(host.saved()).toMatchObject({
+        defaultExecutionPolicy: "auto-accept-edits",
+        defaultAutoApprove: false,
+        restartContinuation: false,
+      });
+      expect(screen.getByRole("combobox", { name: "Default access" })).toHaveTextContent(
+        "Accept edits",
+      );
+    });
+
+    it("saves a switch as it was left when it is turned off and on again", async () => {
+      const host = slowSettingsHost({});
+      const user = userEvent.setup();
+      render(<SettingsPage client={host.client} part="threads" />);
+
+      for (const name of ["Continue after restart", "Require a Git repository"]) {
+        const control = await screen.findByRole("switch", { name });
+        await user.click(control);
+        await user.click(control);
+        await host.answerAll();
+        expect(control).toBeChecked();
+      }
+
+      expect(host.saved()).toMatchObject({ restartContinuation: true, requireGitRepository: true });
+      expect(screen.queryByText("Thread settings could not be saved.")).toBeNull();
+    });
+  });
+
+  it("keeps the external editor when a change does not name one, and removes it when asked", async () => {
+    const externalEditor = { executable: "/usr/local/bin/code", arguments: ["--goto"] };
+    const held = { ...bootstrap(), settings: { ...bootstrap().settings, externalEditor } };
+    const execute = vi.fn(async () => ({
+      kind: "settings-updated" as const,
+      settings: held.settings,
+    }));
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => held),
+      execute: execute as never,
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const access = {
+      defaultExecutionPolicy: held.settings.defaultExecutionPolicy,
+      defaultPermissionPersistence: held.settings.defaultPermissionPersistence,
+    };
+
+    await act(() => result.current.updateSettings({ ...access, restartContinuation: false }));
+    expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ externalEditor }));
+
+    await act(() => result.current.updateSettings({ ...access, externalEditor: null }));
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ externalEditor: expect.anything() }),
+    );
   });
 
   it("keeps the thread list available after the host refuses one command", async () => {

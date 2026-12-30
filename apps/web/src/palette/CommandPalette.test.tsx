@@ -566,6 +566,16 @@ describe("CommandPalette", () => {
     );
   });
 
+  it("cuts a long title at the row's end instead of widening the list", () => {
+    const palette = readFileSync(join(import.meta.dirname, "..", "styles", "palette.css"), "utf8");
+    expect(palette).toMatch(
+      /\.command-palette__group \{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+    expect(palette).toMatch(
+      /\.command-palette__result-title,\s*\.command-palette__result-detail \{[^}]*text-overflow: ellipsis;/,
+    );
+  });
+
   it("shows the keys that move and close in a quiet footer, without mechanism words", async () => {
     const user = userEvent.setup();
     harness(hostCommands());

@@ -103,6 +103,8 @@ export interface FolderlessThreadNavigationSource {
   readonly awaitingInput?: boolean;
   /** What the person is asked. Absent from an older host, which only reported an approval. */
   readonly awaitingKind?: "approval" | "user-input";
+  /** Archiving withdraws what the thread asks, so Restore brings no question back. */
+  readonly askEndsOnArchive?: true;
   /** When the running turn began and what it is doing; absent outside a live turn. */
   readonly turnStartedAt?: string | undefined;
   readonly liveStep?: ThreadLiveStep | undefined;
@@ -222,6 +224,8 @@ export interface ThreadNavigationItem {
   readonly waitingSince?: string;
   /** The kind of Work request currently waiting on the person, when known. */
   readonly awaitingKind?: "approval" | "user-input";
+  /** Archiving withdraws what the thread asks, so Restore brings no question back. */
+  readonly askEndsOnArchive?: true;
   /** Present when the host projected a Git checkout for this row. */
   readonly checkoutChip?: ThreadCheckoutChip;
   readonly followUp?: boolean;
@@ -468,6 +472,7 @@ export function buildFolderlessThreadNavigation(
       : thread.executing === true
         ? { activity: "working" as const }
         : {}),
+    ...(thread.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
     ...(thread.awaitingInput === true || thread.turnStartedAt === undefined
       ? {}
       : { turnStartedAt: thread.turnStartedAt }),

@@ -91,6 +91,15 @@ export function RewindDialog(props: RewindDialogProps) {
       : undefined;
   const takesConversation = chosen !== "files";
   const takesFiles = chosen !== "conversation";
+  // Said of the files as they are listed: each group is marked Goes back or Stays.
+  const listsOtherFiles =
+    props.files.kind === "changes" && props.files.total > props.files.threadPaths.length;
+  const filesOutcome = (point: string) =>
+    nothingMatches && !wholeFolder
+      ? "The files below stay as they are."
+      : listsOtherFiles && !wholeFolder
+        ? `The files changed during this thread’s turns go back to how they were before ${point}.`
+        : `The files below go back to how they were before ${point}.`;
 
   return (
     <OctantDialog
@@ -110,8 +119,8 @@ export function RewindDialog(props: RewindDialogProps) {
         {props.removedTurns === undefined
           ? "Reading what this would change…"
           : takesConversation
-            ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model${props.returnsMessage ? ", and your message comes back to the composer to edit" : ""}.${takesFiles ? " The files below go back to how they were before it." : ""}`
-            : "Your conversation stays as it is. Selected files go back to how they were before this message."}
+            ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model${props.returnsMessage ? ", and your message comes back to the composer to edit" : ""}.${takesFiles ? ` ${filesOutcome("it")}` : ""}`
+            : `Your conversation stays as it is. ${filesOutcome("this message")}`}
       </p>
       {scopes.length > 1 ? (
         <OctantToggleGroup<RewindScope>

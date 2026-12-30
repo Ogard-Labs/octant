@@ -2515,6 +2515,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         cleanedUpWorktree: cleanedUpWorktreeOf((id) => deps.managedWorktreeReceipts.load(id)),
         windowAccess: {
           canAccessProject: canAccessCheckoutProject,
+          canBrowseProject: (projectId) => codeProjectAccess.hasActiveCheckoutProject(projectId),
           currentProjectAccess: (windowId, projectId) =>
             codeProjectAccess.standingAuthority(projectId, () =>
               canAccessCheckoutProject(windowId, projectId),
@@ -3961,6 +3962,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         (await baseRouteCheckoutThreadService.navigation(windowId)).threads,
       admitsTurn: async (windowId, thread) =>
         (await codeOperationRuntime?.admitsTurn?.(windowId, thread)) === true,
+      admitsTurnOnceOpened: async (windowId, thread) =>
+        (await codeOperationRuntime?.admitsTurn?.(windowId, thread, "browsed")) === true,
       rewoundTurnIds: (threadId) => codeBoardEventStore.rewoundTurnIds(threadId),
       runtimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
       replay: (input) => {
@@ -3984,15 +3987,21 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       escalationWait(coordinatorEscalations.openFor(String(thread.id)))?.on === "person" ||
       checkoutTurnDecisions.forThread(thread, works) !== undefined;
     /** The rows of the workers' requests this window may answer. */
-    const listCodeWorkerRequests = (windowId: WindowId) =>
+    const listCodeWorkerRequests = (
+      windowId: WindowId,
+      onUnopened?: Parameters<typeof listEscalationsForWindow>[2],
+    ) =>
       listEscalationsForWindow(
         {
           waiting: () => coordinatorService.escalationsForPerson(),
           threads: async (id) => (await baseRouteCheckoutThreadService.navigation(id)).threads,
           admitsTurn: async (id, thread) =>
             (await codeOperationRuntime?.admitsTurn?.(id, thread)) === true,
+          admitsTurnOnceOpened: async (id, thread) =>
+            (await codeOperationRuntime?.admitsTurn?.(id, thread, "browsed")) === true,
         },
         windowId,
+        onUnopened,
       );
     // Reuse journaled Git and PR observations and the checkout identity.
     // Listing threads must not scan worktrees or contact a forge. The runtime

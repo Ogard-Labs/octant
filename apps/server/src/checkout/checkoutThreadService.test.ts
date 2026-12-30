@@ -1350,9 +1350,11 @@ describe("CheckoutThreadService reads", () => {
     const waiting = thread();
     const other = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
     let kind: "approval" | "user-input" = "user-input";
+    let endsOnArchive = false;
     const fixture = serviceFixture({
       threads: [waiting, other],
       turnAwaiting: (threadId) => (threadId === String(waiting.id) ? kind : undefined),
+      turnAsksEndOnArchive: () => endsOnArchive,
     });
     fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) => [
       {
@@ -1377,9 +1379,17 @@ describe("CheckoutThreadService reads", () => {
     expect(asked.runtime[1]).toMatchObject({ threadId: other.id, executing: true });
     expect(asked.runtime[1]).not.toHaveProperty("awaitingInput");
 
+    expect(asked.runtime[0]).not.toHaveProperty("askEndsOnArchive");
+
     kind = "approval";
+    endsOnArchive = true;
     const approval = await fixture.service.navigation(ids.window);
-    expect(approval.runtime[0]).toMatchObject({ awaitingInput: true, awaitingKind: "approval" });
+    expect(approval.runtime[0]).toMatchObject({
+      awaitingInput: true,
+      awaitingKind: "approval",
+      askEndsOnArchive: true,
+    });
+    expect(approval.runtime[1]).not.toHaveProperty("askEndsOnArchive");
   });
 
   it("says a worker whose request is unanswered waits: on the person, or for its coordinator", async () => {
@@ -11704,6 +11714,7 @@ function serviceFixture(
     readonly threadsWithAgentsAtWork?: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"];
     readonly withNavigationSummaries?: CheckoutThreadServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CheckoutThreadServiceOptions["turnAwaiting"];
+    readonly turnAsksEndOnArchive?: CheckoutThreadServiceOptions["turnAsksEndOnArchive"];
     readonly workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"];
     readonly queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
     readonly runningSubagentCounts?: CheckoutThreadServiceOptions["runningSubagentCounts"];
@@ -11940,6 +11951,9 @@ function serviceFixture(
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),
     ...(options.turnAwaiting === undefined ? {} : { turnAwaiting: options.turnAwaiting }),
+    ...(options.turnAsksEndOnArchive === undefined
+      ? {}
+      : { turnAsksEndOnArchive: options.turnAsksEndOnArchive }),
     ...(options.queuedCoordinatorStarts === undefined
       ? {}
       : { queuedCoordinatorStarts: options.queuedCoordinatorStarts }),
