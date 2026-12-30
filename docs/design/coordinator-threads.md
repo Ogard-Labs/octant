@@ -525,6 +525,52 @@ home Project alone, as every coordinator did before scopes existed.
 A Project conversation stays with its own Project, and so does a Work
 coordinator.
 
+## Directing an existing thread
+
+A person may put an ordinary Code thread under one coordinator in the same
+Project and take it back. The coordinator is a named one or the Project
+conversation. Direction is separate from who started the thread. The starter is
+history and never changes.
+
+- **The record.** `coordinatorDirection` on the directed thread's own record
+  names the coordinator, the moment it began, an id that is new every time and
+  whether the person let the two wake each other. It changes nothing else: the
+  thread keeps its transcript, checkout, model, access level, review choices and
+  open questions. A new thread's creation command may not carry the field.
+- **Who chooses.** Only a person coordinates a thread or hands it back, at a
+  window on this computer or on a device they paired at Full. An agent, a
+  routine and the host's own scope are refused. The hard line is that only the
+  person says who directs a thread, so this holds with Strict off.
+- **Which threads.** A thread has at most one director. A coordinator, a
+  planner, a Project conversation and a worker cannot be directed. A worker
+  whose coordinator stopped is still a worker. Neither can a thread that is
+  archived, marked Done or in another Project. While it is directed, a thread
+  cannot become a coordinator or survey the board. The hard line is that no
+  thread has two directors and no two threads direct each other, so this holds
+  with Strict off.
+- **The provider rule.** What the thread says reaches the coordinator's model,
+  and what the coordinator sends reaches the thread's. For a coordinator that
+  spans Projects, every Project in its scope must allow the thread's model, as
+  for its workers. A Project joins the scope only when it allows the models of
+  the directed threads too.
+- **Review and save.** The review lists each thread as eligible or says why it
+  is not, and it changes nothing. A save names the version of each thread the
+  person saw. The host checks all of them again and takes all or none.
+- **Waking.** Direction never wakes either side unless the person chose **Wake
+  automatically**. The one choice covers both ways, and it can be granted only
+  while the coordinator's **Wake when a message arrives** is on. The hard line is
+  that no turn starts by itself without the person's consent, so this holds with
+  Strict off.
+- **Handing back.** Handing back ends direction, its wake permission and any
+  instruction still waiting. The running turn goes on. Handing back does not
+  change what threads in one Project may already do with each other. An Undo is a
+  new direction with a new id and every check again.
+- **When the coordinator ends.** **Stop coordinating**, Archive and Done on the
+  coordinator release every thread it directs in the same write, and so does
+  moving it to another Project. The review of **Stop coordinating** names them.
+  Making it a coordinator again restores none. A directed thread that moves to
+  another Project leaves its direction behind.
+
 ## Starting workers
 
 A coordinator starts a worker with the `start` operation of `octant_threads`.

@@ -838,7 +838,7 @@ export function readThreadWithCheckout(
 
 /**
  * Coordinator sweeps run every three seconds. Only return potential coordinators
- * and their workers so the host needn't hydrate every thread and check every
+ * and the threads they direct so the host needn't hydrate every thread and check every
  * planner designation on an idle store. Keep archived workers for notices,
  * start counts and history. The service still checks current authority.
  */
@@ -848,6 +848,7 @@ export function readCheckoutCoordinatorThreads(
   return readCheckoutThreadRows(
     connection,
     `json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
+       OR json_extract(t.thread_json, '$.coordinatorDirection') IS NOT NULL
        OR (t.lifecycle != 'archived' AND (
          json_extract(t.thread_json, '$.coordinator') = 1
          OR t.thread_id IN (SELECT planner_thread_id FROM checkout_planner_projection)

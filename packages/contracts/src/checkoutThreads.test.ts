@@ -1692,6 +1692,20 @@ describe("Code managed thread creation contracts", () => {
     expect(() => scopeCommand({ places: { projectIds: [ids.project, ids.project] } })).toThrow();
     expect(() => scopeCommand({ places, previewDigest: "seen" })).toThrow();
 
+    const coordinate = (fields: object) =>
+      decodeCheckoutThreadCommand({
+        kind: THREAD_COMMAND.checkout.directThreads,
+        threadId: ids.project,
+        expectedVersion: 1,
+        ...fields,
+      });
+    const threads = [{ threadId: ids.thread, expectedVersion: 2 }];
+    expect(coordinate({ threads, wake: false })).toMatchObject({ threads, wake: false });
+    // The wake is a choice the person makes, so a client that leaves it out is refused.
+    expect(() => coordinate({ threads })).toThrow();
+    expect(() => coordinate({ threads: [], wake: false })).toThrow();
+    expect(() => coordinate({ threads: [...threads, ...threads], wake: false })).toThrow();
+
     expect(() => codeContracts.decodeCoordinatorDoneWhen({ items: [] })).toThrow();
     expect(() =>
       codeContracts.decodeCoordinatorDoneWhen({

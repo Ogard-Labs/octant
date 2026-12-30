@@ -95,6 +95,16 @@ it("round-trips every checkout field through the shared record and back to the c
     },
     {
       ...checkout,
+      id: other,
+      coordinatorDirection: {
+        directionId: workerId,
+        coordinatorThreadId: checkout.id,
+        since: now,
+        wake: true,
+      },
+    },
+    {
+      ...checkout,
       id: workerId,
       coordinatorThreadId: checkout.id,
       coordinatorMode: "code",

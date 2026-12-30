@@ -1296,6 +1296,9 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen ||
               command.kind === THREAD_COMMAND.checkout.setCoordinatorScope ||
               command.kind === THREAD_COMMAND.checkout.previewCoordinatorChange ||
+              command.kind === THREAD_COMMAND.checkout.previewDirection ||
+              command.kind === THREAD_COMMAND.checkout.directThreads ||
+              command.kind === THREAD_COMMAND.checkout.handBack ||
               command.kind === THREAD_COMMAND.checkout.setMessageWake ||
               command.kind === THREAD_COMMAND.checkout.setCoordinatorWake ||
               (command.kind === THREAD_COMMAND.checkout.updateSettings &&

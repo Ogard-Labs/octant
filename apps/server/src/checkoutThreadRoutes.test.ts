@@ -1205,6 +1205,13 @@ describe("Code routes", () => {
   it.each([
     { kind: THREAD_COMMAND.checkout.setCoordinatorScope, places: { projectIds: [], folders: [] } },
     { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, change: { kind: "stop" } },
+    { kind: THREAD_COMMAND.checkout.previewDirection, threadIds: [threadId] },
+    {
+      kind: THREAD_COMMAND.checkout.directThreads,
+      threads: [{ threadId, expectedVersion: 1 }],
+      wake: false,
+    },
+    { kind: THREAD_COMMAND.checkout.handBack },
   ])("lets only the host's person send $kind", async (command) => {
     const execute = vi.fn(async () => ({ kind: "thread-updated" }));
     const route = routeFixture({ execute });

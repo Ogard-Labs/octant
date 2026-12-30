@@ -15,8 +15,9 @@ import {
   NativeHarnessSlotId,
   nativeHarnessSlotCandidateKey,
 } from "./nativeHarnessRouting";
-import { AggregateId, UtcTimestamp } from "./events";
+import { AggregateId, AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
+import { ThreadId } from "./threadId";
 import { ReviewFlowName } from "./reviewFlowNames";
 import { ProjectWorkingFolderId } from "./workingDirectory";
 
@@ -233,6 +234,64 @@ export const CoordinatorChange = Schema.Union([
 ]);
 export type CoordinatorChange = typeof CoordinatorChange.Type;
 
+/**
+ * The coordinator a person put an existing thread under
+ * (docs/design/coordinator-threads.md, Directing an existing thread). It says
+ * who directs the thread and never who started it.
+ */
+export const CoordinatorDirection = Schema.Struct({
+  /** New each time a person coordinates the thread, so nothing sent under an earlier one counts. */
+  directionId: AggregateId,
+  coordinatorThreadId: ThreadId,
+  since: UtcTimestamp,
+  /** The person let the two wake each other. Absent, neither does because of this. */
+  wake: Schema.optional(Schema.Literal(true)),
+});
+export type CoordinatorDirection = typeof CoordinatorDirection.Type;
+
+/** At most this many threads in one Coordinate. */
+export const MAX_COORDINATOR_DIRECTION_THREADS = 50;
+
+/** Why a person cannot put a thread under a coordinator now. */
+export const CoordinatorDirectionRefusal = Schema.Literals([
+  /** Unknown, or in a Project the person's window does not show. */
+  "unavailable",
+  "other-project",
+  "archived",
+  "done",
+  "coordinator",
+  "project-conversation",
+  "planner",
+  /** A coordinator started it, whether or not that one still coordinates. */
+  "worker",
+  "directed",
+  "provider-rule",
+]);
+export type CoordinatorDirectionRefusal = typeof CoordinatorDirectionRefusal.Type;
+
+/** What Coordinate would do for each thread a person named. Nothing has changed. */
+export const CoordinatorDirectionPreviewed = Schema.Struct({
+  kind: Schema.Literal("thread-direction-previewed"),
+  /** The coordinator's own Wake when a message arrives is off, so no wake can be granted. */
+  wake: Schema.Literals(["available", "switched-off"]),
+  threads: Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        status: Schema.Literal("eligible"),
+        threadId: ThreadId,
+        version: AggregateVersion,
+        state: Schema.Literals(["idle", "working", "waiting-for-person"]),
+      }),
+      Schema.Struct({
+        status: Schema.Literal("refused"),
+        threadId: ThreadId,
+        reason: CoordinatorDirectionRefusal,
+      }),
+    ]),
+  ),
+});
+export type CoordinatorDirectionPreviewed = typeof CoordinatorDirectionPreviewed.Type;
+
 /** SHA-256 of the change and what it reaches, so a save acts on what the person saw. */
 export const CoordinatorChangeDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 
@@ -251,6 +310,8 @@ export const CoordinatorChangeEffect = Schema.Struct({
     "done-when-unmet",
     /** The Done when condition goes with the role. */
     "done-when-cleared",
+    /** A thread the person put under the coordinator goes on without it. */
+    "thread-released",
   ]),
   projectId: ProjectId,
   /** The worker's thread, the proposal, the queued start or the coordinator. */

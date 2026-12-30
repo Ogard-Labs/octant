@@ -25,6 +25,7 @@ import {
   type CoordinatorAutomaticRoutingRecord,
   type CoordinatorBounds,
   type CoordinatorChange,
+  type CoordinatorDirectionRefusal,
   type CoordinatorChangeEffect,
   type CoordinatorChangePreviewed,
   type CoordinatorPlaces,
@@ -79,6 +80,9 @@ import {
   coordinatorRuleProjects,
   coordinatorPlaces,
   coordinatorScopeProjects,
+  coordinatorDirectionRefusal,
+  putUnderCoordinator,
+  standingDirector,
   nextCoordinatorScope,
   placesHold,
   coordinatorSpansProjects,
@@ -6462,6 +6466,34 @@ export class CoordinatorService {
   }
 
   /**
+   * Why a person cannot put an existing thread under this coordinator now.
+   * Asked for the review and again as it is saved.
+   */
+  directionRefusal(
+    coordinator: ThreadWithCheckout,
+    thread: ThreadWithCheckout,
+  ): CoordinatorDirectionRefusal | undefined {
+    return coordinatorDirectionRefusal({
+      coordinator,
+      thread,
+      projectConversation: this.#ports.isProjectConversation?.(thread) === true,
+      planner: this.#isPlanner(thread),
+      directed:
+        standingDirector(thread, (threadId) => this.#ports.readThread(threadId)) !== undefined,
+      modelsShared: this.#modelsShared(coordinator, thread),
+    });
+  }
+
+  /** The threads a person put under this coordinator that are not archived. */
+  #putUnder(coordinator: ThreadWithCheckout): ReadonlyArray<ThreadWithCheckout> {
+    return this.#ports
+      .readThreads()
+      .filter(
+        (thread) => putUnderCoordinator(thread, coordinator) && thread.lifecycle !== "archived",
+      );
+  }
+
+  /**
    * What a person's change to the scope, or their Stop, does to work already
    * given out. The preview and the save both ask here. Nothing is written until
    * the save calls `apply`, and nothing runs in between.
@@ -6513,6 +6545,11 @@ export class CoordinatorService {
     for (const worker of openWorkers) {
       if (change.kind === "stop" || leaves(String(worker.projectId))) {
         add("worker-goes-on", worker.projectId, String(worker.id), worker.title);
+      }
+    }
+    if (change.kind === "stop") {
+      for (const thread of this.#putUnder(coordinator)) {
+        add("thread-released", thread.projectId, String(thread.id), thread.title);
       }
     }
     const reason = change.kind === "stop" ? STOPPED_REASON : REMOVED_REASON;
@@ -6680,12 +6717,12 @@ export class CoordinatorService {
         { ...coordinator, coordinatorScope: scope },
         openWorkers.map((worker) => String(worker.projectId)),
       ),
-      models: [coordinator, ...openWorkers].map(modelOf),
+      models: [coordinator, ...openWorkers, ...this.#putUnder(coordinator)].map(modelOf),
       admits: (projectId, model) => this.#projectAdmits(projectId, model),
     });
     if (refusal === undefined) return undefined;
     const name = this.#ports.readProject(refusal.projectId as ProjectId)?.name ?? "A Project";
-    return `The provider rule of ${name} does not allow ${refusal.model.modelId}, which this coordinator or one of its open workers uses. Every model must be allowed in all of its Projects.`;
+    return `The provider rule of ${name} does not allow ${refusal.model.modelId}, which this coordinator or one of the threads it directs uses. Every model must be allowed in all of its Projects.`;
   }
 
   /**

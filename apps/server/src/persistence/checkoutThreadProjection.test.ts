@@ -774,6 +774,15 @@ describe("reconcileCheckoutThreadRestart", () => {
       const candidates = () =>
         readCheckoutCoordinatorThreads(connection).map((thread) => String(thread.id));
       expect(candidates()).toEqual([id(1), id(2), id(3)]);
+      const direction = {
+        directionId: id(9),
+        coordinatorThreadId: id(1),
+        since: "2026-12-30T10:00:00.000Z",
+      };
+      update.run(JSON.stringify({ coordinatorDirection: direction }), "active", id(4));
+      expect(candidates()).toEqual([id(1), id(2), id(3), id(4)]);
+      update.run(JSON.stringify({ coordinatorDirection: null }), "active", id(4));
+      expect(candidates()).toEqual([id(1), id(2), id(3)]);
       designatePlanner(journal, id(4));
       expect(candidates()).toEqual([id(1), id(2), id(3), id(4)]);
       update.run(JSON.stringify({ lifecycle: "archived" }), "archived", id(4));

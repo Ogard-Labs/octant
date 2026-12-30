@@ -31,6 +31,8 @@ import {
   CoordinatorChangeDigest,
   CoordinatorChangePreviewed,
   CoordinatorChoices,
+  CoordinatorDirection,
+  CoordinatorDirectionPreviewed,
   CoordinatorPlaces,
   CoordinatorScope,
   CoordinatorOpenWorkerLimit,
@@ -40,6 +42,7 @@ import {
   CoordinatorStartingChoice,
   CoordinatorWorkerChoice,
   CoordinatorWorkerLevel,
+  MAX_COORDINATOR_DIRECTION_THREADS,
   MAX_COORDINATOR_START_AFTER,
 } from "./coordinator";
 import { ReviewFlowName, ReviewFlowsByProject } from "./reviewFlowNames";
@@ -489,6 +492,12 @@ export const ThreadCheckoutFields = {
    * Stop coordinating drops it with the role.
    */
   coordinatorScope: Schema.optional(CoordinatorScope),
+  /**
+   * The coordinator a person put this thread under, though it did not start
+   * it; see {@link CoordinatorDirection}. A worker has its lineage instead,
+   * so the two never stand together. Only a person's command sets it.
+   */
+  coordinatorDirection: Schema.optional(CoordinatorDirection),
   /**
    * How the host chose this worker's model from the model roles, recorded at
    * creation (and again only when its first request failed before any work
@@ -1506,6 +1515,42 @@ export const CheckoutThreadCommand = Schema.Union([
     ...CheckoutThreadCommandFields,
     change: CoordinatorChange,
   }) /**
+   * What putting the named threads under this coordinator would do. The
+   * command names the coordinator's own thread. Changes nothing.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.previewDirection),
+    ...CheckoutThreadCommandFields,
+    threadIds: Schema.Array(ThreadId).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_DIRECTION_THREADS),
+      Schema.makeFilter((ids) => new Set(ids).size === ids.length, {
+        message: "A thread may be named once.",
+      }),
+    ),
+  }) /**
+   * Coordinate: puts existing threads under this coordinator, all of them or
+   * none. Only a person sends it. Each names the version they reviewed.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.directThreads),
+    ...CheckoutThreadCommandFields,
+    threads: Schema.Array(
+      Schema.Struct({ threadId: ThreadId, expectedVersion: AggregateVersion }),
+    ).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_DIRECTION_THREADS),
+      Schema.makeFilter(
+        (threads) => new Set(threads.map((entry) => entry.threadId)).size === threads.length,
+        { message: "A thread may be named once." },
+      ),
+    ),
+    wake: Schema.Boolean,
+  }) /** Hand back: ends the direction of this thread. Only a person sends it. */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.handBack),
+    ...CheckoutThreadCommandFields,
+  }) /**
    * A coordinator's wake, round and start bounds; only a person at a local
    * window. The bounds replace the stored ones, so a field left out returns
    * to its default.
@@ -2466,6 +2511,11 @@ export type CodeProjectReportPage = typeof CodeProjectReportPage.Type;
 
 export const CheckoutThreadCommandResult = Schema.Union([
   CoordinatorChangePreviewed,
+  CoordinatorDirectionPreviewed,
+  Schema.Struct({
+    kind: Schema.Literal("threads-directed"),
+    threads: Schema.Array(ThreadWithCheckout),
+  }),
   ThreadRepositoryResult,
   CodeProjectReportPage,
   Schema.Struct({

@@ -9879,6 +9879,52 @@ describe("moving a checkout thread to another Project", () => {
     ]);
   });
 
+  it("leaves a coordinator's direction behind with the Project, on either side of it", async () => {
+    const coordinatorId = decodeThreadId("00000000-0000-4000-8000-000000007005");
+    const direction = {
+      directionId: "00000000-0000-4000-8000-000000007006",
+      since: "2026-07-13T12:00:00.000Z",
+    };
+    const directed = moveFixture("/repo", {
+      fixture: {
+        threads: [
+          thread({
+            coordinatorDirection: { ...direction, coordinatorThreadId: coordinatorId } as never,
+          }),
+        ],
+      },
+    });
+    const answer = await directed.service.execute(ids.window, move());
+    expect(answer).toMatchObject({ thread: { projectId: otherProject } });
+    expect(answer).not.toHaveProperty("thread.coordinatorDirection");
+
+    const coordinator = moveFixture("/repo", {
+      fixture: {
+        threads: [
+          thread({ coordinator: true }),
+          thread({
+            id: coordinatorId,
+            coordinatorDirection: { ...direction, coordinatorThreadId: ids.thread } as never,
+          }),
+        ],
+      },
+    });
+    await coordinator.service.execute(ids.window, move());
+    const written = coordinator.persistence.journal.append.mock.calls.flatMap((call) => {
+      const { aggregate, events } = call[0] as {
+        aggregate: { aggregateId: string };
+        events: ReadonlyArray<{ eventName: string; payload: { thread: object } }>;
+      };
+      return events[0]?.eventName === "thread.updated@1"
+        ? [[aggregate.aggregateId, "coordinatorDirection" in events[0].payload.thread]]
+        : [];
+    });
+    expect(written).toEqual([
+      [coordinatorId, false],
+      [ids.thread, false],
+    ]);
+  });
+
   it("ends the thread's shells in the checkout of the Project it is filed out of", async () => {
     const fixture = moveFixture("/repo");
     await fixture.service.execute(ids.window, move());

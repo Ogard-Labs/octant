@@ -49,7 +49,7 @@ const SPREAD: CoordinatorPlaces = {
 };
 
 const LONGEST_REFUSAL =
-  "The provider rule of Customer payments and billing service does not allow claude-sonnet-5-6-20261001-long-context, which this coordinator or one of its open workers uses. Every model must be allowed in all of its Projects.";
+  "The provider rule of Customer payments and billing service does not allow claude-sonnet-5-6-20261001-long-context, which this coordinator or one of the threads it directs uses. Every model must be allowed in all of its Projects.";
 
 const subject = (end: number) => `00000000-0000-4000-8000-0000000009${String(end)}` as AggregateId;
 

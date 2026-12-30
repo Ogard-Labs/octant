@@ -28,7 +28,12 @@ import type { ExternalLinkedWorktreeStore } from "./externalLinkedWorktreeStore"
 import { sameHostPath } from "./hostPaths";
 import { deriveExistingWorktreeCheckoutId } from "./repositoryIdentity";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
-import type { CoordinatorChange, CoordinatorScope } from "@octant/contracts";
+import type {
+  CoordinatorChange,
+  CoordinatorDirectionPreviewed,
+  CoordinatorDirectionRefusal,
+  CoordinatorScope,
+} from "@octant/contracts";
 import type { CoordinatorChangePlan } from "../coordinator/coordinatorService";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
@@ -70,6 +75,9 @@ import {
   coordinatorDoneWhenEqual,
   coordinatorDoneWhenKey,
   coordinatorScopeProjects,
+  endsDirection,
+  mayDirectThreads,
+  standingDirector,
   workerBelongsToCoordinator,
   deriveCoordinatorProgress,
   isSilentCoordinatorTurnCompletion,
@@ -1257,6 +1265,14 @@ export interface CheckoutThreadServiceOptions {
     coordinator: ThreadWithCheckout,
     change: CoordinatorChange,
   ) => CoordinatorChangePlan;
+  /**
+   * Why a person cannot put a thread under a coordinator now. Absent, no
+   * existing thread can be coordinated on this host.
+   */
+  readonly coordinatorDirectionRefusal?: (
+    coordinator: ThreadWithCheckout,
+    thread: ThreadWithCheckout,
+  ) => CoordinatorDirectionRefusal | undefined;
   /** Why a thread may not change to a model, which reads its text on the next turn. */
   readonly modelRule?: ThreadModelRule;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
@@ -1847,6 +1863,7 @@ type CoordinatorRoleChanges = {
       | "coordinator"
       | "coordinatorBounds"
       | "coordinatorChoices"
+      | "coordinatorDirection"
       | "coordinatorDoneWhen"
       | "coordinatorScope"
       | "coordinatorWorkerLevel"
@@ -2032,6 +2049,7 @@ export class CheckoutThreadService {
   readonly #openFollowUps: CheckoutThreadServiceOptions["openFollowUps"];
   readonly #queuedCoordinatorStarts: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
   readonly #coordinatorChangePlan: CheckoutThreadServiceOptions["coordinatorChangePlan"];
+  readonly #coordinatorDirectionRefusal: CheckoutThreadServiceOptions["coordinatorDirectionRefusal"];
   readonly #modelRule: CheckoutThreadServiceOptions["modelRule"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
@@ -2153,6 +2171,7 @@ export class CheckoutThreadService {
     this.#openFollowUps = options.openFollowUps;
     this.#queuedCoordinatorStarts = options.queuedCoordinatorStarts;
     this.#coordinatorChangePlan = options.coordinatorChangePlan;
+    this.#coordinatorDirectionRefusal = options.coordinatorDirectionRefusal;
     this.#modelRule = options.modelRule;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
@@ -4423,6 +4442,17 @@ export class CheckoutThreadService {
         throw this.#failure("unauthorized", "Only a person can change where a coordinator works.");
       }
       if (
+        (command.kind === THREAD_COMMAND.checkout.previewDirection ||
+          command.kind === THREAD_COMMAND.checkout.directThreads ||
+          command.kind === THREAD_COMMAND.checkout.handBack ||
+          command.kind === THREAD_COMMAND.checkout.setCoordinatorWake) &&
+        (isRoutineHostScope(authenticatedWindowId) ||
+          actor?.kind === "agent" ||
+          actor?.kind === "system")
+      ) {
+        throw this.#failure("unauthorized", "Only a person can choose who directs a thread.");
+      }
+      if (
         command.kind === THREAD_COMMAND.checkout.setCoordinatorChoices &&
         (isRoutineHostScope(authenticatedWindowId) ||
           actor?.kind === "agent" ||
@@ -4513,6 +4543,12 @@ export class CheckoutThreadService {
         case THREAD_COMMAND.checkout.previewCoordinatorChange:
           return this.#planCoordinatorChange(authenticatedWindowId, current, command.change)
             .preview;
+        case THREAD_COMMAND.checkout.previewDirection:
+          return await this.#previewDirection(authenticatedWindowId, current, command.threadIds);
+        case THREAD_COMMAND.checkout.directThreads:
+          return this.#directThreads(authenticatedWindowId, current, command, actor);
+        case THREAD_COMMAND.checkout.handBack:
+          return this.#handBack(authenticatedWindowId, current, command, actor);
         case THREAD_COMMAND.checkout.setCoordinator:
         case THREAD_COMMAND.checkout.setCoordinatorBounds:
         case THREAD_COMMAND.checkout.setCoordinatorChoices:
@@ -4731,17 +4767,7 @@ export class CheckoutThreadService {
             checkWait,
             actor,
           );
-        this.#append(
-          "thread.checkout",
-          current.id,
-          command.expectedVersion,
-          "thread.updated@1",
-          {
-            kind: "thread-updated",
-            thread: next,
-          },
-          actor,
-        );
+        this.#appendEnding(current, next, actor);
         if (
           next.completedAt !== undefined &&
           next.completedAt !== current.completedAt &&
@@ -5987,6 +6013,7 @@ export class CheckoutThreadService {
       command.thread.coordinatorWorkerLevel !== undefined ||
       command.thread.coordinatorChoices !== undefined ||
       command.thread.coordinatorScope !== undefined ||
+      command.thread.coordinatorDirection !== undefined ||
       command.thread.messageWake !== undefined ||
       command.thread.coordinatorWakeOff !== undefined ||
       command.thread.snooze?.checkWaitGeneration !== undefined ||
@@ -6600,17 +6627,7 @@ export class CheckoutThreadService {
       };
     }
     this.#inUnit(() => {
-      this.#append(
-        "thread.checkout",
-        current.id,
-        command.expectedVersion,
-        "thread.updated@1",
-        {
-          kind: "thread-updated",
-          thread: next,
-        },
-        actor,
-      );
+      this.#appendEnding(current, next, actor);
       plan?.apply(actor);
       if (
         next.coordinatorDoneWhen !== undefined &&
@@ -6655,6 +6672,218 @@ export class CheckoutThreadService {
     }
     if (plan.status === "refused") throw this.#failure("invalid", plan.message);
     return plan;
+  }
+
+  /** The coordinator a Coordinate names, at work and on record as one a person made. */
+  #requireDirectingThread(thread: ThreadWithCheckout): void {
+    if (thread.coordinator !== true) {
+      throw this.#failure("invalid", "This thread is not a coordinator.");
+    }
+    if (!mayDirectThreads(thread)) {
+      throw this.#failure(
+        "invalid",
+        "This coordinator is archived or marked Done, so it takes on no threads.",
+      );
+    }
+  }
+
+  /** Wake automatically covers both directions, so the coordinator's own switch must be on. */
+  #requireWakeGrant(coordinator: ThreadWithCheckout | undefined): void {
+    if (coordinator?.messageWake === true) return;
+    throw this.#failure(
+      "invalid",
+      "This coordinator does not wake when a message arrives. Turn that on for it first.",
+    );
+  }
+
+  #directionRefusal(
+    coordinator: ThreadWithCheckout,
+    thread: ThreadWithCheckout | undefined,
+  ): CoordinatorDirectionRefusal | undefined {
+    if (thread === undefined) return "unavailable";
+    if (this.#coordinatorDirectionRefusal === undefined) {
+      throw this.#failure("unavailable", "Threads cannot be coordinated on this host.");
+    }
+    return this.#coordinatorDirectionRefusal(coordinator, thread);
+  }
+
+  /** What Coordinate would do for each thread. A thread the window cannot read says only that. */
+  async #previewDirection(
+    authenticatedWindowId: WindowId,
+    current: ThreadWithCheckout,
+    threadIds: ReadonlyArray<ThreadId>,
+  ): Promise<CoordinatorDirectionPreviewed> {
+    this.#requireDirectingThread(current);
+    const threads: Array<CoordinatorDirectionPreviewed["threads"][number]> = [];
+    for (const threadId of threadIds) {
+      const thread = this.#persistence.readThreadWithCheckout(threadId);
+      const readable =
+        thread !== undefined &&
+        (await this.#access.canAccessProject(authenticatedWindowId, thread.projectId));
+      const reason = readable ? this.#directionRefusal(current, thread) : "unavailable";
+      if (reason !== undefined || thread === undefined) {
+        threads.push({ status: "refused", threadId, reason: reason ?? "unavailable" });
+        continue;
+      }
+      const { executing, awaitingInput } = this.threadActivity(threadId);
+      threads.push({
+        status: "eligible",
+        threadId,
+        version: thread.version,
+        state: awaitingInput ? "waiting-for-person" : executing ? "working" : "idle",
+      });
+    }
+    return {
+      kind: "thread-direction-previewed",
+      wake: current.messageWake === true ? "available" : "switched-off",
+      threads,
+    };
+  }
+
+  /**
+   * Puts threads under a coordinator, all or none. Each is read and judged
+   * again here, and nothing runs between that and the save. An Undo of Hand
+   * back comes this way too, so it gets a new direction and the same checks.
+   */
+  #directThreads(
+    authenticatedWindowId: WindowId,
+    current: ThreadWithCheckout,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.directThreads>,
+    actor: EventActor | undefined,
+  ): CheckoutThreadCommandResult {
+    this.#requireDirectingThread(current);
+    if (command.wake) this.#requireWakeGrant(current);
+    const updatedAt = decodeTimestamp(this.#clock());
+    const directed = command.threads.map(({ threadId, expectedVersion }) => {
+      const thread = this.#persistence.readThreadWithCheckout(threadId);
+      if (
+        thread === undefined ||
+        thread.version !== expectedVersion ||
+        this.#directionRefusal(current, thread) !== undefined
+      ) {
+        throw this.#failure(
+          "stale",
+          "One of these threads cannot be coordinated any more. Review them again.",
+        );
+      }
+      return threadWithRoleChanges(
+        thread,
+        {
+          coordinatorDirection: {
+            directionId: decodeAggregateId(this.#uuid()),
+            coordinatorThreadId: current.id,
+            since: updatedAt,
+            ...(command.wake ? { wake: true as const } : {}),
+          },
+        },
+        { version: expectedVersion + 1, updatedAt },
+      );
+    });
+    this.#inUnit(() => {
+      for (const thread of directed) {
+        this.#append(
+          "thread.checkout",
+          thread.id,
+          thread.version - 1,
+          "thread.updated@1",
+          { kind: "thread-updated", thread },
+          actor,
+        );
+      }
+    });
+    return {
+      kind: "threads-directed",
+      threads: directed.map((thread) =>
+        this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread),
+      ),
+    };
+  }
+
+  /** Ends the direction and its wake with it. What the thread runs now goes on. */
+  #handBack(
+    authenticatedWindowId: WindowId,
+    current: ThreadWithCheckout,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.handBack>,
+    actor: EventActor | undefined,
+  ): CheckoutThreadCommandResult {
+    if (current.coordinatorDirection === undefined) {
+      throw this.#failure("invalid", "No coordinator directs this thread.");
+    }
+    const next = threadWithRoleChanges(
+      current,
+      { coordinatorDirection: undefined },
+      { version: command.expectedVersion + 1, updatedAt: decodeTimestamp(this.#clock()) },
+    );
+    this.#append(
+      "thread.checkout",
+      current.id,
+      command.expectedVersion,
+      "thread.updated@1",
+      { kind: "thread-updated", thread: next },
+      actor,
+    );
+    return {
+      kind: "thread-updated",
+      thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
+    };
+  }
+
+  /**
+   * Saves a thread's record. A coordinator that ends with it, by Stop, Archive,
+   * Done or a move, releases the threads it directs in the same write.
+   */
+  #appendEnding(
+    before: ThreadWithCheckout,
+    after: ThreadWithCheckout,
+    actor: "local-user" | "system" | EventActor = "local-user",
+  ): void {
+    this.#inUnit(() => {
+      if (endsDirection(before, after)) this.#releaseDirected(String(before.id), actor);
+      this.#append(
+        "thread.checkout",
+        before.id,
+        before.version,
+        "thread.updated@1",
+        { kind: "thread-updated", thread: after },
+        actor,
+      );
+    });
+  }
+
+  /**
+   * Releases every thread a coordinator held as its record stops being one, is
+   * archived or marked Done, or leaves the Project. It joins the write that
+   * ended the role, so no thread is left under a coordinator that is gone.
+   */
+  #releaseDirected(coordinatorId: string, actor: "local-user" | "system" | EventActor): void {
+    const updatedAt = decodeTimestamp(this.#clock());
+    for (const thread of this.#persistence.readThreadsWithCheckout()) {
+      if (String(thread.coordinatorDirection?.coordinatorThreadId) !== coordinatorId) continue;
+      this.#append(
+        "thread.checkout",
+        thread.id,
+        thread.version,
+        "thread.updated@1",
+        {
+          kind: "thread-updated",
+          thread: threadWithRoleChanges(
+            thread,
+            { coordinatorDirection: undefined },
+            { version: thread.version + 1, updatedAt },
+          ),
+        },
+        actor,
+      );
+    }
+  }
+
+  /** Whether the coordinator a person put this thread under still directs it. */
+  #isDirected(thread: ThreadWithCheckout): boolean {
+    return (
+      standingDirector(thread, (threadId) =>
+        this.#persistence.readThreadWithCheckout(decodeThreadId(threadId)),
+      ) !== undefined
+    );
   }
 
   /**
@@ -6785,14 +7014,7 @@ export class CheckoutThreadService {
     }
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeThreadWithCheckout(editThread(current, { kind: "archive" }, updatedAt));
-    this.#append(
-      "thread.checkout",
-      current.id,
-      current.version,
-      "thread.updated@1",
-      { kind: "thread-updated", thread: next },
-      "system",
-    );
+    this.#appendEnding(current, next, "system");
     // The same door a person's Archive closes: no window keeps a session
     // grant on a thread that just left the lists.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
@@ -8562,9 +8784,12 @@ export class CheckoutThreadService {
     }
     // The destination's highest level holds the thread from its first turn
     // there, so a level above it is lowered with the move and recorded.
+    // A coordinator directs threads of its own Project only, so the thread
+    // leaves its direction behind.
+    const { coordinatorDirection: _direction, ...undirected } = withoutCheckSnooze(current);
     const moved = this.#heldToProjectLimit(
       decodeThreadWithCheckout({
-        ...withoutCheckSnooze(current),
+        ...undirected,
         projectId: destination.id,
         bindingRevisionId: prepared.bindingRevisionId,
         repositoryId: landed.repositoryId,
@@ -8574,17 +8799,7 @@ export class CheckoutThreadService {
       }),
     );
     this.#inUnit(() => {
-      this.#append(
-        "thread.checkout",
-        current.id,
-        command.expectedVersion,
-        "thread.updated@1",
-        {
-          kind: "thread-updated",
-          thread: moved,
-        },
-        actor,
-      );
+      this.#appendEnding(current, moved, actor);
       this.#journalLevelChange(
         {
           scope: "thread",
@@ -8719,6 +8934,17 @@ export class CheckoutThreadService {
       return edited({ messageWake: command.wake ? true : undefined });
     }
     if (command.kind === THREAD_COMMAND.checkout.setCoordinatorWake) {
+      const direction = current.coordinatorDirection;
+      if (direction !== undefined) {
+        if (command.wake) {
+          const director = this.#persistence.readThreadWithCheckout(direction.coordinatorThreadId);
+          this.#requireWakeGrant(director);
+        }
+        const { wake: _wake, ...asleep } = direction;
+        return edited({
+          coordinatorDirection: command.wake ? { ...asleep, wake: true } : asleep,
+        });
+      }
       if (current.coordinatorThreadId === undefined) {
         throw this.#failure("invalid", "Only a worker thread has a coordinator to wake for.");
       }
@@ -8754,6 +8980,7 @@ export class CheckoutThreadService {
         lifecycle: current.lifecycle,
         coordinator: current.coordinator === true,
         startedByCoordinator: current.coordinatorThreadId !== undefined,
+        directed: this.#isDirected(current),
         // The thread command was already authorized against its Project;
         // a host without a Project read (tests, a route service) relies on that.
         projectActive:

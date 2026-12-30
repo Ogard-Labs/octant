@@ -184,4 +184,5 @@ export const EFFECT_HEADINGS: ReadonlyArray<{
   { kind: "start-cancelled", heading: "Cancelled before they started" },
   { kind: "done-when-unmet", heading: "No longer count toward Done when" },
   { kind: "done-when-cleared", heading: "Done when is cleared" },
+  { kind: "thread-released", heading: "Handed back to you" },
 ];

@@ -1684,6 +1684,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"],
       coordinatorChangePlan?: CheckoutThreadServiceOptions["coordinatorChangePlan"],
       recordScopedAct?: CheckoutThreadServiceOptions["recordScopedAct"],
+      coordinatorDirectionRefusal?: CheckoutThreadServiceOptions["coordinatorDirectionRefusal"],
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
       projectFolderPull = codeOperationRuntime;
@@ -1786,6 +1787,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
           ...(queuedCoordinatorStarts === undefined ? {} : { queuedCoordinatorStarts }),
           ...(coordinatorChangePlan === undefined ? {} : { coordinatorChangePlan }),
+          ...(coordinatorDirectionRefusal === undefined ? {} : { coordinatorDirectionRefusal }),
           modelRule: deps.threadModelRule,
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
           ...(recordScopedAct === undefined ? {} : { recordScopedAct }),

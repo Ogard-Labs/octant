@@ -3875,6 +3875,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             work,
             scopeOriginUnder(windowId, named, scopeOriginOfWindow),
           ),
+        (coordinator, thread) => coordinatorService.directionRefusal(coordinator, thread),
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;

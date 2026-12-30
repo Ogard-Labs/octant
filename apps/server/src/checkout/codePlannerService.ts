@@ -50,6 +50,7 @@ import {
 } from "@octant/domain/code-planner-policy";
 import {
   readsAsCoordinator,
+  standingDirector,
   validateCoordinatorAfter,
   workerBelongsToCoordinator,
   type CoordinatorAfterWorkerFact,
@@ -423,6 +424,10 @@ export class CodePlannerService {
           : {
               coordinatorFacts: {
                 startedByCoordinator: candidate.coordinatorThreadId !== undefined,
+                directed:
+                  standingDirector(candidate, (threadId) =>
+                    this.#persistence.readThreadWithCheckout(threadId as ThreadId),
+                  ) !== undefined,
                 threadIsCoordinator: candidate.coordinator === true,
                 // No planner is designated here (the policy refused that), so
                 // the Project's coordinators are the threads holding the role.

@@ -474,7 +474,33 @@ export function acrossProjectsWithPlanner(
     const saved = readThreadWithCheckout(connection, COORDINATOR as ThreadId);
     if (saved === undefined) throw new Error("The coordinator is not on record.");
     base.threads.set(COORDINATOR, saved);
+    // A thread on record follows its record; one a test only listed stays as it is.
+    for (const [id, thread] of base.threads) {
+      const other = readThreadWithCheckout(connection, id as ThreadId);
+      if (other !== undefined && other.version > thread.version) base.threads.set(id, other);
+    }
     return saved;
+  };
+  /** Puts an ordinary thread on record, as a person's own New thread does. */
+  const addThread = (id: string, fields: Record<string, unknown> = {}) => {
+    const thread = checkoutThread(id, fields);
+    journal.append({
+      aggregate: { aggregateType: "thread.checkout", aggregateId: id },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "thread.created@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor: LOCAL,
+          occurredAt: NOW,
+          payload: { kind: "thread-created", thread },
+        },
+      ],
+    } as never);
+    base.threads.set(id, thread);
+    return thread;
   };
   /** Saves the coordinator as another part of the host does, such as Done or archive. */
   const record = (fields: Record<string, unknown>) => {
@@ -511,6 +537,7 @@ export function acrossProjectsWithPlanner(
       readThreadWithCheckout: (id: string) => base.threads.get(String(id)),
       readThreadsWithCheckout: () => [...base.threads.values()],
       readCheckoutSettings: () => undefined,
+      readCheckoutRuntimeWorks: () => [],
       readRoutesForThreadId: () => [],
       readCodeCheckout: () => existingCheckout?.checkout,
       readCodeCheckoutAggregateVersion: () => 0,
@@ -530,6 +557,8 @@ export function acrossProjectsWithPlanner(
         change,
         canRead: (id) => base.projects.get(String(id))?.lifecycle === "active",
       }),
+    coordinatorDirectionRefusal: (coordinator: ThreadWithCheckout, thread: ThreadWithCheckout) =>
+      service.directionRefusal(coordinator, thread),
     queuedCoordinatorStarts: (id: string) => service.startsStanding(id),
     recordScopedAct: (act: ScopedAct) =>
       scopeOrigins.record(
@@ -576,6 +605,8 @@ export function acrossProjectsWithPlanner(
   };
   return {
     base,
+    addThread,
+    threadService,
     /** Every start this coordinator ever queued, as the journal has it now. */
     queued: () => staged().historyFor?.(COORDINATOR) ?? [],
     person,
