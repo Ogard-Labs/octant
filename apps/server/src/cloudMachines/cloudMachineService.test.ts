@@ -98,6 +98,7 @@ function host(
   journal: Journal,
   target: CloudMachineTarget,
   facts = { installed: true, trusted: true, enabled: true },
+  now = () => Date.parse("2026-11-14T12:00:00.000Z"),
 ) {
   const clock = () => "2026-11-14T12:00:00.000Z";
   const servers = new ShieldServerStore({
@@ -141,7 +142,7 @@ function host(
     personActor: person,
     uuid: randomUUID,
     clock,
-    now: () => Date.parse("2026-11-14T12:00:00.000Z"),
+    now,
     targets: () =>
       offeredCloudMachineTargets([
         { targetId: "example.machines/fake", displayName: "Fake cloud", facts, target },
@@ -610,6 +611,142 @@ describe("machines in the person's cloud account", () => {
     ]);
   });
 
+  it("finds a machine whose creation answer was lost, and binds it with the pinned host key", async () => {
+    const journal = openJournal();
+    const hostKeys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeHostKey"];
+    const fake = fakeCloudMachineTarget({ create: "loses-answer", hostKeys });
+    const { machines, projects, pinsAtFolderCheck } = host(journal, fake.target);
+
+    expect(await machines.create({ ...createInput, principal: "local-window" })).toMatchObject({
+      kind: "changed",
+      machine: { lifecycle: "created", providerMachineId: "m-1", state: "running" },
+    });
+    expect(projects.projects()).toHaveLength(1);
+    expect(pinsAtFolderCheck).toEqual([hostKeys]);
+    expect(fake.machines.size).toBe(1);
+    expect(host(journal, fake.target).machines.view()).toEqual(machines.view());
+  });
+
+  it("lets the person destroy a machine that exists but cannot be connected to", async () => {
+    const journal = openJournal();
+    const fake = fakeCloudMachineTarget({
+      create: "loses-answer",
+      find: () => "not-connectable",
+    });
+    const { machines, projects } = host(journal, fake.target);
+    await machines.create({ ...createInput, principal: "local-window" });
+    const [machine] = machines.view().machines;
+    expect(machine).toMatchObject({ lifecycle: "created", providerMachineId: "m-1" });
+    expect(machine?.endpoint).toBeUndefined();
+    expect(projects.projects()).toEqual([]);
+
+    const machineId = String(machine?.id);
+    expect(await machines.bindProject({ machineId, principal: "local-window" })).toMatchObject({
+      kind: "refused",
+      reason: "provider-failed",
+    });
+    const asked = machines.requestDestroy({ machineId, principal: "local-window" });
+    if (asked.kind !== "confirm") throw new Error("a confirmation was expected");
+    await machines.destroy({
+      machineId,
+      confirmation: asked.confirmation,
+      principal: "local-window",
+    });
+    expect(fake.machines.get("m-1")).toBe("destroyed");
+    expect(machines.view().machines).toEqual([
+      expect.objectContaining({ lifecycle: "destroyed", providerMachineId: "m-1" }),
+    ]);
+  });
+
+  it("finishes the connection when the person binds a found machine that has become ready", async () => {
+    const journal = openJournal();
+    let answer: "not-connectable" | "ready" = "not-connectable";
+    const fake = fakeCloudMachineTarget({ create: "loses-answer", find: () => answer });
+    const { machines, projects } = host(journal, fake.target);
+    await machines.create({ ...createInput, principal: "local-window" });
+    const machineId = String(machines.view().machines[0]?.id);
+    answer = "ready";
+    expect(await machines.bindProject({ machineId, principal: "local-window" })).toMatchObject({
+      kind: "changed",
+    });
+    expect(projects.projects()).toHaveLength(1);
+  });
+
+  it("looks again for an uncertain creation after a restart, and only for a person", async () => {
+    const journal = openJournal();
+    let answer: "throws" | "ready" = "throws";
+    const fake = fakeCloudMachineTarget({ create: "loses-answer", find: () => answer });
+    await host(journal, fake.target).machines.create({
+      ...createInput,
+      principal: "local-window",
+    });
+    const { machines, projects } = host(journal, fake.target);
+    const machineId = String(machines.view().machines[0]?.id);
+    expect(machines.view().machines).toEqual([
+      expect.objectContaining({ lifecycle: "creation-uncertain" }),
+    ]);
+
+    const asked = fake.calls.length;
+    for (const principal of ["agent", "routine", "remote-device"] as const) {
+      expect(await machines.refresh({ machineId, principal })).toMatchObject({
+        kind: "refused",
+        reason: "needs-person",
+      });
+    }
+    expect(fake.calls).toHaveLength(asked);
+    answer = "ready";
+    await machines.refresh({ machineId, principal: "local-window" });
+    const [found] = machines.view().machines;
+    expect(found).toMatchObject({ lifecycle: "created", providerMachineId: "m-1" });
+    expect(found?.detail).toBeUndefined();
+    expect(projects.projects()).toHaveLength(1);
+    expect(fake.machines.size).toBe(1);
+  });
+
+  it("treats a creation the host stopped in the middle of as uncertain, not still creating", async () => {
+    const journal = openJournal();
+    const fake = fakeCloudMachineTarget();
+    const stopped = host(journal, {
+      ...fake.target,
+      create: (input) => {
+        void fake.target.create(input);
+        return new Promise(() => {});
+      },
+    });
+    void stopped.machines.create({ ...createInput, principal: "local-window" });
+    await vi.waitFor(() => expect(fake.machines.size).toBe(1));
+
+    const { machines } = host(journal, fake.target);
+    const [machine] = machines.view().machines;
+    expect(machine).toMatchObject({ lifecycle: "creation-uncertain" });
+    await machines.refresh({ machineId: String(machine?.id), principal: "local-window" });
+    expect(machines.view().machines[0]).toMatchObject({
+      lifecycle: "created",
+      providerMachineId: "m-1",
+    });
+  });
+
+  it("believes a provider that lists no machine only once a late creation could have shown up", async () => {
+    const journal = openJournal();
+    let time = Date.parse("2026-11-14T12:00:00.000Z");
+    const fake = fakeCloudMachineTarget({ create: "throws" });
+    const { machines } = host(journal, fake.target, undefined, () => time);
+    await machines.create({ ...createInput, principal: "local-window" });
+    const machineId = String(machines.view().machines[0]?.id);
+
+    time += 60_000;
+    expect(await machines.refresh({ machineId, principal: "local-window" })).toMatchObject({
+      kind: "refused",
+      reason: "provider-failed",
+    });
+    expect(machines.view().machines[0]).toMatchObject({ lifecycle: "creation-uncertain" });
+    time += 10 * 60_000;
+    expect(await machines.refresh({ machineId, principal: "local-window" })).toMatchObject({
+      kind: "changed",
+    });
+    expect(machines.view().machines[0]).toMatchObject({ lifecycle: "creation-refused" });
+  });
+
   it("names the switch to turn on when a window asks for a machine while it is off", async () => {
     const journal = openJournal();
     const fake = fakeCloudMachineTarget();
@@ -800,6 +937,7 @@ describe("machines in the person's cloud account", () => {
 
     const target: CloudMachineTarget = {
       kind: "cloud-machine-target",
+      find: async () => ({ status: "missing" }),
       create: async (input) => {
         seenKeys.push({ act: "create", sshPublicKey: input.sshPublicKey });
         return {
@@ -994,7 +1132,6 @@ describe("machines in the person's cloud account", () => {
     };
     const boatTarget = createBoatCloudMachineTarget({
       https: boatHttps,
-      idempotencyKey: randomUUID,
     });
 
     const servers = new ShieldServerStore({
@@ -1247,7 +1384,6 @@ describe("machines in the person's cloud account", () => {
         };
         const boatTarget = createBoatCloudMachineTarget({
           https: boatHttps,
-          idempotencyKey: randomUUID,
         });
         const machines = new CloudMachineService({
           journal,
@@ -1691,7 +1827,6 @@ describe("machines in the person's cloud account", () => {
       sleep: async (ms) => {
         clock += ms;
       },
-      idempotencyKey: () => "idem-boat-wake",
       resumeTimeoutMs: 100,
       pollIntervalMs: 50,
     });

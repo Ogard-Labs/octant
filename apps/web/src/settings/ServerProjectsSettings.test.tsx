@@ -812,6 +812,64 @@ describe("machines in the person's cloud account", () => {
     ).toBeTruthy();
   });
 
+  it("sends the account environment only when the person names one", async () => {
+    const { cloudMachinesCommand, user } = cloudSetup({
+      provisioningEnabled: true,
+      cloud: { targets: [TARGET], machines: [] },
+    });
+    await user.click(await screen.findByRole("button", { name: "Create a machine…" }));
+    const form = await screen.findByRole("form", { name: "Create a cloud machine" });
+    const environment = within(form).getByLabelText("Account environment (optional)");
+    expect(environment).toHaveAccessibleDescription(/Leave blank to keep your account's secrets/);
+    await user.type(environment, "agents");
+    await user.type(within(form).getByLabelText("Machine and Project name"), "Build box");
+    await user.type(within(form).getByLabelText("Folder on the machine"), "/home/user");
+    await user.type(within(form).getByLabelText("Image"), "ubuntu-24.04");
+    await user.type(within(form).getByLabelText("Size"), "default");
+    await user.type(within(form).getByLabelText("Region"), "auto");
+    await user.type(
+      within(form).getByLabelText("Cloud account credential reference"),
+      "0b7e5c1a-4c1e-4f3a-9d2b-7a6c5e4d3c2b",
+    );
+    await user.click(within(form).getByRole("button", { name: "Create machine" }));
+    expect(cloudMachinesCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipe: {
+          image: "ubuntu-24.04",
+          size: "default",
+          region: "auto",
+          environment: "agents",
+        },
+      }),
+    );
+  });
+
+  it("offers to look again for an uncertain machine, and to destroy one that is not connected", async () => {
+    const { endpoint: _endpoint, ...unconnected } = MACHINE;
+    const uncertain: CloudMachine = {
+      ...MACHINE,
+      id: "c1000000-0000-4000-8000-000000000002" as CloudMachine["id"],
+      name: "Lost box",
+      lifecycle: "creation-uncertain",
+      providerMachineId: undefined,
+      state: undefined,
+      endpoint: undefined,
+    };
+    const { cloudMachinesCommand, user } = cloudSetup({
+      cloud: { targets: [TARGET], machines: [unconnected, uncertain] },
+    });
+    const list = await screen.findByRole("list", { name: "Cloud machines" });
+    const [first, second] = within(list).getAllByRole("listitem");
+    expect(first).toHaveTextContent("This machine exists and may cost money");
+    expect(within(first!).getByRole("button", { name: "Destroy Build box" })).toBeEnabled();
+    expect(within(second!).queryByRole("button", { name: "Destroy Lost box" })).toBeNull();
+    await user.click(within(second!).getByRole("button", { name: "Check again for Lost box" }));
+    expect(cloudMachinesCommand).toHaveBeenCalledWith({
+      kind: "refresh-cloud-machine",
+      machineId: uncertain.id,
+    });
+  });
+
   it("stores a pasted cloud account API key through the broker before creating the machine", async () => {
     const storedRef = "0b7e5c1a-4c1e-4f3a-9d2b-7a6c5e4d3c2c" as CloudMachine["credentialReference"];
     const { cloudMachinesCommand, user } = cloudSetup({
