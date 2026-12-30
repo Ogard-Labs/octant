@@ -205,8 +205,7 @@
   thread** when it is created, so marking or unmarking one later never changes
   a saved thread's tool set and never asks for this choice by itself. Chat and Work refuse before accepting the draft. Code parks the
   recorded, unsent turn and restores the draft. **Continue with updated tools**
-  stands in the composer's pill
-  (never inside the box and never full-bleed at the top of the pane) and explicitly
+  stands in the composer's pill and explicitly
   sends that draft in a fresh session through the existing bounded, journaled
   conversation text handoff. The previous native session and full task history
   remain preserved; hidden reasoning and tool activity do not transfer, and
@@ -941,7 +940,7 @@ Agent-access-Off installations, other Projects, sibling threads, raw commands,
 paths, URLs, headers, secrets, or unfiltered stderr). In attended Work and Code
 turns, Plan-safe `suggest` accepts either 1 Project override change or a strict
 1-for-1 substitution (1 effective removal plus 1 effective addition), records an
-ephemeral expiring window-scoped proposal with zero config mutations, and surfaces a locked
+ephemeral expiring window-scoped proposal with zero config mutations, and surfaces a
 proposal card above the composer (`POST /api/extensions/project-offer-proposals`).
 Confirmation checks caller authority and scope revocation before consuming,
 revalidates active thread/Project binding, extension existence, installation
@@ -950,7 +949,7 @@ revision via a conditional batch append (no blind retry on conflict). Proposals
 expire automatically and clear on window revocation, Project archive, or host
 restart.
 
-**Offer in every new thread.** The connector detail in Library carries one
+**Offer in every new thread.** The connector detail carries one
 switch under Agent access, off by default (maintainer decision, 2026-12-14).
 The MCP servers page carries the same switch in the details of every server
 Octant itself runs, a connector or one the person added, and offers the choice,
@@ -1011,35 +1010,25 @@ names, or every provider when it names none; a package with MCP servers adds
 that a provider which cannot carry Octant's tools refuses a turn that selects
 them. The sentence never claims more than the activation ladder would grant.
 
-**Connectors view.** **Settings › Connectors** is a searchable grid over bundled Connectors, connected MCP servers, and
+**Connectors view.** **Settings › Connectors** lists and searches bundled Connectors, connected MCP servers, and
 read-only local discovery from Project `.mcp.json` files and other agent tools
-on this computer. It adds no external network fetch when opened. Each card shows its source, provider and one next step: a connector that is not installed shows
+on this computer. It adds no external network fetch when opened. Each item shows its source, provider and one next step: a connector that is not installed shows
 Connect (Add key… when the vendor issues a key), a found server
 shows Review or Add to Octant, and an installed item shows its state only when the state tells
 something (needs trust, off, blocked, on). The authority level, taken from the
 capabilities its components declare (instructions low; tool servers, network,
 browser, apps and agents medium; files, commands, screen control,
 credentials, hooks, other apps and Apple tooling high; a connector is medium
-and says which host receives requests), stays on every card as three dots and
-is stated in full in the detail. The page leads with a small hand-picked
-Featured row of connectors from the bundled list (`featuredConnectors`), so it
-shows offline. The set is fixed. A
-connected connector stays in the row and shows its state on its card (it also
-stays under Installed), so the row never has a hole; narrowing to not installed
-shows only the featured ones that are not connected. The row lays out in 1, 2,
-3 columns so six cards never leave a ragged last row. A skill's card line is the
-skill's own description and is left out when the host gives none. The page then groups what is
-installed first, then available connectors by category and tools found on
-this computer. Search shows a single list.
-Featured and what is installed stand open, since a page of closed folds showed
-nothing to press on a first visit; every other group stays closed until opened
-and opens during a search or filter.
-Each item is one compact row of one height (mark, name, what it is or where it
-comes from, and its state or next step at the trailing edge), in two columns where
-the page is wide; a row says its next step, not a repeated state, and its name opens
-the detail. More than ten uninstalled items show the first eight with "Show
-all N"; everything installed is always drawn, and items awaiting a decision
-(blocked, awaiting trust, not connecting) lead.
+and says which host receives requests), is stated in full in the detail. The
+list names a high level in words, and gives every other level to assistive
+technology. The page offers a small hand-picked set of Featured connectors from
+the bundled list (`featuredConnectors`), so it shows offline. The set is fixed.
+A connected connector stays in it and shows its state (it also stays under
+Installed); narrowing to not installed shows only the featured ones that are
+not connected. The page then groups what is installed, the available connectors
+by category and the tools found on this computer. Search shows a single list,
+and an item's name opens its detail. Everything installed is always shown, and
+items awaiting a decision (blocked, awaiting trust, not connecting) lead.
 
 Connectors and the MCP servers page open the same detail for a catalog connector.
 GitHub and Linear also stand on **Settings › Integrations**, where Octant itself reads
@@ -1052,16 +1041,13 @@ installs, trusts and turns on the package as one act, from the Octant window
 of the host or a device the host's own person paired (maintainer decision,
 2026-11-12).
 The detail keeps the authority statement in view before the person connects.
-**Other connection options** are buttons. The steps Install, Trust and Turn on are drawn
+The steps Install, Trust and Turn on are offered
 only for a server where each is still a press of its own, since Connect does all three.
 Found tools and blocked items open the MCP servers page, which keeps their flows.
 A connector with a bundled mark shows it (`connectorLogos.ts`; each is a
 CC0 Simple Icons path with its source recorded beside it and noticed in
-`PROVIDER-LOGOS-LICENSE.txt`, drawn in the text colour so the theme owns the
-colour); one without a clear source and licence keeps a two-letter tile, so
-Stripe, Sentry and Supabase differ. Rationale: a card that says the same
-thing on every item hides the one thing that differs, and install belongs where
-the person decided to.
+`PROVIDER-LOGOS-LICENSE.txt`); one without a clear source and licence shows no
+logo. Rationale: install belongs where the person decided to.
 
 **Connectors catalog.** **Settings › Connectors** shows a
 bundled, first-party list of hosted MCP servers (`connectorCatalog` in
@@ -1077,7 +1063,7 @@ For the six Google Workspace services, the probe checks public
 `server/discover` and `tools/list` responses without a credential.
 Discovery never grants permission to call a tool. Nothing is fetched
 to show the list. A remote browser's disabled
-Connect action names the local-host requirement in its own row, describes the
+Connect action names the local-host requirement, describes the
 service's sign-in/app-registration/key requirement, and links to the concrete
 host-window setup steps. It never implies that a browser can complete that flow. Connect makes an
 ordinary user-added server for the entry's address and then starts the
@@ -1107,8 +1093,7 @@ sight on this computer and Show hidden brings every entry back; that
 preference lives in the renderer's storage, since it changes nothing on the
 host. Connecting works from the Octant window on the host or from a device the host's own person paired, like Add MCP server (maintainer decision, 2026-11-12).
 
-**Agent access for a catalog connection.** The connector detail in Library,
-Connectors or Server Connections holds one choice for the installed route.
+**Agent access for a catalog connection.** The connector detail holds one choice for the installed route.
 **Allow** covers supported tool calls in eligible interactive tasks, limited
 by the connection's credential and scopes and the task's own authority.
 **Ask** requests approval per call, including at Full access. **Off** removes
@@ -1188,7 +1173,8 @@ the stdio paragraph under extensions), and tools that ask on every call. The
 person's Connect sends the entry id and the secret only; the host rebuilds the
 command from the catalog and refuses a request whose command, arguments or
 environment differ, so a renderer or paired device cannot make Octant run
-anything the catalog does not name. Connect is still the host window only.
+anything the catalog does not name. Connect works from the Octant window on the
+host or from a device the host's own person paired, as for any other connector.
 
 - **Install.** With **Package downloads** off, the host refuses the download
   before contacting npm. Otherwise it downloads that exact tarball from the
@@ -1251,7 +1237,7 @@ registered public client and retained exact callback before separate consent.
 A separate Airtable personal-token entry sends a broker-held Bearer token at the
 same vendor endpoint. The person limits scopes and selected bases/workspaces in
 Airtable; OAuth selection and the vendor's third-party integrations page control
-OAuth base access. The catalog and Library do not invent a list of accessible
+OAuth base access. The catalog and the Connectors page do not invent a list of accessible
 bases from a credential: authorized task tools report accessible resources, and
 permission errors remain visible. Read-only tokens omit write scopes. Revoked
 OAuth credentials follow normal refresh/reconnect without tool replay; a missing
@@ -1278,7 +1264,7 @@ failed tool. No HubSpot-hosted registration service or shared app secret is adde
 Source: [HubSpot MCP setup](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server).
 
 **Local Paper setup.** Paper is a local MCP server, separate from the hosted
-connector catalog. The Library includes one bundled setup entry that adds an
+connector catalog. The Connectors page includes one bundled setup entry that adds an
 ordinary generated user-added package at `http://127.0.0.1:29979/mcp`, with
 no headers or OAuth. The add request carries `localSetupId: paper`; the host
 accepts only that exact loopback address without credentials and reserves the
@@ -1289,7 +1275,7 @@ therefore never impersonates it. The local
 window confirms adding, trusting and enabling through the existing Add MCP
 server flow. Project/task selection, effective activation, provider capability
 and ordinary MCP approvals remain authoritative; discovery or setup grants no
-extra authority. Opening the Library does not start Paper, run a command,
+extra authority. Opening the page does not start Paper, run a command,
 contact its local server or read a document.
 
 Paper's official setup documentation, reviewed 2026-11-02, recommends its
@@ -1298,14 +1284,14 @@ panel and pass `mcp` as the argument. That CLI can list tools while Desktop is
 closed, but reads and writes require Desktop running with a file open. Octant's
 app-managed stdio runtime has no network/Desktop grant, changes HOME to plugin
 data, and refuses launcher scripts; this slice does not relax those boundaries
-or claim native CLI compatibility. The Library therefore explicitly selects
+or claim native CLI compatibility. The Connectors page therefore explicitly selects
 Paper's still-supported local HTTP path, which Paper serves while a file is
 open. A person configuring a provider's own native MCP setup may use the
 vendor-recommended CLI under that provider's existing authority instead. If the
 CLI is unavailable, the local HTTP setup does not need it. No hosted OAuth
 endpoint or client registration is a prerequisite.
 
-Installation is not a readiness check: the Library says the connection is
+Installation is not a readiness check: the page says the connection is
 unchecked and guides the person to open Desktop and a file, then retry in their
 task, restarting the agent session when the provider needs to reload tools.
 An unavailable component keeps its actual activation/policy reason; the view
@@ -1475,18 +1461,15 @@ the current broker grant; Settings does not probe tools.
 ### MCP servers page
 
 **Settings › MCP servers** is one list of every MCP server an agent in Octant can
-reach, one row each: its name, a quiet line with where it runs and where it comes from, its
-state in one word, a sentence under the line when it needs something, and a switch as the
-last thing on the row. The name opens the details: the command or address, the names of the
+reach. Each says where it runs and where it comes from, its state in one word and what it
+needs, if anything, and has a switch. The name opens the details: the command or address, the names of the
 tools an open connection listed, when the host last saw it connect, sign-in, Use in a
 Project, Remembered tool approvals, Revoke trust and Remove. A connector's details open the
 connector's own dialog for sign-in and access.
 
 - **Groups.** **On**, what needs a person first; **Off**; **Started by** the programs that
-  bring servers of their own; **Found on this computer**. A line above counts the first two
-  by state ("3 connected, 1 needs sign-in"). **Add MCP server…** is the last row of the
-  installed servers. With none installed the page says so once, with that button beside it.
-  From nine servers up a field narrows the list. The page reads the states again every five
+  bring servers of their own; **Found on this computer**. **Add MCP server…** adds one by
+  hand, and the page says so when none is installed. The page reads the states again every five
   seconds while it is in view.
 - **Off** sends the same `set-plugin-desired` command as before, or
   `set-component-desired` for one server of a package that holds several. The host stops
@@ -1539,9 +1522,6 @@ connector's own dialog for sign-in and access.
   named under Found on this computer, with the servers in it said not to be listed. The host
   reads TOML files with its own reader, because it runs where no built-in one exists.
 
-Rationale: servers stood in two lists, one of states and one of cards, with their switches
-on neither line, and the page said "nothing yet" twice while there was none.
-
 Skill folders live on **Settings › Skills**. The listing (`/api/extensions/connections`, `list`) is composed on the host from
 retained facts only: the lifecycle snapshot's switches and blocks, the stored
 sign-in record's status read as a reader (a pending attempt reports its last
@@ -1567,8 +1547,7 @@ failed attempt or closed transport, with its reason, or the host holds the serve
 for its own failed start), Connected, Blocked (a
 lifecycle block such as quarantine for changed files, or a sign-in connector on a host whose
 sign-in is refused, such as one without the credential broker), Ready. A server with sessions in several
-task scopes shows its newest fact. The Connectors row and the Library
-card and detail flag a connected server that needs attention with the same
+task scopes shows its newest fact. The connector's row and detail flag a connected server that needs attention with the same
 state and reason. A row that needs sign-in offers the existing sign-in
 control; a failed row offers **Reconnect** (`reconnect`), which retires that
 component's authentication generation, sessions, desired state and failures
@@ -1662,7 +1641,7 @@ until lifecycle removal actually succeeds.
 
 The non-featured Slack catalog entry uses this protected registration route.
 An explicit Connect opens the shared app-setup view before account consent;
-ordinary Library/Connectors list and status reads do not discover endpoints or
+ordinary Connectors list and status reads do not discover endpoints or
 probe MCP tools. Only the exact host-owned catalog URL is accepted, without
 inline authorization headers. The reusable app-setup view selects and displays this host-owned callback,
 then Save retains the same hostname only after rechecking the shown binding.
@@ -1990,10 +1969,9 @@ and the
 ## Cloud document access
 
 Choose **Settings → Connectors → Cloud documents**
-in an active local Work or Code thread. A sign-in that is waiting, refused or
-cancelled is said above the list of services, with **Cancel sign-in** while
-it waits. The connect dialog asks for the account type, the access and the client ID;
-the numbered steps to that ID wait under its field behind **Where to get this ID**.
+in an active local Work or Code thread. The page says when a sign-in is waiting, refused or
+cancelled, and offers **Cancel sign-in** while it waits. The connect dialog asks for the account type, the access and the client ID;
+**Where to get this ID** gives the steps to that ID.
 Choose the account in **Document** to browse, search or open an
 item. The host checks the active thread and the physical Project or checkout
 binding for each request. Keep a route

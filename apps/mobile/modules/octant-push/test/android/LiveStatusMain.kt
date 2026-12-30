@@ -3,6 +3,7 @@ package sh.octant.push
 import java.time.Instant
 
 fun main(args: Array<String>) {
+  checkLiveStatusHosts()
   checkLiveProgress()
   checkWidgetSnapshot()
   val payload = args.getOrNull(0) ?: ""
@@ -30,6 +31,20 @@ fun main(args: Array<String>) {
   println(
     """{"status":"parsed","event":"${parsed.event}","deepLink":"${parsed.deepLink}","summary":"${summary.replace("\"", "\\\"")}","nextRedrawMs":$redrawField,"lines":[$escapedLines]}"""
   )
+}
+
+private fun checkLiveStatusHosts() {
+  val hosts = LiveStatusHosts
+  val followed = setOf("Home")
+  check(!hosts.mayPost("Home", emptySet(), emptySet()))
+  check(hosts.mayPost("Home", followed, emptySet()))
+  check(!hosts.mayPost("Other", followed, emptySet()))
+  check(!hosts.mayPost("Home", followed, setOf("Home")))
+  // A card from the old default, a retained choice, and an ordinary alert.
+  val showing = listOf("live-status:Old", hosts.tag("Home"), "Other")
+  check(hosts.toEnd(emptySet(), showing, followed) == setOf("Old"))
+  // Even without a visible card there may be a redraw waiting for this host.
+  check(hosts.toEnd(followed, emptyList(), emptySet()) == setOf("Home"))
 }
 
 private fun checkLiveProgress() {

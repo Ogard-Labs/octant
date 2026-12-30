@@ -28,14 +28,11 @@ session, credentials, local paths or raw forge response crosses the link.
 
 ### Newly skipped tests
 
-Review and merge confirmation name possible new test skips in the available
-diff for the reviewed revision, as one warning
-[notice row](../../DESIGN.md#octantalert) in the panel or the confirmation it
-stands in. On the desktop and in a browser its title counts them ("3 possible
-new test skips"). The phone's title has no count ("Possible new test skips");
-its notice names the first three and says how many more there are. Show the
-file and line alongside each name. A list too long for the row scrolls, ends on
-a whole line and fades there while more lies below (2026-12-28).
+Review and merge confirmation name possible new test skips in the available diff
+for the reviewed revision, as one warning in the panel or the confirmation, with
+how many there are. Show the file and line alongside each name; the whole list
+can be read there. The phone names the first three and says how many more there
+are.
 Look for added, literal JavaScript and TypeScript test or suite declarations
 with `.skip` or an `x` prefix. Discount matching removals in the same file,
 including moves across hunks. Ignore stale evidence. Apply the review's
@@ -462,8 +459,8 @@ hold for every action in it:
   **Signed out** covers a recognised host with no login, `refresh_failed`, a
   locked or unavailable keychain, a missing or too old `glab`, and a login the
   host refused, and shows `glab auth login --hostname HOST` (or "Install glab
-  1.130 or later"); the line gives the reason and the command is shown beside
-  it, not repeated in it. **Unconnected** covers a host nobody claims, a CI job
+  1.130 or later") with the reason. **Unconnected** covers a host nobody claims,
+  a CI job
   token, a client certificate, a login whose API host differs from the
   Project's, a host Octant could not reach, and an untrusted certificate, which names the TLS error
   code and the fix: add the certificate authority to the system store. **Too
@@ -1267,7 +1264,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   layer below has landed and its old base would strand it. The review's Merge
   stack sends the heads and the branch its confirmation read and named
   ([Workspace](workspace-presentation.md#pull-requests-and-issues)).
-- **Rebase a stack.** On GitHub **Rebase stack** sits beside Merge stack on every layer
+- **Rebase a stack.** On GitHub **Rebase stack** is offered on every layer
   of a stack's review (`POST /api/code/project-pull-requests/rebase-stack`).
   It reads every layer again and opens an inline confirmation naming each
   head and the branch the bottom is rebased onto; nothing runs until the
@@ -1357,14 +1354,14 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     that reaches the push writes two: `pushing` with the planned heads just
     before the push, then how it ended.
 - **Confirmation.** The review enables Merge only for a fresh, unambiguous,
-  open, mergeable observation. A check or a review that speaks against it makes Merge the
-  quieter button with the reason beside it and never disables it
-  ([Tool lifecycles](workspace-tool-lifecycles.md)). Merge opens an inline confirmation that names the reviewed head
-  and focuses Cancel; nothing merges until the person confirms. The confirm
-  button names the act and its request, Merge #13 (GitLab: Merge !13), in the
-  list's dialog, on the page, in the review pane and on the phone alike.
-  Turning Merge when ready on asks the same way, and its confirm button says
-  Merge when ready; turning it off is immediate.
+  open, mergeable observation. A check or a review that speaks against it never
+  disables Merge; the reason is given with it ([Tool
+  lifecycles](workspace-tool-lifecycles.md)). Merge opens an inline confirmation
+  that names the reviewed head and focuses Cancel; nothing merges until the
+  person confirms. The confirm button names the act and its request, Merge #13
+  (GitLab: Merge !13), wherever it is asked, the phone included. Turning Merge
+  when ready on asks the same way, and its confirm button says Merge when ready;
+  turning it off is immediate.
 - **The phone.** The [phone review](mobile-maturity.md) refreshes the
   pull or merge request before confirmation. The person confirms the
   method and the reviewed commit. A change to the head requires a fresh
@@ -1521,8 +1518,8 @@ pull requests the person opened with Create from a linked thread's primary
 checkout. The pane needs the recorded opener, the reviewed head commit,
 a body hash or update timestamp, and both draft and edit actions. It uses
 the first eligible linked thread.
-Pull requests opened by an agent, outside Octant or before opener recording
-have no button.
+Pull requests opened by an agent, outside Octant or before opener recording are
+not offered it.
 
 Each press runs `draft-git-text` once as a read on that thread. The checkout
 must still be on the reviewed branch at the reviewed commit before any model
@@ -1536,26 +1533,23 @@ with no tools, at most 24,000 bytes of branch diff, 16 KiB of template,
 100 paths, 64 events and 30 seconds. A provider that refuses background
 calls cannot draft. No draft runs on open, tab switch, refresh, push or update.
 
-The person compares the current description with an editable draft. **Replace
-description** and **Cancel** stand under the draft they act on, and neither is
-filled: Merge stays the page's one filled button. Cancel
+The person compares the current description with an editable draft. **Cancel**
 sends nothing. **Replace description** sends only the edited body through
 `edit`, guarded by the body hash held when drafting began, or the update
 timestamp if the hash was missing. It never sends a title. A stale refusal
 asks the person to refresh and redraft. The action record keeps the body
 length, never its text.
 
-The review pane carries these controls under **Your actions**: the labels on
-the pull request as buttons to remove, the labels the repository already has
-as buttons to add (a free-text label is not offered, because the host never
-creates one), a comment box, a reply box on each open review thread, a Review
-box with **Approve**, **Request changes** (the latter needs a note or a line
-comment) and, once a line comment is drafted, **Submit review comments**
-and Close or Reopen pull request (none is offered once the pull request is
-closed or merged). On the desktop the person drafts line comments from the diff
-with **Comment on GitHub**: they stay in this window's session storage, keyed by
-the pull request and the head they were written on, and the Review box counts
-them. A line comment may span lines only inside one hunk on one side of the
+In the review pane the person can remove a label the pull request has, add one
+the repository already has (a free-text label is not offered, because the host
+never creates one), comment, reply on each open review thread, and review with
+**Approve**, **Request changes** (which needs a note or a line comment) or, once
+a line comment is drafted, **Submit review comments**. They can close or reopen
+the pull request (none of this is offered once it is closed or merged). On the
+desktop the person drafts line comments from the diff with **Comment on
+GitHub**: they stay in this window's session storage, keyed by the pull request
+and the head they were written on, and the review counts them. A line comment
+may span lines only inside one hunk on one side of the
 diff, because GitHub refuses a range that leaves the hunk and with it the whole
 review; **Comment on GitHub** stays off, with the reason, for a "through" line
 outside the hunk. A refused submit keeps the drafts. Only drafts on the current
@@ -1621,18 +1615,17 @@ CI or reviewers should be woken, not left polling; maintainer request,
   **Start Auto-fix** enables it for that pull request and thread.
   **Not now** dismisses the offer without changing either switch. Only
   a local window or a device the host person paired at Full shows the
-  buttons. There is no shortcut and Enter cannot start Auto-fix. The
-  offer alone does not count as waiting for the person, so it is never a card
-  above the composer: **Pull request updates** stands at the end of the turn it
-  belongs to, in the hairline receipt frame the files a turn changed have.
-  **Merge when ready** can appear alongside it. A notice for the same pull
-  request replaces both.
+  buttons. There is no shortcut and Enter cannot start Auto-fix. The offer alone
+  does not count as waiting for the person, so it is never a card above the
+  composer: it stands in the conversation with the turn it belongs to. **Merge
+  when ready** can appear alongside it. A notice for the same pull request
+  replaces both.
 - **The same offer at the coordinator** (maintainer decision, 2026-12-28). A
   coordinator's transcript ends with the Auto-fix offers its own workers still
-  have open, in one receipt frame titled **Workers' pull requests**. Each row
-  names the worker, which it opens, and the pull request, with **Start Auto-fix**
-  and **Not now**. Two or more also have **Start Auto-fix for all N**, one click
-  that starts them one after another. They are the workers' own offers and no new
+  have open. Each names the worker, which it opens, and the pull request, with
+  **Start Auto-fix** and **Not now**. Two or more also have **Start Auto-fix for
+  all N**, one click that starts them one after another. They are the workers'
+  own offers and no new
   ones. Every start names that worker's thread and pull request, and the host
   checks it as it checks a start in the worker's thread. An answer in either place
   answers both. One the host refuses keeps its row with the reason, and the rest
@@ -1758,38 +1751,19 @@ CI or reviewers should be woken, not left polling; maintainer request,
 - **Babysit a pull request.** Choosing `/babysit` ("Babysit a pull request…") in a Code thread opens its
   linked pull requests. The person selects one and starts Auto-fix with a
   completion rule. With none linked, the dialog offers the thread's own
-  **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls
-  and a choice of repairing thread when several are linked. Until that
-  choice is made the dialog already shows the rules and a held-back Start
-  babysitting, with the shared footer's one line that names the missing
-  choice ("Choose a thread first."), beside the buttons so the dialog keeps
-  one height once the thread is chosen. Both Babysit dialogs are forms
-  560px wide, take the shared title block and footer, and open with focus on
-  Cancel. The bulk dialog says what starting does under its title, "Each
-  thread repairs its pull request until it is ready to merge." (from a
-  thread's own `/babysit`, where that one thread repairs them all, "This
-  thread repairs each pull request until it is ready to merge."), and its
-  footer's line says only why the start waits: "Choose a repairing thread."
-  while a ticked row has no thread, "Tick a pull request first." while none
-  is ticked. The two dialogs once said the reason in two places, one in a
-  row of its own above the buttons and one beside them; a reason in one
-  place reads as one rule. An unticked row keeps its thread field, held
-  back, and a request with one linked thread names it ("Repaired in “…”") in
-  the field's place and at its height, so ticking, unticking and choosing
-  never change the dialog's height and every row stands the same: a row
-  with nothing there read as missing its field. **Babysit multiple…** stands
-  8px under the chooser.
-  In the bulk dialog a row's thread field, and the word on how its start
-  went, begin on the pull request's title, past the checkbox, and the field
-  stands 4px under the title, half the 8px between two pull requests: at the
-  dialog's edge and touching the title it read as a field of its own between
-  two pull requests.
-  A form that grew a third taller once the thread was chosen, with no word on
-  why it could not start yet, read as broken, and a bulk dialog that lost its
-  line's row once every thread was chosen jumped 28px. Rules set before the choice carry into it. A row no thread
-  is linked to offers **Start a Code thread for #N** beside Close: a Code
-  draft in the request's Project that asks to babysit it, so the dialog is
-  never a dead end. Each PR keeps its
+  **Create pull request**, whose request is linked to the thread. From the Pull
+  requests list, a row offers the same controls and a choice of repairing thread
+  when several are linked. Until that choice is made the dialog already shows
+  the rules, starting waits, and the dialog says that a thread must be chosen
+  first. Rules set before the choice carry into it. Both Babysit dialogs open
+  with focus on Cancel. The dialog for several, **Babysit multiple…**, says
+  before the start that each thread repairs its pull request until it is ready
+  to merge, or, from a thread's own `/babysit`, that this thread repairs them
+  all. It says why the start waits: a ticked pull request has no thread, or none
+  is ticked. A request with one linked thread names it, and each request says
+  how its start went. A request no thread is linked to offers **Start a Code
+  thread for #N**: a Code draft in the request's Project that asks to babysit
+  it. Each PR keeps its
   own rules and stop state, including when several belong to the same thread.
   Either surface can start a selection with shared conditions. The host applies
   each start independently and preserves any active owner's rules. The list
@@ -2141,8 +2115,8 @@ first-party pull request reviewer plugin (`pull-request-reviewer`, component
   `spend-ceiling`, `not-effective`), the host records and the Review pane shows
   the explicit reason and never falls back silently to another model.
 
-**Review guides and Viewed files.** A pull request's reading pane carries a
-Guide tab and Viewed checkboxes (maintainer decision, 2026-11-26).
+**Review guides and Viewed files.** A pull request's review has a Guide, and
+each file in it can be marked Viewed (maintainer decision, 2026-11-26).
 
 - **Writer seam.** A guide is written by a `pull-request-guide-writer`
   contribution (`@octant/plugin-api/pull-request-guide-writer` and

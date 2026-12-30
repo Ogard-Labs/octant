@@ -2,6 +2,10 @@
 
 [Architecture](../architecture.md#security-and-authority) states the system boundary.
 
+## Decided
+
+- The Access menu's names are the only names a level has (2026-12-23).
+
 ## Security and authority
 
 The full threat model lives in the security documentation; the load-bearing
@@ -437,10 +441,8 @@ mechanisms are:
     An explicit Strict-off terminal runs natively; Plan cannot start a terminal.
 
     Settings › Permissions › **Protections**, thread pickers and
-    Project defaults open the same panel, which waits in its **Configure
-    protections** fold while no policy is saved and opens for a link that names
-    a Project or a thread. The row above the fold says what Strict is for new
-    threads and opens where it is chosen. It shows actual Strict/legacy state,
+    Project defaults open the same panel, and a link that names a Project or a
+    thread opens it there. It shows actual Strict/legacy state,
     provenance, active versus pending policy, full folder paths and supported
     read/write grants. Expanded details separate toolchain reads, private scratch,
     cache and account exceptions. An inline grouped denial describes its exact
@@ -582,9 +584,8 @@ mechanisms are:
     stays on at every level: Octant never journals a secret value. Below Full
     access the list is
     an OS rule on every confined launch.
-  - **Outside content is recorded only** at Full access: a quiet tag on the
-    tool row, a small mark on the thread card, and the taint in the journal
-    and export. It never prompts and never blocks
+  - **Outside content is recorded only** at Full access: the tool row and the thread card say so, and the journal
+    and export carry the taint. It never prompts and never blocks
     ([Octant Shield's Watcher](shield.md#octant-shield-1) does this tagging).
   - **The one-time warning** reads: agents can change any file and run any
     command without asking, with no sandbox, and can read protected files such
@@ -601,7 +602,7 @@ mechanisms are:
     own initiative. A level changes who answers and
     what Octant confines, never those.
   - **First run asks.** The first run asks once which access new threads start
-    with. The picker lists, in this order: Auto (Recommended; Reviewed, with the
+    with. The picker offers Auto (Recommended; Reviewed, with the
     provider's own reviewer or Octant Shield), Ask first
     (Guarded), Accept edits (file edits inside the folder go through,
     commands ask), Plan (read-only), and Full access (no sandbox, no
@@ -629,23 +630,21 @@ mechanisms are:
     from its own access picker, as a Code thread does.
   - **A Project can hold its threads to a highest level,** which wins over
     every narrower choice: [A Project's highest level](#a-projects-highest-level).
-  - **How the picker shows them.** The composer's Access menu lists the levels
-    under an **Access** caption, one row each with what happens next under its
-    name: Auto by who reviews it, Ask first "You approve commands and edits",
-    Accept edits "Edits go through, asks before some commands" (with Strict off
+  - **How the picker shows them.** The composer's Access menu says with each level
+    what happens next: at Auto who reviews, at Ask first that the person
+    approves commands and edits, and at Accept edits that edits go through and
+    some commands ask (with Strict off
     the provider's own rules can decide which; at both levels a command known
     only to read runs unasked, and so does a command or a file change the
     person's own provider settings allow, with Strict on as well, 2026-12-29),
-    Plan "Reads
-    only: no commands or edits", and Full access "Nothing is asked. No sandbox,
-    still recorded"; first run uses the same words. A level that cannot run says
-    why in place of its line, and an Auto without a reviewer offers **Choose a
-    reviewer for Auto…** below. Strict stands under them as a
-    switch whose one line says where the thread's value comes from, as the host
-    resolves it (Set for this thread, From this Project, From Settings, Off by
-    default), or that the other value takes over from the next message while a
+    at Plan that it only reads, with no commands or edits, and at Full access
+    that nothing is asked, there is no sandbox and calls are still recorded.
+    First run uses the same words. A level that cannot run says
+    why, and an Auto without a reviewer offers **Choose a
+    reviewer for Auto…**. The same menu holds the Strict switch, which says
+    where the thread's value comes from, as the host resolves it (Set for this thread, From this Project, From Settings, and nothing where nothing set it), or that the other value takes over from the next message while a
     running turn keeps the one it started with. The menu offers the same levels,
-    in the same order and with the same ones enabled as the thread allows, and
+    with the same ones enabled as the thread allows, and
     Strict still writes on, off, or the Project's preference (`inherit`); the
     host decides each, never the menu
     ([Thread view: Access menu](thread-view.md#access-menu)).
@@ -800,8 +799,7 @@ mechanisms are:
 - **Reviewed.** A reviewer answers the prompts that would otherwise go to
   the person: the provider's own, where it has one, or
   [Octant Shield](shield.md#octant-shield-1) for any runtime that routes approvals
-  through Octant. The person chooses in Settings › Threads › Access, for folder
-  threads in that page's fold (with per-Project overrides); the provider's own is the default
+  through Octant. The person chooses in Settings › Threads › Access (with per-Project overrides); the provider's own is the default
   where it exists, Shield everywhere else. Claude Code's automatic mode
   (`permissionMode: "auto"`, its model reviewing each call) and Codex's own
   approval review (`approvalsReviewer: "auto_review"`) are built for Work and
@@ -889,9 +887,9 @@ is granted in place of what was taken away.
   limit; it is journaled as `project.access-limit-changed@1`.
 - **What it does not reach.** A terminal the person types in, a Project on a
   server, whose own host decides, and Chat, which has no levels.
-- **Where it shows.** The Project's page has a **Highest access** row under
-  Default access. Every thread's Access menu in the Project keeps the levels above it
-  listed and disabled, reading "Above this Project's highest level", and the
+- **Where it shows.** The Project's page has a **Highest access** setting.
+  Every thread's Access menu in the Project keeps the levels above it
+  listed and disabled, with that reason, and the
   Project's own Default access leaves them out. A thread it holds at Ask first
   reads as set by the Project. The phone offers no start level above it and
   quotes the host's refusal, but does not set it.
@@ -942,20 +940,19 @@ is granted in place of what was taken away.
   (maintainer decision, 2026-11-14), and providers without an auto-accept
   path keep asking;
   Code threads run in one of five modes, picked in one click from the
-  composer of any thread and in the same words as the native apps: Auto,
+  composer of any thread: Auto,
   Ask first, Accept edits, Plan, and Full access. Each mode is a thread
   posture the host stores (`executionPolicy` and `autoApprove`), and the
   guardrail level is derived from that posture by `resolveGuardrail` in
   `packages/domain/src/guardrailPolicy.ts`, never stored beside it, so
-  journals from before the levels replay onto them unchanged. The Access menu's
-  names are the only names a level has (maintainer decision, 2026-12-23): every
-  client, card, summary and refusal takes them from `accessLevelName` in
+  journals from before the levels replay onto them unchanged. Every
+  client, card, summary and refusal takes a level's name from `accessLevelName` in
   `packages/domain/src/accessLevelNames.ts`, which reads the approval-gated
   posture as Ask first, or as Auto where the thread keeps its reviewer. A
   receipt of what a run was granted adds what Plan allows ("Plan · read-only"),
   a provider's own option keeps the label it was sent with, and
-  `bun run style:check` refuses a retired name in shipped code. The levels,
-  top to bottom, are Guarded (Ask first, Accept edits), Reviewed
+  `bun run style:check` refuses a retired name in shipped code. This document
+  groups them as Guarded (Ask first, Accept edits), Reviewed
   (Auto), and Full access; Plan is a read-only overlay:
 
   | Mode         | Stored posture                   | Level              | Claude Code                                             | Codex                                                               |
@@ -978,9 +975,6 @@ is granted in place of what was taken away.
   `default` mode and Octant waives in-root edits itself, and Octant's gate
   judges each call before Claude's own rules see the ones it would ask about
   ([Provider runtimes: Full built-in tool set](runtime-claude.md#full-built-in-tool-set)).
-  The Codex column is today's; its sandbox changes per
-  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix) (designed,
-  not built for Codex).
 
   **The provider's own permission system decides, as on its own**
   (maintainer decision, 2026-11-15; built for Claude Code outside Strict,
@@ -1510,9 +1504,8 @@ is granted in place of what was taken away.
   Finder/external-editor Preview handoff,
   native file-picker receipts, and desktop Browser
   pane mouse input). The paired browser offers the Project terminal and
-  Private page under **Project tools** in Work and Code, as a list of the
-  Project's own tools with the Project's running terminals to pick up, and
-  both Create Canvas and **Import HTML…** in a Chat thread's Canvas
+  Private page under **Project tools** in Work and Code, with the Project's running terminals to pick up, and
+  both Create artifact and **Import HTML…** in a Chat thread's Artifact
   tools; paired web/phone UI screens for the remaining newly admitted surfaces
   are UI follow-ups. The phone offers the same three from a thread's Views and
   panes (the terminal as plain lines of output and a line to run), and answers
@@ -1567,58 +1560,6 @@ is granted in place of what was taken away.
     network, or through the egress forwarder's loopback relay for the
     bridge's port alone when Network limits proxy it;
     [Provider runtimes](provider-runtimes.md)).
-
-  **Plan and Chat tool parity** (maintainer decision, 2026-11-16; partly
-  built). Plan and Chat keep their rules (Plan writes nothing, Chat has no
-  folder), and inside those rules a provider keeps what it offers on its own:
-  - **Read-only MCP servers in Plan** (built for Claude Code, Codex and
-    OpenCode; the full rule, and why a `readOnlyHint` never pre-suggests the
-    mark, is in the second **Plan and Chat tool parity** entry below).
-  - **Provider memory, read-only** (built for Claude Code and Codex). Claude
-    Code loads its memory in Plan and Chat with the account's memory setting
-    on: the account's `CLAUDE.md` (in Chat the only instruction file, since
-    Chat has no Project) and its auto-memory under
-    `projects/<folder>/memory/`. Plan holds no write tool and its sandbox
-    binds the account folder read-only; Claude Code's own permission check
-    allows a Markdown write into its memory folder without asking, so in Chat
-    and Plan Octant's gate refuses every file write into the account's
-    `CLAUDE.md` or a memory folder, links resolved, before any level's allow,
-    with a sentence saying memory is read-only there. A shell command in Chat
-    stays held by Claude's own command sandbox. Outside Strict Codex keeps its
-    memory in Plan and Chat on the account's memory setting, as in Codex itself
-    (maintainer decision, 2026-11-21); under Strict it keeps it off there at
-    every setting, because Codex writes memories by itself after a turn into
-    `~/.codex/memories`, outside any tool call Octant's gate could refuse.
-    OpenCode, Mistral Vibe and the other providers keep no
-    memory behind a switch Octant sets, so nothing changes for them.
-  - **Linux Plan and Chat confinement admits processes** (built for OpenCode
-    2; Claude Code's Plan shell on Linux designed, not built). A Linux Chat or
-    Plan launch that needs to start processes runs in the same Bubblewrap
-    capsule with the process-denying seccomp filter left off: every bound
-    folder read-only, a private writable temp and the runtime's own state
-    folders the only writable roots, the launch's existing network rule, all
-    capabilities dropped, and Bubblewrap's no-new-privileges. Every other
-    rule of the capsule stays, and a capsule that cannot be built is refused
-    as today; a launch that needs no process (Pi, ACP agents)
-    keeps the filter. OpenCode therefore runs Chat and Plan on Linux,
-    with its permission rules still denying its shell and delegation and the
-    always-failing `git` stand-in first on its `PATH`, as on macOS, so a
-    repository's own Git configuration never runs there. Claude Code's Bash
-    in Plan stays macOS only until Linux can hold it to macOS's rules: on
-    macOS the profile keeps the command from the runtime's network, its
-    account state (every session's transcript and, on Linux, the sign-in
-    file `.credentials.json`) and writes into its transcript, judged by the
-    program asking. One Bubblewrap capsule cannot tell the shell from the
-    runtime, so on Linux a Plan command could read the account's sign-in and
-    send it anywhere the runtime may reach. Building it needs a nested capsule
-    for the shell alone, or the maintainer's acceptance of that reach.
-  - **Files of any kind as attachments** (built in every mode; the rules
-    are in the Plan and Chat tool parity entry that follows).
-
-  Rationale: Plan's and Chat's limits are what the person relies on, not
-  the absence of a tool; each of these keeps the limit at the boundary that
-  enforces it (the sandbox, the gate, or the person's own mark) instead of
-  withholding the tool.
 
   **Plan and Chat tool parity** (maintainer decision, 2026-11-16; partly
   built). Plan and Chat keep their rules (Plan writes nothing, Chat has no
@@ -1929,7 +1870,7 @@ is granted in place of what was taken away.
   provider's approval or question, a Browser ask, a sign-in, a tool approval,
   a proposal or offer, a harness lead's approval or question, a coordinator's
   workers' and the thread's children's requests) is a card in one stack above
-  that thread's composer, never inside the composer or in the conversation
+  that thread's composer
   ([Thread view](thread-view.md#transcript),
   [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)).
   The stack shows one complete card at a time. Changing cards keeps drafts
@@ -2039,7 +1980,7 @@ is granted in place of what was taken away.
   the call, so no part of it reads as the prompt. A row in a list and the record
   of a thread's answers have no heading, so the same words stand before the call
   there ("Use the terminal: y") (2026-12-29). A provider's own ask above the
-  composer is headed the same way once its well holds the call: "Run this
+  composer is headed the same way, as a question, once its well holds the call: "Run this
   command?", "Change this file?", "Search the files?", "Use the web?", "Start
   an agent?", and for a connector or a tool Octant does not know the tool's
   name, "Use create issue (tracker)?", since the well does not say it. What the

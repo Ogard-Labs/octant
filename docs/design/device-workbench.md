@@ -15,20 +15,10 @@ host as it changes, authorized like a screenshot and never stored,
 or the latest host-held screenshot evidence when there is no live view — with
 honest setup, unavailable, booting, live, interrupted, and stale-after-restart
 states; closing the tab does not shut down the destination. The setup,
-choose-a-device and desktop setup states of the iOS Simulator, Android
-emulator and Desktop panes are one shared card (title and marks in its head,
-the checklist or choices in its body, its buttons in its foot) centred in the
-pane, with **Check again** a secondary button with the retry glyph, as every
-tool's state draws it. A setup checklist's card is centred like every other
-tool's state (its mark, title and **Check again** on the pane's centre line);
-only the checks keep their start edge so their marks line up. Why: a
-start-aligned card was a third empty-state layout among the side panel's tools. Until a device is starting,
-running or chosen (while the pane checks or offers the picker) its bar
-names the tool and its state alone: Back, Home, Screenshot, Lock and More beside
-"Not set up" offered nothing to press. While nothing is set up, and while no
-desktop is started, the bar is not drawn at all: the card already says so, and
-a full row holding a dot and "Not set up" or "Not started" pushed nothing
-useful above it. When Apple
+choose-a-device and desktop setup states of the iOS Simulator, Android emulator
+and Desktop panes share one form, with a checklist or the choices and **Check
+again**. The device's controls (Back, Home, Screenshot, Lock and More) are
+offered only once a device is starting, running or chosen. When Apple
 discovery fails, the failure may carry an optional, additive `step` (`xcode`,
 `licence`, `runtime`, or `project`) naming the probe that failed — Xcode
 selection, `xcodebuild -license check`, Simulator listing, or project listing —
@@ -184,8 +174,9 @@ attach gate.
 Evidence for each action keeps `requestedBy`, and the pane's Diagnostics
 "Recent" list shows it on every line that has one: "Agent" for an agent's
 request, "You" for a person's, "Remote device" for a paired device and "Octant"
-for the host. Both panes draw the same row, so an agent's swipe is never read as
-a person's tap. Evidence is not journaled as separate input events; it lives in
+for the host. Both panes say it the same way, so an agent's swipe is never read
+as a person's tap. Evidence is not journaled as separate input events; it lives
+in
 the host's bounded recent-evidence list.
 
 Typed text and secure-field values never enter durable evidence verbatim, only
@@ -360,12 +351,12 @@ contract would refuse is refused in the tool.
 
 ## Volume
 
-The More menu offers **Volume up** and **Volume down** (after Lock) only when
-the host's runtime snapshot lists `capabilities.volume`; a host that predates
-the flag omits it and the items are left out, never shown disabled. Like Lock,
-they appear only while input is allowed. The Simulator host reports it only
-when the desktop's native device helper is wired in, because every Simulator
-hardware key rides that helper; the emulator host always reports it.
+The More menu offers **Volume up** and **Volume down** only when the host's
+runtime snapshot lists `capabilities.volume`; a host that predates the flag
+omits it and the items are left out, never shown disabled. Like Lock, they
+appear only while input is allowed. The Simulator host reports it only when the
+desktop's native device helper is wired in, because every Simulator hardware key
+rides that helper; the emulator host always reports it.
 
 Volume is not a new action kind: it is a `key-press` with the key
 `volume-up` or `volume-down`, so it is input in every respect. It needs a
@@ -901,37 +892,35 @@ keeps the desktop device helper when that stream is missing or produces no
 frame. When `serve-sim` does not start for a Simulator, taps, swipes and buttons
 go straight to the device helper for the next minute instead of each waiting for
 another start. Opening the pane, Rotate and a finished Repair input try the
-stream again at once. The Android pane attaches `serve-avd` for an already booted
-`emulator-<port>` serial and keeps `adb` screencap and `adb shell input`
-otherwise. Boot still uses the emulator binary. The tools run in Electron
-main. The server reaches Android streaming through a loopback broker
-(`OCTANT_SERVE_AVD_BROKER_URL`, `OCTANT_SERVE_AVD_BROKER_TOKEN`) the same way
-it reaches the Simulator device helper. Each attach request carries the SDK
-root the server discovered. The broker accepts only an absolute root that,
-once normalized, holds `platform-tools/adb`, and runs `serve-avd` with that root as
+stream again at once. The Android pane attaches `serve-avd` for an already
+booted `emulator-<port>` serial and keeps `adb` screencap and `adb shell input`
+otherwise. Boot still uses the emulator binary. The tools run in Electron main.
+The server reaches Android streaming through a loopback broker
+(`OCTANT_SERVE_AVD_BROKER_URL`, `OCTANT_SERVE_AVD_BROKER_TOKEN`) the same way it
+reaches the Simulator device helper. Each attach request carries the SDK root
+the server discovered. The broker accepts only an absolute root that, once
+normalized, holds `platform-tools/adb`, and runs `serve-avd` with that root as
 `ANDROID_HOME` and with `ADB_MDNS=0`, so the tool uses the server's `adb` and
 any shared `adb` server it starts stays up. `serve-avd` prints its ready state
 as indented JSON over several lines, and the broker reads the whole object. Its
 `stream.mjpeg` carries JPEG parts, or PNG parts when the emulator image cannot
 encode `screencap -j`; the server cuts parts by `Content-Length` and passes
-either image type to the pane.
-The broker waits up to 30 s for `serve-avd` to print its ready state, because
-the bundled tool needed 5 to 17 s to attach on a Mac under heavy load; a launch
-still starting when a request ends keeps going and the next request joins it.
-The server then allows 20 s for the stream's response and for its first
-picture. A stream that still misses those limits leaves the pane on snapshots
-with the reason `timed-out` or `no-frames`, and the pane asks for the stream
-again after 4 s and after a further 8 s, keeping the last snapshot on screen,
-and stops after that. A person sees "Live stream" without reloading when the
-tool only needed more time.
-When the tool is missing, exits, or does not attach in time, the broker
-answers with that reason. Every Android screen stream names its transport in
-`x-octant-android-transport`: `stream`, or `screencap` with the reason the
-stream is not used (no desktop, not an emulator, tool missing, tool exited,
-timed out, desktop unreachable, or no frames). The pane shows it as a quiet
-"Live stream" or "Snapshots, live stream unavailable: …" line, and an input
-sent through `serve-avd` says so in its evidence. An agent must not launch
-Simulator.app, `serve-sim`, or `serve-avd`.
+either image type to the pane. The broker waits up to 30 s for `serve-avd` to
+print its ready state, because the bundled tool needed 5 to 17 s to attach on a
+Mac under heavy load; a launch still starting when a request ends keeps going
+and the next request joins it. The server then allows 20 s for the stream's
+response and for its first picture. A stream that still misses those limits
+leaves the pane on snapshots with the reason `timed-out` or `no-frames`, and the
+pane asks for the stream again after 4 s and after a further 8 s, keeping the
+last snapshot on screen, and stops after that. A person sees "Live stream"
+without reloading when the tool only needed more time. When the tool is missing,
+exits, or does not attach in time, the broker answers with that reason. Every
+Android screen stream names its transport in `x-octant-android-transport`:
+`stream`, or `screencap` with the reason the stream is not used (no desktop, not
+an emulator, tool missing, tool exited, timed out, desktop unreachable, or no
+frames). The pane shows it as a "Live stream" or "Snapshots, live stream
+unavailable: …" line, and an input sent through `serve-avd` says so in its
+evidence. An agent must not launch Simulator.app, `serve-sim`, or `serve-avd`.
 
 ### Boot from the Android pane
 
@@ -961,9 +950,9 @@ count); if the group will not stop, or cannot be proven gone, the outcome is
 
 ### Shut down from the Android pane
 
-Shut down asks like Boot, where it asks: the pane raises the in-app
-approval card for the whole request and, until the person answers, says on one
-line that it is waiting for that approval, so a pane that is only waiting never
+Shut down asks like Boot, where it asks: the pane raises the in-app approval
+card for the whole request and, until the person answers, says that it is
+waiting for that approval, so a pane that is only waiting never
 looks stuck. A declined or lapsed card runs nothing and says so; an approved one
 sends the power-off through `adb` and the server records evidence for it,
 including `timed-out` or `failed` when the emulator does not power off. No

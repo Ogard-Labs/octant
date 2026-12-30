@@ -748,7 +748,9 @@
     request. At pairing it records the proven fingerprint with the device
     registration; on every later hello it also requires the proven host id
     and fingerprint to equal that record. The paired browser page claims a
-    ticket only through a hello answering a nonce it sent itself.
+    ticket only through a hello answering a nonce it sent itself. While it pairs or
+    resumes, the page says that the other computer will be asked to approve the browser, and that
+    the browser's key does not leave the device.
     - **Signed payload.** A hello answering a client nonce is signed as
       `octant.host-hello.v2`, a newline, then one JSON array of the hello's
       fields in a fixed order (product id, host id, display name, key

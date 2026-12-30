@@ -22,7 +22,6 @@ import type { MobileNotificationPermissionPort } from "./notificationPermissionP
 import {
   followsLiveStatus,
   hostSendsLiveStatus,
-  liveStatusByDefault,
   type HostLiveStatusPreference,
   type LiveStatusPreferencesStore,
 } from "./liveStatusPreferences";
@@ -93,10 +92,8 @@ function withoutKey<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<st
  * notifications (Android) synchronized with the app's live session and
  * per-computer "Live status" / "Show thread names" choices.
  *
- * Live status is followed for a computer when the person turned it on, and,
- * while they have made no choice, wherever the phone may show it: an iPhone
- * for every computer, and an Android phone for those that can send to it,
- * with Octant's notifications allowed.
+ * Live status requires a saved yes for this computer. Android also needs
+ * system notification permission. Ordinary alerts do not grant either choice.
  *
  * An iPhone that a computer can start the Live Activity on hands that computer
  * its start token and then draws no card of its own for it: the computer
@@ -188,8 +185,7 @@ export function useLiveStatusSync(input: {
   // Undefined until the stored choices are read: a computer whose live status
   // was turned off must not be followed for the moment before that.
   const [prefList, setPrefList] = useState<ReadonlyArray<HostLiveStatusPreference>>();
-  // Whether each computer can send to this phone and the phone may show it,
-  // for computers with no choice.
+  // Delivery capability matters only after the person opts in.
   const [sendsByHost, setSendsByHost] = useState<ReadonlyMap<string, boolean>>(new Map());
   // What each computer answered when this phone last registered with it.
   const [deliveryByHost, setDeliveryByHost] = useState<
@@ -400,6 +396,19 @@ export function useLiveStatusSync(input: {
   );
   const lastWidgetJson = useRef<string | undefined>(undefined);
   const lastFollowedJson = useRef<string | undefined>(undefined);
+  const writtenHosts = useRef(new Set<string>());
+  const writeSequence = useRef(0);
+  const pendingWrite = useRef(Promise.resolve());
+  const retryWrite = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const clearTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = clearTimers.current;
+    return () => {
+      clearTimeout(retryWrite.current);
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
   const lastNamesJson = useRef<string | undefined>(undefined);
   const transportForHostRef = useRef(transportForHost);
   transportForHostRef.current = transportForHost;
@@ -453,6 +462,8 @@ export function useLiveStatusSync(input: {
         .catch((error: unknown) => {
           if (error instanceof MobileInboxFailure && error.category === "rejected") {
             heard(true);
+            if (lastSyncedLiveRegRef.current.get(hostId) !== registration)
+              return "unanswered" as const;
             // The computer follows no live status for this phone. Asking again
             // every half minute would change nothing: it is asked once per
             // connection and when the app comes forward, as its status is.
@@ -481,6 +492,8 @@ export function useLiveStatusSync(input: {
             }
             return;
           }
+          if (!followsLiveStatus(prefListRef.current?.find((entry) => entry.hostId === hostId)))
+            return;
           liveStatusStarts.set(hostId, delivery === "unanswered" ? undefined : delivery);
           setDeliveryByHost((current) =>
             current.get(hostId) === delivery ? current : new Map(current).set(hostId, delivery),
@@ -492,10 +505,17 @@ export function useLiveStatusSync(input: {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
+    let read = 0;
     const reload = () => {
-      void preferences.list().then((entries) => {
-        if (live) setPrefList(entries);
-      });
+      const sequence = ++read;
+      // A locked vault grants no current permission. Leave the choices
+      // intact and read them again when the phone returns to the app.
+      void preferences
+        .list()
+        .catch(() => [])
+        .then((entries) => {
+          if (live && sequence === read) setPrefList(entries);
+        });
     };
     reload();
     const unsubscribe = preferences.subscribe(reload);
@@ -509,8 +529,8 @@ export function useLiveStatusSync(input: {
         setOpenings((count) => count + 1);
         if (permission.platform === "android") {
           lastWidgetJson.current = undefined;
-          reload();
         }
+        reload();
       },
     );
     return () => {
@@ -577,15 +597,18 @@ export function useLiveStatusSync(input: {
     )
       return;
     return permission.subscribeLiveStatusPushToken(({ hostId, token }) => {
-      liveTokensByHostRef.current.set(hostId, token);
       const transport = transportForHostRef.current(hostId);
       if (transport === undefined) return;
       const pref = prefListRef.current?.find((entry) => entry.hostId === hostId);
       const sends = sendsByHostRef.current.get(hostId);
-      const byDefault = liveStatusByDefault(permission, sends);
-      if (prefListRef.current === undefined || followsLiveStatus(pref, byDefault) !== true) return;
-      // A computer that cannot send has no use for the card's token.
-      if (pref?.liveStatus === undefined && sends !== true) return;
+      if (
+        !permission.available ||
+        !followsLiveStatus(pref) ||
+        sends !== true ||
+        !writtenHosts.current.has(hostId)
+      )
+        return;
+      liveTokensByHostRef.current.set(hostId, token);
       registerRef.current(
         hostId,
         transport,
@@ -634,7 +657,8 @@ export function useLiveStatusSync(input: {
       allowFailedRef.current.delete(hostId);
       retryAtRef.current.delete(hostId);
       retryAtRef.current.delete(`status ${hostId}`);
-      retryAtRef.current.delete(`clear ${hostId}`);
+      clearTimeout(clearTimers.current.get(hostId));
+      clearTimers.current.delete(hostId);
       cardSoughtRef.current.delete(hostId);
       askedRef.current.delete(hostId);
       clearedRef.current.delete(hostId);
@@ -672,9 +696,7 @@ export function useLiveStatusSync(input: {
       void permission.endLiveStatus?.(hostId);
       void permission.removeWidgetHost?.(hostId);
       // Signed out, or told so before the computer proved who it is, which
-      // can pass. Its thread name consent and a choice to follow it go. An off
-      // the person chose stays: with no choice, live status would be on again
-      // when the pairing returns.
+      // can pass. Drop the on choice and name sharing. Keep an explicit off.
       const pref = prefList?.find((entry) => entry.hostId === hostId);
       if (pref !== undefined && (pref.threadTitles || pref.liveStatus === true)) {
         void preferences.set(hostId, {
@@ -702,22 +724,20 @@ export function useLiveStatusSync(input: {
 
     const prefByHost = new Map((prefList ?? []).map((entry) => [entry.hostId, entry]));
     const nowMs = Date.now();
-    // Undefined while the choices are unread, or a computer with no choice has
-    // not said whether it can send: nothing is started and nothing is cleared.
-    const follows = (hostId: string): boolean | undefined =>
-      prefList === undefined || allowed === undefined
-        ? undefined
-        : allowed &&
-          followsLiveStatus(
-            prefByHost.get(hostId),
-            liveStatusByDefault(permission, sendsByHost.get(hostId)),
-          );
-    // With no choice made, a computer that said it cannot send is not
-    // registered with: the phone alone draws and updates its card.
+    // Unread preferences are not a decision. Once read, no choice means off
+    // even offline. An opted-in phone waits for the delivery capability.
+    const follows = (hostId: string): boolean | undefined => {
+      if (prefList === undefined) return undefined;
+      if (!followsLiveStatus(prefByHost.get(hostId))) return false;
+      const localCard = permission.platform === "ios" && permission.liveStatusSupported === true;
+      if (!permission.available) return localCard;
+      if (allowed !== true) return allowed;
+      const sends = sendsByHost.get(hostId);
+      if (sends === undefined) return undefined;
+      return sends || localCard;
+    };
     const drawnHereOnly = (hostId: string): boolean =>
-      prefByHost.get(hostId)?.liveStatus === undefined &&
-      sendsByHost.get(hostId) === false &&
-      follows(hostId) === true;
+      (!permission.available || sendsByHost.get(hostId) === false) && follows(hostId) === true;
 
     // Another computer's refresh or a preference change cannot renew a deadline.
     const currentHosts = activeHosts.flatMap((host) => {
@@ -744,33 +764,65 @@ export function useLiveStatusSync(input: {
       // its channel does not come back; its next card starts as usual.
       const followed = activeHosts
         .filter(
-          (host) => prefByHost.get(host.hostId)?.liveStatus !== false && !namesUnheard(host.hostId),
+          (host) => followsLiveStatus(prefByHost.get(host.hostId)) && !namesUnheard(host.hostId),
         )
         .map((host) => host.hostId);
       followed.sort();
       const followedJson = JSON.stringify(followed);
-      if (followedJson !== lastFollowedJson.current && permission.setLiveStatusHosts) {
+      if (followedJson !== lastFollowedJson.current) {
         lastFollowedJson.current = followedJson;
-        void permission.setLiveStatusHosts(followed).then((written) => {
-          if (!written && lastFollowedJson.current === followedJson) {
-            lastFollowedJson.current = undefined;
-          }
-        });
+        const sequence = ++writeSequence.current;
+        clearTimeout(retryWrite.current);
+        // Never draw a first card or forward a token ahead of native consent.
+        const target = new Set(followed);
+        if (!permission.setLiveStatusHosts) {
+          writtenHosts.current = target;
+        } else {
+          for (const id of writtenHosts.current)
+            if (!target.has(id)) writtenHosts.current.delete(id);
+          const write = permission.setLiveStatusHosts;
+          pendingWrite.current = pendingWrite.current
+            .then(() => sequence === writeSequence.current && write(followed))
+            .catch(() => false)
+            .then((written) => {
+              if (!mountedRef.current || sequence !== writeSequence.current) return;
+              if (written) {
+                writtenHosts.current = target;
+                setNativeAllowedTick((tick) => tick + 1);
+              } else {
+                lastFollowedJson.current = undefined;
+                retryWrite.current = setTimeout(
+                  () => setNativeAllowedTick((tick) => tick + 1),
+                  RETRY_AFTER_MS,
+                );
+              }
+            });
+        }
       }
 
-      // Ask each computer the person made no choice for whether it can send to
-      // this phone: once per connection, and again when the app comes forward.
+      // Discover delivery only for opted-in computers. Disabling Live status
+      // invalidates even a capability check that is still in flight.
       for (const host of activeHosts) {
+        if (!followsLiveStatus(prefByHost.get(host.hostId))) {
+          askedRef.current.delete(host.hostId);
+          if (sendsByHost.has(host.hostId))
+            setSendsByHost((current) => withoutKey(current, host.hostId));
+          continue;
+        }
         const transport = transportForHost(host.hostId);
         if (!permission.available || transport === undefined) continue;
-        if (prefByHost.get(host.hostId)?.liveStatus !== undefined) continue;
         const asked = askedRef.current.get(host.hostId);
         if (asked?.transport === transport && asked.opening === openings) continue;
         if ((retryAtRef.current.get(`status ${host.hostId}`) ?? 0) > nowMs) continue;
         const hostId = host.hostId;
-        askedRef.current.set(hostId, { transport, opening: openings });
+        const request = { transport, opening: openings };
+        askedRef.current.set(hostId, request);
         void readMobilePushStatus(transport).then((status) => {
-          if (transportForHostRef.current(hostId) !== transport) return;
+          if (
+            askedRef.current.get(hostId) !== request ||
+            transportForHostRef.current(hostId) !== transport
+          )
+            return;
           const sends = hostSendsLiveStatus(status, permission.platform);
           if (sends === undefined) {
             // Out of reach says nothing; ask again once it may be back.
@@ -861,7 +913,7 @@ export function useLiveStatusSync(input: {
           if (paired === undefined) return false;
         }
         const livePref = await preferences.get(hostId).catch(() => undefined);
-        if (livePref === undefined || livePref.liveStatus === false) return false;
+        if (!followsLiveStatus(livePref)) return false;
         return (
           mountedRef.current &&
           eligibleAndroidHostsRef.current.has(hostId) &&
@@ -920,6 +972,13 @@ export function useLiveStatusSync(input: {
     }
 
     const nativeLiveStatusReady = (hostId: string): boolean => {
+      // A name opt-out can reach an already followed iPhone's computer
+      // while its native cards are suspended pending that acknowledgement.
+      if (
+        !writtenHosts.current.has(hostId) &&
+        !(permission.platform === "ios" && namesUnheard(hostId))
+      )
+        return false;
       if (permission.platform !== "android") return true;
       return (
         forgetPendingHosts !== undefined &&
@@ -1140,7 +1199,11 @@ export function useLiveStatusSync(input: {
     for (const host of activeHosts) {
       const followed = follows(host.hostId);
       if (followed === undefined) continue;
-      if (followed && !nativeLiveStatusReady(host.hostId)) continue;
+      if (
+        followed &&
+        (!writtenHosts.current.has(host.hostId) || !nativeLiveStatusReady(host.hostId))
+      )
+        continue;
       const hereOnly = drawnHereOnly(host.hostId);
       if (!followed || hereOnly) {
         if (!followed) nativeAllowedHostsRef.current.delete(host.hostId);
@@ -1156,21 +1219,29 @@ export function useLiveStatusSync(input: {
         // alone, is told so once per connection: a registration it kept from
         // earlier would otherwise go on starting cards with Octant closed.
         const transport = transportForHost(host.hostId);
-        if (
-          transport !== undefined &&
-          clearedRef.current.get(host.hostId) !== transport &&
-          (retryAtRef.current.get(`clear ${host.hostId}`) ?? 0) <= nowMs
-        ) {
+        if (transport !== undefined && clearedRef.current.get(host.hostId) !== transport) {
           const hostId = host.hostId;
+          clearTimeout(clearTimers.current.get(hostId));
+          clearTimers.current.delete(hostId);
           clearedRef.current.set(hostId, transport);
-          void clearMobileLiveStatusToken(transport).catch(() => {
-            if (clearedRef.current.get(hostId) === transport) clearedRef.current.delete(hostId);
-            retryAtRef.current.set(`clear ${hostId}`, Date.now() + RETRY_AFTER_MS);
+          void clearMobileLiveStatusToken(transport).catch((error: unknown) => {
+            if (error instanceof MobileInboxFailure && error.category === "rejected") return;
+            if (!mountedRef.current || clearedRef.current.get(hostId) !== transport) return;
+            clearTimers.current.set(
+              hostId,
+              setTimeout(() => {
+                clearedRef.current.delete(hostId);
+                clearTimers.current.delete(hostId);
+                setNativeAllowedTick((tick) => tick + 1);
+              }, RETRY_AFTER_MS),
+            );
           });
         }
         if (!followed) continue;
       } else {
         clearedRef.current.delete(host.hostId);
+        clearTimeout(clearTimers.current.get(host.hostId));
+        clearTimers.current.delete(host.hostId);
       }
 
       const pref = prefByHost.get(host.hostId);

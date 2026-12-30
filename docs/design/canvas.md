@@ -3,9 +3,9 @@
 This topic specification owns the Canvas agent tool's `describe`, `read`, and
 `preview` operations, document recipes, thread presentation, the closed block catalogue,
 diagram boards and comments, the `design` block, the `choice` block, and a
-person's HTML import. The accepted direction for
-[clean, beautiful, interactive artifacts](artifact-enhancements.md) changes
-none of its rules until a phase of it ships.
+person's HTML import.
+[Clean, beautiful, interactive artifacts](artifact-enhancements.md) keeps the
+principles and decisions behind it.
 Architecture owns the
 Canvas boundary and authority rules
 ([Architecture: process topology](../architecture.md#process-topology)) and the
@@ -19,6 +19,18 @@ specifications. What a person reads says artifact: the apps, their languages,
 error texts and the guide. So does what an agent is told, because agents repeat
 it. The tool keeps its name, `octant_canvas`. Where a page that Claude hosts
 stands beside it, one is an Octant artifact and the other a Claude artifact.
+
+## Decided
+
+The maintainer's wishes on how artifacts look and read. Wishes on permission,
+data and exports are marked where they stand.
+
+- Findings that carry numbers, a trend or a comparison lead with a drawn
+  summary, made of typed blocks and not of agent-written HTML. This holds in a
+  thread's replies (2026-12-03).
+- A chart's colours are never amber or yellow, so a series never reads as a
+  warning. This holds for Octant's own looks and the neutral colours a look
+  starts from (2026-12-22).
 
 ## Moving a Canvas with its thread
 
@@ -51,12 +63,15 @@ markup only in a design's frames, no file, shell, Git, or network authority,
 no invented references), where the thread shows it, and to call `describe`
 before authoring. The delivery rule is a test of the answer, not of the verb
 the person used: anything the person will keep, share, present, or come back
-to (a report, memo, plan, spec, review, audit, comparison, article, slide
+to (a report, memo, plan, spec, comparison, article, slide
 deck, dashboard, web page, design or mockup, diagram, or prototype), and any
 reply that needs headings, tables, or charts or runs past a few paragraphs, is
 a Canvas with a one- or two-sentence reply pointing at it; what is read once
 (a short answer, a one-off snippet or command, a clarifying question,
-conversation) stays in the reply. Findings that carry numbers, a trend, or a
+conversation) stays in the reply. An assessment, audit or review is a scorecard
+in the reply instead, where the thread offers one
+([Choosing a visual reply](#choosing-a-visual-reply)). Findings that carry
+numbers, a trend, or a
 comparison (a CI timing review, a benchmark, a cost breakdown) lead with an
 inline Canvas summary, a few metrics and one to three charts, drawn above the
 reply; the reply then says only what the summary does not (the reasons, what
@@ -66,16 +81,15 @@ screenshots: image blocks in a columns block under the numbers, each with its
 finding as a badge, a title, and a caption. A benchmark draws its readings
 against its budget: metrics with a target, and bars with the budget as a
 reference line, on a log scale when the readings span orders of magnitude
-(see [Charts and dashboards](#charts-and-dashboards)). This parity with an
-agent workspace that draws such a summary as its own page was a maintainer
-request (2026-12-03), met with typed blocks rather than agent-written HTML. A revision's result says instead that the
+(see [Charts and dashboards](#charts-and-dashboards)). A revision's result says
+instead that the
 Canvas is redrawn in place, in the turn that created it, and that a reply in
 a later turn says what changed: the thread keeps a Canvas where it was first
 placed, so the summary is not above the reviser's reply. The same trigger is in the turn's delivery
 instructions, the `octant_canvas` routing line every runtime receives, and
 the inline result's `whereShown`, and tests hold the four to the same words,
-because a rule stated in one place and contradicted in another was what left
-summaries as prose or behind a sidebar row. When in doubt the agent makes the Canvas
+because a rule contradicted in another place is not followed. When in doubt the
+agent makes the Canvas
 rather than asking, because a person who wanted the document otherwise had to
 ask twice, and one who wanted text can say so once. The description also asks
 for a finished look: typed blocks for data, a design frame only for the look.
@@ -96,8 +110,8 @@ design should declare that it runs script, and the limits its bridge keeps;
 its examples are a phone flow, a deck, a themed spec, and a prototype that
 runs, one finished example of each frame tier. The same guidance lays a
 slide out in fixed pixels at its 1920x1080 size, never in `vh` or `vw`
-(a slide is drawn in that viewport and scaled as a picture, so a viewport
-unit tracks whatever draws it; the deck example once used `100vh`), with body
+(a slide is drawn in that viewport and scaled as a picture, so a viewport unit
+tracks whatever draws it), with body
 text at or above 32px, titles of 64 to 96px, one idea per slide, and the same
 header and footer on every slide; it gives a website or landing page a
 desktop size and the page's real sections in order; and it draws a UI kit's
@@ -136,23 +150,20 @@ document frame holding the recipe's title and section headings that wait for
 content (the recipe's words are written into the frame as text, never as
 markup), and every other role as an info callout naming the
 block kind it waits for, never a data block with invented values. The create
-request keeps its ordinary scope and authority checks. In a Chat thread's
-menu, **Show canvas** opens the thread's newest Canvas when it has one; a
-thread without one offers **New canvas…** instead, which opens the Create
-Canvas panel as a dialog over the thread, the large width (820px). It opens on
-a two-pane chooser of drawn starting points: on the left the groups as a short
-vertical tab list (Documents, Engineering, Slides and data, Design). On the
-right, the open group's starting points appear as tiles, each a
-[miniature](#miniatures) of what it opens with over its name. The chosen
-tile's one-line summary stands under the frame, and each tile's own summary is
-its accessible description. **New document** is the first tile of Documents
-and the default, the one empty page the chooser offers; Slides and data opens
-with **New presentation** and **New sheet**. These quick
+request keeps its ordinary scope and authority checks. In a Chat thread's menu,
+**Show artifact** opens the thread's newest Canvas when it has one; a thread
+without one offers **New artifact…** instead, which opens the Create Canvas
+panel as a dialog over the thread. It offers starting points in groups
+(Documents, Engineering, Slides and data, Design), each with a
+[miniature](#miniatures) of what it opens with, its name, and a one-line summary
+that is its accessible description. **New document** is chosen to begin with and
+is the one empty page offered. **New presentation** and **New sheet** are
+offered too. These quick
 starts are offered on every host, recipes or none. The Artifacts page offers
 them too, in its [New menu and start tiles](#artifact-library-and-tags): each
 starts a Chat thread, in the Chat Project on screen when one is active, and
-opens the blank artifact beside it, because an artifact carries the thread it
-was made in. The window names one by a
+opens the blank artifact, because an artifact carries the thread it was made in.
+The window names one by a
 template id the host keeps for itself and the host builds its blocks, so it
 opens at once, ready to edit by hand: a document is its title over a line to
 write over, a sheet an empty grid of six columns and twenty rows named for the
@@ -160,23 +171,16 @@ Canvas, and a presentation a `slide`-size design in the workspace theme with a
 title slide and a content slide. Choosing a group chooses its first
 recipe, so what is chosen is always in view; the group list is a tab list
 whose arrow keys move and choose, Tab goes on into the recipes, which are one
-radio group, and then to Title. Both panes stand in one hairline frame, the
-groups set off from the recipes by a hairline. Every group's panel stands in
-one grid cell and the frame keeps one height, two rows of tiles, so the dialog
-keeps its size as the group changes and a longer group scrolls inside the
-frame under its fade. Opening a group brings its chosen tile into view. The
-panels not shown are inert and hidden from assistive technology. In a window
-too short for the whole dialog only the panes scroll, each on its own and
-fading where its list is cut, while Title, the description and the footer stay
-in view: the whole dialog used to scroll, with Title cut at its foot and no
-sign of what lay below. Under about 640px of width the groups become a row
-above the tiles. Then come a labelled title and, for a recipe in a thread whose
-agent can fill it, the ask to that agent, the shared 14px square checkbox, over
-one field for what the Canvas should cover, which may be left empty. What
-stands under Title keeps the room of that set, so choosing a tile never
-resizes the dialog. Then the thread's Canvases the transcript does
-not place, and the shared dialog footer with **Import HTML…** as a quiet
-button at its start and Cancel and one acting button at its end, all 28px. The contract carries no category, so
+radio group, and then to Title. Opening a group brings its chosen starting point
+into view. The
+panels not shown are inert and hidden from assistive technology. In a window too
+short for the whole dialog the starting points scroll, while the title, the
+description and the answers stay in view. Choosing a starting point never moves
+what is under the pointer. The person gives a title and, for a recipe in a
+thread whose agent can fill it, may ask that agent to, with one field for what
+the Canvas should cover, which may be left empty. The dialog also lists the
+thread's Canvases the transcript does not place, and offers **Import HTML…** and
+**Import document…**. The contract carries no category, so
 the groups are a renderer table keyed by recipe id. When the Create Canvas
 panel belongs to a thread, the person may also ask that thread's agent to fill
 it in: after the Canvas exists, the renderer sends an ordinary turn on the
@@ -219,10 +223,9 @@ thread's purge erases it with the thread, as it erases every Canvas the
 thread authored. A thread export carries it beside the Project's Canvases
 the thread shows. It exports to the host's export folder, the one chosen for
 everything without a Project of its own, so the export-folder view reports
-scope `host` and refuses a `project` choice, and a host export carries it
-whole with no Project named, its owner being the thread in its provenance
-(the host-export Canvas record once required a Project, which left every
-such Canvas out of the cut). It is never mirrored (the
+scope `host` and refuses a `project` choice, and a host export carries it whole
+with no Project named, its owner being the thread in its provenance. It is never
+mirrored (the
 mirror files artifacts by Project; the receipt says so and journals
 `skipped`), never published to an artifact replica, and shared only through
 the export destinations (see [Shares](#shares)). It is listed in the host-wide artifact library for a
@@ -235,8 +238,8 @@ whatever Project the pane's context binds. The shell opens and restores that
 tab under the rule the Canvas routes authorize by: the Canvas still belongs
 to its thread, and the thread, read from the Canvas's own provenance, exists
 and is not deleted or deleting; otherwise the pane shows the welcome surface,
-because a tab restored past that rule opened to a refusal once the thread was
-deleted but not yet purged.
+because a tab restored past that rule would open to a refusal while the thread
+is deleted but not yet purged.
 
 A turn in Plan keeps the whole tool, `create` and `revise` included. Plan may
 look and propose but changes nothing in the workspace, on the host, or in the
@@ -263,10 +266,9 @@ text. The entry grants no tools or authority, is attributed as Octant policy
 like the Work artifact instruction, and is absent from every turn that does
 not offer the tool. Work's file instruction makes no delivery choice of its
 own: it says only that files the agent writes go in the task folder, so the
-model never reconciles two blocks that restate the same rule. The rule moved into required context because, in a live Work turn, a
-runtime with its own file tools read the tool description and still wrote the
-memo as a Markdown file, then pasted it into the reply after the write was
-denied.
+model never reconciles two blocks that restate the same rule. The rule stands in
+required context because a runtime with its own file tools reads the tool
+description and may still write the memo as a Markdown file.
 
 Canvas stays the default delivery everywhere. On a Claude Code account whose
 person enabled **Claude artifacts** (off by default; see
@@ -470,11 +472,12 @@ fields, so share version 11 names blocks up to Canvas version 21 and a share
 under version 10 that carries one is refused as a future version. Frame notes
 are the presenter's, like speaker notes in a deck: a share, a public link, and
 an export carry the slides and drop the notes, and what notes hold never blocks
-a share because it never leaves. Present shows the current slide's notes in a
-panel under the slide when the presenter turns on Notes (the `N` key does the
-same); the choice is remembered for the browser session, starts off, and the
-control is absent from a deck with no notes. Notes render as plain text. A
-PDF notes page is not offered, as this host renders no PDF. A captured-page asset is not shared, as no
+a share because it never leaves. A design's Present shows the current slide's
+notes when the presenter turns on Notes (the `N` key does the same); the choice
+is remembered for the browser session, starts off, and the control is absent
+where no slide has notes. A [deck](#deck-blocks) starts with notes off each time
+Present opens. Notes render as plain text. A PDF notes page is not offered. A
+captured-page asset is not shared, as no
 declared image is. The optional table column
 `display` and the chart, table, and metric `format` fields are the one ungated
 exception: they only change how a value is drawn, so they carry no schema
@@ -529,16 +532,11 @@ carries a bespoke look when the blocks cannot.
 
 ### A document's column
 
-A Canvas that sets text is read as a document: its title, its contents list, its
-prose and what is read with it (facts, metrics, badges, progress, timelines,
-lists, charts, code, references, a decision form) stand in one 46rem column
-centred in the tab, with one left and one right edge. A sheet, a table or a
-comparison matrix is at least as wide as that column and grows out from its
-middle to its own width. A board, a deck, a design or a map takes the whole
-width under it. A Canvas without text, such as a board under its title, starts
-at the pane's left edge, where its board does. A thread, Design Studio and an
-export keep their own widths. Everything stood at the left edge of the pane
-before, so in a wide window a page of text ran down one side of an empty one.
+A Canvas that sets text is read as a document: its text stands at a comfortable
+measure in the middle of a wide window, with what is read with it. A sheet, a
+table or a comparison matrix may be wider than the text, and a board, a deck, a
+design or a map may take the whole width. A thread, Design Studio and an export
+keep their own widths.
 
 A chart's legend, an axis, a date, a table's figures and a block's kind are set
 in the interface face with even figures; the code face is for code, paths and
@@ -570,18 +568,15 @@ exactly as brands did before looks.
   chroma 0.03 or more, so grey, black, and white pass) and at least 7 apart
   (OKLab distance × 100) from the look's warning tone. It holds the neutral
   base a look starts from to the same, so a series never reads as a warning
-  (maintainer decision, 2026-12-22). A warning tone can sit just outside the
-  band, which is why the distance is checked as well. Editorial's light
-  warning tone moved to `#846807` for this, off its rust first series.
+  ([Decided](#decided)). A warning tone can sit just outside the band, which is
+  why the distance is checked as well.
   `checkCanvasLook` leaves the rule out, so a look or design system of a
   person's own may still draw a series in amber.
 - **Wearing a look.** **Look…** in a Canvas's More menu shows the six looks,
-  each as a light and a dark tile drawn in the look itself: a heading in its
-  heading face, a line of body, and three bars in its first series colours, on
-  its own ground, through the same roles a Canvas wearing it takes
-  (`CanvasLookTile`). The tile is the button, and the worn one carries the
-  accent ring. The Project's design systems and
-  **Use the workspace colors** follow. A Canvas without a Project offers the looks
+  each light and dark and drawn in the look itself, through the same roles a
+  Canvas wearing it takes (`CanvasLookTile`), and marks the worn one. The
+  Project's design systems and **Use the workspace colors** are offered there
+  too. A Canvas without a Project offers the looks
   alone. Choosing one sends `canvas-design-system-apply` naming
   `{ look, scheme }`. The host journals a version whose `designSystem` holds a
   copy of the look's tokens, and redraws brand designs as a design system
@@ -600,17 +595,15 @@ exactly as brands did before looks.
   every role on its document (`canvasLookProperties`): the `--oct-*` roles,
   the app and control roles a few blocks read, the status tones, the series,
   the scales, and the faces. That includes the ink the stylesheets mix faint
-  lines and fills from (`--oct-wash-ink`): a chart's gridlines, a card's edge and
-  a bar's track kept the app's ink before, and vanished on a light look in a dark
-  window (2026-12-28). Text, callouts, metrics, progress, status, charts, tables,
+  lines and fills from (`--oct-wash-ink`), so they show on a light look in a
+  dark window. Text, callouts, metrics, progress, status, charts, tables,
   diagrams, maps, plans, and math therefore draw in the look whatever the
   window's theme, and a formula keeps its math face. The window loads the
   look's faces from the app's own files. A deck's slides in Present, in the
   presenter's next-slide view and in the audience's window, and pinned
   blocks, follow; Present's bar, the stage around its slide, the presenter's
-  panel and the notes are the app's own and follow its theme, so a light look
-  in the dark theme no longer paints the bar light under the theme's light
-  inks. Typed text takes the article's heading ladder
+  panel and the notes are the app's own and follow its theme. Typed text takes
+  the article's heading ladder
   ([Canvas visuals](canvas-visuals.md#design-frame-kit)).
 - **Charts.** Every chart type draws its series in the look's chart colours,
   in the order [Canvas visuals](canvas-visuals.md#data-visualisation) sets:
@@ -696,8 +689,8 @@ library stays on this host, and a Canvas made from it holds its own copy.
   on.
 - **Your looks.** **Save this look** in a Canvas's **Look** panel keeps the
   look the Canvas wears, in the scheme it wears, under a name the person
-  gives. The panel lists your looks under Octant's, each as its tile with
-  **Save as file…** and **Remove** beside it; choosing the tile applies it as
+  gives. The panel also lists your looks, each with **Save as file…** and
+  **Remove**; choosing one applies it as
   a look is applied, and the Canvas's design system names it as
   `octant-library:<lookId>`. A Project face is left with the Project, its
   family leaves the look's stacks, and the panel says so. A cached Google face
@@ -718,23 +711,22 @@ library stays on this host, and a Canvas made from it holds its own copy.
   becomes a callout that keeps its label, and one that attaches a selection
   keeps only the parts in the Canvas. A design's own pictures become a
   placeholder, and Project faces leave its designs, their brands, and its
-  look. **Your templates** in the **New** dialog a Chat thread opens
-  (**New canvas…** in its More menu, while it has none) and in From a template
-  lists them after Octant's recipes, with their block count and look, and
-  removes one. Creating from a template copies its blocks and look into a new
+  look. **Your templates** in the **New** dialog a Chat thread opens (**New
+  artifact…** in its menu, while it has none) and in From a template lists them,
+  with their block count and look, and removes one. Creating from a template
+  copies its blocks and look into a new
   Canvas with no comments, history, or thread. A template made from a Canvas
   that held outside content keeps the outside-content mark.
 
 ### Making a look or a template with an agent
 
 **New look…** in the **Look** panel and in the Artifacts page's **New** menu,
-and **New template…** in the footer of the New dialog and of From a template, open
-the same dialog. The description and the Project pictures named in it are kept while the
+and **New template…** in the New dialog and in From a template, open the same
+dialog. The description and the Project pictures named in it are kept while the
 window is open when Escape or an outside press closes the dialog, apart for a look and a
 template; **Cancel** and a thread that started forget them. It asks what to make (a look, or a deck, document,
-dashboard, or sheet template), a description, where the thread opens, the
-model, from the picker a new thread uses, on one line, and references last, so
-the model stays in view however many pictures are listed. It offers only
+dashboard, or sheet template), a description, where the thread opens, the model,
+from the picker a new thread uses, and references. It offers only
 models that can call tools and that are set up and available. It adds no tool
 and no authority: the thread runs under its own ordinary authority.
 
@@ -753,9 +745,10 @@ and no authority: the thread runs under its own ordinary authority.
   starts only on the delivery they confirm in its composer, and the agent
   has the Project's files in reach under that thread's authority.
 - **References.** **Add a generated picture…** shows the person's generated
-  pictures from the Artifacts library as pictures, each over what it was
-  asked for, and up to four go with the first message; the title and the
-  answers stay in view while the fields scroll; the window reads them from the host's image store and scales them
+  pictures from the Artifacts library, each with what it was asked for, and up
+  to four go with the first message; the title and the answers stay in view
+  while the fields scroll; the window reads them from the host's image store and
+  scales them
   as the composer does. A model that does not read pictures is named, and the
   dialog does not start until the person chooses another or removes them. In
   a Project the person may also name up to eight pictures in it by their path
@@ -872,9 +865,9 @@ exports, and the public link number and resolve the same way.
   It has no page numbers, because the browser cannot yet write a target's
   page. Word writes it as a contents field whose result is the headings, so
   Word fills in page numbers when it updates the field.
-- **Reading view.** A Canvas with a `rich-text` block has **Reading view** in
-  its bar, an icon button that stays pressed while it is on, which sets typed text
-  larger, at 16px, and on a wider measure where no look sets one. It
+- **Reading view.** A Canvas with a `rich-text` block has **Reading view**,
+  which sets typed text larger, and on a wider measure where no look sets one.
+  It
   is view state and changes nothing stored.
 - **Page setup.** `page` takes a `size` (`a4` or `letter`), `margins`
   (`narrow` 12 mm, `normal` 20 mm, the default, or `wide` 28 mm),
@@ -937,21 +930,16 @@ and every export are unchanged.
 - **Editing.** Double-clicking text opens the editor with a formatting bar:
   bold, italic, strikethrough, code, a link (`http` or `https` only), heading
   and subheading, lists, a checklist, a quote, a code block, a table in the
-  text, undo, redo, **Markdown**, and **Done**. There is one bar, floating over
-  the text, and the text has no frame: it stands where the reader has it, so
-  opening the editor changes nothing but the bar, and the text under it does not
-  move. At the head of a page, where the bar would cover the document's title and
-  the line being typed, it hangs under the text instead. A text nobody has written yet shows its hint in the muted ink, and one
-  click opens it empty with the hint in place until something is typed. What a tool needs opens under it as a
-  small panel: the link's address, and while the caret is in a table, **Table**
-  with Add row, Add column, Delete row and Delete column. The
-  bar's tools wrap a group at a time, never a lone button; where the editor is
-  narrower than the whole bar, subheading, strikethrough, the quote, the code block, the
-  table, undo, redo, and **Markdown** move to a **More formatting** panel, each
-  with its name, so the bar stays one line and the editor stays open. Escape
-  closes an open panel first, and only then the editor. A
-  checklist item's box is the checkbox the read view draws, on the first line
-  of its text, and ticking it ticks the item. The common shortcuts and
+  text, undo, redo, **Markdown**, and **Done**. The text does not move when
+  editing starts, and the bar never covers the line being typed or the
+  document's title. A text nobody has written yet shows its hint, and one click
+  opens it empty with the hint in place until something is typed. What a tool
+  needs opens as a small panel: the link's address, and while the caret is in a
+  table, **Table** with Add row, Add column, Delete row and Delete column. Tools
+  that do not fit are reached under **More formatting**, each with its name, and
+  the editor stays open. Escape
+  closes an open panel first, and only then the editor. Ticking a checklist
+  item's box ticks the item. The common shortcuts and
   Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `, `[ ]`, `**`, `*`,
   `~~`, and backticks) work as typed. Escape, Mod-Enter, Done, or leaving the
   block finishes. **Markdown** shows the block's Markdown in a text box, which
@@ -959,11 +947,9 @@ and every export are unchanged.
   change made elsewhere while the editor is open, such as an agent's revision
   or an undo, opens it again on the new text.
 - **Inserting a block.** `/` opens a menu of the text's own forms and of typed
-  blocks, whole under the caret, or over it where there is too little room
-  under it in the pane. Every row has an icon, and the rows stand in two groups:
-  **In the text**, whose **Simple table** is one written in the text, and **Below
-  the text**, whose **Table** is a block to sort and filter. The formatting bar
-  steps aside while the menu is open. A callout or a table is added as a block after the text, never as
+  blocks, whole beside the caret. It tells the two apart: **Simple table** is
+  one written in the text, and **Table** is a block to sort and filter. A
+  callout or a table is added as a block after the text, never as
   markup inside it. A table starts with two text columns and an empty row,
   and a callout with a placeholder; nothing is made up. **Chart of** each
   sheet of the Canvas whose columns after the first hold numbers adds a chart
@@ -976,9 +962,9 @@ and every export are unchanged.
   placed. A Canvas without a sheet or without a thread to read is offered
   neither.
 - **Moving a block.** While a document is edited, each top-level block, group,
-  or dashboard has a grip at its left edge, shown on hover or focus. Dragging
-  the grip drops the block before or after another, marked by a line where it
-  will land; the grip's menu moves it up or down a step, for the keyboard. The
+  or dashboard has a grip, shown on hover or focus. Dragging the grip drops the
+  block before or after another, and the place where it will land is marked; the
+  grip's menu moves it up or down a step, for the keyboard. The
   move is an edit to the head like any other. A block inside a group or a
   dashboard moves with its parent.
 - **Inline references.** From Canvas schema version 40, text may name another
@@ -1044,8 +1030,7 @@ bound or a minimum above its maximum. The policy's depth
 limit of eight counts how deeply objects and arrays nest, not the values in
 them, and a version is measured with its definition at the top. A sheet's
 cells, a formula cell among them, sit at that limit, so a sheet the policy
-admits alone is admitted in the version that journals it; counting values,
-and the envelope, refused every sheet with a cell.
+admits alone is admitted in the version that journals it.
 
 - **Functions.** A formula may call 35 functions the host evaluates itself
   and 101 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
@@ -1112,23 +1097,21 @@ and the envelope, refused every sheet with a cell.
   so a row is typed without leaving the grid. The formula bar
   shows and edits the active cell's raw value. A column is widened at its
   header's edge, by dragging or with the arrow keys (8px a step, 32px with
-  Shift). In a sheet to edit the columns nobody set a width for share the room a
-  wide window leaves, up to twice their own width, and the grid is as tall as the
-  window has room for (at least 480px); neither is stored, and a set width is
-  always kept. Frozen rows stay under the header and frozen columns after the row
-  numbers.
+  Shift). In a sheet to edit, the columns nobody set a width for may share the
+  room a wide window leaves; that is not stored, and a set width is always kept.
+  Frozen rows and columns stay in view as the sheet scrolls.
 - **The formula bar.** While a formula is typed, the functions the name before
-  the caret may become (up to eight, in alphabetical order) hang under the bar
-  as a list box, each over its arguments; the arrows move through them,
+  the caret may become (up to eight, in alphabetical order) are offered in a
+  list box, each with its arguments; the arrows move through them,
   Enter or Tab writes the name and its opening parenthesis, and Escape closes
   them until the formula changes. Nothing is offered inside a quoted string or
-  for a word that reads as a cell, such as `B12`. Inside a call, a line under
-  the bar names its arguments: the host's own functions by name
+  for a word that reads as a cell, such as `B12`. Inside a call, a line names
+  its arguments: the host's own functions by name
   (`ROUND(number, [digits])`), and an adopted one by the count the evaluator
   holds it to (`TRUNC(1 to 2 arguments)`), because formula.js declares no
   names. The cells and ranges the bar's formula reads on its own sheet are
-  outlined in a dashed muted rule, whether the formula is being typed or is
-  the active cell's, while the bar shows.
+  outlined, whether the formula is being typed or is the active cell's, while
+  the bar shows.
 - **Chart this.** With a range of two or more columns selected, **Chart this**
   adds a chart after the sheet bound to the range through `sourceSheet`, so it
   redraws as the sheet changes: the first column names the categories and each
@@ -1139,8 +1122,7 @@ and the envelope, refused every sheet with a cell.
   declared as numbers, currency, or percentages, or when every filled cell it
   has in the range reads as a number, as a new sheet's columns do once
   numbers are typed in. A range whose later columns hold anything else, or
-  that runs past the last row, says why under the sheet's actions and adds
-  nothing.
+  that runs past the last row, says why and adds nothing.
 - **Validation.** A column's `validation` is a `list` of up to 64 values, which
   a cell is then picked from, or a `range` a number keeps, open at either end.
   A value outside its rule is marked and keeps its text, and its cell names the
@@ -1162,16 +1144,14 @@ and the envelope, refused every sheet with a cell.
   `dataBars` (up to 8) draws in-cell bars over a numeric range of the same
   sheet, on one scale from the least value or zero to the greatest, so a
   negative value runs back from the zero line in the diverging colour; a range
-  with no two different values draws none. A bar has a faint track of its own
-  beside its value, which stays set to the right at full contrast: no bar ever
-  covers a number. The track keeps room for the column's longest value, so
+  with no two different values draws none. No bar ever covers a number, and
   every bar in a column is drawn at one scale.
 - **Cell formats.** From Canvas schema version 55 a sheet's `cellFormats` (up
   to 32) each read a range of its own sheet, such as `B2` or `B2:D9`, within
   the 52 columns and 1,000 rows a sheet holds, in a
   number, compact, percentage, bytes, duration, or currency format over its
   column's, and only a currency format names a currency. A later range wins
-  where two overlap. **Format** beside **Summarize** sets the selection's
+  where two overlap. **Format** sets the selection's
   format or gives it back to its column's; setting one over cells another
   range covers cuts them out of it, so the list stays as short as the sheet
   reads. A format changes how a number reads, never what the cell holds, and
@@ -1205,8 +1185,8 @@ and the envelope, refused every sheet with a cell.
   file's date, percent, currency, and number formats become column types,
   leaving out the numbers in a format of their own, and a rule whose words a
   label cannot hold (a space at either end, or past 512 bytes) is left out
-  while the rest of the workbook opens. A styled cell with no value no longer
-  extends an imported sheet.
+  while the rest of the workbook opens. A styled cell with no value does not
+  extend an imported sheet.
 - **Named ranges.** From Canvas schema version 50 a spreadsheet's `names`
   (up to 32) each name one cell or two corners on one of its sheets, such as
   `Costs` for `B2:B13`. A name runs to 40 characters, starts with a letter or
@@ -1220,7 +1200,7 @@ and the envelope, refused every sheet with a cell.
   `#NAME?`. A chart's `categoryRange` and `valueRange` read a name on the
   chart's own sheet. Deleting a row moves each range below it up and shrinks
   one that spans it; a name whose range was only that row is removed, as is
-  every name on a deleted sheet. The box beside the formula bar shows the
+  every name on a deleted sheet. The name box shows the
   selection's name when one names exactly those cells, and its address
   otherwise: typing a name or an address there goes to it, and a new name
   names the selection. An XLSX file writes each name as a defined name of the
@@ -1232,32 +1212,25 @@ and the envelope, refused every sheet with a cell.
   drops names, because nothing in a share evaluates a formula. Why no dots:
   a name such as `Q4.Sales` holds a cell's address, which moving a formula's
   references would rewrite.
-- **Shown while it is worked in.** On a sheet that is only read, the formula bar
-  and **Filter rows** stand on the line that names the sheet and show while the sheet is pointed at,
-  holds focus or has a menu of its own open, and for as long as a filter hides
-  rows; at rest it is its title and its cells, with no empty row between them. A
-  sheet to edit has its actions beside its title and the bar always in view. The block's own menu leads to it with
-  **Formula bar and filter**, and where nothing can hover it is always drawn.
-  The actions of a sheet to edit stand in two groups that wrap whole: **Add
-  row** and **Add column**, then **Chart this**, **Summarize** and **Format**
-  for the selected cells, with **Delete row** last and 12px apart. It deletes one
-  row, the active cell's, also while cells in several rows are selected, so it
-  names that row by its number in the sheet ("Delete row 3") (2026-12-29). The
-  actions take the sheet's own ink and size, and only the title is muted
-  (2026-12-29: a delete stood between the two adds, and the row read as small
-  grey words). In a sheet under 640px wide, as in the side panel, what works on the
-  selected cells stands in one **…** menu after **Add column**, so the actions are
-  one row; under 448px the formula also takes the rest of the name box's row and
-  **Filter rows** a row of its own. **Add sheet** after the tabs has the same look.
+- **Formula bar and actions.** On a sheet that is only read, the formula bar and
+  **Filter rows** show while the sheet is pointed at, holds focus or has a menu
+  of its own open, and for as long as a filter hides rows. The block's own menu
+  leads to them with **Formula bar and filter**, and where nothing can hover
+  they always show. On a sheet to edit they are always in view, with its
+  actions: **Add row**, **Add column**, **Chart this**, **Summarize** and
+  **Format** for the selected cells, **Delete row**, and **Add sheet**. Actions
+  that do not fit are reached in a menu. **Delete row** deletes one row, the
+  active cell's, also while cells in several rows are selected, so it names that
+  row by its number in the sheet ("Delete row 3").
 - **Sort and filter.** A column's header sorts the sheet by that column, first
-  ascending and then descending, and **Filter rows**, a compact field at the
-  right of the formula bar's row, keeps the rows any of whose cells holds the
+  ascending and then descending, and **Filter rows** keeps the rows any of whose
+  cells holds the
   words typed, ignoring case. Both are a view: nothing
   is stored, every person sees the stored order, and switching sheets clears
   it. Blanks sort last both ways, numbers before text, text in natural order
   (`Q2` before `Q10`), and equal rows keep their order; frozen rows stay on
   top. While a view is on the grid reads and copies but does not edit, and a
-  line over it says how many rows a filter shows, or for a sort alone only
+  line says how many rows a filter shows, or for a sort alone only
   the order, and that clearing the view edits the sheet again; with no view
   on the line is gone. Each row keeps its own number, colours, and
   bars, and the totals row totals the rows shown. Why read-only: an edit, a
@@ -1276,8 +1249,8 @@ and the envelope, refused every sheet with a cell.
   a name of its own, a first row of words that stands over figures, or is frozen,
   is the heading: it names the columns ("Revenue by Month") and is no group.
   Empty rows are left out, and so is a row that only adds up the rows above it,
-  which would count twice. A summary is drawn after its sheet's tabs as a
-  table: the first column's groups in the order they first appear, each with
+  which would count twice. A summary is drawn as a table of its own: the first
+  column's groups in the order they first appear, each with
   its second column's groups in the order they first appear within it, a
   blank as `(blank)` and last at each level, each value headed as its total
   ("Total of Cost", "Average of Hours") in its column's format, and an
@@ -1338,9 +1311,9 @@ settle, or the model driving the turn does not accept images in a tool result,
 the warnings still return and the result names which (`no-browser`,
 `no-renderer`, `render-failed`, `provider-cannot-take-images`) beside one plain
 sentence (`imageOmittedNote`) saying that no picture was taken, why, and that
-the listed warnings are the whole reading. The code alone was not enough: shown
-a bare `no-renderer`, a live model reported "no picture" in one turn and
-described the picture it never saw in the next. A development host has the
+the listed warnings are the whole reading. The sentence is there because a model
+shown a bare code may describe a picture it never saw. A development host has
+the
 page too: `bun run dev` and `octant web --dev` build it before the host starts,
 again whenever the renderer's sources or the contracts, domain or theme
 packages it bundles are newer, and point the host at
@@ -1444,42 +1417,32 @@ access is available), a compact `choice` sends an explicit answer onto its
 owning thread's message queue after verifying provenance, and a
 running design's bridge can only resize its frame, report an error, or keep it
 alive, as in the sidebar. A sidebar Canvas whose definition records an inline
-request is a preview card: its live miniature, inert, drawn across the column
-above its title, and the whole card opens it. Any other is a row that opens it.
+request is a preview card: a live, inert picture of it with its title, and the
+whole card opens it. Any other is a row that opens it.
 Sizing in the column is in [Canvas visuals](canvas-visuals.md#data-visualisation).
 A card from an older host,
 or one no loaded turn can place, stays in the thread's card list.
 
-A Canvas open in a tab, in the dock or as a design in the expanded Studio wears
-one bar (`styles/canvas-bar.css`): 42px, inset 12px at its start and 8px at its
-end, 4px between controls, on the page's own ground with one hairline under it.
-What it is stands first: the name, where nothing else on screen says it (the
-dock and the expanded Studio; a tab already names its document), and the
-version. What changes how it is worked on follows as icon buttons with
-tooltips: **Undo** and **Redo**, **Outline** and **Reading view**, then
-**Width** for a mockup, design or flow, with the rarer text-size, long-label
-and empty-data tests behind it, and **Directions** where a design can branch
-(its panel says what a direction is until there is one),
-which keep their words. **Save** shows while something is unsaved, and the
-agent's mark while it edits. **Comments** and **Share** stand at the end as
-words, then one **…** menu. A Design Studio document keeps the Studio's own bar
-under this one, where its history, its zoom and its frames are. Attaching the Canvas to the message, pinning it in Zen,
-refining, exports and the other occasional actions wait in the menu. A deck's
-**Present** stays on the deck it plays. The preview and direction tools were
-bars of their own, so a mockup opened under four stacked bars. Every control
-in the toolbar is the toolbar's 28px at the 8px control radius (Comments and
-Share stood 24px beside a 28px version and a "…" at 12px). A block's comment
-marker and **Pin to Home** are 28px ghost icon buttons, painted by the shared
-button with the accent on the glyph alone when a block has comments or is
-pinned, in the gutter right of the block, 4px past its edge, and a Canvas that takes comments keeps that gutter
-40px wide, so they stand 8px inside the pane (at 20 by 28 they hung 4px from
-a side panel's edge). On a card (a metric, or a dashboard's cell) they and the
-grip stand across the card's top edge instead, clear of its label and figure.
+**Today:** an open Canvas has one bar, in a tab, in the dock and in the expanded
+Studio. It says the name, where nothing else on screen does, and the version. It
+holds **Undo** and **Redo**, **Outline** and **Reading view**, **Width** for a
+mockup, design or flow, with the tests for text size, long labels and empty
+data, **Directions** where a design can branch, **Comments**, **Share** and one
+menu for the rest, such as attaching the Canvas to the message, pinning it in
+Zen, refining and exports. What does not fit is reached in that menu. A design
+in Design Studio also has the Studio's own tools. A deck's **Present** stays on
+the deck it plays. Edits save by themselves. **Save** is offered while something
+is unsaved, and a mark says when the agent edits. A block's comment marker,
+which says when it has comments, and **Pin to Home** are reached on the block
+with the pointer and the keyboard. On a card (a metric, or a dashboard's cell)
+they and the grip stand across the card's top edge, clear of its label and
+figure.
 
 ## Charts and dashboards
 
 A chart is a closed type: line, area, bar, scatter, distribution, pie, donut,
-stacked bar, grouped bar, bar-and-line, funnel, radar, or sankey. Pie and donut
+stacked bar, grouped bar, bar-and-line, funnel, radar, sankey, waterfall,
+bullet, or slope. Pie and donut
 are one series of labeled non-negative slices. Stacked, grouped, and
 bar-and-line charts share categories across series; a bar-and-line series names
 itself as a bar or a line. A funnel is one series of at most 16 labeled stages,
@@ -1528,9 +1491,8 @@ its unit, and a horizontal chart's rows, so the screen and the static export
 draw the same picture. A vertical grouped bar draws at the figure's measured
 width on the same value axis as a bar chart, with labelled gridlines, and so
 do stacked bars and bars with a line: a stack's axis runs from zero to its
-tallest total, and bars with a line share one axis with the line, with the
-categories along the bottom in the label face at the interface size, in a
-look as in the app. A category's name is cut only where it would run into the
+tallest total, and bars with a line share one axis with the line. A category's
+name is cut only where it would run into the
 next one or past the figure.
 A `dashboard` block is a KPI layout: a title that names its region, an
 optional `columns` of 1 to 4 (four when absent), and 1 to 24 `cells`, each
@@ -1545,9 +1507,8 @@ kind, so grids never nest, and it never places `tabs` or `columns`
 (`dashboard-cells-budget-exceeded`, `dangling-dashboard-cell`,
 `dashboard-cell-kind-refused`, `duplicate-dashboard-cell` for a block placed
 twice in one dashboard or across two, and `dashboard-span-exceeds-columns`).
-On two columns a tile of one column between wide ones takes the whole row, since
-half a row left empty read as a tile that had not come.
-The reading order is pure in `packages/domain` (`canvasDashboardLayout`): a
+No gap in the grid may look like a tile that has not come. The reading order is
+pure in `packages/domain` (`canvasDashboardLayout`): a
 dashboard reads where it sits with its cells in order, a tabs or columns block
 reads with its children per pane or track, and a placed block reads only there.
 A tab pane or a column may hold a dashboard, which draws there as it does at
@@ -1559,8 +1520,8 @@ whole), and the Markdown and HTML export (the title as a heading, then each
 placed block) all use it.
 
 From Canvas schema version 42 a dashboard may name `filters`: one to three
-column ids of the one sheet its charts draw from through `sourceSheet`. Each
-is a picker under the title that starts at All. Every chart drawn from that
+column ids of the one sheet its charts draw from through `sourceSheet`. Each is
+a picker that starts at All. Every chart drawn from that
 sheet then reads only the rows holding the picked values, its readings table
 follows, and every other cell says that the filters do not apply to it. What
 is picked is the reader's view and is never written, so the document, an
@@ -1637,10 +1598,9 @@ From version 42 a line, area, or bar chart of two or more series may set
 `smallMultiples: true`. Each series is drawn as its own small chart under its
 name, in its own colour, on the value axis of the whole chart, so the heights
 compare across the grid; the legend still hides a series and drops its small
-chart. The pure layout `canvasChartSmallMultiples` takes as many columns as
-keep each chart at least 180 pixels wide, at most four and never more than
-there are series, with a 16-pixel gap. The screen runs it at the width it
-measured and the static export at its 560, so both draw the grid from the same
+chart. The pure layout `canvasChartSmallMultiples` takes as many columns as keep
+each chart readable. The screen runs it at the width it measured and the static
+export at its own, so both draw the grid from the same
 arithmetic. A horizontal chart and the other types draw as one chart.
 
 From Canvas schema version 48 (share version 29) three chart types show
@@ -1880,9 +1840,9 @@ part is a disabled tree item whose name says what it is and what it shows, the
 frame is a region whose role description is mockup, and Outline lists the tree
 as text. The Markdown export writes that outline per variant with the
 callouts, the preview SVG draws a frame per variant, and a share carries the
-block whole. Where the open comment threads sit, a node that holds them
-carries the row marker a table's rows do — its count beside the control —
-opening the block's comment drawer. The HTML export also embeds each variant's semantic page —
+block whole. Where the open comment threads sit, a node that holds them carries
+a marker with their count, which opens the block's comment drawer. The HTML
+export also embeds each variant's semantic page —
 generated by the pure `canvasMockupHtml`, inert markup from the closed
 catalog with no script, carrying its own small stylesheet — ahead of the
 outline reading. The page is generated from the block after the share filter,
@@ -1966,28 +1926,14 @@ declared device allows — the same caps the design board uses — and keeps
 every screen's aspect from its intrinsic size, so the layout needs no measured
 value and the board, the artifact SVG, and the exports draw the same picture.
 On the board a design screen's frame takes the height the layout gave it. A
-mockup screen's frame is as tall as its content (at least 10rem, at most the
-layout's height) and sits centred on the layout box's mid-height, where the
-edges, routed from the layout's boxes, join it at every zoom: a phone frame
-the full device height stood four fifths empty under a search field. A board's zoom row is named icon buttons (Zoom out,
-Zoom in) either side of the zoom it reads, then Fit. The reading is the
-scale the picture draws at, a board pixel to a screen pixel ("56%" when a
-fitted diagram draws at about half its size), so it changes as the
-board's box does; counted from Fit, it read "100%" whatever size the screens
-were drawn at. The row is the toolbar's 28px: its segments are 28px buttons
-under one hairline edge, 8px stand between the reading and the buttons beside
-it, so their focus edges never touch it, and Fit and Play carry tooltips as the zoom buttons do. A flow board's box
-is as tall as its drawn screens, edges and labels with a 24px margin, at the
-scale a 16:9 box draws the whole layout: a phone screen's layout box is a
-whole phone tall while its mockup is as tall as its content, which left about
-200px empty above and below the cards. Fit never draws a flow's screens below their
-declared size: in a narrower column the board keeps their height, narrows to
-the screens' own width and then scrolls sideways (at 900 wide they drew at
-64%, their words about 8px). Nor does it draw them past a quarter over that
-size, or three phones filled a wide pane at 181%. A screen stands on the same
-raised paper as a whiteboard's note, and the lines between screens draw in the
-secondary ink.
-A person's drag or keyboard nudge on a screen journals a new version through
+mockup screen's frame is as tall as its content, at most the layout's height,
+and the edges join it at every zoom. A board offers **Zoom out**, **Zoom in**
+and **Fit**, and says the scale the picture draws at, a board pixel to a screen
+pixel, so it changes as the board's room does. Fit never draws a flow's screens
+below their declared size, so their words stay readable: in a narrower column
+the board scrolls sideways. Nor does it enlarge a small flow just to fill the
+room. A person's drag or keyboard nudge on a screen journals a new version
+through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's
 screens — and which marks the flow `layout: "manual"` with the screen's
@@ -2005,18 +1951,14 @@ so the warning returns whether or not a browser drew the picture. Design
 screens on the board are drawn frames, so the design-frame overflow and
 contrast warnings reach them through the same bridge.
 
-The board offers **Play**: a dialog in the design player's anatomy that walks
-the flow. Play closes the board's one bordered control group, after zoom out,
-the zoom level, zoom in and **Fit** (the group is named Board controls), and
-the board's comment marker stands just after that group; a deck's marker
-stands just before its **Present**. Three looks in one row (a bordered zoom,
-a plain Fit, a grey Play) and a marker alone at the window's edge read as
-loose parts. Each screen draws at its intrinsic size, scaled to the stage; a
+The board offers **Play**: a dialog that walks the flow. The group of zoom, Fit
+and Play is named Board controls. Each screen draws at its intrinsic size,
+scaled to the stage; a
 mockup's hotspot nodes — the interactive components its edges name — are the
 one live thing in the drawing, real buttons that navigate to their target,
 and every other control stays inert; a transition without a hotspot, and
-every edge leaving a design screen, waits in a Go to list under the stage,
-so no transition is left without a place to tap. Back steps the path taken,
+every edge leaving a design screen, waits in a Go to list, so no transition is
+left without a place to tap. Back steps the path taken,
 Restart returns to the first screen, and Esc leaves. Where the person is in
 the flow is view state alone: Play journals nothing and grants nothing, and
 it is typed link data the renderer walks (D-2 of the plan doc), so no script,
@@ -2075,20 +2017,20 @@ link carries it.
 
 **Linking on the board.** Where the surface can edit the Canvas (the board
 can be dragged and the person's document revision is offered), each screen
-carries a link handle just past its right side, at the height its links
-leave from. It is hidden until the pointer is over its screen or the screen
+carries a link handle. It is hidden until the pointer is over its screen or the
+screen
 holds focus, stays while its Link here choice is open, and always shows on
 a device whose pointer cannot hover, such as a touch screen
-(`hover: none`). While a link is being drawn, every screen it could end on
-carries a mark in the accent, what it draws steps back to 30% behind its Link here, and its own handle is hidden. Dragged onto another screen and released, it
+(`hover: none`). While a link is being drawn, every screen it could end on is
+marked. Dragged onto another screen and released, it
 writes a link from one to the other; pressed, or reached from the keyboard,
 it offers Link here on every other screen, focus moves to the first, and Esc
 ends the choice and returns to the handle. The board writes a screen-level
 edge named by the first free `link-<n>`, or chooses the flow's own plain
 link between the two screens rather than writing a second; a hotspot's link
 is written where the hotspot lives, in its mockup or design frame. Each link
-is a control: chosen with a click or Enter, its line and arrowhead draw in
-the accent, and a row under the board names it and offers **Moves in with** Cut, Fade, or Push (a
+is a control: chosen with a click or Enter, it is marked as chosen, named, and
+offers **Moves in with** Cut, Fade, or Push (a
 cut writes no `transition`) and Remove link; Esc lets it go. The write is the
 person's whole-document revision (`canvas-document-revise`), which the
 policy admits as any person's edit and refuses whole, before anything is
@@ -2152,44 +2094,34 @@ and HTML export read the deck's title and then each shown block, and the
 artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
-The deck shows its slides as a grid of pictures: each slide drawn as Present
-draws it, 280px wide at 16:9, as many to a row as the page holds, with its
-number and name under it (the slide's own title, else the frame or variant it
-shows) and the start of its notes. What a slide can do for itself, **Copy as
-PNG** and asking the agent about it, waits in the picture's corner while the
-slide is pointed at or holds focus, and stands under it where nothing can
-hover; a question opens on a row of its own under the row its slide is in, and
-the slides after it keep their places. **Present** walks the set across blocks. A name
-shows once: a
-deck, design, dashboard or whiteboard whose title is the Canvas's name, or that name less its last
-word ("Launch review" in "Launch review deck"), leaves its own title out of
-its header and keeps its count and actions under the Canvas's title; the
-deck's header, the card's header and a bold line above the page had named one
-thing three times. Where the deck leaves its title out, Present's bar names
-the Canvas ("Launch review deck"), not the deck's shorter title. A thread's
-card for a Canvas that holds a deck carries **Present** in words beside its
-other actions, and the live miniature on the card drops its own copy of the
-button, so a deck is presented from the thread without opening it first.
-On the opened deck Present is the primary button, the one thing a deck is for;
-on the card it is the plain icon and label among the card's other actions.
-Present opens with focus on the stage, which holds the
-arrow keys, so the focus never lands on Notes as the slides move. Present fills the
-window: a bar with the title, the slide count (and the build reached, on a
-slide with builds), Presenter view, Notes, and previous, next, fullscreen and
-Stop presenting as 28px icon buttons, then a stage holding the largest 16:9
-slide the window allows. A typed slide draws its block in the slide's layout,
-scaled to fill the body the layout gives it, so a single figure fills the
-slide rather than standing at the left of a wide tile. A mockup slide draws the variant the deck names and a design slide its
-named frame, each scaled to fill the slide; Escape leaves. It opened as a
-420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
-keeps them), the position reads in tabular numerals, fullscreen is offered
-where the browser has it, and the Notes toggle (off each time Present opens,
+The deck shows its slides as pictures, each drawn as Present draws it, with its
+number, its name (the slide's own title, else the frame or variant it shows) and
+its notes. What a slide can do for itself, **Copy as PNG** and asking the agent
+about it, shows while the slide is pointed at or holds focus, and always where
+nothing can hover. **Present** walks the set across blocks and is the one thing
+a deck is for. A name shows once: a deck, design, dashboard or whiteboard whose
+title is the Canvas's name, or that name less its last word ("Launch review" in
+"Launch review deck"), leaves its own title out, and Present's bar then names
+the Canvas. A thread's card for a Canvas that holds a deck carries **Present**
+too, so a deck is presented from the thread without opening it first. Present
+opens with focus on the stage, which holds the
+arrow keys, so the focus never lands on Notes as the slides move. Present fills
+the window with the largest 16:9 slide it allows, and offers the title, the
+slide count (and the build reached, on a slide with builds), Presenter view,
+Notes, previous, next, fullscreen and Stop presenting. A typed slide draws its
+block in the slide's layout, scaled to fill the body the layout gives it. A
+mockup slide draws the variant the deck names and a design slide its named
+frame, each scaled to fill the slide; Escape leaves. Arrows and Page keys move
+(a field, slider, or tab strip that reads arrows
+keeps them), fullscreen is offered where the browser has it, and the Notes
+toggle (off each time Present opens,
 absent when no slide has notes) shows the current slide's notes — which, like
 a design's frame notes, are the presenter's and never leave the host. A design
 frame slide draws its static page; a mockup slide its frame drawing; a data
 block the surface it already is. A deck whose slides name no block the reader
-holds offers no Present. Present on a plain design block keeps today's
-behavior. A picture export of a Canvas that holds a deck draws the deck as
+holds offers no Present. Present on a plain design block works as
+[Design block](#design-block) says. A picture export of a Canvas that holds a
+deck draws the deck as
 Present does, every slide finished at 1920 by 1080 in the Canvas's look,
 without its notes or a chart's data disclosure (a control on screen): one
 PNG per slide, one PDF of a 16:9 page per slide, or a PowerPoint file. The
@@ -2303,23 +2235,19 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   `--oct-slide-label` token, which the kit's `oct-slide__count` reads, so its
   footer counts without script.
 - **Drawn once, everywhere.** Every slide is drawn at 1920 by 1080 and scaled
-  as one picture: in the deck's grid, which shows each slide 280 px wide
-  over its number, name, and the start of its notes; on Present's
-  stage; in the presenter's next-slide view; on the audience display; and in
-  an export. A typed slide's sheet is laid out at half that size in the app's
-  type scale and drawn at twice it: its title at the `3xl` step reads about
-  72 px of the 1920, and the block inside is drawn narrower than the body and
-  scaled up to fill it, at most one and a half times, so a chart's 12 px
-  labels read about 36 px.
+  as one picture: in the deck, on Present's stage, in the presenter's next-slide
+  view, on the audience display, and in an export. A typed slide's title and the
+  block inside it are drawn large enough to read across a room, a chart's labels
+  too.
 - **A slide's block is still.** Wherever a typed slide is drawn, its block
   shows what it holds and none of its controls: a table has no filter,
   grouping, columns, or sorting; a chart no legend toggles or data
   disclosure, and its marks take no focus; a board no zoom; a map no zoom,
   tiles, pins, or stops to select; a plan no view switch; math no source to
   open; text no copy control on its code and no file to open from a path;
-  and no figure, region, or wide table takes focus. Scaled to a thumbnail a
-  control's padding falls below a pixel, and on a slide nobody reaches it to
-  use it. What a control disclosed stays readable: a chart's values are
+  and no figure, region, or wide table takes focus. On a slide nobody reaches a
+  control to use it. What a control disclosed stays readable: a chart's values
+  are
   there for a screen reader, after a name that says they follow. The
   document keeps every control on the block itself.
 - **Builds.** A slide may list up to 12 builds, each an `anchor` and an
@@ -2346,7 +2274,6 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   default), `fade`, or `push` (in the direction Present moved). A build step
   never transitions.
 - **Motion and Reduce motion.** An entrance and a transition each run once
-  over `--oct-motion-panel` on the standard curves
   ([DESIGN.md: Motion](../../DESIGN.md#motion)). Under Reduce motion, in
   Octant's settings or the system's, a build shows at once and a slide
   replaces the last; the setting reaches a design slide's page as
@@ -2416,17 +2343,17 @@ Allow network switch
   no frame and reads whole. The still, Present, the share viewer, and a public
   link draw the same frame.
 - **Run in Present.** Present on a deck that holds a running slide offers
-  **Run** in its bar, once each time it opens, and nothing runs before it.
+  **Run**, once each time it opens, and nothing runs before it.
   After Run, the slide on screen runs while it is shown and stops when
   Present leaves it, so at most one page runs; its neighbours stay stills.
-  The bar shows **Running** and **Stop**, outside the page and in full screen
+  Present shows **Running** and **Stop**, outside the page and in full screen
   too; Stop returns the slide to its still until Run is chosen again, and
   hands the keyboard to Run. A page that stops on its own, or cannot start,
-  says why under the bar and the slide returns to its still. In a browser,
-  where a running page is not network-contained, the line under the bar says
-  so before Run; with Allow network on it says the slide can fetch public
-  addresses. With the presenter view open the page runs in the audience's
-  window and the presenter's bar holds Running and Stop.
+  says why and the slide returns to its still. In a browser, where a running
+  page is not network-contained, Present says so before Run; with Allow network
+  on it says the slide can fetch public
+  addresses. With the presenter view open the page runs in the audience's window
+  and the presenter's window holds Running and Stop.
 - **Present's steps.** A running page the presenter clicked into keeps every
   key while focus is inside it, the arrow and Page keys and Space included,
   in a browser's frame and on the desktop's surface alike: a browser's frame
@@ -2492,16 +2419,13 @@ carried), as bytes in the document's `images`,
 resolved under the version's own authority when the share is made and named
 only by the share's own references (maintainer decision, 2026-11-22; see
 [Canvas public links](canvas-public-links.md) for the limits and the card).
-The Share dialog has two parts. **For other people** comes first: this artifact's
-public links, or that they are off and where they are turned on, and **Export a
-copy…**. **For you, on this Mac** keeps a snapshot: one line on what it is, its name
-and how long it opens, side by side, and one box to tick per thing the person
-agrees to. Snapshots already kept follow. The answers stand in the footer, whose
-**Keep snapshot** says "Tick the boxes to keep a snapshot." while one is missing.
-The dialog is not only about the snapshot, because a person who presses Share
-wants somebody else to see it.
-The share panel shows each image an authenticated snapshot would copy, as
-thumbnails beside the consent ticks, and the share request names their
+The Share dialog leads with giving the artifact to other people: its public
+links, or that they are off and where they are turned on, and **Export a
+copy…**. It also keeps a snapshot for the person on this computer: what it is,
+its name, how long it opens, and one box to tick per thing the person agrees to,
+and it says when a missing tick holds **Keep snapshot** back. It lists the
+snapshots already kept. The share panel shows each image an authenticated
+snapshot would copy with the consent ticks, and the share request names their
 digests (`acknowledgedImages`); the host refuses a snapshot that would copy an
 image the request does not name as `consent-required`, so what leaves is what
 the person saw. This is part of the existing consent, not a further tick.
@@ -2606,8 +2530,7 @@ marker references, and routes with fewer than two resolved points.
 Maps project deterministically through pure Web Mercator math
 (`layoutCanvasMap`) and render **offline by default** as a vector graticule
 with routes, numbered pins, an interactive stop list, dynamic scale bar, and a
-disclosed accessible Data table. The scale stands over the bottom left corner,
-so a coordinate line that would label itself there is drawn without its label. No network requests occur on load, in headless
+disclosed accessible Data table. No network requests occur on load, in headless
 `preview`, in HTML/Markdown exports, in artifact thumbnails, or in shares.
 
 When the person views a Canvas containing a `map` block from a local window or
@@ -2623,8 +2546,7 @@ concurrency rate limits, and bounded memory + disk caching
 unmount with `© OpenStreetMap contributors` attribution, requiring no CSP
 widening and no direct browser-to-tile-server traffic. The `route-itinerary`
 document recipe combines `map`, `metric`, `plan`, and compact `choice` blocks.
-The map's zoom is the control every board has (out, in, **Fit**) without the
-reading: a tile level says nothing to a person looking at a route.
+A map zooms and fits as every board does.
 
 ## Whiteboard block
 
@@ -2651,13 +2573,8 @@ id, a connector to an item the board lacks, and a connector from an item to
 itself. Items count toward the Canvas's diagram node budget and connectors
 toward its edge budget.
 
-A note is paper: the surface raised 11% towards white, white on a light page
-and clear of the ground on a dark one, with a tinted note at 34% of its tone
-over that paper and no outline. A section is an 8% wash of its tone, with no outline
-either, so the notes in it are what stands out. At a sixth of the tone over the
-bare surface a dark board's notes could hardly be told from the page. The
-board's name and its controls share one row, and the controls stand alone at
-the start where the document's heading has said the name.
+Notes stand out from the board on a light and on a dark page, and a section
+never outweighs the notes in it.
 
 **Pictures on a board** (Canvas schema version 51). A picture item names an
 `image` block of the same Canvas and gives it a box; the board draws that
@@ -2665,7 +2582,7 @@ block's picture whole inside the box, centred over a faint frame, and the
 block reads in the board instead of again where it sits in the document.
 Pictures draw first on every surface, below connectors, notes, shapes, and
 words, so a picture never covers a note or a connector's label. A selected
-picture shows its name with a small Remove from board button beside it.
+picture shows its name and **Remove from board**.
 The picture's source and alt text stay on the image block, so it resolves
 under the version's provenance, is kept, captured, or generated, and is
 checked exactly as an [Image block](#image-block) is; the board item holds
@@ -2701,14 +2618,12 @@ On head, with the document's edit runtime, a person drags a note, a shape, or
 a section by its label band (a section carries the notes filed in it),
 nudges a focused item with the arrow keys (Shift for larger steps), writes an
 item's words on the item itself, adds a note in view ready to write on, and
-removes an item with its connectors. A new note stands in the middle of the
-view, or, where something stands there, in the nearest free place beside what
-is on the board and in line with it, so it never covers a note; a board zoomed
-in past that place fits itself to show it. A fitted board shows at least 720 by
-480 points, so a board of one note has room for the next ones around it and is
-never blown up to fill its frame. A double-click, Enter on a focused item,
-or **Edit words** beside the picked item's name under the board opens the
-words in the item's own size and place; leaving them (or ⌘Enter) keeps the
+removes an item with its connectors. A new note stands in view in the nearest
+free place, so it never covers a note; a board zoomed in past that place fits
+itself to show it. A fitted board of one note leaves room for the next ones and
+is never blown up to fill its frame. A double-click, Enter on a focused item,
+or **Edit words** for the picked item opens the words in the item's own place;
+leaving them (or ⌘Enter) keeps the
 whole change as one edit, and Escape leaves them as they were. Each change is a local edit journaled through the Canvas's own
 edit session, so it saves, undoes, and conflicts like any other block edit.
 Comments anchor to an item as a node. A board keeps at least one item.
@@ -2725,7 +2640,7 @@ guidance to cluster notes in sections 180 points apart, to place a picture
 by naming its image block, and to keep a person's positions and words, and
 a worked workshop board, and the
 `workshop-board` recipe opens as a board with one note to write over: its words
-are a hint in the muted ink, writing on it starts empty, and leaving it empty
+are a hint, writing on it starts empty, and leaving it empty
 keeps the hint.
 
 **Everywhere it is drawn.** The phone draws the board from the same layout
@@ -2785,8 +2700,8 @@ ID and sequence can show readiness. Pending edits, an unverified history
 or an older version withhold it. Following a different version or losing
 the verified checkout ends the preview until the person selects it again.
 An older version, an unverified history, a changed plan and a plan over the
-limits are each said in a row alert that asks for attention, not in the red
-of a failure. The unverified history carries **Check again**.
+limits are each said as something that asks for attention, not as a failure. The
+unverified history carries **Check again**.
 
 The preview uses the Canvas graph check and dependency order. It also rejects
 repeated prerequisites and applies the [reviewed plan limits](agent-runs.md#delegate-or-run-a-reviewed-plan)
@@ -2856,11 +2771,10 @@ The sidebar draws the questions with the questionnaire's controls (or the
 save-as-you-go Decision Form when the host's answer store is present). A compact
 `choice` block (at most 4 questions, no `sections`, at most 8 options per
 question; `isCompactInlineChoice`) may also be rendered and answered inline in
-its owning thread when `presentation` is `inline`: a single-question compact
-choice whose options carry no descriptions draws as a horizontal quick-reply
-pill bar beside an explicit **Send** button (with an optional `Other…` inline
-text input when `allowCustom` is not `false`), while a 2–4 question compact
-choice draws the questionnaire card inline. Inline choices verify that the
+its owning thread when `presentation` is `inline`: a single question whose
+options carry no descriptions draws as quick replies with an explicit **Send**
+(and an `Other…` text input when `allowCustom` is not `false`), while 2 to 4
+questions draw the questionnaire inline. Inline choices verify that the
 Canvas's `provenance.mode` and `provenance.threadId` match the open thread
 before enabling Send and journal `canvas-choice-answers` inline only for a
 choice whose chosen option stands for a look or a template, which is recorded
@@ -2904,9 +2818,10 @@ why, wherever it cannot send: a window without a message queue for the thread
 (a paired or remote client), a
 Canvas the host gave no workspace scope for (its thread cannot be reached from
 here), a version older than the head on screen, and every surface that draws a
-Canvas without its thread: the thread itself (a Canvas holding a choice is a
-sidebar Canvas, shown in the thread as a preview card), reference cards, Zen,
-and previews. A thread that is archived, completed, marked Done, deleted, or
+Canvas without its thread: reference cards, Zen, and previews. In the thread
+itself a compact choice can be answered, as above, and a longer or sectioned one
+is a preview card that opens the Canvas. A thread that is archived, completed,
+marked Done, deleted, or
 purged takes no new message, so the host refuses the enqueue and the block
 keeps the draft with that reason. A shared snapshot and a public share page
 show the questions and options with a note that answers are sent from the
@@ -3018,24 +2933,25 @@ their own sequence, as comments have.
 ### The form
 
 The form draws in the Canvas workspace tab, in the sidebar and as a page of its
-own, wherever the choice block draws today; the thread still shows a card.
+own, wherever the choice block draws. In the thread a compact choice is answered
+inline and any other form is a card that opens the Canvas.
 
 - **Sections** draw in order, each a titled group with its intro above its
   questions. A block without sections draws one flat list.
-- **Each question** shows its options as selectable cards, a _Recommended_
-  badge where the agent flagged one (never preselected), the written answer
+- **Each question** shows its options, which one the agent recommends (never
+  preselected), the written answer
   where allowed, and a note field where allowed. The existing questionnaire
   controls and their keyboard and radio-group behaviour are reused.
 - **Saving.** Every pick saves as it is made and a note saves when typing
   pauses or the field loses focus. Each question shows _Saved_ or, when the
   host refused, the host's reason beside the kept local value. There is no
   Save button. A reload shows the saved answers.
-- **Progress.** A sticky header shows "N of M answered" in a polite live
-  region. A question counts when it has a saved, valid answer. One whose
+- **Progress.** The form says "N of M answered" in a polite live region. A
+  question counts when it has a saved, valid answer. One whose
   `minSelections` is 0 is optional: it never blocks sending and reads
   "skipped" when unanswered.
-- **Accept recommendations.** A header action, _Accept every recommendation
-  not yet answered_, answers each unanswered question that has an unambiguous
+- **Accept recommendations.** _Accept every recommendation not yet answered_
+  answers each unanswered question that has an unambiguous
   recommendation: a single-choice question with exactly one recommended
   option, or a multiple-choice question whose recommended options satisfy its
   selection limits. It never replaces an existing answer, leaves any question
@@ -3102,9 +3018,9 @@ there. Writing answers stays host-window only.
 ### Document import
 
 A person can bring a Word document (`.docx`), a Markdown file (`.md`), or a
-PowerPoint file (`.pptx`) into a new Canvas. **Import document…** sits beside
-**Import HTML…** in the Create Canvas form's footer, and the form it opens
-takes a file and an optional title. Importing always makes a new Canvas
+PowerPoint file (`.pptx`) into a new Canvas. **Import document…** is offered
+with **Import HTML…** in the Create Canvas form, and the form it opens takes a
+file and an optional title. Importing always makes a new Canvas
 (maintainer decision, 2026-12-19); editing an Office file as a file, and
 sending a Canvas to a drive, are out of scope.
 
@@ -3227,25 +3143,22 @@ keeps the untrusted surface to XML text and the limits in one place.
 
 ## Copying out
 
-A table's toolbar (**Filter rows**, grouping, **Columns**) and a chart's
-**View chart data** keep their place and show while the block is pointed at,
-holds focus or has a menu or a list of its own open, as a sheet's formula bar
-does, and stay while they are in use: a
-filtered or grouped table, a table with a hidden column, an open disclosure.
-The place they keep never parts what belongs together: a table of up to ten rows
-has its toolbar under it, after its caption, so its heading stands close, and
-**View chart data** stands at the end of the key's line, so the caption does.
-At rest a document is its content alone, and nothing in it moves when the tools
-come. The block's own menu leads to them (**Filter, group and copy**, **Chart
-data**), and where nothing can hover they are always drawn. They offer
+A table's tools (**Filter rows**, grouping, **Columns**) and a chart's **View
+chart data** show while the block is pointed at, holds focus or has a menu or a
+list of its own open, as a sheet's formula bar does, and stay while they are in
+use: a filtered or grouped table, a table with a hidden column, an open
+disclosure. At rest a document is its content alone, and nothing in it moves
+when the tools come. The block's own menu leads to them (**Filter, group and
+copy**, **Chart data**), and where nothing can hover they are always drawn. They
+offer
 **Copy data**, which puts the readings on the clipboard as a Markdown table. A chart drawn as
 one picture also offers **Copy as PNG**, which draws it at twice its size on
 the Canvas's ground and puts the picture on the clipboard; small multiples
-copy as data only. A diagram's board offers **Copy as PNG** beside its zoom
-controls. It copies the whole board as **Fit** draws it, whatever the reader
+copy as data only. A diagram's board offers **Copy as PNG**. It copies the whole
+board as **Fit** draws it, whatever the reader
 has zoomed into, at the size the board stands on screen; a still board, as on
 a slide, offers none.
-Each slide in a deck's grid offers **Copy as PNG** where
+Each slide in a deck offers **Copy as PNG** where
 the host draws slides (the Canvas tab and a thread's Canvas): it asks the
 reader file route's `slide-png` form for that slide's 1920 by 1080 picture,
 in the reader's frame theme, the same picture the phone and every export of
@@ -3294,17 +3207,16 @@ nudge is journaled through `/api/canvas/layout-revise` as a new immutable
 stamps itself, whatever actor the request names, admitted by the
 pure `admitCanvasDiagramLayoutRevision` policy (the target must be a board —
 a diagram's nodes or a flow's screens — every moved node must exist, the
-sequence must be the head, budgets stand). Outside a thread a diagram is never
-drawn past a quarter over its own size, as a flow is not: two boxes and an arrow
-filled a wide window at 245%.
+sequence must be the head, budgets stand). Outside a thread a small diagram is
+not enlarged just to fill the room, as a flow is not.
 A diagram holds at most 512 nodes and 1,024 edges (`CANVAS_MAX_DIAGRAM_NODES`
 and `CANVAS_MAX_DIAGRAM_EDGES`), re-checked by domain policy before it persists
 or renders. Boards embed no third-party canvas engine and run no markup or
 script.
 The generic diagram is also styled, from Canvas schema version 19. A node's
 `role` is closed to `process` (a box), `decision` (a diamond), and
-`terminator` (a pill); a node without one is the plain rounded box. A role
-was free text before; a block that declares version 19 or newer is refused for
+`terminator` (a pill); a node without one is the plain rounded box. A block that
+declares version 19 or newer is refused for
 any other role (`unknown-diagram-role`), while an older block keeps its text,
 still loads, and draws as the plain box, so nothing already saved breaks and a
 revision that copies such a block forward keeps it. An edge takes a `style` of
@@ -3324,8 +3236,8 @@ no script, id, or external reference) place the same nodes; the Markdown
 export names a shaped node by its role.
 The translator is widened to the constructs models use most, with no new
 dependency and no Mermaid renderer; Mermaid still outside the translated
-subset stays a code block showing its raw source (maintainer decision, 2026-11-12,
-which replaces the earlier bundled-renderer direction). The pure `importCanvasMermaid` translates a bounded
+subset stays a code block showing its raw source (maintainer decision,
+2026-11-12). The pure `importCanvasMermaid` translates a bounded
 subset into the typed blocks above: a `flowchart` or `graph` (TD/TB, LR, and
 BT and RL, which keep their links and are drawn down and right; a `direction`
 line is read past; `[ ]` process, `{ }` decision, `([ ])` and `(( ))`
@@ -3394,7 +3306,7 @@ refusal (`unsupported-diagram`, `unsupported-construct` with its line, `empty`,
 source id is replaced by its translation under the same block id before the
 document is validated, and the result lists each such block as `imported` or
 `kept-as-code` with the reason. A refused source stays the code block it was,
-which the bundled renderer then draws.
+and its source is what a reader sees.
 Beside that generic node-and-edge diagram, a `sequence` block is participants,
 ordered messages, activations, and notes, and a `state` block is states that
 may nest by parent id, labeled transitions, and initial and final roles. Three
@@ -3459,13 +3371,14 @@ agent version closes the request in the tool as well. A send stays on this compu
 **Ask agent to address comments** sends every open comment that is not
 already with the agent in one turn, by the same queue and under the same
 authority as a single send, with the whole Canvas as the context selection.
-It is offered beside the filters when two or more such comments are open (one
+It is offered when two or more such comments are open (one
 comment has its own **Send to agent**) and wherever **Send to agent** is. The
 prompt numbers each comment with its anchor, the way a single send names it,
 and its replies, asks for a change to each anchored part alone, and asks the
 agent to answer with one line per comment saying what it changed or why it
-left it; the agent has no comment-writing tool, so its answer in the thread is
-its reply, and the person resolves each comment. After the turn is on its way
+left it; the agent can leave a comment of its own but cannot reply on one, so
+its answer in the thread is its reply, and the person resolves each comment.
+After the turn is on its way
 the renderer marks each comment sent in turn, each mark on the sequence the
 one before it returned; a refused mark stops the rest and is said, and the
 turn's ids come from every comment's own send key, so a retry is the same
@@ -3484,81 +3397,51 @@ belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
 
-The comments drawer takes its own room at the Canvas's right edge when the
-Canvas is at least 960px wide (a full tab beside the sidebar in a wide
-window): 360px, narrowing to 300px as the Canvas does, and the document
-and its boards reflow into the rest, a board fitting its whole picture to the
-narrower column and filling the width again when the drawer closes. Beside the
-drawer a board's box takes its picture's own proportions, as it does in a
-thread, up to 70% of the window's height: a 16:9 box in that column bounds the
-picture by its height, so a flow's two phone screens drew 64px wide in a
-900-wide window with the column empty under them. Opened on
+The comments stand beside the artifact where there is room for both, and the
+document and its boards reflow into the rest. Where there is not, they lie over
+it, and a board keeps its size and can be panned out from under them. Opened on
 a block, the drawer brings that block back into view after the reflow, and the
 caret stands in the comment box, whichever way the part was chosen; opened on
-the whole artifact, focus goes to **Close comments**. A
-narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
-over it as a sheet, and the board keeps its size and can be panned out from
-under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
-words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
-segmented control, and its groups (the filter, the list or its empty line, what
-is held back, the comment box) stand 12px apart. Opened on one part, the drawer
-has no line of its own naming that part, since each comment does, and so does the
-line in place of an empty list, which the name ends ("No open comments on Board ·
-Report.", "No comments yet on We ship on Friday.") (2026-12-29). The box alone
-would not do: a person can choose another part under **On**, and the list stays
-on the part the drawer was opened on. Under the list one line says how many
-comments the filter finds on other parts ("3 comments on other parts") with
-**Show all**, and is absent when there are none. When the part has left the
-artifact the line says "The part you opened is no longer on the artifact."
-instead and always offers **Show all**; the comment box waits for it, unless the
-person had already chosen another part.
+the whole artifact, focus goes to **Close comments**. The drawer filters by
+Open, Resolved and All, and says so when a part has no comments. A person can
+choose another part under **On**, and the list stays on the part the drawer was
+opened on. One line says how many comments the filter finds on other parts ("3
+comments on other parts") with **Show all**, and is absent when there are none.
+When the part has left the artifact the line says "The part you opened is no
+longer on the artifact." instead and always offers **Show all**; the comment box
+waits for it, unless the person had already chosen another part.
 
-A thread is a short conversation on a card of its own (the surface fill, a 12px
-corner and 12px of padding, no outline or edge line). Its first line says what
-it is on and where it stands, in the meta ink of the interface face; a text is
-named by its opening words, since a document has many texts and "Rich text" said
-nothing about which. Parts that would read the same are counted in the order
-they stand on the artifact ("Table", "Table (2)"), so the list, the comment box,
-the marker beside each block and what the agent is told, beside the id, all name
-the same one (2026-12-29). The count is read off the version on screen and no
-comment stores it, so it changes when a part before it comes or goes. Each
-message follows under its writer: a round 24px mark (a person or the agent), the
-name in the medium weight, and when it was written (its age, the whole date in
-its title), then the words. Resolve and Delete are a tick and a bin at the end
-of the first message's name line. Under what it is on, a comment written on
-another version than the one on screen offers that one (**Show version 3**). The reply field is one line tall until
-something is typed, and Reply comes with the first word, since a button that can
-never be pressed at rest is noise. Send to agent stands last, at its own width.
+A thread is a short conversation. It says what it is on and where it stands, and
+a text is named by its opening words, since a document has many texts. Parts
+that would read the same are counted in the order they stand on the artifact
+("Table", "Table (2)"), so the list, the comment box, the marker beside each
+block and what the agent is told, beside the id, all name the same one. The
+count is read off the version on screen and no comment stores it, so it changes
+when a part before it comes or goes. Each message names its writer, a person or
+the agent, and when it was written, with the whole date at hand. A thread can be
+resolved, deleted, replied to and sent to the agent. A comment written on
+another version than the one on screen offers that one (**Show version 3**).
+Reply is offered once something is typed.
 
-A new comment is one box, as a message is everywhere else in the app: what it is
-on in the first line, the words under it without a field of their own, and
-Comment, a solid 28px button, at the end inside the box, held back while the box
-is empty. A labelled picker, a list, a second picker, a field and a button on
-five rows read as a form to fill in. The version popover lists the versions
-newest first, each a menu row: what made it in the ordinary face ("You changed
-it", "The agent changed it", "Went back to version 2"), then when, its number
-and "Current" in the meta ink, with the agent's request or a new name under
-them, washed on the version shown. The artifact's name is not repeated on every
-row. What can be done with a version stands as icons at its row's end: show what
-changed, undo the agent's change, go back to it. Going back over later changes
-asks first in the standard dialog, which names each part that changes by the
-name a reader knows and says the later changes stay in the version history.
+A new comment is a place to write that says what it is on, and **Comment** is
+held back while it is empty. The version history lists the versions newest
+first: what made each ("You changed it", "The agent changed it", "Went back to
+version 2"), when, its number, which one is current, and the agent's request or
+a new name. For each version a person can show what changed, undo the agent's
+change, or go back to it. Going back over later changes asks first in the
+standard dialog, which names each part that changes by the name a reader knows
+and says the later changes stay in the version history.
 
-In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
-toggle group floating over the document's left gutter, which is widened under
-it, with six tools of which exactly one is chosen. The rail sits 16px left of
-the content's own edge in a tab, in the Artifacts tool and at every width: a
-document of prose alone is one centred column, and the rail follows that
-column in rather than standing in the pane's margin. A Design Studio document
-shows no rail and no gutter: the Studio's floating bar is its one tool bar
-(a second column of the same tools beside it read as a duplicate and pushed
-the artboard past a narrow pane), and its Comments button opens the drawer. **Select** is the Canvas as
-it is without the rail. **Hand** drags the document to scroll it. **Comment**
+In the workspace tab a Canvas that takes comments offers six tools for pointing
+at it, of which exactly one is chosen. A Design Studio document has the Studio's
+own tools instead. **Select** is the Canvas as it is without the tools. **Hand**
+drags the document to scroll it. **Comment**
 opens the comments drawer on the part a person clicks: the nearest node, edge,
 or table row around the pointer that the drawer's anchor picker offers (so a
 callout pinned to a mockup container is picked from anything inside it),
-otherwise its block, otherwise the block around it; that part is outlined under
-the pointer first. **Area** opens the drawer on a box a person drags over one block, and
+otherwise its block, otherwise the block around it; that part is marked under
+the pointer first. **Area** opens the drawer on a box a person drags over one
+block, and
 the next comment is anchored to it as a `region` unless the person picks
 another anchor, which gives the box up, as closing the drawer does. **Pen**
 does the same with a line a person draws over one block, anchored as a
@@ -3569,10 +3452,11 @@ do, so no board pans, no control fires, and no frame takes the pointer into its
 own page; a click made from the keyboard still reaches its control. The margin
 markers and the drawer's anchor picker stay the keyboard path to every anchor
 the Comment tool reaches; a drawn mark (an area, a line, a note) has no
-keyboard path. Escape returns to Select. The rail and its tools are renderer state: nothing about them is
+keyboard path. Escape returns to Select. The tools are renderer state: nothing
+about them is
 journaled and they add no command, since a pick only chooses the anchor of an
 ordinary `canvas-comment-add`. A surface that offers no comments (the inline
-placement, a shared snapshot) shows no rail.
+placement, a shared snapshot) offers none of them.
 
 A region's `x`, `y`, `width`, and `height` are percent of its block's drawn box
 from the top-left corner, kept inside the box and rounded to a tenth; a drag
@@ -3582,9 +3466,9 @@ block scales with its pane. A block whose text reflows at another width keeps
 the area on the same share of its box, not on the same words, which is why the
 Comment tool's named anchors come first wherever one exists. A board (a
 diagram's or a flow's) takes no area: its picture zooms and pans under its box,
-and its nodes and edges are anchors already. An open thread's area is drawn
-over its block as a dashed outline, and the one waiting for its comment is
-washed; a resolved thread's area is not drawn. In the drawer a region reads
+and its nodes and edges are anchors already. An open thread's area is drawn over
+its block, and the one waiting for its comment is told apart; a resolved
+thread's area is not drawn. In the drawer a region reads
 "Area · " and its block's name, and both the Send to agent prompt and the
 tool's requested-changes guidance state the percent reading, so the agent can
 place the area on the block it is shown.
@@ -3603,9 +3487,9 @@ no height rather than a new kind, so every build that reads a region reads it.
 A build older than the `stroke` kind cannot decode a comment that carries one:
 it skips that comment when it replays its journal and cannot import it from
 artifact sync, and the comment is read again by a build that knows the kind
-from the journal that wrote it. An open thread's line is drawn over its block
-at a constant 2px, dashed while it waits for its comment; an open note is a dot
-on its point with at most three lines of its comment beside it. Neither is
+from the journal that wrote it. An open thread's line is drawn over its block,
+and told apart while it waits for its comment; an open note marks its point with
+the start of its comment beside it. Neither is
 drawn once resolved. A board takes no line and no note, for the reason it
 takes no area, and a touch drag under Pen draws and does not scroll. In the
 drawer a line reads "Pen mark · " and a note "Note · " with the block's name.
@@ -3618,9 +3502,9 @@ layers that should line up. Its anchor, the `parts` kind, names two to eight
 of the named parts (a block, node, edge, row, or frame), each once; a drawn
 mark is not a part, since its area or line is drawn over one block. The
 anchor's `blockId` is its first part's, so anything that places a comment by
-its block places this one where its first part is. In the comment box's first
-line, after the **On** picker, each further part is a chip with **Remove**, and
-**Add a part** adds one at a time; the picked anchor stays the first part, and a
+its block places this one where its first part is. In the comment box each
+further part can be removed, and **Add a part** adds one at a time; the picked
+anchor stays the first part, and a
 drawn mark waiting for its comment offers no further parts. Until a comment is
 begun or a part picked, **On** offers the artifact's first part, and offers it
 anew once a comment begun on an offered part is sent. A part the person picked or
@@ -3629,13 +3513,8 @@ nothing written, open the drawer on no part. What a begun comment is on
 changes only by the person's own hand: when the part under **On** leaves the
 artifact, the picker reads "Choose a part" and **Comment** waits for a choice,
 with the words and the further parts kept, and the same part is chosen again
-should it come back (2026-12-29). Beside a further
-part the control reads **Add**, so two short names and it share one line. No
-name is cut, since two parts may differ only in their last words: the line wraps
-before a name does, and a name longer than the line wraps too, so a person always
-sees what the comment will be on. The names in the list, and the words of a
-comment, wrap inside the drawer too, also where they are one long word
-(2026-12-29). The thread reads every part
+should it come back. A person can always read what the comment will be on, since
+two parts may differ only in their last words. The thread reads every part
 it names ("Revenue, Board · Report, and a part no longer on the artifact"),
 counts once on each block it names in the margin, and is listed when the
 drawer is opened on any of its parts. Send to agent names each part as it
@@ -3652,19 +3531,18 @@ replays its journal and cannot import it from artifact sync, as with the
 
 ### Asking about a selection
 
-A Canvas tab that can send a turn to its own thread offers a bar of quick
-actions and a free prompt on what the person has selected. The bar stands
-under what it asks about, never over it, so the text or cells being chosen
-never move:
+A Canvas tab that can send a turn to its own thread offers quick actions and a
+free prompt on what the person has selected. They never cover what is selected
+and never move it:
 
 - **Text.** A passage selected in the document editor offers **Rewrite**,
-  **Shorten**, **Expand**, and **Translate…**, under the editor.
+  **Shorten**, **Expand**, and **Translate…**.
 - **Cells.** A range of two or more cells in a sheet being worked, or a cell
   holding a formula, offers **Explain this formula** (with a formula only) and
-  **Chart this range**, under the grid. The sheet's own **Chart this** adds a
+  **Chart this range**. The sheet's own **Chart this** adds a
   chart at once; this one asks the agent to choose and place it.
-- **A slide.** Each slide in a deck's list has an ask button that opens the bar
-  under it, with **Rewrite this slide** and **Visualize this point**.
+- **A slide.** Each slide in a deck can be asked about, with **Rewrite this
+  slide** and **Visualize this point**.
 - **Layers.** Layers picked in Design Studio gain the text actions in its ask
   bar, which already sends what is picked.
 
@@ -3698,8 +3576,8 @@ The person can have a Canvas take the agent's changes as suggestions instead
 of new versions. **Have the agent suggest changes** in a Canvas's More menu,
 on its head, turns it on and **Let the agent edit directly** turns it back
 off. The setting is the Canvas's `agentEdits: "suggest"`, which needs Canvas
-schema version 58; without it the agent edits directly, as before, and that
-stays the default. Only the person sets it, on the window or a person-paired
+schema version 58; without it the agent edits directly, which is the default.
+Only the person sets it, on the window or a person-paired
 Full device, as a `manual-edit` version.
 
 With the setting on, the host holds the agent's revision rather than writing
@@ -3734,12 +3612,12 @@ prompt.
 **Refine** tells the person the same: "The agent's revision is held for your review above the artifact." A revision that changes nothing says instead that
 the agent's earlier suggestion was withdrawn, or that nothing waits for review.
 
-The tab shows a waiting suggestion in a notice above the Canvas, with
-**Review**. The review lists each change in reading order with a comparison
+The tab says that a suggestion waits, with **Review**. The review lists each
+change in reading order with a comparison
 and **Accept** and **Reject**:
 
-- **Text** (rich text, headings, callouts) shows the words removed struck
-  through and the words added underlined. A change besides the words is named
+- **Text** (rich text, headings, callouts) shows the words removed and the words
+  added, told apart without colour. A change besides the words is named
   in a sentence, such as "Changes the heading level." or "Changes the tone.",
   and a change that keeps every word and names nothing else reads "Changes
   this block."
@@ -3753,22 +3631,17 @@ and **Accept** and **Reject**:
 
 A block is named as everywhere else (`canvasBlockName` in the domain, which
 comments, the document's markers, version compare, and pinning share): by the
-name it carries, such as a heading's text, a metric's label, a chart's title,
-a table's caption, or a spreadsheet's title, and otherwise by a word for its
-kind, such as "Board", or its kind in sentence case, such as "Rich text".
+name it carries, such as a heading's text, a metric's label, a chart's title, a
+table's caption, or a spreadsheet's title, and otherwise by a word for its kind,
+such as "Board", or its kind in sentence case, such as "Rich text". The comments
+name a text by its opening words instead.
 
-Marks pair the success or danger colour with a line and a word, so they read
-without colour. **Accept all** and **Reject all** decide every change at once,
-and a decision can be changed until the last one is made: a decided change
-says so in its colour, and the answer it was given stands washed in that colour
-behind a check while the other steps back to a plain word, so the chosen one is
-the strong one. While a change lies below what the list shows, the footer says
-how many beside the count, such as "1 more change below", and the list ends on
-a hairline over the answers. Both keep their room, so nothing moves when the
-last change comes into view. The list's fade alone was no sign: where the cut
-fell between two changes it drew nothing, and four whole ones over
-**Accept all** read as all of them (2026-12-28).
-Each decision is journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
+The marks read without colour. **Accept all** and **Reject all** decide every
+change at once, and a decision can be changed until the last one is made: a
+decided change says which answer it was given. While a change lies below what
+the list shows, the review says how many, such as "1 more change below", so
+nobody accepts all of a list they have not seen the end of. Each decision is
+journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
 as the review read them, so one made on a suggestion the agent has since
 replaced, or decided elsewhere since, is refused and the review reads the
 suggestion again. Decisions belong to the suggestion they were made on, so
@@ -3843,28 +3716,23 @@ clamped to, so it sees none of them.
 
 Creation stays thread-scoped: an artifact carries the thread it was made in, so
 everything started from the library starts a Chat thread, in the Chat Project on
-screen when one is active, and opens beside it. The page's one button is
-**New**, a menu of what can be made: **Document**, **Sheet**, **Presentation**,
-**Design**, **Image**, **From a template…** and **New look…**, each with its
-kind's glyph. A card, a row and the kind filter call a kind by the word New
-uses, so what was started as a **Sheet** is listed as one. New always makes a
+screen when one is active, and opens. **New** offers what can be made:
+**Document**, **Sheet**, **Presentation**, **Design**, **Image**, **From a
+template…** and **New look…**. A card, a row and the kind filter call a kind by
+the word New uses. New always makes a
 new design; the command palette's **Design Studio** returns to the last one.
-**Image** opens the Image generator, which is
-reached from here and from the command palette, not as a place of its own (the
-sidebar, More and the account menu leave it out): its page has the same frame,
-and leaving it returns to Artifacts. **From a template…** opens the
-New dialog's chooser as a dialog of its own over the page, with the host's
-recipes and the person's own templates, **Start** as its
-answer and **New template…** in its footer. **New look…** and **New template…**
+**Image** opens the Image generator, which is reached from here and from the
+command palette, not as a place of its own, and leaving it returns to Artifacts.
+**From a template…** opens the New dialog's chooser with the host's recipes and
+the person's own templates, and **New template…**. **New look…** and **New
+template…**
 open the [look and template generator](#making-a-look-or-a-template-with-an-agent)
 in a window that offers it; a paired device shows neither. A window that can
-start nothing shows no New. _Why one button:_ six stood in a row over an empty
-page and named tools rather than things.
+start nothing shows no New.
 
-An empty library opens on those things, not on a line of text: under "No
-artifacts yet" and one sentence, a start tile for each of the first six, a
-[miniature](#miniatures) over its name and one line, doing what the menu item
-does. File mirroring stands under the list once an artifact exists, or while
+An empty library offers those things as start tiles, each with a
+[miniature](#miniatures). File mirroring is offered once an artifact exists, or
+while
 somebody has chosen a mirror for the host or a Project; before that there is
 nothing to copy, and the host's own default folder is not a choice.
 
@@ -3874,76 +3742,35 @@ host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
 bounded and says when it is cut. The dock's **Artifacts** tool reads the
 same listing asked for the thread's Project, and opens an entry in the dock
-beside the thread rather than in a tab. A Chat Canvas outside every
-Project opens there too: its tab names the Project as `null`. An open
-artifact has one bar under the dock's tabs: its name, where the page under it
-does not open with its own title, its version and **All artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
-second bar of tools above or below it. Comments and Share show their words and
-carry no tooltip (a "Comments" chip under the word "Comments" said it twice);
-a held Share says why in its title. The bar has one layout at every
-width: the name where it is shown, its version right after it on the first row, and the tools
-at the row's end where they fit beside the name's first six characters, else
-whole on a second row inside the same bar. The name is shortened before the
-tools leave its row, and only where it is longer than the rest of the row: kept
-whole, a long name sent the tools to a 36px row of their own, mostly empty at
-1440 and a lone "…" in the narrow sheet (the bar once drew the version beside
-the name at 550px, under it at 480px, and left the name out at 360px). An artifact with nothing in it shows
-the shared empty card inside the panel. Its list is the library's List table
-(not a second row design). In the dock it keeps the name and the sync mark at
-every width, without the tags, share and edited columns, so a dock resized past
-its 480px minimum never squeezes the name to make room for them. Below 360px the
-Export and Versions words go too.
+rather than in a tab. A Chat Canvas outside every
+Project opens there too: its tab names the Project as `null`. An open artifact
+has the one bar every Canvas has, with **All artifacts** as the way back, at
+every width. A held Share says why. Its list is the library's List, and keeps
+the name and the sync mark however narrow the dock is.
 
 The page opens grouped by Project, because that is how a person comes back to
-their work; **All** stays the flat reading, **Shared** the live shares, and
-**By tag** the person's own folders, chosen under Show in the Filter menu
-([Workspace](workspace.md#list-pages-and-empty-states)). The person chooses between a
-gallery of preview cards (Grid) and a list of compact rows (List); the choice is a reading preference
+their work; **All** is the flat reading, **Shared** the live shares, and **By
+tag** the person's own tags, chosen in the Filter menu
+([Workspace](workspace.md#list-pages-and-empty-states)). The person chooses
+between previews (Grid) and rows (List); the choice is a reading preference
 of the window, kept in the renderer's local storage, sent to no host, and
 journaled nowhere. Every filter — text (an entry's title or its Project
 name), kind, Project, mode, and tag — travels in the query, and the host
 applies it; a Project filter is a Project question, so an entry that names
 no Project matches none of them.
 
-In Grid a card is one surface: the preview, the title and its facts, and the
-person's tags as quiet chips under them. Adding a tag, **Export…** and
-**Versions…** wait in the card's menu, in its corner, which shows when the card
-is pointed at or focused. The preview fills the card's top edge to edge in
-both themes. The host frames it to what it draws: figures grow until the picture
-is filled, one that holds only figures stands in its middle, and it leaves out
-the artifact's title, since the card names the artifact right under it. A design is drawn as what its
-frame shows first, its headings in words and its lines, buttons, fields and
-pictures as marks, read from its markup without running it: as empty frames,
-three different designs had one picture (2026-12-29). A phone
-screen drawn at a page's size was a stamp in the corner of an empty sheet
-(2026-12-28). No words in it run into others or past what they belong to: a label
-is cut to the room it has, a figure whose labels share the width grows only as
-far as they keep that room, and a calendar's days stay square. Grown to fill the
-card, a sequence's names and messages lay over each other (2026-12-28). A Canvas
-that wears a look is pictured in that look. In dark,
-whether the app or the system chose it, the picture is dimmed to 78% brightness,
-so an artifact's white page is never the brightest thing on the page, and its
-drawing keeps its own colours (an inset dark well read as a second frame only
-the dark theme had). Measured: the title ink under it is 226 of 255, a dimmed
-neutral page 190, and a pure white one 199. At 86% a neutral page stood at 210
-and a row of cards outshone their titles, at 72% (176) paper read as a muddy
-grey card, and at half brightness (122) every page was the same grey
-(2026-12-28). An artifact the host drew nothing for shows a miniature of its
-kind, undimmed. A card keeps room for two title lines whatever its title, so the
-facts under the titles of one row stand level, and on a narrow card the edited
-age takes its own line rather than breaking. In
-List a row keeps a slot for its own actions (adding a tag, **Export…**,
-**Versions…**, 28px) and shows them on the row under the pointer or holding
-focus, as a pull request row does; on every row at once the list read as a
-column of buttons. A row opens with its kind's glyph on a 28px tint of the
-kind's hue, its Project behind the Project's mark, and its tags in one line:
-the first, then a count such as **+2** that opens them all. A row with no tags shows
-a dash there, which gives way to the add control. A search or filter that matches nothing keeps the header,
-the search and the toolbar where they stand and says "No artifacts match." in
-the line where the cards were, with **Clear search** (or **Clear filters**
-when more than the search narrows the view) as a link, the one no-match the
-pages share. The header's buttons and File mirroring's **Configure** are the
-28px controls of every page, Configure in the page's type.
+A card or a row names the artifact, its Project and its tags, and offers adding
+a tag, **Export…** and **Versions…** while it is pointed at or holds focus. The
+preview shows what the artifact holds: figures fill the picture, and a design is
+drawn as what its frame shows first, its headings in words and its lines,
+buttons, fields and pictures as marks, read from its markup without running it.
+No words in a preview run into others or past what they belong to. A Canvas that
+wears a look is pictured in that look, and a preview never outshines the title
+that names it, also in dark. An artifact the host drew nothing for shows a
+miniature of its kind. Tags that do not fit are counted, and the count opens
+them all. A search or filter that matches nothing keeps the header, the search
+and the filters, and says so with **Clear search**, or **Clear filters** when
+more than the search narrows the view.
 
 **Tags** are the person's own filing on top of provenance: a short label a
 person puts on a Canvas from the library to find it again. A tag is a
@@ -4023,17 +3850,11 @@ the route refuses it.
 
 ### Miniatures
 
-What a person can make is offered as a drawing of it, not a sentence about it:
-the start tiles of an empty library, the New and From a template
-choosers, a library card with no picture, and the Design Studio's page sections
-draw one 8:5 miniature (`canvas/CanvasMiniature.tsx`) from the kinds of the
-blocks the thing holds. It uses the primary ink, two quiet steps of it, and one
-hue, the kind's: blue for documents, charts, tables, dashboards and code, green
-for sheets, purple for decks, plans and whiteboards, pink for designs,
-prototypes and flows, teal for diagrams, maps, images and video. The kind's
-glyph in a list row takes the same hue. Amber stays the held tone and names no
-kind, and Mono draws every hue as the secondary ink. A miniature is decoration;
-the name beside it says what it is.
+A miniature is a small drawing of the kinds of blocks a thing holds
+(`canvas/CanvasMiniature.tsx`): the start tiles of an empty library, the New and
+From a template choosers, a library card with no picture, and the Design
+Studio's page sections use it. It is decoration; the name beside it says what it
+is.
 
 ## Image block
 
@@ -4076,11 +3897,9 @@ SHA-256; the block is written with `keptImage` { `sha256`, `byteLength` } and
 never holds the path. A file that cannot be kept refuses the whole call with
 its reason before anything is written. Every read checks the bytes against
 the digest and size, so a version shows exactly the picture it was written
-with, and the copy outlives the file and a removed worktree. This replaced
-reading a Project file each time the block was drawn: in a Code thread that
-file either got committed or, left untracked, kept the worktree from being
-cleaned up, and once the worktree went the block said "Image unavailable". The
-host copies only from the thread's own folder: Octant gives a thread no other
+with, and the copy outlives the file and a removed worktree. The host keeps a
+copy because the file itself may go with its worktree. The host copies only from
+the thread's own folder: Octant gives a thread no other
 folder it may write to, and reading another folder for a confined agent would
 widen what it can reach, so a screenshot taken elsewhere is copied into the
 folder first. A sweep at start and after a purge removes every copy no version
@@ -4275,8 +4094,8 @@ a prototype that set its own address loaded another page, which reached a
 local listener; the document's policy refuses that navigation, and a `srcdoc`
 frame, which is not one, still draws. A `srcdoc` page inherits the document's
 policy, so the document admits inline script only when it draws a running
-frame. Present and Play open a near-full-window dialog with a full-screen
-toggle (`requestFullscreen` on the player; Esc leaves, and the arrow keys keep
+frame. Present and Play fill the window and offer full screen
+(`requestFullscreen` on the player; Esc leaves, and the arrow keys keep
 moving slides). **PNG and PDF export** draw the same standalone pages in the host's
 browser, under the preview's no-route switches and request interception. A
 Canvas that holds device-size or slide designs is drawn one frame to a sheet at
@@ -4427,10 +4246,9 @@ Chromium stops painting sandboxed frames that are `inert` or have
 cover over it takes the pointer.
 A whole app window is a `desktop` design that runs script, and it is built in
 steps. A frame and the shared stylesheet each hold up to 65,536 characters
-(`CANVAS_MAX_DESIGN_MARKUP_LENGTH`, raised from 32,768): a finished window at
-1440×900, with its sidebar, panes, tabs, and script in one frame, ran past the
-old number, and 64 KiB holds one with room. The limits that keep a document sane
-are unchanged: 24 frames, 128 blocks, 256 KiB of text across the whole Canvas
+(`CANVAS_MAX_DESIGN_MARKUP_LENGTH`), so a finished window at 1440×900, with its
+sidebar, panes, tabs, and script in one frame, has room. The limits that keep a
+document sane are 24 frames, 128 blocks, 256 KiB of text across the whole Canvas
 (so about three frames this large, or many smaller screens), and a 1 MiB
 payload. Widening a limit needs no schema version: a reader that predates it
 refuses the larger frame as invalid rather than drawing it wrongly. An agent
@@ -4447,11 +4265,9 @@ recipe names the shape, and the worked `app-window` example shows state without
 a framework: one `state` object, one `render()` that writes it to the page and
 sets CSS variables such as `--accent` on the root, and one delegated listener.
 In the thread a running prototype is drawn at its design size, scaled to the
-column; **Full screen** (where the browser offers it) takes the prototype and its
-header, so **Stop** stays reachable, and scales it to the screen's height as well
-as its width. Play for a static design has the same control. A lone static desktop
-window takes the board's full width instead of the thumbnail width a row of
-screens shares.
+column; **Full screen** (where the browser offers it) takes the prototype and
+its header, so **Stop** stays reachable, and scales it to the screen. Play for a
+static design has the same control.
 
 Version 18 lets a design declare `runsScript: true`, which makes it a running
 prototype. For it alone, the markup policy admits inline `<script>` elements
@@ -4578,9 +4394,9 @@ running label and **Stop** strictly outside the frame. In the thread, a regular
 prototype or third-party imported page starts only on **Run**; the sidebar runs
 it on open. A thread's own `octant_html` inline visual (a single inline
 `document` block with `blockId: "inline-visual"`) runs immediately on open so
-tabs, toggles, and comparisons are directly clickable in the reply, renders
-chromeless on the conversation surface with its host-owned **Running**/**Stop**
-and card/sidebar actions in a quiet footer outside the frame, and leaves wheel
+tabs, toggles, and comparisons are directly clickable in the reply, keeps its
+host-owned **Running**/**Stop** and its other actions outside the frame, and
+leaves wheel
 scrolling with the thread on desktop. A running page is in the tab order, right
 after Stop, and Octant never moves focus into it when it opens; in a browser,
 page script can still take focus on its own in some cases (see the frame threat
@@ -4900,15 +4716,14 @@ five minutes end it, and the video is saved through the window's download as
 `<title> recording.mp4`, or `.webm` when it recorded WebM, with a line naming
 the file, or a line saying the window refused the save. A design with motion
 offers **Record video** instead, which runs it again from its start and records
-exactly its `seconds`. While it records, the status beside the controls reads
-**Recording** in the danger role.
+exactly its `seconds`. While it records, the status says **Recording**.
 
 **Recording Play, and a design run in a browser.** A browser draws a running
 prototype in a sandboxed frame whose pixels the window cannot read, and Play
 draws a flow or a design in the window itself, so these are recorded through
-the browser's own capture of this tab, once the person allows it. **Record**
-sits in Play's bar beside **Restart**, for a flow and for a design that is not
-slides, and beside a design run in a browser frame (**Record video** for an
+the browser's own capture of this tab, once the person allows it. **Record** is
+offered in Play, for a flow and for a design that is not slides, and on a design
+run in a browser frame (**Record video** for an
 animation, which captures first, then runs it again from its start). It opens
 the browser's share prompt, asking for this tab first, as video alone, with no
 switching away; nothing is recorded until the person picks this tab. The
@@ -4923,17 +4738,17 @@ only on a capture of the tab that holds the player, so it is also the check
 that the person picked this tab. Picking a window, a screen, or another tab,
 or closing the prompt, lets the capture go at once and says plainly that
 nothing was recorded and why, and a player that closes while the limit is
-being applied records nothing. While it records, the player's bar shows
-**Recording**, with a live dot, beside **Stop recording**; that is the one
+being applied records nothing. While it records, the player shows **Recording**
+and **Stop recording**; that is the one
 mark in the desktop app, and a browser also shows its own sharing mark. The
 browser's **Stop sharing**, **Stop recording**, the end of the run, closing
 the player, or five minutes end it, and the video is saved as above. Only a
 browser with the share prompt, Element or Region Capture, and a recorder that
 writes MP4 or WebM offers it, which today means a Chromium-based one.
-Elsewhere there is no **Record**: a line under the
-player's bar says why in its place, "Recording is off: this browser can't
-limit a recording to the frame." (or can't record a tab, or records no video
-Octant can save). An off button read as one that was on. In the desktop app the window's own session
+Elsewhere there is no **Record**: a line says why in its place, "Recording is
+off: this browser can't limit a recording to the frame." (or can't record a tab,
+or records no video Octant can save). In the desktop app the window's own
+session
 answers the prompt without the system picker: it grants the asking app
 window's own page, as video, on the person's press, and refuses a frame inside
 the page, any other page, an ask without a press, and any ask for sound, with
@@ -5248,11 +5063,10 @@ through the person's address; widening that is a later decision.
 ## HTML import
 
 A person can bring a single HTML page they already have, such as a page an AI
-assistant made for them, into a new Canvas. **Import HTML…** sits at the start of the
-Create Canvas form's footer wherever a person can create a Canvas (today the
-Chat thread's Canvas tools); pressed, the import form takes the create form's
-place until its Cancel, and it takes a file the person chooses or markup they
-paste. The artifact library's **Copy into Artifacts** runs the same import on a
+assistant made for them, into a new Canvas. **Import HTML…** is offered wherever
+a person can create a Canvas (today the Chat thread's Canvas tools); it takes a
+file the person chooses or markup they paste. The artifact library's **Copy into
+Artifacts** runs the same import on a
 Claude page's kept snapshot ([Artifact library and tags](#artifact-library-and-tags)). It opens a new Canvas in the same thread and Project a create there
 would, and nothing else: the page is the whole document, one `design` block.
 The feature and its copy say "HTML page"; Octant reads no assistant's own
@@ -5503,12 +5317,11 @@ deliverable the person will revise belongs in a versioned Artifact.
 
 An assessment, audit or review is an `octant_html` scorecard, not a Canvas or a
 Markdown table, and the person does not have to ask for it. The tool's guide
-line says so, and so does the rule that sends findings with numbers to a
-Canvas, since an agent given only that rule made an assessment a Canvas.
-The scorecard is one self-contained page: the totals, a bar per area against
-its target, the telling screenshots, the plan, then every item with its score,
-what holds it back and what to do. A compact list gives each item one line
-instead, its score now and after the plan drawn as a dot and a ring. Scores and
+line says so, and so does the rule that sends findings with numbers to a Canvas.
+The scorecard is one self-contained page with the totals, each area against its
+target, the telling screenshots, the plan, and every item with its score, what
+holds it back and what to do. A compact list gives each item its score now and
+after the plan. Scores and
 verdicts wear the kit's [filled labels](canvas-visuals.md#design-frame-kit).
 The tool's `help` carries this order. The reply then gives the conclusion, how
 sure the agent is and any decision, without repeating the page.
@@ -5531,10 +5344,11 @@ each picture with the Project, outside the journal, as it does for an image bloc
 length. Renaming a file, editing it or removing a checkout leaves the reply
 intact. The sweep counts design references in every retained version.
 
-A preview returns the whole page as pictures of at most 4,096 px, from the
-top down to the 12,000 px a thread shows, and `render` accepts the height it
-measured. A taller page is not refused: the agent is told what a thread cuts
-off, to put behind tabs, filters or `<details>`.
+A preview returns the whole page as pictures of at most 4,096 px, from the top
+down to the 12,000 px a thread shows of such a visual, and `render` accepts the
+height it measured. A taller page is not refused: the agent is told what a
+thread cuts off, to put behind tabs, filters or `<details>`. The thread's 2,000
+px fold is for an ordinary inline Canvas and does not apply here.
 
 Previews run offline by default. For a preview that uses a public CDN the
 agent can list up to eight exact HTTPS URLs from the page in `publicAssets`.
@@ -5630,16 +5444,14 @@ and `octant_canvas` keep their existing names for continuity.
   selections (`block`, `frame`, `node`) work across Chat, Work, and Code, and
   comments anchor to `frame` targets with versioned context replay.
 - **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
-  blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable
-  task checkboxes) in the transcript's prose recipe, so a Canvas made from a
-  conversation keeps its lists, tables and heading scale, edited in the document editor
+  blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable task
+  checkboxes) as the transcript does, so a Canvas made from a conversation keeps
+  its lists, tables and headings, edited in the document editor
   ([The document editor](#the-document-editor-and-inline-references)), a collapsible heading outline
   for multi-section documents, targeted agent `blockEdits`, selectable-text
   `@media print` PDF styling, and zero-dependency redacted OOXML `.docx` export.
-  A `callout` block wears the frame kit's callout: an even hairline on all
-  four sides and a dot in its tone's ink before its title, or its first line
-  when it has none. Why: its 2px tone edge was a second callout look beside the
-  kit's on one Canvas, and the tone is a mark and never the edge.
+  A `callout` block is drawn as the frame kit's callout, so one Canvas has one
+  callout.
 - **Multi-sheet formula spreadsheets and bounded IO.** `spreadsheet` blocks
   evaluate formulas deterministically in `packages/domain` without `eval` or
   `Function` (the functions in [Working a sheet](#working-a-sheet), cross-sheet references, 3-color cycle
@@ -5659,9 +5471,8 @@ and `octant_canvas` keep their existing names for continuity.
   preserve disjoint manual edits and fail closed on overlapping field
   conflicts. Static `design` frames expose `data-octant-id` anchors without
   granting `allow-scripts` (running prototypes keep `allow-scripts` alone).
-  A non-destructive Width control in the Canvas toolbar tests viewport width,
-  and holds the rarer text scale (100%–150%), long labels, and empty data
-  tests, without mutating stored definitions.
+  A non-destructive Width control tests viewport width, text scale (100%–150%),
+  long labels, and empty data, without mutating stored definitions.
 - **Stateful UX prototypes, persistent named directions, and decision context.**
   `FlowPlayer` executes declarative overlay stacks (with Esc/backdrop dismiss),
   closed-pattern form validation, async loading/failure/retry transitions, and
@@ -5701,22 +5512,14 @@ agent co-editing cues without widening frame isolation.
   is a specialized editing surface over Artifacts rather than a separate library
   or store. When every block of an Artifact is a visual `design` block
   (`size !== "document"`), static or running, the Artifacts pane opens
-  directly into the lazy-loaded inline Design Studio pan/zoom artboard
-  (the whole frame fitted into the pane on first open and again when the pane
-  is resized while the person has not panned or zoomed, so it never runs past
-  the pane at any width; a frame much taller than the pane is fitted to the
-  width and starts at its top; a frame among others leaves
-  less room at its sides than the gap between frames, so no strip of the next one shows; zoom reaches
-  down to 10%, and each frame's
-  caption (its name and size, in the ordinary face) stays at the app's
-  caption size at every zoom, where scaled with the canvas it fell to about
-  6px, and ends where its frame does, leaving out the size and then cutting the
-  name, so two captions never run together; with Layers and Inspector starting collapsed as floating
-  drawers in narrow side docks, and in any window 760px wide or under, and
-  expandable to a modal 24px inside the window on every side); mixed
-  Artifacts and `size: "document"` articles keep their document view and offer
-  **Edit in Studio**, at the end of the title's own line where the article is the
-  Artifact's first block and shares its name. The built-in `"design-studio"` recipe creates a clean
+  directly into the lazy-loaded inline Design Studio pan/zoom artboard, which
+  can be expanded over the window. The whole frame is fitted into the pane on
+  first open and again when the pane is resized while the person has not panned
+  or zoomed; a frame much taller than the pane is fitted to the width and starts
+  at its top. Zoom reaches down to 10%, and each frame's caption stays readable
+  at every zoom. Mixed Artifacts and `size: "document"` articles keep their
+  document view and offer **Edit in Studio**. The built-in `"design-studio"`
+  recipe creates a clean
   visual starter frame (`Fraunces` + `Plus Jakarta Sans`, `1200 × 900`,
   addressable `data-octant-id` layers), reachable from **Design** in the
   Artifacts page's **New** menu, **Design Studio** in the Command Palette and
@@ -5725,66 +5528,37 @@ agent co-editing cues without widening frame isolation.
   listed and neither settled nor snoozed. A window that remembers none (another
   window, a cleared profile) returns to the newest open thread named "Design
   Studio", opened first and its design read after, with a blank artboard drawn
-  beside it when it holds none; only with no such thread does it ask the host
-  for a new thread beside a blank artboard. Read before the switch to Work, from
-  Code mode, the design was not found and every visit made another "Design
-  Studio" thread. A second design is made with **Design** or **New design**. At 960px and
-  under, where the side panel is a sheet over the thread, the sheet holding the
-  studio takes the stage's whole width: the person switches between the
-  conversation and the canvas with the sheet's Close and the side panel button,
-  where the sheet over half the conversation cut its words mid-way.
-  The Studio's own bar names no frame: each frame's caption on the board names
-  it, and a second name in the bar said "Frame 1" twice. With several frames
-  the bar offers a frame picker that counts them ("2 frames"), and with several
-  pages a page picker ("Page 1 of 2"), each a word with a chevron; the expanded
-  Studio, which has no Canvas bar above it, names the design first however many
-  frames it holds. In a side panel too
-  narrow for the artifact's name, version and tools on one row (30rem and
-  under), Comments and Share move into the row's **…** menu, Comments with its
-  open count, and **Directions** keeps its word; a long name gives way first,
-  whole in its tooltip, so the board starts under one bar. Three bare glyphs
-  there had to be hovered one by one to be told apart. At every
-  width, where the page shows its own title right under the bar, the bar drops the name and
-  keeps the version and the tools on one row (the name over the same title said it
-  twice, 2026-12-18 and 2026-12-29). Studio
-  provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
+  when it holds none; only with no such thread does it ask the host for a new
+  thread and a blank artboard. A second design is made with **Design** or **New
+  design**. In a narrow window the studio may take the whole width, and the
+  person can always switch between the conversation and the canvas. With several
+  frames a frame picker counts them, and with several pages a page picker does.
+  Studio provides an infinite pan/zoom artboard, collapsible Frames & Layers
+  tree,
   click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
-  distance guides, inline text editing, and a floating tool bar (Select `V`,
+  distance guides, inline text editing, and six tools (Select `V`,
   Hand `H`, Add Frame preset `F`, Box `R`, Text `T`, Comment `C`). The Box tool
   draws a box where the person drags, placed over the frame's layout, and a click
-  adds one of the usual size inside the layer clicked. A layer is
-  listed by what it is and what it says ("Heading, Octant 2.0"), never by its
-  tag; the tag and its id stand in monospace beside the picked layer's name in
-  **Inspect**. There a color from the app reads as its name ("Surface") until its
+  adds one of the usual size inside the layer clicked. A layer is listed by what
+  it is and what it says ("Heading, Octant 2.0"), never by its tag; the tag and
+  its id are shown in **Inspect**. There a color from the app reads as its name
+  ("Surface") until its
   field is edited, and a choice nobody made reads **Not set** or, for what the
-  text takes from around it, **Inherit**. Only a layer with words of its own shows them: a container says
-  its kind and the name the design gives it ("Section, Hero"), because one that
-  repeated the text inside it made every row of a branch read the same
-  (2026-12-28). A container folds. The two outermost levels start unfolded and
-  what they hold starts folded; a layer picked on the board unfolds the way
-  down to it and its row scrolls into view, and while a group is folded its row
-  is marked for the layer inside it that is picked or pointed at.
-  The Studio's bar is the Canvas bar's recipe. Its start holds the layers
-  toggle, the name where nothing above says it, the page and frame pickers and
-  the **Design** and **Run** switch; its middle, **Undo**, **Redo** and the one
-  zoom control every board has (out, the zoom it reads, in, **Fit**); its end,
-  the words **Agent**, **Hand off** and, but for slides, which have one size,
-  **Widths**, **Play** for a design with
-  links, the design panel's toggle, and **Expand** or **Done**. In a bar under
-  640px the zoom keeps its reading and **Fit**; its two buttons stay on a touch
-  screen, which has no wheel and no keys to zoom with.
-  The **design panel** at the end is one panel of three tabs in words:
-  **Inspect** (Layout, Typography with bundled/Project/Google
-  Fonts picker that injects newly downloaded `.woff2` faces live into the
-  artboard, Fill & Brand swatches, Border & Radius, Shadow, Frame presets and
-  custom `W × H` via `frame.customSize`, and Quick Export), **Assets** and
-  **Prototype**. Three icons that each opened a panel of its own had to be
-  hovered to be told apart. A frame's size is a grid of its presets, each its
-  outline over its name, the one in use pressed.
-  The bar and both panels stand on the page's own ground in both themes, and
-  the board behind the frames is the one ground that differs, the inset
-  surface, a step darker in the same hue; a frame keeps a strong hairline and
-  the float shadow, so a dark frame reads on it. Studio frames run
+  text takes from around it, **Inherit**. Only a layer with words of its own
+  shows them: a container says its kind and the name the design gives it
+  ("Section, Hero"). A container folds. A layer picked on the board unfolds the
+  way down to it and its row scrolls into view, and while a group is folded its
+  row is marked for the layer inside it that is picked or pointed at.
+  Studio offers **Undo**, **Redo** and the one zoom control every board has
+  (out, the zoom it reads, in, **Fit**), which a touch screen always keeps
+  because it has no wheel and no keys to zoom with; **Agent**; **Hand off**;
+  **Play** for a design with links; and, but for slides, which have one size,
+  **Widths**. The **design panel** holds **Inspect** (Layout, Typography with a
+  bundled/Project/Google Fonts picker that injects newly downloaded `.woff2`
+  faces live into the artboard, Fill & Brand swatches, Border & Radius, Shadow,
+  Frame presets and custom `W × H` via `frame.customSize`, and Quick Export),
+  **Assets** and **Prototype**. A frame is told apart from the board behind it
+  in both themes, a dark frame too. Studio frames run
   with `sandbox="allow-same-origin"` only — never combining `allow-scripts` and
   `allow-same-origin`. A running prototype (`runsScript: true`) opens in Studio
   too, from **Edit in Studio** on its card or as a Studio document, with a
@@ -5807,7 +5581,7 @@ agent co-editing cues without widening frame isolation.
   rule wins, beside the layer's own inline style, and a value holding `{`, `}`,
   `;`, `<`, `>`, `@`, a backslash, or `!important` is refused. **Assets** inserts
   the frame kit's page sections (hero, feature grid, testimonial, pricing,
-  questions, footer), each a [miniature](#miniatures) over its name, and the app's own icons as inline SVG after the selected
+  questions, footer) and the app's own icons as inline SVG after the selected
   layer, and asks the thread for a generated image in a layer. Frame presets
   add print (A4, Letter) and social (square post, link card, story) sizes.
   **Prototype** links the selected layer to another frame with the `link`
@@ -5817,18 +5591,17 @@ agent co-editing cues without widening frame isolation.
   linked, **Moves in with** sets the motion Play enters the frame with (Cut,
   Fade, or Push), written as the link's `data-octant-transition` (see
   [Flow blocks](#flow-blocks)). While Prototype is open the selected layer
-  carries a link handle beyond its right edge: dragged to a frame and released,
-  it writes the same `link` edit; pressed or chosen with the keyboard, it rings
-  every other frame and gives each a **Link here** button, and Esc or a press
-  elsewhere ends the choice. A dashed line runs from the handle to the pointer,
-  the frame under it takes the accent, and each frame a link with motion
-  reaches names the motions on its caption ("Push in", or "Push or fade in"
-  when two of its links move differently). A running design links
+  carries a link handle: dragged to a frame and released, it writes the same
+  `link` edit; pressed or chosen with the keyboard, it gives every other frame a
+  **Link here** button, and Esc or a press elsewhere ends the choice. The frame
+  a drop would link to is marked, and each frame a link with motion reaches
+  names the motions ("Push in", or "Push or fade in" when two of its links move
+  differently). A running design links
   frames in its own script, so it carries no handle. Studio links a layer to a
   frame of its own design only; a flow's edges between screens are set by the
   agent and drawn on the flow's board, because a design a flow places is drawn
-  by that flow and never opens in Studio. **Hand
-  off**, a word with a chevron because it holds more than one way out, prints the chosen frames (or the open one) as one PDF, one frame to a
+  by that flow and never opens in Studio. **Hand off** prints the chosen frames
+  (or the open one) as one PDF, one frame to a
   sheet at its own size, with no script; copies the picked or open frame with
   **Copy as PNG**; opens the Canvas's Export on the chosen frames (or the open
   one) alone, as PNGs or one PDF approved like any export, for a design that
@@ -5880,14 +5653,13 @@ agent co-editing cues without widening frame isolation.
 - **Working with the agent from Studio.** Where the Canvas can reach its owning
   thread, Studio's **Agent** menu offers **Ask** (shift-click layers or frames,
   draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
-  circle, a scribble, or a note, then prompt; the box is a small composer: what
-  is picked as chips in its first line, the words, then the pointing tools, the
-  text actions, and Send at the end; since 2026-12-29 a chip names a layer as
-  its row under Layers does, its kind and then its own words, as in "Heading ·
-  Plan the trip together" or "Region · Grid", never by the id the agent is
-  sent; chips that would read the same add their frame's title when they are on
+  circle, a scribble, or a note, then prompt; what is picked is listed with the
+  prompt, and a layer is named as its row under Layers is, by its kind and then
+  its own words, as in "Heading · Plan the trip together" or "Region · Grid",
+  never by the id the agent is sent; names that would read the same add their
+  frame's title when they are on
   different frames, and otherwise a count in the order they were picked, as in
-  "Button · Choose plan (2)", and one whose layer is gone reads "Deleted
+  "Button · Choose plan (2)", and one whose layer is gone is named "Deleted
   layer"), **Critique**, **Explore
   directions**, and, in Work and Code, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
@@ -5936,9 +5708,9 @@ agent co-editing cues without widening frame isolation.
   manual edits. Headless Chromium `preview` also returns bounded computed
   element bounding boxes and typography/color styles (`designMeasurements`, up
   to 64 elements per design) so agents verify visual craft across iterations.
-- **Live agent presence and one-click turn-card restore.** Open Artifacts
-  display a pulsing **Agent editing** pill and highlight active design frames
-  while an agent turn is revising them. Thread Artifact cards expose a direct
+- **Live agent presence and one-click turn-card restore.** Open Artifacts say
+  **Agent editing** and mark the active design frames while an agent turn is
+  revising them. Thread Artifact cards expose a direct
   **Restore before this turn** action backed by the server's conflict-previewed
   `POST /api/canvas/version-restore` flow, requiring explicit confirmation when
   manual or newer edits would be overwritten.
@@ -6023,8 +5795,7 @@ document as a future version. Frames follow the
   typed diagram blocks. The translator is widened to the constructs models
   use most, with no new dependency and no Mermaid renderer; a diagram still
   outside the translated subset stays a code block showing its raw source
-  (maintainer decision, 2026-11-12, which replaces the earlier bundled-renderer
-  direction).
+  (maintainer decision, 2026-11-12).
 - **Static frames carry the look.** A `design` keeps a frame that runs
   nothing and has a `document` size whose height the host measures, which
   needs `allow-same-origin` and therefore never `allow-scripts`, and an opt-in
@@ -6109,9 +5880,11 @@ document as a future version. Frames follow the
   its thread; the agent may ask for `inline` on a visualization (a chart,
   dashboard, table, math, or diagram) or a reading document, or on a
   `document`-size design with or without script, without the 12-block cap; a
-  plan, mockup, or device-size design asked for inline stays a sidebar Canvas
-  shown in the thread as a preview card. A running frame in the thread is the
-  sidebar's sandboxed frame and starts only on **Run**. Editing,
+  read-only plan may be inline too, while a mockup or device-size design asked
+  for inline stays a sidebar Canvas shown in the thread as a preview card. A
+  running frame in the thread is the sidebar's sandboxed frame and starts only
+  on **Run**, except the thread's own `octant_html` visual, which runs on open.
+  Editing,
   comments, and sharing stay in the sidebar, and nothing drawn in the thread
   writes a version.
 - **Agents are taught and checked.** `describe` presents the tiers with a
@@ -6204,15 +5977,13 @@ for that version, with no substitute list when none apply. The host checks the
 approved format again before delivery. The call returns a receipt (a link, a
 path, or a remote id) or a typed refusal.
 
-A ready folder of the person's own stands chosen when the dialog opens; a place
-on the web never does, so the format, and what to review, come first when the
-person picks one. The folder and **Choose folder…** stand under **Destination**,
-the choice they belong to. A place that cannot be used yet takes one line, its
-name and why, and the folder's line carries **Choose folder…**. **Export…** on a
-card in the Artifacts library works for an artifact whose Project is not the one
-in front: the host answers exports only for an open Project, so the window opens
-the artifact and its export there. A failure to read the destinations says so
-under the dialog's title, with **Close** and **Try again**.
+A ready folder of the person's own is chosen when the dialog opens; a place on
+the web never is, so the person picks one themselves. A place that cannot be
+used yet is named with the reason, and **Choose folder…** is offered with the
+folder. **Export…** on a card in the Artifacts library works for an artifact
+whose Project is not the one in front: the host answers exports only for an open
+Project, so the window opens the artifact and its export there. A failure to
+read the destinations says so, with **Close** and **Try again**.
 
 The host checks that the destination is still available before dispatch.
 An export whose result is uncertain must be checked at the destination
@@ -6296,13 +6067,12 @@ and creation time. The file name comes from its title, falling back to
 **Save as Word (.docx)…** saves pending edits on the current version first.
 If saving fails, keep the draft and stop. Review the selected version, file
 name, size and outgoing text before **Download DOCX**. Focus the scrollable
-preview for keyboard reading. The outgoing text of every export stands in a
-[well](../../DESIGN.md#depth), so the focus edge never crosses it, and is drawn
-as the file will read: a document's text and a deck's slides on white paper in
-either theme, a workbook as its sheets. What the file leaves out or changes
-follows as one line, with the full list folded under **What the file holds**,
-and a choice (Deck, Workbook, Worksheet) stands only where there is more than
-one to choose. Keep it on that version when a new head arrives.
+preview for keyboard reading. The outgoing text of every export is drawn as the
+file will read: a document's text and a deck's slides on white paper in either
+theme, a workbook as its sheets. What the file leaves out or changes is said,
+with the full list under **What the file holds**, and a choice (Deck, Workbook,
+Worksheet) is offered only where there is more than one to choose. Keep it on
+that version when a new head arrives.
 Cancel or Escape sends no download request. Close the review if the Canvas
 becomes unavailable.
 
@@ -6314,9 +6084,9 @@ paths and secrets with `[redacted]` and drop links from redacted paragraphs.
 Headings, captions, quotes and code wear their own styles and a table is a
 table with its head, never lines split by bars. A key figure is one line, its
 name and value and then its change, goal and note, "Open orders: 2,345 · +12 ·
-Goal 3,000", in the same number style on every computer. One line in the ordinary ink
-says what is missing in everyday words, "The two bar lists and the slides are
-not in the file.", and which blocks only a caption or alt text stands in for,
+Goal 3,000", in the same number style on every computer. The review says what is
+missing in everyday words, "The two bar lists and the slides are not in the
+file.", and which blocks only a caption or alt text stands in for,
 images and videos included. Mention discarded
 directions without revealing their contents. For a fixed layout, point to
 **Print / Save PDF** on that version.
@@ -6356,9 +6126,9 @@ secrets and replace detected values with `[redacted]` in the preview and file.
 Fonts and layout may differ. For unsupported content, including design
 frames, sheet-backed data or content too large for the layout, identify the
 first affected slide and the part of it that is the cause ("Slide 3 cannot be
-made editable because of its chart."), as the dialog's own text and not beside
-its answers. **Print / Save PDF** stands in the download's place as the button
-for a fixed copy of the Canvas. Never silently substitute pictures or skip a
+made editable because of its chart."). **Print / Save PDF** is offered instead
+of the download, for a fixed copy of the Canvas. Never silently substitute
+pictures or skip a
 slide.
 
 The host reopens the generated presentation and checks the slide count and
@@ -6469,10 +6239,9 @@ intent and outcome keep the same `pptx` format and digest of the reviewed
 file name and bytes. History and interruption notices say **PowerPoint
 (.pptx)** because the journal does not distinguish the two renderings.
 
-**The Export dialog.** Destination comes first, and none outside this computer is
-chosen for the person. The folder has its row under it while the folder is the
-destination chosen or none is. Under them stands one line per destination that cannot
-be used yet, with the reason, said once.
+**The Export dialog.** No destination outside this computer is chosen for the
+person. A destination that cannot be used yet is named with the reason, said
+once.
 
 **Export history.** **Save a copy** shows the folder history across versions.
 **Export…** in Canvas and the Artifacts library shows all destinations.

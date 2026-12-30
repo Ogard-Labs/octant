@@ -133,6 +133,22 @@ data class WidgetSnapshot(
   }
 }
 
+/** Live status has its own opt-in. Ordinary alerts and widgets use separate choices. */
+internal object LiveStatusHosts {
+  private const val TAG_PREFIX = "live-status:"
+
+  fun tag(hostId: String) = TAG_PREFIX + hostId
+
+  fun mayPost(hostId: String, followed: Set<String>, forgotten: Set<String>): Boolean =
+    hostId in followed && hostId !in forgotten
+
+  /** Earlier releases could leave a card showing without ever saving a choice. */
+  fun toEnd(previous: Set<String>, showingTags: List<String>, followed: Set<String>): Set<String> {
+    val showing = showingTags.filter { it.startsWith(TAG_PREFIX) }.map { it.removePrefix(TAG_PREFIX) }
+    return (previous + showing) - followed
+  }
+}
+
 object LiveStatusNotificationParser {
   private const val MAX_TITLE_BYTES = 80
   private const val MAX_PROJECT_BYTES = 60

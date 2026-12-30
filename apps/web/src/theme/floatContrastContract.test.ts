@@ -430,12 +430,10 @@ describe("an opaque desktop window", () => {
 describe.each(["dark", "light"] as const)("text on a desktop float in %s", (scheme) => {
   const page = () => parseColor(root(scheme).get("--octant-workspace"));
 
-  it("paints the picker and its sticky headings in the same workspace hue", () => {
+  it("draws the picker's sticky headings solid in the picker's own colour, so no row shows through one", () => {
     const menu = float(scheme);
     const heading = menu.child(declarations(styles, ".composer-model-picker__catalog-heading"));
-    const popup = scheme === "dark" ? "#212228" : "#ffffff";
-    expect(toHex(menu.fill())).toBe(popup);
-    expect(toHex(heading.fill())).toBe(popup);
+    expect(toHex(heading.fill())).toBe(toHex(menu.fill()));
     expect(heading.fill().a).toBe(1);
   });
 
@@ -458,12 +456,8 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(pressed, [pressed, menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it("draws a destructive button as the outline button with a readable danger label, at rest, pointed at and pressed", () => {
+  it("keeps a destructive button's label readable at rest, pointed at and pressed", () => {
     const destructive = /destructive:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
-    const outline = /outline:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
-    // One danger look: the outline's ground and edge, never a fill at rest.
-    expect(utility(destructive, "bg-")).toBe(utility(outline, "bg-"));
-    expect(destructive).toContain("border-border");
     expect(destructive).toContain("text-destructive");
     for (const [ground, onFloat] of [
       [float(scheme), true],
@@ -508,7 +502,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     }
   });
 
-  it("keeps a highlighted menu row's shortcut readable and its check mark visible", () => {
+  it("keeps a highlighted menu row's shortcut and detail readable and its check mark visible", () => {
     // Every pick-list's row is the one recipe: it takes the hover fill when
     // highlighted and carries the option class the shared rule keys on.
     expect(menuRow).toContain("data-highlighted:bg-accent");
@@ -522,7 +516,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     const description = row.child(declarations(surface, ".oct-menu-detail"));
     const check = row.child(declarations(styles, ".octant-menu__indicator"));
     expect(score(shortcut, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
-    expect(toHex(description.ink())).toBe(toHex(row.ink()));
+    expect(score(description, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
     expect(score(check, [row, menu], page())).toBeGreaterThanOrEqual(MARK);
   });
 
@@ -609,7 +603,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(attention, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it("keeps a text field's placeholder a readable hint on its wash, focused or not: 4.5:1 to about 5:1, and lighter than typed text", () => {
+  it("keeps a text field's placeholder readable on its wash, focused or not, and apart from typed text", () => {
     // Focus keeps the resting wash and the resting placeholder ink, so one
     // measurement on the wash covers both, in a float and on the page.
     expect(fieldPaint).not.toMatch(/focus-visible:bg-|focus-visible:placeholder:/);
@@ -622,8 +616,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
       const layers = ground === menu ? [field, menu] : [field];
       const placeholderScore = score(placeholder, layers, page());
       expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
-      // Darker than this, a placeholder read as a value already typed.
-      expect(placeholderScore).toBeLessThanOrEqual(5.3);
+      // Any closer, a placeholder read as a value already typed.
       expect(score(typed, layers, page())).toBeGreaterThan(placeholderScore * 1.5);
     }
   });

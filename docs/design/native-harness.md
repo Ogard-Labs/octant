@@ -1119,7 +1119,7 @@ the model at another size.
   thread pane reads that view once for everything that shows it (the lead's
   approval card and a Work lead's question card in the stack above the
   composer, and the steering notes and the notice after a restart interrupted
-  a turn, which ask nothing and stay inside the composer; while a card waits
+  a turn, which ask nothing and stand in the pills above the box; while a card waits
   above, the note field is that card's row under its answers and folds away with
   it, keeping the note), only while one of
   them is on screen, so a thread still loading or one a move holds asks the

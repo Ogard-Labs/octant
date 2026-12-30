@@ -44,8 +44,9 @@ Anna shares, Ben receives.
    somebody who is added later it says that they also see the versions that are kept from
    before.
 4. When somebody uses the invitation, each of her computers asks: **Ben (ben@example.org)
-   used your invitation. Let them in?** The answers are **Let in** and **No**. A [number to
-   compare](#a-number-to-compare) stands below.
+   used your invitation. Let them in?** The answers are **Let in** and **No**.
+   There is also a [number to compare](#a-number-to-compare). Comparing is up to
+   her, unless Octant asks for it.
 
 _Hard line protected:_ an invitation alone opens nothing. It can be forwarded, and only
 Anna knows whom it was meant for.
@@ -355,8 +356,9 @@ it under Ben's address, and stand between the two from then on. A number rules t
 - **Each card has a number** of twenty digits, worked out from its two keys alone. The question on
   Anna's computer shows Ben's and hers, and so does Ben's once he has asked. When both show the same two,
   nobody is in between.
-- **They can be compared at any time**, by phone or by a photo of the screen, before Ben is let in or
-  later. The list of people in a share shows them.
+- **They can be compared at any time**, by phone or by a photo of the screen,
+  before Ben is let in or later, and nobody has to unless Octant asks for it.
+  The list of people in a share shows them.
 - **Octant asks for it** when the address is one that this computer has seen with another card. It says
   that this is somebody they know at a computer they do not know, and **Let in** waits until the person
   says that the numbers are the same. For the one who is invited it is the same, before **Ask to be let

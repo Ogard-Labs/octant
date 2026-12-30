@@ -49,14 +49,13 @@ moved the reference app into this repository for one-command deploys. On
 
 **Share as link…** in a thread's **More** menu prepares a private Canvas for
 review, and Chat offers the same item in Thread actions. Both first open a
-dialog that leads with one line, that nothing leaves the computer until the
-person shares the copy, then numbers three steps: what the copy holds (the
-newest messages, without files or tool records), reviewing it, and
-where the public link is made (Share, then Make a public link, in the Canvas, with
-where public links are turned on, since they are off until the person does); one paragraph
-holding all of it was read past. Its confirm reads **Make a private
-copy**, so the menu item never makes or publishes anything by itself. The row's
-item made the Canvas at once until the two were made to agree. A Full paired browser offers
+dialog that says that nothing leaves the computer until the person shares the
+copy, what the copy holds (the newest messages, without files or tool records),
+that the person reviews it, and where the public link is made (Share, then Make
+a public link, in the Canvas, with where public links are turned on, since they
+are off until the person does). Its confirm reads **Make a private copy**, so
+the menu item never makes or publishes anything by itself. A Full paired browser
+offers
 it on the active thread. The phone app offers the same item in a thread's menu,
 says the same before it makes the copy and then opens the Canvas, whose Public
 links make the link; an older computer that lacks the route is named as
@@ -69,10 +68,10 @@ The renderer cannot supply content or a destination in this call.
 
 The host keeps the title and at most the newest 200 readable messages,
 in order with speaker labels: each message is written as the speaker's word
-("You" or "Assistant") on a line of its own above it. In the app the renderer
-draws that word as a small label above the message; read as plain Markdown
-the line folded into the message's first sentence ("You Why does…"), and the
-stored text stays as it is so existing copies and public links are unchanged. It excludes file, image, browser, tool,
+("You" or "Assistant") on a line of its own above it. The app shows that word as
+the speaker's label and never as part of the message, and the stored text stays
+as it is so existing copies and public links are unchanged. It excludes file,
+image, browser, tool,
 artifact and provenance records. Code adds paths and excerpts of final
 turn captures, newest first, under **Changes to files**. Only the turn's own
 evidence can supply a diff. The host redacts the text before truncating
@@ -134,8 +133,8 @@ keeps the private document. Further turns never change an existing link.
   restricted, watching, and unproved sessions see only read-only link
   listing/copy and receive `403` on mutations.
   _Rationale:_ a paired device's window has no active Project, and the shell
-  route that sets one is local-only, so the window rule left every paired
-  thread with no Canvas cards (seen on a real pairing in November 2026).
+  route that sets one is local-only, so the window rule would leave every paired
+  thread with no Canvas cards.
   Letting a device switch the host's Project was rejected: it is a remote
   workspace mutation that would widen a read into control of the host's
   shell, and the device already holds the narrower grant that matters, the

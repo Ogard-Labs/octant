@@ -28,17 +28,11 @@ function memoryStorage(initial: Readonly<Record<string, string>> = {}) {
 }
 
 describe("whether the phone follows a computer's live status", () => {
-  it("goes by the person's choice, and by what the computer can send when they made none", () => {
-    expect(followsLiveStatus(undefined, undefined)).toBeUndefined();
-    expect(followsLiveStatus({}, undefined)).toBeUndefined();
-    expect(followsLiveStatus(undefined, true)).toBe(true);
-    expect(followsLiveStatus({}, true)).toBe(true);
-    expect(followsLiveStatus(undefined, false)).toBe(false);
-    // A choice stands whatever the computer can do, and before it has answered.
-    expect(followsLiveStatus({ liveStatus: true }, false)).toBe(true);
-    expect(followsLiveStatus({ liveStatus: true }, undefined)).toBe(true);
-    expect(followsLiveStatus({ liveStatus: false }, true)).toBe(false);
-    expect(followsLiveStatus({ liveStatus: false }, undefined)).toBe(false);
+  it("follows only an explicit on choice", () => {
+    expect(followsLiveStatus(undefined)).toBe(false);
+    expect(followsLiveStatus({})).toBe(false);
+    expect(followsLiveStatus({ liveStatus: true })).toBe(true);
+    expect(followsLiveStatus({ liveStatus: false })).toBe(false);
   });
 
   it("reads what a computer can send from its answer about phone notifications", () => {

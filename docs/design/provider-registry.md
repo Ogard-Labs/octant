@@ -578,7 +578,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   other than `builtin:provider-driver/<kind>`, and any source other than
   `bundled`. Historical `outside-*` instances remain readable but unavailable.
   They supply no models, media profiles or tools
-  ([retired packages and replay](extensions.md#retired-packages-and-replay)).
+  ([retired packages and replay](extensions.md#extensions-and-skills)).
   The catalog reads installation and trust from the activation context
   that admits the driver; it never sets them. `resolveProviderCatalogState` in
   `@octant/domain` derives available, enabled, signed in, and ready separately.
