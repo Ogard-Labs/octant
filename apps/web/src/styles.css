@@ -1793,7 +1793,7 @@ strong {
   pointer-events: none;
 }
 
-.workspace-pane__environment:has(> [data-placement="margin"]) > * {
+.workspace-pane__environment > * {
   pointer-events: auto;
 }
 
@@ -1978,8 +1978,8 @@ html[data-octant-native-host="true"]
   align-items: center;
   gap: var(--oct-space-1);
 }
-.workspace-pane__actions > :empty,
-.workspace-pane__actions:not(:has(> :not(:empty))) {
+.workspace-pane__actions > [data-holds="nothing"],
+.workspace-pane__actions:not(:has(> [data-holds="something"])) {
   display: none;
 }
 

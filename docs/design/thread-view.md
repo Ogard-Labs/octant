@@ -719,6 +719,11 @@ Reduced motion shows text as it arrives. Pacing happens before Markdown
 parsing, preserving references and code fences across the answer. Provider
 data, journal writes, copy and export use the unpaced text.
 
+A key typed in the composer draws the composer alone. The messages stay as
+they were last drawn, and catch up with the next change that is not typing or
+150 ms after the typing rests. A key therefore costs the same in a long
+conversation as in a new one.
+
 A thread opens on its newest messages. When earlier ones exist, a row above
 the oldest loaded message offers **Load earlier messages**; the button stays focusable
 while a page loads, a

@@ -46,6 +46,7 @@ import {
 import { StatusGlyph } from "../../ui/StatusGlyph";
 import { homeListMetaLine } from "../homeListModel";
 import { factLine } from "../../surface/factLine";
+import { markHolds } from "../../ui/holds";
 import { HomeRowsSkeleton } from "../HomeRowsSkeleton";
 import { HomeSectionEnd, HomeSectionGrip, type HomeSectionArrange } from "./HomeSectionArrange";
 import {
@@ -811,7 +812,7 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
           {face}
         </OctantButton>
       )}
-      <span className="home-section__end">
+      <span className="home-section__end" ref={markHolds}>
         {row.chip === undefined ? null : (
           <OctantStatusChip
             tone={row.tone}

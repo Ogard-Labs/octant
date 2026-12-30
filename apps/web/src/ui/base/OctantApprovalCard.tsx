@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { markHolds } from "../holds";
 import {
   Check,
   ChevronDown,
@@ -479,6 +480,7 @@ export function AskStack(props: {
   const current = store.current;
   const folded = useSyncExternalStore(current.subscribe, current.folded, NOT_FOLDED);
   useLayoutEffect(() => current.open(false), [current, props.opening]);
+  useLayoutEffect(() => markHolds(root.current), []);
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null || typeof MutationObserver === "undefined") return;

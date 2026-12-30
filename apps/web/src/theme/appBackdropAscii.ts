@@ -21,6 +21,7 @@ import {
 } from "./appBackdropColumn";
 import type { AppBackgroundCharacterPattern } from "@octant/contracts/theme";
 import { DEFAULT_CHARACTER_LEVEL, DEFAULT_CHARACTER_SET } from "@octant/domain/theme-policy";
+import { groundClock, type GroundClock } from "./appBackdropClock";
 import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
 import { parseColor } from "./appBackdropPrint";
 
@@ -33,8 +34,8 @@ import { parseColor } from "./appBackdropPrint";
  * of them swap each frame); a frame only rewrites one alpha byte per cell in a
  * tiny mask and lays that mask over the layer, so the cost does not grow with
  * the number of glyphs drawn. It runs at about fifteen frames a second, stops
- * while the document is hidden or the field is off screen, and holds one still
- * frame when motion is not wanted.
+ * while the document is hidden, the field is off screen or nobody uses the
+ * window, and holds one still frame when motion is not wanted.
  *
  * A click on empty ground sends a wobbling ring (now and then a heart) out
  * across it in the theme's accent. The cells the ring crosses take the accent
@@ -381,7 +382,8 @@ export type AsciiFieldStop = (() => void) & { readonly redraw: () => void };
  * the returned stop is called. A still field draws one frame and nothing more,
  * and takes no rings. With `ripplesWithin`, only a click inside a matching
  * element sends a ring. Nothing is drawn or scheduled while the document is
- * hidden or the canvas is off screen.
+ * hidden or the canvas is off screen, and the field stands while nobody uses
+ * the window.
  */
 export function runAsciiField(
   canvas: HTMLCanvasElement,
@@ -398,7 +400,7 @@ export function runAsciiField(
   let idle: number | undefined;
   let stopped = false;
   let onScreen = true;
-  let started = 0;
+  let clock: GroundClock | undefined;
   let rings: ReadonlyArray<Ripple> = [];
   // The accent glyphs a ring is shown through. They exist only while a ring
   // does, so an idle field carries one layer, not two.
@@ -593,7 +595,9 @@ export function runAsciiField(
     }
   };
 
-  const running = () => animated && !stopped && onScreen && document.visibilityState !== "hidden";
+  const shown = () => animated && !stopped && onScreen && document.visibilityState !== "hidden";
+  const running = () => shown() && clock?.resting() === false;
+  const seconds = () => (clock?.moved() ?? 0) / 1000;
 
   const syncInk = (): boolean => {
     if (surface === undefined) return false;
@@ -649,7 +653,7 @@ export function runAsciiField(
       rafId = requestAnimationFrame(frame);
       return;
     }
-    draw((now - started) / 1000);
+    draw(seconds());
     scheduleNext(now);
   };
 
@@ -675,7 +679,7 @@ export function runAsciiField(
     build();
     // A still field (reduced motion, or a field set to Still) shows one frame.
     if (!animated) draw(0);
-    else if (running()) draw((performance.now() - started) / 1000);
+    else if (shown()) draw(seconds());
     canvas.dataset["ready"] = "true";
     schedule();
   };
@@ -707,7 +711,7 @@ export function runAsciiField(
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
-    rings = [...rings, createRipple(x, y, (performance.now() - started) / 1000)].slice(-MAX_RINGS);
+    rings = [...rings, createRipple(x, y, seconds())].slice(-MAX_RINGS);
     if (accentLayer === undefined) createAccent();
     // The next frame is due at the ring's pace, not after an idle wait.
     halt();
@@ -756,7 +760,7 @@ export function runAsciiField(
           if (stopped || surface === undefined) return;
           if (!syncInk()) return;
           if (!animated) draw(0);
-          else if (running()) draw((performance.now() - started) / 1000);
+          else if (shown()) draw(seconds());
         });
   themeObserver?.observe(document.documentElement, {
     attributes: true,
@@ -766,7 +770,7 @@ export function runAsciiField(
   // Setup waits for idle time, so the first paint of the page is not delayed.
   const begin = () => {
     idle = undefined;
-    started = performance.now();
+    if (animated) clock = groundClock(schedule);
     settle();
   };
   const hasIdle = typeof window.requestIdleCallback === "function";
@@ -784,6 +788,7 @@ export function runAsciiField(
   const stop = () => {
     stopped = true;
     halt();
+    clock?.stop();
     if (resizing !== undefined) clearTimeout(resizing);
     if (idle !== undefined) {
       if (hasIdle) window.cancelIdleCallback(idle);

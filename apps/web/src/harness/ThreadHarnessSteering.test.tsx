@@ -64,7 +64,7 @@ function view(
 }
 
 /** The composer's pill slot with nothing to say, and nothing else beside it. */
-const EMPTY_SLOT = '<div class="composer-notices"></div>';
+const EMPTY_SLOT = '<div class="composer-notices" data-holds="nothing"></div>';
 
 describe("ThreadHarnessSteering", () => {
   it("offers no note control while a runtime provider's session runs, since it never reads notes", async () => {

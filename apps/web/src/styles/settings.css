@@ -969,11 +969,11 @@
 /* A row with no sentence is its name and its control on one line. The empty
    second line shared the control's height, so the name stood 2 to 4px above
    the middle of its control. */
-:where(.settings-view) .setrow:has(> .setrow-hint:empty) {
+:where(.settings-view) .setrow:has(> .setrow-hint[data-holds="nothing"]) {
   grid-template-rows: auto;
 }
 
-:where(.settings-view) .setrow > .setrow-hint:empty {
+:where(.settings-view) .setrow > .setrow-hint[data-holds="nothing"] {
   display: none;
 }
 
@@ -1035,7 +1035,7 @@
 /* That third track pulled a name with no sentence above the middle of its
    control, so with nothing refused the name spans the row. */
 .setrow:has(> .setrow-control > .setadd):not(:has(.setadd > [data-slot="field-error"]))
-  > .setrow-label:has(+ .setrow-hint:empty) {
+  > .setrow-label:has(+ .setrow-hint[data-holds="nothing"]) {
   grid-row: 1 / -1;
   align-self: center;
 }
@@ -1839,7 +1839,7 @@
 }
 
 /* A fold's sentence above the rows it holds takes the rows' inset. */
-.setfold__body:has(> :is(.setrow, .setgroup)) > p {
+.setfold__body > p:is(:has(~ :is(.setrow, .setgroup)), :is(.setrow, .setgroup) ~ *) {
   margin: 0;
   padding: var(--oct-space-3) var(--oct-settings-row-inset) 0;
 }
@@ -2050,11 +2050,14 @@
    for "Off", 146 for a two-word choice) beside 180px selects in one group. */
 .setrow-control > .settings-view__range,
 .setrow-control > .octant-number-stepper,
-.setrow-control > .settings-view__select,
-.setrow-control > [data-slot="select-trigger"],
-.setrow-control > .contents > [data-slot="select-trigger"],
 .setrow-control > .settings-font-picker {
   width: var(--oct-settings-control);
+}
+
+.setrow-control > .settings-view__select,
+.setrow-control > [data-slot="select-trigger"],
+.setrow-control > .contents > [data-slot="select-trigger"] {
+  width: var(--settings-select-width, var(--oct-settings-control));
 }
 
 .setrow-control,
@@ -3075,7 +3078,7 @@ html[data-octant-increased-contrast="true"]
     [data-setting-id="provider-permission-persistence"]
   )
   [data-slot="select-trigger"] {
-  width: calc(1.2 * var(--oct-settings-control));
+  width: var(--settings-select-width, calc(1.2 * var(--oct-settings-control)));
 }
 
 .host-settings__routes {
@@ -5007,7 +5010,7 @@ html[data-octant-increased-contrast="true"]
 
 /* Give a non-empty status line clean breathing room above Overview so it never
    touches the section heading while keeping the compact 24px rhythm at rest. */
-.settings-view .provider-history__content:has(> .provider-history__status:not(:empty)) {
+.settings-view .provider-history__content:has(> .provider-history__status[data-holds="something"]) {
   padding-top: calc(var(--oct-space-6) + var(--oct-space-5));
 }
 
@@ -5524,7 +5527,7 @@ html[data-octant-increased-contrast="true"]
 .settings-section-stack:has(
     > #settings-configured-providers .provider-settings[data-provider-detail="true"]
   )
-  > :not(#settings-configured-providers) {
+  > .settings-beside-providers {
   display: none;
 }
 
@@ -6031,7 +6034,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open > .setgroup .setfold__body .setrow,
 .setfold__body:not(:has(> :is(.setrow, .setgroup))),
 .setfold__body .setfold > .setfold__body:not(:has(> :is(.setrow, .setgroup))),
-.setfold__body:has(> :is(.setrow, .setgroup)) > p {
+.setfold__body > p:is(:has(~ :is(.setrow, .setgroup)), :is(.setrow, .setgroup) ~ *) {
   padding-inline-start: var(--oct-settings-row-start);
 }
 
@@ -6265,18 +6268,15 @@ html[data-octant-increased-contrast="true"]
   }
 
   .setpage-empty > [data-slot="button"] {
-    grid-column: 2;
+    grid-column: var(--setpage-action-column, 2);
     justify-self: start;
   }
 
   /* A row of brand marks takes a line of its own: beside the words it left
      them a column of three words. */
   .setpage-empty:has(> .setpage-empty__brands) {
+    --setpage-action-column: 1;
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .setpage-empty:has(> .setpage-empty__brands) > [data-slot="button"] {
-    grid-column: 1;
   }
 
   .app-update__actions {
@@ -6381,8 +6381,7 @@ html[data-octant-increased-contrast="true"]
 /* A select's list is as wide as its select: grown to its longest choice, the
    Default mode list stood 7px out of line under its 180px select. A list whose
    choices say what they do keeps its own width. */
-body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
-  [data-slot="select-content"]:not([data-choice-detail]) {
+[data-slot="select-content"][data-fits-select] {
   width: var(--anchor-width);
   max-width: var(--anchor-width);
 }

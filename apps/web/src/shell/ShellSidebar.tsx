@@ -8,6 +8,7 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
 import { NewThreadButton } from "./NewThreadButton";
+import { useMarkedPlace } from "../ui/holds";
 import { House, Search, X } from "../ui/icons";
 import {
   lazy,
@@ -199,6 +200,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // the person left it, and the results start at their top.
   const contentRef = useRef<HTMLDivElement>(null);
   const [scopeSlot, setScopeSlot] = useState<HTMLDivElement | null>(null);
+  const scopePlace = useMarkedPlace<HTMLDivElement>(setScopeSlot);
   const browseScrollTop = useRef(0);
   const wasSearching = useRef(searching);
   useLayoutEffect(() => {
@@ -409,7 +411,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const scopeOverRows = besideRail === null && !searching;
   const scopeRow = (
     <div className="sidebar__head-row sidebar__head-scope" hidden={searching}>
-      <div className="sidebar__head-scope-slot" data-octant-sidebar-scope ref={setScopeSlot} />
+      <div className="sidebar__head-scope-slot" data-octant-sidebar-scope ref={scopePlace} />
     </div>
   );
   const list = (

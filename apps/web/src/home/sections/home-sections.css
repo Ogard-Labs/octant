@@ -245,7 +245,7 @@
 }
 
 /* With nothing at its end a row's words reach the line's end. */
-.home-section__row:has(> .home-section__end:empty) > .home-section__face {
+.home-section__row:has(> .home-section__end[data-holds="nothing"]) > .home-section__face {
   grid-column: 1 / -1;
 
   > .home-section__text {
@@ -253,7 +253,7 @@
   }
 }
 
-.home-section__end:empty {
+.home-section__end[data-holds="nothing"] {
   display: none;
 }
 

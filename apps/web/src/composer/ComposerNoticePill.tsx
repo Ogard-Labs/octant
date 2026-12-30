@@ -3,6 +3,7 @@ import { lazyOr } from "../lib/lazyOr";
 import { OctantToneIcon } from "../ui/base/OctantAlert";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
+import { markHolds } from "../ui/holds";
 import { ChevronDown, ChevronUp, X } from "../ui/icons";
 import type { ComposerNoticeItem } from "./ComposerNotice";
 import type { ComposerNoticeListProps } from "./ComposerNoticeList";
@@ -66,6 +67,7 @@ export function ComposerNoticePill(props: {
       className={
         props.alone === true ? "composer-notices composer-notices--alone" : "composer-notices"
       }
+      ref={markHolds}
     >
       {props.inPlace}
       {passing === undefined ? null : (

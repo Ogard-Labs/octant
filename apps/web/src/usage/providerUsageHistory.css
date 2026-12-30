@@ -59,7 +59,7 @@
   font-size: var(--oct-type-meta);
 }
 /* A line that is said keeps clear of the heading under it. */
-.provider-history__content:has(> .provider-history__status:not(:empty)) {
+.provider-history__content:has(> .provider-history__status[data-holds="something"]) {
   padding-top: calc(var(--oct-space-12) + var(--oct-space-3));
 }
 .provider-history__overview {

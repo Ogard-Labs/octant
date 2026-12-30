@@ -122,6 +122,7 @@ import {
 } from "./FolderlessTranscript";
 import { useFolderlessTurnSender, type FolderlessTurnSender } from "./folderlessTurnSender";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { canvasCardsForShownRun, madeInShownRun } from "./folderlessTranscriptWindow";
 import {
   LEGACY_RESULT_REFERENCE_MARK,
@@ -2393,7 +2394,7 @@ function OrdinaryFolderlessWorkspace(
               onEdit={readOnly ? undefined : (command) => void props.controller.execute(command)}
             />
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             <ThreadVideoClips
               scopeId={
                 activeThreadId === undefined
@@ -2402,7 +2403,7 @@ function OrdinaryFolderlessWorkspace(
               }
               threadKind="thread.text"
             />
-          </div>
+          </ThreadFoot>
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
               <RewindDialog

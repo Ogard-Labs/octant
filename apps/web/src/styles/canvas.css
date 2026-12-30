@@ -2512,7 +2512,7 @@
     .canvas-block__tools:not([open], [data-in-use="true"]) {
     opacity: 0;
 
-    & ~ * {
+    & ~ * .canvas-spreadsheet__cell--read {
       --canvas-sheet-read: none;
     }
   }
@@ -5562,9 +5562,12 @@
    window's and the dock's, keeps the drawer laid over it as a sheet: sharing
    a 600px tab, a flow's screens drew at 55% with their words about 6px. */
 @container canvas-workspace-body (min-width: 960px) {
-  .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
-    > :not(.canvas-workspace-tab__drawer) {
-    margin-right: clamp(300px, 40cqi, 360px);
+  .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden])) {
+    --canvas-drawer-room: clamp(300px, 40cqi, 360px);
+  }
+
+  .canvas-workspace-tab__body > :not(.canvas-workspace-tab__drawer) {
+    margin-right: var(--canvas-drawer-room, 0);
   }
 
   .canvas-workspace-tab__drawer {

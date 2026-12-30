@@ -273,14 +273,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 /* The unpinned card's last row: what a person can add, or a draft's note.
    With neither there is no row, and the body keeps its own room below. */
 .floating-environment__body:has(
-  + .floating-environment__foot
-    > :is([data-octant-environment-foot]:not(:empty), .floating-environment__note)
+  + .floating-environment__foot > :is([data-holds="something"], .floating-environment__note)
 ) {
   padding-bottom: 0;
 }
 
 .floating-environment__foot:not(
-  :has(> :is([data-octant-environment-foot]:not(:empty), .floating-environment__note))
+  :has(> :is([data-holds="something"], .floating-environment__note))
 ) {
   display: none;
 }
@@ -322,8 +321,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding-inline: var(--oct-space-4);
 }
 
-.floating-environment__foot
-  > [data-octant-environment-foot]:empty:has(+ .floating-environment__note) {
+.floating-environment__foot > [data-holds="nothing"]:has(+ .floating-environment__note) {
   display: none;
 }
 
@@ -559,7 +557,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding-block: 0;
 }
 
-.dock-tile__bar:not(:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty))
+.dock-tile__bar:not(:not([data-has-controls]):has(.dock-tile__lead-slot[data-holds="nothing"]))
   + .right-utility-dock__tool {
   --dock-bar-lift: calc(var(--oct-pane-header-h) / 2);
 }
@@ -1368,11 +1366,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
 }
 
-.dock-tile__lead-slot:empty {
+.dock-tile__lead-slot[data-holds="nothing"] {
   display: none;
 }
 
-.dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty) {
+.dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot[data-holds="nothing"]) {
   display: none;
 }
 

@@ -1722,11 +1722,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    does (shell.css), and so do a transcript's times where the window is opaque;
    Glass has stepped those up already. The ASCII field's own ink is faint enough
    for the quiet ink to stand as it is. */
-.shell--app-backdrop.shell-frame:not(:has(> .app-backdrop[data-octant-app-backdrop="characters"]))
+.shell--app-backdrop.shell-frame:not(.shell-frame[data-backdrop-kind="characters"])
   :is(.primary-workspace-layer > :not(.workspace), .settings-layer),
 .shell--app-backdrop.shell-frame:not(
     .shell--material-translucent,
-    :has(> .app-backdrop[data-octant-app-backdrop="characters"])
+    .shell-frame[data-backdrop-kind="characters"]
   )
   .transcript-scroll {
   --octant-text-muted: var(--octant-text-secondary);

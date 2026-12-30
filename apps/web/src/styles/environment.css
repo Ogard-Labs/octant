@@ -948,7 +948,7 @@ button.environment-subagent {
   background: var(--octant-control-pressed);
 }
 
-.environment-thread-pr:has(.environment-thread-pr__more:not(:empty))
+.environment-thread-pr:has(> .environment-thread-pr__more[data-holds="something"])
   > .environment-thread-pr__open {
   padding-inline-end: calc(var(--environment-action-inset) + var(--oct-rail-button-h));
 }

@@ -28,14 +28,14 @@
    sidebar has no room beside them. */
 .sidebar-search-results__count:has(> button) {
   white-space: normal;
+}
 
-  > button {
-    height: auto;
-    padding: 0;
-    border: 0;
-    font-size: inherit;
-    line-height: inherit;
-  }
+.sidebar-search-results__count > button {
+  height: auto;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .sidebar-search-results__heading {

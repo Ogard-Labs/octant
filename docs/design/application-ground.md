@@ -80,6 +80,7 @@ A click on empty ground (not on a control, a menu or a dialog, and not the end o
 ## What it may cost
 
 - A drawn ground stops while the document is hidden or the ground is off screen, sets up in idle time and fades in once it has drawn. A renderer loads only when its ground is used.
+- A moving ground also stands still while another window has the focus, and after a minute without a key, a click or a moved pointer. It goes on from where it stood, so nothing jumps.
 - The pixel ground and the ASCII field run at about fifteen frames a second. While a ring is alive the pixel ground runs at twenty-four and the field at about forty, for under two seconds.
 - The pixel ground's backing store is capped at twice the display ratio, and so is the ASCII field's, which is also capped at about five million pixels. The field's glyphs are painted once into a layer and a frame only rewrites one alpha value per cell, so the cost does not grow with the number of glyphs.
 - Flowing is painted in one GPU pass at about half resolution and thirty frames a second, and falls back to a few blurred radial gradients that use the same stops when that path is unavailable.

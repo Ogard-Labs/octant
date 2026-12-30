@@ -105,17 +105,16 @@
   :is(.conversation-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(
     .canvas-start-from
   ) {
+  --canvas-form-part-flex: none;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
 .conversation-workspace__canvas-dialog
-  :is(.conversation-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(
-    .canvas-start-from
-  )
+  :is(.conversation-workspace__canvas, .canvas-create-panel, .canvas-revise-form)
   > * {
-  flex: none;
+  flex: var(--canvas-form-part-flex, 0 1 auto);
 }
 
 .conversation-workspace__canvas-dialog

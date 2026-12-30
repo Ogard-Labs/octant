@@ -483,7 +483,7 @@
 /* The place is there on every Code Project's page, so a group holding only an
    empty place is not drawn, as a group with no rows is not. */
 .project-overview__group:has(
-  > .project-overview__card > .project-overview__mode-rows:only-child:empty
+  > .project-overview__card > .project-overview__mode-rows:only-child[data-holds="nothing"]
 ) {
   display: none;
 }

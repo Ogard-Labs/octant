@@ -24,6 +24,7 @@ import {
   type StackJoin,
 } from "../checkout/stackPlace";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { markHolds } from "../ui/holds";
 import { ArrowUpRight, Ellipsis } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -466,7 +467,7 @@ function ThreadPullRequestRow(props: {
       </div>
       {/* A sibling of the row, never inside it: a control inside a button is
           not reachable as its own control. It keeps its room at rest. */}
-      <span className="environment-thread-pr__more">
+      <span className="environment-thread-pr__more" ref={markHolds}>
         {pullRequestActions !== undefined ? (
           <PullRequestMoreMenu
             linkedToThread={props.threadId !== undefined}

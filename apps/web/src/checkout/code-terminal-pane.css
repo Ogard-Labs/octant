@@ -15,7 +15,7 @@
   margin: 0;
 }
 
-.code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {
+.code-terminal-pane > .terminal-output {
   min-height: 0;
   flex: 1;
   /* The engine counts its columns and rows from this box's computed width and
@@ -36,8 +36,7 @@
 /* Where the actions menu floats (nothing hosts it), the output keeps clear of
    it: a gutter as wide as the button and its inset, so no line runs under it.
    Without it the button covered the end of the first lines. */
-.code-terminal-pane:has(> .code-terminal-pane__actions-menu)
-  > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {
+.code-terminal-pane:has(> .code-terminal-pane__actions-menu) > .terminal-output {
   padding-inline-end: calc(var(--oct-rail-button-h) + var(--oct-space-2) + var(--oct-space-1));
 }
 
@@ -70,9 +69,7 @@
 
 /* In the side panel the prompt and the folder line start on the panel's 12px
    inset with every other tool's text; at 16px the prompt stood 4px further in. */
-.right-utility-dock
-  .code-terminal-pane
-  > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
+.right-utility-dock .code-terminal-pane > .terminal-output,
 .right-utility-dock .terminal-status {
   padding-inline-start: var(--oct-space-3);
 }

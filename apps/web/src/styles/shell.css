@@ -1064,7 +1064,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* With no scope handed up the row holds nothing and takes no room. */
-.sidebar__head-scope:not(:has(> :not(.sidebar__head-scope-slot:empty))) {
+.sidebar__head-scope:has(> [data-holds="nothing"]) {
   display: none;
 }
 

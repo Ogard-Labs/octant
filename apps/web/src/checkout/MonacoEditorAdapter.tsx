@@ -631,6 +631,7 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
       <section
         aria-describedby={hintId}
         aria-label={props.ariaLabel}
+        className="code-editor-pane__editor"
         data-read-only={props.readOnly}
         onBlur={(event) => {
           if (

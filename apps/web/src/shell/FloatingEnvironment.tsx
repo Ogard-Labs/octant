@@ -16,6 +16,7 @@ import {
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { markHolds } from "../ui/holds";
 import { ChevronLeft, Info, Pin, PinOff, X } from "../ui/icons";
 import {
   ENVIRONMENT_DISMISS_EVENT,
@@ -434,7 +435,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       {!footed ? null : (
         <footer className="floating-environment__foot">
           {/* ThreadEnvironmentPanel draws its Add menu here. */}
-          <div data-octant-environment-foot />
+          <div data-octant-environment-foot ref={markHolds} />
           {note}
         </footer>
       )}

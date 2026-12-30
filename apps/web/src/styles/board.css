@@ -898,11 +898,12 @@ ul.board-col-body {
 /* Settle stands at the end of a finished row's title line; what follows keeps
    the row's whole width. */
 .code-board__list .issuerow:has(> .settle-thread) {
+  --issuerow-part-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.code-board__list .issuerow:has(> .settle-thread) > * {
-  grid-column: 1 / -1;
+.code-board__list .issuerow > * {
+  grid-column: var(--issuerow-part-column, auto);
 }
 
 .code-board__list .issuerow:has(> .settle-thread) > .issuerow-main {
@@ -917,12 +918,9 @@ ul.board-col-body {
 /* A wide row says what the thread asks beside the thread, not under it. */
 @container thread-board (width >= 56rem) {
   .code-board__list .issuerow:has(> .board-card-request) {
+    --issuerow-part-column: 1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--oct-space-6);
-  }
-
-  .code-board__list .issuerow:has(> .board-card-request) > * {
-    grid-column: 1;
   }
 
   .code-board__list .issuerow > .board-card-request {

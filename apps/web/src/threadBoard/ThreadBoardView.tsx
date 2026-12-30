@@ -242,7 +242,7 @@ export function BoardGroupFilter(props: {
               ref={index === 0 ? props.firstRef : undefined}
               onChange={(event) => toggle(group, event.target.checked)}
             />
-            <span>
+            <span className="code-board__status-face">
               <Check aria-hidden="true" className="code-board__status-check" size={12} />
               <StatusMark state={WORK_GROUP_PRESENTATION[group]} still />
               {WORK_GROUP_PRESENTATION[group].label}

@@ -13185,7 +13185,13 @@ function LaunchedShell(
             standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
             {...(shellBackdrop === undefined
               ? {}
-              : { backdrop: shellBackdrop, backdropCoversSidebar: shellBackdropCoversSidebar })}
+              : {
+                  backdrop: shellBackdrop,
+                  backdropCoversSidebar: shellBackdropCoversSidebar,
+                  ...(resolvedAppBackground === undefined
+                    ? {}
+                    : { backdropKind: resolvedAppBackground.kind }),
+                })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
             {...(props.availableFonts === undefined
               ? {}

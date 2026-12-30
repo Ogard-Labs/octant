@@ -914,7 +914,7 @@ describe("the side panel's stylesheet", () => {
     expect(
       ruleBody(
         dockStylesheet,
-        ".dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty)",
+        '.dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot[data-holds="nothing"])',
       ),
     ).toMatch(/display:\s*none/);
   });

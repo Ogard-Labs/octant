@@ -344,18 +344,21 @@ export function SettingRow({
   // The scope label after it is out of the flow, so it neither breaks the tie
   // nor needs one of its own.
   const tie = more === undefined ? " " : "\u00a0";
+  const scopeKnown =
+    pageScope === scope || (pageScope === "remote" && (scope === "host" || scope === "app"));
   const hint = (
-    <p className="setrow-hint" id={`${settingId}-description`}>
+    <p
+      className="setrow-hint"
+      data-holds={description === undefined && scopeKnown ? "nothing" : "something"}
+      id={`${settingId}-description`}
+    >
       {description === undefined ? null : (
         <span>
           {description}
           {tie}
         </span>
       )}
-      {pageScope === scope ||
-      (pageScope === "remote" && (scope === "host" || scope === "app")) ? null : (
-        <ScopeIndicator scope={scope} />
-      )}
+      {scopeKnown ? null : <ScopeIndicator scope={scope} />}
     </p>
   );
 

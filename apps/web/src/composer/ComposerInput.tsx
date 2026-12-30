@@ -35,6 +35,7 @@ import {
 } from "./resultQuoteDraft";
 import { lazyOr } from "../lib/lazyOr";
 import { useLiveComposerDraft } from "./liveComposerDrafts";
+import { drawTypedText } from "./typedText";
 import type { SentPrompt } from "./sentPrompts";
 import type { ComposerQuotePlace } from "./composerQuote";
 import {
@@ -751,7 +752,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     // so its caller's state is current before the next key arrives; the prompt
     // reports its changes the same way, or an Enter right after typing would
     // send the draft as it was before. Batch `onChange` and `tick` into one
-    // `flushSync` so each keystroke triggers one commit instead of two.
+    // commit, so each keystroke triggers one instead of two.
     const report = (root: ComposerInputElement, typed = true, withTick = false) => {
       // Only the person's own edits come through here: typing, paste, cut, undo,
       // and dictation. A value a caller writes does not, and undoing back to one
@@ -765,7 +766,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       } else {
         composerTextReplaced(scopeRef.current, modelRef.current);
       }
-      flushSync(() => {
+      const draw = typed ? drawTypedText : flushSync;
+      draw(() => {
         onChangeRef.current?.({ target: root, currentTarget: root });
         if (withTick) tick();
       });

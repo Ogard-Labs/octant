@@ -641,7 +641,7 @@ p {
   outline: 2px solid var(--oct-focus-edge);
   outline-offset: -2px;
 }
-.code-board__status-option:has(:focus-visible) > span {
+.code-board__status-option:has(:focus-visible) > .code-board__status-face {
   outline: 2px solid var(--oct-focus-edge);
   outline-offset: -2px;
 }
@@ -4856,14 +4856,15 @@ octant-composer-input.composer-input[disabled] {
    between them until the draft scrolls (composerEdgeFade.css). The parts keep
    their order in the page, so Tab still goes from the prompt to Send. */
 .thread-composer__surface:has(> .composer-row) {
+  --composer-part-column: 1 / -1;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
   row-gap: var(--oct-space-1);
   padding: var(--oct-composer-pad);
 }
-.thread-composer__surface:has(> .composer-row) > * {
-  grid-column: 1 / -1;
+.thread-composer__surface > * {
+  grid-column: var(--composer-part-column, auto);
 }
 .thread-composer__surface:has(> .composer-row) > .composer-chips {
   padding: var(--oct-space-1) var(--oct-space-1) 0;
@@ -5559,11 +5560,17 @@ html[data-octant-reduced-motion="true"]
       ):has(
         ~ .thread-composer
           > .composer-frame:first-child
-          > :is(.composer-handoff-said, .composer-handoff-said + .composer-pills:empty)
-          + .composer-notices:empty
+          > :is(
+            .composer-handoff-said,
+            .composer-handoff-said + .composer-pills[data-holds="nothing"]
+          )
+          + .composer-notices[data-holds="nothing"]
           + .thread-composer__surface
       ):not(
-        :has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)
+        :has(
+          ~ :not([data-holds="nothing"]) ~ .thread-composer,
+          ~ .thread-composer .composer-progress__line
+        )
       ):not(.navigator-panel--start *) {
       --oct-composer-overlap: 68px;
       --oct-composer-fade:

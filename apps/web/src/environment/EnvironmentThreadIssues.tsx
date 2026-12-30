@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { ThreadLinkedIssue, ThreadTouchedIssues } from "@octant/contracts";
 import { useResolvedTrackerReferences } from "../tracker/TrackerReferenceContext";
 import type { IssueForgeState } from "../ui/forgeState";
+import { markHolds } from "../ui/holds";
 import { CircleCheck, CircleSlash, Ellipsis, Issue, type IconComponent } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -161,7 +162,7 @@ function IssueRow(props: {
           {words.join(" \u00b7 ")}
         </span>
       </div>
-      <span className="environment-thread-pr__more">
+      <span className="environment-thread-pr__more" ref={markHolds}>
         {menu.length === 0 ? null : (
           <OctantMenu
             items={menu}

@@ -353,6 +353,7 @@ import {
 } from "../finishedReceipts/FinishedReceiptCard";
 import { useThreadFinishedReceipts } from "../finishedReceipts/FinishedReceiptProvider";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
 import { TurnActions } from "../transcript/TurnActions";
@@ -4765,7 +4766,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined ? null : (
-            <div className="thread-column thread-foot">
+            <ThreadFoot>
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -4773,7 +4774,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 error={threadCanvases.error}
                 {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
               />
-            </div>
+            </ThreadFoot>
           )}
 
           {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
@@ -4785,12 +4786,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             <ThreadVideoClips
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               threadKind="thread.folder"
             />
-          </div>
+          </ThreadFoot>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}

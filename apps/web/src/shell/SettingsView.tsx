@@ -1393,7 +1393,7 @@ function ActiveSectionContent({
     subject: ProviderComputerPickerProps["subject"],
   ) =>
     remoteProviderComputers.length === 0 ? null : (
-      <div hidden={harnessEndpointOpen}>
+      <div className="settings-beside-providers" hidden={harnessEndpointOpen}>
         <ProviderComputerPicker
           focused={focusedSetting === settingId(id)}
           localLabel={localProviderComputerLabel}
@@ -1722,6 +1722,7 @@ function ActiveSectionContent({
                 />
               </div>
               <div
+                className="settings-beside-providers"
                 hidden={catalogEntryOpen || !endpointAdded}
                 id="settings-model-endpoints-section"
               >
@@ -1765,8 +1766,15 @@ function ActiveSectionContent({
                 />
               </div>
               {/* An endpoint's detail page stands alone, without what is under it. */}
-              {endpointAdded ? <div hidden={harnessEndpointOpen}>{advisor}</div> : null}
-              <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
+              {endpointAdded ? (
+                <div className="settings-beside-providers" hidden={harnessEndpointOpen}>
+                  {advisor}
+                </div>
+              ) : null}
+              <div
+                className="settings-beside-providers"
+                hidden={harnessEndpointOpen && !catalogEntryOpen}
+              >
                 <ProviderAdvancedSettings
                   {...providerSettingsViewProps(props.providerController, props.hostBridge)}
                   catalog={
@@ -2486,7 +2494,11 @@ export function RemoteProviderSetup(
           onAddProvider={() => setAddProviderRequest((request) => request + 1)}
         />
       </div>
-      <div hidden={catalogEntryOpen || !hasEndpoint} id="settings-model-endpoints-section">
+      <div
+        className="settings-beside-providers"
+        hidden={catalogEntryOpen || !hasEndpoint}
+        id="settings-model-endpoints-section"
+      >
         <ModelEndpointSettingsView
           {...viewProps}
           addEndpointRequest={addEndpointRequest}
@@ -2507,8 +2519,12 @@ export function RemoteProviderSetup(
           onCheckModelTools={remote.providerController.checkModelTools}
         />
       </div>
-      {hasEndpoint ? <div hidden={harnessEndpointOpen}>{advisor}</div> : null}
-      <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
+      {hasEndpoint ? (
+        <div className="settings-beside-providers" hidden={harnessEndpointOpen}>
+          {advisor}
+        </div>
+      ) : null}
+      <div className="settings-beside-providers" hidden={harnessEndpointOpen && !catalogEntryOpen}>
         <ProviderAdvancedSettings
           {...viewProps}
           catalog={

@@ -1693,7 +1693,7 @@ function ProviderRow(props: ProviderRowProps) {
                     scope="host"
                     settingId={`provider-${props.instance.id}-binary-path`}
                   >
-                    <span className="provider-card__rename-actions">
+                    <span className="provider-card__rename-actions provider-card__rename-actions--path">
                       <OctantInput
                         aria-label={`Program path for ${props.instance.displayName}`}
                         className="settings-view__text-input"

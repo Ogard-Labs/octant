@@ -109,6 +109,7 @@ function segmentOptions(options: ReadonlyArray<OctantSelectOption>): ReadonlyArr
 export function OctantSelectField(props: OctantSelectFieldProps) {
   const initialValue = props.defaultValue ?? props.value ?? props.options[0]?.id ?? "";
   const [uncontrolledValue, setUncontrolledValue] = useState(initialValue);
+  const [inSettings, setInSettings] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   const reasonIdPrefix = useId();
   const selectedId = props.value ?? uncontrolledValue;
@@ -133,6 +134,9 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
     <span className="contents" ref={rootRef}>
       <AuthoredSelect
         disabled={props.disabled}
+        onOpenChange={(open) => {
+          if (open) setInSettings(rootRef.current?.closest(".settings-view") != null);
+        }}
         onValueChange={(value) => {
           if (typeof value !== "string") return;
           const next = decodeSelectValue(value);
@@ -182,7 +186,9 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
                     className:
                       "w-[332px] max-w-(--available-width) max-h-[min(24rem,var(--available-height,24rem))]",
                   }
-                : {})}
+                : inSettings
+                  ? { "data-fits-select": true }
+                  : {})}
             >
               {segmentOptions(props.options).map((segment, index) => {
                 const items = segment.options.map((option, optionIndex) => {

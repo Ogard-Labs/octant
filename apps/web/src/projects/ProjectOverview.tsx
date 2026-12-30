@@ -33,6 +33,7 @@ import type {
   ProjectProviderPolicy,
 } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
+import { useMarkedPlace } from "../ui/holds";
 import { Archive, Devices, Ellipsis, FolderInput, Image, RotateCcw, SquarePen } from "../ui/icons";
 import {
   Children,
@@ -289,6 +290,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const [relinkFailed, setRelinkFailed] = useState(false);
   const [picking, setPicking] = useState(false);
   const [modeRows, setModeRows] = useState<HTMLElement | null>(null);
+  const modeRowsPlace = useMarkedPlace<HTMLElement>(setModeRows);
   const [part, setPart] = useState<ProjectPagePart>("threads");
   const [waiting, setWaiting] = useState(0);
   const holdsMemory =
@@ -910,7 +912,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 {(props.project.type === THREAD_ROUTE.checkout &&
                   props.codeOverview !== undefined) ||
                 (props.project.type === THREAD_ROUTE.folder && props.workOverview !== undefined) ? (
-                  <div className="project-overview__mode-rows" ref={setModeRows} />
+                  <div className="project-overview__mode-rows" ref={modeRowsPlace} />
                 ) : null}
                 {props.project.type !== THREAD_ROUTE.text &&
                 (props.modelRoles !== undefined || reviewFlows !== undefined) ? (

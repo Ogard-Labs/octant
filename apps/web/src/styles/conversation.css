@@ -261,9 +261,9 @@
 }
 
 :is(
-  .turn-user .turn-message-meta + *,
-  .turn-action-menu:has(> .turn-user > .turn-message-meta:last-child) > *
-).turn-action-menu__more {
+  .turn-user .turn-message-meta + .turn-action-menu__more,
+  .turn-action-menu:has(> .turn-user > .turn-message-meta:last-child) > .turn-action-menu__more
+) {
   top: auto;
   bottom: calc(var(--oct-space-5) * -1);
 }
@@ -1124,7 +1124,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 }
 
 :is(.transcript-jump-anchor, .conversation-workspace__conversation):has(
-    ~ :not(:empty) ~ .thread-composer
+    ~ :not([data-holds="nothing"]) ~ .thread-composer
   )
   .transcript-jump {
   bottom: var(--oct-space-1);

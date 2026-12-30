@@ -8,6 +8,7 @@ import {
   rippleBrightness,
   type Ripple,
 } from "./appBackdropCharacters";
+import { groundClock } from "./appBackdropClock";
 import {
   columnFloor,
   columnShare,
@@ -294,9 +295,9 @@ export interface MovingPrintSource {
 /**
  * Draws the print into `canvas` and, when `animated`, keeps it answering
  * clicks (and, for a scene, drifting) until the returned stop is called.
- * Setup waits for idle time, drawing stops while the document is hidden or the
- * canvas is off screen, and the canvas is marked `data-ready` after its first
- * frame so the stylesheet can fade it in.
+ * Setup waits for idle time, drawing stops while the document is hidden, the
+ * canvas is off screen or nobody uses the window, and the canvas is marked
+ * `data-ready` after its first frame so the stylesheet can fade it in.
  */
 export function runMovingPrint(
   canvas: HTMLCanvasElement,
@@ -313,7 +314,7 @@ export function runMovingPrint(
   const cell = Math.max(2, effect.cell);
   const levels = Math.max(2, effect.levels);
   const dithered = effect.kind !== "pixelate";
-  const started = performance.now();
+  const clock = animated ? groundClock(() => scheduleNext()) : undefined;
   let columns = 0;
   let rows = 0;
   let canvasWidth = 0;
@@ -438,7 +439,7 @@ export function runMovingPrint(
     // does. Timed from the call, it held whichever frame was due when idle
     // time came, so the same still ground drew a little differently on each
     // load (up to 22 of 255 per channel between two runs of the visual check).
-    const t = animated ? (now - started) / 1000 : 0;
+    const t = clock === undefined ? 0 : clock.moved(now) / 1000;
     ripples = ripples.filter((ripple) => t - ripple.start <= WAVE_SECONDS);
     scene?.frame(t);
     const out = pixels.data;
@@ -541,7 +542,7 @@ export function runMovingPrint(
   // every vsync kept the compositor busy even when most of them drew nothing.
   const tick = (now: number) => {
     frame = undefined;
-    if (document.hidden || !onScreen || stopped) return;
+    if (document.hidden || !onScreen || stopped || clock?.resting() === true) return;
     lastDrawn = now;
     draw(now);
     scheduleNext();
@@ -560,7 +561,7 @@ export function runMovingPrint(
   // A scene keeps drifting and a wave runs at twice its pace; a picture has
   // nothing to move between waves, so it rests until the next click.
   const scheduleNext = () => {
-    if (!animated || !begun || document.hidden || !onScreen) return;
+    if (!begun || document.hidden || !onScreen || clock?.resting() !== false) return;
     const waving = ripples.length > 0;
     if (!waving && picture !== undefined) return;
     schedule(waving ? WAVE_FRAME_MS : IDLE_FRAME_MS);
@@ -579,7 +580,7 @@ export function runMovingPrint(
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
-    const ripple = createRipple(x, y, (performance.now() - started) / 1000);
+    const ripple = createRipple(x, y, (clock?.moved() ?? 0) / 1000);
     // A heart is the character field's joke; the print keeps to rings.
     ripples = [...ripples, { ...ripple, heart: false }];
     // A click may land mid-way through an idle wait or while a picture
@@ -661,6 +662,7 @@ export function runMovingPrint(
       if (hasIdle) window.cancelIdleCallback(idle);
       else window.clearTimeout(idle);
     }
+    clock?.stop();
     window.removeEventListener("pointerdown", wave);
     document.removeEventListener("visibilitychange", visibility);
     observer?.disconnect();

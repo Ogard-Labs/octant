@@ -6,6 +6,7 @@ import {
   type FlowingPalette,
   type FlowingPaletteMode,
 } from "@octant/theme/flowing-background";
+import { groundClock } from "./appBackdropClock";
 import { watchDisplayPixelRatio } from "./appBackdropPhoto";
 import { cssColorToHex } from "./cssColorHex";
 
@@ -280,7 +281,7 @@ export function runFlowingField(
   let frame: number | undefined;
   let nextFrame: ReturnType<typeof setTimeout> | undefined;
   let lastDrawn = 0;
-  const started = performance.now();
+  const clock = animated ? groundClock(() => wake()) : undefined;
 
   const currentPalette = (now: number): FlowingPalette => {
     if (!mixing) return toPalette;
@@ -308,7 +309,8 @@ export function runFlowingField(
     applyFlowingPaletteCss(root, palette);
   };
 
-  const fieldTime = (now: number): number => (animated ? (now - started) / 1000 : STILL_TIME);
+  const fieldTime = (now: number): number =>
+    clock === undefined ? STILL_TIME : clock.moved(now) / 1000;
 
   const fit = (): boolean => {
     const rect = canvas.getBoundingClientRect();
@@ -329,7 +331,8 @@ export function runFlowingField(
 
   // In CSS fallback mode, keyframes drive the drift without a 30 Hz JS loop;
   // JS only ticks while interpolating between palettes after a theme change.
-  const running = () => ((engine === "webgl" && animated) || mixing) && visible && !document.hidden;
+  const running = () =>
+    (mixing || (engine === "webgl" && clock?.resting() === false)) && visible && !document.hidden;
 
   const tick = (now: number) => {
     frame = undefined;
@@ -429,6 +432,7 @@ export function runFlowingField(
     if (refitFrame !== undefined && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(refitFrame);
     }
+    clock?.stop();
     document.removeEventListener("visibilitychange", visibility);
     observer?.disconnect();
     stopPixelRatio();

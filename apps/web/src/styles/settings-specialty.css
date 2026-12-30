@@ -703,16 +703,8 @@
 
 /* Every other select of a group that holds a model chooser takes its width,
    so a group never mixes 288 and 180 (Chat & Work's Chat defaults did). */
-.settings-view
-  .setgroup:has(.setrow-control .composer-model-picker)
-  .setrow-control
-  > :is(.settings-view__select, [data-slot="select-trigger"]),
-.settings-view
-  .setgroup:has(.setrow-control .composer-model-picker)
-  .setrow-control
-  > .contents
-  > [data-slot="select-trigger"] {
-  width: calc(1.6 * var(--oct-settings-control));
+.settings-view .setgroup:has(.setrow-control .composer-model-picker) {
+  --settings-select-width: calc(1.6 * var(--oct-settings-control));
 }
 
 /* In a row the chooser looks exactly like the shared select: no provider

@@ -106,6 +106,7 @@ export function ProviderUsageHistoryWorkspace(props: {
   const current = result?.client === props.client && result.range === range ? result : undefined;
   const data = current?.data;
   const busy = current === undefined || current.busy;
+  const readStateWords = READ_STATE_WORDS[usageHistoryReadState(current)];
   const unpriced = data !== undefined && nothingPriced(data);
   // Cost first: it is the question a person opens this page with, and it is
   // the one the Octant ledger structurally cannot answer. A plan that bills no
@@ -256,8 +257,12 @@ export function ProviderUsageHistoryWorkspace(props: {
           <p className="usage-workspace__note">
             What your providers recorded on this computer, in Octant or outside it.
           </p>
-          <p className="provider-history__status" role="status">
-            {READ_STATE_WORDS[usageHistoryReadState(current)]}
+          <p
+            className="provider-history__status"
+            data-holds={readStateWords === "" ? "nothing" : "something"}
+            role="status"
+          >
+            {readStateWords}
           </p>
           {failedEmpty ? (
             // The notice carries its own way back, so nobody has to find the

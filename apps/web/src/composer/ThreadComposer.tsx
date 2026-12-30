@@ -24,6 +24,7 @@ import {
   lazy,
   Suspense,
 } from "react";
+import { markHolds } from "../ui/holds";
 import { ArrowUp, Stop } from "../ui/icons";
 import {
   useComposerCompacting,
@@ -547,7 +548,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           </div>
         )}
         {held || props.queue === undefined ? null : (
-          <div className="composer-pills">{props.queue}</div>
+          <div className="composer-pills" ref={markHolds}>
+            {props.queue}
+          </div>
         )}
         {isStart ? null : noticePill}
         {held ? null : (

@@ -282,6 +282,7 @@ import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
@@ -3869,7 +3870,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       onResend={() => {
                                         const next = composerAfterRewind(
                                           turnUserMessage.text,
-                                          draft,
+                                          draftRef.current,
                                         );
                                         draftRevisionRef.current += 1;
                                         setDraft(next);
@@ -4232,7 +4233,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined || view === undefined ? null : (
-            <div className="thread-column thread-foot">
+            <ThreadFoot>
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -4240,7 +4241,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 error={threadCanvases.error}
                 {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
               />
-            </div>
+            </ThreadFoot>
           )}
 
           <InlineThreadPlan
@@ -4252,7 +4253,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {!displayReady ||
           imageClient === undefined ||
           props.imageGenerationProfiles === undefined ? null : (
-            <div className="thread-column thread-foot thread-foot--images">
+            <ThreadFoot images>
               <GeneratedImageJobs
                 canSaveToProject
                 client={imageClient}
@@ -4264,9 +4265,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 scopeId={decodeImageGenerationScopeId(String(thread.id))}
                 threadKind="thread.checkout"
               />
-            </div>
+            </ThreadFoot>
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             {!displayReady || props.browserAutomationClient === undefined ? null : (
               <BrowserCaptureList
                 client={props.browserAutomationClient}
@@ -4277,7 +4278,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               threadKind="thread.checkout"
             />
-          </div>
+          </ThreadFoot>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}
