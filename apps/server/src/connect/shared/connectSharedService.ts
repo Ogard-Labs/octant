@@ -35,7 +35,10 @@ import type {
   ConnectSharedPageTarget,
   ConnectSharedPageVideoTicketRequest,
 } from "@octant/contracts/connect-shared-host";
-import type { ConnectShares } from "@octant/contracts/connect-shared-store";
+import type {
+  ConnectSharedAddRequest,
+  ConnectShares,
+} from "@octant/contracts/connect-shared-store";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import { connectSharedDeparture } from "@octant/domain/connect-shared-artifact";
 import { SHARED_OWNER } from "@octant/domain/connect-shared-book";
@@ -758,6 +761,7 @@ export class ConnectSharedService {
       ) {
         continue;
       }
+      let nextHead: ConnectSharedAddRequest["nextHead"];
       if (next !== undefined) {
         const reconciled = await reconcileSuccessorMembership(
           engine,
@@ -767,8 +771,20 @@ export class ConnectSharedService {
         );
         if (!this.#isStill(opened)) return;
         if (reconciled !== undefined) continue;
+        const nextKept = engine.computer.share(next);
+        if (nextKept === undefined || nextKept.end !== undefined) continue;
+        nextHead = {
+          place: nextKept.book.place as NonNullable<ConnectSharedAddRequest["nextHead"]>["place"],
+          entry: nextKept.book.last as NonNullable<ConnectSharedAddRequest["nextHead"]>["entry"],
+        };
       }
-      const stop = await endShare(engine, share, "close", next as Share | undefined);
+      const stop = await endShare(
+        engine,
+        share,
+        "close",
+        next as Share | undefined,
+        nextHead === undefined ? undefined : { nextHead },
+      );
       if (!this.#isStill(opened)) return;
       if (stop === undefined && engine.computer.share(share)?.end !== undefined) {
         this.#removePendingClose(opened.store, share);
@@ -2046,12 +2062,25 @@ export class ConnectSharedService {
         return refusalOf(stop);
       }
 
+      const verifiedNext = computer.share(nextShare);
+      if (verifiedNext === undefined || verifiedNext.end !== undefined) return "share-over";
+      const nextHead: NonNullable<ConnectSharedAddRequest["nextHead"]> = {
+        place: verifiedNext.book.place as NonNullable<ConnectSharedAddRequest["nextHead"]>["place"],
+        entry: verifiedNext.book.last as NonNullable<ConnectSharedAddRequest["nextHead"]>["entry"],
+      };
       const closeStop = await endShare(engine, oldShare, "close", nextShare, {
         expectedReviewed: expected,
+        nextHead,
       });
       if (closeStop !== undefined || computer.share(oldShare)?.end === undefined) {
         // Keep replacement state in place so publishing stays suspended on both books and
         // any retry or deferred close revalidates membership before closing the predecessor.
+        if (closeStop?.status === "not-taken" && closeStop.why === "not-next") {
+          await sync.read({ begins: false });
+          const refreshedOld = computer.share(oldShare);
+          if (refreshedOld === undefined || refreshedOld.end !== undefined) return "share-over";
+          return "membership-changed";
+        }
         return refusalOf(closeStop ?? { status: "refused", kind: "unavailable" });
       }
       this.#removePendingReplacement(opened.store, oldShare);
@@ -2338,12 +2367,14 @@ async function endShare(
   kind: "close" | "left",
   next?: Share,
   options?: {
-    readonly onlyIfIdleEmpty?: boolean;
     readonly expectedReviewed?: ConnectSharedHostBeginAnewReviewed;
+    readonly nextHead?: ConnectSharedAddRequest["nextHead"];
+    readonly onlyIfIdleEmpty?: boolean;
   },
 ): Promise<SharedStop | { readonly status: "membership-changed" } | undefined> {
   const onlyIfIdleEmpty = options?.onlyIfIdleEmpty === true;
   const expectedReviewed = options?.expectedReviewed;
+  const nextHead = options?.nextHead;
   const says = (run: SharedRun): void =>
     run.say(kind === "close" && next !== undefined ? { kind: "close", next } : { kind });
 
@@ -2453,11 +2484,18 @@ async function endShare(
       head.stopped !== true &&
       (head.place !== verifiedKept.book.place || head.last !== verifiedKept.book.last)
     ) {
-      return await sync.closeHeld(share, head, next);
+      return await sync.closeHeld(share, head, next, nextHead);
     }
 
     if (isThere && isIn && trouble === undefined && (kind === "close" || head?.held !== true)) {
       let aborted: "membership-changed" | "not-empty" | "new-version" | undefined;
+      const sayOptions =
+        onlyIfIdleEmpty || nextHead !== undefined
+          ? {
+              ...(onlyIfIdleEmpty ? { onlyIfEmpty: true as const } : {}),
+              ...(nextHead === undefined ? {} : { nextHead }),
+            }
+          : undefined;
       const stop = await sync.say(
         share,
         (run, currentKept) => {
@@ -2487,7 +2525,7 @@ async function endShare(
           says(run);
           return undefined;
         },
-        onlyIfIdleEmpty ? { onlyIfEmpty: true } : undefined,
+        sayOptions,
       );
       if (aborted === "not-empty") return undefined;
       if (aborted === "membership-changed") return { status: "membership-changed" };

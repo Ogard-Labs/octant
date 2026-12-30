@@ -165,7 +165,7 @@ export class SharedAdding {
    */
   async add(
     asker: () => SharedAsker | undefined,
-    { entries, onlyIfEmpty, replacing, seals, share }: ConnectSharedAddRequest,
+    { entries, nextHead, onlyIfEmpty, replacing, seals, share }: ConnectSharedAddRequest,
   ): Promise<{ readonly status: "done"; readonly told: ReadonlySet<string> } | Refused | NotTaken> {
     const { shares } = this.#on.store;
     const asks = asker();
@@ -178,7 +178,7 @@ export class SharedAdding {
     const told = new Set(shares.accountsIn(share));
     const run = new Run(
       { ...this.#on, cards: this.#cards, keys: this.#keys },
-      { asker: asks, onlyIfEmpty: onlyIfEmpty === true, replacing, share, seals, there },
+      { asker: asks, nextHead, onlyIfEmpty: onlyIfEmpty === true, replacing, share, seals, there },
     );
     let gone: ReadonlyArray<string>;
     try {
@@ -250,6 +250,7 @@ class Run {
   readonly #share: string;
   readonly #onlyIfEmpty: boolean;
   readonly #replacing: string | undefined;
+  readonly #nextHead: ConnectSharedAddRequest["nextHead"];
   readonly #there: ReadonlyMap<string, string>;
   /** Those that no entry asked for yet, by the number of their key and the card. */
   readonly #seals: Map<string, ConnectSharedSeal>;
@@ -263,6 +264,7 @@ class Run {
     on: Counting,
     given: {
       readonly asker: SharedAsker;
+      readonly nextHead: ConnectSharedAddRequest["nextHead"];
       readonly onlyIfEmpty: boolean;
       readonly replacing: string | undefined;
       readonly share: string;
@@ -272,6 +274,7 @@ class Run {
   ) {
     this.#on = on;
     this.#asker = given.asker;
+    this.#nextHead = given.nextHead;
     this.#onlyIfEmpty = given.onlyIfEmpty;
     this.#replacing = given.replacing;
     this.#share = given.share;
@@ -293,6 +296,7 @@ class Run {
     const book = this.#book;
     // Whoever sends seals that nothing asks for has another book than this one.
     if (book === undefined || !this.#areUnlike || this.#seals.size > 0) throw no("broken");
+    if (this.#nextHead !== undefined && book.closed?.next === undefined) throw no("broken");
     const by = this.#asker.card;
     const seals = this.#used.flatMap((seal) =>
       seal.key === book.key.number ? [{ by, seal }] : [],
@@ -488,6 +492,20 @@ class Run {
           (says.next === undefined || openSuccessors.some((child) => child !== says.next))
         ) {
           throw no("not-next");
+        }
+        // When `nextHead` is specified, atomically require the named successor to still be open
+        // at the exact reconciled head so a concurrent guest transfer cannot sneak in just before close.
+        if (this.#nextHead !== undefined) {
+          if (says.next === undefined) throw no("broken");
+          const child = this.#on.store.shares.share(says.next);
+          if (
+            child === undefined ||
+            child.overAt !== undefined ||
+            child.place !== this.#nextHead.place ||
+            child.last !== this.#nextHead.entry
+          ) {
+            throw no("not-next");
+          }
         }
         return {};
       }

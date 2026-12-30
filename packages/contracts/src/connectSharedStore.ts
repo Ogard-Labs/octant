@@ -202,6 +202,16 @@ export const ConnectSharedAddRequest = Schema.Struct({
    * this book replaces the named predecessor and that predecessor has not ended.
    */
   replacing: Schema.optional(ConnectSharedId),
+  /**
+   * For closing a predecessor with `{ kind: "close", next }`: refuse atomically unless the
+   * named successor is still open at this exact head.
+   */
+  nextHead: Schema.optional(
+    Schema.Struct({
+      place: PositiveInt,
+      entry: Digest,
+    }),
+  ),
 });
 export type ConnectSharedAddRequest = typeof ConnectSharedAddRequest.Type;
 export const decodeConnectSharedAddRequest = Schema.decodeUnknownSync(

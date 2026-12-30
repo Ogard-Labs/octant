@@ -7,7 +7,11 @@
 
 import { randomBytes } from "node:crypto";
 import type { ConnectSharedSays, ConnectSharedStatement } from "@octant/contracts/connect-shared";
-import type { ConnectShareHead, ConnectShares } from "@octant/contracts/connect-shared-store";
+import type {
+  ConnectSharedAddRequest,
+  ConnectShareHead,
+  ConnectShares,
+} from "@octant/contracts/connect-shared-store";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import {
   libraryListOf,
@@ -474,6 +478,7 @@ export class SharedSync {
       kept: KeptShare,
     ) => SharedStop | undefined | void | Promise<SharedStop | undefined>,
     options?: {
+      readonly nextHead?: ConnectSharedAddRequest["nextHead"];
       readonly onlyIfEmpty?: true;
       readonly replacing?: ConnectShareHead["share"];
     },
@@ -501,6 +506,7 @@ export class SharedSync {
         ...request,
         ...(options?.onlyIfEmpty === true ? { onlyIfEmpty: true as const } : {}),
         ...(options?.replacing === undefined ? {} : { replacing: options.replacing }),
+        ...(options?.nextHead === undefined ? {} : { nextHead: options.nextHead }),
       });
       if (reply.status === "done") {
         computer.wrote(share, { entries: request.entries, keys: made });
@@ -513,10 +519,10 @@ export class SharedSync {
       const previousPlace = kept.book.place;
       const notRead = await this.#readBook(share);
       if (notRead !== undefined) return notRead;
-      // When Connect rejects a replacement write with `not-next` even though `share` itself
-      // did not advance, the replacement condition failed (predecessor closed or changed).
+      // When Connect rejects a guarded replacement write with `not-next` even though `share`
+      // itself did not advance, the replacement guard itself failed (predecessor or successor changed).
       if (
-        options?.replacing !== undefined &&
+        (options?.replacing !== undefined || options?.nextHead !== undefined) &&
         reply.why === "not-next" &&
         computer.share(share)?.book.place === previousPlace
       ) {
@@ -534,6 +540,7 @@ export class SharedSync {
     share: string,
     head: Pick<ConnectShareHead, "place" | "last">,
     next?: string,
+    nextHead?: ConnectSharedAddRequest["nextHead"],
   ): Promise<SharedStop | undefined> {
     const computer = this.#computer;
     const { own } = computer;
@@ -565,6 +572,7 @@ export class SharedSync {
       share: share as ConnectShareHead["share"],
       entries: [signed],
       seals: [],
+      ...(nextHead === undefined ? {} : { nextHead }),
     });
     if (reply.status !== "done") return reply;
     computer.closedElsewhere(share, signed);

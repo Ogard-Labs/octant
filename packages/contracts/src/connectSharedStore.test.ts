@@ -88,6 +88,19 @@ describe("what a computer sends", () => {
     expect(() =>
       decodeConnectSharedAddRequest({ ...withReplacing, replacing: "not-a-share-id" }),
     ).toThrow();
+    const withNextHead = {
+      share: SHARE,
+      entries: [entry],
+      seals: [],
+      nextHead: { place: 2, entry: DIGEST },
+    };
+    expect(decodeConnectSharedAddRequest(withNextHead)).toEqual(withNextHead);
+    expect(() =>
+      decodeConnectSharedAddRequest({
+        ...withNextHead,
+        nextHead: { place: 0, entry: DIGEST },
+      }),
+    ).toThrow();
   });
 
   it("invites with a locked note of the one size that all have", () => {

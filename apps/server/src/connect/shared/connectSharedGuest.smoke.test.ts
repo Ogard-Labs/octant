@@ -1916,4 +1916,90 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     await ben.looks();
     expect(ben.status.others.some((o) => o.share === nextShareId)).toBe(true);
   }, 20_000);
+
+  it("rejects predecessor close atomically when a concurrent successor write lands just before close", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+
+    const written = await anna.has.write("Initial Public Text");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await anna.looks();
+    await annaTwo.looks();
+    await anna.looks();
+    await annaTwo.looks();
+    await annaTwo.has.write("Initial Public Text", { canvasId });
+    await ben.looks();
+
+    const { list } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+
+    let nextShareId: string | undefined;
+    let sawNextHead = false;
+    let racedSuccessorBeforeClose = false;
+    anna.instead.add = async (request) => {
+      if (request.share !== share) {
+        nextShareId = request.share;
+        return await anna.service.add(request);
+      }
+      if (
+        !racedSuccessorBeforeClose &&
+        nextShareId !== undefined &&
+        request.entries.some(
+          (entry) =>
+            (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "close",
+        )
+      ) {
+        racedSuccessorBeforeClose = true;
+        sawNextHead = request.nextHead !== undefined;
+        // Another owner computer mutates `nextShareId` right before `anna`'s close lands!
+        await annaTwo.looks();
+        await annaTwo.does({
+          kind: "change-right",
+          share: nextShareId as typeof share,
+          person: 1,
+          may: "view",
+        });
+      }
+      return await anna.service.add(request);
+    };
+
+    // Connect MUST atomically reject `anna`'s close because `nextShareId` moved past `nextHead`!
+    const refusal = await anna.refusal({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed,
+    });
+    delete anna.instead.add;
+    expect(racedSuccessorBeforeClose).toBe(true);
+    expect(sawNextHead).toBe(true);
+    expect(refusal).toBe("membership-changed");
+    // Predecessor stays open (never finalized blindly over a mutated successor)!
+    await anna.looks();
+    expect(anna.status.own.some((o) => o.share === share)).toBe(true);
+  }, 20_000);
 });

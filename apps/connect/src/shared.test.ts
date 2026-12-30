@@ -1568,6 +1568,26 @@ describe("how much there may be", () => {
     // Legitimate new post-replacement `give` (without `replacing`) succeeds cleanly.
     expect(await anna.says(next5, says.give(1, "view", [ben.first.card]))).toBe("done");
     expect(ben.hears(next5)).toBeDefined();
+
+    // 5. Opposite ordering: if another computer lands a transfer on `next` just before `pred` closes
+    //    with `{ kind: "close", next }` carrying `nextHead`, Connect atomically rejects the stale close!
+    const pred6 = await anna.begins();
+    expect(await anna.lets(ben, pred6, "edit")).toBe(1);
+    const next6 = await anna.begins({ after: pred6 });
+    expect(await anna.writes(next6)).toBe("done");
+    const staleNextHead = { place: next6.last.place as never, entry: next6.last.entry };
+    // Concurrent transfer advances `next6` before `pred6`'s close arrives.
+    expect(await anna.says(next6, says.give(1, "edit", [ben.first.card]))).toBe("done");
+    const staleClose = pred6.run(anna.first.card, clock.now, {
+      kind: "close",
+      next: next6.share,
+    });
+    expect(await anna.adds({ ...staleClose.request, nextHead: staleNextHead })).toBe("not-next");
+    expect(theStore().shares.share(pred6.share)?.overAt).toBeUndefined();
+    // Re-reconciling and closing with the current `nextHead` succeeds cleanly.
+    const freshNextHead = { place: next6.last.place as never, entry: next6.last.entry };
+    expect(await anna.adds({ ...staleClose.request, nextHead: freshNextHead })).toBe("done");
+    expect(theStore().shares.share(pred6.share)?.overAt).toBe(clock.now);
   });
 
   test("is two thousand that somebody is in, and ten thousand books of one owner", async () => {
