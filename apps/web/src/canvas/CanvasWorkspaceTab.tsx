@@ -3878,7 +3878,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           }
           triggerTooltip={
             activeDirection === undefined
-              ? "Design directions"
+              ? "Other versions of this design to compare"
               : `Design directions, ${activeDirection.name}`
           }
           triggerVariant="ghost"
@@ -3889,6 +3889,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             data-testid="canvas-directions-bar"
             role="toolbar"
           >
+            {(displayedDefinition.directions ?? []).length > 0 ? null : (
+              <span className="canvas-workspace-tab__tool-label">
+                A direction is another version of this design, kept beside it to compare.
+              </span>
+            )}
             {(displayedDefinition.directions ?? []).map((dir) => (
               <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
                 <OctantButton

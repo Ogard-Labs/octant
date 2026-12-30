@@ -1981,6 +1981,12 @@ describe("computeFitView", () => {
     expect(pan.y + 900 * zoom).toBeLessThanOrEqual(pane.height);
   });
 
+  it("keeps a phone frame's foot clear of the floating tools", () => {
+    const pane = { width: 1032, height: 912 };
+    const { zoom, pan } = computeFitView(pane, { width: 390, height: 844 });
+    expect(pan.y + (844 + 32) * zoom).toBeLessThanOrEqual(pane.height - 56);
+  });
+
   it("shows no strip of the next slide beside the one it fits", () => {
     const pane = { width: 640, height: 880 };
     const { zoom, pan } = computeFitView(pane, { width: 1920, height: 1080 }, 0, true);

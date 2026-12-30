@@ -110,7 +110,7 @@ export const CANVAS_LOOKS: ReadonlyArray<CanvasLook> = [
   look(
     "quiet",
     "Quiet",
-    "Neutral greys and one blue accent, close to the app.",
+    "Neutral grays and one blue accent, close to the app.",
     "Specs, reviews, plans, and everyday documents.",
     { heading: GEIST, body: GEIST, mono: GEIST_MONO, radiusSm: "6px", radiusMd: "10px" },
     {

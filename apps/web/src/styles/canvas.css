@@ -4580,7 +4580,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  min-height: 60vh;
+  /* Never taller than the dialog leaves for it, so the stage's middle is seen. */
+  min-height: min(60vh, 37.5rem);
 }
 
 .canvas-flow-player__bar {
@@ -4634,6 +4635,12 @@
 .canvas-flow-player__screen {
   display: grid;
   overflow: hidden;
+}
+
+/* A wireframe is played at its device's own height, however little is on it:
+   cut to its content it left the lower half of the window blank. */
+.canvas-flow-player__mockup > .canvas-mockup__frame {
+  height: 100%;
 }
 
 /* A transition with motion moves to its screen the way a deck moves between

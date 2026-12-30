@@ -959,7 +959,10 @@ and every export are unchanged.
   or an undo, opens it again on the new text.
 - **Inserting a block.** `/` opens a menu of the text's own forms and of typed
   blocks, whole under the caret, or over it where there is too little room
-  under it in the pane: a callout or a table is added as a block after the text, never as
+  under it in the pane. Every row has an icon, and the rows stand in two groups:
+  **In the text**, whose **Simple table** is one written in the text, and **Below
+  the text**, whose **Table** is a block to sort and filter. The formatting bar
+  steps aside while the menu is open. A callout or a table is added as a block after the text, never as
   markup inside it. A table starts with two text columns and an empty row,
   and a callout with a placeholder; nothing is made up. **Chart of** each
   sheet of the Canvas whose columns after the first hold numbers adds a chart
@@ -1453,7 +1456,8 @@ dock and the expanded Studio; a tab already names its document), and the
 version. What changes how it is worked on follows as icon buttons with
 tooltips: **Undo** and **Redo**, **Outline** and **Reading view**, then
 **Width** for a mockup, design or flow, with the rarer text-size, long-label
-and empty-data tests behind it, and **Directions** where a design can branch,
+and empty-data tests behind it, and **Directions** where a design can branch
+(its panel says what a direction is until there is one),
 which keep their words. **Save** shows while something is unsaved, and the
 agent's mark while it edits. **Comments** and **Share** stand at the end as
 words, then one **…** menu. A Design Studio document keeps the Studio's own bar
@@ -5742,7 +5746,9 @@ agent co-editing cues without widening frame isolation.
   adds one of the usual size inside the layer clicked. A layer is
   listed by what it is and what it says ("Heading, Octant 2.0"), never by its
   tag; the tag and its id stand in monospace beside the picked layer's name in
-  **Inspect**. Only a layer with words of its own shows them: a container says
+  **Inspect**. There a color from the app reads as its name ("Surface") until its
+  field is edited, and a choice nobody made reads **Not set** or, for what the
+  text takes from around it, **Inherit**. Only a layer with words of its own shows them: a container says
   its kind and the name the design gives it ("Section, Hero"), because one that
   repeated the text inside it made every row of a branch read the same
   (2026-12-28). A container folds. The two outermost levels start unfolded and

@@ -94,7 +94,7 @@ const STUDIO_ICONS = [
   { label: "Calendar", icon: Calendar },
   { label: "Time", icon: Clock },
   { label: "Done", icon: Check },
-  { label: "Favourite", icon: Star },
+  { label: "Favorite", icon: Star },
   { label: "Locked", icon: Lock },
   { label: "World", icon: Globe },
   { label: "Explore", icon: Compass },

@@ -221,7 +221,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
       ? "This artifact wears no look: its blocks use the workspace colors."
       : wornLook !== undefined || wornScheme !== undefined
         ? `This artifact wears ${props.current.name}, ${wornScheme ?? "light"}. Every block and brand design draws in it, wherever the artifact is shown.`
-        : `This artifact follows ${props.current.name}${props.current.source === undefined ? "" : ` (${props.current.source})`}. Its charts, tables, and brand designs draw in its colours.`;
+        : `This artifact follows ${props.current.name}${props.current.source === undefined ? "" : ` (${props.current.source})`}. Its charts, tables, and brand designs draw in its colors.`;
   const reset =
     props.current === undefined ? undefined : (
       <OctantButton
