@@ -70,7 +70,7 @@
   Project the prompt recorded, whichever window, device or host turn raised
   it, and its answer is kept as a local window's is, journaled as the device.
   The three rules below hold for a local window and for every other device
-  session (a device the hub introduced, an agent grant):
+  session (an unproved device, an agent grant):
   - A local window answers its own turns' prompts, and any prompt raised by
     a host-owned turn or by a paired device's turn on a thread that window
     may drive (bound to the Project the prompt recorded; no window binding
@@ -268,7 +268,7 @@
     device the host's own person paired, which is that person: it lists and
     answers any prompt whose thread still stands in the recorded Project,
     whichever window's turn raised it, and its answer is journaled as the
-    device (maintainer decision, 2026-11-16; built). A hub-introduced device's
+    device (maintainer decision, 2026-11-16; built). An unproved device's
     turn may use a grant, and its prompt covers one call and records nothing,
     whoever answers; that device answers only its own turn's prompts, once.
   - When an update signed by the pinned publisher key stays within the
@@ -557,8 +557,7 @@ with the call and draws it under the tool row
   `{ mode, threadId, turnId, toolCallId, name, inputJson }`, which the remote
   gateway forwards as it forwards `connector-app-run`. Unlike that read, the
   call can change things through its connector, so it carries no catalogued
-  remote action: a device paired at Approve and steer or Read only, a
-  hub-introduced device and an agent grant are refused before the route runs.
+  remote action: a device paired at Approve and steer or Read only, an unproved device and an agent grant are refused before the route runs.
   The host checks, in order, and refuses with the first that fails:
   `not-allowed` (a local window or a device the host's own person paired at
   Full, that may read the thread; never an agent grant), `app-unavailable`
@@ -715,8 +714,7 @@ and each switch separately. **Add only** in the dialog sends
 `installOnly`, which installs the server and leaves Trust and Turn on as the
 person's own steps (maintainer decision, 2026-11-13; built). Only a local
 window or a device the host's own person paired may add one
-(`/api/extensions/user-servers`; maintainer decision, 2026-11-12); a
-hub-introduced device and an agent grant cannot. A value the person
+(`/api/extensions/user-servers`; maintainer decision, 2026-11-12); an unproved device and an agent grant cannot. A value the person
 marks secret never enters the package: the host stores it in the credential
 broker's own namespace for these secrets (`/v1/mcp-server-credentials/*`, the
 `mcp-server-credential` Keychain service or Secret Service attribute) and the
@@ -1751,7 +1749,7 @@ person's click on Sign in is the acknowledgment: there is no vendor terms
 text for a server they added themselves. A paired device starts, finishes and removes a sign-in as a local window does;
 the grant is still stored only in the host's credential broker (maintainer
 decision, 2026-11-12; built under **Finishing a connector sign-in from a paired
-device** below). A restricted or hub-introduced device is refused sign-in
+device** below). A restricted or unproved device is refused sign-in
 state altogether: the route's dispatch admits only the host's own person, local
 or paired, so no read of the last known state is offered to it.
 
@@ -1778,9 +1776,8 @@ answer is shown in its words, and a failed request says that it failed. Agent
 access is not set from the row; it stays set on the computer that
 owns the connector. The section appears only in the window's own Settings: not
 in a paired browser's Settings, not in a window that is itself only a client,
-and not when no other computer is linked. No hub offer, Provisioning, copied
-grant, copied key or copied approval is involved, and each computer keeps its
-own sign-in. Rationale: offers through a hub and copying a grant between
+and not when no other computer is linked. No setup offer, copied grant, copied key or copied approval is involved, and each computer keeps its
+own sign-in. Rationale: offering the grant and copying it between
 computers were rejected because each would move a credential or a decision off
 the computer that owns it.
 
@@ -1793,8 +1790,7 @@ device presses **Sign in**; tokens, the code verifier and any device code
 never leave the host's credential broker either way.
 
 - **Who.** Only a `person-paired-device` principal begins or finishes a
-  sign-in this way, over its signed session on the private listener. A device
-  the hub's roster introduced, an agent grant, a routine and a caller with no
+  sign-in this way, over its signed session on the private listener. An unproved device, an agent grant, a routine and a caller with no
   session are refused before the broker is asked, as today. The device
   that begins an attempt is recorded on it (its id, session and credential
   generation), and only that device may complete it remotely; a local window

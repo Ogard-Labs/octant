@@ -95,7 +95,7 @@ keeps the private document. Further turns never change an existing link.
   `public-link`, format `share-document`, and only after the person approves
   the export approval card, in a local window or on a paired device (maintainer
   decision, 2026-11-12). A device the host's own person paired prepares and
-  approves as a local window does, and a hub-introduced or restricted device is
+  approves as a local window does, and an unproved or restricted device is
   refused (`resolvePersonCanvasContext` in `apps/server/src/canvasRoutes.ts`).
   Paired Chat, Work and Code threads use the same Canvas reader and link list
   as the host. Opening a Canvas exposes its existing public links and Copy link
@@ -119,7 +119,7 @@ keeps the private document. Further turns never change an existing link.
   write, share, export, public-link change and Settings change as a local window
   does (maintainer decision, 2026-11-12): each of those routes resolves a
   device the host's own person paired through `resolvePersonCanvasContext` in
-  `apps/server/src/canvasRoutes.ts`, and a hub-introduced or restricted device
+  `apps/server/src/canvasRoutes.ts`, and an unproved or restricted device
   is refused. Both plain create and Import HTML from a device the host's own
   person paired resolve the request's named mode and Project and journal the
   device as actor while keeping the person as version author. Not built yet:
@@ -127,7 +127,7 @@ keeps the private document. Further turns never change an existing link.
   by the host's own person at Full can view, create/update (when the host's
   self-hosted share service is configured), copy, and revoke public links from
   the Canvas detail view (`apps/mobile/src/canvas/CanvasDetailView.tsx`), while
-  restricted, watching, and hub-introduced sessions see only read-only link
+  restricted, watching, and unproved sessions see only read-only link
   listing/copy and receive `403` on mutations.
   _Rationale:_ a paired device's window has no active Project, and the shell
   route that sets one is local-only, so the window rule left every paired

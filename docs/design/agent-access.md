@@ -59,7 +59,7 @@ Out of scope: outside agents answering approvals, choosing a level above their
 grant's own, adding
 or binding Projects, reading credentials, changing settings, administering the
 listener, pairing, or other grants; agent-to-agent work between hosts (that is
-[Hub and spokes](hub-and-spokes.md)); and any path over the public internet
+[Linked computers](hub-and-spokes.md)); and any path over the public internet
 (AA-11).
 
 ## 3. Conceptual design
@@ -96,7 +96,7 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
    host serves the same endpoint with a bearer agent key. Generic clients do not
    pin a self-made certificate, so direct access needs a certificate the client
    trusts: the listener's Tailscale certificate
-   ([Hub and spokes](hub-and-spokes.md), H14), which the person turns on after
+   ([Linked computers](hub-and-spokes.md), decision H14), which the person turns on after
    the certificate-transparency note. Direct access is off per grant until the
    person chooses it, because a bearer key can be replayed by whoever holds it.
 3. **Local MCP clients (AA-12; maintainer decision, 2026-11-14).** An MCP
@@ -451,8 +451,7 @@ included, as the endpoint does.
   catalogued as `settings.read-non-secret` and `agent-access.revoke`), and
   `.../approve` with a chosen grant only from one at Full (no catalogued
   action). Each takes the request id in a JSON body and answers the address
-  the browser follows back to the app. A local window, a device the hub's
-  roster introduced and an outside agent are refused.
+  the browser follows back to the app. A local window, an unproved device and an outside agent are refused.
 - **The approval screen** is the web app's root with `?appSignIn=<id>`,
   opened in a browser paired to Octant. It stays at the root because the
   packaged web app loads its scripts relative to the page, so from a deeper

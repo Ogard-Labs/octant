@@ -71,8 +71,7 @@ intent at the moment of action instead:
   the outside sources with their last read.
 - The person approves (including **Remember for this Project**) and stops
   control of this Mac at a local window or a device the host's own person
-  paired (`actsAsHostPerson`), recorded with that actor and timestamp; a
-  hub-introduced or restricted device, agent, routine, hub, or peer host is
+  paired (`actsAsHostPerson`), recorded with that actor and timestamp; an unproved or restricted device, agent, routine, or peer host is
   refused (maintainer decisions, 2026-11-12 and 2026-11-19; built). A desktop
   lease's approvals are asked in the thread.
 - Stop, cancellation, a changed authority, or turning the plugin off revokes
@@ -229,5 +228,5 @@ is that person, so it lists and stops every session on the host, whichever
 window's turn started it, naming the session by its exact thread and
 authority; the stop is recorded as the person's from a device they paired
 (maintainer decision, 2026-11-16; built). Its approval answers stay with the
-sessions its own turns started. A device the hub's roster introduced, an
+sessions its own turns started. An unproved device, an
 agent grant and a caller with no session are refused.

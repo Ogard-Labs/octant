@@ -14,18 +14,11 @@ mechanisms are:
   that secret and bound to its origin. Another OS user, an `ssh -L` forward,
   or a proxy that rewrites `Host` reaches the listener but gets no capability
   (the local client context under [Process topology](../architecture.md#process-topology) has
-  the flow). The hub-and-spoke design adds one more way, built: an owner
-  device the person marked holds window authority on a host that put it
-  on its own owner list. On the product routes it acts as the person with no
-  unlock (maintainer decision, 2026-11-30); on the owner routes, and
-  everywhere while the person requires an unlock of it, it does so for a
-  request signed by a key its platform uses after the person proves presence,
-  or for a short administration window after one
-  ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+  the flow).
   A paired remote client keeps its own device-session path (device key,
   pinned host identity, session) and never holds the bridge secret; an
   authenticated session on that path carries what a local window's capability
-  carries (maintainer decision, 2026-11-12). Built for a device the host's own person paired, on every route the private listener forwards ([Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)); for a device the host knows only through the hub's roster, the owner-device path above is the only one that gives a device window authority.
+  carries (maintainer decision, 2026-11-12). Built for a device the host's own person paired, on every route the private listener forwards ([Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)); for an unproved device, the owner-device path above is the only one that gives a device window authority.
   **A native Nightly main is admitted per window.** Octant Nightly never holds
   the bridge secret. Its window registration adds a main-only token, distinct
   from the window capability and renderer identity, that Stable's main hands
@@ -41,8 +34,8 @@ mechanisms are:
   expiry, revocation and lease loss end it. A request with a renderer origin,
   a forwarded remote principal, an ordinary local window's capability, or
   another window's capability or window ID is refused. Administrative routes
-  (hub, private listener, remote devices and pairing, launch sessions, owner
-  unlock, host identity, window registration, provider sign-in and provider
+  (public entrance and linked computers, private listener, remote devices and pairing,
+  launch sessions, host identity, window registration, provider sign-in and provider
   removal) stay secret-only. Ordinary renderer requests have the token header
   stripped, and the Nightly main keeps the token in memory only
   ([Octant Nightly](nightly-app.md)). On Linux the window registration
@@ -212,8 +205,8 @@ mechanisms are:
 
     Who is asking is not on the list. A device the host's own person paired
     sets a thread, a Project, or the default to Full access and starts a
-    thread there exactly as a local window does, with no owner-device
-    requirement and no extra unlock, and an agent grant runs at Full access
+    thread there exactly as a local window does, with no
+    extra unlock, and an agent grant runs at Full access
     when the person chose that level for the grant (maintainer decision,
     2026-11-12). An agent creating,
     confirming, resuming, editing, deleting, or running a routine now is not
@@ -223,13 +216,8 @@ mechanisms are:
     commands from such a device in Work and Code and journals the device as
     their actor; the paired browser's shell and the phone show the thread
     mode, the Project default, and the default for new threads, with the
-    one-time warning (once per host on the phone). A device the host knows
-    only through the hub's roster, and a device whose approval the host's
-    journal does not prove, are still refused, except an owner device the
-    host honors as its person (maintainer decision, 2026-11-30); an owner
-    device the person requires an unlock of raises a level only through the
-    owner route with its own unlock
-    ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+    one-time warning (once per host on the phone). A device whose approval the host's
+    journal does not prove is still refused.
 
     Rationale: the same agent already holds an unwrapped shell and an open
     network at this level, so an ask on a download, a site, a Model Context
@@ -243,13 +231,7 @@ mechanisms are:
     sessions, the journal recording every action with the device as its
     actor, and revocation, which ends the device's reach at once. The earlier
     2026-11-12 Full-access scope hold is retired (maintainer decision,
-    2026-12-11). A device the hub's roster introduced is refused Full access
-    unless the host honors it as an owner device acting as its person
-    (maintainer decision, 2026-11-30). One the person requires an unlock of has
-    no unlock of its own for the choice on these routes (maintainer decision,
-    2026-11-13) and reaches Full access only through the hub's owner posture
-    recovery
-    ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+    2026-12-11). An unproved device is refused Full access.
     On Windows, Strict confinement covers Codex Strict phase 1 and AppContainer
     extension workers; AppContainer-boxing arbitrary Windows shells and
     non-Codex CLIs below Full access is dropped (maintainer decision,
@@ -467,8 +449,8 @@ mechanisms are:
     Only a local person or an authenticated device paired by that person may
     change custom policies or grants, or turn Strict off. The shared activation
     rules allow an authenticated restricted device to turn Strict on; an agent
-    grant cannot change protection. Agents, model output, repository manifests and hub-only
-    devices cannot grant it. Journals preserve the actor; bounded audit records
+    grant cannot change protection. Agents, model output, repository manifests and
+    unproved devices cannot grant it. Journals preserve the actor; bounded audit records
     omit commands, raw paths, contents and secrets.
 
     Direct file tools use handle-bound operations. Launch planners cover shell,
@@ -889,7 +871,7 @@ is granted in place of what was taken away.
   and a turn that runs at a level of its own, keeps the level it started with.
   Raising or lifting the limit gives no thread its earlier level back.
 - **Refused or held.** A person or an agent that asks for a level above it (a
-  new thread, a level change, the Project's start level, an owner's unlock) is
+  new thread, a level change, the Project's start level) is
   refused with a sentence that names the limit and where to change it. A start
   nobody is at hand to choose again (a routine, a coordinator's worker) goes on
   at Ask first instead. A thread moved into the Project is lowered with the
@@ -901,7 +883,7 @@ is granted in place of what was taken away.
   setting a limit stops the Project's runs at their next step, as any change to
   the Project does, until they are reauthorized.
 - **Who sets it.** Only the host's own person: at a local window, or on a device
-  they paired. A restricted or hub-introduced device and an agent's session are
+  they paired. A restricted or unproved device and an agent's session are
   refused, and no agent tool sets it. `change-project-access-limit` is a command
   of its own, so an older window that changes the start level cannot drop the
   limit; it is journaled as `project.access-limit-changed@1`.
@@ -1366,7 +1348,7 @@ is granted in place of what was taken away.
     name or `server__tool` for a tool of the provider's own MCP server. Each
     change is journaled (`blocked-tools.tool-set@1`) and is the person's act
     at a window or on a device the host's own person paired; an agent grant
-    or a hub-introduced device is refused. The host hands the list to every
+    or an unproved device is refused. The host hands the list to every
     session start and resume of that provider (`blockedTools` on
     `ProviderSessionStart`), read at that launch, at every level and with or
     without Strict. Claude Code gets it as `disallowedTools` and its gate
@@ -1551,7 +1533,7 @@ is granted in place of what was taken away.
   [Server Projects: Paired devices](server-projects.md#paired-devices)).
   Each is covered under
   [Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing).
-  A device the host knows only through the hub's roster is unchanged.
+  An unproved device is unchanged.
 
   **Provider reach Octant no longer narrows** (maintainer decision,
   2026-11-16; partly built: Ollama off loopback, Bedrock's AWS profile and
@@ -1858,13 +1840,8 @@ is granted in place of what was taken away.
   session-only Full access is gone, and a session grant left from before is
   revoked on the thread's next mode change. A device the host's own person
   paired raises a thread to Full access and starts one there as a local window
-  does ([the Full access rule](#guardrail-levels-and-strict)), and so does an owner
-  device the host honors as its person (maintainer decision, 2026-11-30). Any
-  other device the host knows only through the hub's roster, an owner device
-  the person requires an unlock of included, may lower a
-  thread but cannot raise one to Full access or start one at Full access (the
-  per-command owner unlock these routes took was removed, maintainer decision,
-  2026-11-13); the host refuses those at the route with "Full
+  does ([the Full access rule](#guardrail-levels-and-strict)), and an unproved device
+  cannot; the host refuses those at the route with "Full
   access is chosen in the Octant window on this host. `octant agent` keeps
   sending Full access exactly when the Project remembers it, and
   `octant agent --access <mode>` asks for any mode on a new thread:
@@ -1907,7 +1884,7 @@ is granted in place of what was taken away.
   under the current posture, so the person's next answer is judged against
   it. A denial is delivered whatever the posture became, Plan included. This
   holds for Code provider and app-managed tool approvals
-  (`answer-provider-approval`, and an owner device's answer), Work requests
+  (`answer-provider-approval`), Work requests
   (`resolve-work-request`), and native-harness approvals in every mode,
   where a child's request follows its parent thread's posture. Chat declines
   every provider approval, so nothing there is answered. Rationale:
@@ -1928,7 +1905,8 @@ is granted in place of what was taken away.
   ([Provider runtimes](runtime-acp.md#the-threads-own-persistence)).
   Anyone who may answer the ask may keep it for the session, in Work as in
   Code: a window on this computer, a device paired at Full or at Approve and
-  steer, and a hub-introduced device within its Act item. Plan still refuses an allow. Every answer the host refuses
+  steer, and an unproved device
+  where its route admits the answer. Plan still refuses an allow. Every answer the host refuses
   names its reason in words, among them a request that no longer waits (it
   was answered, withdrawn, or its turn ended), Plan, and a provider session
   that is gone; a delivered answer is journaled as `approval-answered` on the
@@ -2267,12 +2245,9 @@ is granted in place of what was taken away.
   AgentRun authorization admits, the same one the Agents center applies. A Chat
   thread's subagents are listed to such a window alone. The read takes a local
   window and any paired device the overview read admits (one the person paired
-  at any level, one the hub introduced), and for a device only the hub
-  introduced it leaves out the Code Projects the Act item does not name, as that
-  device's Projects read does. An agent grant's session is refused. A host
+  at any level, an unproved one). An agent grant's session is refused. A host
   answers only for itself: a client merges the answers of the hosts it reaches
-  ([Workspace: Active work](workspace.md#active-work)), and no host or
-  hub makes a row for another.
+  ([Workspace: Active work](workspace.md#active-work)), and no host makes a row for another.
 - **Turn decisions.** A Work or Code turn that cannot continue without the
   person's choice ends its reply with one closing `octant-decision` block: an
   ask (one line, at most 110 characters) and one to four options (at most 60

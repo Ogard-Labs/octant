@@ -10,8 +10,7 @@ trust each other and that mutations name one destination
 ([Security and authority](../architecture.md#security-and-authority)), modes
 and Projects ([Modes](../architecture.md#modes-chat-work-and-code)), and release
 scope ([Current Release Boundary](../architecture.md#current-release-boundary)).
-[Hub and spokes](hub-and-spokes.md) owns the hub, owner devices and the
-roster; [Workspace](workspace.md) owns the icon rail and pages.
+[Linked computers](hub-and-spokes.md) owns links between computers; [Workspace](workspace.md) owns the icon rail and pages.
 
 **Status: approved design 2026-11-14 (maintainer decision); built for paired devices.**
 The list on one host is built: its events, the list rebuilt from them, the
@@ -107,8 +106,7 @@ Each list has one **list host**.
 - **Default.** A computer starts with its own list. Pairing, discovery, membership
   changes and reads never set or change the list host. Existing journal choices,
   including a former system choice of a hub, remain authoritative across
-  restarts. The window needs a direct pairing to use that computer, even
-  when it still appears on a roster. A phone uses the computer it connects to.
+  restarts. The window needs a direct pairing to use that computer. A phone uses the computer it connects to.
 - **Choosing.** Settings › Data & storage › Keep the list on offers this computer
   and computers paired directly with this window. A saved computer without
   a usable pairing remains visible with instructions to pair directly. For now
@@ -147,9 +145,8 @@ Each list has one **list host**.
   private listener forwards both, and every other caller is refused, a read
   included. A window on another
   computer reaches the list as such a paired device, through the paired
-  computer channel. A hub membership or owner mark alone grants no access;
-  the window still needs its own pairing (the product-route distinction in
-  [Owner devices](hub-and-spokes.md#owner-devices)). Agents, routines,
+  computer channel. A link between two computers alone grants no access;
+  the window still needs its own pairing. Agents, routines,
   delegated runs and peer hosts are refused: a peer grant has no to-do item.
 
 ## Sync, conflicts and offline
@@ -367,6 +364,5 @@ and due dates.
 - **Web:** quick add with `#` and `@`, each filter, reorder, Start, and the
   stale read-only list, at desktop and phone width.
 - **Multi-host.** A directly paired window and phone add, edit and tick the
-  same to-do on their chosen computer, and both see the change. A roster
-  introduction alone cannot read it. Replaying a former system choice twice
+  same to-do on their chosen computer, and both see the change. An unproved device cannot read it. Replaying a former system choice twice
   keeps the original host and creates no local list.

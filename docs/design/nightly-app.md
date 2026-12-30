@@ -66,8 +66,8 @@ Nightly publication still needs: the maintainer checks.
    window's native lease. The token is neither the renderer's window
    capability nor Octant's administrative bridge secret, and it ends with the
    lease. Administration stays with Octant and is hidden in Nightly: remote
-   access and the private listener, hub administration, device pairing and
-   paired computers, launch sessions, owner unlock and host identity.
+   access and the private listener, public entrance administration, device pairing and
+   paired computers, launch sessions and host identity.
    The channel classification below and the host's token admission are
    built; the brokered flows that use it are planned.
 2. **Embedded Browser parity blocks publication.** Every gap in the embedded
@@ -261,8 +261,7 @@ extension install leaves its package files in Nightly.
   link.
 - **What stays behind.** Everything that belongs to Octant's host: its
   identity, private listener and certificates, paired devices and push
-  registrations, direct computer links and wake reports, hub membership,
-  artifact sync membership, service and owner records, logs, caches and
+  registrations, direct computer links, artifact sync membership, service and owner records, logs, caches and
   health samples. A received conversation keeps its history. Move receipts,
   unfinished transfers and incoming Git handovers stay with the computers
   that approved them. Cloud document connections and grants stay with the
@@ -1629,10 +1628,8 @@ so the link scheme does not appear in it.
 - **Never a host.** `octant-nightly` never starts, stops, installs, upgrades or
   runs a host, and never writes a login or boot service, so it can never own or
   migrate Octant's data. `server start|stop|restart|enable|disable|run|install|upgrade|uninstall`,
-  `web --dev` and `hub disable --remove-service`
-  refuse before anything runs, and help lists only what it offers. `hub disable`
-  never prints a boot-service command either, and `hub enable` turns nothing on
-  in either tool since 2026-12-14. On Nightly's
+  and `web --dev`
+  refuse before anything runs, and help lists only what it offers. On Nightly's
   own data, `server status` and `server logs` refuse and name
   `octant-nightly status` and its own host's log, because the only service
   they read is Octant's. When no host is running, a command that `octant`

@@ -677,7 +677,7 @@ hold for every action in it:
     the host as for reads. A login whose token lacks the `api` scope reads
     but cannot write; GitLab's 403 answers `refused/failed`.
     - **A separate write path.** The shared pull-request actions reach the
-      reviewer, hub shared pull requests, the Project ports and the
+      reviewer, pull requests shared between linked computers, the Project ports and the
       thread-scoped port, so they stay GitHub-only and refuse a plugin forge.
       A separate router surface answers a plugin forge's writes, and only the
       GitLab authority holds it. Each write checks every capability its
@@ -1025,7 +1025,7 @@ hold for every action in it:
 | Close or reopen                            | Person or agent                                                                                                 | No card outside Strict; under Strict asks below Full access                                                                                                                                                                                                                                                                                                                        | Deleting the branch; reopening a merged pull request                                                                                                                            | Yes (`update-pull-request` with `state`; the person's `actions` route)                                                                                                                                                                                                                                                                |
 | Watch its own pull request                 | Agent or person                                                                                                 | None at any level                                                                                                                                                                                                                                                                                                                                                                  | Plan; a host-started turn; another pull request                                                                                                                                 | Yes (the tool's `watch` and `unwatch`; see Merge when ready and Auto-fix)                                                                                                                                                                                                                                                             |
 | Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread unless the person turned Agents may merge off | None while the Project's Agents may merge switch is on (the default); otherwise the person's approval for that one merge or a routine's merge choice; reviewed head SHA and required checks                                                                                                                                                                                        | Hub or peer hosts                                                                                                                                                               | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge with no card under the switch or a routine's merge choice, and with the person's approval of that one merge (`merge-pull-request`) otherwise |
-| Rebase a stack                             | Person on a window or a device paired as the person; not built for agents                                       | The person's Confirm stack rebase for the heads it names; each layer pushed with force-with-lease on that head                                                                                                                                                                                                                                                                     | Agents, other paired devices, hub or peer hosts                                                                                                                                 | Yes: every attempt, with each layer's old and new head and who asked                                                                                                                                                                                                                                                                  |
+| Rebase a stack                             | Person on a window or a device paired as the person; not built for agents                                       | The person's Confirm stack rebase for the heads it names; each layer pushed with force-with-lease on that head                                                                                                                                                                                                                                                                     | Agents, other paired devices, peer hosts                                                                                                                                        | Yes: every attempt, with each layer's old and new head and who asked                                                                                                                                                                                                                                                                  |
 | GitLab merge request actions               | Person on a local window or their Full pairing, or a Code agent                                                 | As for the same action on GitHub in the rows above (maintainer decision, 2026-12-17); the GitLab authority reads Plan and Agents may comment again                                                                                                                                                                                                                                 | Plan; a quick-action line; a moved head; a device without the host person's Full pairing; what [GitLab actions](#git-and-pull-requests) lists                                   | Yes: the person's `actions` route; an agent's `create`, `update`, `comment` and `review`                                                                                                                                                                                                                                              |
 | GitLab merge and Merge when ready          | Person on a local window or their Full pairing, or a Code agent                                                 | The reviewed head and a permitted method. Agents may merge, a live routine choice or one approval for the agent. The forge waits for checks on auto-merge.                                                                                                                                                                                                                         | Plan, a device without the host person's Full pairing, a moved head or confirmed base, a rebase on a fork, failed or unknown required checks on a confirmed direct merge        | Merge, rebase then stop, join a train, enable auto-merge and let a person cancel it                                                                                                                                                                                                                                                   |
 | GitLab stack merge and retarget            | Person on a local window or their Full pairing, or a Code agent                                                 | As for GitLab merge. Read the chain first and check every head.                                                                                                                                                                                                                                                                                                                    | As above. A train hold or rebase stops before touching the next layer.                                                                                                          | Merge bottom up and retarget each higher layer to the destination once the layer below lands                                                                                                                                                                                                                                          |
@@ -1237,55 +1237,18 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   it reviewed, and the server then reads the repository's required checks and
   refuses unless they pass (`checks-not-passing`, or `checks-unknown` when
   they cannot be read). The local window's confirmed merge sends the same
-  confirmation. No provider, plugin, routine, hub or peer host reaches the
+  confirmation. No provider, plugin, routine or peer host reaches the
   routes. Merge when ready from a paired device is built, under its own rule
   below. An agent's merge on a Project setting or routine is built, under the
-  merge rules above. A paired client's merge needs no owner unlock: the
-  authenticated device is the person, and the reviewed-head confirmation and
+  merge rules above. A paired client's merge needs no unlock: the authenticated device is the person, and the reviewed-head confirmation and
   the required-checks gate are the whole of the check (maintainer decision,
   2026-11-12). Built: a device the host's own person paired at Full access
-  merges as a local window does, with no unlock, and so does an owner device
-  the host honors as its person (maintainer decision, 2026-11-30). No other
-  device can merge yet, one the host knows only through the hub's roster
-  included: the merge routes are in no remote action catalogue, so the host
-  refuses such a device before it reads the switch below, with an unlock or
-  without one. The same merge sent as a checkout operation is refused from it too,
-  where **Agents may merge** used to let it through (2026-12-28;
-  [Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
-  **Owner unlock before a phone or browser merges** is a host switch, off by
-  default and set only from a window on that host
-  (`POST /api/desktop/hub/paired-merge-unlock`; each change is journaled). It
-  changes nothing for now, and its row and its answers say so (2026-12-28). The
-  ask behind it is built and waits until such a device may merge: while the
-  switch is on, the merge, stack, and Merge when ready routes answer a
-  hub-introduced client's request that carries no valid unlock with
-  `owner-unlock-required`, a plain reason, and the host's hub member id, before
-  the service is reached, so nothing merges. The owner device asks the host's
-  owner route (`/api/hub/owner/challenge`, a signed member request) for a
-  challenge bound to the merge route's own method, path, and body hash; only an
-  owner on the host's own list gets one. Its unlock key signs it (the phone's
-  biometric-gated key, or the browser's passkey for the origin that served the
-  page), and the client sends the same body again with the proof in
-  `x-octant-owner-unlock`. The host consumes the challenge, checks the proof
-  against the key on its own owner list (the hub's list while the hub role is
-  on, else the spoke's, under the Owners grant item), refuses a revoked device
-  or the hub's own member, and journals `owner-merge-unlocked` with the owner.
-  A missing, unreadable, replayed, expired, mismatched, unverified, or unlisted
-  unlock is refused with its reason. The reviewed-head confirmation and the
-  required-checks gate still apply after it. A local window's click and a
-  merge from a device the host's own person paired at Full access need no
-  unlock. Hub and peer hosts never merge on a person's behalf.
-  Rationale for the narrower choices taken: the proof names no owner, because
-  the challenge was issued to one owner the owner route authenticated, so the
-  host takes that owner and its key from its own list and never from the
-  request or the hub's roster. The client sends a merge without a proof first
-  and learns from the refusal that one is needed, so it never learns or keeps
-  the switch's state and a host with it off costs nothing. Turning Merge when
-  ready off merges nothing, so it asks no unlock. A stack asks one unlock for
-  the whole stack, because its body names every pull request and is checked
-  whole before anything merges. The switch is offered only beside a host's
-  owner devices; a host left in no hub with it on refuses every such merge
-  with `no-owner-list` rather than merging without an owner.
+  merges as a local window does. No other
+  device can merge: the merge routes are in no remote action catalogue, so the host
+  refuses an unproved device or one below Full. The same merge sent as a checkout operation is refused from it too,
+  where **Agents may merge** used to let it through (2026-12-28). Peer hosts never
+  merge on a person's behalf. A client that reaches an older computer asking for an
+  unlock says so in one sentence and merges nothing.
 - **Stack.** The command lists one to ten pull requests bottom first, each
   with the head the person reviewed. The server reads every one first and
   refuses the stack whole unless each is open and each base is the head
@@ -1498,7 +1461,7 @@ person's own pull request, which Octant reports as `own-pull-request`. No agent
 or routine reaches this route; an agent's review goes through its own
 pull-request tool under the rule in "Merging on the person's say". A device
 the host's own person paired at Full acts here as a local window does and is
-journaled as that device; a device paired below Full, a hub-introduced device
+journaled as that device; a device paired below Full, an unproved device
 and an agent grant are refused before anything decodes. Every attempt that reaches
 the server appends `checkout.project-pull-request-action-recorded@1` as its own
 aggregate before the answer returns: the local user, the Project, the
@@ -1519,7 +1482,7 @@ on an open issue; the computer's own issue browsers stay read-only.
   256 characters.
 - **Who.** The person's tap is the approval, so only a local window or a device
   the host's own person paired at Full gets past the route. A device below
-  Full, a hub-introduced device and an agent grant are refused before anything
+  Full, an unproved device and an agent grant are refused before anything
   decodes. Agents keep their own narrower rule under Issue writes below.
   An answer goes on when the phone's connection drops. The host asks before
   each thing it sends whether that device may still answer, so one revoked
@@ -1605,7 +1568,7 @@ the same Project check and never journaled:
 the pull request's labels, the repository's labels (up to 100), and up to 50
 review threads with their id, path, first author, and the start of the first
 comment. A local window or a device the host's own person paired at Full
-can read it. The host refuses restricted, hub-introduced and agent-grant
+can read it. The host refuses restricted, unproved and agent-grant
 sessions before decoding the query.
 
 **Until checks finish.** A local window or the host person's Full pairing
@@ -2004,7 +1967,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
   thread's own waits (`stop-live-tasks`, `stop-live-task` where the driver
   supports stopping one task alone, `stop-pull-request-wait`, `cancel-wakeup`,
   `run-missed-wakeup`, and `stop-subagent` for managed runs only): windows that
-  cannot open the thread, non-person callers (agents, routines, hub-introduced
+  cannot open the thread, non-person callers (agents, routines, unproved
   devices), and cross-thread targets are refused. Stopping a pull-request wait
   only takes reach away, asks the forge and the Project nothing, checks that
   the thread owns the wait and its start timestamp, and journals the existing
@@ -2133,7 +2096,7 @@ first-party pull request reviewer plugin (`pull-request-reviewer`, component
   is a per-PR opt-in on the pull request review surface
   (`POST /api/code/pull-request-reviews/pr`), off by default. Every mutation
   requires `principalActsAsHostPerson` (a local window or a device the host's
-  own person paired); hub-introduced and restricted devices are refused 403
+  own person paired); unproved and restricted devices are refused 403
   server-side. Every setting change and run record is journaled with
   `eventActorForPrincipal` on `pull-request-review-*` aggregates and rebuilt by
   replay on restart. Per-PR hand-back settings, review runs, and review guides

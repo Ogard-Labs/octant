@@ -301,7 +301,7 @@
       page itself is never offered to the phone's browser: Octant would leave
       the front and stop answering, and the browser holds no cookie for it.
     - **Direct only.** The phone reaches the host on its own addresses. Over a
-      hub's relay or Octant Connect the host refuses the proxy as before, and
+      computer's public entrance or Octant Connect the host refuses the proxy as before, and
       the phone says to use the same network or Tailscale. A pairing without
       a pinned key is asked to pair again, and an app build without the native
       port says it needs a newer app.
@@ -325,12 +325,8 @@
     port-forward controls appear only when `actsAsHostPerson && !readOnly`.
     The host reads who the device is from its own
     record, never from the session. A device the host's own person paired may
-    name any port. A device only the hub introduced must name a server
-    (`source-required` otherwise), and the Act item grants it a forward only
-    for a running server of a thread in a Project the item names (maintainer
-    decision, 2026-11-21): the host checks the item for the thread's Project
-    (from its own record of the thread; `outside-act` otherwise, and on a host
-    in no hub), then re-observes the server exactly as a grant request is
+    name any port. A device paired at Approve and steer must name a server
+    (`source-required` otherwise). For a named server the host re-observes the server exactly as a grant request is
     observed (thread readable, listener listed for it, Octant-owned, in that
     thread's own worktree, answering, and opening under the thread's Open
     rule; the same refusal reasons, and `unavailable` when it could not look),
@@ -338,10 +334,9 @@
     a server it saw answering only on `[::1]` is refused `not-found`, since
     the forward connects to `127.0.0.1`, where another service may hold the
     same port.
-    An agent grant is refused `not-the-person`. A forward of a thread's server
-    is checked again at every connection: the Act item for that Project, and
-    that the thread's server still holds the port; failing either closes the
-    forward (`outside-act` or `server-gone`) and refuses the connection, while
+    An unproved device and an agent grant are refused `not-the-person`. A forward of a thread's server
+    is checked again at every connection: the thread's server must still hold
+    the port; otherwise the forward closes (`server-gone`) and refuses the connection, while
     a host that could not look refuses only the connection (503). A forward
     `rpf_<64 hex>` lasts an hour; a device holds four and a host sixteen
     (`forward-limit`). Each connection is a signed `GET` WebSocket upgrade at

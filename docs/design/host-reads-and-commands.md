@@ -763,7 +763,7 @@ holds, is left out, and so is one whose file says Octant ran it: a first message
 that opens with an `<octant-context>` block, or Octant as its Codex originator.
 
 A create command's `terminalSession` is refused when it comes from a restricted,
-read-only, or hub-introduced device session (any principal that does not act as
+read-only, or unproved device session (any principal that does not act as
 the host's person) or arrives together with an issue context (one outside source per
 thread), and is otherwise read by
 `apps/server/src/terminalSessions/terminalSessionImports.ts`: the thread is

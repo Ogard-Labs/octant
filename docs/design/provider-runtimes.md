@@ -2179,7 +2179,7 @@ apply.
 Opt-in defaults off independently for each provider instance. A local window or
 a device the host's own person paired that can open the current Code Project and
 thread opts in and submits (maintainer decision, 2026-11-12; built under
-**Paired devices and cloud jobs** below); hub-introduced devices, restricted
+**Paired devices and cloud jobs** below); unproved devices, restricted
 devices, routines, subagents and headless callers receive no implicit authority.
 Submission rechecks current
 window, Project binding, checkout, effective posture, opt-in, instance version,
@@ -2230,7 +2230,7 @@ acting device:
   window id: a local window, or a `person-paired-device` with its device id,
   session and credential generation. `decideProviderCloudSubmission` accepts
   `principalKind` `local-window` or `person-paired-device` and refuses
-  `remote-device` (a device the hub's roster introduced or an agent grant's
+  `remote-device` (an unproved device or an agent grant's
   session) as `unauthorized` before the job is journaled. An agent grant
   never spends a cloud account, whatever its level; routines, subagents and
   headless callers stay refused.

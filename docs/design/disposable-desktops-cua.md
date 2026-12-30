@@ -278,9 +278,9 @@ The spend-cap rules:
   no lease.
 - **Agents cannot raise the cap.** Only a person reads or changes it, at a local
   window or on a device the host's own person paired (journaled as that device;
-  hub-introduced and restricted devices stay refused with
+  unproved and restricted devices stay refused with
   `spend-cap-local-only`; paired UI follow-up remains). No agent tool reaches it, and the lease service
-  refuses an agent, the system actor, and a hub-introduced device before journaling anything.
+  refuses an agent, the system actor, and an unproved device before journaling anything.
 - **Journaled without secrets.** A change is `desktop.spend-cap-changed@1`
   (the previous and new cap, as the person), and a refusal the cap made is
   `desktop.billed-lease-refused@1` (owner, provider, placement, reason, month,
@@ -478,7 +478,7 @@ protobuf wire helper (`packages/plugin-api/src/protobufWire.ts`), and Cua driver
   (host copy always says "computer", never the host platform). A placement
   declaring `choosesMachine` (`other-machine`) requires the recipe to name a
   `machine`, listed for a local window or a Full host-person paired device
-  (agents, `system`, restricted devices, and hub-introduced devices refuse
+  (agents, `system`, restricted devices, and unproved devices refuse
   `not-permitted`) via `recipe-machines` and
   `ListHosts` (capped at 64 machines and 128-char trimmed names, queried only
   when that placement is chosen). Creates target `location: "local"`,

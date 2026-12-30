@@ -226,26 +226,18 @@
     questionnaires with **Dismiss**), each answered with the version read; a
     tool or plan approval asks for the phone's own confirmation (maintainer
     request, 2026-11-18). On the phone, Read only keeps existing threads
-    openable and disables starting threads. In the Active work read, a device
-    only the hub introduced is not told of Code Projects outside the Act item,
-    and an agent grant's session is refused.
+    openable and disables starting threads. The Active work read refuses an agent
+    grant's session.
   - **How a device qualifies.** The approval record journaled with a device's
     registration says who let it on: `user-approved` when the host's person
     approved the pairing at a local window, or when a device that already acts
-    as that person approved it, and `hub-introduced` when the hub's roster
-    brought it. The gateway reads that record on each request and marks the
-    principal. For a device the roster brought it also asks, at each request,
-    whether the host honors it as an owner device acting as its person: on the
-    host's own owner list with the key the host registered, still in the
-    roster, Owners ticked on a spoke, and no unlock required of it (maintainer
-    decision, 2026-11-30). A desktop window whose admission carried its owner
-    computer's signed note is asked the same of the computer that signed, with
-    that computer's key, while its device still holds the window key the note
-    named and the roster still lists the window (maintainer decision,
-    2026-12-01). `authorizePrincipalAction` judges a device so marked as
+    as that person approved it, and `connect-accepted` when [Octant Connect](octant-connect.md) introduced it.
+    The gateway reads that record on each request and marks the principal. A device
+    with no such record, or with `hub-introduced` from an
+    [earlier group](hub-and-spokes.md#an-earlier-group-of-computers-ends), is
+    **unproved**. `authorizePrincipalAction` judges a device its person admitted as
     `person-paired-device`, which passes the local-host-required actions, and
-    the product dispatch hands it every forwarded route. Any other roster member
-    (a guest, and an owner device the person requires an unlock of), a principal built without that mark,
+    the product dispatch hands it every forwarded route. An unproved device, a principal built without that mark,
     and an agent grant's session stay `remote-device`, held to the remote
     action catalogue, and each opened route refuses them itself. No device
     becomes a local window or mints a native or local receipt. The host tells
@@ -263,9 +255,7 @@
     later in Settings › Computers & devices › Paired devices: **Full** (the default),
     **Approve and steer**, or **Read only**. The level reuses the remote action
     catalogue rather than adding a permission system of its own: Approve and
-    steer is the catalogue a hub-introduced device is held to, without the
-    hub's Act item, since a device the person paired directly is not the hub's
-    (`principalIsHubIntroduced` reads the admission, not the level; its port
+    steer is the catalogue an unproved device is held to (`principalIsUnproved` reads the admission, not the level; its port
     forwards reach a thread's running server only), and Read only is the
     catalogue's reads alone, which clients show as watching only
     (`project.overview.read`,
@@ -305,7 +295,7 @@
     (`/api/extensions/app-tool-calls`, `/api/extensions/app-requests`) carry
     no catalogued action, so only a device paired at Full reaches them, as the
     routes themselves require. A device's own sign-out, key rotation and
-    self-revoke keep working at every level. Hub-introduced devices and agent
+    self-revoke keep working at every level. Unproved devices and agent
     grants have no level and keep their own limits. The own-device answer
     (`/api/remote/auth/device`) reports a device's own `accessLevel` beside
     `actsAsHostPerson`, for a device the host's person paired only, so a client
@@ -320,8 +310,7 @@
     run the same challenge and confirmation as the desktop's native prompt,
     under the catalogue action `code.approve-own-action`, and mint a one-use
     approval for the device's own scope, so it authorizes only that device's
-    next request for that exact effect and context. Read only, a device only
-    the hub introduced and an agent grant confirm nothing, and raising a
+    next request for that exact effect and context. Read only, an unproved device and an agent grant confirm nothing, and raising a
     thread to Full access keeps its own path. Script in the device's page
     could answer such a question, which is no more than the device's level
     already lets it do: the native prompt protected no hard line for a
@@ -357,9 +346,8 @@
     OAuth sign-in (`/api/agent-access/claim`, `/api/agent-access/mcp`, and the
     sign-in routes below) get the same refusal.
     Pausing ends their in-flight calls and milestone streams, and keeps their
-    grants for when access resumes. Only the hub's
-    member-to-member routes between this person's own computers, which each
-    member signs with its identity key, keep working. **Sign out all
+    grants for when access resumes. Only the routes between this person's own linked computers, which each
+    signs with its identity key, keep working. **Sign out all
     other devices** (`/api/remote/devices/sign-out-others`) revokes every other
     paired device's key and sessions and keeps the asking device; a window has
     no device of its own and uses Revoke all.
@@ -409,31 +397,31 @@
     Undo, Revoke or End access, and Dismiss as the host offers them (a revoke
     asks first and is confirmed on the phone), and shows nothing to any other
     session.
-  - **Follows and reads the host's lists.** A person-paired device follows the host's Machine change feed while a list or a thread is in front (`GET /api/machine/changes`), and reads its bounded thread list with older settled and archived pages on request (`GET /api/thread-list`) (maintainer decision, 2026-12-13); a device paired below Full, a hub-introduced device and an agent grant are refused both.
+  - **Follows and reads the host's lists.** A person-paired device follows the host's Machine change feed while a list or a thread is in front (`GET /api/machine/changes`), and reads its bounded thread list with older settled and archived pages on request (`GET /api/thread-list`) (maintainer decision, 2026-12-13); a device paired below Full, an unproved device and an agent grant are refused both.
   - **Private folders on a paired device.** A writable device acting as
     the host's person can request **No Project** or **Turn into Project**
     through the [scratch folder commands](workspace.md#scratch-folders).
     The host rechecks the device and records it as the actor. A restricted
-    session, a hub introduction alone or an agent grant cannot create or
+    session, an unproved device or an agent grant cannot create or
     promote a scratch folder. Even a fully paired device cannot create
     or send a [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
     conversation.
   - **What a person-paired device does.** As at a local window, a person
     can set a thread, a Project or the default to Full access and start
-    a Work or Code thread there without an owner unlock. The same device
+    a Work or Code thread there. The same device
     changes a Project's access, actions, Work Developer tools, desktop
     recipe, provider trust, "Agents may merge",
     coordinator and wake switches, and Shield model; remembers a tool approval
     and reads and revokes remembered ones; installs, updates, trusts, enables,
     and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); reviews and enables discovered skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
     provider sign-in, and stores, replaces, or removes a provider key
-    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, a hub-introduced device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
+    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, an unproved device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
     thread from a terminal session; stages, commits and pushes in a Code
     thread's checkout, makes a branch there and switches and pulls it
     (`/api/code/commands`; maintainer request, 2026-12-26); merges a pull request or a stack, acts on
     a pull request, and switches Merge when ready, Auto-fix and Babysit.
     Making, switching and pulling a branch are the person's alone: a device
-    below Full, a hub-introduced device and an agent grant are refused all
+    below Full, an unproved device and an agent grant are refused all
     three. A device at Approve and steer stages, commits and pushes as an
     agent does, so its push reaches only the thread's own branch. Staging,
     discarding, committing, pushing and bringing a run home can wait behind
@@ -443,13 +431,13 @@
     These actions include supported GitLab merge requests under the same
     [host checks](pull-requests.md#git-and-pull-requests).
     `GET /api/code/forge-accounts` returns only forge, host and login for
-    review matching. A device below Full, a hub-introduced device and an
+    review matching. A device below Full, an unproved device and an
     agent grant cannot read that account list. GitLab sign-in and its
     connection diagnostics stay local. It answers GitHub and Linear issues
     with the accounts signed in on the host, each answer journaled as the
     device (`/api/issues/actions`, at most 40 KiB, and the read its controls
     choose from, `/api/issues/action-context`; both exact, `POST` only and
-    uncatalogued, so a device below Full, a hub-introduced device and an agent
+    uncatalogued, so a device below Full, an unproved device and an agent
     grant are refused both; maintainer request, 2026-12-26;
     [The person's issue answers](pull-requests.md#git-and-pull-requests)). The person also approves or
     declines a coordinator's proposed worker; reads a coordinator's playbook
@@ -460,7 +448,7 @@
     Project's workflow files and runs and enables, disables, validates, starts,
     continues, retries, reauthorizes and cancels them, each journaled as the
     device (`/api/workflows`, exact entries answering at most 2 MiB; a device
-    below Full, a hub-introduced device and an agent grant are refused every
+    below Full, an unproved device and an agent grant are refused every
     one, Validate included; [Workflows: Routes](workflows.md#routes)); opens its own Project terminal
     and a Private Project browser page; makes, changes, and revokes agent
     grants, issues their connection codes and confirms their keys
@@ -476,10 +464,10 @@
     outside-content mark; edits person memory and spend ceilings; reads and
     changes the host's [review flows](review-flows.md), journaled as the device
     (`/api/review-flows`, uncatalogued so Full host-person and local windows
-    only; a device below Full, a hub-introduced device and an agent grant are
+    only; a device below Full, an unproved device and an agent grant are
     refused both); changes
     Canvas public links; asks for a compaction; sets Continue after restart;
-    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); reads and changes a thread's goal and its goal loop, and opens and answers from its Side Chat ([Goals and Side Chat from a device](#goals-and-side-chat-from-a-device)); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads connected hub spokes' provider plan limits on an acting hub (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
+    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); reads and changes a thread's goal and its goal loop, and opens and answers from its Side Chat ([Goals and Side Chat from a device](#goals-and-side-chat-from-a-device)); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads linked computers' provider plan limits (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
     (and asks for a refresh), and the protected files list, which it also
     changes; controls the host (status, data map, service lifecycle, backup,
     restore guidance, memory limits, retention, purge); and lists, renames,
@@ -509,7 +497,7 @@
     layout. For a device the host resolves the parent from its own records,
     without requiring a desktop window. Drafts use a Plan ceiling. The route
     accepts no caller-selected access level. It grants no actions to an agent
-    or a device introduced by a hub. See [linked computers](hub-and-spokes.md)
+    or an unproved device. See [linked computers](hub-and-spokes.md)
     for the checks at the destination.
   - <a id="goals-and-side-chat-from-a-device"></a>**Goals and Side Chat from a
     device** (maintainer request, 2026-12-26). A device paired by the host's
@@ -518,7 +506,7 @@
     `POST /api/goal-loops/commands`), on a thread it can open whose Project
     is active. Changes are journaled as the device. All four routes are
     uncatalogued and check the principal themselves, reads included: a device
-    below Full, one paired by someone else, one a hub introduced and an agent
+    below Full, one paired by someone else, an unproved one and an agent
     grant are refused. A loop still runs under the thread's own access and the
     ceiling the person set, so starting one from a device widens nothing.
     `POST /api/side-chats/commands` takes the same callers and exactly two
@@ -594,10 +582,9 @@
     or the paired device that asked; the payloads are unchanged.
 
   A directly linked computer acting on a peer's threads is such a remote
-  principal on the receiving host, held to that host's direct grant.
-  Group membership alone authorizes no thread operations. A peer can
+  principal on the receiving host, held to that host's direct grant. A peer can
   never approve, read credentials, or loosen confinement on it
-  ([Hub and spokes](hub-and-spokes.md), built). An outside agent on
+  ([Linked computers](hub-and-spokes.md), built). An outside agent on
   another machine on the person's own network is a third such principal, held
   to an agent grant the person creates over the loopback administration
   channel (`/api/desktop/agent-access`, `octant agent-access`): named Projects,
@@ -662,13 +649,11 @@
   host's own person paired at Full follows a redirect to a site outside the
   approved origins, as that person's own view
   ([Refusal and expiry recovery](browser-agent-tool.md#refusal-and-expiry-recovery);
-  maintainer decision, 2026-11-26); a restricted or hub-introduced device's
+  maintainer decision, 2026-11-26); a restricted or unproved device's
   navigation refuses it. Each
   action is journaled with the device as its actor. Built: it navigates,
   types, and sends every page action the route takes, writes to a thread
-  terminal, and sets Full access. A
-  paired client the hub's roster introduced may click, hover, scroll, and
-  press keys in the host's agent
+  terminal, and sets Full access. An unproved device may click, hover, scroll, and press keys in the host's agent
   browser, and list its tabs, but may not navigate it, type into it, choose a
   list option, drag, upload, save a download, or open, switch, or close a tab. Those clicks
   and keys can still follow a link or submit a form within the context's
@@ -678,16 +663,7 @@
   back; that hold is the person's at a window of this computer, checked by the
   route
   ([Person and agent together](browser-agent-tool.md#person-and-agent-together)).
-  An owner device on a host's own owner list acts on the product routes as the
-  person, with no unlock (maintainer decision, 2026-11-30), and so does that
-  owner computer's desktop window (maintainer decision, 2026-12-01). While the person
-  requires an unlock of it, it is held there as a roster member, with no
-  per-action unlock on the product routes (removed by maintainer decision,
-  2026-11-13), and acts through the hub's own owner routes, where it raises a
-  thread's or Project's level and its runtime approval answers ride the
-  five-minute unlock session by default, an unlock for each answer being a
-  setting
-  ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+
   - **Pairing budgets.** Hello and claim share ten requests per source per
     minute and sixty per host. A window waiting for approval polls its ticket's
     status once a second for up to the ticket's five minutes, which that budget
@@ -834,8 +810,7 @@
     client pins it.
 
 - **Desktop identity controls.** The desktop-owned native signing service is
-  separate from the listener/member P-256 identity above, the roster signer,
-  owner-presence unlock and the profile/control UUID. It keeps a random
+  separate from the listener's P-256 identity above and the profile/control UUID. It keeps a random
   32-byte secret in the native store and returns only SHA-256 of those raw
   bytes as a lowercase fingerprint, or a base64 HMAC-SHA256 over the exact
   caller payload. Its production API has ensure, sign, explicit rotation and
@@ -996,7 +971,7 @@
       A manual order takes priority over all automatic choices. The main
       process accepts only a permutation of this computer's known routes.
       Drop retired addresses and append newly learned ones. Show the active
-      path, failed paths and standby paths in Settings. Restoring automatic
+      path, failed paths and paths standing by in Settings. Restoring automatic
       order or reordering paths applies on the next connection. An active
       session stays on its own origin. Phones try the last working route
       first. Any enabled relay remains a fallback. The hello, which carries no authority, is dialled
@@ -1019,8 +994,7 @@
       relay. A route two paired hosts both name belongs to neither; the host
       that last named it keeps it. Pairing and forgetting read only the host
       paired at an address, so another host's stale route never blocks
-      pairing the one there now, and a hub roster refresh keeps a member's
-      routes while its key and host id stay the same. When every route fails, the report lists
+      pairing the one there now. When every route fails, the report lists
       each route's kind, address class and stop.
     - **Certificate.** A pinned origin passes only when the served leaf
       certificate's SubjectPublicKeyInfo hashes to the pin. That check
@@ -1083,12 +1057,7 @@
       offline copies cannot be recalled and expire at the original deadline.
       Cancellation cannot revert an activated key. No command silently rotates
       a live key on startup, renewal or ordinary reconnect.
-      Activation is refused while this computer is an enabled hub or joined
-      spoke: signed roster pins retain their separate authority. Disable the
-      hub role and leave the hub before activation. Pair affected computers
-      directly with the new key. Existing peers cannot fetch a new roster
-      through an unknown pin. Roster trust migration is retired (maintainer decision,
-      2026-12-11) under the simpler one-person linked-machine model.
+      Pair or approve affected computers again if they missed the preparation.
     - **Copy.** A pin mismatch says "This isn't the computer you paired with:
       its security key has changed. Octant stopped before sending anything.
       If its key was replaced on purpose, pair again from that computer."; a
@@ -1099,8 +1068,7 @@
       Octant stopped before sending anything."
     - **Connection diagnosis.** A failed connection names the step that
       stopped it. The client runtime orders the steps as address (resolving
-      and judging the name), reach (dialling), relay (only on a route through
-      the hub), certificate, identity (the signed hello) and session (signing
+      and judging the name), reach (dialling), relay (only on a route through a relay), certificate, identity (the signed hello) and session (signing
       in), and marks each passed, failed, not reached or unknown. The
       transports tag each failure with its step, and the tag survives every
       wrapper, so the desktop window, the paired browser and the phone show
@@ -1113,8 +1081,7 @@
       the error text. A browser whose platform `fetch` failed cannot see which
       transport step failed, so it says so rather than guessing; so does a
       request that timed out or a host that is busy, since neither names a
-      step. A hello the host refused stops at identity. When the hub's relay
-      carried the request, the report names the relay route, so the direct
+      step. A hello the host refused stops at identity. When a relay carried the request, the report names the relay route, so the direct
       dial that failed first never reads as passed. The report
       holds the time, app version, route, address class, each step's outcome
       and a redacted error detail: origins, host names and addresses are
@@ -1240,8 +1207,7 @@
       connector's state on that computer and connect it there (each answers by
       the computer's own rules; a view-only session reads the snapshot only); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
-      choose a folder on that computer and make it a Code Project there; and,
-      only to a member of this host's hub (below), `POST /api/hub/guest`. An
+      choose a folder on that computer and make it a Code Project there. An
       `:id` segment matches only a lowercase UUID.
       A paired desktop Code thread also carries the Browser client's named
       `POST` operations for scope, contexts, page reopening offers, actions,
@@ -1257,7 +1223,7 @@
       time limit; with it the computer answers once it has caught up, and the
       window reads again on a timer (750 ms after frames, backing off to 3
       seconds), the pace the phone follows a thread at (maintainer request,
-      2026-11-19; [Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
+      2026-11-19; [Working on another of your computers](hub-and-spokes.md#working-on-another-of-your-computers)).
       Anything else, including the relay under
       `/api/server-proxy/<grant>/` and a forward's connections at
       `/api/server-proxy/<forward>`, which the desktop's and the phone's
@@ -1266,9 +1232,8 @@
       request has (`accept`, `content-type`, `cookie` naming only the
       computer's Octant session cookies, `origin` equal to the computer's
       origin, `sec-fetch-site: same-origin`, `x-octant-device-proof`,
-      `x-octant-csrf`, `x-octant-command-id`, `x-octant-code-thread-id`
-      for a thread's first prompt, and `x-octant-hub-link` for a guest
-      admission the window signs with its guest key); any other header refuses
+      `x-octant-csrf`, `x-octant-command-id`, and `x-octant-code-thread-id`
+      for a thread's first prompt); any other header refuses
       the request. Ordinary bodies carry at most 8 MiB of text or bytes. A `GET` carries none. A
       redirect is returned and never followed. A reply's cookies and any header
       whose name reads as a credential (`authorization`, `credential`,
@@ -1296,44 +1261,7 @@
       computer keeps listing the device until it is revoked there. The shared
       helper `clearRemotePageStorage` stays the one way a remote page's data is
       cleared.
-      When this host is a hub member or the hub, the window also lists the
-      hub and its other members as computers, as a guest of the hub
-      ([Hub and spokes: what a hub-introduced device may do](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
-      Through `octant:paired-computers:introduce-to-hub` the window hands main
-      only its own guest public key, the member id it chose, and a label; main
-      sends them to the host's loopback hub route under that window's
-      capability, and the host answers with the hub, spokes and standbys of
-      the roster it holds other than itself, each with a private origin and
-      the listener pin the roster names, the hub marked `role: hub`. Main
-      replaces its hub members'
-      pins whole with those, marked as through the hub, never over a computer
-      paired directly, and never from anything the window names; a member the
-      host stops naming is no longer reachable. The window then asks each
-      member directly, over this same channel, to admit its guest key
-      (`POST /api/hub/guest`, carried only to such a member), records the
-      device that member issued with that member's pin and identity key
-      fingerprint, and opens a session there as for any paired computer.
-      Before each ask the window gets a fresh note from its own host through
-      the loopback hub route `window-note`, which answers only that host's
-      window: the host signs, with its identity key, the hub, itself, the
-      window's member id and key fingerprint, and a five-minute life, and adds
-      its identity public key. It signs only for the window the hub confirmed
-      it introduced, never for another guest on the roster. The window forwards it unread in the
-      `x-octant-hub-window-note` header, which main carries only with the
-      signed request's other headers; the hub's own host and a standby sign
-      none. The member reads the note at admission against its own owner list
-      and keeps which computer signed for the window beside the device, which
-      then acts there as the person by the owner-device rule for that
-      computer ([Hub and spokes: an owner computer's desktop window](hub-and-spokes.md#an-owner-computers-desktop-window)).
-      A member on an older build ignores the header. The
-      hub admits on `POST /api/hub/guest` only a window guest a spoke or
-      standby asked it to list, and holds that device to the hub's own Act
-      list as each member holds it to its Act item, unless the window's note
-      makes it the person there by the same rule; the session is between
-      the window and the hub alone. The registry marks such a host
-      `through: hub` (and the hub `role: hub`, which Settings shows as
-      "hub"), and the window takes it off when the host stops naming it or
-      the member refuses the window.
+
     - **Phone.** The pairing screen reads a code from the app's own QR
       scanner or its paste field; typing the origin and ticket stays for a
       listener with a pasted certificate. Once a claim is pending the
@@ -1438,14 +1366,13 @@
   device was accepted before that computer was. The person's own computer may
   also act as their relay (maintainer decision, 2026-11-26; partly built and run
   only on loopback; desktop and phone apps use the device relay, with no WebSocket
-  routes inside a relay or relay through a standby yet): its
+  routes inside a relay yet): its
   [public entrance](hub-and-spokes.md#public-entrance) is a separate
-  listener, bound to loopback or to the hub's Tailscale address for one named
+  listener, bound to loopback or to the computer's Tailscale address for one named
   front, with a closed route table (visitor page and stream,
   webhook receipt, device relay, health) that never reaches the private
-  listener, pairing, administration, or a member-to-member route. A device
-  relayed through it runs its ordinary pinned TLS to the host inside, so the
-  hub and the front see only ciphertext, and pairing stays on the private
+  listener, pairing, administration, or a route between linked computers. A device
+  relayed through it runs its ordinary pinned TLS to the host inside, so the entrance and the front see only ciphertext, and pairing stays on the private
   network. A device tries its direct routes, then Connect, then the entrance, by
   itself. Webhook payloads are outside content, a run a
   webhook starts runs at its routine's level as any routine does, and Pause remote access closes
@@ -1516,25 +1443,20 @@ person's, where Tailscale already knows whose each computer is.
   registry work, not a new trust boundary. Conflicting facts stay under their owning host;
   create and mutation routing name one destination and refuse when that host is
   not routable — they never queue offline work or convert one host's read model
-  into authority on another. An agent's thread action on another hub
-  member is no exception: it goes at once or returns `unreachable`, nothing
+  into authority on another. An agent's thread action on a linked
+  computer is no exception: it goes at once or returns `unreachable`, nothing
   waits on either side, and the receiver decides it under the grant it gave
   the sender
-  ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)). An all-hosts list keeps every registered host;
+  ([Messaging between computers](hub-and-spokes.md#messaging-between-computers)). An all-hosts list keeps every registered host;
   an unreachable host's cached items stay listed as stale and read-only, and
   an authority-bearing mutation is allowed only on a host whose read model is
   ready. A list's filter calls each host a computer, under the person's name for it, and
   the window's own host is always "Local"; a row names its computer only
   when it is not this one, filtering and ordering by computer are client
-  view state, and "All computers" includes hosts that connect later. The
-  hub-and-spoke design keeps this rule: a hub introduces hosts and
-  devices to each other, an introduction grants only what the receiving host's
-  person allowed when it joined the hub (by default full membership, which
-  starts at Ask first, and an agent from another member never answers
-  an approval), each host
+  view state, and "All computers" includes hosts that connect later. Linked computers keep this rule: each host
   stays the only authority over its own threads and journal, and what one host
   may do on another is only the grant the receiving host keeps
-  ([Hub and spokes](hub-and-spokes.md#journal-and-authority-boundaries)).
+  ([Linked computers](hub-and-spokes.md#journal-and-authority-boundaries)).
 - **Host platform in copy.** The host's identity report (`GET /api/hosts`)
   carries the host's `platform`, set from `process.platform`; it is optional
   in the contract because an older host does not send it. Only the loopback
@@ -1598,39 +1520,29 @@ The host admits the device as itself and records it as the actor. It never
 stands in for a window: commands that need one are refused. The device must be
 active, unexpired, at Full, not paused and paired by the host's own person at
 every check, including after a network wait. A device paired at a lower level
-or by someone else, one known only through a hub's roster, an owner device
-included, and an agent session are refused, as they were before these routes.
+or by someone else, an unproved device, and an agent session are refused.
 The desktop's own `/api/desktop/hub/visitors` routes stay on the computer.
-[Hub and spokes](hub-and-spokes.md#moving-from-a-phone) owns the behavior.
+[Linked computers](hub-and-spokes.md#moving-from-a-phone) owns the behavior.
 **Share as link…** uses the snapshot route a Full device already had
 ([Canvas public links](canvas-public-links.md)).
 
-## Remote clients and owner devices
+## Remote clients and the host's person
 
 - **Remote clients never exceed what the host granted.** Remote clients never
-  exceed host, mode, provider, Project, or thread authority. A hub or peer host
+  exceed host, mode, provider, Project, or thread authority. A linked computer
   acting on another host is a remote client there, held to the grant that
   host's person chose. A person's own paired device, once authenticated, is
   the person: a device the host's own person paired may do on the host what a
   local window may, on every route the private listener forwards, with no
-  owner-device requirement and no extra unlock (maintainer decision,
-  2026-11-12). So is an owner device: one the host's person confirmed onto
-  that host's own owner list acts there as the person, with no unlock, unless
-  the person requires an unlock of that device (maintainer decision,
-  2026-11-30). So is an owner computer's desktop window, which presents a note
-  its computer signed and is judged by that same rule for the computer
-  (maintainer decision, 2026-12-01). Agents, routines, and peer hosts never
-  gain that, and any other device the host knows only through the hub's
-  roster keeps the hub grant
-  ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+  extra unlock (maintainer decision, 2026-11-12). Agents, routines, and peer hosts
+  never gain that, and neither does an unproved device.
 
 ## Hosted browser feasibility
 
 The approved direction is a free static client at `https://app.octant.sh`.
 Keep the full paired workspace at that address in the same tab. **Add a host**
 works independently of Connect. One person can pair many browsers with many
-computers without a desktop installation, account, hub, roster or primary
-computer. The browser talks directly to the selected computer, which runs
+computers without a desktop installation, account or primary computer. The browser talks directly to the selected computer, which runs
 the work and keeps its data. No redirect or Octant-operated workspace proxy.
 
 **Feasibility finding.** The shared renderer builds as static files. Serving
@@ -1654,8 +1566,7 @@ deployment each need a separate decision.
   specific loopback destinations and HTTPS under `*.ts.net`. Arbitrary LAN
   and custom HTTPS endpoints fall outside it.
 - The [route policy](../../apps/server/src/remoteRoutePolicy.ts) checks
-  destination, Host, Origin and fetch metadata. Its cross-origin exception
-  covers only three hub requests. In synthetic checks, a different site
+  destination, Host, Origin and fetch metadata. It has no cross-origin exception. In synthetic checks, a different site
   got 403 before authentication for hello, device metadata and preflights
   for pairing, challenge, device metadata, Browser streaming and file saves.
   Synthetic same-origin preflights also rejected the proposed session
@@ -1944,8 +1855,7 @@ with the host-served build at **Full**, **Approve and steer** and **Read only**.
 Check the live catalog, rendered controls and host decisions for threads, streaming,
 Projects, files, diffs, terminal, Browser, Canvas, uploads, downloads,
 approvals, providers, Settings and supported administration. Include running
-Canvas frames and [owner merge unlock](../../apps/web/src/host/browserHubGuest.ts),
-which depend on the page origin. A frame cannot send the signed headers.
+Canvas frames, which depend on the page origin. A frame cannot send the signed headers.
 The [authenticated Canvas document](../../apps/server/src/canvasRoutes.ts)
 checks the requesting principal but still takes a URL ticket. Prove ticket
 redemption outside the URL and equivalent sandboxing before counting a

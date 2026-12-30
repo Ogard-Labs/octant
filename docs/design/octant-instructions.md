@@ -126,7 +126,7 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   level's reviewer, whatever a text says.
 - **Who changes them.** Only a person, from a local window on this host or a
   device the host's own person paired (maintainer decision, 2026-11-12). No
-  agent, routine, peer, hub, or spoke may read-modify-write them, and no tool
+  agent, routine, or peer computer may read-modify-write them, and no tool
   writes them.
 - **Journal.** Each text is its own record, and each change is journaled with
   the whole new text under that record's expected version
@@ -148,8 +148,8 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 
 ## Where they are kept
 
-- On this host only. They are not synced to a hub or spoke and travel with no
-  thread, the rule person memory follows.
+- On this host only. They are not synced to another computer and travel with
+  no thread, the rule person memory follows.
 - Export my data carries them: an `instructions` page with your instructions
   and orchestration, and bounded `project-instructions` pages with each
   Project's text that is not empty, since a host can hold more Projects than

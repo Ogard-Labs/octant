@@ -213,7 +213,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   answer returns `unreachable` at once and nothing waits. A coordinator
   [starting a linked worker](coordinator-threads.md#workers-on-linked-computers)
   uses these same actions and needs permission to read replies. The rules are in
-  [Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members).
+  [Messaging between computers](hub-and-spokes.md#messaging-between-computers).
 - **Delivery.** Admission is not delivery. When the recipient's next Code turn
   assembles its context, the host rechecks that the sender is still active,
   that both threads still share a Project, and that the recipient is active,
@@ -233,7 +233,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   that turn only.
 - **Waking an idle recipient.** Every Code thread has a **Wake when a message
   arrives** switch in its header menu and its row's context menu. It is off by
-  default, only a person sets it (a window on the host or a device the host's own person paired, journaled as that device; never an agent, a routine, or a peer; maintainer decision, 2026-11-12; an owner device the host honors as its person sets it as a paired device does (maintainer decision, 2026-11-30), and one the person requires an unlock of sets it through the owner routes `code-threads/wake/read` and `code-threads/wake/change` with its own fresh unlock),
+  default, only a person sets it (a window on the host or a device the host's own person paired, journaled as that device; never an agent, a routine, or a peer; maintainer decision, 2026-11-12),
   and each change is journaled as the thread's own `thread.updated@1`
   (command `set-code-thread-message-wake`). When a
   message is admitted for a thread with the switch on and the thread is idle,
@@ -285,8 +285,8 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   siblings were never asked whether they may start its turns; the hop count and
   hourly bound keep two agents from turning one message into unbounded turns.
   A message from another of the person's computers starts the recipient's
-  turn the way `send` does on one host, under that member's grant
-  ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)).
+  turn the way `send` does on one host, under that computer's grant
+  ([Messaging between computers](hub-and-spokes.md#messaging-between-computers)).
 
 - **Bodies.** A body lives only while its message waits: delivery and refusal
   delete it, purging either thread deletes it with the message, and at start
@@ -387,8 +387,7 @@ worker thread under the rules in
   person allowed on the host ([principles](../architecture.md#hard-lines)).
   A helper (a child run of a Work or Code turn) outside Plan gets the actions
   at its own level and reads with its parent turn's scope, acting as its parent
-  thread: Strict is the parent's and asks on its card, hub members on other
-  computers are read only when the parent turn reads them, reads mark the
+  thread: Strict is the parent's and asks on its card, linked computers are read only when the parent turn reads them, reads mark the
   parent thread, and a helper nobody attends is refused where a card would be
   needed. What is its own is its level, which a launch is judged against
   (an approval-gated helper of an Auto parent launches as Ask first), and its
@@ -515,13 +514,13 @@ worker thread under the rules in
     moved work between threads would need a rule for every half-finished state,
     while the agents involved can say what is unfinished.
     A thread on another of the person's computers is taken over the same way,
-    with the [actions a linked computer allows](hub-and-spokes.md#messaging-between-members).
+    with the [actions a linked computer allows](hub-and-spokes.md#messaging-between-computers).
     `help` adds what differs only for a turn that may reach one. The other
     computer decides what may change there, so below a Full access link only
     threads this computer's agents started there can be taken over, and an
     agent that is refused tells the person. Its files are out of reach. Code
     crosses as a branch its own agent pushes, as when the person
-    [continues Code work on another computer](hub-and-spokes.md#moving-a-thread-to-another-member).
+    [continues Code work on another computer](hub-and-spokes.md#moving-a-personal-conversation).
     A Work thread's files stay there, and its agent answers with what is needed.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
@@ -567,13 +566,10 @@ worker thread under the rules in
   `project.cross-project-thread-reads-changed@1`. Outside agents keep the
   same-Project, same-mode set. The caller itself, child runs (they
   have the managed `status` and `wait`), completed, archived, or deleted
-  threads, and every Chat thread are never listed or readable. Across
-  connected hub members, person-started and coordinator turns may also call
-  `list` (with `member`), `read`, and `wait` against full hub members under
-  the asked host's explicit `readThreads` grant (named Projects and depth
-  `status` or `status-and-text`, off by default, dropping any Project that
+  threads, and every Chat thread are never listed or readable. Across linked computers, person-started and coordinator turns may also call
+  `list` (with `member`), `read`, and `wait` against a linked computer under the asked host's explicit `readThreads` grant (named Projects, off by default, dropping any Project that
   carries a provider rule because the asked host cannot verify the remote
-  caller's model; see [Hub and spokes](hub-and-spokes.md#messaging-between-members)).
+  caller's model; see [Linked computers](hub-and-spokes.md#messaging-between-computers)).
   The host decides the set from the caller's own thread on every call; the
   model supplies no Project, path, or window.
 - **Navigator (maintainer decision, 2026-11-30).** Navigator's conversation is
@@ -588,7 +584,7 @@ worker thread under the rules in
   person to follow all of their work, and under the switch could read nothing
   by default, which defeats what the maintainer named as its purpose. The
   provider rule stays, because it says which providers may receive a Project's
-  content at all. Hub members answer Navigator as they answer any wider-view
+  content at all. Linked computers answer Navigator as they answer any wider-view
   caller, under their own `readThreads` grant. Every other rule here holds
   unchanged: references, the uniform refusal, the mark before the answer, the
   external-data frame, the reader's own journal record, and the per-turn
@@ -644,8 +640,8 @@ worker thread under the rules in
   row facts (`kind`, `projectTitle`, `board`, `repository`, `branch`,
   `ownWorktree`, and linked `pullRequests` and `issues` by identity only,
   never pull-request or issue titles): at most 32 rows, most recently changed
-  first, with `truncated`. On wider-view local `list`, connected full hub
-  members appear in `members`; on remote `list`, an offline member returns
+  first, with `truncated`. On wider-view local `list`, linked
+  computers appear in `members`; on remote `list`, an offline one returns
   `unreachable: true` with no cached rows.
   `read` returns one target's title, state, and the same bounded transcript
   window a `#thread` mention resolves (12 messages within 8,000 characters,
@@ -655,7 +651,7 @@ worker thread under the rules in
   on the reader before returning the transcript, including same-provider reads,
   so later provider switches honor the connection's sharing choice. This
   enforces the [hard line on where data goes](../architecture.md#overview-and-principles) at
-  every level. For hub reads, see [Messaging between members](hub-and-spokes.md#messaging-between-members).
+  every level. For reads across computers, see [Messaging between computers](hub-and-spokes.md#messaging-between-computers).
   `wait` returns when the target leaves `working`, after the caller's
   timeout, 30 seconds by default and at most the person's thread wait limit
   (120 seconds by default, up to an hour, in Settings under Limits), or when
@@ -766,7 +762,7 @@ maintainer decision, 2026-12-23). The transcript draws it
   work as they do without it.
 - **Only the host writes it**, from what it already knows about the caller: the
   thread whose tool call sent the message, the coordinator record, the
-  automation run, the member link, the agent grant. No command carries it, so
+  automation run, the computer link, the agent grant. No command carries it, so
   no client, agent or other computer can claim or change one, and the host
   never reads one out of the text.
 - **What it holds.** The kind; the sending thread's id and Project id; the

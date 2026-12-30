@@ -250,7 +250,7 @@
     never stamping it on the thread, so a thread that never chose follows
     its Project and Settings as they are now; a launch that does not carry
     the resolved value is Strict. A device the host's own person paired
-    turns it on or off as a local window does; a hub-introduced device and
+    turns it on or off as a local window does; an unproved device and
     an agent grant may turn it on, never off. Built for Codex (the
     provider's own sandbox outside Strict, per runtime, below) and for Claude
     Code (outside Strict Claude's own sandbox runs as the person's settings
@@ -610,14 +610,14 @@
   [Providers and model endpoints](model-endpoints.md#claude-artifacts)).
   Two choices, both off by default, from a window on this host or a Full
   person-paired device (maintainer decision, 2026-11-12; built on both host
-  routes and paired browser UI, refusing restricted, read-only, hub-introduced,
+  routes and paired browser UI, refusing restricted, read-only, unproved,
   and agent-grant sessions):
   **Enable Claude artifacts** on the account (the server refuses the provider
   command from anyone else) makes the choice available, and each thread then
   chooses artifacts instead of Canvas for itself, journaled on the thread
   (`documentDelivery`, by `change-work-thread-document-delivery` or
   `change-code-thread-document-delivery`; the Work and Code routes refuse
-  `native-artifacts` from restricted, read-only, hub-introduced, and agent-grant
+  `native-artifacts` from restricted, read-only, unproved, and agent-grant
   sessions, which may still choose Canvas where they may write).
   Canvas stays the default, and every other thread of the account keeps it.
   Only such a thread's session outside Plan, on a host that does not export

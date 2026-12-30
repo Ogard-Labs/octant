@@ -234,7 +234,7 @@ them in.
   approve a join, confirm a join, preview a revoke, revoke, pull, and leave
   on the `/api/replica-membership/commands` route for a local window or a
   Full host-person paired device (maintainer decision, 2026-11-12; restricted,
-  read-only, approve-and-steer, hub-introduced, and agent-grant devices are
+  read-only, approve-and-steer, unproved, and agent-grant devices are
   refused with `403`, and paired-device changes are journaled with the device
   as actor). Creating a
   replica or asking to join creates a new device key, and the id comes from
@@ -292,7 +292,7 @@ them in.
   allowed to any computer with an identity. Settings › Computers & devices › Sync reads a
   membership view from the journal alone on `/api/replica-membership/state`
   for a local window or a Full host-person paired device (refusing restricted,
-  read-only, approve-and-steer, hub-introduced, and agent-grant devices): this computer's standing, the
+  read-only, approve-and-steer, unproved, and agent-grant devices): this computer's standing, the
   admitted computers with their approver, whether each is revoked and
   whether this computer may revoke it, fresh join requests with their
   matching codes, and, on a joining computer, each member in good standing
@@ -553,7 +553,7 @@ them in.
   one; a single version from elsewhere that revises it is `ahead`. The
   host-wide library lists, for a local window or a paired device (maintainer
   decision, 2026-11-12; the paired browser offers the library to the host's
-  person and the host refuses hub-introduced devices), each synced artifact
+  person and the host refuses unproved devices), each synced artifact
   this host holds no Canvas for, under the Project name it was filed under
   and the name of the computer that wrote the version shown, with its
   standing; a deleted one shows the version its tombstone named and the
@@ -694,7 +694,7 @@ said under that field: stacked over 620px fields, it read as a separate form
 dropped into the page. A local window or a Full host-person paired device reads and
 changes it (maintainer decision, 2026-11-12): `/api/replica-store` and
 `/api/replica-membership` run on the shared authenticated product chain and
-refuse restricted, hub-introduced, and agent-grant devices, and the paired
+refuse restricted, unproved, and agent-grant devices, and the paired
 browser's Settings › Computers & devices › Sync mounts store and membership setup for Full
 host-person sessions. A
 folder arrives as a candidate from the host's folder browser, which the host
@@ -818,7 +818,7 @@ the [member listing](artifact-format.md#member-listing).
   an import enters no thread until a person binds it under that thread's
   authority; store selection, membership commands, and binding are the
   person's, from a local window or a Full host-person paired device (maintainer
-  decision, 2026-11-12; restricted, read-only, and hub-introduced devices are
+  decision, 2026-11-12; restricted, read-only, and unproved devices are
   refused with `403` and read only the status view under `project.overview.read`).
   A Full host-person paired browser can set up the store and manage membership
   in Settings › Computers & devices › Sync and bind a synced artifact from its library.
@@ -862,7 +862,7 @@ the [member listing](artifact-format.md#member-listing).
   its device key. Store setup, joining, revoking, and leaving are done by the
   person at a local window or a Full host-person paired browser or desktop
   session (maintainer decision, 2026-11-12; restricted, read-only, and
-  hub-introduced devices are refused). Store credentials live in the host credential store — macOS
+  unproved devices are refused). Store credentials live in the host credential store — macOS
   Keychain or freedesktop Secret Service — and are not written into the
   replica. An S3-compatible store is contacted only over authenticated TLS. A
   plaintext endpoint is refused, and store credentials are not sent on it.

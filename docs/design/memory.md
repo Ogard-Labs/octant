@@ -76,7 +76,7 @@ authoritative.
   (maintainer request, 2026-11-12; built). The setting is on every mode's
   Project, in Project Overview; a person sets it from a local window or a
   device the host's own person paired (maintainer decision, 2026-11-12;
-  built; a device the hub's roster introduced is refused), and each change is
+  built; an unproved device is refused), and each change is
   journaled as `project.agent-memory-writes-changed@1` with the device as the
   actor when one set it. A Chat thread has no Full access,
   so in Chat only the setting skips the card. The tool call is the thread's
@@ -101,7 +101,7 @@ authoritative.
   host-person-paired Full device's turn is offered the card on that device
   (paired browser, desktop paired-computer view, and phone app), as a window's
   turn is, and confirmations record the paired device's `EventActor` (maintainer
-  decision, 2026-11-12); restricted, read-only, hub-introduced guest,
+  decision, 2026-11-12); restricted, read-only, unproved,
   agent-grant, and revoked or expired devices fail closed. Rationale: memory
   reaches every later turn in the Project,
   so below
@@ -270,11 +270,11 @@ default and can be shared among the person's own computers.
   count. Side tasks (start and "Do it here"),
   thread dialogue, answers to pending requests that build a prompt, pull
   request and review buttons, Canvas and planner sends, routines, goal rounds,
-  restart and usage continuations, deliveries, coordinator and hub-delegated
+  restart and usage continuations, deliveries, coordinator and peer-delegated
   turns, and outside agents through agent access never claim it. The host
   believes the claim only on the person's own routes, where the authenticated
   principal is a local window or a device the host's own person paired at
-  Full; from a hub-introduced, restricted, or agent-grant session, and from any
+  Full; from a unproved, restricted, or agent-grant session, and from any
   caller inside the host, it is ignored. The host records a believed claim as
   `person-memory.turn-typed@1` (mode, thread id, and the turn, Code operation,
   or steered message id; no text, hash, or excerpt) appended with the turn, so
@@ -425,16 +425,12 @@ default and can be shared among the person's own computers.
   enrollment names the computer's identity key and private listener pin.
   For a direct link, select **Allow memory sync** for the pair. It starts
   off, works with thread access off, and only makes the computers eligible
-  for local enrollment. Neither computer needs a roster. Earlier pairs can
-  continue using their existing enrollment and signed roster until a direct
-  link decision takes precedence for that pair. The same identity and pin
-  can retain that enrollment when the person approves memory on the link.
-  Signed requests use the approved private routes and pin. Each side checks
-  link access and local enrollment, including when a reply arrives. Roster
-  membership and ordinary remote-device sessions grant no sync authority.
+  for local enrollment. Two
+  computers that shared memory in an earlier group keep that enrollment when the
+  person approves memory on a direct link with the same identity and pin. Signed requests use the approved private routes and pin. Each side checks
+  link access and local enrollment, including when a reply arrives. Ordinary remote-device sessions grant no sync authority.
   A revoked grant, expired link or changed peer key requires fresh enrollment,
-  even after a restart or reapproval. A missing roster or an unavailable
-  route leaves the enrollment and pending erasures intact. Turning sync
+  even after a restart or reapproval. An unavailable route leaves the enrollment and pending erasures intact. Turning sync
   off stops exchange and erases this computer's shared copy and unpublished sync
   entries. A queued, content-free erasure stays tied to its original pairing
   and can be delivered when the person rejoins it. A confirmed revocation or
@@ -491,8 +487,7 @@ default and can be shared among the person's own computers.
     change entries and reading preferences in Settings › Memory. A local
     window on this computer sets its sync enrollment. A turn either sends gets the
     block and `octant_past_threads` under the thread's own participation rules
-    (memory on, Project not kept out, thread not Leave no trace). A device known
-    only through a hub's roster or paired below Full (and any subagent it spawns), a peer-delegated
+    (memory on, Project not kept out, thread not Leave no trace). An unproved device, one paired below Full (and any subagent it spawns), a peer-delegated
     Work turn (and any subagent it spawns), and a turn with no scope get neither.
   - A routine's run or another turn the host starts as itself (a delivered child
     result, a turn resumed after a usage limit, a goal round): gets the block

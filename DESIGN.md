@@ -18,16 +18,16 @@ What one screen shows and does lives in the topic file that owns it. This
 document is the system those files build with; they never define a second
 palette, type scale, radius or control.
 
-| Screen or tool                                                                                                                            | Owner                                                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)        |
-| Turn header, transcript, composer behaviour, model picker, access picker, context meter, message queue                                    | [Thread view](docs/design/thread-view.md)                               |
-| Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
-| Settings navigation, groups and pages, Appearance, Permissions, Usage                                                                     | [Settings](docs/design/settings.md)                                     |
-| The picture or drawn field behind pages                                                                                                   | [Application ground](docs/design/application-ground.md)                 |
-| Canvas charts, tables, mockups and designs                                                                                                | [Canvas visuals](docs/design/canvas-visuals.md)                         |
-| Moving a thread, Prepare to shut down                                                                                                     | [Hub and spokes](docs/design/hub-and-spokes.md#moving-a-thread-screens) |
-| Browser captures strip and Draw on page                                                                                                   | [Browser captures](docs/design/browser-captures.md)                     |
+| Screen or tool                                                                                                                            | Owner                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)                 |
+| Turn header, transcript, composer behaviour, model picker, access picker, context meter, message queue                                    | [Thread view](docs/design/thread-view.md)                                        |
+| Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                                      |
+| Settings navigation, groups and pages, Appearance, Permissions, Usage                                                                     | [Settings](docs/design/settings.md)                                              |
+| The picture or drawn field behind pages                                                                                                   | [Application ground](docs/design/application-ground.md)                          |
+| Canvas charts, tables, mockups and designs                                                                                                | [Canvas visuals](docs/design/canvas-visuals.md)                                  |
+| Moving a thread, Prepare to shut down                                                                                                     | [Linked computers](docs/design/hub-and-spokes.md#moving-a-personal-conversation) |
+| Browser captures strip and Draw on page                                                                                                   | [Browser captures](docs/design/browser-captures.md)                              |
 
 [Workspace behavior](docs/design/workspace.md) owns navigation and pane
 interaction; [architecture](docs/architecture.md) owns system and authority

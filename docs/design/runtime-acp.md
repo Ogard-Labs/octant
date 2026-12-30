@@ -341,7 +341,7 @@ place, the gate refuses whatever Plan would not hold before it reuses a kept
 answer, in its tool hook as well as its permission callback.
 
 `scope: "once"` wins over it: a reviewer's answer, one on a child
-run's behalf that the person did not choose to keep, an owner device's, and one given after the setting changed mid-turn
+run's behalf that the person did not choose to keep, and one given after the setting changed mid-turn
 still hold for one call. Anyone who may answer the ask may keep it for the
 session; where an agent offers only `allow_always`, anyone who may answer
 approves it with Allow for this session. A denial carries none. A driver that cannot hold an
