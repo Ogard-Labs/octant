@@ -19,6 +19,13 @@ let shellHost: HTMLElement | null = null;
 export const PANE_TOOL_OPENED_EVENT = "octant-pane-tool-opened";
 
 /**
+ * Sent when the person opens a tool in the side panel from outside its bar, as
+ * a row of the card does (Changes opens Review). Where the card stands in the
+ * panel's column in place of the tools, it gives way, as it does to a tab.
+ */
+export const PANEL_TOOL_OPENED_EVENT = "octant-panel-tool-opened";
+
+/**
  * Sent when the person asks to move the thread to another computer from
  * outside Environment (the thread's menu, the palette, the composer's notice).
  * The move's controls stand in the folder row's fold, so the panel opens the
