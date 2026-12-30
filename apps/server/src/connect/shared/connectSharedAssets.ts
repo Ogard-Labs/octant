@@ -613,7 +613,7 @@ export async function verifyAndCacheSharedShown(
     ) {
       locked = undefined;
     }
-    let fetchedPiece = false;
+    let opened: Buffer | undefined;
     if (locked === undefined) {
       if (!canFetch) {
         const stat = shownStatFingerprint(store, share, shown, workId);
@@ -641,22 +641,28 @@ export async function verifyAndCacheSharedShown(
         return "missing";
       }
       locked = Buffer.from(bytes);
-      if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
-      else store.putShown(share, file.digest, locked);
-      fetchedPiece = true;
-    }
-    const opened = openSharedPiece(share, content, index, locked);
-    if (fetchedPiece) {
+      opened = openSharedPiece(share, content, index, locked);
+      // Charge downloaded bytes BEFORE the fallible disk write so cache-write errors
+      // can never bypass the download budget across retries.
       const charged = opened !== undefined ? opened.byteLength : file.bytes;
       fetchedBytes += charged;
       options?.onPieceFetched?.(charged);
-    }
-    if (opened === undefined) {
-      const stat = shownStatFingerprint(store, share, shown, workId);
-      if (stat !== undefined) {
-        recordVerifiedShown(store, shownCacheKey(share, shown, workId), stat.fingerprint, false);
+      if (opened === undefined) return "missing";
+      try {
+        if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
+        else store.putShown(share, file.digest, locked);
+      } catch {
+        return "no-room";
       }
-      return "missing";
+    } else {
+      opened = openSharedPiece(share, content, index, locked);
+      if (opened === undefined) {
+        const stat = shownStatFingerprint(store, share, shown, workId);
+        if (stat !== undefined) {
+          recordVerifiedShown(store, shownCacheKey(share, shown, workId), stat.fingerprint, false);
+        }
+        return "missing";
+      }
     }
     hash.update(opened);
     totalBytes += opened.byteLength;

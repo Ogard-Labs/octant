@@ -734,8 +734,13 @@ export class ConnectSharedService {
   }
 
   async #drainPendingCloses({ engine, opened }: Ready): Promise<void> {
-    const snapshot = this.#readPendingCloses(opened.store);
-    if (snapshot.length === 0) return;
+    const rawSnapshot = this.#readPendingCloses(opened.store);
+    if (rawSnapshot.length === 0) return;
+    const snapshot = orderSuccessorsFirst(
+      rawSnapshot,
+      (item) => item.share,
+      (share) => engine.computer.share(share)?.book.after?.share,
+    );
     const seen = new Set(snapshot.map((item) => item.share));
     for (const item of snapshot) {
       if (!this.#isStill(opened)) return;
@@ -744,6 +749,13 @@ export class ConnectSharedService {
       if (kept === undefined || kept.end !== undefined) {
         this.#removePendingClose(opened.store, share);
         this.#removePendingReplacement(opened.store, share);
+        continue;
+      }
+      // Never close a predecessor without `next` while any open successor still exists.
+      if (
+        next === undefined &&
+        hasOpenSuccessor(engine.computer.shares, this.#readPendingReplacements(opened.store), share)
+      ) {
         continue;
       }
       if (next !== undefined) {
@@ -775,7 +787,12 @@ export class ConnectSharedService {
       if (end !== undefined || isMet !== true || home === undefined || !computer.isOwnersIn(kept)) {
         continue;
       }
-      if (this.#isPublishingSuspended(opened.store, book.share)) continue;
+      if (
+        this.#isPublishingSuspended(opened.store, book.share, sync.state) ||
+        hasOpenSuccessor(computer.shares, this.#readPendingReplacements(opened.store), book.share)
+      ) {
+        continue;
+      }
       const { head, trouble } = sync.there(book.share);
       if (trouble !== undefined || head?.held === true || head?.stopped === true) continue;
       const hasGuests = SharedPeople.count(kept) > 0;
@@ -819,17 +836,14 @@ export class ConnectSharedService {
     if (gone.size === 0) return;
     const opened = this.#open();
     if (opened === undefined) return;
+    const pendingReplacements = this.#readPendingReplacements(opened.store);
     const goneShares = new Set<string>();
     for (const kept of opened.store.shares.values()) {
       if (kept.end === undefined && kept.home !== undefined && gone.has(kept.home.canvasId)) {
         goneShares.add(kept.book.share);
       }
     }
-    // Include any open successors whose predecessor belongs to a deleted artifact, and close
-    // successors before predecessors so no unreconciled successor can ever outlive its predecessor.
-    const successors: PendingClose[] = [];
-    const predecessors: PendingClose[] = [];
-    for (const entry of this.#readPendingReplacements(opened.store)) {
+    for (const entry of pendingReplacements) {
       if (gone.has(entry.canvasId) || goneShares.has(entry.fromShare)) {
         goneShares.add(entry.fromShare);
         if (opened.store.shares.get(entry.nextShare)?.end === undefined) {
@@ -837,22 +851,22 @@ export class ConnectSharedService {
         }
       }
     }
-    for (const kept of opened.store.shares.values()) {
-      if (
-        kept.end === undefined &&
-        kept.book.after?.share !== undefined &&
-        goneShares.has(kept.book.after.share)
-      ) {
-        goneShares.add(kept.book.share);
+    // Expand recursively across any replacement chain (e.g. A -> B -> C) and order deepest
+    // successors first so no predecessor is ever closed while an open successor remains.
+    for (const root of [...goneShares]) {
+      for (const descendant of openDescendantsOf(opened.store.shares, pendingReplacements, root)) {
+        goneShares.add(descendant);
       }
     }
-    for (const share of goneShares) {
+    const openGone = [...goneShares].filter((share) => {
       const kept = opened.store.shares.get(share);
-      if (kept === undefined || kept.end !== undefined) continue;
-      if (kept.book.after !== undefined) successors.push({ share });
-      else predecessors.push({ share });
-    }
-    const toClose = [...successors, ...predecessors];
+      return kept !== undefined && kept.end === undefined;
+    });
+    const toClose: PendingClose[] = orderSuccessorsFirst(
+      openGone,
+      (share) => share,
+      (share) => opened.store.shares.get(share)?.book.after?.share,
+    ).map((share) => ({ share }));
     if (toClose.length === 0) return;
     this.#enqueuePendingCloses(opened.store, toClose);
     this.soon();
@@ -982,14 +996,27 @@ export class ConnectSharedService {
       let remainingOthers = 0;
       let firstWhy: ConnectSharedHostRefusalKind | undefined;
 
-      // Close successors before predecessors so stopping a predecessor can never orphan an open successor.
-      localTargets.sort((one, other) => {
-        const oneIsNext = computer.share(one.share)?.book.after !== undefined ? 0 : 1;
-        const otherIsNext = computer.share(other.share)?.book.after !== undefined ? 0 : 1;
-        return oneIsNext - otherIsNext;
-      });
+      // Order successors before predecessors across arbitrary chains (e.g. C -> B -> A) and
+      // never close a predecessor if any open successor failed to close or remains open.
+      const orderedLocal = orderSuccessorsFirst(
+        localTargets,
+        (target) => target.share,
+        (share) => computer.share(share)?.book.after?.share,
+      );
 
-      for (const { kind, share } of localTargets) {
+      for (const { kind, share } of orderedLocal) {
+        if (
+          kind === "close" &&
+          hasOpenSuccessor(
+            computer.shares,
+            this.#readPendingReplacements(ready.opened.store),
+            share,
+          )
+        ) {
+          remainingOwn += 1;
+          firstWhy ??= "unavailable";
+          continue;
+        }
         const stop = await endShare(engine, share, kind);
         const isEnded =
           stop === undefined && (kind === "left" || computer.share(share)?.end !== undefined);
@@ -1006,6 +1033,18 @@ export class ConnectSharedService {
       // For account-wide sign-out / immediate deletion, ask Connect to stop or leave
       // open shares held solely on other computers that this computer cannot sign for.
       for (const { isOwner, share } of remoteTargets) {
+        if (
+          isOwner &&
+          hasOpenSuccessor(
+            computer.shares,
+            this.#readPendingReplacements(ready.opened.store),
+            share,
+          )
+        ) {
+          remainingOwn += 1;
+          firstWhy ??= "unavailable";
+          continue;
+        }
         const stopOutcome = await engine.client.stop(share);
         if (stopOutcome.status === "done") {
           if (isOwner) closed += 1;
@@ -1595,37 +1634,38 @@ export class ConnectSharedService {
   // Who is in it.
 
   /**
-   * Stops a share for everybody. If an unfinished replacement successor exists for this
-   * share, closes every open successor FIRST so revoked or stale guests on the successor
-   * can never receive subsequent edits.
+   * Stops a share for everybody. If the share already ended (for example, after a
+   * completed Begin anew), a stale Stop is a no-op and never cascades into a legitimate
+   * successor. Otherwise closes every open unfinished descendant FIRST in reverse
+   * dependency order so revoked or stale guests can never receive subsequent edits.
    */
   async #stop(share: Share): Promise<Outcome> {
     return await this.#change(async (engine) => {
+      const target = engine.computer.share(share);
+      const { head, trouble } = engine.sync.there(share);
+      if (
+        target?.end !== undefined ||
+        head?.stopped === true ||
+        trouble === "over" ||
+        trouble === "gone" ||
+        (target === undefined && head === undefined)
+      ) {
+        return undefined;
+      }
       const opened = this.#open();
-      const successors = new Set<string>();
-      for (const candidate of engine.computer.shares.values()) {
-        if (
-          candidate.end === undefined &&
-          candidate.book.after?.share === share &&
-          engine.computer.isOwnersIn(candidate)
-        ) {
-          successors.add(candidate.book.share);
-        }
-      }
-      if (opened !== undefined) {
-        for (const entry of this.#readPendingReplacements(opened.store)) {
-          if (entry.fromShare === share) {
-            const nextKept = engine.computer.share(entry.nextShare);
-            if (nextKept !== undefined && nextKept.end === undefined) {
-              successors.add(entry.nextShare);
-            }
+      if (target !== undefined) {
+        const pending = opened === undefined ? [] : this.#readPendingReplacements(opened.store);
+        const successors = openDescendantsOf(engine.computer.shares, pending, share).filter(
+          (candidate) => {
+            const kept = engine.computer.share(candidate);
+            return kept !== undefined && kept.end === undefined && engine.computer.isOwnersIn(kept);
+          },
+        );
+        for (const nextShare of successors) {
+          const stopNext = await endShare(engine, nextShare, "close");
+          if (stopNext !== undefined || engine.computer.share(nextShare)?.end === undefined) {
+            return stopNext ?? { status: "refused", kind: "unavailable" };
           }
-        }
-      }
-      for (const nextShare of successors) {
-        const stopNext = await endShare(engine, nextShare, "close");
-        if (stopNext !== undefined || engine.computer.share(nextShare)?.end === undefined) {
-          return stopNext ?? { status: "refused", kind: "unavailable" };
         }
       }
       const stopPred = await endShare(engine, share, "close");
@@ -2066,6 +2106,84 @@ const elsewhereOr = (
   found: Exclude<SharedInvitationFound, { readonly status: "found" }> | SharedNotCompared,
 ): Elsewhere | ConnectSharedHostRefusalKind =>
   found.status === "elsewhere" ? { elsewhere: found.address } : refusalOf(found);
+
+/** Orders items so deeper replacement descendants always come before their predecessors. */
+function orderSuccessorsFirst<T>(
+  items: ReadonlyArray<T>,
+  shareOf: (item: T) => string,
+  predecessorOf: (share: string) => string | undefined,
+): T[] {
+  const depthOf = (share: string): number => {
+    let depth = 0;
+    let current = predecessorOf(share);
+    const seen = new Set<string>([share]);
+    while (current !== undefined && !seen.has(current)) {
+      seen.add(current);
+      depth += 1;
+      current = predecessorOf(current);
+    }
+    return depth;
+  };
+  return items
+    .map((item, index) => ({ item, depth: depthOf(shareOf(item)), index }))
+    .toSorted((one, other) => other.depth - one.depth || one.index - other.index)
+    .map(({ item }) => item);
+}
+
+/** Whether `share` currently has any open unfinished successor book. */
+function hasOpenSuccessor(
+  shares: ReadonlyMap<string, KeptShare>,
+  pendingReplacements: ReadonlyArray<PendingReplacement>,
+  share: string,
+): boolean {
+  for (const candidate of shares.values()) {
+    if (candidate.end === undefined && candidate.book.after?.share === share) return true;
+  }
+  for (const entry of pendingReplacements) {
+    if (entry.fromShare !== share) continue;
+    const nextKept = shares.get(entry.nextShare);
+    if (nextKept !== undefined && nextKept.end === undefined) return true;
+  }
+  return false;
+}
+
+/** Collects all open descendant successors of `rootShare`, ordered deepest-first. */
+function openDescendantsOf(
+  shares: ReadonlyMap<string, KeptShare>,
+  pendingReplacements: ReadonlyArray<PendingReplacement>,
+  rootShare: string,
+): ReadonlyArray<string> {
+  const found = new Set<string>();
+  const frontier: string[] = [rootShare];
+  while (frontier.length > 0) {
+    const parent = frontier.shift();
+    if (parent === undefined) break;
+    for (const candidate of shares.values()) {
+      const child = candidate.book.share;
+      if (
+        candidate.end === undefined &&
+        candidate.book.after?.share === parent &&
+        !found.has(child)
+      ) {
+        found.add(child);
+        frontier.push(child);
+      }
+    }
+    for (const entry of pendingReplacements) {
+      if (entry.fromShare !== parent || found.has(entry.nextShare)) continue;
+      const nextKept = shares.get(entry.nextShare);
+      if (nextKept !== undefined && nextKept.end === undefined) {
+        found.add(entry.nextShare);
+        frontier.push(entry.nextShare);
+      }
+    }
+  }
+  return orderSuccessorsFirst(
+    [...found],
+    (share) => share,
+    (share) => shares.get(share)?.book.after?.share,
+  );
+}
 
 interface ReconcileTarget {
   readonly person: number;

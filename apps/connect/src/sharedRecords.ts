@@ -488,6 +488,16 @@ export class SharedRecords {
     return this.#count("shared_books WHERE after_id = ? AND over_at IS NULL", share) > 0;
   }
 
+  /** Open shares that directly go on from `share`. */
+  openSuccessorsOf(share: string): ReadonlyArray<string> {
+    return this.#db
+      .query<{ share_id: string }, [string]>(
+        "SELECT share_id FROM shared_books WHERE after_id = ? AND over_at IS NULL",
+      )
+      .all(share)
+      .map((row) => row.share_id);
+  }
+
   /** An account in a share, by the last time that it was let in there. */
   personOf(share: string, accountId: string): StoredSharedPerson | undefined {
     const row = this.#db

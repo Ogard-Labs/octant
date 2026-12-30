@@ -573,10 +573,28 @@ export class Shares {
       const told = ownerId === undefined ? [accountId] : [accountId, ownerId];
       return this.#tell({ status: "done", told });
     }
-    const told = this.#records.accountsIn(share);
-    this.#records.stop(share);
-    await this.#records.disk.removeFolder(share);
-    return this.#tell({ status: "done", told });
+    // If an open predecessor still has unfinished open successor(s), stop deepest
+    // successors first so stopping a predecessor can never orphan an unreconciled successor.
+    const toStop: string[] = [];
+    const seen = new Set<string>([share]);
+    const walk = (parent: string): void => {
+      for (const child of this.#records.openSuccessorsOf(parent)) {
+        if (seen.has(child)) continue;
+        seen.add(child);
+        walk(child);
+        toStop.push(child);
+      }
+    };
+    walk(share);
+    toStop.push(share);
+
+    const told = new Set<string>();
+    for (const target of toStop) {
+      for (const account of this.#records.accountsIn(target)) told.add(account);
+      this.#records.stop(target);
+      await this.#records.disk.removeFolder(target);
+    }
+    return this.#tell({ status: "done", told: [...told] });
   }
 
   // What is done without anybody asking.

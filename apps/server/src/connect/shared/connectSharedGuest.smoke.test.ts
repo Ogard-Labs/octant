@@ -1493,4 +1493,111 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     });
     expect(attempt.outcome.kind).toBe("unavailable");
   }, 15_000);
+
+  it("refuses to close a predecessor during leaving({all:true}) when its successor fails to close, and ignores stale Stop on a completed replacement", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Before Replacement");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+
+    const reviewOf = async (targetShare: typeof share) => {
+      const { list } = await anna.does({ kind: "list", share: targetShare });
+      return [
+        {
+          share: targetShare,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+    };
+
+    // 1. Interrupt replacement after transferring Ben to successor, then remove Ben from predecessor.
+    let nextShareId: string | undefined;
+    anna.instead.add = async (request) => {
+      if (request.share !== share) {
+        nextShareId = request.share;
+        return await anna.service.add(request);
+      }
+      if (nextShareId !== undefined) return { status: "refused", kind: "unavailable" };
+      return await anna.service.add(request);
+    };
+    expect(
+      await anna.refusal({ kind: "begin-anew", shares: [share], reviewed: await reviewOf(share) }),
+    ).toBe("unavailable");
+    delete anna.instead.add;
+    expect(nextShareId).toBeDefined();
+    await anna.does({ kind: "end", share, person: 1 });
+
+    // 2. During leaving({all:true}), fail closing the successor: predecessor MUST stay open!
+    anna.instead.add = async (request) => {
+      if (request.share === nextShareId) return { status: "refused", kind: "unavailable" };
+      return await anna.service.add(request);
+    };
+    const leaving = await anna.shares.leaving({ all: true });
+    delete anna.instead.add;
+    expect(leaving.status).toBe("incomplete");
+
+    // 3. Accept a new owner computer and write confidential text: BOTH books stay suspended so Ben never reads it!
+    const annaNew = await anna.accepts("Anna-New");
+    await annaNew.looks();
+    await annaNew.has.write("Confidential after removal", { canvasId });
+    await annaNew.passes(70_000);
+    await ben.looks();
+    const benRead = await ben.shares.pageGet({
+      kind: "share",
+      share: nextShareId as typeof share,
+    });
+    if (benRead.outcome.kind === "ready") {
+      expect(texts(benRead.outcome.version.definition)).toEqual({ t1: "Before Replacement" });
+    }
+
+    // 4. Complete Begin anew properly (Ben excluded), then start a second share with Ben and complete Begin anew,
+    //    then submit a STALE Stop against the already-replaced predecessor: legitimate successor MUST stay open!
+    const written2 = await anna.has.write("Stale Stop Check");
+    const canvasId2 = String(written2.canvasId);
+    const { code: code2, share: share2 } = await gives(anna, canvasId2, "edit");
+    await ben.does({ kind: "ask", pasted: code2, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask2 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask2.invitation,
+      answer: ask2.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+
+    const begun = await anna.does({
+      kind: "begin-anew",
+      shares: [share2],
+      reviewed: await reviewOf(share2),
+    });
+    const replacedNext = begun.begunAnew?.[0]?.next;
+    expect(replacedNext).toBeDefined();
+    // Submit stale Stop against old share2 after replacement completed.
+    await anna.does({ kind: "stop", share: share2 });
+    await anna.looks();
+    await ben.looks();
+    expect(anna.status.own.some((o) => o.share === replacedNext)).toBe(true);
+    expect(ben.status.others.some((o) => o.share === replacedNext)).toBe(true);
+  }, 20_000);
 });

@@ -1474,6 +1474,25 @@ describe("how much there may be", () => {
     await anna.begins();
   });
 
+  test("stopping an open predecessor on Connect stops its unfinished successor, while stopping a completed predecessor leaves its successor open", async () => {
+    const shares = open();
+    const { anna, ben, share } = await three(shares);
+    const gives = says.give(1, "view", [ben.first.card]);
+    // 1. Open predecessor with unfinished successor: owner stop() closes both.
+    const unfinishedNext = await anna.begins({ after: share });
+    expect(await anna.says(unfinishedNext, gives)).toBe("done");
+    expect(word(await shares.stop(anna.person.asking(anna.first), share.share))).toBe("done");
+    expect(theStore().shares.share(share.share)?.overAt).toBeDefined();
+    expect(theStore().shares.share(unfinishedNext.share)?.overAt).toBeDefined();
+
+    // 2. Completed replacement (predecessor closed with next): stale stop() leaves successor open.
+    const pred2 = await anna.begins();
+    const next2 = await anna.begins({ after: pred2 });
+    expect(await anna.says(pred2, { kind: "close", next: next2.share })).toBe("done");
+    expect(word(await shares.stop(anna.person.asking(anna.first), pred2.share))).toBe("done");
+    expect(theStore().shares.share(next2.share)?.overAt).toBeUndefined();
+  });
+
   test("is two thousand that somebody is in, and ten thousand books of one owner", async () => {
     const shares = open();
     const { anna, ben, cara, share } = await three(shares);

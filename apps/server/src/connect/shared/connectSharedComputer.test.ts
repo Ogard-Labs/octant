@@ -664,6 +664,58 @@ describe("recipient trust, vault-protected attachment secrets, and active-share 
     expect(spent).toBe(firstPieceSize);
     expect(spent).toBeLessThanOrEqual(BUDGET);
     expect(totalServedBytes).toBeLessThan(5 * 1024 * 1024);
+
+    // Cache-write failures (e.g. ENOSPC in putShown) MUST still charge downloaded bytes
+    // before failing so retries can never bypass the 8 MB budget.
+    const writeFailFolder = mkdtempSync(join(tmpdir(), "octant-shared-writefail-budget-"));
+    cleanUp.push(() => rmSync(writeFailFolder, { recursive: true, force: true }));
+    const writeFailStore = new SharedStore(writeFailFolder);
+    cleanUp.push(() => writeFailStore.close());
+    const putSpy = vi.spyOn(writeFailStore, "putShown").mockImplementation(() => {
+      throw new Error("ENOSPC");
+    });
+
+    let writeFailSpent = 0;
+    let writeFailServed = 0;
+    const writeFailClient = {
+      file: async (_s: string, digest: string) => {
+        const found = filesByDigest.get(digest);
+        if (found === undefined)
+          return { status: "refused" as const, kind: "unavailable" as const };
+        writeFailServed += found.byteLength;
+        return { status: "ok" as const, value: found };
+      },
+    } as never;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      for (const shown of assets) {
+        const remaining = BUDGET - writeFailSpent;
+        if (remaining <= 0) break;
+        const missingLocked = shown.files.reduce(
+          (sum, f) =>
+            writeFailStore.shownStat(share, f.digest)?.size === f.bytes ? sum : sum + f.bytes,
+          0,
+        );
+        if (Math.min(shown.bytes, missingLocked) > remaining) continue;
+        const outcome = await verifyAndCacheSharedShown(
+          { client: writeFailClient, store: writeFailStore },
+          source,
+          shown,
+          {
+            freeReserveBytes: 0,
+            maxFetchBytes: remaining,
+            onPieceFetched: (bytes) => {
+              writeFailSpent += bytes;
+            },
+          },
+        );
+        if (outcome === "no-room") break;
+      }
+    }
+    putSpy.mockRestore();
+    expect(writeFailSpent).toBe(firstPieceSize);
+    expect(writeFailSpent).toBeLessThanOrEqual(BUDGET);
+    expect(writeFailServed).toBeLessThan(5 * 1024 * 1024);
   });
 
   it("yields to the event loop across batches of single-piece assets during async and background verification", async () => {
