@@ -202,7 +202,7 @@ describe("UsageDashboard", () => {
     );
     const { rerender } = render(pane(true));
     expect(await screen.findByText("Model ••••")).toHaveAttribute("title", "Model ••••");
-    expect(screen.getByText(/1 unavailable/)).toBeVisible();
+    expect(screen.getByText(/1 not counted/)).toBeVisible();
     expect(document.body.innerHTML).not.toMatch(/54\.32|zero cost/);
     rerender(pane(false));
     expect(screen.getByText("Model $54.32")).toHaveAttribute("title", "Model $54.32");
@@ -386,7 +386,7 @@ describe("UsageDashboard", () => {
   it("always says how many readings are unavailable and never hides them as zero", async () => {
     const client = createMockClient(unavailableResponse());
     render(<UsageDashboard client={client} />);
-    expect(await screen.findByText(/\b1 unavailable\b/)).toBeInTheDocument();
+    expect(await screen.findByText(/\b1 not counted\b/)).toBeInTheDocument();
     expect(
       screen.getByText(
         /Some usage is unavailable or estimated. It is labelled as such, never shown as zero cost./,

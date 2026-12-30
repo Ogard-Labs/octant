@@ -1926,7 +1926,11 @@ it, one plain fix per problem, and precise protocol terms only in Diagnostics.
 Skill rows show the source class and one state. An opened skill says in one sentence
 whether it is in use and where it comes from; whether the person reviewed and trusted it,
 its size and its identifier live behind Details, and no line repeats its own label. Usage opens on requests,
-input, output, and measurement quality. When activity rows exist, the Activity
+input, output, and how the tokens were counted (**Exact**, **Estimated**,
+**Corrected later**, **Out of date**, **Not counted**; the filter **Token count**
+uses the same words, and a kind of request is named in words too). A thread
+nothing was counted for says so across its row, and that it failed when it did;
+one missing figure is a dash. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
 or cumulative breakdown table. Centre dates beneath their calendar slots.
 A missing report leaves a gap marked **No report**. A reported zero keeps
@@ -2674,7 +2678,7 @@ it: a reading longer than its one line runs on over the room above the plot. The
 End move between days, Escape closes the readout, and each day's mark is
 named with its readings.
 
-Totals follow in one horizontal stat strip: processed tokens, input cache hit rate and estimated cache savings above **Tokens by type**, which alone splits the total into its kinds, so no figure stands twice under two names. It is one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
+Totals follow in one horizontal stat strip: processed tokens (with Cost chosen; with Tokens chosen the headline is that figure), input cache hit rate and estimated cache savings above **Tokens by type**, which alone splits the total into its kinds, so no figure stands twice under two names. It is one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 
 Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row, ordered by the selected measure, leads with its provider glyph and model name in words (the id in its tooltip), and its share is the Share figure alone: a rank before the name and a share bar under it said the share twice, and the bar in a provider's colour could hardly be seen on the dark ground. Individual chart readings also have a disclosed table, at the row label's size,
 its first column left-aligned and its figures right-aligned, and in Settings it
@@ -2705,12 +2709,15 @@ disclosed table, in the sans face with headers and names on one line and figures
 right-aligned under right-aligned headers, as Turn health by model has them (in the
 monospace face "Category" broke as "Catego/ry"). They cover How turns ended (its
 chart titled **Finished, stopped and failed, by day**, so it does not repeat the
-heading over it; finished, stopped, and failed stacked by day or hour, beside the share that failed or stopped; finished
+heading over it; finished, stopped, and failed stacked by day or hour, beside the share that failed or stopped, which is left out while nothing did; finished
 is drawn in the success colour, stopped, a person's own choice, in quiet ink and
 failed in danger, never in the order of the categorical palette, which drew
 finished turns brown and stopped ones green); Speed over time (typical first token and speed); Model
 comparison (ranked bars of typical and p95 first token and speed, full model
-names); and What fails most (failed turns by cause, failing tools). A tile's
+names); and What fails most (failed turns by cause, failing tools), in the same quiet
+ink: a failing tool's bar is the share of its calls that failed, so one of seven
+is not drawn as long as one of one. A tool is named as a thread names it, never
+by the name its server gives it, in the tables too. A tile's
 change is shown only beside the reading whose span it was measured against.
 The details follow under their own headings, with no Details heading stacked on
 the first of them: Turn health by model with p50 and p95 first-token, speed, and turn

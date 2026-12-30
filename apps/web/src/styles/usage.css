@@ -409,6 +409,11 @@
   line-height: var(--oct-leading-label);
 }
 
+.usage-thread-metrics__missing,
+.usage-thread-metrics__summary .usage-thread-metrics__uncounted {
+  color: var(--oct-meta);
+}
+
 .usage-thread-metrics__key {
   display: none;
 }
@@ -421,7 +426,7 @@
    Keep empty cells in the accessibility tree so the column headers still line up. */
 @container (max-width: 52rem) {
   .usage-thread-metrics thead,
-  .usage-thread-metrics__summary td:empty {
+  .usage-thread-metrics__missing {
     position: absolute;
     width: 1px;
     height: 1px;
