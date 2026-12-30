@@ -333,7 +333,7 @@ describe("the agent a person starts from a side task", () => {
         kind: "refused",
         reason: "unavailable",
         message:
-          "Agents are turned off. Turn them on in Settings → Orchestration → Agents, or do it here.",
+          "Agents are turned off. Turn them on in Settings → Agents & limits → Agents, or do it here.",
       });
       expect(host.commands).toEqual([]);
     });
@@ -507,7 +507,7 @@ describe("a refused start, in words for the person at the card", () => {
     "authority-widening",
     "fallback-forbidden",
   ])("writes its own sentence for %s, never the wording meant for the thread's agent", (reason) => {
-    const modelFacing = "Subagents are turned off in Settings → Orchestration → Agents.";
+    const modelFacing = "Subagents are turned off in Settings → Agents & limits → Agents.";
     for (const refusal of [refusedFor(reason), refusedFor(reason, " "), refusedFor(reason, "")]) {
       expect(refusal.reason).toBe("unavailable");
       expect(refusal.message.trim()).toBe(refusal.message);

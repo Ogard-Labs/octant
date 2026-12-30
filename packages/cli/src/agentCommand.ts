@@ -368,7 +368,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     }
     if (settings.configuration.slots.length === 0) {
       input.stdout.write(
-        "No model roles are set up yet. Set them up in Settings › Orchestration › Model roles.\n",
+        "No model roles are set up yet. Set them up in Settings › Agents & limits › Model roles.\n",
       );
     }
     for (const slot of settings.configuration.slots) {
