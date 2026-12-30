@@ -3667,7 +3667,7 @@
 }
 
 .canvas-whiteboard__words[data-hint="true"] {
-  fill: var(--oct-fg-muted);
+  fill: var(--oct-muted);
 }
 
 .canvas-whiteboard__words[data-role="title"] {
