@@ -16,6 +16,7 @@ import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
 import { CoordinatorPlacesScene, PLACE_PROJECTS } from "./coordinatorPlacesScene";
+import { COORDINATOR_PROPOSAL_RENDERERS } from "./coordinatorProposalScenes";
 import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
@@ -2131,6 +2132,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...SURFACE_RENDERERS,
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
+  ...COORDINATOR_PROPOSAL_RENDERERS,
   { id: "new-thread-coordinator-places", render: () => <NewThreadScene coordinator /> },
   { id: "coordinator-places", render: () => <CoordinatorPlacesScene spread /> },
   {

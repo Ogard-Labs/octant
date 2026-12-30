@@ -58,21 +58,23 @@ export function AwayProposalReviewDialog(props: {
       open
     >
       <OctantDialogHeader title={props.heading} titleId={titleId} />
-      <h3>{proposal.title}</h3>
-      <p className="oct-row-detail">
-        {[
-          `Project: ${props.projectName}`,
-          ...awayPlaceFacts(proposal),
-          ...(model === undefined ? [] : [`Model: ${String(model)}`]),
-          `Access: ${accessLevelName(coordinatorProposalLevel(reviewed))}`,
-        ].join(" · ")}
-      </p>
-      <p className="code-project-planner__intent">{proposal.intent}</p>
-      <p className="oct-row-detail">
-        {waits
-          ? `The worker starts in ${props.projectName} once the work it waits for is done, in a worktree of its own.`
-          : `The worker starts in ${props.projectName} in a worktree of its own, with this request as its first message.`}
-      </p>
+      <div className="code-project-planner">
+        <h3>{proposal.title}</h3>
+        <p className="oct-row-detail">
+          {[
+            `Project: ${props.projectName}`,
+            ...awayPlaceFacts(proposal),
+            ...(model === undefined ? [] : [`Model: ${String(model)}`]),
+            `Access: ${accessLevelName(coordinatorProposalLevel(reviewed))}`,
+          ].join(" · ")}
+        </p>
+        <p className="code-project-planner__intent">{proposal.intent}</p>
+        <p className="oct-row-detail">
+          {waits
+            ? `The worker starts in ${props.projectName} once the work it waits for is done, in a worktree of its own.`
+            : `The worker starts in ${props.projectName} in a worktree of its own, with this request as its first message.`}
+        </p>
+      </div>
       <OctantDialogFooter {...(held === undefined ? {} : { reason: held, reasonId })}>
         <OctantButton onClick={props.onClose} ref={cancel} type="button" variant="outline">
           Cancel

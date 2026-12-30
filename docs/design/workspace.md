@@ -897,7 +897,11 @@ From a coordinator's **Workers** panel, **Preview branches** opens the
 [branch preview](#boards-and-integrations) on its workers' branches, each with
 the worker's state. Finished, Idle and In review workers start selected; one
 that needs a person, is still working or is settled cannot be selected, and a
-selection that comes to hold one says who it is. Once the order is checked, **Send integration plan to coordinator** is the dialog's
+selection that comes to hold one says who it is. Only workers of the coordinator's home
+Project can be combined, since branches of two Projects never merge. A worker of
+another Project names that Project on its line in the panel, and pressing the
+line opens the worker, which is where a person answers it when this window
+cannot. Once the order is checked, **Send integration plan to coordinator** is the dialog's
 step, and it starts an ordinary turn that the coordinator's own approvals
 govern. A report from another active
 coordinator links there, one from this conversation says so, and a former or

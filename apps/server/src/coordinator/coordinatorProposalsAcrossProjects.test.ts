@@ -6,7 +6,10 @@ import {
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { approvedWorkingFolderId } from "../approvedWorkingFolders";
-import { readThreadWithCheckout } from "../persistence/checkoutThreadProjection";
+import {
+  readOpenCoordinatorProposerIds,
+  readThreadWithCheckout,
+} from "../persistence/checkoutThreadProjection";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import {
   acrossProjectsWithPlanner,
@@ -357,6 +360,8 @@ describe("a proposal for work in another Project", () => {
     const id = await propose(h, { after: [HOME_WORKER] });
     h.shown.delete(AWAY);
     expect((await decideAs(h, id, "queue-planner-work-proposal")).status).toBe("queued");
+    // It is still to be declined there once the thread stops coordinating.
+    expect(readOpenCoordinatorProposerIds(h.connection)).toEqual([COORDINATOR]);
   });
 
   describe("whose worker never got its first message", () => {

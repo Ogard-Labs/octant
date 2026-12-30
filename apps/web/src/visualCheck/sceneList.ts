@@ -219,6 +219,25 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "coordinator-thread-offers", narrow: true, scrollTo: ".worker-offers" },
   // The Workers panel beside it, with how far a worker is under its title.
   { id: "coordinator-thread-panel" },
+  // Work it proposed for another Project: the card above the composer, its review,
+  // one on hold, and one a stopped coordinator left.
+  { id: "coordinator-away-proposal", narrow: true },
+  {
+    id: "coordinator-away-proposal-review",
+    narrow: true,
+    open: "[aria-label^='Proposed worker'] [data-ask-answer='proceed']",
+    waitFor: ".code-project-planner__review",
+  },
+  { id: "coordinator-away-proposal-held", narrow: true },
+  { id: "coordinator-left-proposal", narrow: true },
+  // The same proposals in the Project overview, and workers named by their Project.
+  {
+    id: "coordinator-overview-proposals",
+    narrow: true,
+    open: ".project-overview__waiting button",
+    scrollTo: ".code-project-planner__proposals",
+  },
+  { id: "coordinator-away-workers", narrow: true },
   // A coordinator's Model routing dialog scrolled to its end: a role on the
   // Project's list, a role on the coordinator's own, and its two flows choices.
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },

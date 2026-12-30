@@ -464,6 +464,21 @@ home Project alone, as every coordinator did before scopes existed.
   may then decide again at once. It keeps the approval as unresolved in every other
   case, such as a lost answer, an approval already under way, or a thread
   the host did not confirm, so nobody starts the same work twice.
+- **Where a person meets it.** A card above the composer of the coordinator's
+  thread and the row in the Project overview name the Project the work goes to,
+  its folder and its base branch. **Review and approve** opens a review of its
+  own for work in another Project. The window prepares nothing there, so the
+  review shows what the coordinator asked for and offers no other checkout. It
+  closes the approval when the proposal changes under it. Whenever Approve is
+  unavailable, the card, the row and the review say why. A proposal on hold
+  gives its reason and offers **Resume**. One left by a thread that no longer
+  coordinates, or whose place was taken out, can only be declined, and says so.
+  The thread keeps the cards it left after **Stop coordinating**, without the
+  delegation plan. The Project overview lists them also when that thread is Done
+  or archived.
+- **Which window sends the first message.** The answer to an approval says
+  whether the host sent it. A window that reads that it was sent sends nothing. One
+  that reads that it was not sends it once.
 - **Work that waits.** A start may name `after` workers in any of its
   coordinator's Projects. A worker in a closed Project reads as unfinished, so
   nothing starts on what happened there until the Project opens. That holds when
