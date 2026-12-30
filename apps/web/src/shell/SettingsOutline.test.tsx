@@ -90,6 +90,13 @@ describe("SettingsOutline", () => {
       expect(settings.marked()).toEqual(["Section 5"]);
     });
 
+    it("marks the section that fills the view, not the one whose last rows are leaving it", () => {
+      const settings = scrollingPage();
+      // Section 2 stands 200px down a 900px window.
+      settings.scrollTo(150);
+      expect(settings.marked()).toEqual(["Section 2"]);
+    });
+
     it("marks the section a link led to until the page is scrolled on", () => {
       const settings = scrollingPage();
       fireEvent.click(screen.getByRole("link", { name: "Section 3" }));

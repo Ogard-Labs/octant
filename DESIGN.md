@@ -3508,7 +3508,8 @@ The kit is `settings/primitives.tsx`; contents are in
   one that holds its row.
 - **On this page**: a page of four sections or more that is taller than its
   window lists them in the margin beside the column, 13px in the meta ink
-  with the section in view in the strong ink (near the foot, the last sections
+  with the section in view in the strong ink: the last one whose heading has
+  come into the window's upper third (near the foot, the last sections
   take their turns and the bottom marks the last, and a followed link marks its
   own section, 2026-12-28), drawn only where Settings is 1480px
   wide or more. It has no fill, no line and no slot in the column, so it never
