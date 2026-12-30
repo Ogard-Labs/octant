@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHostRuntimePaths } from "@octant/host-runtime";
 import {
-  createHubBootService,
   createLaunchdUserServiceManager,
   createSystemdUserServiceManager,
   createWindowsUserServiceManager,
@@ -610,21 +609,6 @@ describe("per-user service managers", () => {
     });
 
     await expect(manager.stop()).resolves.toBeUndefined();
-  });
-
-  it("refuses to create a boot-without-login hub service on macOS", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-hub-launchdaemon-"));
-    roots.push(root);
-    expect(() =>
-      createHubBootService({
-        paths: paths(root),
-        uid: 501,
-        home: "/Users/henrik",
-        userName: "henrik",
-        executable: "/opt/octant/bin/octant",
-        platform: "darwin",
-      }),
-    ).toThrow(/no boot service/);
   });
 });
 

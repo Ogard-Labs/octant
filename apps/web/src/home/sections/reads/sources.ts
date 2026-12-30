@@ -107,8 +107,9 @@ export interface RecentWorkReadSource {
   readonly listedInSidebar: boolean;
 }
 
-/** The threads the sidebar counts as Finished. */
+/** The threads the sidebar counts as Finished, and those it says Failed on. */
 export interface FinishedThreadsReadSource {
+  readonly failed?: ReadonlyArray<WorkingNowThread>;
   readonly threads: ReadonlyArray<WorkingNowThread>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: WorkingNowThread) => void;
@@ -279,12 +280,6 @@ export interface LocalServersReadSource {
    * cannot; the host refuses a device its own person did not pair.
    */
   readonly forwardPort?: (service: RunningService) => Promise<RemoteForwardOutcome>;
-  /**
-   * Set where that computer admitted this device because the hub introduced
-   * it: it forwards only a running server of a thread, so a row without one
-   * offers no Forward port. That computer still checks its Act item.
-   */
-  readonly forwardsThreadServersOnly?: true;
 }
 
 export type HostResourceRead =
@@ -352,6 +347,8 @@ export interface ActivityReadSource {
    */
   readonly choice: HomeActivityCustomization;
   readonly onOpenThread: (target: ActivityThreadTarget) => void;
+  /** Names the Project a recorded run was in. */
+  readonly projectNames?: ReadonlyMap<string, string>;
   /** The shell's safe door for a link a record points at; absent leaves anchors. */
   readonly onOpenExternal?: ((url: string) => void) | undefined;
   /** Overrides the locale's week start; absent reads the client's own. */

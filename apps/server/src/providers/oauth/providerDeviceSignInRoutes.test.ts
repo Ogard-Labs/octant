@@ -706,7 +706,7 @@ describe("paired-device organization device-code sign-in", () => {
     ).toBe(true);
   });
 
-  it("refuses unauthenticated, restricted, read-only, approve-and-steer, hub-introduced, and local-window callers on the paired sign-in route", async () => {
+  it("refuses unauthenticated, restricted, read-only, approve-and-steer, unproved, and local-window callers on the paired sign-in route", async () => {
     const scene = pairedFixture({ instance: foundry() });
 
     const unauthenticated = await scene.sendPaired("begin", {

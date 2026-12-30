@@ -634,40 +634,38 @@ function Configurations(props: {
   const attachAdapters = adapters.filter((adapter) => (adapter.attachModes?.length ?? 0) > 0);
   const canAttach = listing.result.canAttach === true;
   if (adapters.length === 0) {
-    // One line and one button, the place it names: an empty state holds one
-    // action. Check again is the sentence's own link, so the second step is
-    // still one press away without a second 32px button beside the first.
-    const checkAgain = (
-      <OctantButton onClick={props.onRefresh} type="button" variant="link">
-        check again
-      </OctantButton>
-    );
+    // One line that says what a debugger is for, the way to switch one on, and
+    // Check again beside it for the person who just did.
+    const openSettings = props.onOpenAdapterSettings;
     return (
       <OctantEmpty
         action={
-          props.onOpenAdapterSettings === undefined ? (
-            <OctantButton onClick={props.onRefresh} type="button" variant="outline">
+          <div className="run-debug__empty-actions">
+            {openSettings === undefined ? null : (
+              <OctantButton onClick={openSettings} type="button" variant="outline">
+                <Plug aria-hidden="true" size={16} />
+                Open Editor & terminal
+              </OctantButton>
+            )}
+            <OctantButton
+              onClick={props.onRefresh}
+              type="button"
+              variant={openSettings === undefined ? "outline" : "ghost"}
+            >
               <RotateCw aria-hidden="true" size={16} />
               Check again
             </OctantButton>
-          ) : (
-            <OctantButton onClick={props.onOpenAdapterSettings} type="button" variant="outline">
-              <Plug aria-hidden="true" size={16} />
-              Open Editor & terminal
-            </OctantButton>
-          )
+          </div>
         }
         className="shell-state outline-0"
         icon={<Bug aria-hidden="true" size={16} />}
         message={
-          props.onOpenAdapterSettings === undefined ? (
-            "Add or switch one on in Editor & terminal, then check again."
-          ) : (
-            <>Add or switch one on in Editor & terminal, then {checkAgain}.</>
-          )
+          openSettings === undefined
+            ? "Switch one on in Editor & terminal on this computer to run a program and pause it here."
+            : "Switch one on for your language to run a program and pause it at any line."
         }
         role="status"
-        title="No debug adapter"
+        title="No debugger switched on"
       />
     );
   }

@@ -4,6 +4,7 @@ import {
   subagentNeedsReview,
   type AgentHierarchyInputEntry,
 } from "./buildAgentHierarchyModel";
+import { agentRunWaitsOnPerson } from "./agentsCenterModel";
 import type { SubagentProviderIdentity } from "./AgentRunDependencyGraph";
 
 /** Selection keys never enter the managed run identifier or command paths. */
@@ -57,8 +58,9 @@ export function subagentNeedsAttention(row: {
 }): boolean {
   return (
     row.lifecycleStatus === "failed" ||
-    row.lifecycleStatus === "waiting" ||
+    agentRunWaitsOnPerson(row.entry ?? row) ||
     row.lifecycleStatus === "interrupted" ||
+    row.entry?.resultHeldBecause !== undefined ||
     (row.entry !== undefined && subagentNeedsReview(row.entry))
   );
 }
@@ -210,6 +212,11 @@ export function subagentRunTime(row: SubagentRow, now: number): string {
 
 export function isActiveSubagentRow(row: SubagentRow): boolean {
   return isActiveAgentHierarchyStatus(row.lifecycleStatus);
+}
+
+/** Whether a waiting subagent needs someone; one the host starts by itself does not. */
+export function subagentWaitsOnPerson(row: SubagentRow): boolean {
+  return agentRunWaitsOnPerson(row.kind === "octant-started" ? row.entry : row);
 }
 
 export type OctantStartedSubagentRow = Extract<SubagentRow, { kind: "octant-started" }>;

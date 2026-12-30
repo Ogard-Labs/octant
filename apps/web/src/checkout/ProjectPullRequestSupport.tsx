@@ -1,9 +1,5 @@
 import { ReviewTestSkips } from "./NewTestSkipNotice";
-import {
-  ownerMergeUnlockCopy,
-  type OwnerUnlockNotGiven,
-  type PullRequestReviewClient,
-} from "@octant/client-runtime";
+import { ownerMergeUnlockCopy, type PullRequestReviewClient } from "@octant/client-runtime";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   type CodeProjectPullRequestDetailObserved,
@@ -66,11 +62,11 @@ export function PullRequestSwitches(props: {
     enabled: boolean,
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly onAutoFix?: (
     enabled: boolean,
     threadId: ThreadId,
-  ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly pullRequestReviewClient?: PullRequestReviewClient;
   readonly pullRequestTarget?: PullRequestReviewTarget;
   /** Merge permissions and wording follow the request's forge. */
@@ -84,10 +80,7 @@ export function PullRequestSwitches(props: {
     useState<CodeProjectPullRequestDetailObserved["mergeOptions"]>();
   const [refusal, setRefusal] = useState<{
     readonly switch: "merge-when-ready" | "auto-fix";
-    readonly outcome: Exclude<
-      CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven,
-      { status: "applied" }
-    >;
+    readonly outcome: Exclude<CodeProjectPullRequestSwitchOutcome, { status: "applied" }>;
   }>();
   const autoFixThread =
     switches.autoFix.status === "off"
@@ -148,7 +141,7 @@ export function PullRequestSwitches(props: {
 
   async function change(
     which: "merge-when-ready" | "auto-fix",
-    run: () => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>,
+    run: () => Promise<CodeProjectPullRequestSwitchOutcome>,
   ): Promise<void> {
     setPending(which);
     setRefusal(undefined);
@@ -372,12 +365,9 @@ export function gitlabMergeWhenReadyCopy(
 
 /** Why Merge when ready did not change on a GitLab merge request. */
 export function gitlabSwitchRefusalCopy(
-  outcome: Exclude<
-    CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven,
-    { status: "applied" }
-  >,
+  outcome: Exclude<CodeProjectPullRequestSwitchOutcome, { status: "applied" }>,
 ): string {
-  if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
+  if (outcome.status === "owner-unlock-required") {
     return `Merge when ready did not change. ${ownerMergeUnlockCopy(outcome).replace(" Nothing merged.", "")}`;
   }
   if (outcome.status === "unsupported" || outcome.status === "unavailable") {
@@ -446,17 +436,14 @@ export function autoFixCopy(
 
 export function switchRefusalCopy(
   which: "merge-when-ready" | "auto-fix",
-  outcome: Exclude<
-    CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven,
-    { status: "applied" }
-  >,
+  outcome: Exclude<CodeProjectPullRequestSwitchOutcome, { status: "applied" }>,
   forge?: CodeProjectPullRequestForge,
 ): string {
   if (forge === "gitlab" && which === "merge-when-ready") return gitlabSwitchRefusalCopy(outcome);
   const host = forge === "gitlab" ? "GitLab" : "GitHub";
   const noun = forge === "gitlab" ? "merge request" : "pull request";
   const name = which === "merge-when-ready" ? "Merge when ready" : "Auto-fix";
-  if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
+  if (outcome.status === "owner-unlock-required") {
     return `${name} did not change. ${ownerMergeUnlockCopy(outcome).replace(" Nothing merged.", "")}`;
   }
   if (outcome.status === "unsupported") {
@@ -676,7 +663,7 @@ function sentenceStart(words: string): string {
 }
 
 export function mergeOutcomeCopy(
-  outcome: CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven,
+  outcome: CodeProjectPullRequestMergeOutcome,
   /** Set for a GitLab merge request, which is said as `!12` and in GitLab's words. */
   gitlab?: { readonly number: number },
 ): string {
@@ -687,7 +674,7 @@ export function mergeOutcomeCopy(
   if (outcome.status === "queued") {
     return `GitLab added !${outcome.number} to its merge train. It lands when the train reaches it.`;
   }
-  if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
+  if (outcome.status === "owner-unlock-required") {
     return ownerMergeUnlockCopy(outcome);
   }
   if (outcome.status === "unavailable") {
@@ -726,7 +713,7 @@ export function mergeOutcomeCopy(
  * the person reviews what the rebase produced before merging it.
  */
 function gitlabMergeOutcomeCopy(
-  outcome: CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven,
+  outcome: CodeProjectPullRequestMergeOutcome,
   number: number,
 ): string {
   const reference = `!${String(number)}`;
@@ -736,7 +723,6 @@ function gitlabMergeOutcomeCopy(
     case "queued":
       return `GitLab added ${reference} to its merge train. It lands when the train reaches it.`;
     case "owner-unlock-required":
-    case "owner-unlock-not-given":
       return ownerMergeUnlockCopy(outcome);
     case "unavailable":
       return outcome.reason === "unauthenticated"

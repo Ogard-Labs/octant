@@ -127,6 +127,12 @@ export function useThreadReadState(options: ThreadReadStateOptions): ThreadReadS
     [readCursorStore, readSync],
   );
 
+  // A read or a Mark unread this window sent stands in for the host's answer
+  // for a few seconds. When that time runs out the rows are weighed again, or a
+  // read on a phone meanwhile would leave the row reading unread here.
+  const [bridgesEnded, setBridgesEnded] = useState(0);
+  useEffect(() => readSync?.subscribe(() => setBridgesEnded((count) => count + 1)), [readSync]);
+
   const stateOf = useCallback(
     (threadId: string) =>
       readStateOf({
@@ -137,7 +143,8 @@ export function useThreadReadState(options: ThreadReadStateOptions): ThreadReadS
         pendingMarkedUnread: readSync?.pendingMarkedUnread(mode, threadId) === true,
         readSinceHostMark: readSync?.readSinceHostMark(mode, threadId) === true,
       }),
-    [hostRead, markedUnread, mode, readBaseline, readCursors, readSync],
+    // `bridgesEnded` is read through `readSync`, whose answers change with time.
+    [bridgesEnded, hostRead, markedUnread, mode, readBaseline, readCursors, readSync],
   );
 
   const isUnread = useCallback(

@@ -105,13 +105,8 @@ export function SideChatPanel(props: SideChatPanelProps) {
           <p className="side-chat__title">
             {hosted ? null : <MessagesSquare aria-hidden="true" size={16} />}
             <span>
-              {hosted
-                ? props.sourceTitle === undefined
-                  ? "About this thread"
-                  : `About ${props.sourceTitle}`
-                : props.sourceTitle === undefined
-                  ? "Side Chat"
-                  : `Side Chat about ${props.sourceTitle}`}
+              {/* Beside the tab bar too: a crowded bar draws this tab as its icon alone. */}
+              {`Side Chat about ${props.sourceTitle ?? "this thread"}`}
             </span>
           </p>
         </header>

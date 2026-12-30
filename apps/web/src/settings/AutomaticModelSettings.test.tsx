@@ -326,7 +326,7 @@ describe("Automatic model calls", () => {
     });
     await vi.waitFor(() => expect(field).toBeEnabled());
     expect(field).toHaveTextContent("Off");
-    expect(screen.getByText(/While it is off, nothing is sent\./)).toBeVisible();
+    expect(screen.getByText(/while it is off, nothing is sent\./i)).toBeVisible();
     // What it would send waits behind the row's More.
     await userEvent.setup().click(screen.getByLabelText("More about Second opinion on decisions"));
     expect(screen.getByText(/at most 3,000 characters/)).toBeVisible();

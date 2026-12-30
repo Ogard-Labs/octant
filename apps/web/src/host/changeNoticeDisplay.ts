@@ -1,11 +1,11 @@
-import type { ChangeNotice } from "@octant/contracts/access-activity";
+import type { ActorChangeNotice } from "@octant/contracts/access-activity";
 import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { describeNotice } from "./changeNoticeState";
 
 /** Keep the original notice for actions and re-project even an already open confirmation. */
 export function useChangeNoticeDisplay(
-  notices: ReadonlyArray<ChangeNotice>,
-  selected?: ChangeNotice,
+  notices: ReadonlyArray<ActorChangeNotice>,
+  selected?: ActorChangeNotice,
 ) {
   const { enabled } = useSettingsDisplay();
   const actors = notices.map(({ actor }) => actor);
@@ -29,7 +29,7 @@ export function useChangeNoticeDisplay(
     (number) => `Provider ${number}`,
   );
 
-  function project(source: ChangeNotice) {
+  function project(source: ActorChangeNotice) {
     if (!enabled) return { ...source, source, description: describeNotice(source) };
 
     const original = source.actor;

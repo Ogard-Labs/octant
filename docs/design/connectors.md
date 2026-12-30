@@ -70,7 +70,7 @@
   Project the prompt recorded, whichever window, device or host turn raised
   it, and its answer is kept as a local window's is, journaled as the device.
   The three rules below hold for a local window and for every other device
-  session (a device the hub introduced, an agent grant):
+  session (an unproved device, an agent grant):
   - A local window answers its own turns' prompts, and any prompt raised by
     a host-owned turn or by a paired device's turn on a thread that window
     may drive (bound to the Project the prompt recorded; no window binding
@@ -268,7 +268,7 @@
     device the host's own person paired, which is that person: it lists and
     answers any prompt whose thread still stands in the recorded Project,
     whichever window's turn raised it, and its answer is journaled as the
-    device (maintainer decision, 2026-11-16; built). A hub-introduced device's
+    device (maintainer decision, 2026-11-16; built). An unproved device's
     turn may use a grant, and its prompt covers one call and records nothing,
     whoever answers; that device answers only its own turn's prompts, once.
   - When an update signed by the pinned publisher key stays within the
@@ -557,8 +557,7 @@ with the call and draws it under the tool row
   `{ mode, threadId, turnId, toolCallId, name, inputJson }`, which the remote
   gateway forwards as it forwards `connector-app-run`. Unlike that read, the
   call can change things through its connector, so it carries no catalogued
-  remote action: a device paired at Approve and steer or Read only, a
-  hub-introduced device and an agent grant are refused before the route runs.
+  remote action: a device paired at Approve and steer or Read only, an unproved device and an agent grant are refused before the route runs.
   The host checks, in order, and refuses with the first that fails:
   `not-allowed` (a local window or a device the host's own person paired at
   Full, that may read the thread; never an agent grant), `app-unavailable`
@@ -696,7 +695,7 @@ with the call and draws it under the tool row
 ## Connectors and user-added MCP servers
 
 **Connectors and user-added MCP servers.** A person connects an MCP server
-from **Settings › MCP & Connectors** without writing a package: Add MCP server
+from **Settings › MCP servers** without writing a package: Add MCP server
 takes a command Octant starts (with arguments, environment, and optional
 outbound network opt-in outside Strict) or an address
 it connects to over Streamable HTTP (with headers). Environment values
@@ -715,8 +714,7 @@ and each switch separately. **Add only** in the dialog sends
 `installOnly`, which installs the server and leaves Trust and Turn on as the
 person's own steps (maintainer decision, 2026-11-13; built). Only a local
 window or a device the host's own person paired may add one
-(`/api/extensions/user-servers`; maintainer decision, 2026-11-12); a
-hub-introduced device and an agent grant cannot. A value the person
+(`/api/extensions/user-servers`; maintainer decision, 2026-11-12); an unproved device and an agent grant cannot. A value the person
 marks secret never enters the package: the host stores it in the credential
 broker's own namespace for these secrets (`/v1/mcp-server-credentials/*`, the
 `mcp-server-credential` Keychain service or Secret Service attribute) and the
@@ -735,7 +733,7 @@ On a host without a broker the add is refused when it carries a secret, with
 the Octant app named as the way to do it. One sign-in in Octant reaches every
 agent that can carry Octant's tools, and no token is written into those agents'
 own files. **Found on this computer** ("Found
-on this Mac" on a macOS host). The same Settings section lists MCP servers
+on this Mac" on a macOS host). The same [page](#mcp-servers-page) lists MCP servers
 other agent tools on the host already know, read-only, from the documented
 files those tools write: Claude Code (`~/.claude.json`, a Project's `.mcp.json`),
 Codex (`~/.codex/config.toml` `[mcp_servers.*]`), OpenCode
@@ -756,8 +754,11 @@ command or address and the same environment and headers, is one row that names
 every source. Distinct connections that share a name stay separate. The
 listing is read-only. The person adds each server explicitly. Octant never
 writes to the other tools' files itself
-(the one way it changes an account's own tools is below). A configuration
-larger than 256KiB is left unread. The listing names each item
+(the one way it changes an account's own tools is below). Claude Code's file is
+read for the person's own folder and for the folder of each Claude account
+Octant runs. A configuration
+larger than 256KiB is left unread, except Claude Code's, which also keeps its
+history there and is read up to 8 MiB. The listing names each item
 by an opaque id and shows a command line or address, never a path or a
 value. Adding a found server is the same act as Add MCP server: `${VAR}`,
 `{env:VAR}`, and the tools' token variables are filled from the host environment
@@ -767,18 +768,17 @@ an argument or the address is never expanded, so no host value reaches the
 listing or the saved package; the row names it (`unsupportedPlaceholders`).
 A variable the environment lacks is named on the row rather than invented
 (`needsValues`). The server refuses to add either kind before writing
-anything, and the row's button is off with the reason; the person adds such
+anything, and the row's switch is held with the reason beside it; the person adds such
 a server by hand. Active local Work and Code Projects' root `.mcp.json` files
 are read the same way (`origin: "project-mcp-json"`, carrying the Project's
 name, symlink-confined inside the Project root, bounded at 256 KiB): listing
-starts nothing and grants no authority, and clicking **Add to Octant** imports
+starts nothing and grants no authority, and turning its switch on imports
 the server through the normal user-added server path (secrets in the credential
 broker, refusing unresolved placeholders in command/args/url and refusing
 silent overwrite). Legacy `.codex-plugin` and `.claude-plugin` folder package
 importing is retired; Claude Code and Codex run their own native plugins when
 _Run as itself_ is on. **Tools on a Claude Code or Codex account.**
-**Settings › MCP & Connectors › Claude and Codex**
-lets the person add or remove an MCP server, a plugin marketplace, or a plugin
+**Settings › Claude and Codex** lets the person add or remove an MCP server, a plugin marketplace, or a plugin
 on one Claude Code or Codex account by running that program's own commands
 against the account's own folder (`claude mcp add|remove`, `claude plugin
 marketplace add|remove`, `claude plugin install|uninstall`; `codex mcp
@@ -867,8 +867,9 @@ own servers.
 Each active Work or Code Project can override how an installed non-bundled
 connector or plugin is offered, from one shared 3-way control (**Default** ·
 **Always offer** · **Only with @**) rendered under **Use in a Project** on both
-its MCP server card in Settings and its installed Connector detail (directly
-below **Offer in every new thread**). Older hosts whose listing omits
+its MCP server row in **Settings › MCP servers** and its installed Connector
+detail in **Settings › Connectors** (directly below **Offer in every new
+thread**). Older hosts whose listing omits
 `overrides` keep **Default** and **Always offer** working through the legacy pin
 command and disable **Only with @** with an explanation.
 
@@ -922,7 +923,7 @@ turn began, plus live runtime status if the connection drifted mid-turn) from
 **Next turn** (source, eligibility, host-authored block reasons, fixed-tool
 continuation note when relevant, cached tool names, or _"Eligible · tools known
 after first connection"_ when the cache is cold). The popover links directly to
-**Settings › MCP & Connectors**, offers inline 3-way Project overrides only when
+**Settings › Connectors**, offers inline 3-way Project overrides only when
 `canEditProjectOverride` is true, and mounts sign-in controls strictly on click
 (never eagerly when opening the popover) only when `canSignIn` is true. Both
 capabilities are true only when the caller acts as the host's person; restricted
@@ -948,8 +949,14 @@ restart.
 
 **Offer in every new thread.** The connector detail in Library carries one
 switch under Agent access, off by default (maintainer decision, 2026-12-14).
+The MCP servers page carries the same switch in the details of every server
+Octant itself runs, a connector or one the person added, and offers the choice,
+off, in the question that turns on a found server and in Add an MCP server.
+A server added by hand has no Agent access or earlier connector data to set, so
+the Agent access route answers it for the mark alone and refuses the rest; its
+tools ask as they did.
 When it is on, every Chat, Work and Code thread created afterwards, including
-a Chat branch or a Work or Code fork, starts with that connector as if the
+a Chat branch or a Work or Code fork, starts with that connector or server as if the
 person had named it with `@`. The mark is journaled as its own aggregate per
 connector (`extension.new-thread-offer-changed@1`) and projected like pins.
 The creating service copies the marked ids into the thread
@@ -994,16 +1001,14 @@ rationale and the hard line the refusal holds are in
 person paired sets a pin; any other paired device
 may read the list. Uninstalling a package forgets its pins everywhere.
 
-**Where a package works, on its card.** Each installed package's card says in
-words where it works, derived from the same data and rules the host applies
+**Where a package works, in its details.** Each installed server's details say in words where it works, derived from the same data and rules the host applies
 at activation: the manifest's modes, narrowed per mode to the components that
 `isExtensionComponentModeSafe` allows there, and the provider families it
 names, or every provider when it names none; a package with MCP servers adds
 that a provider which cannot carry Octant's tools refuses a turn that selects
-them. The card never claims more than the activation ladder would grant.
+them. The sentence never claims more than the activation ladder would grant.
 
-**Connectors view.** **Settings › MCP & Connectors** opens on the Connectors
-view, a searchable grid over bundled Connectors, connected MCP servers, and
+**Connectors view.** **Settings › Connectors** is a searchable grid over bundled Connectors, connected MCP servers, and
 read-only local discovery from Project `.mcp.json` files and other agent tools
 on this computer. It adds no external network fetch when opened. Each card shows its source, provider and one next step: a connector that is not installed shows
 Connect (Add key… when the vendor issues a key), a found server
@@ -1033,8 +1038,10 @@ the detail. More than ten uninstalled items show the first eight with "Show
 all N"; everything installed is always drawn, and items awaiting a decision
 (blocked, awaiting trust, not connecting) lead.
 
-Library, Connectors and Server connections open the same detail for a catalog
-connector. The detail states its reach before the person confirms Connect and
+Connectors and the MCP servers page open the same detail for a catalog connector.
+GitHub and Linear also stand on **Settings › Integrations**, where Octant itself reads
+their issues and pull requests; a connector gives the same service's tools to agents. Each
+place says so and opens the other. The detail states its reach before the person confirms Connect and
 collects the key or starts the sign-in the entry requires. Select another
 credential option for GitHub or Airtable from that service’s detail. An
 installed connector offers sign-in and connection recovery there. Connecting
@@ -1042,7 +1049,9 @@ installs, trusts and turns on the package as one act, from the Octant window
 of the host or a device the host's own person paired (maintainer decision,
 2026-11-12).
 The detail keeps the authority statement in view before the person connects.
-Found tools and blocked items still open Installed, which keeps their flows.
+**Other connection options** are buttons. The steps Install, Trust and Turn on are drawn
+only for a server where each is still a press of its own, since Connect does all three.
+Found tools and blocked items open the MCP servers page, which keeps their flows.
 A connector with a bundled mark shows it (`connectorLogos.ts`; each is a
 CC0 Simple Icons path with its source recorded beside it and noticed in
 `PROVIDER-LOGOS-LICENSE.txt`, drawn in the text colour so the theme owns the
@@ -1051,7 +1060,7 @@ Stripe, Sentry and Supabase differ. Rationale: a card that says the same
 thing on every item hides the one thing that differs, and install belongs where
 the person decided to.
 
-**Connectors catalog.** **Settings › MCP & Connectors** shows a
+**Connectors catalog.** **Settings › Connectors** shows a
 bundled, first-party list of hosted MCP servers (`connectorCatalog` in
 `@octant/domain`), each with a name, one line, a category, search keywords,
 the vendor's own address and setup page, and how it is reached: sign-in
@@ -1460,14 +1469,77 @@ adopted as current authenticated content. Unrelated components stay usable.
 Only later authoritative task reconciliation initializes and lists again with
 the current broker grant; Settings does not probe tools.
 
-**Settings › MCP & Connectors › MCP servers** opens with **Server
-connections**: every installed MCP server and connector with its package,
-transport, state, last error sentence and when the host last saw it connect or
-fail. **Add MCP server…** is the last row of that list, and its empty row's own
-action while there is none. Below it sits **Found on this computer** (Project
-`.mcp.json` files and MCP servers configured in other agent CLIs). Skill
-folders live on **Settings › Skills**. The
-listing (`/api/extensions/connections`, `list`) is composed on the host from
+### MCP servers page
+
+**Settings › MCP servers** is one list of every MCP server an agent in Octant can
+reach, one row each: its name, a quiet line with where it runs and where it comes from, its
+state in one word, a sentence under the line when it needs something, and a switch as the
+last thing on the row. The name opens the details: the command or address, the names of the
+tools an open connection listed, when the host last saw it connect, sign-in, Use in a
+Project, Remembered tool approvals, Revoke trust and Remove. A connector's details open the
+connector's own dialog for sign-in and access.
+
+- **Groups.** **On**, what needs a person first; **Off**; **Started by** the programs that
+  bring servers of their own; **Found on this computer**. A line above counts the first two
+  by state ("3 connected, 1 needs sign-in"). **Add MCP server…** is the last row of the
+  installed servers. With none installed the page says so once, with that button beside it.
+  From nine servers up a field narrows the list. The page reads the states again every five
+  seconds while it is in view.
+- **Off** sends the same `set-plugin-desired` command as before, or
+  `set-component-desired` for one server of a package that holds several. The host stops
+  the server, and its tools are gone from every thread from the next tool call. Its settings,
+  sign-in and remembered approvals stay.
+- **On** sends the switches back. A server that is not trusted is off whatever was asked
+  for it, and turning it on asks for trust first, naming the command or address. Turning on
+  a found server is the same act as Add to Octant and asks the same way. A server that
+  cannot run holds its switch, with the reason on the row, unless all that is wrong is
+  that it failed to start.
+- **How a thread gets one.** On alone puts a server in no thread. The On group and each
+  server's details say it in one sentence: a thread gets it when the person names it with
+  `@`, uses it in the thread's Project, or offers it in every new thread. The last is a
+  switch in the details, described under **Offer in every new thread** above.
+- **Remove** takes the server out of Octant with its settings, stored keys, sign-in, Project
+  choices and remembered approvals, so the same name can be added again. A removal that
+  still waits for the server to stop keeps them for the next try.
+- **A failed start** is the person's to try again. When a server's command did not start,
+  took too long or ended by itself, the host holds it so that no turn keeps starting it. The row
+  says Not connecting, what happened, and offers **Try again**. That button, or switching
+  the server off and on, lifts the hold and the next use starts it once more, through every
+  launch check again. It is the same `reconnect` request as Reconnect, or the switch's own
+  command, so only the Octant window on the host or a device its own person paired can do it,
+  and the journal records who did (`failed-start-cleared`). The host knows such a hold by its
+  recorded reason: the launch check had passed and the process then failed, or a time limit ran
+  out. A launch the check refused is recorded apart (`runtime-startup-failed`) and is never
+  lifted this way, and any other hold on the same package makes the whole hold stay. A block
+  recorded before the two were told apart reads as a refused launch and also stays.
+- **Blocked** says what helps. One the host holds back for changed files, a refused launch,
+  its trust, a review or a process left from before a restart stays held until it is removed
+  and added again, or until its own review is done, and its details name the problem in a
+  few words.
+- **Reading starts nothing** and grants nothing: no server is started, contacted or signed
+  in to for the list.
+- **Who may switch.** Only a window or device that may change the server today: the
+  Octant window on the host, or a device its own person paired. Any other sees the states
+  and a line saying where they are changed, with no switch, command, address or found server.
+- **Servers Claude Code, Codex and OpenCode bring themselves** are listed where an account
+  runs as itself, from the same files as the found ones. Octant does not know how they are
+  connecting, so their word is only On or Off. The switch leaves the server out of the
+  sessions Octant starts with Claude Code or Codex, from the next start, and writes none of
+  that program's files ([Approvals](approvals.md)). OpenCode's are shown with the switch
+  held, since Octant cannot leave one out. Servers a program gets from its own plugins or
+  account are not in those files and are not listed, and the page says so for plugins.
+  A server in a Project's own file (`.mcp.json` for Claude Code, `.codex/config.toml` for
+  Codex) stands here too, with the Project on its line, because the program starts it in that
+  Project's threads. One that is installed in Octant as well says so and offers no second copy.
+  One turned off that the files no longer name says that only after they were all read.
+- **Files that cannot be read.** A tool's file that is there but is damaged or too large is
+  named under Found on this computer, with the servers in it said not to be listed. The host
+  reads TOML files with its own reader, because it runs where no built-in one exists.
+
+Rationale: servers stood in two lists, one of states and one of cards, with their switches
+on neither line, and the page said "nothing yet" twice while there was none.
+
+Skill folders live on **Settings › Skills**. The listing (`/api/extensions/connections`, `list`) is composed on the host from
 retained facts only: the lifecycle snapshot's switches and blocks, the stored
 sign-in record's status read as a reader (a pending attempt reports its last
 view and is never polled, so a listing cannot finish a sign-in), the session
@@ -1488,8 +1560,9 @@ uses on its own `initialize` probe; cancelling a first sign-in keeps that
 refusal, since no grant changed; signed out alone is only an offer, since a
 hosted server that takes a key or nothing reports it too, and a bare 401, or a
 refusal only of the tool list, stays Not connecting), Connecting, Not connecting (the newest fact is a
-failed attempt or closed transport, with its reason), Connected, Blocked (a
-lifecycle block such as quarantine, or a sign-in connector on a host whose
+failed attempt or closed transport, with its reason, or the host holds the server only
+for its own failed start), Connected, Blocked (a
+lifecycle block such as quarantine for changed files, or a sign-in connector on a host whose
 sign-in is refused, such as one without the credential broker), Ready. A server with sessions in several
 task scopes shows its newest fact. The Connectors row and the Library
 card and detail flag a connected server that needs attention with the same
@@ -1498,7 +1571,8 @@ control; a failed row offers **Reconnect** (`reconnect`), which retires that
 component's authentication generation, sessions, desired state and failures
 in every task scope through the same path a sign-in change uses, so the next
 authoritative task reconciliation connects fresh; a task using it elsewhere
-connects again on its next turn. Reconnect connects nothing itself and never
+connects again on its next turn. A server that runs a command says **Try again** there, and
+the same request lifts the hold of a failed start. Reconnect connects nothing itself and never
 replays a failed call; it is the person's act, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12; any other device session may read the listing only). Rationale: connecting from
 Settings would discover tools outside a task's authority, so the person's
 action only clears what blocks the next authorized connect.
@@ -1741,7 +1815,7 @@ person's click on Sign in is the acknowledgment: there is no vendor terms
 text for a server they added themselves. A paired device starts, finishes and removes a sign-in as a local window does;
 the grant is still stored only in the host's credential broker (maintainer
 decision, 2026-11-12; built under **Finishing a connector sign-in from a paired
-device** below). A restricted or hub-introduced device is refused sign-in
+device** below). A restricted or unproved device is refused sign-in
 state altogether: the route's dispatch admits only the host's own person, local
 or paired, so no read of the last known state is offered to it.
 
@@ -1768,9 +1842,8 @@ answer is shown in its words, and a failed request says that it failed. Agent
 access is not set from the row; it stays set on the computer that
 owns the connector. The section appears only in the window's own Settings: not
 in a paired browser's Settings, not in a window that is itself only a client,
-and not when no other computer is linked. No hub offer, Provisioning, copied
-grant, copied key or copied approval is involved, and each computer keeps its
-own sign-in. Rationale: offers through a hub and copying a grant between
+and not when no other computer is linked. No setup offer, copied grant, copied key or copied approval is involved, and each computer keeps its
+own sign-in. Rationale: offering the grant and copying it between
 computers were rejected because each would move a credential or a decision off
 the computer that owns it.
 
@@ -1783,8 +1856,7 @@ device presses **Sign in**; tokens, the code verifier and any device code
 never leave the host's credential broker either way.
 
 - **Who.** Only a `person-paired-device` principal begins or finishes a
-  sign-in this way, over its signed session on the private listener. A device
-  the hub's roster introduced, an agent grant, a routine and a caller with no
+  sign-in this way, over its signed session on the private listener. An unproved device, an agent grant, a routine and a caller with no
   session are refused before the broker is asked, as today. The device
   that begins an attempt is recorded on it (its id, session and credential
   generation), and only that device may complete it remotely; a local window
@@ -1914,7 +1986,7 @@ and the
 
 ## Cloud document access
 
-Choose **Settings → MCP & Connectors → Connectors → Cloud documents**
+Choose **Settings → Connectors → Cloud documents**
 in an active local Work or Code thread. A sign-in that is waiting, refused or
 cancelled is said above the list of services, with **Cancel sign-in** while
 it waits. The connect dialog asks for the account type, the access and the client ID;

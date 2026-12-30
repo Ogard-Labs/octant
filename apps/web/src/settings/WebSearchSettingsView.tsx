@@ -62,10 +62,11 @@ const POLICY_DESCRIPTIONS: Readonly<Record<WebSearchDataPolicy, string>> = {
 // The policy covers Octant's own backends only: a provider's own search and a
 // vendor runtime's own web tools behave as they do on their own (maintainer
 // decision, 2026-11-15), so the page says so once rather than per policy.
-const PROVIDER_SEARCH = "The data policy covers only the search services below, not this.";
+const PROVIDER_SEARCH =
+  "Some providers search the web themselves. The data policy above does not change that.";
 
 const PROVIDER_SEARCH_MORE =
-  "A provider's own search and fetch run under your agreement with that provider. Search used for research, in Settings › Threads, chooses between them and these services.";
+  "A provider's own search and fetch run under your agreement with that provider. Settings › Threads chooses whether research uses that search or the services below.";
 
 const INELIGIBLE: Readonly<Record<string, string>> = {
   "zdr-not-stated": "Held back until you state it keeps no record",
@@ -305,7 +306,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   return (
     <>
       <SettingsSection
-        description="Where Octant's web search may send a query. Octant cannot see your agreements, so it goes by what you say."
+        description="Choose where Octant may send your searches. You tell Octant what each service has agreed to, because it cannot check that itself."
         title="Web search"
       >
         <div className="setgroup">
@@ -341,7 +342,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 type="button"
                 variant="secondary"
               >
-                Search used for research
+                Choose search for research
               </OctantButton>
             </span>
           </SettingRow>

@@ -736,7 +736,8 @@ describe("the records drill-down", () => {
       threadId: "10000000-0000-4000-8000-0000000000bb",
       title: "Draft the note",
     });
-    expect(within(dialog).getByText(/run-2/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/ · successful$/)).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent("run-2");
   });
 });
 

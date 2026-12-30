@@ -1,7 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
 import { approvalRequestText } from "../providers/approvalRequestText";
-import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
 import {
   MAX_WORK_REQUEST_OPTIONS,
   decodeWorkRequestId,
@@ -23,6 +20,7 @@ import {
 } from "@octant/contracts";
 import { shieldCallFromProviderRequest } from "@octant/domain/shield-judge-policy";
 import { workLevelChangeTarget } from "@octant/domain/guardrail-policy";
+import { answeredQuestionText } from "@octant/domain/answered-questions";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { PlanService } from "../plan/planService";
 import {
@@ -114,7 +112,14 @@ export type WorkRequestRuntimeContext = Omit<WorkRequestSubscriptionInput, "conn
   readonly onApprovalReviewed?: NonNullable<
     NonNullable<ProviderAcquireInput["workRequest"]>["onApprovalReviewed"]
   >;
+  readonly onQuestionAnswered?: NonNullable<
+    NonNullable<ProviderAcquireInput["workRequest"]>["onQuestionAnswered"]
+  >;
 };
+
+function openQuestionKey(sessionId: ProviderSessionId, requestId: string): string {
+  return `${String(sessionId)}\u0000${requestId}`;
+}
 
 /**
  * Connects a live Work provider session to the durable request service. The
@@ -130,6 +135,15 @@ export class WorkRequestRuntime {
   readonly #planService: Pick<PlanService, "read" | "execute"> | undefined;
   readonly #connections = new Map<string, RequestConnection>();
   readonly #activeSessionsByThread = new Map<string, ProviderSessionId>();
+  /** What each open question asks, for the line its answer leaves in the turn. */
+  readonly #openQuestions = new Map<
+    string,
+    {
+      readonly prompt: string;
+      readonly questionnaire: Questionnaire | undefined;
+      readonly onAnswered: NonNullable<WorkRequestRuntimeContext["onQuestionAnswered"]>;
+    }
+  >();
   readonly #planApprovalRefs = new Map<
     string,
     { readonly sessionId: string; readonly planRef: RecordedThreadPlanRef }
@@ -142,10 +156,6 @@ export class WorkRequestRuntime {
       readonly requestId: string;
       readonly finish: (outcome: PlanApprovalOutcome) => void;
     }
-  >();
-  readonly #ownerRequests = new Map<
-    string,
-    { readonly input: WorkRequestRuntimeContext; readonly callback: string }
   >();
 
   constructor(options: WorkRequestRuntimeOptions) {
@@ -184,7 +194,6 @@ export class WorkRequestRuntime {
           // host keeps past its turn asks again in a later turn on the same
           // connection, and that turn's answers go back through it.
           const results = this.#requests.interruptSession(input.sessionId);
-          this.#forgetOwnerRequests(input.sessionId);
           this.#forgetSessionPlanState(input.sessionId);
           const failed = results.find((result) => result.status === "failure");
           if (failed?.status === "failure") throw new Error(failed.failure.message);
@@ -351,74 +360,6 @@ export class WorkRequestRuntime {
     });
   }
 
-  ownerApprovals(
-    requests: ReadonlyArray<import("@octant/contracts").WorkRequest>,
-    answer: (
-      request: import("@octant/contracts").WorkRequest,
-      approved: boolean,
-      current: () => boolean,
-    ) => Promise<boolean>,
-  ): ReadonlyArray<RuntimeApprovalRecovery> {
-    const pending: RuntimeApprovalRecovery[] = [];
-    for (const request of requests) {
-      const recorded = this.#ownerRequests.get(String(request.requestId));
-      if (
-        request.status !== "pending" ||
-        request.delivery !== undefined ||
-        request.detail.kind !== "approval"
-      )
-        continue;
-      if (recorded === undefined || recorded.input.signal?.aborted) {
-        pending.push({
-          mode: THREAD_ROUTE.folder,
-          threadId: request.threadId,
-          requestId: OwnerApprovalId.make(request.requestId),
-          identity: String(request.providerSessionId),
-          action: undefined,
-          current: () => false,
-          answer: async () => false,
-        });
-        continue;
-      }
-      const connection = this.#connections.get(String(request.providerSessionId));
-      if (
-        connection === undefined ||
-        String(recorded.input.threadId) !== String(request.threadId) ||
-        String(recorded.input.sessionId) !== String(request.providerSessionId)
-      )
-        continue;
-      pending.push({
-        mode: THREAD_ROUTE.folder,
-        threadId: request.threadId,
-        requestId: OwnerApprovalId.make(request.requestId),
-        ...(recorded.input.projectRoot === undefined ? {} : { root: recorded.input.projectRoot }),
-        identity: JSON.stringify({
-          sessionId: request.providerSessionId,
-          providerInstanceId: request.providerInstanceId,
-          callback: recorded.callback,
-          version: request.version,
-        }),
-        get action() {
-          try {
-            return connection.approvalCall?.({
-              sessionId: request.providerSessionId,
-              requestId: recorded.callback,
-            })?.ownerAction;
-          } catch {
-            return undefined;
-          }
-        },
-        current: () =>
-          this.#connections.get(String(request.providerSessionId)) === connection &&
-          this.#ownerRequests.get(String(request.requestId)) === recorded &&
-          !recorded.input.signal?.aborted,
-        answer: (approved, current) =>
-          current() ? answer(request, approved, current) : Promise.resolve(false),
-      });
-    }
-    return pending;
-  }
-
   verifyPlanApproval(
     requestId: WorkRequestId,
   ): { readonly status: "ok" } | { readonly status: "refused"; readonly message: string } {
@@ -522,7 +463,6 @@ export class WorkRequestRuntime {
     readonly sessionId: ProviderSessionId;
     readonly requestId: string;
     readonly approved: boolean;
-    readonly ownerCurrent?: () => boolean;
     readonly reason?: string;
     readonly keepForSession?: true;
   }): Promise<
@@ -554,17 +494,13 @@ export class WorkRequestRuntime {
     // a Project-wide default an allow names neither, as before, so OpenCode
     // keeps its own answer.
     const keepsSession = this.#readPermissionPersistence() === "current-session";
-    const kept =
-      input.approved &&
-      input.keepForSession === true &&
-      input.ownerCurrent === undefined &&
-      keepsSession;
+    const kept = input.approved && input.keepForSession === true && keepsSession;
     const answer = () =>
       connection.answerApproval({
         sessionId: input.sessionId,
         requestId: input.requestId,
         approved: input.approved,
-        ...(input.ownerCurrent !== undefined || (input.approved && keepsSession && !kept)
+        ...(input.approved && keepsSession && !kept
           ? { scope: "once" as const }
           : kept
             ? { persistence: "current-session" as const }
@@ -572,14 +508,7 @@ export class WorkRequestRuntime {
         ...(input.approved || input.reason === undefined ? {} : { reason: input.reason }),
       });
     return Effect.runPromise(
-      (input.ownerCurrent === undefined
-        ? answer()
-        : Effect.suspend(() => {
-            if (!input.ownerCurrent?.())
-              return Effect.die(new Error("Owner approval target changed before delivery."));
-            return answer();
-          })
-      ).pipe(
+      answer().pipe(
         Effect.map((answered): void | WorkApprovalReasonDelivered | WorkApprovalKeptForSession =>
           answered?.reasonDelivered === true
             ? { status: "reason-delivered" }
@@ -621,7 +550,14 @@ export class WorkRequestRuntime {
     readonly answer: string;
   }): Promise<void> {
     const connection = this.#connection(input.sessionId);
+    const key = openQuestionKey(input.sessionId, input.requestId);
+    const asked = this.#openQuestions.get(key);
+    this.#openQuestions.delete(key);
     await this.#run(connection.answerUserInput(input));
+    const text =
+      asked === undefined ? undefined : answeredQuestionText({ ...asked, response: input.answer });
+    if (text !== undefined)
+      asked?.onAnswered({ requestId: input.requestId, text: redactHostSecrets(text) });
   }
 
   async cancel(input: {
@@ -736,11 +672,19 @@ export class WorkRequestRuntime {
               },
       });
       const result: WorkRequestServiceResult = this.#requests.record(record);
-      if (result.status === "ok" && event.kind === "approval-request") {
-        this.#ownerRequests.set(String(result.request.requestId), {
-          input,
-          callback: providerCallbackId,
+      if (
+        result.status === "ok" &&
+        event.kind === "user-input-request" &&
+        event.secret !== true &&
+        input.onQuestionAnswered !== undefined
+      ) {
+        this.#openQuestions.set(openQuestionKey(event.sessionId, providerCallbackId), {
+          prompt: event.prompt,
+          questionnaire: event.questionnaire,
+          onAnswered: input.onQuestionAnswered,
         });
+      }
+      if (result.status === "ok" && event.kind === "approval-request") {
         if (planRef !== undefined) {
           this.#planApprovalRefs.set(String(result.request.requestId), {
             sessionId: String(event.sessionId),
@@ -765,8 +709,9 @@ export class WorkRequestRuntime {
       }
       if (this.#connections.get(String(input.sessionId)) === input.connection) {
         this.#connections.delete(String(input.sessionId));
-        this.#forgetOwnerRequests(input.sessionId);
         this.#forgetSessionPlanState(input.sessionId);
+        for (const key of this.#openQuestions.keys())
+          if (key.startsWith(openQuestionKey(input.sessionId, ""))) this.#openQuestions.delete(key);
         this.#requests.interruptSession(input.sessionId);
       }
     };
@@ -790,11 +735,6 @@ export class WorkRequestRuntime {
       return Effect.void;
     }
     return connection.interrupt(sessionId).pipe(Effect.catch(() => Effect.void));
-  }
-
-  #forgetOwnerRequests(sessionId: ProviderSessionId): void {
-    for (const [id, entry] of this.#ownerRequests)
-      if (String(entry.input.sessionId) === String(sessionId)) this.#ownerRequests.delete(id);
   }
 
   #connection(sessionId: ProviderSessionId): RequestConnection {
@@ -840,6 +780,7 @@ export function attachWorkRequestRuntime(
             return workRequest.signal;
           },
           onApprovalReviewed: (review) => workRequest.onApprovalReviewed?.(review),
+          onQuestionAnswered: (answered) => workRequest.onQuestionAnswered?.(answered),
         } satisfies WorkRequestRuntimeContext;
         const detach = active.register({ ...context, connection });
         yield* Effect.addFinalizer(() => Effect.sync(detach));

@@ -173,6 +173,18 @@ describe("buildCanvasDocx", () => {
         "Footer · [redacted]",
       ].join("\n"),
     );
+    expect(preview.parts).toContainEqual({
+      kind: "paragraph",
+      style: "Title",
+      text: "Q3 Launch Plan",
+    });
+    expect(preview.parts).toContainEqual({
+      kind: "table",
+      rows: [
+        ["Team", "Code"],
+        ["Café", "[redacted]"],
+      ],
+    });
     expect(preview.captionOnly).toEqual(["chart"]);
     expect(preview.omitted).toEqual(["chart", "metric"]);
     expect(preview.discarded).toBe(2);

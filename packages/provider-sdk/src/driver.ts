@@ -168,6 +168,15 @@ export interface ProviderAcquireInput {
       readonly summary: string;
       readonly decision: ShieldDecision;
     }) => void;
+    /**
+     * Told when the person's answer to one of this session's questions reached
+     * the provider, with what was asked and answered in one line each, so the
+     * turn's transcript keeps it once the card is gone. Never for a secret.
+     */
+    readonly onQuestionAnswered?: (answered: {
+      readonly requestId: string;
+      readonly text: string;
+    }) => void;
   };
 }
 
@@ -264,6 +273,13 @@ export interface ProviderSessionStart {
    * blocked tool would still run. Absent or empty blocks nothing.
    */
   readonly blockedTools?: ReadonlyArray<string>;
+  /**
+   * The provider's own MCP servers the person turned off for Octant, by the
+   * name the provider's configuration gives them. A driver starts the session
+   * without them through what it passes at launch, never by writing to the
+   * provider's files. Absent or empty leaves them all as the provider has them.
+   */
+  readonly ownServersOff?: ReadonlyArray<string>;
   /**
    * User-chosen values for options the model declares (`ProviderModel.options`),
    * keyed by option id. Drivers apply the ids they understand and ignore the
@@ -487,6 +503,8 @@ export interface ProviderSessionResume {
   readonly ownChannels?: ProviderOwnChannels;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly blockedTools?: ReadonlyArray<string>;
+  /** As on {@link ProviderSessionStart}; restated on every resume. */
+  readonly ownServersOff?: ReadonlyArray<string>;
   /**
    * The thread's current model. A driver that reports `modelSwitch` as
    * supported runs the resumed session on it; any other driver keeps the model
@@ -1065,10 +1083,7 @@ export interface ProviderConnection {
    * has not had answered, for an automatic reviewer on the host: its tool, the
    * argument fields a reviewer judges with credentials redacted, and where it
    * runs. Never put on an event, journaled, or shown. Absent, or answering
-   * nothing, when the runtime cannot say. Optional ownerAction carries complete
-   * file-operation facts only: no truncation, redaction, unknown fields or secret
-   * content. Hosts expose those facts only after a fresh owner unlock and never
-   * journal them; a separate fresh exact proof answers once. The reviewer judges by the
+   * nothing, when the runtime cannot say; the reviewer then judges by the
    * request's description alone.
    */
   readonly approvalCall?: (input: {

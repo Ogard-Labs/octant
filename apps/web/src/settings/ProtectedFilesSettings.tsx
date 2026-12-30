@@ -38,7 +38,7 @@ type ProtectedFilesChange = {
 
 /** What the section says the guard is, in the person's words. */
 export const PROTECTED_FILES_FACT =
-  "Octant's own tools leave these files alone unless a thread has Full access. With Strict on, no agent can open them. Secret values are removed from what Octant records.";
+  "Octant's own tools leave these files alone unless a thread has Full access. With Strict on (see Protections below), no agent can open them. Secret values are removed from what Octant records.";
 
 const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
   "ssh-agent": "Use SSH through your SSH agent.",

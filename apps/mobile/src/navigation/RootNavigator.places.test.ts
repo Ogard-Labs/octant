@@ -195,7 +195,6 @@ vi.mock("../hosts/HostsScreen", () => ({
           }),
     ),
 }));
-vi.mock("../hosts/expoOwnerUnlockPorts", () => ({ createExpoPhoneUnlockKey: () => undefined }));
 vi.mock("../todos/TodosScreen", () => ({
   TodosScreen: () => createElement("div", { "data-testid": "todos" }),
 }));

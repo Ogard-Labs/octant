@@ -50,7 +50,12 @@ import { ReviewDiffShownContext, ReviewToolbarSlotContext } from "./reviewToolba
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
-import { parseUnifiedDiff, diffModelRowSources, type ParsedDiffFile } from "./unifiedDiff";
+import {
+  parseUnifiedDiff,
+  diffModelLineNumbers,
+  diffModelRowSources,
+  type ParsedDiffFile,
+} from "./unifiedDiff";
 import { inferDiffLanguage } from "./inferDiffLanguage";
 import { useDiffDisplay, useDiffSides } from "./diffDisplayMask";
 import { DiffPath, UnifiedDiffList } from "./UnifiedDiffList";
@@ -97,7 +102,14 @@ export type CodeDiffProjection =
 
 export interface CodeDiffPaneProps {
   /** `text` is the original selected line for a line note's quoted excerpt. */
-  readonly onSelectReviewLine?: (selection: CodeReviewLineSelection, text: string) => void;
+  /** `inDiff` says the line was picked where a comment can open under it. */
+  readonly onSelectReviewLine?: (
+    selection: CodeReviewLineSelection,
+    text: string,
+    inDiff?: boolean,
+  ) => void;
+  /** Where a comment on the selected line is written; held open under that line. */
+  readonly commentHost?: HTMLElement | undefined;
   readonly requestedCodeReviewFile?: CodeReviewPathRequest;
   readonly client: Pick<
     CheckoutThreadClient,
@@ -553,6 +565,10 @@ function AvailableDiff(
       />
     );
   }
+  const selectedLineNumbers = useMemo(
+    () => (selected === undefined ? undefined : diffModelLineNumbers(selected)),
+    [selected],
+  );
   const selectedAttribution = useMemo(
     () =>
       selected === undefined ||
@@ -952,6 +968,18 @@ function AvailableDiff(
               renderFileAttribution={fileAttribution}
               renderFileMenu={fileMenu}
               renderAttributionLegend={attribution.legend}
+              {...(props.commentHost === undefined ||
+              props.selectedReviewLine === undefined ||
+              props.selectedReviewLine.reviewOperationId !== operationId
+                ? {}
+                : {
+                    comment: {
+                      path: props.selectedReviewLine.path,
+                      side: props.selectedReviewLine.side,
+                      line: props.selectedReviewLine.line,
+                      host: props.commentHost,
+                    },
+                  })}
               {...(attribution.marks === undefined || attribution.fileId === undefined
                 ? {}
                 : { lineAttribution: { fileId: attribution.fileId, marks: attribution.marks } })}
@@ -992,6 +1020,7 @@ function AvailableDiff(
                             : { captureCursor: props.snapshot.captureCursor }),
                         },
                         text,
+                        true,
                       ),
                   })}
               {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
@@ -1077,6 +1106,7 @@ function AvailableDiff(
                 modified={sides.modified}
                 original={sides.original}
                 renderSideBySide={sideBySide}
+                {...(selectedLineNumbers === undefined ? {} : { lineNumbers: selectedLineNumbers })}
                 {...(selectedAttribution === undefined
                   ? {}
                   : { lineAttribution: selectedAttribution })}

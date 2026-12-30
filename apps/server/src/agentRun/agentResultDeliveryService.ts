@@ -53,7 +53,12 @@ export interface AgentResultDeliveryModePort {
         readonly runGenerations?: AgentRunResultDeliveryMark["runGenerations"];
       }
     | { readonly kind: "refused"; readonly detail: string }
-    | { readonly kind: "deferred"; readonly detail: string }
+    | {
+        readonly kind: "deferred";
+        readonly detail: string;
+        /** What keeps the result out ends by itself, as the parent's own turn does. */
+        readonly parentRunning?: true;
+      }
   >;
 }
 
@@ -70,6 +75,10 @@ interface PendingDelivery {
   readonly aggregateId: string;
   timer: AgentResultDeliveryTimerHandle | undefined;
   evaluating: boolean;
+  /** Tries in a row the parent refused for a reason that does not end by itself. */
+  refusals: number;
+  /** Why, in the refusal's own words, once it has stood through a retry. */
+  held: string | undefined;
 }
 
 interface AgentResultDeliveryServiceOptions {
@@ -103,6 +112,9 @@ interface AgentResultDeliveryServiceOptions {
 export const AGENT_RESULT_STEERED_DETAIL = "Steered into the parent's running turn.";
 
 const DEFER_RETRY_AFTER_MS = 30_000;
+/** One refusal can be a thread changing under the try; the same again is a hold. */
+const REFUSALS_BEFORE_HELD = 2;
+const DELIVERY_ERROR_DETAIL = "Something went wrong while handing it over.";
 
 /** A run that finished for good and has not settled how its result reached its parent. */
 const owesDelivery = (run: AgentRun): boolean =>
@@ -138,6 +150,33 @@ export class AgentResultDeliveryService {
       this.#clearTimer(pending);
     }
     this.#pending.clear();
+  }
+
+  /**
+   * Why this run's result has not reached its parent, once a retry has met the
+   * same refusal. A parent that is only busy is not a hold: its turn ends and
+   * lets the result in. Memory only, since every owed result is tried again
+   * when the host starts.
+   */
+  heldDetail(run: AgentRun): string | undefined {
+    if (!owesDelivery(run)) return undefined;
+    const aggregateType = aggregateTypeFor(run);
+    return aggregateType === undefined
+      ? undefined
+      : this.#pending.get(this.#key({ aggregateType, aggregateId: String(run.parentThreadId) }))
+          ?.held;
+  }
+
+  #noteRefusal(pending: PendingDelivery, detail: string): void {
+    pending.refusals += 1;
+    if (pending.refusals < REFUSALS_BEFORE_HELD || pending.held === detail) return;
+    pending.held = detail;
+    this.#options.onError?.("Agent-run result delivery is held.", new Error(detail));
+  }
+
+  #clearRefusals(pending: PendingDelivery): void {
+    pending.refusals = 0;
+    pending.held = undefined;
   }
 
   /** The single entry point `journal.subscribeCommitted` feeds. */
@@ -263,7 +302,13 @@ export class AgentResultDeliveryService {
       if (existing.evaluating) return;
       this.#clearTimer(existing);
     } else {
-      this.#pending.set(key, { ...parent, timer: undefined, evaluating: false });
+      this.#pending.set(key, {
+        ...parent,
+        timer: undefined,
+        evaluating: false,
+        refusals: 0,
+        held: undefined,
+      });
     }
     queueMicrotask(() => void this.#evaluate(key));
   }
@@ -350,6 +395,8 @@ export class AgentResultDeliveryService {
       if (this.#pending.get(key) !== pending) return;
       const result = await port.dispatch(runs);
       if (this.#pending.get(key) !== pending) return;
+      if (result.kind === "dispatched" || (result.kind === "deferred" && result.parentRunning))
+        this.#clearRefusals(pending);
       if (result.kind === "dispatched") {
         const requested = new Set(runs.map((run) => `${run.id}:${agentRunResultGeneration(run)}`));
         const covered =
@@ -371,6 +418,7 @@ export class AgentResultDeliveryService {
         }
         for (const member of covered) this.#settle(pending, member, "delivered");
       } else if (result.kind === "deferred") {
+        if (result.parentRunning !== true) this.#noteRefusal(pending, result.detail);
         this.#armTimer(pending);
       } else {
         // Preparation may outlive one member's result. That refusal describes
@@ -399,7 +447,10 @@ export class AgentResultDeliveryService {
       // A dispatch may have journaled its turn before throwing. Keep every
       // unsettled member owed so the next admission can read that durable mark.
       this.#options.onError?.("Agent-run result delivery will retry.", error);
-      if (this.#pending.get(key) === pending) this.#armTimer(pending);
+      if (this.#pending.get(key) === pending) {
+        this.#noteRefusal(pending, DELIVERY_ERROR_DETAIL);
+        this.#armTimer(pending);
+      }
     } finally {
       pending.evaluating = false;
       if (this.#pending.get(key) === pending) {

@@ -353,8 +353,8 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       setBinaryEdit(binaryEdit ?? "");
       setProblem(
         type === "opencode"
-          ? "Enter the OpenCode binary path under Advanced or install Octant’s copy under OpenCode in Providers and Models."
-          : `${providerName} binary is required. Enter its path under Advanced.`,
+          ? "Enter the OpenCode program path under Advanced or install Octant’s copy under OpenCode in Providers and Models."
+          : `${providerName} program is required. Enter its path under Advanced.`,
       );
       return;
     }
@@ -761,7 +761,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                 value={accent}
               />
               <span className="add-provider-wizard__hint">
-                Shown as a colour on this account in the model picker.
+                Shown as a color on this account in the model picker.
               </span>
             </div>
           ) : null}
@@ -780,7 +780,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               >
                 <div className="add-provider-wizard__advanced-body">
                   <div className="add-provider-wizard__field">
-                    <span>{providerName} binary</span>
+                    <span>{providerName} program</span>
                     {binaryEdit === undefined && detected !== undefined ? (
                       <div className="add-provider-wizard__binary">
                         <code>{detected}</code>
@@ -798,7 +798,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                       </div>
                     ) : (
                       <OctantInput
-                        aria-label={`${providerName} binary`}
+                        aria-label={`${providerName} program`}
                         onChange={(event) => setBinaryEdit(event.currentTarget.value)}
                         placeholder="/absolute/path/to/binary"
                         ref={binaryInput}

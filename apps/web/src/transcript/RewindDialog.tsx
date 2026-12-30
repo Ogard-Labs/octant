@@ -67,21 +67,28 @@ export function RewindDialog(props: RewindDialogProps) {
       : 0;
   const chosen = scopes.includes(scope) ? scope : "conversation";
   const cancel = useRef<HTMLButtonElement>(null);
+  const nothingMatches = props.files.kind === "changes" && props.files.threadPaths.length === 0;
   const previewId = props.files.kind === "changes" ? props.files.previewOperationId : undefined;
   useEffect(() => {
-    if (props.open) setScope("both");
+    // With no file to put back on its own, the choice that works comes first.
+    if (props.open) setScope(nothingMatches ? "conversation" : "both");
     setWholeFolder(false);
-  }, [props.open, previewId]);
+  }, [props.open, previewId, nothingMatches]);
   const idPrefix = useId();
   const titleId = `${idPrefix}-title`;
   const detailId = `${idPrefix}-detail`;
   const filesId = `${idPrefix}-files`;
+  const reasonId = `${idPrefix}-reason`;
   const ready =
     props.removedTurns !== undefined &&
     props.files.kind !== "loading" &&
     (chosen === "conversation" ||
       wholeFolder ||
       (props.files.kind === "changes" && props.files.threadPaths.length > 0));
+  const heldBack =
+    !props.busy && chosen !== "conversation" && nothingMatches && !wholeFolder
+      ? "Tick Restore the whole folder, or choose Conversation only."
+      : undefined;
   const takesConversation = chosen !== "files";
   const takesFiles = chosen !== "conversation";
 
@@ -142,30 +149,20 @@ export function RewindDialog(props: RewindDialogProps) {
           <p className="oct-row-detail">{props.files.reason}</p>
         ) : takesFiles ? (
           <>
-            <p className="oct-row-detail">
-              {props.files.threadPaths.length === 0
-                ? "No files can be matched to this thread’s turns."
-                : "Changed during this thread’s turns · Restore"}
-            </p>
             {props.files.threadPaths.length > 0 ? (
-              <ul aria-label="Changed during this thread’s turns" className="rewind-dialog__paths">
-                {props.files.threadPaths.map((path) => (
-                  <li key={path}>{path}</li>
-                ))}
-              </ul>
+              <RewindPaths
+                label="Changed during this thread’s turns"
+                outcome="Goes back"
+                paths={props.files.threadPaths}
+              />
             ) : null}
             {props.files.total > props.files.threadPaths.length ? (
-              <>
-                <p className="oct-row-detail">
-                  {wholeFolder ? "Other edits · Restore" : "Other edits · Keep"}
-                </p>
-                <ul aria-label="Other edits" className="rewind-dialog__paths">
-                  {props.files.otherPaths.map((path) => (
-                    <li key={path}>{path}</li>
-                  ))}
-                </ul>
-                {hidden > 0 ? <p className="oct-meta">and {hidden} more</p> : null}
-              </>
+              <RewindPaths
+                hidden={hidden}
+                label="Other edits"
+                outcome={wholeFolder ? "Goes back" : "Stays"}
+                paths={props.files.otherPaths}
+              />
             ) : null}
             <label className="rewind-dialog__folder oct-row-detail">
               <OctantCheckbox
@@ -175,22 +172,21 @@ export function RewindDialog(props: RewindDialogProps) {
               />
               Restore the whole folder
             </label>
-            <p className="oct-meta">
-              {wholeFolder
-                ? "This also overwrites your edits and work from other threads."
-                : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
-            </p>
-            <p className="oct-meta">Undo restore stays offered afterwards.</p>
+            {wholeFolder ? (
+              <p className="oct-meta">
+                This also overwrites your later edits and work from other threads.
+              </p>
+            ) : null}
           </>
         ) : (
           <p className="oct-row-detail">Files stay as they are.</p>
         )}
       </section>
-      {takesConversation && props.rollback !== undefined ? (
+      {/* Said only where it costs something: a provider that goes on from the
+          kept turns itself is what everyone expects. */}
+      {takesConversation && props.rollback === "handoff" ? (
         <p className="oct-meta rewind-dialog__rollback">
-          {props.rollback === "native"
-            ? "The provider continues its own session from the turns you keep."
-            : "This provider cannot cut its own session back, so your next message starts a fresh session with the kept turns handed over as text."}
+          Your next message starts a fresh session with the kept turns handed over as text.
         </p>
       ) : null}
       {props.message === undefined ? null : (
@@ -198,7 +194,7 @@ export function RewindDialog(props: RewindDialogProps) {
           {props.message}
         </OctantAlert>
       )}
-      <OctantDialogFooter>
+      <OctantDialogFooter reason={heldBack} reasonId={reasonId}>
         <OctantButton
           disabled={props.busy}
           onClick={props.onClose}
@@ -209,6 +205,7 @@ export function RewindDialog(props: RewindDialogProps) {
           Cancel
         </OctantButton>
         <OctantButton
+          {...(heldBack === undefined ? {} : { "aria-describedby": reasonId })}
           disabled={props.busy || !ready}
           onClick={() => props.onRewind(chosen, wholeFolder ? "folder" : "thread")}
           type="button"
@@ -226,5 +223,30 @@ export function RewindDialog(props: RewindDialogProps) {
         </OctantButton>
       </OctantDialogFooter>
     </OctantDialog>
+  );
+}
+
+/** One group of files under its name, with what happens to all of them at the end of that line. */
+function RewindPaths(props: {
+  readonly label: string;
+  readonly outcome: "Goes back" | "Stays";
+  readonly paths: ReadonlyArray<string>;
+  readonly hidden?: number;
+}) {
+  return (
+    <div className="rewind-dialog__group">
+      <p className="oct-row-detail rewind-dialog__group-name">
+        <span>{props.label}</span>
+        <span>{props.outcome}</span>
+      </p>
+      <ul aria-label={props.label} className="rewind-dialog__paths">
+        {props.paths.map((path) => (
+          <li key={path}>{path}</li>
+        ))}
+      </ul>
+      {props.hidden === undefined || props.hidden <= 0 ? null : (
+        <p className="oct-meta">and {props.hidden} more</p>
+      )}
+    </div>
   );
 }

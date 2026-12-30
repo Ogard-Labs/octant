@@ -40,6 +40,7 @@ import {
   requestFolderlessThreadDeletion,
   resumeFolderlessTurn,
   retryFolderlessTurn,
+  standingAttemptOutcome,
   transitionFolderlessAttempt,
 } from "./folderlessThreadPolicy";
 
@@ -424,7 +425,7 @@ describe("chat turn and attempt policy", () => {
     expect(() => beginFolderlessTurn(deleting, input)).toThrow(FolderlessThreadPolicyRejected);
   });
 
-  it("rejects retry for cancelled, queued, streaming, and waiting attempts", () => {
+  it("rejects retry for cancelled, queued, and streaming attempts", () => {
     const thread = makeThread();
     const baseRetryInput = {
       turnId: ids.turn,
@@ -436,7 +437,7 @@ describe("chat turn and attempt policy", () => {
       createdAt: now,
     };
 
-    for (const outcome of ["cancelled", "queued", "streaming", "waiting"] as const) {
+    for (const outcome of ["cancelled", "queued", "streaming"] as const) {
       const attempt = makeAttempt(outcome);
       expect(() => retryFolderlessTurn(thread, attempt, baseRetryInput)).toThrow(
         FolderlessThreadPolicyRejected,
@@ -489,6 +490,30 @@ describe("chat turn and attempt policy", () => {
     expect(retried.id).toBe(ids.newAttempt);
     expect(retried.providerSessionId).toBe(ids.newSession);
     expect(retried.usageLimit).toBeUndefined();
+  });
+
+  it("reads a reply that waits on nothing as failed, and lets it run again", () => {
+    const abandoned = makeAttempt("waiting");
+    const asking = makeAttempt("waiting", {
+      pendingQuestion: { requestId: ids.question, prompt: "Proceed?", options: [] },
+    });
+    const limited = makeAttempt("waiting", { usageLimit: { kind: "exhausted" } });
+    expect([abandoned, asking, limited].map(standingAttemptOutcome)).toEqual([
+      "failed",
+      "waiting",
+      "waiting",
+    ]);
+    const retryInput = {
+      turnId: ids.turn,
+      attemptId: ids.attempt,
+      newAttemptId: ids.newAttempt,
+      newProviderSessionId: ids.newSession,
+      newContextManifestId: ids.newContext,
+      expectedVersion: 1 as AggregateVersion,
+      createdAt: now,
+    };
+    expect(retryFolderlessTurn(makeThread(), abandoned, retryInput).outcome).toBe("queued");
+    expect(() => retryFolderlessTurn(makeThread(), asking, retryInput)).toThrow("waiting");
   });
 
   it("keeps the newest completed attempt as the answer a turn carries onward", () => {

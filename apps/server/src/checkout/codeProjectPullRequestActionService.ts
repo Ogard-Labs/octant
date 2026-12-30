@@ -543,8 +543,7 @@ export class CodeProjectPullRequestActionService {
       if (outcome.status === "queued") {
         return { ...stopped, merged, outcome: { status: "not-landed" } };
       }
-      // The owner unlock is checked once for the whole stack, on its route,
-      // before this runs; a single merge here never asks for it.
+      // Only an older computer asked for an unlock; this one never does.
       if (outcome.status === "owner-unlock-required") {
         return { ...stopped, merged, outcome: { status: "refused", reason: "not-authorized" } };
       }

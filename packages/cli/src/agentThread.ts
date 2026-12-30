@@ -40,6 +40,7 @@ import {
   threadActivityTime,
   validateQuestionnaireAnswer,
   folderAccessOfMode,
+  standingAttemptOutcome,
 } from "@octant/domain";
 import {
   answerAgentTurnQuestion,
@@ -256,7 +257,7 @@ export function snapshotFromFolderless(view: FolderlessThreadView): AgentThreadS
             ? ""
             : attempt.responseRefs.map((ref) => bodies.get(String(ref.contentId)) ?? "").join(""),
         replyAt: attempt?.createdAt ?? turn.createdAt,
-        outcome: attempt?.outcome ?? "queued",
+        outcome: attempt === undefined ? "queued" : standingAttemptOutcome(attempt),
         ...(attempt?.usage?.inputTokens === undefined
           ? {}
           : { inputTokens: attempt.usage.inputTokens }),

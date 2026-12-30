@@ -50,14 +50,14 @@ describe("ProjectBrandKitSection", () => {
         project={project({ "color-primary": "#222222" })}
       />,
     );
-    expect(screen.getByLabelText("Primary colour")).toHaveValue("#222222");
+    expect(screen.getByLabelText("Primary color")).toHaveValue("#222222");
     expect(screen.getByRole("button", { name: "Save brand kit" })).toBeDisabled();
   });
 
   it("saves the values typed, leaving out blanks", async () => {
     const onChange = vi.fn(async () => true);
     render(<ProjectBrandKitSection onChange={onChange} project={project()} />);
-    await userEvent.type(screen.getByLabelText("Primary colour"), "#0a7d5a");
+    await userEvent.type(screen.getByLabelText("Primary color"), "#0a7d5a");
     await userEvent.type(screen.getByLabelText("Heading font"), "georgia, serif");
     await userEvent.click(screen.getByRole("button", { name: "Save brand kit" }));
     await waitFor(() =>
@@ -85,9 +85,9 @@ describe("ProjectBrandKitSection", () => {
         project={project({ "color-primary": "#0a7d5a", "color-accent-2": "#ff8800" })}
       />,
     );
-    expect(screen.getByLabelText("Primary colour")).toHaveValue("#0a7d5a");
-    await userEvent.clear(screen.getByLabelText("Primary colour"));
-    await userEvent.type(screen.getByLabelText("Primary colour"), "#111111");
+    expect(screen.getByLabelText("Primary color")).toHaveValue("#0a7d5a");
+    await userEvent.clear(screen.getByLabelText("Primary color"));
+    await userEvent.type(screen.getByLabelText("Primary color"), "#111111");
     await userEvent.click(screen.getByRole("button", { name: "Save brand kit" }));
     await waitFor(() =>
       expect(onChange).toHaveBeenLastCalledWith({

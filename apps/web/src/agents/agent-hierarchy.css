@@ -108,7 +108,7 @@
 }
 
 /* One control per card. The button recipe's fixed height and centred single
-   line would clip a four-line card, so it fills the card and stacks. */
+   line would clip a card of several lines, so it fills the card and stacks. */
 .agent-run-graph__open {
   display: flex;
   flex: 1 1 auto;
@@ -125,8 +125,8 @@
   white-space: normal;
 }
 
-/* Lines keep their height: left to shrink, a two-line task gave up half its
-   second line to the lines under it. */
+/* Lines keep their height: left to shrink, a long task gave up half its
+   last line to the lines under it. */
 .agent-run-graph__open > * {
   flex: 0 0 auto;
 }
@@ -140,7 +140,7 @@
   line-height: var(--oct-leading-body);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
 .agent-run-graph__model,
@@ -160,6 +160,18 @@
   font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The model and the state are what the card is read for: they take a second
+   line rather than end in dots. */
+.agent-run-graph__model-name,
+.agent-run-graph__state-text {
+  display: -webkit-box;
+  line-height: var(--oct-line-snug);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* The state sits on the card's last line whatever the task's length, so a
@@ -199,6 +211,25 @@
   display: flex;
 }
 
+/* A quiet button's words, not its padding, stand on the page's left edge. */
+.agent-run-detail :is(.agent-run-detail__nav, .agent-result__disclosure) > button,
+.agent-results .agent-result__disclosure > button,
+.agent-result__toggle {
+  margin-inline-start: calc(var(--oct-space-2) * -1);
+}
+
+:is(.agent-run-detail, .agent-results) .agent-result__disclosure > button {
+  font-size: var(--oct-text-xs);
+}
+
+.agent-run-detail__reason {
+  margin: 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-body);
+  overflow-wrap: anywhere;
+}
+
 .agent-run-detail__header {
   display: grid;
   gap: var(--oct-space-1);
@@ -207,14 +238,17 @@
 }
 
 .agent-run-detail__title {
-  display: -webkit-box;
   margin: 0;
-  overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-body);
+  line-height: var(--oct-line-snug);
   overflow-wrap: anywhere;
+}
+
+.agent-run-detail__title[data-cut="true"] {
+  display: -webkit-box;
+  overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
@@ -351,15 +385,20 @@
   font-weight: normal;
 }
 
-.agent-results h3,
-.agent-result__body h4,
+.agent-result__body h3 {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
 .agent-result__body p,
 .agent-observation__history p {
   margin: 0;
 }
 
 .agent-result__toggle {
-  width: 100%;
+  width: calc(100% + var(--oct-space-2));
   height: auto;
   min-height: 24px;
   justify-content: space-between;
@@ -369,8 +408,11 @@
 }
 
 .agent-result__body {
-  padding: var(--oct-space-2);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-sm);
+}
+
+.agent-result__review {
+  justify-self: start;
 }
 
 .agent-result__file {
@@ -385,6 +427,12 @@
   display: grid;
   gap: var(--oct-space-1);
   padding: var(--oct-space-2);
+}
+
+:is(.agent-run-detail, .agent-results) .agent-result__evidence {
+  padding: var(--oct-space-1) 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
 }
 
 .agent-result__output {

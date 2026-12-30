@@ -8,7 +8,6 @@ import type {
   HostControlStatus,
   HostBackupOutcome,
   HostLifecycleAction,
-  HostRestoreOutcome,
 } from "@octant/contracts/host-control";
 import type {
   PurgeThreadsOutcome,
@@ -30,11 +29,7 @@ import {
 import { purgeComposerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 import { HostMemoryLimits } from "./HostMemoryLimits";
-import {
-  HostPrivacyExportOutcome,
-  HostPrivacyExportRow,
-  useHostPrivacyExport,
-} from "./HostPrivacyExport";
+import { HostPrivacyExportRow, useHostPrivacyExport } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
 import { THREAD_SCOPE_LABELS, THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import { OctantBadge } from "../ui/base/OctantBadge";
@@ -62,7 +57,7 @@ import {
 import type { HostDataMap } from "@octant/contracts/host-data-map";
 import { HostDataMapView } from "./HostDataMap";
 import { HostValueRows } from "./HostValueRows";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { RestoreBackupRow, type RestoreBackupBridge } from "./RestoreBackupRow";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
 import { copyToClipboard } from "./hubEntranceAction";
 import { interfaceLocale } from "../theme/interfaceLocale";
@@ -149,7 +144,7 @@ function idWords(id: string): string {
 /** A capability in words; its id stays in the row's tooltip for support. */
 export function capabilityLabel(capability: string): string {
   if (capability === "local-loopback") return "Local loopback";
-  if (capability === "private-listener") return "Private remote listener";
+  if (capability === "private-listener") return "Remote access on a private network";
   if (capability.startsWith("provider:")) {
     const kind = capability.slice("provider:".length);
     return `Provider: ${isDriverKind(kind) ? driverLabel(kind) : idWords(kind)}`;
@@ -519,6 +514,7 @@ export function HostDataSettingsSection({
   children,
   dataFolder,
   dataFolderNotice,
+  restoreBridge,
   focusedSetting,
   threads = [],
 }: {
@@ -529,6 +525,8 @@ export function HostDataSettingsSection({
   readonly dataFolder?: ReactNode;
   /** The data folder's notice and dialogs, after Your data's group. */
   readonly dataFolderNotice?: ReactNode;
+  /** The desktop app that runs this host, which alone can stop it to put a backup back. */
+  readonly restoreBridge?: RestoreBackupBridge | undefined;
   readonly focusedSetting?: string | undefined;
   readonly threads?: ReadonlyArray<PrivacyTarget>;
 }) {
@@ -536,7 +534,6 @@ export function HostDataSettingsSection({
   const [dataMapState, setDataMapState] = useState<DataMapState>({ kind: "loading" });
   const [backupLabel, setBackupLabel] = useState("");
   const [backupState, setBackupState] = useState<BackupState>({ kind: "idle" });
-  const [restoreOutcome, setRestoreOutcome] = useState<HostRestoreOutcome>();
   const [lastBackup, setLastBackup] = useState<HostControlStatus["lastBackup"]>();
   const exporter = useHostPrivacyExport(() => client.exportHost());
 
@@ -589,18 +586,6 @@ export function HostDataSettingsSection({
     }
   };
 
-  const runRestore = async () => {
-    setRestoreOutcome(undefined);
-    try {
-      setRestoreOutcome(await client.restore());
-    } catch {
-      setRestoreOutcome({
-        kind: "refused-online",
-        guidance: "The restore request could not be delivered. Use the offline restore command.",
-      });
-    }
-  };
-
   const trimmedBackupLabel = backupLabel.trim();
   const backupLabelValid =
     trimmedBackupLabel === "" || BACKUP_LABEL_PATTERN.test(trimmedBackupLabel);
@@ -618,6 +603,7 @@ export function HostDataSettingsSection({
         <div className="setgroup">
           {dataFolder}
           <SettingRow
+            {...backupAnswer(backupState)}
             description={
               lastBackup === undefined
                 ? "A copy of Octant's database, to go back to."
@@ -657,34 +643,10 @@ export function HostDataSettingsSection({
               />
             </SettingsAddField>
           </SettingRow>
-          <SettingRow
-            description="Restore replaces the live data and runs only while Octant is stopped."
-            label="Restore"
-            scope="host"
-            settingId="host-restore"
-          >
-            <OctantButton
-              onClick={() => void runRestore()}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Restore from backup
-            </OctantButton>
-          </SettingRow>
+          <RestoreBackupRow bridge={restoreBridge} lastBackup={lastBackup} />
           <HostPrivacyExportRow exporter={exporter} />
         </div>
         {dataFolderNotice}
-        {backupState.kind === "done" ? <BackupOutcomeView outcome={backupState.outcome} /> : null}
-        {backupState.kind === "error" ? (
-          <SettingsState kind="error">{backupState.message}</SettingsState>
-        ) : null}
-        {restoreOutcome === undefined ? null : (
-          <p className="settings-section-line" role="status">
-            {restoreOutcome.guidance}
-          </p>
-        )}
-        <HostPrivacyExportOutcome exporter={exporter} />
       </SettingsSection>
 
       {children}
@@ -1583,19 +1545,18 @@ function Identifier({ children }: { readonly children: string }) {
   return <span className="oct-meta--mono">{children}</span>;
 }
 
-function BackupOutcomeView({ outcome }: { readonly outcome: HostBackupOutcome }) {
-  if (outcome.kind === "failed") {
-    return (
-      <OctantAlert className="settings-section-line" tone="warning">
-        The backup was not created ({outcome.code}). Check the logs on this computer.
-      </OctantAlert>
-    );
+/** What the last backup did, for the Backup row that asked for it. */
+function backupAnswer(state: BackupState): { readonly problem?: string; readonly result?: string } {
+  if (state.kind === "error") return { problem: state.message };
+  if (state.kind !== "done") return {};
+  if (state.outcome.kind === "failed") {
+    return {
+      problem: `The backup was not created (${state.outcome.code}). Check the logs on this computer.`,
+    };
   }
-  return (
-    <p aria-live="polite" className="settings-section-line">
-      Backup {outcome.label} created, {formatBytes(outcome.byteLength)}.
-    </p>
-  );
+  return {
+    result: `Backup ${state.outcome.label} created, ${formatBytes(state.outcome.byteLength)}.`,
+  };
 }
 
 function formatUptime(uptimeSeconds: number): string {

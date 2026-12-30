@@ -619,8 +619,8 @@ function mapHostControlStatusToInventory(
 
 /**
  * Collect the fleet update inventory across this computer, every connected
- * paired or hub computer, and every over-SSH headless server installed by this
- * hub. Each host is read independently so one unreachable host never blocks
+ * paired computer, and every over-SSH headless server installed by this
+ * computer. Each host is read independently so one unreachable host never blocks
  * another.
  */
 export async function collectFleetUpdateInventory(
@@ -787,7 +787,6 @@ export async function collectFleetUpdateInventory(
 
       if (
         (snapshot.state === "ready" || snapshot.state === "incompatible") &&
-        snapshot.through !== "hub" &&
         sources.hostFederationTransports?.remoteTransportFor(hostId) !== undefined
       ) {
         const client = pairedHostUpdateClient(sources, hostId);
@@ -863,7 +862,6 @@ export async function collectFleetUpdateInventory(
         kind: "remote",
         isHeadless,
         connectionState: preparedHostControl?.workIncompatible ? "incompatible" : snapshot.state,
-        ...(snapshot.through === undefined ? {} : { through: snapshot.through }),
         actsAsHostPerson,
         ...(currentVersion === undefined ? {} : { currentVersion }),
         octant,
@@ -880,7 +878,6 @@ export async function collectFleetUpdateInventory(
       displayName: server?.alias ?? member.listenAddress,
       kind: "remote",
       isHeadless: true,
-      ...(member.direct ? {} : { through: "hub" as const }),
       connectionState: octant.state === "offline" ? "unavailable" : "ready",
       actsAsHostPerson: false,
       currentVersion: octant.fromVersion,
@@ -1164,11 +1161,7 @@ async function runHostControlUpdateStep(input: {
   const original = host?.octant;
   const recovering = host?.connectionState === "incompatible";
   const current = remoteHostSnapshot(input.hostFederationLifecycle, step.hostId);
-  if (
-    current?.state === "unauthorized" ||
-    current?.through === "hub" ||
-    (!recovering && current?.state === "incompatible")
-  ) {
+  if (current?.state === "unauthorized" || (!recovering && current?.state === "incompatible")) {
     return {
       status: "failed",
       message: current.reason ?? "Check this computer’s connection and access before updating.",
@@ -1353,7 +1346,6 @@ async function runHostControlUpdateStep(input: {
     }
     if (
       snapshot?.state === "unauthorized" ||
-      snapshot?.through === "hub" ||
       (snapshot?.state === "ready" && paired !== undefined && !paired.verified())
     ) {
       return {
@@ -1410,7 +1402,6 @@ async function runHostControlUpdateStep(input: {
         if (
           !paired?.verified() ||
           latest?.state !== "ready" ||
-          latest.through === "hub" ||
           latest.serverBuildVersion !== step.toVersion ||
           capabilities === undefined
         )

@@ -606,8 +606,7 @@ card still runs if Strict turns on before the turn ends, and a card still
 waits for its answer if Strict turns off meanwhile. It is offered to a turn a
 local window, a device the host's own person paired at Full, or the host
 itself (an automation, a usage-limit resume, a helper's result) started,
-never to one a device held below the person's grant started (one the hub
-introduced, or one paired below Full), which takes no thread action at all;
+never to one a device held below the person's grant started (an unproved one, or one paired below Full), which takes no thread action at all;
 a turn the host started has nobody to ask, so under Strict below Full access
 it is refused instead. Rationale: the earlier rule asked at every level
 because the move ends the session and changes the checkout; it protects no
@@ -708,7 +707,7 @@ cleanup as a confirmed local-user request: it refuses uncommitted changes, an
 active thread, and a thread whose turn is still in progress, and keeps the
 branch. Listing and removing are the person's, at a local window or a paired
 device (maintainer decision, 2026-11-12; a browser the host's own person paired
-lists and removes them, and a hub-introduced or restricted device is refused
+lists and removes them, and an unproved or restricted device is refused
 both, because the list names folders on this
 computer and removal deletes from its disk). The receipt's
 `cleanup-pending` and `removed` states record each removal, as they do for the
@@ -771,7 +770,7 @@ read that fails or whose output does not fit its bound, and a Git port that
 cannot look are all refused, never taken as clear. The idle check is one
 predicate (`threadHasWork`) over what the host itself tracks, with no process
 scanning: a turn starting, running or waiting on the person; a live turn; a child
-run or a task handed to another member; a debug session; a terminal of the Code
+run or a task handed to another computer; a debug session; a terminal of the Code
 thread itself, starting or running (counted from the moment the start is asked
 for, before it resolves its checkout, and an owner only while its process runs);
 a running shell or
@@ -916,7 +915,7 @@ setup recipe is not run again by a restore; it stays under its existing explicit
 recovery controls. Listing and restoring follow the archived list's admission: a
 window on this computer, or a device the host's own person paired, whose
 browser restores over its session (`/api/code/cleaned-up-worktrees/restore` is
-forwarded with a one-thread body limit); a hub-introduced or restricted device
+forwarded with a one-thread body limit); an unproved or restricted device
 reads the sentence and gets neither the button nor the route. The notice goes
 with the host's answer, and a worktree another window already restored counts
 as back. A cleanup writes no journal event, so an open managed-worktree thread
@@ -1010,7 +1009,7 @@ one that was never sent gives its reservation back. The call stops when the comp
 Project changes, or when the person types a name; a window has at most one
 suggestion in flight on the host, and a second is declined as busy. A refused,
 failed or outdated answer changes nothing and the local name stays. A device the host's own person paired
-may ask for one; a hub-introduced or agent-gated caller may not.
+may ask for one; an unproved or agent-gated caller may not.
 
 The prefix applies wherever a person starts a new Code thread: the composer on
 the host's start screen, a paired browser's thread start, the phone's thread
@@ -1073,7 +1072,7 @@ workspace is gone (orphaned) or that Xcode has not opened for 30 days
 it again and keeps a folder Xcode has opened since. Both lists and every
 removal are the person's, at a local window or a paired device (maintainer
 decision, 2026-11-12; a browser the host's own person paired does both as a
-window does, and a hub-introduced or restricted device is refused); nothing is journaled, because none of
+window does, and an unproved or restricted device is refused); nothing is journaled, because none of
 these folders is Octant's.
 
 ## Background fetch and pull
@@ -1223,7 +1222,9 @@ offers Undo restore only for the thread's newest restore that ran, and only
 when that restore belongs to the thread's current checkout by the same rule.
 After a move to a replacement checkout, the page carries no `restoreUndo` until
 a restore runs there. The renderer offers Restore files to this point only on a
-message whose recorded checkout is the view's, and a declined approval leaves
+message whose recorded checkout is the view's. The menu's row reads **Restore files to this
+point…** over the line "The conversation stays as it is.", and asks once in a dialog,
+**Cancel** or **Restore files**, before anything is sent. A declined approval leaves
 the earlier Undo restore in place.
 
 For [Rewind](thread-lifecycle.md#rewind-and-fork-instead-of-edit), the host
@@ -1235,7 +1236,9 @@ tree) inside the Git queue. Before capture and again before writing, the
 host rechecks live Project access, thread authority, binding, checkout root
 and the journaled turn range. A missing or stale preview refuses the write.
 A client reading an older host without this selection offers conversation
-only. Ordinary **Restore files to this point** remains a full restore.
+only. Ordinary **Restore files to this point** remains a full restore, and asks
+first in the [shared confirm](../../DESIGN.md#octantconfirmdialog): what goes
+back, whose later edits it replaces, and that Undo restore follows.
 
 The default requires a path-specific file-change event from the running
 provider session, corroborated by the host's Git observation and a change
@@ -1525,7 +1528,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   existing versioned Project events; a Full host-person paired browser or mobile
   companion launches saved actions through the same host-resolved preview and
   `/api/code/project-terminals` commands (maintainer decisions, 2026-11-12 and
-  2026-12-11; restricted, read-only, and hub-introduced sessions are refused).
+  2026-12-11; restricted, read-only, and unproved sessions are refused).
   Suggestions from package scripts and Makefile targets remain read-only until
   confirmed. Running first previews the host-resolved folder and branch.
 
@@ -1633,7 +1636,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
 
   **Also clone .env files** is independent, off by default and per Project
   only. A local window can select a Project even while it follows every-Project
-  settings. The host refuses changes from paired devices, hub-introduced
+  settings. The host refuses changes from paired devices, unproved
   devices and agent grants, including at Full access and with Strict off.
   This protects the hard line that a phone or web client never exceeds what
   the person allowed on the host. Saving other worktree choices preserves

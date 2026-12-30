@@ -1,4 +1,5 @@
 import type { ZenReferenceElementPayload } from "@octant/contracts/zen";
+import { ExternalLink } from "../../ui/icons";
 
 export interface ZenReferenceProps {
   readonly element: ZenReferenceElementPayload;
@@ -20,15 +21,10 @@ function parseReferenceUrl(raw: string): URL | null {
 export function ZenReference({ element }: ZenReferenceProps) {
   const url = parseReferenceUrl(element.url);
   if (url === null) {
-    const fallbackLabel = element.label ?? "Invalid reference";
+    const fallbackLabel = element.label ?? "Link";
     return (
       <section aria-label={`Reference ${fallbackLabel}`} className="zen-reference">
-        <p className="zen-reference__external" role="status">
-          External content
-        </p>
-        <p className="zen-reference__blocked">
-          This reference URL is invalid and cannot be opened.
-        </p>
+        <p className="zen-reference__blocked">This address can't be opened.</p>
       </section>
     );
   }
@@ -37,15 +33,11 @@ export function ZenReference({ element }: ZenReferenceProps) {
 
   return (
     <section aria-label={`Reference ${label}`} className="zen-reference">
-      <p className="zen-reference__external" role="status">
-        External content
+      {/* Where it goes is said beside the name, which may say anything. */}
+      <p className="zen-reference__url" title={element.url}>
+        {`${url.hostname}${url.pathname === "/" ? "" : url.pathname}`}
       </p>
-      <p className="zen-reference__url">{url.hostname}</p>
-      {embedUrl === null ? (
-        <p className="zen-reference__blocked">
-          Embedded preview is unavailable. Open this reference externally.
-        </p>
-      ) : (
+      {embedUrl === null ? null : (
         <iframe
           allow="fullscreen"
           className="zen-reference__embed"
@@ -55,8 +47,15 @@ export function ZenReference({ element }: ZenReferenceProps) {
           title={`Embedded ${label}`}
         />
       )}
-      <a href={element.url} rel="noreferrer" target="_blank">
-        {`Open ${label} externally`}
+      <a
+        aria-label={`Open ${url.hostname} in the browser`}
+        className="zen-reference__open"
+        href={element.url}
+        rel="noreferrer"
+        target="_blank"
+      >
+        Open link
+        <ExternalLink aria-hidden="true" size={12} />
       </a>
     </section>
   );

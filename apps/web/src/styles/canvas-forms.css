@@ -407,6 +407,16 @@
   padding: var(--oct-dialog-inset);
 }
 
+/* These dialogs space their parts with a gap of 8px, so the answers add the
+   rest of the footer's 16px themselves. */
+:is(.canvas-export, .canvas-share) .octant-dialog__actions {
+  margin-top: var(--oct-space-2);
+}
+
+.canvas-share__form .octant-dialog__actions {
+  margin-top: var(--oct-space-1);
+}
+
 /* The approval is the family's head, question and answers standing on the
    dialog's own surface rather than a floating card: the dialog already holds
    it in from its edges, so the parts keep no side inset of their own and line

@@ -19,6 +19,8 @@ interface ThreadPaneInput {
   readonly controller: Pick<ReturnType<typeof useShellController>, "pinInPane" | "openThread">;
   readonly rows: Readonly<Record<ThreadRoute, readonly ThreadRow[]>>;
   readonly wakeIfDue: Readonly<Record<ThreadRoute, (threadId: string) => void>>;
+  /** Clears a Mark as unread from the thread already in front; any other thread is read as it comes in front. */
+  readonly readIfInFront: Readonly<Record<ThreadRoute, (threadId: string) => void>>;
   readonly closeWorkspaceReaders: () => void;
 }
 
@@ -29,6 +31,7 @@ export function threadPaneActions({
   controller,
   rows,
   wakeIfDue,
+  readIfInFront,
   closeWorkspaceReaders,
 }: ThreadPaneInput) {
   function visit(mode: ThreadRoute, threadId: string, pin: boolean) {
@@ -42,6 +45,7 @@ export function threadPaneActions({
       return;
     }
     wakeIfDue[mode](threadId);
+    readIfInFront[mode](threadId);
     closeWorkspaceReaders();
     markInteraction("renderer", "thread-open-requested", threadId);
     markInteractionAfterPaint("thread-open");

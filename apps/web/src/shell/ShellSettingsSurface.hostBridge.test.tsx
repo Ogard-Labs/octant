@@ -3,9 +3,14 @@ import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./SettingsView", () => ({
-  SettingsView: (props: { readonly hostBridge?: unknown }) => (
+  SettingsView: (props: {
+    readonly hostBridge?: unknown;
+    readonly githubIssuesReadAvailable?: boolean;
+    readonly linearIssuesRead?: boolean;
+  }) => (
     <div data-testid="settings-view">
       {props.hostBridge === undefined ? "Host bridge missing" : "Host bridge available"}
+      {` github:${String(props.githubIssuesReadAvailable)} linear:${String(props.linearIssuesRead)}`}
     </div>
   ),
 }));
@@ -13,7 +18,7 @@ vi.mock("./SettingsView", () => ({
 import { ShellSettingsSurface } from "./ShellSettingsSurface";
 
 describe("ShellSettingsSurface host integration", () => {
-  it("forwards the desktop host bridge to native-only settings", async () => {
+  it("forwards the desktop host bridge and the issue connections to Settings", async () => {
     render(
       <ShellSettingsSurface
         agentRunSettingsClient={{} as never}
@@ -24,6 +29,8 @@ describe("ShellSettingsSurface host integration", () => {
         discoveryController={{} as never}
         extensionClient={{} as never}
         githubClient={{} as never}
+        githubIssuesReadAvailable={false}
+        linearIssuesRead={false}
         hostBridge={{ listOpenInApplications: vi.fn() } as never}
         hostControlClient={{} as never}
         nativeBoundsAvailable
@@ -42,6 +49,9 @@ describe("ShellSettingsSurface host integration", () => {
       />,
     );
 
-    expect(await screen.findByTestId("settings-view")).toHaveTextContent("Host bridge available");
+    const view = await screen.findByTestId("settings-view");
+    expect(view).toHaveTextContent("Host bridge available");
+    // Without these the sidebar list cannot say what Issues and Linear wait for.
+    expect(view).toHaveTextContent("github:false linear:false");
   });
 });

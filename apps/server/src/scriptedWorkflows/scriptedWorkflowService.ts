@@ -89,8 +89,8 @@ import {
  * at one door and not at another.
  *
  * Two kinds of caller reach it, and they share nothing. The host's person is a
- * `ClientPrincipal`: a window on this host that holds the Project, a device the
- * person paired at Full, or an owner device the host honors as its person. An
+ * `ClientPrincipal`: a window on this host that holds the Project, or a device the
+ * person paired at Full. An
  * agent is a `ScriptedWorkflowAgentCaller` built by the workflows agent tool
  * for a window or Full-paired device scope, and has only the agent rows.
  * A turn the host runs as itself has neither, so it has no operation here.
@@ -693,8 +693,8 @@ export class ScriptedWorkflowService {
     try {
       return (
         device.registrationCurrent(deviceId) &&
-        (device.ownerDeviceActsAsPerson(deviceId) ||
-          (device.pairedByPerson(deviceId) && device.accessLevel(deviceId) === "full"))
+        device.pairedByPerson(deviceId) &&
+        device.accessLevel(deviceId) === "full"
       );
     } catch {
       return false;

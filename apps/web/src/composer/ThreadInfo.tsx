@@ -1,4 +1,4 @@
-import { Info } from "../ui/icons";
+import { Hash } from "../ui/icons";
 import {
   createContext,
   useCallback,
@@ -93,7 +93,7 @@ export function ThreadInfo(props: {
   const inMenu = useRegisterComposerMenuAction("thread-info", {
     about: "thread",
     label: "Thread info",
-    icon: <Info aria-hidden="true" size={16} />,
+    icon: <Hash aria-hidden="true" size={16} />,
     // The plus opened the panel, so the plus looks pressed while it is open.
     showing: open,
     onSelect: () => setOpen((value) => !value),
@@ -143,7 +143,7 @@ export function ThreadInfo(props: {
         type="button"
         variant="ghost"
       >
-        <Info aria-hidden="true" size={16} />
+        <Hash aria-hidden="true" size={16} />
         {waiting ? <span className="composer-mark__name">Review required</span> : null}
       </OctantButton>
     </OctantTooltip>
@@ -160,7 +160,12 @@ export function ThreadInfo(props: {
           if (event.target instanceof Element && event.target.closest(ROW_POPUP)) return;
           event.stopPropagation();
           setOpen(false);
-          trigger.current?.focus();
+          // Opened from the + menu there is no button of its own to go back
+          // to, and the row that had focus is hidden with the panel.
+          const plus = root.current
+            ?.closest(".composer-frame")
+            ?.querySelector<HTMLElement>(".composer-plus--showing");
+          (trigger.current ?? plus)?.focus();
         }}
         ref={root}
       >

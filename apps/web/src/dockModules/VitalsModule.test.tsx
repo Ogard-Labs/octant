@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
-import VitalsModule, { VitalsView } from "./VitalsModule";
+import VitalsModule, { forgetVitalsReadings, VitalsView } from "./VitalsModule";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 
 const snapshot = (overrides: Record<string, unknown> = {}) => ({
@@ -14,6 +14,7 @@ const snapshot = (overrides: Record<string, unknown> = {}) => ({
 
 afterEach(() => {
   cleanup();
+  forgetVitalsReadings();
   vi.unstubAllGlobals();
 });
 
@@ -202,4 +203,27 @@ it("reads no host while the server Project catalog has not answered, instead of 
     ),
   ).toBeVisible();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("keeps the charts' readings when the tool is left and opened again", async () => {
+  const at = (secondsAgo: number) => new Date(Date.now() - secondsAgo * 1_000).toISOString();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(snapshot({ sampledAt: at(20) }))),
+  );
+  const tool = () => (
+    <VitalsModule serverUrl="http://127.0.0.1:4000" subject={{ mode: "code", threadId: "t" }} />
+  );
+  const first = render(tool());
+  await waitFor(() => expect(screen.getByText("54%")).toBeVisible());
+  first.unmount();
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(snapshot({ cpuPercent: 31, sampledAt: at(0) }))),
+  );
+  render(tool());
+  // What was read before is there at once, and the next reading joins it.
+  expect(screen.getByText("54%")).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("img", { name: "CPU in use, 31%" })).toBeVisible());
 });

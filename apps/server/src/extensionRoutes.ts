@@ -2,11 +2,9 @@ import {
   isAgentGrantSession,
   principalActsAsHostPerson,
   principalAuthorityKind,
-  principalIsHubIntroduced,
 } from "./clientPrincipal";
 import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-access-policy";
 import type { GoogleWorkspaceAccess } from "@octant/domain";
-import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
 import { CodeWorktreeLocation } from "@octant/contracts/checkout-threads";
 import type { ToolExtensionId } from "@octant/contracts";
@@ -80,6 +78,7 @@ import type { LocalPluginFolderRegistry } from "./extensions/localPluginFolderRe
 import type { LocalPluginImportReceiptStore } from "./extensions/localPluginImportReceiptStore";
 import type { ExtensionToolApprovalAnswerer } from "./extensions/extensionToolApprovalService";
 import type { DiscoveredServerRefusal } from "./extensions/agentToolingDiscovery";
+import { withoutServerSummaries } from "./extensions/mcpServerConnections";
 import { UserAddedMcpServerError } from "./extensions/userAddedMcpServers";
 import { REMOTE_DEFAULT_RESPONSE_MAX_BYTES } from "./remoteRoutePolicy";
 
@@ -214,7 +213,11 @@ export function createExtensionRouteHandler(options: {
   readonly mcpServerConnections?: {
     list(): Promise<McpServerConnectionListing>;
     forThread?(request: ThreadMcpSignInRequest): Promise<McpServerConnectionListing>;
-    reconnect(extensionId: string, componentId: string): Promise<McpServerReconnectResult>;
+    reconnect(
+      extensionId: string,
+      componentId: string,
+      actor?: EventActor,
+    ): Promise<McpServerReconnectResult>;
   };
   /** Lists MCP servers other agent tools on this computer know, for the person to add. */
   readonly agentToolingDiscovery?: {
@@ -235,10 +238,6 @@ export function createExtensionRouteHandler(options: {
       decision: ExtensionToolApprovalDecision,
     ): boolean;
   };
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project of a checkout or folder thread; undefined for any other thread, such as a text thread. */
-  readonly workspaceThreadProjectId?: (threadId: string) => string | undefined;
   /**
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
@@ -534,26 +533,9 @@ export function createExtensionRouteHandler(options: {
         }
         const { kind: _kind, ...rawDecision } = body.value as Record<string, unknown>;
         const decision = decodeExtensionToolApprovalDecision(rawDecision);
-        // A device only the hub introduced answers a checkout or folder thread's
-        // prompt only in a Project the member's Act item names, read at this
-        // answer. A prompt it may not answer is refused by the service anyway,
-        // and Chat is not held to the Act item.
         const prompt = options.toolApprovals
           .list(answerer)
           .find((listed) => String(listed.approvalId) === String(decision.approvalId));
-        if (principalIsHubIntroduced(principalContext.principal)) {
-          const projectId =
-            prompt === undefined
-              ? undefined
-              : options.workspaceThreadProjectId?.(String(prompt.threadId));
-          const refusal =
-            projectId === undefined
-              ? undefined
-              : hubActRefusal(options.hubActScope?.(), projectId, "answer");
-          if (refusal !== undefined) {
-            return response(failure("unauthorized", refusal), 403, origin);
-          }
-        }
         if (prompt !== undefined && answerer.kind !== "local-window") {
           options.answeredElsewhere?.(String(prompt.threadId));
         }
@@ -765,7 +747,7 @@ export function createExtensionRouteHandler(options: {
       // Adding a server names a command this host will run or an address it
       // will send a key to, so only this host's own person may do it: the
       // local window, or a device that person paired at Full. A restricted,
-      // hub-introduced or agent session never does. The whole add is one act:
+      // unproved or agent session never does. The whole add is one act:
       // the package is written, installed, trusted and enabled without a
       // second prompt.
       if (!principalActsAsHostPerson(principalContext.principal)) {
@@ -1002,7 +984,7 @@ export function createExtensionRouteHandler(options: {
     }
     if (url.pathname === "/api/extensions/mcp-sign-in/relay") {
       // One-time callback relay is admitted ONLY for a person-paired device
-      // over its signed session; hub-introduced, restricted, agent-grant, and
+      // over its signed session; unproved, restricted, agent-grant, and
       // local-window callers are refused before touching the broker.
       if (options.mcpServerSignIn?.relay === undefined) {
         return response(
@@ -1057,7 +1039,7 @@ export function createExtensionRouteHandler(options: {
     }
     if (url.pathname === "/api/extensions/sign-in") {
       // A local window or a person-paired device starts, finishes, and ends
-      // a sign-in; any other device (hub-introduced, unproved, agent grant)
+      // a sign-in; any other device (unproved, agent grant)
       // may read the state only.
       if (options.mcpServerSignIn === undefined) {
         return response(
@@ -1263,13 +1245,20 @@ export function createExtensionRouteHandler(options: {
             origin,
           );
         }
+        if (connection.kind === "list") {
+          const listing = await options.mcpServerConnections.list();
+          return response(
+            principalKind === "local-window" ? listing : withoutServerSummaries(listing),
+            200,
+            origin,
+          );
+        }
         return response(
-          connection.kind === "list"
-            ? await options.mcpServerConnections.list()
-            : await options.mcpServerConnections.reconnect(
-                String(connection.extensionId),
-                String(connection.componentId),
-              ),
+          await options.mcpServerConnections.reconnect(
+            String(connection.extensionId),
+            String(connection.componentId),
+            actor,
+          ),
           200,
           origin,
         );

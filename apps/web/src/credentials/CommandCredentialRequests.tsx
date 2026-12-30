@@ -132,15 +132,16 @@ export function CommandCredentialRequests(props: {
   if (client === undefined || props.projectId === undefined) return null;
   return (
     <OctantCollapsible
+      chevron="end"
       className="credential-requests"
       summary={<>Credential commands{requests.length > 0 ? " · Review required" : ""}</>}
     >
       <p>
-        Saved commands for this Project. Each run follows the thread’s ordinary command approvals
-        and needs a separate human approval for credential use. Plan refuses runs.
+        Commands saved for this Project that use your passwords and keys. You allow the secrets
+        yourself each time, and the command is asked about like any other. None can run at Plan.
       </p>
       {view?.bindings.length === 0 ? (
-        <p>Save a fixed binding in Settings → Secret stores.</p>
+        <p>None saved yet. Add one in Settings → Password manager.</p>
       ) : null}
       {view?.bindings.map((binding) => (
         <div className="credential-request-result" key={binding.bindingId}>

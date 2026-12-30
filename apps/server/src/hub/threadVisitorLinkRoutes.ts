@@ -2,7 +2,7 @@
 // desktop's Settings: a window on this host, or a device they paired directly
 // at Full (maintainer request, 2026-12-26). The same service signs, checks and
 // stops the links, so nothing here widens what a visitor sees. The host's whole
-// link list, the hub's switch and the public entrance stay on the desktop
+// link list, its switch and the public entrance stay on the desktop
 // routes. Canonical: docs/design/hub-and-spokes.md "Visitor links".
 
 import {

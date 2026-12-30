@@ -33,7 +33,7 @@ import {
   subscriptionDescriptorIdOf,
   supportsProviderCliUpdate,
 } from "@octant/domain";
-import { ChevronDown, ChevronLeft, ChevronUp, Ellipsis } from "../ui/icons";
+import { Check, ChevronDown, ChevronLeft, ChevronUp, Ellipsis } from "../ui/icons";
 import {
   useCallback,
   useContext,
@@ -1376,7 +1376,7 @@ function ProviderRow(props: ProviderRowProps) {
                   )}
                   {hostPlatform === "linux"
                     ? null
-                    : "On macOS, open this profile in Octant desktop to add or replace its key. "}
+                    : "On macOS, open this provider in Octant desktop to add or replace its key. "}
                   This browser cannot save or remove credentials.
                 </p>
               ) : null}
@@ -1421,7 +1421,10 @@ function ProviderRow(props: ProviderRowProps) {
           >
             <div>
               <h4 className="oct-section-label">Data handling</h4>
-              <p className="oct-row-detail">Use these labels for project residency policies.</p>
+              <p className="oct-row-detail">
+                Mark what keeps data in the EU, or stores none of it (zero data retention, ZDR). A
+                Project can require one of the two.
+              </p>
             </div>
             <div className="provider-data-tags__controls">
               {(["eu", "zdr"] as const).map((tag) => (
@@ -1676,13 +1679,13 @@ function ProviderRow(props: ProviderRowProps) {
                 >
                   <SettingRow
                     htmlFor={`provider-${props.instance.id}-binary-path-control`}
-                    label="Binary path"
+                    label="Program path"
                     scope="host"
                     settingId={`provider-${props.instance.id}-binary-path`}
                   >
                     <span className="provider-card__rename-actions">
                       <OctantInput
-                        aria-label={`Binary path for ${props.instance.displayName}`}
+                        aria-label={`Program path for ${props.instance.displayName}`}
                         className="settings-view__text-input"
                         defaultValue={props.instance.configuration.binaryPath}
                         id={`provider-${props.instance.id}-binary-path-control`}
@@ -1691,7 +1694,7 @@ function ProviderRow(props: ProviderRowProps) {
                       />
                       <ConfigurationSaveButton
                         disabled={disabled}
-                        label={`Save binary path for ${props.instance.displayName}`}
+                        label={`Save program path for ${props.instance.displayName}`}
                       />
                     </span>
                   </SettingRow>
@@ -1927,7 +1930,7 @@ function ProviderRow(props: ProviderRowProps) {
                           <OctantSwitch
                             checked={!hidden}
                             disabled={disabled}
-                            label={`${hidden ? "Show" : "Hide"} ${model.displayName} in model pickers`}
+                            label={`Show ${model.displayName} in model pickers`}
                             onCheckedChange={(checked) => {
                               const next = props.hiddenModels.filter(
                                 (ref) =>
@@ -2198,7 +2201,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                   {props.instance.configuration.quality === undefined ? null : (
@@ -2216,7 +2219,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                   {props.instance.configuration.aspectRatio === undefined ? null : (
@@ -2236,7 +2239,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                 </div>
@@ -2246,7 +2249,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                 </div>
@@ -2256,7 +2259,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                 </div>
@@ -2772,12 +2775,12 @@ function authenticationGuidance(
       return "Install and authenticate Oh My Pi (`omp`), then check the connection again. Octant treats Oh My Pi as distinct from Pi.";
     case "claude":
       return instance.configuration.authentication === "api-key"
-        ? `Add or replace the Anthropic API key on ${computer}. It remains write-only and is stored in ${hostCredentialStore(hostPlatform)}, then check the connection again.`
+        ? `Add or replace the Anthropic API key on ${computer}, then check the connection again. Octant keeps it in ${hostCredentialStore(hostPlatform)} and never shows it again.`
         : instance.configuration.authentication === "gateway"
-          ? `Add or replace the gateway token on ${computer}. It remains write-only and is stored in ${hostCredentialStore(hostPlatform)}, then check the connection again.`
+          ? `Add or replace the gateway token on ${computer}, then check the connection again. Octant keeps it in ${hostCredentialStore(hostPlatform)} and never shows it again.`
           : "Authenticate with the official Claude Code app or CLI, then check the connection again.";
     case "anthropic-compatible":
-      return `Add or replace the Anthropic API key on ${computer}. It remains write-only and is stored in ${hostCredentialStore(hostPlatform)}, then check the connection again.`;
+      return `Add or replace the Anthropic API key on ${computer}, then check the connection again. Octant keeps it in ${hostCredentialStore(hostPlatform)} and never shows it again.`;
     case "azure-foundry":
       return `Add or replace the Azure AI Foundry API key on ${computer}. It is stored in ${hostCredentialStore(hostPlatform)} and sent as the api-key header, then check the connection again.`;
     default:
@@ -2843,9 +2846,11 @@ function guidance(
       <p className="provider-card__guidance">
         {driverKind === "openai-compatible" ||
         driverKind === "anthropic-compatible" ||
-        driverKind === "azure-foundry"
+        driverKind === "azure-foundry" ||
+        driverKind === "claude"
           ? // An endpoint that answered but could not list models says why in
-            // its message (the ChatGPT plan route, for one); the generic line
+            // its message (the ChatGPT plan route, for one), and so does a
+            // Claude Code check that did not finish; the generic line
             // would leave the person guessing what to fix.
             (message ??
             "The provider remains usable with degraded discovery or streaming. Review capabilities before use.")
@@ -2883,8 +2888,8 @@ function guidance(
             : driverKind === "ollama"
               ? "Start the user-managed Ollama service and verify the loopback API base URL, then retry."
               : canUpdateCli
-                ? `Verify the binary path and that ${label} can start, or use Update CLI, then check the connection again.`
-                : `Verify the binary path and that ${label} can start, then check the connection again.`}
+                ? `Check the program path and that ${label} can start, or use Update CLI, then check the connection again.`
+                : `Check the program path and that ${label} can start, then check the connection again.`}
         </p>
       </>
     );
@@ -2899,6 +2904,11 @@ function toggleDataTag(
   return tags.includes(tag) ? tags.filter((candidate) => candidate !== tag) : [...tags, tag];
 }
 
+const DATA_TAG_MEANING: Readonly<Record<ProviderDataTag, string>> = {
+  eu: "Data stays in the EU",
+  zdr: "Zero data retention: nothing is kept after the reply",
+};
+
 function DataTagButton(props: {
   readonly tag: ProviderDataTag;
   readonly selected: boolean;
@@ -2912,9 +2922,11 @@ function DataTagButton(props: {
       disabled={props.disabled}
       onClick={props.onClick}
       size="sm"
+      title={DATA_TAG_MEANING[props.tag]}
       type="button"
       variant={props.selected ? "secondary" : "ghost"}
     >
+      {props.selected ? <Check aria-hidden="true" size={12} /> : null}
       {props.tag.toUpperCase()}
     </OctantButton>
   );

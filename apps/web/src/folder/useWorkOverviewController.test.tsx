@@ -111,7 +111,6 @@ describe("useWorkOverviewController", () => {
     expect(result.current.model.filesAndArtifacts.message).toBe(
       "No recent files or artifacts in this Project yet.",
     );
-    expect(result.current.model.workflowsAndThreads.status).toBe("empty");
     expect(result.current.model.approvals.status).toBe("empty");
   });
 });

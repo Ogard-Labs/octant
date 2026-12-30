@@ -324,7 +324,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
 
       <div className="profile-editor__field profile-editor__field--email">
         <label className="profile-editor__label" htmlFor={emailId}>
-          Email <span className="profile-editor__hint">(optional)</span>
+          Email
         </label>
         <OctantInput
           aria-describedby={`${emailId}-hint`}

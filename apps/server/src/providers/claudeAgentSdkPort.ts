@@ -1,6 +1,7 @@
 import { OCTANT_ASK_USER_TOOL } from "@octant/contracts/providers";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
+import { providerHoldsLevelWithoutSandbox } from "@octant/domain/guardrail-policy";
 import type {
   Options as ClaudeSdkOptions,
   McpSdkServerConfigWithInstance,
@@ -16,6 +17,7 @@ import type {
   ProviderToolDefinition,
   ThreadPublishedSnapshot,
 } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { withClaudeAccountDirectory } from "./claudeAccountDirectory";
 import type { ManagedToolAnswer } from "./managedMcpTools";
 import { Effect, Stream, type Scope } from "effect";
@@ -259,6 +261,8 @@ export interface ClaudeOpenQueryInput {
   /** Agent SDK `effort` for the session; absent means the SDK default. */
   readonly effort?: ClaudeEffortLevel;
   readonly executionPolicy: ProviderExecutionPolicy;
+  /** The kind of thread the session serves; absent, a launch below Full access needs a sandbox. */
+  readonly mode?: ThreadRoute;
   readonly fullAccessSandbox?: boolean;
   readonly strict?: boolean;
   readonly sandboxPolicy?: SandboxPolicySelection;
@@ -295,6 +299,12 @@ export interface ClaudeOpenQueryInput {
    * whichever tool set the session holds, so the model is never offered one.
    */
   readonly blockedTools?: readonly string[];
+  /**
+   * The person's own Claude servers they turned off for Octant. Named in the
+   * launch's flag settings, so Claude Code never starts one and its files are
+   * not touched.
+   */
+  readonly ownServersOff?: readonly string[];
   /**
    * What this session loads of the person's own Claude setup, already held to
    * what the driver supports for the session's mode and posture. Absent opens
@@ -1019,6 +1029,8 @@ export interface ClaudeFlagSettings {
   readonly autoMemoryEnabled?: false;
   readonly autoCompactWindow?: number;
   readonly allowedMcpServers?: ReadonlyArray<{ readonly serverName: string }>;
+  /** Merged with the person's own list and always winning over an allowlist. */
+  readonly deniedMcpServers?: ReadonlyArray<{ readonly serverName: string }>;
   readonly disableClaudeAiConnectors?: true;
   readonly env?: Readonly<Record<string, string>>;
 }
@@ -1440,7 +1452,17 @@ function hasValidSandbox(input: ClaudeOpenQueryInput, platform: NodeJS.Platform)
       (input.ownPermissions === true &&
         input.strict !== true &&
         input.sandboxPolicy === undefined &&
-        !sandboxedFullAccess)
+        !sandboxedFullAccess) ||
+      // The one rule the driver decides by, so the two cannot disagree.
+      (input.mode !== undefined &&
+        providerHoldsLevelWithoutSandbox({
+          mode: input.mode,
+          executionPolicy: input.executionPolicy,
+          strict: input.strict,
+          fullAccessSandbox: sandboxedFullAccess,
+          sandboxPolicySelected: input.sandboxPolicy !== undefined,
+          purpose: "session",
+        }))
     ) {
       return input.sandbox === undefined;
     }
@@ -1575,6 +1597,42 @@ let claudeSdk: typeof import("@anthropic-ai/claude-agent-sdk") | undefined;
 const claudeSdkModule = (): typeof import("@anthropic-ai/claude-agent-sdk") =>
   (claudeSdk ??= createRequire(import.meta.url)("@anthropic-ai/claude-agent-sdk"));
 
+/**
+ * The launch's settings in the SDK's own shape. A setting this does not name
+ * would be dropped on the way to Claude Code without a word, so one left over
+ * does not compile.
+ */
+export function sdkFlagSettings(
+  settings: ClaudeFlagSettings,
+): NonNullable<Exclude<ClaudeSdkOptions["settings"], string>> {
+  const {
+    availableModels,
+    disableAllHooks,
+    autoMemoryEnabled,
+    autoCompactWindow,
+    allowedMcpServers,
+    deniedMcpServers,
+    disableClaudeAiConnectors,
+    env,
+    ...unmapped
+  } = settings;
+  unmapped satisfies Readonly<Record<string, never>>;
+  return {
+    ...(availableModels === undefined ? {} : { availableModels: [...availableModels] }),
+    ...(disableAllHooks === undefined ? {} : { disableAllHooks }),
+    ...(autoMemoryEnabled === undefined ? {} : { autoMemoryEnabled }),
+    ...(autoCompactWindow === undefined ? {} : { autoCompactWindow }),
+    ...(allowedMcpServers === undefined
+      ? {}
+      : { allowedMcpServers: allowedMcpServers.map((server) => ({ ...server })) }),
+    ...(deniedMcpServers === undefined
+      ? {}
+      : { deniedMcpServers: deniedMcpServers.map((server) => ({ ...server })) }),
+    ...(disableClaudeAiConnectors === undefined ? {} : { disableClaudeAiConnectors }),
+    ...(env === undefined ? {} : { env: { ...env } }),
+  };
+}
+
 function liveBridge(): ClaudeAgentSdkBridge {
   return {
     query: (invocation) => {
@@ -1583,21 +1641,7 @@ function liveBridge(): ClaudeAgentSdkBridge {
       const options: ClaudeSdkOptions = {
         ...baseOptions,
         systemPrompt: { ...invocation.options.systemPrompt },
-        ...(settings === undefined
-          ? {}
-          : {
-              settings: {
-                ...(settings.availableModels === undefined
-                  ? {}
-                  : { availableModels: [...settings.availableModels] }),
-                ...(settings.disableAllHooks === undefined ? {} : { disableAllHooks: true }),
-                ...(settings.autoMemoryEnabled === undefined ? {} : { autoMemoryEnabled: false }),
-                ...(settings.autoCompactWindow === undefined
-                  ? {}
-                  : { autoCompactWindow: settings.autoCompactWindow }),
-                ...(settings.env === undefined ? {} : { env: { ...settings.env } }),
-              },
-            }),
+        ...(settings === undefined ? {} : { settings: sdkFlagSettings(settings) }),
         settingSources: [...invocation.options.settingSources],
         skills: invocation.options.skills === "all" ? "all" : [],
         mcpServers: { ...invocation.options.mcpServers },
@@ -2046,6 +2090,11 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             );
             const flagSettings: ClaudeFlagSettings = {
               ...native.settings,
+              ...(input.ownServersOff === undefined || input.ownServersOff.length === 0
+                ? {}
+                : {
+                    deniedMcpServers: input.ownServersOff.map((serverName) => ({ serverName })),
+                  }),
               // Reading native sandbox settings must not turn disabled
               // account hooks or memory back on through the same home file.
               ...(input.strict === false && input.tools.includes("Bash")
@@ -2226,6 +2275,13 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             // message is therefore validated inside the stream, and the
             // session id is announced from the first message that names one.
             let phase: ClaudeDecodePhase = { kind: "initializing", acceptedModels };
+            // What the runtime may report as its mode: the launch mode, and
+            // the one the host moves the session to inside a turn.
+            let permissionModes: ReadonlyArray<ClaudePermissionMode> = [expectedMode];
+            const holdPermissionModes = (modes: ReadonlyArray<ClaudePermissionMode>) => {
+              permissionModes = modes;
+              if (phase.kind === "active") phase = { ...phase, permissionModes };
+            };
             let hasInterruptReceipt = false;
             let announcedSessionId: string | undefined;
             const sessionAnnounced = deferredPromise<string>();
@@ -2289,7 +2345,12 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 }
                 initializedSessionId = decoded.sessionId;
                 hasInterruptReceipt = decoded.capabilities.includes("interrupt_receipt_v1");
-                phase = { kind: "active", sessionId: decoded.sessionId };
+                phase = {
+                  kind: "active",
+                  sessionId: decoded.sessionId,
+                  acceptedModels,
+                  permissionModes,
+                };
                 announce(decoded.sessionId);
                 // Each held note already named the session announced here;
                 // pre-init notifications are filtered against the validated
@@ -2687,6 +2748,10 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                   if (sessionQuery === undefined) {
                     throw failure("unavailable", "Claude connection is closing.");
                   }
+                  // The runtime may report the new mode before it answers, and
+                  // the old one until it does.
+                  const before = permissionModes;
+                  holdPermissionModes([...new Set([...before, mode])]);
                   const response = await sessionQuery.setPermissionMode(mode);
                   // SDK 0.3.341 can answer with the effective mode now in
                   // effect, which may differ from what was requested. Older
@@ -2703,6 +2768,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                       `Claude kept permission mode ${effectiveMode} instead of ${mode}.`,
                     );
                   }
+                  holdPermissionModes([mode]);
                 }, "permission update"),
               supportedModels: () =>
                 request(

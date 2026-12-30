@@ -9,6 +9,7 @@ import {
   codeBoardCard as code,
   workBoardCard as work,
 } from "../threadBoard/boardCards.test-fixtures";
+import { FailedThreadsContext } from "../threadBoard/failedThreads";
 import { InboxView, type InboxViewProps } from "./InboxView";
 
 function finished(codeCards: readonly CodeBoardCard[], workCards: readonly WorkBoardCard[] = []) {
@@ -50,6 +51,28 @@ describe("the Inbox's finished threads", () => {
     expect(within(list).getByText("Not settled yet")).toBeVisible();
     // The heading says it once; the rows under it do not repeat it.
     expect(list.querySelectorAll('.page-list .status-mark[data-tone="positive"]')).toHaveLength(0);
+  });
+
+  it("lists the threads whose latest turn failed above them, and none the person stopped", async () => {
+    render(
+      <FailedThreadsContext value={new Set([id("02")])}>
+        <InboxView
+          attentionItems={[]}
+          finished={finished([
+            code("01", "Fix the parser"),
+            code("02", "Update the packages", { statusReason: "interrupted" }),
+            code("03", "Stopped by hand", { statusReason: "interrupted" }),
+          ])}
+          onOpenThread={vi.fn()}
+        />
+      </FailedThreadsContext>,
+    );
+    const failed = await screen.findByRole("region", { name: "Failed (1)" });
+    expect(within(failed).getByText("Update the packages")).toBeVisible();
+    const list = screen.getByRole("region", { name: "Finished (1)" });
+    expect(within(list).getByText("Fix the parser")).toBeVisible();
+    expect(failed.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByText("Stopped by hand")).toBeNull();
   });
 
   it("says on a finished row what the thread made, and nothing where the host has no fresh count", async () => {

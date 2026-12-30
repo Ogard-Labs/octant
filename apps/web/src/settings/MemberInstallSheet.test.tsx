@@ -41,7 +41,7 @@ const PLAN = {
     { address: "192.168.1.20", network: "lan-private" },
   ],
   listenPort: 8443,
-  joins: { kind: "hub", hubName: "Studio" },
+  joins: { kind: "direct" },
 } as MemberInstallPlan;
 
 function progress(
@@ -112,9 +112,9 @@ describe("Make this an Octant computer", () => {
     expect(document.body.innerHTML).not.toMatch(
       /devbox|100\.101|192\.168|8443|Studio|loginctl|\/home\/build/,
     );
-    expect(screen.queryByText("Install and join")).toBeNull();
+    expect(screen.queryByText("Install and verify")).toBeNull();
     mounted.rerender(preview(false));
-    await user.click(screen.getByRole("button", { name: "Install and join" }));
+    await user.click(screen.getByRole("button", { name: "Install and verify" }));
     expect(memberInstall).toHaveBeenCalledWith({
       kind: "confirm-member-install",
       planId: PLAN.planId,
@@ -129,7 +129,7 @@ describe("Make this an Octant computer", () => {
   it("states that a standalone installation needs separate pairing and never asks for a join", async () => {
     const { user, memberInstall } = setup((command) =>
       command.kind === "prepare-member-install"
-        ? { kind: "member-install-plan", plan: { ...PLAN, joins: { kind: "direct" } } }
+        ? { kind: "member-install-plan", plan: PLAN }
         : {
             kind: "member-install-progress",
             progress: progress("installed", [{ step: "identify", state: "succeeded" }]),
@@ -147,7 +147,7 @@ describe("Make this an Octant computer", () => {
       { step: "install", state: "waiting" },
       { step: "start", state: "waiting" },
       { step: "listen", state: "waiting" },
-      { step: "join", state: "waiting" },
+      { step: "identify", state: "waiting" },
     ]);
     const finished = progress("failed", [
       { step: "copy", state: "succeeded" },
@@ -159,7 +159,7 @@ describe("Make this an Octant computer", () => {
         state: "failed",
         message: "100.101.102.103 is not an address of this computer.",
       },
-      { step: "join", state: "not-run" },
+      { step: "identify", state: "not-run" },
     ]);
     const { memberInstall, user } = setup((command) =>
       command.kind === "prepare-member-install"
@@ -181,8 +181,7 @@ describe("Make this an Octant computer", () => {
     expect(text).toContain("A user service of build");
     expect(within(facts).getByText("sudo loginctl enable-linger build")).toBeTruthy();
     expect(text).toContain("Port 8443");
-    expect(text).toContain("Your hub, Studio");
-    expect(text).toContain("comparison code devbox shows matches");
+    expect(text).toContain("Pair each device separately after installation.");
     expect(screen.getByRole("combobox", { name: "Listens on" }).textContent).toContain(
       "100.101.102.103 (Tailscale)",
     );
@@ -191,7 +190,7 @@ describe("Make this an Octant computer", () => {
       "prepare-member-install",
     ]);
 
-    await user.click(screen.getByRole("button", { name: "Install and join" }));
+    await user.click(screen.getByRole("button", { name: "Install and verify" }));
     expect(memberInstall).toHaveBeenCalledWith({
       kind: "confirm-member-install",
       planId: PLAN.planId,
@@ -207,8 +206,8 @@ describe("Make this an Octant computer", () => {
       "Verify it on the serverWaiting",
       "InstallWaiting",
       "Start the serviceWaiting",
-      "Turn on the listenerWaiting",
-      "Join the hubWaiting",
+      "Turn on remote accessWaiting",
+      "Verify computer identityWaiting",
     ]);
     expect(
       await screen.findByText("Nothing ran after the step that failed.", {}, { timeout: 3_000 }),
@@ -222,8 +221,8 @@ describe("Make this an Octant computer", () => {
       "Verify it on the serverDone",
       "InstallDone",
       "Start the serviceDone",
-      "Turn on the listenerFailed100.101.102.103 is not an address of this computer.",
-      "Join the hubNot run",
+      "Turn on remote accessFailed100.101.102.103 is not an address of this computer.",
+      "Verify computer identityNot run",
     ]);
   });
 
@@ -403,7 +402,7 @@ describe("Make this an Octant computer", () => {
       } as Extract<MemberInstallResult, { kind: "member-build-download" }>["download"],
     }));
     expect(await screen.findByText(/in \/data\/headless-builds, then try again/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Install and join" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Install and verify" })).toBeNull();
   });
 
   it("keeps showing progress after a progress read fails once", async () => {
@@ -413,7 +412,7 @@ describe("Make this an Octant computer", () => {
       { step: "install", state: "succeeded" },
       { step: "start", state: "succeeded" },
       { step: "listen", state: "failed", message: "Port taken." },
-      { step: "join", state: "not-run" },
+      { step: "identify", state: "not-run" },
     ];
     let reads = 0;
     const memberInstall = vi.fn(async (command: MemberInstallCommand) => {
@@ -442,7 +441,7 @@ describe("Make this an Octant computer", () => {
         server={SERVER}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Install and join" }));
+    await user.click(await screen.findByRole("button", { name: "Install and verify" }));
     expect(
       await screen.findByText("Nothing ran after the step that failed.", {}, { timeout: 4_000 }),
     ).toBeTruthy();
@@ -471,7 +470,7 @@ describe("Make this an Octant computer", () => {
         server={SERVER}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Install and join" }));
+    await user.click(await screen.findByRole("button", { name: "Install and verify" }));
     expect(
       await screen.findByText(/no longer accepts this window/, {}, { timeout: 4_000 }),
     ).toBeTruthy();
@@ -489,7 +488,7 @@ describe("Make this an Octant computer", () => {
         "devbox has no Tailscale or private network address, and Octant listens only on one. Connect devbox to Tailscale or your local network (see the private network guide), then try again.",
     }));
     expect(await screen.findByText(/Connect devbox to Tailscale/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Install and join" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Install and verify" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open the private network guide" }));
     expect(onOpenPrivateNetworkGuide).toHaveBeenCalledTimes(1);
   });

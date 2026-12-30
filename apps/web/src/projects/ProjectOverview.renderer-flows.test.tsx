@@ -155,7 +155,7 @@ describe("ProjectOverview renderer flows", () => {
     );
     const view = render(page(codeProject()));
 
-    const trigger = screen.getByRole("button", { name: /Project colour for/ });
+    const trigger = screen.getByRole("button", { name: /Project color for/ });
     expect(trigger.querySelector(".project-mark")).not.toBeNull();
     trigger.focus();
     await user.keyboard("{ArrowDown}");
@@ -165,7 +165,7 @@ describe("ProjectOverview renderer flows", () => {
     view.rerender(page(codeProject({ color: "pink" })));
     expect(
       screen
-        .getByRole("button", { name: /Project colour for/ })
+        .getByRole("button", { name: /Project color for/ })
         .querySelector<HTMLElement>(".project-mark")
         ?.style.getPropertyValue("--project-mark-hue"),
     ).toBe(String(PROJECT_COLOR_HUES.pink));
@@ -177,7 +177,7 @@ describe("ProjectOverview renderer flows", () => {
         project={codeProject({ color: "pink", lifecycle: "archived" })}
       />,
     );
-    expect(screen.queryByRole("button", { name: /Project colour for/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Project color for/ })).not.toBeInTheDocument();
   });
 
   it("does not relink after cancellation and keeps the Project ID", async () => {

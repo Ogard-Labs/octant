@@ -2508,6 +2508,35 @@ describe("createAgentRunSessionRuntime", () => {
     );
     expect(provider.acquired).toEqual([]);
   });
+
+  it("waits and reads the provider again when the host has no reading of it", async () => {
+    const provider = fakeProvider();
+    const probe = vi.fn(() => Effect.never);
+    const runtime = createAgentRunSessionRuntime(
+      runtimeOptions(provider, {
+        appManagedTools: () => ({
+          definitions: [
+            {
+              name: "octant_canvas",
+              description: "Author an artifact in this run's workspace.",
+              inputSchema: { type: "object" },
+            },
+          ],
+          execute: async () => ({ result: { ok: true } }),
+        }),
+        appManagedToolTransport: () => "unavailable",
+        resolveDriver: () => ({ ...provider.driver, probe }),
+      }),
+    );
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      expect(() => runtime.start(agentRun())).toThrowError(
+        expect.objectContaining({ reason: "provider-unavailable", waitsForCapacity: true }),
+      );
+    }
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(provider.acquired).toEqual([]);
+  });
 });
 
 describe("managed child interaction continuity", () => {
@@ -3948,7 +3977,7 @@ it("restores person memory on retry and resume after restart for a trusted windo
     expect(persistence.getById(admitted.run.id)?.lifecycleStatus).toBe("completed"),
   );
 
-  // 3. Simulate restart again and resume from a restricted hub-introduced device: gets no tools.
+  // 3. Simulate restart again and resume from a restricted unproved device: gets no tools.
   executionOwners.clear();
   const completedAgain = persistence.getById(admitted.run.id);
   if (completedAgain === undefined) throw new Error("Expected completed run");
@@ -3985,7 +4014,7 @@ it("restores person memory on retry and resume after restart for a trusted windo
     expect(persistence.getById(admitted.run.id)?.lifecycleStatus).toBe("completed"),
   );
 
-  // 4. Simulate restart and retry an interrupted run from a restricted hub-introduced device: gets neither block nor tool.
+  // 4. Simulate restart and retry an interrupted run from a restricted unproved device: gets neither block nor tool.
   const secondRun = agentRun();
   const secondAdmitted = orchestration.admit({
     command: {

@@ -9,7 +9,7 @@
 // forwards `/api/desktop`. The paired-device `/api/providers/device-sign-in/*`
 // routes sit on the shared authenticated product chain and admit only a
 // `remote-device` principal for whom `principalActsAsHostPerson` is true
-// (refusing restricted, read-only, approve-and-steer, hub-introduced, and
+// (refusing restricted, read-only, approve-and-steer, unproved, and
 // agent-grant sessions with 403), journaling the device as the actor.
 //
 // An Amazon Bedrock instance signs in only with a device code (or AWS profile /

@@ -156,7 +156,7 @@ describe("GitHub clone routes", () => {
     expect(JSON.stringify(await response?.json())).not.toContain("ghp_");
   });
 
-  it("allows a person-paired Full device to batch-clone while refusing hub-introduced and restricted devices", async () => {
+  it("allows a person-paired Full device to batch-clone while refusing unproved and restricted devices", async () => {
     const handler = createHandler();
     const batchBody = {
       kind: "request-clone-batch",

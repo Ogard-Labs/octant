@@ -1043,8 +1043,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       </div>
 
       <p className="sidebar-row-layout-note">
-        A status such as Working or Input replaces the time; with the time hidden, it ends the top
-        line. Snoozed, settled and archived threads take one line each.
+        A status such as Working or Input shows in place of the time, or ends the first line when
+        the time is hidden. Snoozed, settled and archived threads take one line each.
       </p>
     </>
   );
@@ -1070,7 +1070,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
           <span className="sidebar-row-layout-height__dot" />
           <span className="sidebar-row-layout-height__copy">
             <span className="sidebar-row-layout-height__label">Fit each thread</span>
-            <span className="sidebar-row-layout-height__hint">Empty lines collapse per row</span>
+            <span className="sidebar-row-layout-height__hint">
+              Rows with less to show are shorter
+            </span>
           </span>
         </OctantRadioGroupItem>
         <OctantRadioGroupItem
@@ -1081,7 +1083,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
           <span className="sidebar-row-layout-height__dot" />
           <span className="sidebar-row-layout-height__copy">
             <span className="sidebar-row-layout-height__label">Same height</span>
-            <span className="sidebar-row-layout-height__hint">Every row keeps matching tracks</span>
+            <span className="sidebar-row-layout-height__hint">
+              Keeps room for every line in each row
+            </span>
           </span>
         </OctantRadioGroupItem>
       </OctantRadioGroup>

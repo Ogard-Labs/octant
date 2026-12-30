@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   classifyAvailableMemory,
   parseDarwinPressureLevel,
+  parseDarwinVmStat,
   parseLinuxMemoryInfo,
+  readMemoryUsage,
   readSystemMemory,
 } from "./hostMemorySignal";
 
@@ -83,5 +85,49 @@ describe("readSystemMemory", () => {
         totalBytes: 8_000,
       },
     );
+  });
+});
+
+const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                 100.
+Pages wired down:                           200.
+Pages purgeable:                             50.
+File-backed pages:                          900.
+Anonymous pages:                            650.
+Pages occupied by compressor:               300.
+`;
+
+describe("readMemoryUsage", () => {
+  it("counts app, wired and compressed memory as used on macOS, not cache", async () => {
+    expect(parseDarwinVmStat(VM_STAT)).toBe((650 - 50 + 200 + 300) * 16_384);
+    await expect(
+      readMemoryUsage({
+        platform: "darwin",
+        totalBytes: () => 2_000 * 16_384,
+        freeBytes: () => 100 * 16_384,
+        runVmStat: async () => VM_STAT,
+      }),
+    ).resolves.toEqual({ usedBytes: 1_100 * 16_384, totalBytes: 2_000 * 16_384 });
+  });
+
+  it("counts Linux's available memory as left", async () => {
+    await expect(
+      readMemoryUsage({
+        platform: "linux",
+        freeBytes: () => 1,
+        readFile: async () => "MemTotal: 1000 kB\nMemFree: 1 kB\nMemAvailable: 600 kB\n",
+      }),
+    ).resolves.toEqual({ usedBytes: 400 * 1024, totalBytes: 1000 * 1024 });
+  });
+
+  it("falls back to the system's free figure when the reading fails", async () => {
+    await expect(
+      readMemoryUsage({
+        platform: "darwin",
+        totalBytes: () => 1_000,
+        freeBytes: () => 250,
+        runVmStat: async () => "not vm_stat",
+      }),
+    ).resolves.toEqual({ usedBytes: 750, totalBytes: 1_000 });
   });
 });

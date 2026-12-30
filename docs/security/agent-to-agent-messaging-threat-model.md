@@ -50,11 +50,10 @@ power in another.
 2. Server clamp to recipient mode, Project, thread, and AgentRun ceiling.
 3. Delivered body to recipient context assembly (data framing + taint).
 4. Journal event to projections and remote replay.
-5. One host to another host: only between members of one hub, for threads a
-   person tagged on both ends. Its threats and controls are in
-   [Hub and spokes: threat model](../design/hub-and-spokes.md#threat-model) and
-   [messaging between members](../design/hub-and-spokes.md#messaging-between-members);
-   designed, not built.
+5. One host to another host: only between computers linked directly, within
+   the permissions each has approved. Its threats and controls are in
+   [Linked computers: threat model](../design/hub-and-spokes.md#threat-model) and
+   [messaging between computers](../design/hub-and-spokes.md#messaging-between-computers).
 
 ### Assumptions
 
@@ -158,16 +157,16 @@ records how its read path meets the threats above.
 ## Cross-host thread finish waits
 
 A person on host A may arm a one-shot `thread-finished` follow-up or routine
-wait watching a thread on another connected hub member B (`targetMemberId`).
+wait watching a thread on another linked computer B (`targetMemberId`).
 Cross-host finish waits reuse `PeerGrant.readThreads` and the signed, pinned
 `POST /api/computers/threads/state` route without adding a peer grant or any peer
 route that starts work.
 
 - **No peer start route and strict arming authority (T1, T9).** Only a local
   window or a device paired directly at Full access on the waiting host A can
-  arm a wait; hub-introduced devices, narrower paired devices, agent grants,
+  arm a wait; unproved devices, narrower paired devices, agent grants,
   routines, and peer requests are refused. B decides only its thread's state; A
-  alone decides whether to start work; the hub does neither.
+  alone decides whether to start work.
 - **Lying or compromised watched member containment (T1, T2).** Even if B lies
   and reports a completed turn early, A starts only the person's own
   pre-authorized prompt at most once at the routine ceiling (`ask-first`, never

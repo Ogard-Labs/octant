@@ -30,7 +30,7 @@ export interface ThreadsToolCaller<Thread extends ThreadWithCheckout | ThreadWit
   readonly readPosture: () => ProviderExecutionPolicy;
   /** Where a card shows; absent where nobody can be asked, so what would ask is refused. */
   readonly askApproval?: AskOnCallerThread;
-  /** Whether hub members on other computers are read too. */
+  /** Whether linked computers are read too. */
   readonly hubReads: boolean;
   /**
    * The caller's level now, which a launch names a level against: the

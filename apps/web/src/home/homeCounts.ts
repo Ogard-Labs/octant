@@ -8,6 +8,8 @@ export interface HomeThreadCounts {
   readonly includesNonThreads?: boolean;
   /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
   readonly working: number;
+  /** The threads the sidebar says Failed on. */
+  readonly failed?: number;
   /** The threads the sidebar counts as Finished. */
   readonly finished: number;
 }
@@ -67,6 +69,7 @@ function countsSentence(
   } else if (counts.needYou > 0) say(counts.needYou, "thread", "needs you", "need you");
   else say(requests ?? 0, "request", "needs you", "need you");
   say(counts.working, "thread", "is working", "are working");
+  say(counts.failed ?? 0, "thread", "failed", "failed");
   say(counts.finished, "thread", FINISHED_SINCE, FINISHED_SINCE);
   const last = clauses.pop();
   if (last === undefined)

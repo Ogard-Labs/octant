@@ -75,7 +75,7 @@ function codeApprovalRefusal(result: CodeOperationResult): string | undefined {
 /**
  * Answers a pending Code provider approval via `answer-provider-approval`.
  * The host enforces that `rememberForProject` is honored only for the host's
- * own person at Full access; below-Full, hub-introduced, and agent-grant
+ * own person at Full access; below-Full, unproved, and agent-grant
  * devices can only allow once or deny.
  */
 export async function answerThreadCodeApproval(input: {
@@ -225,7 +225,7 @@ function CodeApprovalCard(props: {
     };
   }, [isLevelChange, props.request.threadId, props.transport]);
 
-  // Below-Full, hub-introduced, and agent-grant devices only get Allow once or
+  // Below-Full, unproved, and agent-grant devices only get Allow once or
   // Deny, never Always allow. Level changes are always one-shot.
   const canAlwaysAllow =
     props.actsAsHostPerson &&

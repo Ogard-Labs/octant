@@ -42,6 +42,16 @@ export interface UnifiedDiffListProps {
     text: string;
   }) => void;
   readonly requestedFile?: { readonly path: string; readonly line?: ContinuationLine };
+  /** A comment being written: its line, and the element to hold open under it. */
+  readonly comment?: UnifiedDiffComment | undefined;
+}
+
+export interface UnifiedDiffComment {
+  readonly path: string;
+  readonly side: "original" | "modified";
+  readonly line: number;
+  /** Owned by the caller, so what is typed outlives a row scrolled out of view. */
+  readonly host: HTMLElement;
 }
 
 /** The change in words: a file header once read "new mode 100644 added", git's own text. */
@@ -88,6 +98,7 @@ const FILE_HEADER_ESTIMATE_PX = 37 + FILE_BORDER_HEIGHT_PX;
 const BINARY_NOTICE_ESTIMATE_PX = 34;
 const GAP_ROW_ESTIMATE_PX = 26;
 const DIFF_LINE_ESTIMATE_PX = 20;
+const COMMENT_ROW_ESTIMATE_PX = 150;
 /** A line number is text in the row, not a 28px control: the recipe's default size set every row's height. */
 const LINE_NUMBER_BUTTON = "h-auto border-0 text-[length:inherit] leading-[inherit] font-normal";
 
@@ -139,6 +150,14 @@ type DiffVirtualRow =
       readonly lineIndex: number;
       readonly lineKind: DiffHunk["lines"][number]["kind"];
       readonly estimate: number;
+    }
+  | {
+      readonly kind: "comment";
+      readonly index: number;
+      readonly fileIndex: number;
+      readonly hunkIndex: number;
+      readonly lineIndex: number;
+      readonly estimate: number;
     };
 
 interface DiffFileRange {
@@ -186,14 +205,20 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
       return next;
     });
   };
+  const commentPath = props.comment?.path;
+  const commentSide = props.comment?.side;
+  const commentLine = props.comment?.line;
   const model = useMemo(
     () =>
       buildDiffVirtualModel(
         props.files,
         display.enabled ? (props.maskedLines ?? diffLineDisplay(props.files, display)) : undefined,
         folded,
+        commentPath === undefined || commentSide === undefined || commentLine === undefined
+          ? undefined
+          : { path: commentPath, side: commentSide, line: commentLine },
       ),
-    [props.files, props.maskedLines, display, folded],
+    [props.files, props.maskedLines, display, folded, commentPath, commentSide, commentLine],
   );
   const virtualized = model.rows.length > DIFF_VIRTUALIZATION_THRESHOLD;
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -315,7 +340,13 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
         [fileIndex]?.scrollIntoView?.({ block: "nearest" });
     }
   }, [folded, model, virtualized, virtualizer]);
+  // Opening or closing a comment adds a row and must leave the reader in place.
+  const placedComment = useRef<string | undefined>(undefined);
   useEffect(() => {
+    const comment = `${commentPath}:${commentSide}:${commentLine}`;
+    const commentMoved = placedComment.current !== undefined && placedComment.current !== comment;
+    placedComment.current = comment;
+    if (commentMoved) return;
     if (toggled.current !== undefined) {
       toggled.current = undefined;
       return;
@@ -341,7 +372,16 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
     container.current
       ?.querySelectorAll<HTMLElement>("[data-diff-path]")
       [fileIndex]?.scrollIntoView?.({ block: "nearest" });
-  }, [model, props.requestedFile, virtualized, virtualizer, requestedIndex]);
+  }, [
+    model,
+    props.requestedFile,
+    virtualized,
+    virtualizer,
+    requestedIndex,
+    commentPath,
+    commentSide,
+    commentLine,
+  ]);
 
   if (!virtualized) {
     return (
@@ -373,6 +413,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             marks:
               props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
             onSelectLine: props.onSelectLine,
+            commentHost: props.comment?.host,
             requestedIndex,
             measureRef: undefined,
           });
@@ -447,6 +488,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
                     ? props.lineAttribution.marks
                     : undefined,
                 onSelectLine: props.onSelectLine,
+                commentHost: props.comment?.host,
                 requestedIndex,
                 measureRef: virtualizer.measureElement,
               })}
@@ -505,6 +547,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               marks:
                 props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
               onSelectLine: props.onSelectLine,
+              commentHost: props.comment?.host,
               requestedIndex,
               measureRef: virtualizer.measureElement,
             })}
@@ -589,6 +632,7 @@ function buildDiffVirtualModel(
   files: ReadonlyArray<ParsedDiffFile>,
   maskedLines: UnifiedDiffListProps["maskedLines"],
   folded: ReadonlySet<string>,
+  comment: Omit<UnifiedDiffComment, "host"> | undefined,
 ): DiffVirtualModel {
   const rows: DiffVirtualRow[] = [];
   const ranges: DiffFileRange[] = [];
@@ -685,6 +729,19 @@ function buildDiffVirtualModel(
             estimate: DIFF_LINE_ESTIMATE_PX,
           });
         }
+        if (
+          comment?.path === file.path &&
+          comment.line === (comment.side === "original" ? line.oldNumber : line.newNumber)
+        ) {
+          rows.push({
+            kind: "comment",
+            index: rows.length,
+            fileIndex,
+            hunkIndex,
+            lineIndex,
+            estimate: COMMENT_ROW_ESTIMATE_PX,
+          });
+        }
       });
       previousEnd = hunk.oldStart + hunk.oldLines;
     });
@@ -761,6 +818,7 @@ function renderFileSection(input: {
   readonly attributionLegend: ReactNode;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
+  readonly commentHost: HTMLElement | undefined;
   readonly requestedIndex: number | undefined;
   readonly measureRef: ((element: Element | null) => void) | undefined;
 }): ReactNode {
@@ -876,6 +934,14 @@ function renderFileSection(input: {
         </p>
       ) : (
         <table aria-label={`Diff for ${path}`} className="unified-diff__table">
+          {/* A virtualized table takes its widths from its first row, which may
+              span them all; these give each column its own. */}
+          <colgroup>
+            <col />
+            <col />
+            <col />
+            <col />
+          </colgroup>
           <tbody>
             {input.topSpacerHeight > 0 ? (
               <tr aria-hidden="true">
@@ -893,6 +959,7 @@ function renderFileSection(input: {
                 path: file.path,
                 displayPath: path,
                 onSelectLine: input.onSelectLine,
+                commentHost: input.commentHost,
                 requestedIndex: input.requestedIndex,
                 marks: input.marks,
                 measureRef: input.measureRef,
@@ -920,6 +987,7 @@ function renderBodyRow(input: {
   readonly path: string;
   readonly displayPath: string;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
+  readonly commentHost: HTMLElement | undefined;
   readonly requestedIndex: number | undefined;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
   readonly measureRef: ((element: Element | null) => void) | undefined;
@@ -954,6 +1022,26 @@ function renderBodyRow(input: {
           \
         </td>
         <td className="unified-diff__code">No newline at end of file</td>
+      </tr>
+    );
+  }
+  if (row.kind === "comment") {
+    const host = input.commentHost;
+    if (host === undefined) return null;
+    return (
+      <tr
+        className="unified-diff__comment"
+        data-index={virtualIndex}
+        key={`${String(row.hunkIndex)}-${String(row.lineIndex)}-comment`}
+        ref={measureRef}
+      >
+        <td
+          colSpan={4}
+          ref={(cell) => {
+            // Moving a node drops the keyboard from it, so it moves only when it must.
+            if (cell !== null && host.parentElement !== cell) cell.append(host);
+          }}
+        />
       </tr>
     );
   }
@@ -1039,6 +1127,7 @@ function diffRowKey(
   if (row.kind === "header") return `${fileKey}:header`;
   if (row.kind === "binary") return `${fileKey}:binary`;
   if (row.kind === "gap") return `${fileKey}:gap:${String(row.hunkIndex)}`;
+  if (row.kind === "comment") return `${fileKey}:comment`;
   if (row.kind === "no-newline") {
     return `${fileKey}:${String(row.hunkIndex)}-${String(row.lineIndex)}:no-newline`;
   }

@@ -348,8 +348,7 @@ describe("OpenCode driver", () => {
       expect(Array.from(events)).toMatchObject([
         {
           kind: "waiting",
-          message:
-            "The OpenCode process stopped while this turn was running. Check what it did, then resume.",
+          message: expect.stringContaining("OpenCode stopped before it finished."),
         },
       ]);
       // The prompt went out once; nothing sends it again on its own.
@@ -4514,7 +4513,7 @@ describe("OpenCode driver", () => {
     );
     expect(Array.from(output.events).at(-1)).toMatchObject({
       kind: "waiting",
-      message: "OpenCode shut down while this turn was running. Check what it did, then resume.",
+      message: expect.stringContaining("OpenCode stopped before it finished."),
     });
     expect(output.late).toMatchObject({ category: "protocol" });
     expect(fixture.calls).not.toContain("session.promptAsync");

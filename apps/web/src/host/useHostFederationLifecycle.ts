@@ -20,62 +20,15 @@ import {
   createDefaultDeviceKeyStore,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime/remote-pairing-client";
-import type { HubWindowComputersSync } from "@octant/client-runtime/hub-window-computers";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
-import { syncHubComputersInWindow, withHubComputerDismissals } from "./hubWindowComputers";
 import { createPairedComputerFetch } from "./pairedComputerFetch";
 
-/** How often a window on a hub member reads the hub's members again, so one the hub drops leaves. */
-const HUB_COMPUTERS_REFRESH_MS = 5 * 60 * 1_000;
-/** The least time between two rounds of asking paired computers where their hub's relay is. */
+/** How often a desktop window asks its paired computers again how they are reached. */
+const LEARN_REFRESH_MS = 5 * 60 * 1_000;
+/** The least time between two rounds of asking paired computers where their relay is. */
 const RELAY_LEARN_SPACING_MS = 30_000;
-
-export interface HubWindowRefusalEntry {
-  readonly memberId: string;
-  readonly kind: string;
-}
-
-export interface HubWindowRefusalsStore {
-  readonly list: () => ReadonlyArray<HubWindowRefusalEntry>;
-  readonly windowGuestMemberId: () => string | undefined;
-  readonly subscribe: (listener: () => void) => () => void;
-}
-
-function createHubWindowRefusalsStore(): HubWindowRefusalsStore & {
-  readonly update: (
-    outcome: HubWindowComputersSync,
-    windowGuestMemberId: string | undefined,
-  ) => void;
-} {
-  let refusals: ReadonlyArray<HubWindowRefusalEntry> = [];
-  let guestMemberId: string | undefined;
-  const listeners = new Set<() => void>();
-  const emit = () => {
-    for (const listener of listeners) listener();
-  };
-  return {
-    list: () => refusals,
-    windowGuestMemberId: () => guestMemberId,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    update: (outcome, nextGuestMemberId) => {
-      guestMemberId = nextGuestMemberId;
-      if (outcome.status === "synced") {
-        refusals = outcome.refused;
-        emit();
-      } else if (outcome.status === "not-in-hub") {
-        refusals = [];
-        emit();
-      }
-    },
-  };
-}
 
 /**
  * Boot the shared Post-preview B6 lifecycle stack for Settings / shell chrome.
@@ -93,8 +46,6 @@ export interface HostFederationStack {
   readonly storage: ClientHostRegistryStorage;
   /** Each paired computer's last reading of its threads and asks, kept stale when it stops answering. */
   readonly cache: HostReadModelCache;
-  /** Latest member refusals from this window's hub sync (e.g. `guest-not-confirmed`). */
-  readonly hubWindowRefusals?: HubWindowRefusalsStore;
   /** Optional loopback hub administration bridge, injected by desktop windows or tests. */
   readonly hubAdministrationRequest?: OctantHostBridge["hubAdministrationRequest"];
 }
@@ -105,8 +56,6 @@ export function useHostFederationLifecycle(
     | "forgetRemoteServerPages"
     | "forgetPairedComputer"
     | "requestPairedComputer"
-    | "introduceWindowToHub"
-    | "hubAdministrationRequest"
     | "answerPairedComputerRelaySigning"
   >,
   pairedOnly = false,
@@ -120,10 +69,6 @@ export function useHostFederationLifecycle(
   forgetComputer.current = hostBridge?.forgetPairedComputer;
   const requestComputer = useRef(hostBridge?.requestPairedComputer);
   requestComputer.current = hostBridge?.requestPairedComputer;
-  const introduceToHub = useRef(hostBridge?.introduceWindowToHub);
-  introduceToHub.current = hostBridge?.introduceWindowToHub;
-  const hubAdministration = useRef(hostBridge?.hubAdministrationRequest);
-  hubAdministration.current = hostBridge?.hubAdministrationRequest;
 
   const built = useMemo(() => {
     if (typeof window === "undefined") return undefined;
@@ -131,17 +76,15 @@ export function useHostFederationLifecycle(
       const deviceKeyStore = createDefaultDeviceKeyStore();
       const storage = createBrowserHostRegistryStorage();
       const saved = createClientHostRegistry(storage);
-      // A client-only window resumes only computers paired by this device.
-      // Filtering the read leaves other windows' registrations unchanged.
-      const registry: ClientHostRegistry = pairedOnly
-        ? {
-            ...saved,
-            list: async () =>
-              (await saved.list()).filter(
-                (host) => host.kind === "remote" && host.through !== "hub",
-              ),
-          }
-        : saved;
+      // A computer only a group introduced is never listed or resumed, also
+      // before it is forgotten below. Other windows' registrations stay.
+      const registry: ClientHostRegistry = {
+        ...saved,
+        list: async () =>
+          (await saved.list()).filter(
+            (host) => host.through !== "hub" && (!pairedOnly || host.kind === "remote"),
+          ),
+      };
       const transports = createHostFederationTransports({
         registry,
         deviceKeyStore,
@@ -156,8 +99,7 @@ export function useHostFederationLifecycle(
         },
       });
       const cache = createHostReadModelCache();
-      const hubWindowRefusals = createHubWindowRefusalsStore();
-      const rosterLifecycle = createHostFederationLifecycle({
+      const lifecycle = createHostFederationLifecycle({
         registry,
         transports,
         deviceKeyStore,
@@ -179,14 +121,13 @@ export function useHostFederationLifecycle(
         },
       });
       return {
-        lifecycle: withHubComputerDismissals(rosterLifecycle, registry, storage),
-        rosterLifecycle,
+        lifecycle,
+        saved,
         transports,
         registry,
         deviceKeyStore,
         storage,
         cache,
-        hubWindowRefusals,
       };
     } catch {
       return undefined;
@@ -196,40 +137,26 @@ export function useHostFederationLifecycle(
   useEffect(() => {
     if (built === undefined) return;
     let cancelled = false;
-    const { rosterLifecycle, ...stackOnly } = built;
-    const { storage, hubWindowRefusals } = stackOnly;
-    // Check legacy introductions for revocation during direct re-pairing.
-    const syncHubComputers = async (): Promise<void> => {
-      if (pairedOnly) return;
-      const introduce = introduceToHub.current;
-      const request = requestComputer.current;
-      if (introduce === undefined || request === undefined) return;
-      const administration = hubAdministration.current;
-      const outcome = await syncHubComputersInWindow({
-        bridge: {
-          introduceWindowToHub: introduce,
-          requestPairedComputer: request,
-          ...(administration === undefined ? {} : { hubAdministrationRequest: administration }),
-        },
-        stack: stackOnly,
-        storage,
-        removeHost: rosterLifecycle.removeLocal,
-      }).catch(() => undefined);
-      if (outcome !== undefined && !cancelled) {
-        if (outcome.status === "unavailable") return;
-        const identity =
-          outcome.status === "synced"
-            ? await import("@octant/client-runtime/hub-window-computers")
-                .then(({ createHubWindowIdentityStore }) =>
-                  createHubWindowIdentityStore(storage).load(),
-                )
-                .catch(() => undefined)
-            : undefined;
-        if (!cancelled) hubWindowRefusals.update(outcome, identity?.memberId);
-      }
+    const { saved, ...stackOnly } = built;
+    // Groups of computers are gone: what only one introduced leaves with it.
+    const forgetGroup = async (): Promise<void> => {
+      // The window's own group key can be left without any of its computers.
+      if (
+        !(await saved.list()).some((host) => host.through === "hub") &&
+        (await built.storage.getItem("octant.client.hub-window-identity.v1")) === null
+      )
+        return;
+      const { forgetGroupComputers } =
+        await import("@octant/client-runtime/group-introduced-computers");
+      await forgetGroupComputers({
+        registry: saved,
+        storage: built.storage,
+        deviceKeyStore: built.deviceKeyStore,
+        removeHost: built.lifecycle.removeLocal,
+      });
     };
-    // In the desktop app each paired computer tells main where its hub's relay
-    // is, answering only at home, and which private addresses it serves; main
+    // In the desktop app each paired computer tells main where its relay is,
+    // answering only at home, and which private addresses it serves; main
     // keeps both from those answers, so the window keeps nothing. A browser
     // never relays, keeps one origin, and never asks.
     let learnedAt = 0;
@@ -247,20 +174,17 @@ export function useHostFederationLifecycle(
     void built.lifecycle.sync().then(() => {
       if (cancelled) return;
       setStack(stackOnly);
-      void syncHubComputers();
+      void forgetGroup().catch(() => undefined);
       void learnRelays();
     });
-    const stopRefresh = scheduleVisibleInterval(() => {
-      void syncHubComputers();
-      void learnRelays();
-    }, HUB_COMPUTERS_REFRESH_MS);
+    const stopRefresh = scheduleVisibleInterval(() => void learnRelays(), LEARN_REFRESH_MS);
     const stopLearning = built.transports.subscribe(() => void learnRelays());
     return () => {
       cancelled = true;
       stopRefresh();
       stopLearning();
     };
-  }, [built, pairedOnly]);
+  }, [built]);
 
   // The window answers main's request to sign a relay admission, and to name
   // the pairing Octant Connect should look for, and only those: the signer

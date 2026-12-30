@@ -130,7 +130,6 @@ export interface ThreadPaneContainerProps {
       | "ensureDefaultProject"
       | "focusPane"
       | "handleCreateMemoryProjectThread"
-      | "handleCreateFolderThread"
       | "handleDraftCreateCheckoutThread"
       | "handleDraftCreateThread"
       | "handleSelectCreateHost"
@@ -188,7 +187,7 @@ export interface ThreadPaneContainerProps {
       | "setPendingCreateFrom"
       | "setPendingIssue"
       | "setPendingUsageFilter"
-      | "setProjectArchived"
+      | "askToArchiveProject"
       | "setProjectColor"
       | "setProjectProviderPolicy"
       | "setProjectCrossProjectThreadReads"
@@ -261,6 +260,8 @@ export interface ThreadPaneContainerProps {
   readonly draftCreating: boolean;
   readonly draftError?: string;
   readonly draftPendingMessage?: string;
+  /** Takes the open draft to a Project of the other kind; absent while only one kind is on. */
+  readonly moveDraftToProject?: (mode: ThreadRoute, projectId: ProjectId) => Promise<void>;
   readonly bindDraftProject: (
     mode: ThreadRoute,
     bind: () => Promise<boolean>,
@@ -319,7 +320,6 @@ export interface ThreadPaneContainerProps {
   readonly threadStatsSummary: ReturnType<typeof useThreadTurnMetrics>;
   readonly welcomeGround?: boolean;
   readonly windowCapability: string;
-  readonly canCreateFolderThread: boolean;
   readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
   readonly workPromotionController: ReturnType<typeof useWorkPromotionController>;
   readonly folderProviderGroups: ReturnType<typeof buildModelPickerGroups>;
@@ -418,7 +418,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     threadStatsSummary,
     welcomeGround,
     windowCapability,
-    canCreateFolderThread,
     folderThreadNavigation,
     workPromotionController,
     folderProviderGroups,
@@ -443,7 +442,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     ensureDefaultProject,
     focusPane,
     handleCreateMemoryProjectThread,
-    handleCreateFolderThread,
     handleDraftCreateCheckoutThread,
     handleDraftCreateThread,
     handleSelectCreateHost,
@@ -497,7 +495,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setPendingCreateFrom,
     setPendingIssue,
     setPendingUsageFilter,
-    setProjectArchived,
+    askToArchiveProject,
     setProjectColor,
     setProjectProviderPolicy,
     setProjectCrossProjectThreadReads,
@@ -1018,6 +1016,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           },
                         );
                       }}
+                      {...(props.moveDraftToProject === undefined
+                        ? {}
+                        : {
+                            onDraftMoveToProject: (mode: ThreadRoute, projectId: ProjectId) =>
+                              void props.moveDraftToProject?.(mode, projectId),
+                          })}
                       onDraftSelectUnfiled={(mode) => {
                         // No Project from the question works in every mode that
                         // offers it, as it does in New thread's own list: the
@@ -1174,7 +1178,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       {...(activeMode === THREAD_ROUTE.text && draftError !== undefined
                         ? { folderlessWelcomeError: draftError }
                         : {})}
-                      canCreateFolderThread={canCreateFolderThread}
                       workMutationClient={workMutationClient}
                       folderThreadClient={folderThreadClient}
                       folderThreads={folderThreadNavigation.bootstrap?.threads ?? []}
@@ -1219,15 +1222,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onComputerUseSessionChange={onComputerUseSessionChange}
                       isNarrow={isNarrow}
                       onFocus={(paneId) => void focusPane(paneId)}
-                      onCreateFolderThread={(projectId, draft, images, modelOptionValues) =>
-                        handleCreateFolderThread(
-                          projectId,
-                          draft,
-                          images,
-                          undefined,
-                          modelOptionValues,
-                        )
-                      }
                       onOpenFolderThread={(threadId, projectId, title) => {
                         const thread = folderThreadNavigation.navigation.find(
                           (candidate) => candidate.threadId === String(threadId),
@@ -1238,7 +1232,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           projectId,
                         });
                       }}
-                      onArchiveProject={(projectId) => void setProjectArchived(projectId, true)}
+                      onArchiveProject={askToArchiveProject}
                       onPinCheckoutThread={actions.pinCheckoutThread}
                       onOpenCheckoutThread={(threadId, title, projectId) =>
                         void openThread(THREAD_ROUTE.checkout, { id: threadId, title, projectId })

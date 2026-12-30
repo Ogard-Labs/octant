@@ -42,7 +42,7 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
       expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
       expect(await dialog.innerText()).toContain("Version 1 · A newer version is available.");
       expect(await dialog.textContent()).toContain("Print / Save PDF");
-      expect(await preview.innerText()).toContain("Approved text\n[redacted]");
+      expect(await preview.innerText()).toContain("Approved text\n\n[redacted]");
       expect(await preview.innerText()).not.toMatch(/private|Discarded budget|Signed Q3/);
       const file = `word-${mode}-${width}`;
       await checkDialogBounds(page, "Save as Word", resolve(artifacts, `${file}.png`));
@@ -267,6 +267,10 @@ async function checkPublishingReceipt(page: Page, origin: string, artifacts: str
       await page.goto(`${origin}/canvas-inventory-browser-evidence.html?publishing=${mode}`);
       const dialog = page.getByRole("dialog", { name: "Export" });
       const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+      // A public link leaves this computer, so the person picks it.
+      expect(await button("Review export").isDisabled()).toBe(true);
+      await dialog.getByRole("combobox", { name: "Destination" }).press("Enter");
+      await page.getByRole("option", { name: "Public link" }).click();
       await button("Review export").click();
       await dialog.getByText(`Updates ${url}`).waitFor();
       expect(await button("Copy link").count()).toBe(0);

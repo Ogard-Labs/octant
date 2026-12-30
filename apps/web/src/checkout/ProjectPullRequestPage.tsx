@@ -1,5 +1,4 @@
 import { ReviewTestSkips } from "./NewTestSkipNotice";
-import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestDetailObserved,
   CodeProjectPullRequestFreshness,
@@ -110,7 +109,7 @@ export interface ProjectPullRequestMergeFlow {
   readonly open: () => void;
   readonly cancel: () => void;
   readonly confirm: () => void;
-  readonly outcome: CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven | undefined;
+  readonly outcome: CodeProjectPullRequestMergeOutcome | undefined;
   readonly openerRef: RefObject<HTMLButtonElement | null>;
   readonly cancelRef: RefObject<HTMLButtonElement | null>;
   readonly resultRef: RefObject<HTMLParagraphElement | null>;

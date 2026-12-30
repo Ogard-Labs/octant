@@ -1020,7 +1020,7 @@ describe("provider key routes for a paired device", () => {
     expect(JSON.stringify([status.body, list.body])).not.toContain(KEY);
   });
 
-  it("refuses a key from a hub-introduced device, an unproved pairing, and a caller with no paired device", async () => {
+  it("refuses a key from an unproved device, an unproved pairing, and a caller with no paired device", async () => {
     const { handle, stored, records } = setup();
     const body = { instance: GATEWAY_ID, credential: KEY, replace: false };
     for (const request of [

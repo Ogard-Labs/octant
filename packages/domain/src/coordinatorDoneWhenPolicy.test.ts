@@ -7,11 +7,14 @@ import {
   coordinatorDoneWhenPullRequestKey,
   coordinatorDoneWhenWakePrompt,
   evaluateCoordinatorDoneWhen,
+  matchPullRequestCheckEvidence,
   nextCoordinatorDoneWhenCheck,
 } from "./coordinatorDoneWhenPolicy";
 
 const THREAD_A = "10000000-0000-4000-8000-000000000011" as ThreadId;
 const THREAD_B = "10000000-0000-4000-8000-000000000012" as ThreadId;
+const HEAD_SHA = "a".repeat(40);
+const STALE_SHA = "b".repeat(40);
 
 const condition: CoordinatorDoneWhen = {
   items: [
@@ -34,9 +37,16 @@ const condition: CoordinatorDoneWhen = {
 describe("coordinator done-when condition policy", () => {
   it("reports only the unmet items from closed-set host facts and marks met once every item holds", () => {
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
+    const verifiedPr = {
+      repositoryOwner: "Ogard-Labs",
+      repositoryName: "octant",
+      number: 42,
+      headSha: HEAD_SHA,
+      checksHeadSha: HEAD_SHA,
+    } as const;
     const partial = evaluateCoordinatorDoneWhen(condition, {
       pullRequests: new Map([
-        [prKey, { status: "observed", state: "open", requiredChecks: "green" }],
+        [prKey, { status: "observed", state: "open", requiredChecks: "green", ...verifiedPr }],
       ]),
       threads: new Map([[String(THREAD_A), "not-done"]]),
     });
@@ -50,7 +60,7 @@ describe("coordinator done-when condition policy", () => {
 
     const failingChecks = evaluateCoordinatorDoneWhen(condition, {
       pullRequests: new Map([
-        [prKey, { status: "observed", state: "open", requiredChecks: "failing" }],
+        [prKey, { status: "observed", state: "open", requiredChecks: "failing", ...verifiedPr }],
       ]),
       threads: new Map([[String(THREAD_A), "done"]]),
     });
@@ -64,11 +74,102 @@ describe("coordinator done-when condition policy", () => {
 
     const satisfied = evaluateCoordinatorDoneWhen(condition, {
       pullRequests: new Map([
-        [prKey, { status: "observed", state: "merged", requiredChecks: "green" }],
+        [prKey, { status: "observed", state: "merged", requiredChecks: "green", ...verifiedPr }],
       ]),
       threads: new Map([[String(THREAD_A), "done"]]),
     });
     expect(satisfied).toEqual({ status: "met" });
+  });
+
+  it("fails closed when repository, PR number, remote head SHA, or independently observed check SHA is missing or mismatched", () => {
+    const expected = {
+      repositoryOwner: "Ogard-Labs",
+      repositoryName: "octant",
+      number: 42,
+      headSha: HEAD_SHA,
+    };
+
+    // Missing both revisions never clears a blocker even with green checks.
+    const missingBothShas = matchPullRequestCheckEvidence({
+      expected: { repositoryOwner: "Ogard-Labs", repositoryName: "octant", number: 42 },
+      observed: {
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        number: 42,
+        requiredChecks: "green",
+      },
+    });
+    expect(missingBothShas.met).toBe(false);
+    expect(missingBothShas.status).toBe("unavailable");
+
+    // Remote headSha alone without independently observed checksHeadSha stays unmet.
+    const missingChecksSha = matchPullRequestCheckEvidence({
+      expected,
+      observed: {
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        number: 42,
+        headSha: HEAD_SHA,
+        requiredChecks: "green",
+      },
+    });
+    expect(missingChecksSha.met).toBe(false);
+    expect(missingChecksSha.status).toBe("unavailable");
+
+    // Missing repository or PR identity fails closed.
+    const missingRepo = matchPullRequestCheckEvidence({
+      expected,
+      observed: {
+        number: 42,
+        headSha: HEAD_SHA,
+        checksHeadSha: HEAD_SHA,
+        requiredChecks: "green",
+      },
+    });
+    expect(missingRepo.met).toBe(false);
+    expect(missingRepo.status).toBe("unavailable");
+
+    const missingPrNumber = matchPullRequestCheckEvidence({
+      expected,
+      observed: {
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        headSha: HEAD_SHA,
+        checksHeadSha: HEAD_SHA,
+        requiredChecks: "green",
+      },
+    });
+    expect(missingPrNumber.met).toBe(false);
+    expect(missingPrNumber.status).toBe("unavailable");
+
+    // Mismatched check revision SHA stays unmet as stale-revision.
+    const mismatchedSha = matchPullRequestCheckEvidence({
+      expected,
+      observed: {
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        number: 42,
+        headSha: HEAD_SHA,
+        checksHeadSha: STALE_SHA,
+        requiredChecks: "green",
+      },
+    });
+    expect(mismatchedSha.met).toBe(false);
+    expect(mismatchedSha.status).toBe("stale-revision");
+
+    // Matching repo + PR + remote head SHA + independently observed check SHA passes.
+    const exactMatch = matchPullRequestCheckEvidence({
+      expected,
+      observed: {
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        number: 42,
+        headSha: HEAD_SHA,
+        checksHeadSha: HEAD_SHA,
+        requiredChecks: "green",
+      },
+    });
+    expect(exactMatch).toEqual({ status: "matched", checks: "green", met: true });
   });
 
   it("treats unavailable forge reads and closed or missing items as unmet", () => {

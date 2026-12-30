@@ -1,3 +1,4 @@
+import { earlierPromptTitle, promptTitle } from "@octant/domain/thread-title-policy";
 import { readThread } from "../persistence/threadProjection";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -491,6 +492,16 @@ describe("Model-backed thread titles", () => {
     expect(test.fetch).not.toHaveBeenCalled();
     expect(test.readUsage()).toEqual([]);
     expect(test.readTitle()).toBe(prompt);
+  });
+
+  it("replaces the first words of a long message, whole or in the shorter form used before", async () => {
+    const long = `Add rate limiting to the API: 60 requests a minute. ${"Say so in a header. ".repeat(8)}`;
+    for (const first of [promptTitle(long), earlierPromptTitle(long)]) {
+      const test = fixture();
+      test.writeTitle(first);
+      await test.generate(long);
+      expect(test.readTitle()).toBe("Fix launch retries");
+    }
   });
 
   it("replaces the first-message title from a paired to-do draft", async () => {

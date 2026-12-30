@@ -182,6 +182,34 @@ describe("reads behind a page", () => {
     expect(row(/^Controller foundation,.*Finished/)).toBeVisible();
   });
 
+  it("clears Finished when the thread already in front is opened from its row", async () => {
+    const user = userEvent.setup();
+    const checkoutThreadClient = await twoThreads();
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={checkoutThreadClient}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    const sidebar = await screen.findByRole("navigation", { name: "Projects" });
+    const row = (name: RegExp) => within(sidebar).getByRole("button", { name });
+    await waitFor(() => expect(row(/^Controller foundation,/)).toHaveAttribute("aria-current"));
+    await user.pointer({ target: row(/^Controller foundation,/), keys: "[MouseRight]" });
+    await user.click(await screen.findByRole("menuitem", { name: "Mark as unread" }));
+    await waitFor(() => expect(row(/^Controller foundation,.*Finished/)).toBeVisible());
+
+    await user.click(row(/^Controller foundation,/));
+    await waitFor(() => expect(markedUnread()).toEqual([]));
+    expect(
+      within(sidebar).queryByRole("button", { name: /^Controller foundation,.*Finished/ }),
+    ).toBeNull();
+  });
+
   it("reads the thread a Zen card shows, while Zen covers the panes", async () => {
     const user = userEvent.setup();
     const checkoutThreadClient = await twoThreads();

@@ -226,6 +226,8 @@ export interface McpConnectionObservation {
   readonly at?: string;
   /** The failure was a server the person added by hand refusing with an OAuth sign-in on offer. */
   readonly signInOffered?: true;
+  /** What an open connection last listed; absent when none is open. */
+  readonly tools?: ReadonlyArray<string>;
 }
 
 function pick(
@@ -533,6 +535,7 @@ export class AgentPluginMcpSessionManager {
       readonly target: AgentPluginMcpSessionKey;
       connecting: boolean;
       connected: boolean;
+      tools?: ReadonlyArray<string>;
       failure?: { readonly reason: string; readonly at: string; readonly signInOffered?: true };
     };
     const components = new Map<string, Facts>();
@@ -551,7 +554,11 @@ export class AgentPluginMcpSessionManager {
         known.failure = { reason, at, ...(signInOffered === undefined ? {} : { signInOffered }) };
     }
     for (const { target } of this.#connections.values()) entry(target).connecting = true;
-    for (const record of this.#sessions.values()) entry(record).connected = true;
+    for (const record of this.#sessions.values()) {
+      const known = entry(record);
+      known.connected = true;
+      known.tools = record.tools.map((tool) => tool.listed.name);
+    }
     return [...components.entries()].map(([key, known]) => {
       const lastConnected = this.#lastConnected.get(key)?.at;
       const since = lastConnected === undefined ? {} : { at: lastConnected };
@@ -569,7 +576,12 @@ export class AgentPluginMcpSessionManager {
             ? {}
             : { signInOffered: known.failure.signInOffered }),
         };
-      return { ...pick(known.target), state: known.connected ? "connected" : "idle", ...since };
+      return {
+        ...pick(known.target),
+        state: known.connected ? "connected" : "idle",
+        ...since,
+        ...(known.tools === undefined ? {} : { tools: known.tools }),
+      };
     });
   }
 

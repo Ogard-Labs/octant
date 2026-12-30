@@ -175,7 +175,7 @@ export class WorkRequestApplicationService {
     }
     const result: WorkRequestServiceResult =
       command.kind === "resolve-work-request"
-        ? await this.#requests.resolve(command, undefined, actor, initiator)
+        ? await this.#requests.resolve(command, actor, initiator)
         : await this.#requests.cancel(command, actor);
     return unwrap(result, command.kind);
   }

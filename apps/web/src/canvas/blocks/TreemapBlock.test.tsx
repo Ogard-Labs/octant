@@ -81,10 +81,10 @@ describe("treemap block", () => {
     await user.click(await screen.findByRole("option", { name: "Edits" }));
     expect(screen.getByRole("combobox", { name: "Size by" })).toHaveTextContent("Edits");
 
-    const colorBy = screen.getByRole("combobox", { name: "Colour by" });
+    const colorBy = screen.getByRole("combobox", { name: "Color by" });
     await user.click(colorBy);
     await user.click(await screen.findByRole("option", { name: "Lines of code" }));
-    expect(screen.getByRole("combobox", { name: "Colour by" })).toHaveTextContent("Lines of code");
+    expect(screen.getByRole("combobox", { name: "Color by" })).toHaveTextContent("Lines of code");
   });
 
   it("zooms into a group on click and back out with Escape", async () => {

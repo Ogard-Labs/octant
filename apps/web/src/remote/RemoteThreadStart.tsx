@@ -32,6 +32,7 @@ import {
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { type ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
+import { promptTitle } from "@octant/domain/thread-title-policy";
 import { promptForNameSuggestion } from "@octant/domain/code-worktree-naming";
 import {
   deriveDeliveryBranch,
@@ -320,7 +321,7 @@ async function startInWorkProject(
     kind: THREAD_COMMAND.folder.create,
     threadId: decodeThreadId(globalThis.crypto.randomUUID()),
     projectId: project.id,
-    title: title.length > 60 ? `${title.slice(0, 57)}…` : title,
+    title: promptTitle(title),
     providerInstanceId: model.providerInstanceId,
     modelId: model.modelId,
     hostId: LOCAL_HOST_ID,
@@ -396,7 +397,7 @@ export interface RemoteCheckoutThreadStartProps {
   readonly hostName?: string;
   /**
    * False for a device that does not act as the host's person, such as one
-   * only the hub introduced: the host lists it only the Projects it may start
+   * nothing proves the person paired: the host lists it only the Projects it may start
    * in, and refuses it a thread raised to Full access, so a Full access
    * default starts at Ask first instead.
    */
@@ -413,8 +414,7 @@ export interface RemoteCheckoutThreadStartProps {
 }
 
 /**
- * Starts a checkout thread from a browser the host's own person paired, or from a
- * device only the hub introduced within the member's Act item, by the
+ * Starts a checkout thread from a browser the host's own person paired, by the
  * steps a local window's start screen takes: prepare the Project's checkout,
  * create the thread on it at the Project's mode or the default (Full access
  * included; maintainer decision, 2026-11-12), then send the first message.
@@ -1019,7 +1019,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       providerInstanceId: model.providerInstanceId,
       threadId,
       timestamp,
-      title: text.length > 60 ? `${text.slice(0, 57)}…` : text,
+      title: promptTitle(text),
     });
     if (plan.kind === "rejected") return plan.message;
     const created = await controller.execute(plan.command);

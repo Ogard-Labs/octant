@@ -53,7 +53,7 @@ describe("paired combined hub usage route", () => {
     expect(readMembersUsage).toHaveBeenCalledTimes(2);
   });
 
-  it("refuses read-only, approve-and-steer, hub-introduced, and agent-grant sessions", async () => {
+  it("refuses read-only, approve-and-steer, unproved, and agent-grant sessions", async () => {
     const readMembersUsage = vi.fn(async () => ({ status: "read" as const, members: [] }));
     const handler = createHubUsageRouteHandler({
       readMembersUsage,

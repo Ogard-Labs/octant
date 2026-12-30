@@ -6,7 +6,7 @@ import {
   ClientPrincipalError,
   assertNoPrincipalIdentityInPayload,
   createRemoteDevicePrincipal,
-  principalIsHubIntroduced,
+  principalIsUnproved,
   requireLocalWindowId,
   resolveAuthenticatedPrincipal,
   resolveLocalWindowPrincipal,
@@ -115,7 +115,7 @@ describe("clientPrincipal adapter", () => {
     expect(() => requireLocalWindowId(principal)).toThrow(/local-window/i);
   });
 
-  it("counts a device as hub-introduced by who let it on, not by the level its person chose", () => {
+  it("counts a device as unproved by who let it on, not by the level its person chose", () => {
     const device = (input: {
       readonly admittedBy?: "host-person" | "hub-roster";
       readonly accessLevel?: "approve-and-steer" | "read-only";
@@ -130,19 +130,17 @@ describe("clientPrincipal adapter", () => {
         sessionId,
         ...input,
       });
-    // Paired directly and narrowed: not the hub's, so the hub's Act list never holds it.
+    // Paired directly and narrowed is still the person's own.
     expect(
-      principalIsHubIntroduced(
-        device({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
-      ),
+      principalIsUnproved(device({ admittedBy: "host-person", accessLevel: "approve-and-steer" })),
     ).toBe(false);
     expect(
-      principalIsHubIntroduced(device({ admittedBy: "host-person", accessLevel: "read-only" })),
+      principalIsUnproved(device({ admittedBy: "host-person", accessLevel: "read-only" })),
     ).toBe(false);
-    expect(principalIsHubIntroduced(device({ admittedBy: "host-person" }))).toBe(false);
-    // The roster's device and an unproved pairing still are.
-    expect(principalIsHubIntroduced(device({ admittedBy: "hub-roster" }))).toBe(true);
-    expect(principalIsHubIntroduced(device({}))).toBe(true);
+    expect(principalIsUnproved(device({ admittedBy: "host-person" }))).toBe(false);
+    // Nothing recorded, or a stored word that proves nothing, stays unproved.
+    expect(principalIsUnproved(device({ admittedBy: "hub-roster" }))).toBe(true);
+    expect(principalIsUnproved(device({}))).toBe(true);
   });
 
   it("rejects invalid remote principal materials", () => {

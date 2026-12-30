@@ -496,7 +496,7 @@ describe("device administration from a paired device", () => {
     expect(control.approvePairing).not.toHaveBeenCalled();
   });
 
-  it("refuses a hub-introduced device, an unproved pairing, and a caller with no paired device, and keeps the bridge's routes from every device", async () => {
+  it("refuses an unproved device, an unproved pairing, and a caller with no paired device, and keeps the bridge's routes from every device", async () => {
     const { handle, control } = setup();
     for (const remote of [
       fromDevice("/api/remote/devices", undefined, "hub-roster"),

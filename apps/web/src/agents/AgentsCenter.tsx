@@ -18,8 +18,8 @@ import {
 import type { AgentMessageClient } from "@octant/client-runtime/agent-message-client";
 import { ActiveWorkView, type ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
 import { Bot, Ellipsis, Search } from "../ui/icons";
-import { useCallback, useId, useMemo, useState } from "react";
-import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { modelNameIn, SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { ProjectNamed } from "../projects/ProjectMark";
@@ -49,6 +49,8 @@ import {
   agentRunRecoveryLabel,
   agentRunRouteLabel,
   agentRunUsageQualityLabel,
+  agentRunWaitingLine,
+  agentRunWaitTakesResume,
   agentRunWorkspaceLabel,
   type AgentsCenterThreadTarget,
 } from "./agentsCenterModel";
@@ -60,6 +62,7 @@ import {
 } from "./useAgentsCenterController";
 import { runTimeCell, usageCell, usageWords } from "./agentsTable";
 import { FollowUpControl } from "./FollowUpControl";
+import { subagentRoleWord } from "./subagentStatus";
 import { AgentsCenterGraph } from "./AgentsCenterGraph";
 
 export interface AgentsCenterProps {
@@ -129,6 +132,23 @@ export function AgentsCenter(props: AgentsCenterProps) {
   // lost a choice at 900 wide gave no hint where it went.
   const showGraph = view === "graph";
   const [savingCanvas, setSavingCanvas] = useState(false);
+  // Closing the details puts focus back on the run they were about, so the
+  // keyboard goes on from where it was.
+  const body = useRef<HTMLDivElement>(null);
+  const closed = useRef<string>(undefined);
+  const closeDetails = () => {
+    closed.current = controller.selectedId;
+    controller.select(undefined);
+  };
+  useEffect(() => {
+    const runId = closed.current;
+    if (runId === undefined || controller.selectedId !== undefined) return;
+    closed.current = undefined;
+    const id = CSS.escape(runId);
+    body.current
+      ?.querySelector<HTMLElement>(`[data-agent-run-row="${id}"], [data-agent-run-card="${id}"]`)
+      ?.focus();
+  }, [controller.selectedId]);
 
   const saveGraphAsCanvas = useCallback(async () => {
     const parentThreadId = resolveSnapshotParentThreadId(
@@ -217,6 +237,16 @@ export function AgentsCenter(props: AgentsCenterProps) {
           className="agents-center__body"
           data-detail-open={detailOpen ? "true" : "false"}
           data-narrow={props.narrow === true}
+          onKeyDown={(event) => {
+            // A menu, a dialog or a field being written in has Escape first.
+            if (event.key !== "Escape" || event.defaultPrevented || !detailOpen) return;
+            const { target } = event;
+            if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)) return;
+            if (isBeingWrittenIn(target)) return;
+            event.preventDefault();
+            closeDetails();
+          }}
+          ref={body}
         >
           {hideListForNarrow ? null : (
             <div className="agents-center__list-pane">
@@ -233,6 +263,14 @@ export function AgentsCenter(props: AgentsCenterProps) {
                     ? { onSaveCanvas: () => void saveGraphAsCanvas() }
                     : {})}
                 />
+              )}
+              {controller.list.status === "loading" ||
+              controller.list.status === "unavailable" ? null : (
+                <p className="oct-meta agents-center__scope">
+                  {props.activeWork === undefined
+                    ? "Agents of the threads open in this window."
+                    : "Agents of the threads open in this window. Active work shows every thread."}
+                </p>
               )}
               {showGraph &&
               controller.list.status !== "loading" &&
@@ -274,7 +312,7 @@ export function AgentsCenter(props: AgentsCenterProps) {
                 controls={controls}
                 controller={controller}
                 narrow={props.narrow === true}
-                onBack={() => controller.select(undefined)}
+                onBack={closeDetails}
                 onOpenThread={props.onOpenThread}
                 projectNames={props.projectNames ?? new Map()}
                 providerLabels={props.providerLabels ?? new Map()}
@@ -286,6 +324,23 @@ export function AgentsCenter(props: AgentsCenterProps) {
       </>
     );
   }
+}
+
+/** A field with words in it keeps them: Escape there is not about the page. */
+function isBeingWrittenIn(target: HTMLElement): boolean {
+  return (
+    (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
+    target.value !== ""
+  );
+}
+
+/** What a refused action says, under the name of the run it was about. */
+function agentRunNotice(summary: AgentRunCenterSummary, message: string): string {
+  return `${summary.task.split("\n")[0] ?? summary.task}: ${message}`;
+}
+
+function needsAcknowledgement(summary: AgentRunCenterSummary): boolean {
+  return summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
 }
 
 function AgentsCenterToolbar(props: {
@@ -487,18 +542,22 @@ function AgentsCenterListBody(props: {
       </div>
     );
   }
-  // What is under way leads; what has ended is read after it.
-  const live = controller.visibleItems.filter((item) =>
-    isAgentRunActiveStatus(item.lifecycleStatus),
+  // What is under way leads, then what waits; what has ended is read after them.
+  const live = controller.visibleItems.filter(
+    (item) => isAgentRunActiveStatus(item.lifecycleStatus) && item.lifecycleStatus !== "waiting",
   );
+  const waiting = controller.visibleItems.filter((item) => item.lifecycleStatus === "waiting");
   const ended = controller.visibleItems.filter(
     (item) => !isAgentRunActiveStatus(item.lifecycleStatus),
   );
   const refreshing = controller.list.status === "refreshing";
+  // One row with the button keeps its place on them all, so the columns stand.
+  const acknowledges = controller.visibleItems.some(needsAcknowledgement);
   return (
     <div className="agents-runs">
       {[
         { label: "Working", runs: live },
+        { label: "Waiting", runs: waiting },
         { label: "Ended", runs: ended },
       ]
         .filter(({ runs }) => runs.length > 0)
@@ -511,7 +570,13 @@ function AgentsCenterListBody(props: {
               data-refreshing={refreshing ? "true" : undefined}
             >
               {runs.map((summary) => (
-                <AgentRunRow {...props} key={String(summary.runId)} now={now} summary={summary} />
+                <AgentRunRow
+                  {...props}
+                  acknowledges={acknowledges}
+                  key={String(summary.runId)}
+                  now={now}
+                  summary={summary}
+                />
               ))}
             </ul>
           </PageSection>
@@ -528,6 +593,8 @@ function AgentsCenterListBody(props: {
  */
 function AgentRunRow(props: {
   readonly summary: AgentRunCenterSummary;
+  /** Some row on the page offers Acknowledge, so every row keeps its place. */
+  readonly acknowledges: boolean;
   readonly controller: AgentsCenterController;
   readonly controls: ReturnType<typeof useAgentRunControlCommands>;
   readonly now: string;
@@ -538,8 +605,7 @@ function AgentRunRow(props: {
 }) {
   const { controller, now, summary } = props;
   const rowId = useId();
-  const needsAcknowledgement =
-    summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
+  const unacknowledged = needsAcknowledgement(summary);
   const project = agentRunProject(summary, props.projectNames);
   const usage = usageCell(summary);
   const runTime = runTimeCell(summary, now);
@@ -567,7 +633,7 @@ function AgentRunRow(props: {
                 <RanOn providerLabels={props.providerLabels} route={summary.route} />
               </span>
               {usage.primary === "" ? null : ` · ${usageWords(usage)}`}
-              {needsAcknowledgement ? " · Needs acknowledgement" : null}
+              {unacknowledged ? " · Needs acknowledgement" : null}
             </span>
           </span>
           {project.projectId === undefined ? null : (
@@ -604,14 +670,16 @@ function AgentRunRow(props: {
             </OctantButton>
           </span>
         )}
-        {needsAcknowledgement ? (
-          <span className="page-row__actions">
+        {unacknowledged ? (
+          <span className="page-row__actions agents-center-row__action">
             <OctantButton
               onClick={() =>
                 void props.controls
                   .acknowledge({ runId: String(summary.runId), version: summary.version })
                   .then((message) => {
-                    if (message !== undefined) controller.setNotice(message);
+                    if (message !== undefined) {
+                      controller.setNotice(agentRunNotice(summary, message));
+                    }
                   })
               }
               size="sm"
@@ -621,6 +689,8 @@ function AgentRunRow(props: {
               Acknowledge
             </OctantButton>
           </span>
+        ) : props.acknowledges ? (
+          <span aria-hidden="true" className="page-row__actions agents-center-row__action" />
         ) : null}
       </div>
     </li>
@@ -651,6 +721,7 @@ function AgentsCenterDetail(props: {
   readonly projectNames: ReadonlyMap<string, string>;
   readonly providerLabels: ReadonlyMap<string, string>;
 }) {
+  const providers = useSubagentProviders();
   const steerId = useId();
   const [steerMessage, setSteerMessage] = useState("");
   const [confirmingStop, setConfirmingStop] = useState(false);
@@ -660,10 +731,23 @@ function AgentsCenterDetail(props: {
   const stoppable = isAgentRunActiveStatus(lifecycleStatus);
   const canRetry = lifecycleStatus === "failed" || lifecycleStatus === "interrupted";
   const canResume =
-    lifecycleStatus === "waiting" ||
+    agentRunWaitTakesResume(props.summary) ||
     (lifecycleStatus === "interrupted" &&
       props.summary.recoveryReason !== "restart-without-resumable-execution");
-  const recovery = agentRunRecoveryLabel(props.summary.recoveryReason);
+  const recovery =
+    agentRunWaitingLine(props.summary) ?? agentRunRecoveryLabel(props.summary.recoveryReason);
+  // A run held before it starts has no session, so a note would reach nobody.
+  const canSteer =
+    lifecycleStatus === "running" ||
+    (lifecycleStatus === "waiting" && props.summary.heldBeforeStart !== true);
+  const acknowledgement = agentRunAcknowledgementLabel(props.summary.resultAcknowledgement);
+  // How the usage was measured is worth a word only where the figure may be off.
+  const usageNote =
+    props.summary.usageQuality === "estimated" || props.summary.usageQuality === "stale"
+      ? agentRunUsageQualityLabel(props.summary.usageQuality)
+      : undefined;
+  const refused = (message: string) =>
+    props.controller.setNotice(agentRunNotice(props.summary, message));
   return (
     <section aria-label="Agent run details" className="agents-center-detail">
       <header className="agents-center-detail__header">
@@ -679,8 +763,8 @@ function AgentsCenterDetail(props: {
 
       <p className="agents-center-detail__state">
         <StateCell state={RUN_STATUS_PRESENTATION[props.summary.lifecycleStatus]} />
-        <span>{agentRunAcknowledgementLabel(props.summary.resultAcknowledgement)}</span>
-        <span>{agentRunUsageQualityLabel(props.summary.usageQuality)}</span>
+        {acknowledgement === undefined ? null : <span>{acknowledgement}</span>}
+        {usageNote === undefined ? null : <span>{usageNote}</span>}
       </p>
       {recovery === undefined ? null : (
         <p className="agents-center-detail__recovery" role="status">
@@ -714,7 +798,7 @@ function AgentsCenterDetail(props: {
               void props.controls
                 .retry({ runId: String(props.summary.runId), version: props.summary.version })
                 .then((message) => {
-                  if (message !== undefined) props.controller.setNotice(message);
+                  if (message !== undefined) refused(message);
                 })
             }
             type="button"
@@ -740,7 +824,7 @@ function AgentsCenterDetail(props: {
               void props.controls
                 .resume({ runId: String(props.summary.runId), version: props.summary.version })
                 .then((message) => {
-                  if (message !== undefined) props.controller.setNotice(message);
+                  if (message !== undefined) refused(message);
                 })
             }
             type="button"
@@ -759,7 +843,7 @@ function AgentsCenterDetail(props: {
                   version: props.summary.version,
                 })
                 .then((message) => {
-                  if (message !== undefined) props.controller.setNotice(message);
+                  if (message !== undefined) refused(message);
                 })
             }
             type="button"
@@ -779,7 +863,7 @@ function AgentsCenterDetail(props: {
             onConfirm={() => {
               setConfirmingStop(false);
               void props.controls.cancel({ runId: String(props.summary.runId) }).then((message) => {
-                if (message !== undefined) props.controller.setNotice(message);
+                if (message !== undefined) refused(message);
               });
             }}
             title={`Stop “${props.summary.task}”?`}
@@ -790,7 +874,7 @@ function AgentsCenterDetail(props: {
         ) : null}
       </OctantDialogPresence>
 
-      {lifecycleStatus === "running" || lifecycleStatus === "waiting" ? (
+      {canSteer ? (
         <form
           className="agents-center-detail__steer"
           noValidate
@@ -805,19 +889,23 @@ function AgentsCenterDetail(props: {
                 message: trimmed,
               })
               .then((message) => {
-                if (message !== undefined) props.controller.setNotice(message);
+                if (message !== undefined) refused(message);
                 else setSteerMessage("");
               });
           }}
         >
-          <label htmlFor={steerId}>Steer message</label>
+          <label htmlFor={steerId}>Send it a note</label>
+          <p className="oct-meta" id={`${steerId}-hint`}>
+            It reads the note at its next step.
+          </p>
           <OctantInput
+            aria-describedby={`${steerId}-hint`}
             id={steerId}
             onChange={(event) => setSteerMessage(event.target.value)}
             value={steerMessage}
           />
           <OctantButton disabled={steerMessage.trim() === ""} type="submit" variant="secondary">
-            Steer
+            Send note
           </OctantButton>
         </form>
       ) : null}
@@ -838,7 +926,7 @@ function AgentsCenterDetail(props: {
           <dd>
             {props.providerLabels.get(String(props.summary.route.requestedProviderInstanceId)) ??
               String(props.summary.route.requestedProviderInstanceId)}{" "}
-            · {agentRunRouteLabel(props.summary)}
+            · {agentRunRouteLabel(props.summary, modelNameIn(providers))}
           </dd>
         </div>
         <div>
@@ -864,7 +952,7 @@ function AgentsCenterDetail(props: {
         </div>
         <div>
           <dt>Role</dt>
-          <dd>{props.summary.role}</dd>
+          <dd>{subagentRoleWord(props.summary.role)}</dd>
         </div>
       </dl>
     </section>

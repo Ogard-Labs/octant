@@ -60,7 +60,7 @@ describe("built-in theme preset catalog", () => {
     ]);
     expect(THEME_PRESETS.map((preset) => preset.id)).toEqual(BUILT_IN_THEME_PRESET_IDS);
     expect(THEME_PRESETS.map((preset) => preset.displayName)).toEqual([
-      "System",
+      "Standard",
       "Light",
       "Dark",
       "Monolith",

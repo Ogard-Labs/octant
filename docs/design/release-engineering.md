@@ -74,7 +74,7 @@
   `scripts/sign-update-feed.ts --headless` once the build is attached, using
   the key that job already holds. Nightly uses the preview ring.
   It is how a host downloads a build for a server it installs or updates
-  over SSH ([Hub and spokes: adding a computer over
+  over SSH ([Linked computers: adding a computer over
   SSH](hub-and-spokes.md#adding-a-computer-over-ssh)): only when no
   suitable build is in its data folder's `headless-builds` folder and the
   person has that sheet open, the host requests the listing for the server's
@@ -96,7 +96,7 @@
   update status unknown. Show that the check failed even when a provider
   CLI can still update. Reserve “offline” for a lost connection or an
   unreachable computer. Other skip reasons include connecting, incompatible,
-  already updating, no permission, hub-introduced
+  already updating, no permission, unproved
   (**Pair this computer to update it.**), a release ring that publishes no
   headless build, or an older host without the update route. Being headless
   alone never prevents an update. Preserve the
@@ -136,8 +136,8 @@
   - **Host-owned update route and authority.** `POST /api/host-control/update`
     (`prepare`, `start`, `status`) is gated by `host.service.update` beside
     `host.service.restart`: only a local window or a device the host's own
-    person paired at Full may call it; lower access levels, hub-introduced
-    devices, agent grants, routines, peers, and hubs acting on unowned hosts
+    person paired at Full may call it; lower access levels, unproved
+    devices, agent grants, routines, and peer computers
     are refused. Forwarding on the private listener and the desktop
     paired-computer channel admits `POST /api/host-control/update` for
     person-paired devices only. The request body carries intent only (request

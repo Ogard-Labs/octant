@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  decodeOwnerApprovalAction,
-  decodeOwnerApprovalAnswer,
-  decodeOwnerApprovalAuditRecord,
-} from "./ownerApprovals";
-const answer = {
+import { decodeOwnerApprovalAuditRecord } from "./ownerApprovals";
+
+const recorded = {
   ownerMemberId: "50000000-0000-4000-8000-000000000005",
   hostMemberId: "50000000-0000-4000-8000-000000000001",
   mode: "code",
@@ -14,56 +11,25 @@ const answer = {
   targetVersion: "a".repeat(64),
   actionDigest: "b".repeat(64),
   approved: true,
+  phase: "admitted",
+  actingPrincipal: { kind: "owner-unlock", memberId: "50000000-0000-4000-8000-000000000005" },
 };
-describe("one-use owner approval contracts", () => {
-  it("requires an absolute complete Shell working directory and a supported native tool", () => {
-    const action = {
-      kind: "shell",
-      tool: "Bash",
-      input: JSON.stringify({ command: "printf fixture" }),
-      workingDirectory: "/fixture",
-    };
-    expect(decodeOwnerApprovalAction(action)).toEqual(action);
-    for (const extra of [
-      { workingDirectory: undefined },
-      { workingDirectory: "relative" },
-      { workingDirectory: "/fixture\0" },
-      { tool: "unknown" },
-      { truncated: true },
-    ])
-      expect(() => decodeOwnerApprovalAction({ ...action, ...extra })).toThrow();
+
+describe("approval records an owner device left in a journal", () => {
+  it("still read, for both modes", () => {
+    expect(decodeOwnerApprovalAuditRecord(recorded).mode).toBe("code");
+    expect(decodeOwnerApprovalAuditRecord({ ...recorded, mode: "work" }).mode).toBe("work");
   });
-  it("binds one Code or Work answer and refuses remembered grants, raw action bodies and non-owner audit attribution", () => {
-    expect(decodeOwnerApprovalAnswer(answer).mode).toBe("code");
-    expect(decodeOwnerApprovalAnswer({ ...answer, mode: "work" }).mode).toBe("work");
-    for (const extra of [
-      { remember: true },
-      { action: { input: "private" } },
-      { scope: "session" },
-    ])
-      expect(() => decodeOwnerApprovalAnswer({ ...answer, ...extra })).toThrow();
+
+  it("refuse an action body and any other principal", () => {
+    expect(() =>
+      decodeOwnerApprovalAuditRecord({ ...recorded, action: { input: "private" } }),
+    ).toThrow();
     expect(() =>
       decodeOwnerApprovalAuditRecord({
-        ...answer,
-        phase: "admitted",
-        actingPrincipal: { kind: "local-user", actorId: answer.hostMemberId },
+        ...recorded,
+        actingPrincipal: { kind: "local-user", actorId: recorded.hostMemberId },
       }),
     ).toThrow();
-  });
-  it("requires complete JSON facts within a UTF-8 byte bound, without cutting consent", () => {
-    const action = {
-      kind: "file-write",
-      tool: "Write",
-      input: JSON.stringify({ file_path: "/fixture/a", content: "full content" }),
-    };
-    expect(decodeOwnerApprovalAction(action)).toEqual(action);
-    expect(() => decodeOwnerApprovalAction({ ...action, input: "not-json" })).toThrow();
-    expect(() =>
-      decodeOwnerApprovalAction({
-        ...action,
-        input: JSON.stringify({ content: "界".repeat(23_000) }),
-      }),
-    ).toThrow();
-    expect(() => decodeOwnerApprovalAction({ ...action, truncated: true })).toThrow();
   });
 });

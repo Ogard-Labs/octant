@@ -256,11 +256,11 @@ describe("ServerProjectsSettings", () => {
     });
     await user.click(await screen.findByRole("button", { name: "Actions" }));
     await user.click(screen.getByRole("button", { name: "Remove Website" }));
-    expect(await screen.findByText("No folders on a server are bound.")).toBeVisible();
+    expect(await screen.findByText("No Project uses a folder on a server yet.")).toBeVisible();
     await user.click(
-      screen.getByText("Bind a folder on a server", { selector: ".setfold__title" }),
+      screen.getByText("Use a folder on a server as a Project", { selector: ".setfold__title" }),
     );
-    const form = screen.getByRole("form", { name: "Bind a folder on a server" });
+    const form = screen.getByRole("form", { name: "Use a folder on a server as a Project" });
     await user.type(within(form).getByLabelText("Project name"), "Replacement");
     await user.type(within(form).getByLabelText("Folder on the server"), "/srv/missing");
     await user.click(within(form).getByRole("button", { name: "Bind folder" }));
@@ -401,7 +401,7 @@ describe("ServerProjectsSettings", () => {
       "Server 1:/srv/website",
     );
     await user.click(
-      screen.getByText("Bind a folder on a server", { selector: ".setfold__title" }),
+      screen.getByText("Use a folder on a server as a Project", { selector: ".setfold__title" }),
     );
     const picker = screen.getByRole("combobox", { name: "Server" });
     expect(picker).toHaveTextContent("Server 3");
@@ -424,9 +424,11 @@ describe("ServerProjectsSettings", () => {
     });
     // Binding a folder is a fold row, closed until the person opens it.
     await user.click(
-      await screen.findByText("Bind a folder on a server", { selector: ".setfold__title" }),
+      await screen.findByText("Use a folder on a server as a Project", {
+        selector: ".setfold__title",
+      }),
     );
-    const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
+    const form = await screen.findByRole("form", { name: "Use a folder on a server as a Project" });
 
     await user.type(within(form).getByLabelText("Project name"), "Website");
     await user.type(within(form).getByLabelText("Folder on the server"), "/srv/missing");
@@ -445,7 +447,7 @@ describe("ServerProjectsSettings", () => {
 
   it("binds a folder Project on a server when Work is the kind chosen", async () => {
     const { command, user } = setup({ initial: { projects: [] } });
-    const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
+    const form = await screen.findByRole("form", { name: "Use a folder on a server as a Project" });
 
     await user.click(within(form).getByRole("combobox", { name: "Project kind" }));
     await user.click(await screen.findByRole("option", { name: "Folder threads" }));
@@ -470,7 +472,7 @@ describe("ServerProjectsSettings", () => {
     await user.click(await screen.findByRole("button", { name: "Remove Website" }));
 
     expect(command).toHaveBeenCalledWith({ kind: "remove-server-project", projectId: SITE.id });
-    expect(await screen.findByText("No folders on a server are bound.")).toBeVisible();
+    expect(await screen.findByText("No Project uses a folder on a server yet.")).toBeVisible();
   });
 
   it("asks for a registered server before a folder can be bound", async () => {
@@ -479,7 +481,9 @@ describe("ServerProjectsSettings", () => {
     // The closed fold row already says why, and its body says it again.
     expect(await screen.findByText("Register a server first")).toBeVisible();
     expect(screen.getByText("Register a server above first.")).toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Bind a folder on a server" })).toBeNull();
+    expect(
+      screen.queryByRole("form", { name: "Use a folder on a server as a Project" }),
+    ).toBeNull();
   });
 
   it("offers a server registered above for binding without reopening Settings", async () => {
@@ -515,7 +519,7 @@ describe("ServerProjectsSettings", () => {
     await user.click(within(add).getByRole("button", { name: "Add server" }));
 
     expect(
-      await screen.findByRole("form", { name: "Bind a folder on a server" }),
+      await screen.findByRole("form", { name: "Use a folder on a server as a Project" }),
     ).toBeInTheDocument();
   });
 });

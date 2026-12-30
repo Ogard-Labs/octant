@@ -116,7 +116,7 @@ describe("shell settings from a paired device", () => {
     );
   });
 
-  it("lets a person-paired device change Strict messaging and Browser wait limits and refuses hub-introduced and restricted devices", async () => {
+  it("lets a person-paired device change Strict messaging and Browser wait limits and refuses unproved and restricted devices", async () => {
     const { handle, service } = setup();
     const updateLimits = {
       method: "POST",

@@ -121,7 +121,7 @@ export function AppearancePreview(props: {
     "--oct-fg-strong": accessible?.foreground ?? painted["text-strong"],
     "--oct-muted": accessible?.mutedForeground ?? painted["text-secondary"],
     "--oct-accent-fg": painted["accent-text"],
-    "--preview-ground": glassGround(mode, tint) + "%",
+    "--preview-ground": glassGround(mode, tint, draft.glassTint !== undefined) + "%",
   } as CSSProperties;
   const composer = (
     <div className="settings-appearance-preview__composer">

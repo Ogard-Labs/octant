@@ -1236,6 +1236,7 @@ it.each(["personal", "account"] as const)(
         expect.objectContaining({ profile }),
         expect.anything(),
         expect.objectContaining({ threadId: String(grantId) }),
+        expect.anything(),
       );
       expect(fixture.recordExternalContentIngestion).toHaveBeenCalledWith(
         expect.objectContaining({ threadId: String(threadA) }),

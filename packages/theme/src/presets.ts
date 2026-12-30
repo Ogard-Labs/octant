@@ -530,7 +530,9 @@ const makePreset = (preset: ThemePreset): ThemePreset =>
 export const THEME_PRESETS: ReadonlyArray<ThemePreset> = Object.freeze([
   makePreset({
     id: "system" as ThemePresetId,
-    displayName: "System",
+    // The id stays "system" because it is persisted in settings. "System" is
+    // the theme that follows the computer, so the preset needs its own name.
+    displayName: "Standard",
     description: "Follows the current system appearance while retaining both palettes.",
     supportedModes: ["light", "dark"],
     tokens: { light: DEFAULT_LIGHT_TOKENS, dark: DEFAULT_DARK_TOKENS },

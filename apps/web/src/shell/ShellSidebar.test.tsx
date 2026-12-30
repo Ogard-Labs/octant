@@ -922,7 +922,10 @@ describe("ShellSidebar", () => {
       await user.type(field, "zebra{Enter}");
       expect(screen.queryByRole("option")).not.toBeInTheDocument();
       expect(onShowAll).toHaveBeenCalledWith("zebra");
-      expect(await screen.findByText("No threads match")).toBeVisible();
+      const status = (await screen.findByText(/No threads match\./)).closest("p")!;
+      await user.click(within(status).getByRole("button", { name: "Clear search" }));
+      expect(field).toHaveValue("");
+      expect(field).toHaveFocus();
     });
 
     it("expands on toggle, stays open while holding text, and collapses when cleared and dismissed", async () => {

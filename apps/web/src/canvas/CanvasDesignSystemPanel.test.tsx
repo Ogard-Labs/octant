@@ -95,7 +95,7 @@ describe("a Canvas's design system", () => {
       }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent("now follows Site");
-    await userEvent.click(screen.getByRole("button", { name: "Use the workspace colours" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use the workspace colors" }));
     await waitFor(() =>
       expect(fake.applyDesignSystem).toHaveBeenLastCalledWith(
         expect.objectContaining({ designSystem: null }),
@@ -182,7 +182,7 @@ describe("a Canvas's design system", () => {
     expect(note).toHaveClass("canvas-design-system-panel__note");
     expect(label.parentElement).toContainElement(note);
     // Nothing is worn, so there is nothing to go back to: Done alone.
-    expect(screen.queryByRole("button", { name: "Use the workspace colours" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use the workspace colors" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -200,9 +200,7 @@ describe("a Canvas's design system", () => {
     );
     await screen.findByRole("button", { name: "Acme" });
     const foot = screen.getByRole("button", { name: "Done" }).closest(".octant-dialog__actions");
-    expect(foot).toContainElement(
-      screen.getByRole("button", { name: "Use the workspace colours" }),
-    );
+    expect(foot).toContainElement(screen.getByRole("button", { name: "Use the workspace colors" }));
     // A row's choices are 28px buttons like every other row action: none is the small step.
     for (const button of screen.getAllByRole("button")) {
       expect(button).not.toHaveAttribute("data-size", "sm");

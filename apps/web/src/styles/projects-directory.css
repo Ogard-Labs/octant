@@ -3,7 +3,7 @@
 
 /* One card a Project, three across the page's column: its colour and name are
    what a person looks for, and under them where it lives and what goes on in
-   it. Every card is one height, so the work lines stand on one line. */
+   it. Every card has the same lines, so the work lines stand on one line. */
 .project-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
@@ -23,11 +23,9 @@
   display: flex;
   min-width: 0;
   height: auto;
-  min-height: 136px;
   flex-direction: column;
   align-items: stretch;
-  justify-content: space-between;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-3);
   padding: var(--oct-space-4);
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-lg);

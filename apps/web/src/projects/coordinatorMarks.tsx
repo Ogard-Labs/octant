@@ -1,4 +1,19 @@
-import { Network } from "../ui/icons";
+import { MessagesSquare, Network } from "../ui/icons";
+
+/**
+ * The permanent Project conversation mark, distinct from named coordinators
+ * (Network), workers (smaller Network), and regular threads (provider mark).
+ */
+export function ProjectConversationMark(props: { readonly size?: 12 | 16 }) {
+  return (
+    <MessagesSquare
+      aria-label="Project conversation"
+      className="project-conversation-mark"
+      role="img"
+      size={props.size ?? 16}
+    />
+  );
+}
 
 /**
  * The coordinator mark and the worker mark, drawn as a pair

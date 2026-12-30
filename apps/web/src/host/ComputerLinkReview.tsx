@@ -90,7 +90,7 @@ async function request(
     const reason =
       body && typeof body === "object" && "message" in body && typeof body.message === "string"
         ? body.message
-        : "Check owner access and the private listener.";
+        : "Check owner access and remote access.";
     throw new Error(node.displayName + " · " + reason);
   }
   return body;

@@ -24,7 +24,7 @@ import type { SqliteConnection } from "./persistence/sqlitePort";
  * only after the remote gateway hands the request over, an allow-listed
  * renderer origin, and the bound principal as the gate. A local window and a
  * device the host's own person paired act as that person (maintainer
- * decision, 2026-11-12); a restricted or hub-introduced device, an agent
+ * decision, 2026-11-12); a restricted or unproved device, an agent
  * grant, a provider process, an automation/agent run, or an extension all
  * fail closed before `exportDiagnosticsEvidence` (and therefore the
  * redaction/sealing policy) is ever reached.

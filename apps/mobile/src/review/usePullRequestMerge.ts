@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   loadMobilePullRequestDetail,
   loadMobilePullRequestMergeState,
@@ -24,10 +24,6 @@ import {
   testSkipNotice,
   type ReviewedMobileStack,
 } from "./pullRequestMergePresentation";
-import { createExpoPhoneUnlockKey } from "../hosts/expoOwnerUnlockPorts";
-import { phoneOwnerMergeUnlock } from "../hosts/ownerFlow";
-import { mobilePinnedListenerTransport } from "../runtime/mobilePinnedListenerTransport";
-import { useMobileSession } from "../session/MobileSessionContext";
 import { t, tShared } from "../language/translate";
 
 export type PullRequestMergeStep =
@@ -69,20 +65,6 @@ export function usePullRequestMerge(input: {
   /** The computer turned Merge when ready on or off, as it now says. */
   readonly onMergeWhenReady?: (on: boolean) => void;
 }) {
-  const { deviceKeyStore, guestHubStore } = useMobileSession();
-  // A host may ask a paired phone's merge for an owner unlock first; this phone
-  // gives it only if it is an owner of that host, asking the person once.
-  const ownerUnlock = useMemo(() => {
-    const unlockKey = createExpoPhoneUnlockKey();
-    return unlockKey === undefined
-      ? undefined
-      : phoneOwnerMergeUnlock({
-          guestHubStore,
-          deviceKeyStore,
-          transport: mobilePinnedListenerTransport,
-          unlockKey,
-        });
-  }, [deviceKeyStore, guestHubStore]);
   const [choice, setMethod] = useState<CodeProjectPullRequestMergeMethod>("squash");
   const [pending, setStep] = useState<PullRequestMergeStep>();
   const [notice, setNotice] = useState<string | undefined>();
@@ -241,19 +223,15 @@ export function usePullRequestMerge(input: {
       const { stack, bottom } = step;
       setStep({ kind: "sending" });
       try {
-        const outcome = await mergeMobilePullRequestStack(
-          transport,
-          {
-            projectId: target.projectId,
-            forge: bottom.forge,
-            repositoryOwner: bottom.repositoryOwner,
-            repositoryName: bottom.repositoryName,
-            method,
-            baseBranch: stack.destination,
-            items: stack.layers.map(({ number, headSha }) => ({ number, headSha })),
-          },
-          ownerUnlock,
-        );
+        const outcome = await mergeMobilePullRequestStack(transport, {
+          projectId: target.projectId,
+          forge: bottom.forge,
+          repositoryOwner: bottom.repositoryOwner,
+          repositoryName: bottom.repositoryName,
+          method,
+          baseBranch: stack.destination,
+          items: stack.layers.map(({ number, headSha }) => ({ number, headSha })),
+        });
         setNotice(stackMergeOutcomeCopy(outcome, target.forge));
         if (
           outcome.status === "merged" ||
@@ -279,25 +257,22 @@ export function usePullRequestMerge(input: {
     setStep({ kind: "sending" });
     try {
       if (mode === "merge") {
-        const outcome = await mergeMobilePullRequest(
-          transport,
-          {
-            ...target,
-            method,
-            headSha: state.headSha,
-            ...(state.baseBranch ? { baseBranch: state.baseBranch } : {}),
-          },
-          ownerUnlock,
-        );
+        const outcome = await mergeMobilePullRequest(transport, {
+          ...target,
+          method,
+          headSha: state.headSha,
+          ...(state.baseBranch ? { baseBranch: state.baseBranch } : {}),
+        });
         setNotice(mergeOutcomeCopy(outcome, target.forge));
         if (outcome.status === "queued") input.onQueued?.();
         if (outcome.status === "merged") onMerged?.();
       } else {
-        const outcome = await setMobileMergeWhenReady(
-          transport,
-          { ...target, enabled: true, method, headSha: state.headSha },
-          ownerUnlock,
-        );
+        const outcome = await setMobileMergeWhenReady(transport, {
+          ...target,
+          enabled: true,
+          method,
+          headSha: state.headSha,
+        });
         setNotice(mergeWhenReadyOutcomeCopy(outcome, target.forge));
         if (outcome.status === "applied") {
           if (outcome.view.mergeWhenReady.status === "merged") onMerged?.();

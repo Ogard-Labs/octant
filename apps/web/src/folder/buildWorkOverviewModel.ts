@@ -10,13 +10,12 @@ import type {
 
 /**
  * Projection-facing inputs for the folder Project Overview. Callers compose
- * existing normalized artifact, thread, approval, version, validation, and
+ * existing normalized artifact, approval, version, validation, and
  * export projections — never invent metrics or Code surfaces.
  */
 export interface WorkOverviewProjectionInput {
   readonly availability?: ProjectAvailability;
   readonly filesAndArtifacts?: ReadonlyArray<WorkOverviewItem | ContractOverviewItem>;
-  readonly workflowsAndThreads?: ReadonlyArray<WorkOverviewItem | ContractOverviewItem>;
   readonly approvals?: ReadonlyArray<WorkOverviewItem | ContractOverviewItem>;
   readonly versions?: ReadonlyArray<WorkOverviewItem | ContractOverviewItem>;
   readonly validation?: ReadonlyArray<WorkOverviewItem | ContractOverviewItem>;
@@ -32,7 +31,6 @@ export type WorkOverviewSectionKey = Exclude<keyof WorkOverviewModel, "status">;
 const EMPTY_MESSAGES: Record<WorkOverviewSectionKey, string> = {
   folder: "The folder is empty.",
   filesAndArtifacts: "No recent files or artifacts in this Project yet.",
-  workflowsAndThreads: "No active workflows or related threads yet.",
   approvals: "No pending approvals.",
   versions: "No versions recorded yet.",
   validation: "No validation status for this Project yet.",
@@ -52,12 +50,6 @@ export function buildWorkOverviewModel(input: WorkOverviewProjectionInput = {}):
     filesAndArtifacts: section(
       "filesAndArtifacts",
       input.filesAndArtifacts,
-      input,
-      rootUnavailable,
-    ),
-    workflowsAndThreads: section(
-      "workflowsAndThreads",
-      input.workflowsAndThreads,
       input,
       rootUnavailable,
     ),
@@ -151,8 +143,6 @@ function label(key: WorkOverviewSectionKey): string {
       return "the folder";
     case "filesAndArtifacts":
       return "recent files and artifacts";
-    case "workflowsAndThreads":
-      return "active workflows and threads";
     case "approvals":
       return "approvals";
     case "versions":
@@ -170,8 +160,6 @@ function title(key: WorkOverviewSectionKey): string {
       return "Folder contents";
     case "filesAndArtifacts":
       return "Recent files";
-    case "workflowsAndThreads":
-      return "Workflows and threads";
     case "approvals":
       return "Approvals";
     case "versions":

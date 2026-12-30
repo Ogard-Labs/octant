@@ -11,17 +11,14 @@ const REFRESH_MS = 15_000;
 
 export interface NewDeviceAlertsProps {
   readonly client: NewDeviceAlertsClient;
-  /** The kinds this surface lists; a window lists hub members beside its Confirm new members. */
-  readonly kinds?: ReadonlyArray<NewDeviceAlertView["kind"]>;
   /** Removes a directly paired device; given only where the host takes it (a window on it). */
   readonly onRemoveDevice?: (deviceId: string) => Promise<void>;
 }
 
 /**
- * Every device connected to a host is told when a new device joins the hub or
- * pairs with the host, with its name and private address (maintainer decision,
- * 2026-11-19). Remove stays with a window on the host and an owner device; any
- * other device is told where to go.
+ * Every device connected to a host is told when a new device pairs with it,
+ * with its name and private address (maintainer decision, 2026-11-19). Remove
+ * stays with a window on the host; any other device is told where to go.
  */
 export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
   const { client } = props;
@@ -39,9 +36,7 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
     [refresh],
   );
 
-  const shown = (list?.alerts ?? []).filter(
-    (alert) => props.kinds === undefined || props.kinds.includes(alert.kind),
-  );
+  const shown = list?.alerts ?? [];
   const display = useSettingsDisplay();
   const deviceName = useNumberedNames(
     shown.map(({ alertId }) => String(alertId)),
@@ -64,19 +59,14 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
     <ul aria-label="New devices" className="setgroup">
       {shown.map((alert) => (
         <li className="setrow" key={alert.alertId}>
-          <span className="setrow-label">
-            {alert.kind === "hub-member"
-              ? `${nameOf(alert)} joined the hub`
-              : `${nameOf(alert)} paired with this computer`}
-          </span>
+          <span className="setrow-label">{`${nameOf(alert)} paired with this computer`}</span>
           <p className="setrow-hint">
             {alert.privateAddress === undefined
               ? null
               : `${display.text(alert.privateAddress, "host")} · `}
-            {alert.kind === "hub-member" ? `${alert.role}. ` : ""}
             {list.removesHere
               ? "If you did not add it, choose Remove."
-              : "If you did not add it, remove it from a window on this computer or an owner device."}
+              : "If you did not add it, remove it from a window on this computer."}
           </p>
           <OctantCollapsible
             chevronSize={12}
@@ -84,15 +74,10 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
             summary="Device key fingerprint"
           >
             <code className="setrow-hint__key oct-meta--mono">
-              {display.text(
-                alert.kind === "hub-member"
-                  ? alert.identityKeyFingerprint
-                  : alert.deviceKeyFingerprint,
-                "secret",
-              )}
+              {display.text(alert.deviceKeyFingerprint, "secret")}
             </code>
           </OctantCollapsible>
-          {list.removesHere && alert.kind === "paired-device" ? (
+          {list.removesHere ? (
             <div className="setrow-control">
               {props.onRemoveDevice === undefined ? null : (
                 <OctantButton

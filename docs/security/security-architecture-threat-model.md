@@ -87,10 +87,9 @@ existing control.
   [Architecture: Remote clients](../design/remote-client-authority.md#remote-client-authority-and-pairing)); it
   cannot exceed host, mode, provider, Project, or thread authority and cannot
   mint local receipts or become a local window. The host reads who admitted a
-  device from its own journaled approval record on each session: a device the
-  hub's roster introduced, a device whose approval is not proved there, and an
+  device from its own journaled approval record on each session: an unproved device, a device whose approval is not proved there, and an
   agent grant's session stay remote principals held to the remote action
-  catalogue and their grants. A hub or peer host stays a remote principal held
+  catalogue and their grants. A peer host stays a remote principal held
   to its grant.
 - **Child agents (subagents):** provider-native or Octant-managed. Receive equal-or-narrower
   authority than their parent; a child request is admitted only after server-side clamping.
@@ -208,12 +207,12 @@ Since 2026-11-22 the person may narrow this (maintainer decision): a device
 paired at Approve and steer or Read only is not the person and is held to the
 remote action catalogue, or to its reads, before any side effect; Pause remote
 access refuses every paired device and outside agent at once, leaving only the
-hub links between the person's own computers, while keeping their pairings and
+links between the person's own computers, while keeping their pairings and
 grants, and
 Sign out all other devices revokes every device but the one asking. Full stays
 the default, so the residual above stands for every device left at Full.
 The attacks this class still names are a replayed or expired session, an
-unauthenticated or revoked caller, a hub-introduced device, a hub, peer or
+unauthenticated or revoked caller, an unproved device, a peer or
 agent-grant principal passing as a person-paired device, a device laundering its
 principal into a local window, and identity supplied in a payload. For those
 sessions the closed action sets in the table below still hold. The journal
@@ -286,22 +285,21 @@ under the pinned key.
 
 ### AC8 — Harvest-now-decrypt-later capture of TLS traffic or sealed secrets
 
-A passive observer on a LAN, a tailnet path, a public entrance front, or a compromised hub state
-backup records encrypted Octant traffic or persisted sealed webhook secrets today in order to
+A passive observer on a LAN, a tailnet path, a public entrance front, or a compromised
+state backup records encrypted Octant traffic or persisted sealed webhook secrets today in order to
 decrypt them later with a cryptanalytically relevant quantum computer. Classical ECDH key exchange
 alone (`X25519` or `P-256`) would be retroactively broken once quantum discrete-log attacks become
 practical.
 
-| Layer                  | Control                                                                                                                                                                                                                                                                                                                                                                               | Module                                                                                                                                                                                                                   | State        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
-| Octant TLS servers     | Offer hybrid `X25519MLKEM768` first with classical `X25519` and `P-256` fallback via the single shared `OCTANT_TLS_KEY_EXCHANGE_GROUPS` constant (maintainer decision, 2026-12-12)                                                                                                                                                                                                    | `packages/contracts/src/tls.ts`, `apps/server/src/bunServe.ts`, `apps/server/src/nodeServe.ts`, `apps/server/src/relayedConnection.ts`, `apps/server/src/hub/publicEntrance.ts`                                          | Exists today |
-| Octant TLS clients     | Offer the same `OCTANT_TLS_KEY_EXCHANGE_GROUPS` list on every Octant-to-Octant and local dev-server TLS hop while preserving SPKI pins and the TLS 1.3 minimum                                                                                                                                                                                                                        | `packages/client-runtime/src/remoteListenerTlsNode.ts`, `apps/server/src/hub/pinnedHubTransport.ts`, `apps/server/src/remote/remoteServerProxyRelay.ts`                                                                  | Exists today |
-| Sealed webhook secrets | Spokes seal webhook secrets to the hub and standbys with hybrid X-Wing (`ml_kem768_x25519` from `@noble/post-quantum` + HKDF-SHA256 + AES-256-GCM, v2) whenever the recipient publishes a roster-verified hybrid sealing key, falling back to legacy v1 P-256 only for unupgraded recipients and automatically re-sealing once a hybrid key appears (maintainer decision, 2026-12-12) | `packages/contracts/src/hubPublic.ts`, `packages/domain/src/hubPublicPolicy.ts`, `apps/server/src/hub/publicEntranceCrypto.ts`, `apps/server/src/hub/hubWebhookService.ts`, `apps/server/src/hub/spokeWebhookService.ts` | Exists today |
+| Layer                  | Control                                                                                                                                                                                                                                                                                                                                                                                     | Module                                                                                                                                                                                                                   | State        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Octant TLS servers     | Offer hybrid `X25519MLKEM768` first with classical `X25519` and `P-256` fallback via the single shared `OCTANT_TLS_KEY_EXCHANGE_GROUPS` constant (maintainer decision, 2026-12-12)                                                                                                                                                                                                          | `packages/contracts/src/tls.ts`, `apps/server/src/bunServe.ts`, `apps/server/src/nodeServe.ts`, `apps/server/src/relayedConnection.ts`, `apps/server/src/hub/publicEntrance.ts`                                          | Exists today |
+| Octant TLS clients     | Offer the same `OCTANT_TLS_KEY_EXCHANGE_GROUPS` list on every Octant-to-Octant and local dev-server TLS hop while preserving SPKI pins and the TLS 1.3 minimum                                                                                                                                                                                                                              | `packages/client-runtime/src/remoteListenerTlsNode.ts`, `apps/server/src/hub/pinnedHubTransport.ts`, `apps/server/src/remote/remoteServerProxyRelay.ts`                                                                  | Exists today |
+| Sealed webhook secrets | Webhook secrets are sealed to the computer's own public entrance with hybrid X-Wing (`ml_kem768_x25519` from `@noble/post-quantum` + HKDF-SHA256 + AES-256-GCM, v2) whenever the recipient publishes a verified hybrid sealing key, falling back to legacy v1 P-256 only for unupgraded recipients and automatically re-sealing once a hybrid key appears (maintainer decision, 2026-12-12) | `packages/contracts/src/hubPublic.ts`, `packages/domain/src/hubPublicPolicy.ts`, `apps/server/src/hub/publicEntranceCrypto.ts`, `apps/server/src/hub/hubWebhookService.ts`, `apps/server/src/hub/spokeWebhookService.ts` | Exists today |
 
 Rationale and boundaries: offering `X25519MLKEM768` first with classical fallback and sealing
 webhook secrets with hybrid X-Wing protects confidentiality of captured sessions and stored sealed
-secrets between modern peers without locking out classical-only peers, older OS stacks, or hubs
-mid-upgrade. Authentication signatures (P-256 ECDSA, Ed25519, release signing), certificate
+secrets between modern peers without locking out classical-only peers, or older OS stacks. Authentication signatures (P-256 ECDSA, Ed25519, release signing), certificate
 pins, TLS 1.3 minimum enforcement, artifact replica sync files, Tailscale/Funnel/`cloudflared`
 tunnels, and outbound TLS to third-party services remain unchanged because harvest-now-decrypt-later
 targets passive confidentiality rather than live signature forgery and third-party/tunnel hops are
@@ -691,7 +689,7 @@ used by the escape suite and acting-principal contracts for redacted failure-pat
 - Actor attribution: `EventActor` carries `local-user`, `remote-device`, and `agent` attribution
   kinds (maintainer decision 2026-08-12 — prefer an explicit union over payload-only fields). Audit
   events additionally record the acting principal (`local-window`, `remote-device` with device id,
-  hub/peer/owner principals) and, for agent-initiated petitions, the provider instance and thread
+  peer principals) and, for agent-initiated petitions, the provider instance and thread
   identity, so a remote approval is never indistinguishable from a local one. Identity is
   server-resolved, never client-supplied (`assertNoPrincipalIdentityInPayload`).
 
@@ -754,8 +752,8 @@ Waived or skipped rows never count as passing (consistent with the Phase 4/16 ev
 - A secret (provider credential, OAuth token, broker token, pairing secret) in the journal,
   renderer, tool result, child environment, or export.
 - A caller that is not an authenticated local window or a device the host's own
-  person paired (an unauthenticated, expired or revoked device, a hub-introduced
-  device, a hub or peer host, an agent grant) executing a local-host-required
+  person paired (an unauthenticated, expired or revoked device, an unproved
+  device, a peer host, an agent grant) executing a local-host-required
   action, or any remote principal minting a local approval receipt.
 
 ### High

@@ -10,8 +10,8 @@ export interface HostPersonScopes {
   /**
    * Whether the scope is the host's own person: one of this host's live
    * windows, or an active device that person paired at the Full access level
-   * (maintainer decisions, 2026-11-12 and 2026-11-22). A device the hub's
-   * roster introduced, one the person paired below Full, a revoked or expired
+   * (maintainer decisions, 2026-11-12 and 2026-11-22). An unproved
+   * device, one the person paired below Full, a revoked or expired
    * device, and an id nobody registered are not.
    */
   readonly actsAsHostPerson: (scopeId: WindowId) => boolean;
@@ -76,7 +76,7 @@ export function createPersonProjectReach<ProjectRef, Mode>(options: {
 
 /**
  * Whether a paired device's scope is held to less than the host's own person:
- * one the hub introduced or whose approval is unproved, or one the person
+ * one whose approval is unproved, or one the person
  * paired below the Full access level. A scope that is no paired device (a
  * window, the host) is never restricted by this.
  */

@@ -94,4 +94,44 @@ describe("reading a test run's output", () => {
     ).toBeUndefined();
     expect(readTestOutput("")).toBeUndefined();
   });
+
+  it("reads Node's own runner, to a terminal and to a pipe", () => {
+    const spec = [
+      "",
+      "> harbor@2.3.0 test",
+      "✔ ranks by words (0.5ms)",
+      "✖ rounds once (1.2ms)",
+      "ℹ tests 6",
+      "ℹ suites 0",
+      "ℹ pass 5",
+      "ℹ fail 1",
+      "ℹ skipped 0",
+      "ℹ duration_ms 1245.9",
+      "",
+      "✖ failing tests:",
+      "",
+      "test at test/total.test.js:4:1",
+      "✖ rounds once (1.2ms)",
+      "  AssertionError [ERR_ASSERTION]: 41 is not 42",
+    ].join("\n");
+    expect(readTestOutput(spec)).toMatchObject({
+      passed: 5,
+      failed: 1,
+      skipped: 0,
+      duration: "1.25s",
+      failures: [
+        {
+          name: "rounds once",
+          file: "test/total.test.js",
+          message: "AssertionError [ERR_ASSERTION]: 41 is not 42",
+        },
+      ],
+    });
+    const piped = ["ok 1 - ranks by words", "# pass 5", "# fail 0", "# duration_ms 45.2"];
+    expect(readTestOutput(piped.join("\n"))).toMatchObject({
+      passed: 5,
+      failed: 0,
+      duration: "45ms",
+    });
+  });
 });

@@ -411,9 +411,50 @@ export function editWhiteboardItemText(
   };
 }
 
+/** Space kept between a new note and what already stands on the board. */
+const NOTE_GAP = 16;
+
 /**
- * Adds a note centred on `at`, named with the first free `note-N` id. A full
- * board gains nothing and answers undefined.
+ * Where a note centred on `at` covers nothing: `at` itself when it is free,
+ * and otherwise the nearest free place beside something on the board, in line
+ * with it, so notes added one after another stand in rows and columns.
+ */
+function freeNotePlace(board: WhiteboardInput, at: WhiteboardPoint): WhiteboardPoint {
+  const boxes = board.items.map((item) => placeWhiteboardItem(item).box);
+  const free = (place: WhiteboardPoint) =>
+    boxes.every(
+      (box) =>
+        place.x + WHITEBOARD_NOTE_EDGE + NOTE_GAP <= box.x ||
+        box.x + box.width + NOTE_GAP <= place.x ||
+        place.y + WHITEBOARD_NOTE_EDGE + NOTE_GAP <= box.y ||
+        box.y + box.height + NOTE_GAP <= place.y,
+    );
+  const wanted = { x: at.x - WHITEBOARD_NOTE_EDGE / 2, y: at.y - WHITEBOARD_NOTE_EDGE / 2 };
+  if (free(wanted)) return wanted;
+  const step = WHITEBOARD_NOTE_EDGE + NOTE_GAP;
+  const away = (place: WhiteboardPoint) => Math.hypot(place.x - wanted.x, place.y - wanted.y);
+  // Something always stands furthest right, and its right side is free.
+  return (
+    boxes
+      .flatMap((box) => [
+        { x: box.x + box.width + NOTE_GAP, y: box.y },
+        { x: box.x, y: box.y + box.height + NOTE_GAP },
+        { x: box.x - step, y: box.y },
+        { x: box.x, y: box.y - step },
+      ])
+      .filter(free)
+      .reduce<WhiteboardPoint | undefined>(
+        (nearest, place) =>
+          nearest === undefined || away(place) < away(nearest) ? place : nearest,
+        undefined,
+      ) ?? wanted
+  );
+}
+
+/**
+ * Adds a note centred on `at`, or as near it as a note covers nothing, named
+ * with the first free `note-N` id. A full board gains nothing and answers
+ * undefined.
  */
 export function addWhiteboardNote(
   board: CanvasWhiteboardBlock,
@@ -426,12 +467,13 @@ export function addWhiteboardNote(
   while (taken.has(`note-${String(index)}`)) index += 1;
   const itemId = `note-${String(index)}`;
   const words = text.trim().slice(0, CANVAS_MAX_WHITEBOARD_TEXT_LENGTH).trim();
+  const place = freeNotePlace(board, at);
   const note: CanvasWhiteboardItem = {
     itemId: decodeCanvasNodeId(itemId),
     type: "note",
     text: words === "" ? "New note" : words,
-    x: clampCoordinate(at.x - WHITEBOARD_NOTE_EDGE / 2),
-    y: clampCoordinate(at.y - WHITEBOARD_NOTE_EDGE / 2),
+    x: clampCoordinate(place.x),
+    y: clampCoordinate(place.y),
   };
   const [first, ...rest] = board.items;
   return { block: { ...board, items: [first, ...rest, note] }, itemId };

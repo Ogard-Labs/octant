@@ -38,8 +38,8 @@ import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecyc
 import { publicKeyFingerprint, listenerPinFromDigest } from "./hubCrypto";
 import { withdrawReminders } from "./directWake";
 import { HubLinkVerifier } from "./hubLink";
-import { helloIsProven } from "./hubPairing";
-import type { HubHostIdentity } from "./hubService";
+import { helloIsProven } from "./signedHello";
+import type { HubHostIdentity } from "./hubLink";
 import type { HubMemberSenders, MemberSignedRequest } from "./memberSenders";
 import { HubDialFailed, type HubTransport } from "./pinnedHubTransport";
 import { originIsPrivate, readPrivateListener } from "./privateListenerReading";

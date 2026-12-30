@@ -273,7 +273,7 @@ terminal with `octant provider sign-in "<name>"` or in a local desktop window,
 which may show the code itself, or from a paired device over its authenticated
 session (maintainer decision, 2026-11-12). A device code shown on a page someone
 else can reach is how device-code phishing works, so no unauthenticated page,
-hub, peer or agent grant begins one or shows a code. Not built yet: today a
+peer computer or agent grant begins one or shows a code. Not built yet: today a
 paired or remote client never begins one or shows a code. The card also offers
 the
 opt-in "Use my AWS profile", off by default, which reads the person's existing
@@ -287,7 +287,7 @@ when the endpoint is signed out, the detail page's Sign-in section also offers
 access keys (Access key ID, Secret access key and Connect keys) beneath a
 warning that such keys work until someone revokes them and that a profile
 with single sign-on is preferred. A local window or a device the host's own
-person paired connects either (hub-introduced and restricted remote devices
+person paired connects either (unproved and restricted remote devices
 are refused), after the sign-in terms were accepted once. The host's credential
 broker reads the profile in place on each renewal as the AWS CLI does
 (shared-file keys, the token `aws sso login` cached, `credential_process`)
@@ -471,7 +471,7 @@ its configuration never sets it; a saved change to API-key or gateway authentica
 clears it. The provider route and remote forwarding admit the command only from
 this host's own window or a Full person-paired device (journaled as that
 device), exposed in a paired browser under Computer settings › Providers;
-restricted, read-only, hub-introduced, and agent-grant sessions are refused. The
+restricted, read-only, unproved, and agent-grant sessions are refused. The
 command keeps the running runtime, its readiness, and its models, and reports
 the account's `nativeArtifacts` capability again at once; the driver reads
 the setting at every launch (one per turn) and every Artifact call. Each
@@ -515,7 +515,7 @@ The switch is the account's `codeMode` field, changed only by the
 configuration never sets it; a saved change to gateway authentication clears
 it. The provider route admits the host's own person (a local window or a device
 they paired at Full, journaled with that device's actor) and refuses narrower
-paired devices, hub-introduced devices, agent grants, and unproved pairings
+paired devices, unproved devices, agent grants, and unproved pairings
 ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
 The command keeps the running runtime, its readiness, and its models; the driver
 reads the setting at each launch ([Provider runtimes: Code Mode](runtime-claude.md#code-mode)).

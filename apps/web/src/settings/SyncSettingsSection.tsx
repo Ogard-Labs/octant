@@ -41,7 +41,7 @@ export const SYNC_PROVIDER_FACT =
 
 /** Why the store controls are off on a computer that belongs to a replica. */
 export const REPLICA_MEMBER_LOCK =
-  "This computer belongs to a replica in this store. Leave the replica below to choose another store.";
+  "This computer belongs to a sync group in this store. Leave it below to choose another store.";
 
 const STORE_OPTIONS: ReadonlyArray<{ readonly id: StoreKind; readonly label: string }> = [
   { id: "none", label: "None" },

@@ -137,28 +137,34 @@ export function CreateFromControl(
   ];
   const panel = (
     <div className="create-from-popup__panel">
+      {/* One source is no choice, and its tab alone read as a wide button. */}
+      {tabs.length < 2 ? null : (
+        <div
+          aria-label="Create from"
+          className="segmented create-from-popup__tabs"
+          onKeyDown={moveWithinTabList}
+          role="tablist"
+        >
+          {tabs.map((tab) => (
+            <OctantButton
+              aria-selected={activeTab === tab.id}
+              className="segment"
+              key={tab.id}
+              onClick={() => props.onTabChange(tab.id)}
+              role="tab"
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              type="button"
+              variant="bare"
+            >
+              {tab.label}
+            </OctantButton>
+          ))}
+        </div>
+      )}
       <div
-        aria-label="Create from"
-        className="segmented create-from-popup__tabs"
-        onKeyDown={moveWithinTabList}
-        role="tablist"
+        className="create-from-popup__body"
+        {...(tabs.length < 2 ? {} : { role: "tabpanel" as const })}
       >
-        {tabs.map((tab) => (
-          <OctantButton
-            aria-selected={activeTab === tab.id}
-            className="segment"
-            key={tab.id}
-            onClick={() => props.onTabChange(tab.id)}
-            role="tab"
-            tabIndex={activeTab === tab.id ? 0 : -1}
-            type="button"
-            variant="bare"
-          >
-            {tab.label}
-          </OctantButton>
-        ))}
-      </div>
-      <div className="create-from-popup__body" role="tabpanel">
         {activeTab === "github" && githubClient !== undefined ? (
           <Suspense fallback={<PopupSkeletonRows label="Loading issues…" />}>
             <LazyCreateFromIssuePicker

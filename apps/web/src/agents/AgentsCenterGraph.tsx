@@ -4,6 +4,8 @@ import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { agentRunRouteLabel, type AgentsCenterThreadTarget } from "./agentsCenterModel";
 import { layoutAgentRunForest, type AgentRunGraphBox } from "./layoutAgentRunForest";
 import { agentRunGraphUsageLine, formatAgentRunRecency } from "./agentRunGraphFacts";
+import { modelNameIn, useSubagentProviders } from "./subagentProviders";
+import { subagentRoleWord } from "./subagentStatus";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export function AgentsCenterGraph(props: {
@@ -62,6 +64,7 @@ function GraphCard(props: {
   readonly providerLabels: ReadonlyMap<string, string>;
 }) {
   const { box } = props;
+  const providers = useSubagentProviders();
   const style = { left: box.x, top: box.y, width: box.width, height: box.height };
   if (box.kind === "thread") {
     const open = () => {
@@ -82,7 +85,9 @@ function GraphCard(props: {
           variant="ghost"
         >
           <span className="agents-center-graph__eyebrow">Parent thread</span>
-          <span className="agents-center-graph__title">{box.thread.title}</span>
+          <span className="agents-center-graph__title" title={box.thread.title}>
+            {box.thread.title}
+          </span>
         </OctantButton>
       </div>
     );
@@ -116,14 +121,16 @@ function GraphCard(props: {
             {RUN_STATUS_PRESENTATION[box.summary.lifecycleStatus].label}
           </span>
         </span>
-        <span className="agents-center-graph__title">{box.summary.task}</span>
+        <span className="agents-center-graph__title" title={box.summary.task}>
+          {box.summary.task}
+        </span>
         <span className="agents-center-graph__meta">
-          {box.summary.role}
+          {subagentRoleWord(box.summary.role)}
           {box.summary.normalizedReasoning === undefined
             ? ""
             : ` · ${box.summary.normalizedReasoning}`}
           {" · "}
-          {agentRunRouteLabel(box.summary)}
+          {agentRunRouteLabel(box.summary, modelNameIn(providers))}
         </span>
         {usageLine === undefined ? null : (
           <span className="agents-center-graph__usage">{usageLine}</span>

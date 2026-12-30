@@ -11,9 +11,11 @@ function windowActions() {
   };
   const closeWorkspaceReaders = vi.fn();
   const wakeIfDue = { chat: vi.fn(), code: vi.fn(), work: vi.fn() };
+  const readIfInFront = { chat: vi.fn(), code: vi.fn(), work: vi.fn() };
   const actions = threadPaneActions({
     controller,
     wakeIfDue,
+    readIfInFront,
     closeWorkspaceReaders,
     rows: {
       chat: [{ threadId, title: "Chat" }],
@@ -21,7 +23,7 @@ function windowActions() {
       work: [{ threadId, title: "Work", projectId }],
     },
   });
-  return { actions, controller, wakeIfDue, closeWorkspaceReaders };
+  return { actions, controller, wakeIfDue, readIfInFront, closeWorkspaceReaders };
 }
 
 it("routes equal thread ids by mode and only leaves the current page after finding the row", () => {
@@ -42,13 +44,21 @@ it("routes equal thread ids by mode and only leaves the current page after findi
   expect(closeWorkspaceReaders).toHaveBeenCalledTimes(3);
 });
 
-it("pins the matching Project in a split without waking it or closing a reader", () => {
-  const { actions, controller, wakeIfDue, closeWorkspaceReaders } = windowActions();
+it("reads the selected thread, in case it is the one in front and was marked unread there", () => {
+  const { actions, readIfInFront } = windowActions();
+  actions.selectThread("work", threadId);
+  expect(readIfInFront.work).toHaveBeenCalledWith(threadId);
+  expect(readIfInFront.code).not.toHaveBeenCalled();
+});
+
+it("pins the matching Project in a split without waking or reading it or closing a reader", () => {
+  const { actions, controller, wakeIfDue, readIfInFront, closeWorkspaceReaders } = windowActions();
   actions.pinThreadInPane("code", threadId);
   expect(controller.pinInPane).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "thread", mode: "code", threadId, title: "Code" }),
     projectId,
   );
   expect(wakeIfDue.code).not.toHaveBeenCalled();
+  expect(readIfInFront.code).not.toHaveBeenCalled();
   expect(closeWorkspaceReaders).not.toHaveBeenCalled();
 });

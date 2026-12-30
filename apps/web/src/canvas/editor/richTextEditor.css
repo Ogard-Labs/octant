@@ -8,7 +8,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-4);
   container: rich-text-editor / inline-size;
 }
 
@@ -22,16 +21,52 @@
   outline-offset: -1px;
 }
 
-.rich-text-editor__toolbar {
+/* The bar floats over what stands above the text and takes no room of its own,
+   so opening the editor never moves a line of it. A bar on two lines grows
+   upwards, and the place it keeps while the text scrolls holds both. */
+.rich-text-editor__bar {
+  --rich-text-bar-lines: 1;
   position: sticky;
-  top: var(--oct-space-2);
+  top: calc(
+    var(--rich-text-bar-lines) * (var(--oct-space-8) + var(--oct-space-1)) + var(--oct-space-4)
+  );
   z-index: var(--oct-z-sticky);
   display: flex;
+  height: 0;
+  align-items: flex-end;
+}
+
+.rich-text-editor__toolbar {
+  position: relative;
+  display: flex;
+  flex: none;
   max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
-  align-self: flex-start;
   gap: var(--oct-space-1);
+  margin-block-end: var(--oct-space-2);
+}
+
+/* At the head of a page the bar would cover the title and the line being
+   typed, so it hangs under the text there, and stays in sight at the pane's
+   foot when the text is longer. */
+.rich-text-editor__bar[data-under] {
+  top: auto;
+  bottom: calc(
+    var(--rich-text-bar-lines) * (var(--oct-space-8) + var(--oct-space-1)) + var(--oct-space-4)
+  );
+  order: 1;
+  align-items: flex-start;
+}
+
+.rich-text-editor__bar[data-under] > .rich-text-editor__toolbar {
+  margin-block: var(--oct-space-2) 0;
+}
+
+@container rich-text-editor (width < 37rem) {
+  .rich-text-editor__bar {
+    --rich-text-bar-lines: 2;
+  }
 }
 
 /* What a tool of the bar opens, under the group it stands in: named tools in a
@@ -42,6 +77,11 @@
   right: 0;
   display: grid;
   min-width: calc(var(--oct-space-8) * 5);
+}
+
+.rich-text-editor > * + .rich-text-editor__notice,
+.rich-text-editor > .canvas-selection-ask {
+  margin-block-start: var(--oct-space-4);
 }
 
 .rich-text-editor__flyout > button {
@@ -107,6 +147,13 @@
   white-space: pre-wrap;
   word-wrap: break-word;
   font-variant-ligatures: none;
+}
+
+.rich-text-editor__content[data-placeholder]::before {
+  position: absolute;
+  color: var(--oct-muted);
+  content: attr(data-placeholder);
+  pointer-events: none;
 }
 
 /* The caret and the bar over it say where the keyboard is; an edge round a

@@ -1,17 +1,17 @@
 import { directSetup } from "./directSetup";
 import { directSignIn } from "./directSignIn";
 import {
+  decodeComputerLinkCommand,
   decodeEventActor,
   decodeUtcTimestamp,
   decodeProviderUsageLimitsSnapshot,
 } from "@octant/contracts";
-import type { ProjectId, RelayAddress } from "@octant/contracts";
-import type { OwnerApprovalHost } from "./ownerApprovalHost";
-// A whole Octant host for the hub tests: its journal, its real remote gateway
-// behind a real TLS listener serving a certificate it made itself, and the hub
-// role and spoke link wired as the server wires them. The network seams are
-// the only difference from a real pair of hosts: each host's Tailscale address
-// is dialled on loopback.
+import type { ComputerLinkAccess, RelayAddress } from "@octant/contracts";
+// A whole Octant computer for the linked-computer tests: its journal, its real
+// remote gateway behind a real TLS listener serving a certificate it made
+// itself, and its direct links and public services wired as the server wires
+// them. The network seams are the only difference from a real pair of computers:
+// each one's Tailscale address is dialled on loopback.
 
 import {
   createHash,
@@ -21,22 +21,13 @@ import {
   type KeyObject,
 } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import type { IncomingMessage } from "node:http";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { connect as connectTcp, type Socket } from "node:net";
-import type { Duplex } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
-import type {
-  AppReleaseRing,
-  HubMembershipChangedPayload,
-  HubThreadActionsGrantChangedPayload,
-  HubSignInKind,
-  PublicForwardAnswer,
-  PublicForwardEnvelope,
-} from "@octant/contracts";
+import type { AppReleaseRing, HubMembershipChangedPayload, HubSignInKind } from "@octant/contracts";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -55,43 +46,25 @@ import {
   type RemoteProductDispatch,
 } from "../remote/remoteGateway";
 import { createSelfMadeListenerCertificateStore } from "../remote/selfMadeListenerCertificate";
-import { FailoverService } from "./failoverService";
-import { createHubLinkRouteHandler } from "./hubLinkRoutes";
+import { endedGroupRoutes } from "./endedGroupRoutes";
+import { createLinkedComputerUsageRoute, LinkedComputerUsage } from "./linkedComputerUsage";
 import { HubWebhookService } from "./hubWebhookService";
 import { SpokeWebhookService } from "./spokeWebhookService";
 import { webhookBodyFiles } from "./webhookBodyFiles";
-import { sendWebhookDelivery, spokeWebhookHubPort } from "./webhookLinks";
 import { HubVisitorService } from "./hubVisitorService";
 import { SpokeVisitorService, type VisitorThreadSource } from "./spokeVisitorService";
-import { askVisitorSpoke, spokeVisitorHubPort } from "./visitorLinks";
 import { HubRelayService, hubRelayAddress } from "./hubRelayService";
 import { hubPublicOrigin } from "./hubPublicOrigin";
 import { SpokeRelayService } from "./spokeRelayService";
-import type { PublicEntrance } from "./publicEntrance";
-import { createForwardRelayToActingHub, forwardToActingHub } from "./publicEntranceForwarding";
-import { openRelayTunnel, spokeRelayHubPort } from "./relayLinks";
 import {
   WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
   WebSocketEndpoint,
   takeWebSocketUpgrade,
   webSocketAcceptFor,
 } from "../webSocketRelay";
-import {
-  handBackPublicQueue,
-  servesOwnPublicEndpoints,
-  publicServiceAccess,
-  servingRosterMemberIds,
-} from "./publicStandIn";
-import { createHubOwnerRouteHandler } from "./hubOwnerRoutes";
-import { TestCredentialBroker, TestPostureHost, TestThreadWakeHost } from "./hubOwner.test-support";
-import { OwnerCredentialCopyService } from "./ownerCredentialCopy";
-import { createPeerCredentialRouteHandler } from "./peerCredentialRoutes";
-import { OwnerUnlockService } from "./ownerUnlock";
-import { PairedMergeUnlockService } from "./pairedMergeUnlock";
-import { OwnerApprovalAnswerUnlock } from "./ownerApprovalAnswerUnlock";
+import { connectOwnPublicServices, publicServiceAccess } from "./ownPublicServices";
 import { createHubStateStore, type HubStatePort } from "./hubStateStore";
-import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
-import { createHubMemberSenders } from "./memberSenders";
+import type { HubHostIdentity } from "./hubLink";
 import { createDirectComputerLinks, type DirectComputerLinks } from "./directComputerLinks";
 import {
   createSharedPullRequests,
@@ -111,29 +84,19 @@ import {
 } from "./peerThreadsService";
 import { createRemoteThreadsClient, type RemoteThreadsPort } from "./remoteThreadsClient";
 import { createPinnedHubTransport, type HubNetwork, type HubTransport } from "./pinnedHubTransport";
-import { createRosterSigningKeyStore } from "./rosterSigningKey";
 import { personalMoveTransport } from "./personalMoveTransport";
 import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
-import { deviceLifecycleAt, SpokeLinkService } from "./spokeLinkService";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
 import type { DirectPushSendInput, DirectPushSendOutcome } from "@octant/push-sender";
 import { PushSenderService } from "../push/pushSenderService";
 import { createHubPushDeliveryTransport } from "./hubPushTransport";
 import { ProvisionService } from "./provisionService";
-import { PushService } from "./pushService";
 import { SignInService } from "./signInService";
 import { SpokeProvisionService, type ProvisionHostPorts } from "./spokeProvisionService";
-import { SpokePushService } from "./spokePushService";
 import { SpokeSignInService, type SignInAccountState } from "./spokeSignInService";
-import { SpokeWakeService, type WakeRoutineView } from "./spokeWakeService";
-import { WakeService } from "./wakeService";
-import { createDirectWake, servedWakeAddress } from "./directWake";
+import { createDirectWake, servedWakeAddress, type WakeRoutineView } from "./directWake";
 import { createDirectPush } from "./directPush";
-import {
-  HUB_ACT_WITHDRAWN_REASON,
-  HUB_OWNER_STANDING_ENDED_REASON,
-} from "../remoteCredentialLifecycleService";
 import { PairedDeviceAlerts } from "../remote/pairedDeviceAlerts";
 
 /** What a test host's services did for applied offers. */
@@ -146,21 +109,11 @@ export interface ProvisionedByOffer {
   fail: boolean;
 }
 
-function deviceIsActive(
-  administration: Pick<LocalDeviceAdministrationPort, "listDevices">,
-  deviceId: string,
-): boolean {
-  return administration
-    .listDevices()
-    .some((device) => device.deviceId === deviceId && device.state === "active");
-}
-
 const tailscaleFacts: RequestTransportFacts = {
   listenerTrust: "remote",
   sourceClass: "tailscale",
   sourceKey: "opaque-tailscale-source-key",
-  // Every test caller arrives from one tailnet address, which a new-device
-  // alert shows for a guest that reaches a spoke.
+  // Every test caller arrives from one tailnet address.
   privateAddress: "100.101.102.250",
 };
 
@@ -239,61 +192,46 @@ export interface HubTestHost {
   readonly networkPort: number;
   readonly administration: LocalDeviceAdministrationPort;
   readonly gateway: RemoteGateway;
-  readonly hub: HubService;
   /** The new-device alerts this host raised for devices it paired or admitted itself. */
   readonly pairedDeviceAlerts: PairedDeviceAlerts;
-  readonly spoke: SpokeLinkService;
-  readonly failover: FailoverService;
-  /** The hub side of the wake service, and what a standing-in standby wakes with. */
-  readonly wake: WakeService;
+  /** Plan limits read from the computers linked to this one. */
+  readonly usage: LinkedComputerUsage;
   readonly reminders: ReturnType<typeof createDirectWake>;
   readonly restartReminders: () => void;
-  /** This host's side of the wake service as a spoke. */
-  readonly spokeWake: SpokeWakeService;
-  /** The hub side of push through the hub, and what a standing-in standby forwards with. */
-  readonly push: PushService;
-  /** This host's side of push through the hub as a spoke. */
-  readonly spokePush: SpokePushService;
   /** This host's own direct push sender service and what it sent to Apple and Google. */
   readonly directPush: PushSenderService;
   readonly phoneStatus: ReturnType<typeof createDirectPush>["status"];
   readonly directSent: DirectPushSendInput[];
-  /** The transport this host's notifications are sent through: the hub's way where the grant ticks Push, else its own direct sender. */
+  /** The transport this host's notifications are sent through: a linked sender where one is allowed, else its own. */
   readonly pushDelivery: PushDeliveryTransport;
-  /** The hub side of provisioning: offers, delivery, and the mirror it serves. */
+  /** The offers this host sends, their delivery, and the mirror it serves. */
   readonly provision: ProvisionService;
-  /** This host's side of provisioning as a spoke: proposals, apply, dismiss, auto-apply. */
+  /** The offers this host received: proposals, apply, dismiss, auto-apply. */
   readonly spokeProvision: SpokeProvisionService;
   /** What this host's services did with applied offers, and a switch to make them fail. */
   readonly provisioned: ProvisionedByOffer;
-  /** The hub side of hub-started sign-in: the question it relays and the outcome word it keeps. */
+  /** The sign-ins this host asked for, and the outcome word it keeps. */
   readonly signIn: SignInService;
-  /** This host's side of hub-started sign-in as a spoke. */
+  /** The sign-ins asked of this host. */
   readonly spokeSignIn: SpokeSignInService;
-  /** The acting hub's webhook receipt: its sealing key, each spoke's endpoints, and the queue. */
+  /** The half of webhooks that faces the internet: its sealing key, the addresses, and the queue. */
   readonly webhooks: HubWebhookService;
-  /** This host's own webhook endpoints, as a spoke. */
+  /** The half of webhooks that owns the addresses. */
   readonly spokeWebhooks: SpokeWebhookService;
-  /** The acting hub's visitor links: each spoke's signed grants, and the visitor routes. */
+  /** The half of read-only links that faces the internet: signed grants, and the visitor routes. */
   readonly visitors: HubVisitorService;
-  /** The acting hub's device relay. */
+  /** The half of the device relay that faces the internet. */
   readonly relayHub: HubRelayService;
-  /** This host's side of the device relay. */
+  /** The half of the device relay that owns the list of devices. */
   readonly spokeRelay: SpokeRelayService;
-  /** This host's own visitor links, as a spoke; its one thread is a fixed checkout thread. */
+  /** The half of read-only links that owns them; its one thread is a fixed checkout thread. */
   readonly spokeVisitors: SpokeVisitorService;
-  /** The owner unlock a paired client's merge may need here, over the same challenges the owner route issues. */
-  readonly pairedMergeUnlock: PairedMergeUnlockService;
-  /** Whether each owner approval answer needs its own unlock here, as a window on this host sets it. */
-  readonly ownerApprovalAnswerUnlock: OwnerApprovalAnswerUnlock;
   /** Whether the provider's own app on this host holds each sign-in; a test changes it as the person would in a terminal. */
   readonly accounts: Record<HubSignInKind, SignInAccountState>;
   /** The sign-in command this host's provider settings would show for each kind; unset means none. */
   readonly signInCommands: Partial<Record<HubSignInKind, string>>;
   /** While set, reading an account waits on it, so a test can interleave requests. */
   readonly accountGate: { current: Promise<void> | undefined };
-  /** Starts a new wake service over the same state, as a restart of the server does; `spokeWake` is then the new one. */
-  readonly restartSpokeWake: () => SpokeWakeService;
   /** The magic packets this host's wake service sent, as the fake socket saw them. */
   readonly magicPackets: Uint8Array[];
   /** This host's routines as the wake service may read them: a test edits it to schedule, disable, or remove one. */
@@ -303,7 +241,6 @@ export interface HubTestHost {
   readonly state: HubStatePort;
   readonly records: HubMembershipChangedPayload[];
   /** Changes to what members' agents may do here, kept apart from membership changes. */
-  readonly grantRecords: HubThreadActionsGrantChangedPayload[];
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
   /** This host's record of thread actions between members, both directions. */
@@ -314,49 +251,23 @@ export interface HubTestHost {
   };
   readonly journal: Journal;
   readonly connection: ReturnType<typeof openSqlite>;
-  /** This host's credential broker: the sign-ins it holds and the provider rows that take one. */
-  readonly credentials: TestCredentialBroker;
-  /** This host's Code postures, as the owner posture routes read and change them. */
-  readonly postures: TestPostureHost;
-  /** This host's Code wake switches, as the owner wake routes read and change them. */
-  readonly threadWakes: TestThreadWakeHost;
   readonly listener: PrivateListenerHostStatus;
   /** Serves this host's listener at another private address, as after a network change; its devices stay. */
   readonly moveListener: (address: string) => Promise<void>;
   /** Every request this host's listener answered, as `METHOD path`. */
   readonly requests: string[];
-  /** The listener, called as a signed member would call it. */
-  readonly hubLink: (request: Request) => Promise<Response | undefined>;
+  /** The listener, called as a linked computer would call it. */
+  /** What this computer's listener does with a request another computer signed. */
+  readonly hubLink: (request: Request, facts?: RemoteRouteFacts) => Promise<Response | undefined>;
   readonly signHostPayload: (payload: string) => string;
   readonly hostPublicKey: string;
   readonly privateKey: KeyObject;
-  /** Moves the clock the owner routes read; the rest of the host keeps real time. */
-  readonly clock: { offset: number };
-  /** Attaches a test public entrance so forwarded member requests reach its route table. */
-  readonly attachPublicEntrance: (entrance: Pick<PublicEntrance, "dispatchForwarded">) => void;
-  /** Forwards an admitted public request to the acting hub over the signed private transport. */
-  readonly forwardPublicRequest: (
-    envelope: PublicForwardEnvelope,
-  ) => Promise<PublicForwardAnswer | undefined>;
-  /** Forwards an admitted `/relay/v1` WebSocket upgrade to the acting hub over the signed private transport. */
-  readonly forwardPublicRelay: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
-}
-
-function isThreadActionsGrantChange(
-  change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload,
-): change is HubThreadActionsGrantChangedPayload {
-  return (
-    change.change === "accept-thread-actions-changed" ||
-    change.change === "peer-thread-actions-changed" ||
-    change.change === "peer-grant-level-changed"
-  );
 }
 
 export async function startHubTestHost(input: {
   readonly hostId?: string;
   readonly movePhones?: () => ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly moveReceiver?: Pick<PersonalThreadMoves, "receive">;
-  readonly ownerApprovals?: OwnerApprovalHost;
   readonly name: string;
   readonly address: string;
   readonly network: HubTestNetwork;
@@ -367,66 +278,50 @@ export async function startHubTestHost(input: {
   readonly sshRoute?: Parameters<typeof createDirectComputerLinks>[0]["sshRoute"];
   readonly directTransport?: (transport: HubTransport) => HubTransport;
   /**
-   * The relay address this host names as hub; absent, it works it out from
-   * its own state as a real hub does. A test names its loopback entrance here.
+   * The relay address this host names; absent, it works it out from its own
+   * entrance. A test names its loopback entrance here.
    */
   readonly relayAddress?: () => RelayAddress | undefined;
-  /** Wraps the transport this host's hub side sends through, so a test can hold a roster publication in flight. */
-  readonly hubTransport?: (transport: HubTransport) => HubTransport;
-  /** The authenticated product surface; the tests that prove a member reaches none of it pass a spy. */
+  /** The authenticated product surface; the tests that prove a linked computer reaches none of it pass a spy. */
   readonly productDispatch?: RemoteProductDispatch;
   /** What else hears that a device changed its own key, before the device has its answer. */
   readonly onDeviceKeyRotated?: () => void;
-  /** The clock the spoke role reads, so a test can let a device's inactivity window pass. */
+  /** The clock the links read, so a test can let one expire. */
   readonly now?: () => number;
-  /** Wraps the transport this host's failover side sends through, so a test can hold a hand-back in flight. */
-  readonly failoverTransport?: (transport: HubTransport) => HubTransport;
-  /** Wraps the transport this host's spoke side sends through, so a test can change state while an answer is awaited. */
-  readonly spokeTransport?: (transport: HubTransport) => HubTransport;
-  /** The failover time in milliseconds; absent, the roster's own. A test cannot wait five minutes. */
-  readonly failoverAfterMs?: number;
   /**
-   * The clock the wake service, the spoke's wake reports, and the member-link
-   * checks read, so a test can move to just before a routine is due. Every
-   * host in one test shares it.
+   * The clock the wake service and the services between linked computers read,
+   * so a test can move to just before a routine is due. Every host in one test
+   * shares it.
    */
   readonly wakeClock?: () => number;
-  /** How long before an occurrence the hub starts waking; absent, the service's own. */
-  readonly wakeLeadMs?: number;
   /** Makes the fake socket report that it could not send. */
   readonly wakeSocketFails?: boolean;
   /** Wraps the transport this host's wake reports go through, so a test can read the bodies sent. */
   readonly wakeTransport?: (transport: HubTransport) => HubTransport;
-  /** Wraps the transport this host hands sealed notifications to the hub through, so a test can read what is sent. */
+  /** Wraps the transport this host hands sealed notifications to a linked sender through, so a test can read what is sent. */
   readonly pushHandoffTransport?: (transport: HubTransport) => HubTransport;
   readonly sendOutcome?: (
     delivery: DirectPushSendInput,
   ) => DirectPushSendOutcome | Promise<DirectPushSendOutcome>;
-  /** How many forwards one spoke may ask of this host in a minute; absent, the service's own. */
-  readonly pushMaxPerMinute?: number;
   /** The release keys this host trusts for a mirrored update feed; absent, it cannot check one. */
   readonly updateFeedVerifier?: ProvisionHostPorts["verifyUpdateSignature"];
   /** How long a proposal this host holds stays open; absent, the service's own. */
   readonly proposalLifetimeMs?: number;
   /** How many proposals this host holds; absent, the service's own. */
   readonly maxProposals?: number;
-  /** How long one hub-link request waits before it counts as unreachable; absent, the service's own. A test cannot wait eight seconds. */
-  readonly hubLinkTimeoutMs?: number;
   /** Serve this host's listener over the shipped Node HTTP/WebSocket adapter (`nodeServe`) instead of the test HTTPS upgrade bridge. */
   readonly useNodeServe?: boolean;
   /** Asked-host thread provider for cross-computer thread status/read/state tests. */
   readonly peerThreadsHost?: PeerThreadsHostPort;
   readonly sharedForge?: SharedPullRequestForge;
-  /** What this host does when another member's agent acts on a thread here. */
+  /** What this host does when another computer's agent acts on a thread here. */
   readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
-  /** What this host does to hold a member's threads when a launch outruns a lowered grant. */
+  /** What this host does to hold a computer's threads when a launch outruns a lowered grant. */
   readonly peerThreadsHoldMember?: (memberId: string) => Promise<void>;
   /** How long this host's agents wait for an action on another computer to answer. */
   readonly remoteThreadsActTimeoutMs?: number;
   /** When true, omits `/api/computers/threads*` so the host behaves like an older build (404). */
   readonly peerThreadsDisabled?: boolean;
-  /** Replay the old membership policy for the pre-upgrade fixtures. */
-  readonly legacyPeerThreads?: boolean;
   /** Optional rate limit override for `/api/computers/threads*`. */
   readonly peerThreadsMaxPerMinute?: number;
 }): Promise<HubTestHost> {
@@ -542,45 +437,8 @@ export async function startHubTestHost(input: {
 
   const state = createHubStateStore(directory);
   const records: HubMembershipChangedPayload[] = [];
-  const grantRecords: HubThreadActionsGrantChangedPayload[] = [];
-  const keep = (change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload) => {
-    if (isThreadActionsGrantChange(change)) {
-      grantRecords.push(change);
-    } else {
-      records.push(change);
-    }
-  };
   const transport = createPinnedHubTransport(input.network.networkFor(input.address));
   let gateway: RemoteGateway | undefined;
-  const hubPairing = (): HubPairingPort | undefined => {
-    const administration = gateway?.localDeviceAdministration();
-    if (gateway === undefined || administration === undefined) return undefined;
-    const current = gateway;
-    return {
-      createTicket: (sourceClass) => {
-        const ticket = administration.createPairingTicket({ sourceClass });
-        return {
-          ticketId: String(ticket.ticketId),
-          ticketProof: ticket.ticketProof,
-          expiresAt: ticket.expiresAt,
-        };
-      },
-      approvedDeviceFor: (ticket) => current.approvedPairingDevice(ticket),
-      revokeDevice: (deviceId) => {
-        administration.revokeDevice({ deviceId });
-      },
-      deviceKeyFingerprint: (deviceId) => current.pairedDeviceKeyFingerprint(deviceId),
-      deviceActive: (deviceId) => deviceIsActive(administration, deviceId),
-      admitIntroducedDevice: (input) => current.admitIntroducedDevice(input),
-      deviceLifecycle: (deviceId, now) =>
-        deviceLifecycleAt(administration.listDevices(), deviceId, now),
-      deviceOrigin: (deviceId) =>
-        administration.listDevices().find((device) => device.deviceId === deviceId)?.origin,
-      endOwnerSessions: (deviceIds) => {
-        current.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
-      },
-    };
-  };
   const pairedDeviceAlerts = new PairedDeviceAlerts({
     state,
     journal,
@@ -589,80 +447,6 @@ export async function startHubTestHost(input: {
     localActorId: randomUUID(),
     uuid: randomUUID,
     now: Date.now,
-  });
-  const hub = new HubService({
-    usageLinks: () => direct,
-    state,
-    rosterKey: createRosterSigningKeyStore(directory),
-    identity: () => identity,
-    listener: () => listener,
-    pairing: hubPairing,
-    transport: input.hubTransport?.(transport) ?? transport,
-    record: keep,
-    onWindowAdmitted: (device) => {
-      pairedDeviceAlerts.raise(device);
-    },
-    onMemberJoinedDevice: (deviceId) => {
-      pairedDeviceAlerts.dropDevice(deviceId);
-    },
-    now: Date.now,
-  });
-  const spoke = new SpokeLinkService({
-    state,
-    identity: () => identity,
-    listener: () => listener,
-    transport: input.spokeTransport?.(transport) ?? transport,
-    devices: () => {
-      const administration = gateway?.localDeviceAdministration();
-      if (gateway === undefined || administration === undefined) return undefined;
-      const current = gateway;
-      return {
-        admitIntroducedDevice: (input) => current.admitIntroducedDevice(input),
-        deviceLifecycle: (deviceId, now) =>
-          deviceLifecycleAt(administration.listDevices(), deviceId, now),
-        deviceOrigin: (deviceId) =>
-          administration.listDevices().find((device) => device.deviceId === deviceId)?.origin,
-        revokeDevice: (deviceId) => {
-          administration.revokeDevice({ deviceId });
-        },
-        deviceActive: (deviceId) => deviceIsActive(administration, deviceId),
-        endActSessions: (deviceIds) => {
-          current.endDeviceSessions(deviceIds, HUB_ACT_WITHDRAWN_REASON);
-        },
-        deviceKeyFingerprint: (deviceId) => current.pairedDeviceKeyFingerprint(deviceId),
-        endOwnerSessions: (deviceIds) => {
-          current.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
-        },
-      };
-    },
-    record: keep,
-    serverBuildVersion: "0.1.0",
-    now: input.now ?? input.wakeClock ?? Date.now,
-  });
-  // Moves this host's clock for the owner routes only, so a challenge can
-  // outlive its minute without the test waiting for it.
-  const clock = { offset: 0 };
-  const ownerNow = () => Date.now() + clock.offset;
-  const failover = new FailoverService({
-    state,
-    identity: () => identity,
-    listener: () => listener,
-    pairing: hubPairing,
-    transport: input.failoverTransport?.(transport) ?? transport,
-    spoke,
-    record: (change) => records.push(change),
-    onMemberJoinedDevice: (deviceId) => {
-      pairedDeviceAlerts.dropDevice(deviceId);
-    },
-    now: Date.now,
-    ...(input.hubLinkTimeoutMs === undefined ? {} : { linkTimeoutMs: input.hubLinkTimeoutMs }),
-    noteHubWakeGeneration: (generation) => spokeWake.noteHubWakeGeneration(generation),
-    ...(input.failoverAfterMs === undefined
-      ? {}
-      : { failoverAfterMs: () => input.failoverAfterMs }),
-    handBackPublic: (link) =>
-      handBackPublicQueue({ webhooks, link, identity, transport, now: Date.now }),
-    onStandInFrozen: () => relayHub.closeAll(),
   });
   const wakeNow = input.wakeClock ?? Date.now;
   const magicPackets: Uint8Array[] = [];
@@ -673,37 +457,8 @@ export async function startHubTestHost(input: {
       return true;
     },
   };
-  const wake = new WakeService({
-    state,
-    identity: () => identity,
-    transport,
-    wakeOnLan,
-    record: (change) => records.push(change),
-    now: wakeNow,
-    ...(input.wakeLeadMs === undefined ? {} : { leadMs: input.wakeLeadMs }),
-  });
   const routines: WakeRoutineView[] = [];
   const schedulerPokes = { count: 0 };
-  let routineSerial = 0;
-  const makeSpokeWake = () =>
-    new SpokeWakeService({
-      state,
-      identity: () => identity,
-      transport: input.wakeTransport?.(transport) ?? transport,
-      spoke,
-      routines: () => routines,
-      scheduler: {
-        poke: () => {
-          schedulerPokes.count += 1;
-        },
-      },
-      hubUnreachable: () => failover.hubUnreachable(),
-      record: (change) => records.push(change),
-      now: wakeNow,
-      // Distinct, well-formed ids so a test can tell routines apart without reading the map.
-      newRoutineId: () => `routine${String((routineSerial += 1)).padStart(16, "0")}`,
-    });
-  let spokeWake = makeSpokeWake();
   // Direct sending with an in-memory credential store and a sender that records what reached Apple and Google.
   const directCredentials = new Map<string, string>();
   const directPush = new PushSenderService({
@@ -739,33 +494,9 @@ export async function startHubTestHost(input: {
       broadcast: async () => ({ outcome: "unavailable" as const }),
     },
   };
-  const push = new PushService({
-    state,
-    identity: () => identity,
-    transport,
-    direct: {
-      enabled: () => directPush.allowsForwarding(),
-      sender: directSender,
-    },
-    readHeldSecrets: async () => ({ status: "ready", values: [] }),
-    record: (change) => records.push(change),
-    now: wakeNow,
-    ...(input.pushMaxPerMinute === undefined ? {} : { maxPerMinute: input.pushMaxPerMinute }),
-    ...(input.hubLinkTimeoutMs === undefined ? {} : { linkTimeoutMs: input.hubLinkTimeoutMs }),
-  });
-  const spokePush = new SpokePushService({
-    state,
-    identity: () => identity,
-    transport: input.pushHandoffTransport?.(transport) ?? transport,
-    spoke,
-    hubUnreachable: () => failover.hubUnreachable(),
-    record: (change) => records.push(change),
-    now: wakeNow,
-    ...(input.hubLinkTimeoutMs === undefined ? {} : { linkTimeoutMs: input.hubLinkTimeoutMs }),
-  });
   const pushDelivery = createHubPushDeliveryTransport({
     audience: directPush.audience,
-    // These synthetic registrations opt in to the checked labels to exercise the hub's second check.
+    // These synthetic registrations opt in to the checked labels to exercise the sender's second check.
     showLabels: () => true,
     direct: createDirectPushDeliveryTransport({
       pushSender: directPush,
@@ -773,7 +504,7 @@ export async function startHubTestHost(input: {
     }),
     handoff: () => computerPush.handoff,
   });
-  // This host's own services for each kind of offer, as fakes a test reads: what the spoke
+  // This host's own services for each kind of offer, as fakes a test reads: what it
   // would change, add, or author is recorded here, and a test can make any of them fail.
   const provisioned: ProvisionedByOffer = {
     channel: undefined,
@@ -795,7 +526,6 @@ export async function startHubTestHost(input: {
     state,
     identity: () => identity,
     transport,
-    spoke,
     ports: {
       updateChannel: {
         current: () => provisioned.channel,
@@ -825,7 +555,7 @@ export async function startHubTestHost(input: {
           provisioned.routines.push({
             displayName: offer.displayName,
             projectId,
-            // The spoke's own window authors it, never the hub that offered it.
+            // The person's own window authors it, never the computer that offered it.
             authoredBy: "local-window",
           });
           return { status: "applied" };
@@ -861,7 +591,6 @@ export async function startHubTestHost(input: {
     state,
     identity: () => identity,
     transport,
-    spoke,
     ports: {
       accountState: async (kind) => {
         await accountGate.current;
@@ -872,34 +601,19 @@ export async function startHubTestHost(input: {
     record: (change) => records.push(change),
     now: wakeNow,
   });
-  const standbyGranted = () => spoke.hubMayUse("standby").status === "allowed";
-  const webhookLinks = {
+  const ownMemberId = () => String(hostId);
+  const publicAccess = publicServiceAccess(state, () => identity);
+  const publicServices = connectOwnPublicServices({
     state,
     identity: () => identity,
-    transport,
-    now: wakeNow,
-    standbyGranted,
     own: () => ({ webhooks, visitors, spokeWebhooks, spokeVisitors, relay: relayHub, spokeRelay }),
-  };
-  const publicAccess = publicServiceAccess(
-    state,
-    () => identity,
-    (item) => spoke.hubMayUse(item).status === "allowed",
-  );
-  const servesPublicNow = publicAccess.serving;
+  });
   const webhooks = new HubWebhookService({
     state,
     identity: () => identity,
-    hubMemberId: () => hub.hubMemberId(),
-    serving: servesPublicNow,
-    send: (spokeMemberId, envelope) =>
-      sendWebhookDelivery(
-        { ...webhookLinks, selfMemberId: () => hub.hubMemberId() },
-        spokeMemberId,
-        envelope,
-      ),
-    wake: async (spokeMemberId) => void (await wake.wakeForDelivery(spokeMemberId)),
-    servesOwnEndpoints: () => servesOwnPublicEndpoints(state.load()),
+    hubMemberId: ownMemberId,
+    serving: publicAccess.serving,
+    send: publicServices.deliverWebhook,
     record: (change) => records.push(change),
     now: wakeNow,
   });
@@ -907,7 +621,7 @@ export async function startHubTestHost(input: {
     state,
     publicGranted: publicAccess.endpoints,
     remoteAccessPaused: () => false,
-    hub: spokeWebhookHubPort(webhookLinks),
+    hub: publicServices.webhookHub,
     record: (change) => records.push(change),
     now: wakeNow,
     bodies: webhookBodyFiles(directory),
@@ -925,7 +639,7 @@ export async function startHubTestHost(input: {
     state,
     publicGranted: publicAccess.visitors,
     remoteAccessPaused: () => false,
-    hub: spokeVisitorHubPort(webhookLinks),
+    hub: publicServices.visitorHub,
     signing: () => ({
       memberId: publicAccess.signer(),
       publicKey: identity.signing.hostPublicKey,
@@ -937,52 +651,29 @@ export async function startHubTestHost(input: {
   });
   const visitors = new HubVisitorService({
     state,
-    serving: servesPublicNow,
-    standingIn: () => !publicAccess.local() && !hub.status().enabled && servesPublicNow(),
+    serving: publicAccess.serving,
     remoteAccessPaused: () => false,
-    hubMemberId: () => hub.hubMemberId(),
+    hubMemberId: ownMemberId,
     rosterFingerprintFor: publicAccess.fingerprint,
-    ask: (spokeMemberId, request) =>
-      askVisitorSpoke(
-        { ...webhookLinks, selfMemberId: () => hub.hubMemberId() },
-        spokeMemberId,
-        request,
-      ),
-    publicOrigin: () => hubPublicOrigin(state.load(), hub.hubMemberId()),
+    ask: publicServices.askVisitorLink,
+    publicOrigin: () => hubPublicOrigin(state.load(), ownMemberId()),
     record: (change) => records.push(change),
     now: Date.now,
   });
   const relayHub = new HubRelayService({
     state,
-    serving: servesPublicNow,
-    standingIn: () => !publicAccess.local() && !hub.status().enabled && servesPublicNow(),
-    members: () => servingRosterMemberIds(state.load()),
-    hubMemberId: () =>
-      hub.status().enabled
-        ? hub.hubMemberId()
-        : String(state.load().link?.hubMemberId ?? hub.hubMemberId()),
-    openTunnel: (targetMemberId, fingerprint) =>
-      openRelayTunnel(
-        {
-          ...webhookLinks,
-          selfMemberId: () => hub.hubMemberId(),
-          network: input.network.networkFor(input.address),
-        },
-        targetMemberId,
-        fingerprint,
-      ),
+    serving: publicAccess.serving,
+    hubMemberId: ownMemberId,
+    openTunnel: publicServices.openRelayTunnel,
     record: (change) => records.push(change),
     address:
       input.relayAddress ??
-      (() =>
-        hub.status().enabled || publicAccess.local()
-          ? hubRelayAddress(state.load(), hub.hubMemberId())
-          : undefined),
+      (() => (publicAccess.serving() ? hubRelayAddress(state.load(), ownMemberId()) : undefined)),
   });
   const spokeRelay = new SpokeRelayService({
     state,
     relayGranted: publicAccess.relay,
-    hub: spokeRelayHubPort(webhookLinks),
+    hub: publicServices.relayHub,
     devices: () =>
       (gateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
         deviceId: String(device.deviceId),
@@ -993,28 +684,14 @@ export async function startHubTestHost(input: {
     serve: (socket, facts) => gateway?.listener()?.serveRelayed(socket, facts) ?? false,
     record: (change) => records.push(change),
   });
-  const forwardRelay = createForwardRelayToActingHub({
-    state,
+  const usage = new LinkedComputerUsage({
+    links: () => direct,
     identity: () => identity,
+    transport: input.directTransport?.(transport) ?? transport,
     now: Date.now,
-    followingStandby: () => failover.status().followingStandby,
-    network: input.network.networkFor(input.address),
   });
-  input.cleanups.push(() => forwardRelay.closeAll());
-  let attachedPublicEntrance: Pick<PublicEntrance, "dispatchForwarded"> | undefined;
-  const hubLinkRoutes = createHubLinkRouteHandler({
-    usageLinks: () => direct,
-    hub,
-    spoke,
-    failover,
-    wake,
-    spokeWake,
-    push,
-    spokePush,
-    provision,
-    spokeProvision,
-    signIn,
-    spokeSignIn,
+  const usageRoute = createLinkedComputerUsageRoute({
+    links: () => direct,
     readUsageLimits: () =>
       decodeProviderUsageLimitsSnapshot({
         version: 1,
@@ -1029,73 +706,7 @@ export async function startHubTestHost(input: {
           },
         ],
       }),
-    webhooks,
-    spokeWebhooks,
-    visitors,
-    spokeVisitors,
-    relay: relayHub,
-    spokeRelay,
-    publicEntrance: {
-      dispatchForwarded: async (envelope) =>
-        attachedPublicEntrance === undefined
-          ? { status: 404, headers: {}, body: "" }
-          : attachedPublicEntrance.dispatchForwarded(envelope),
-    },
-    publicState: () => state.load(),
-    ...(input.wakeClock === undefined ? {} : { now: input.wakeClock }),
   });
-  const credentials = new TestCredentialBroker();
-  const postures = new TestPostureHost();
-  const threadWakes = new TestThreadWakeHost();
-  const credentialCopy = new OwnerCredentialCopyService({
-    broker: credentials,
-    identity: () => identity,
-    target: (memberId) => spoke.memberTarget(memberId),
-    transport,
-    authenticate: (request) => spoke.authenticatePeer(request),
-    ownerIsCurrent: (ownerMemberId) => {
-      const context = spoke.ownerContext();
-      return (
-        context !== undefined &&
-        context.owners.some((owner) => String(owner.memberId) === ownerMemberId) &&
-        !context.inactiveDeviceMemberIds.includes(ownerMemberId)
-      );
-    },
-    record: (change) => records.push(change),
-    now: Date.now,
-  });
-  const ownerUnlock = new OwnerUnlockService({
-    now: ownerNow,
-    hostMemberId: () => hub.hubMemberId(),
-  });
-  const pairedMergeUnlock = new PairedMergeUnlockService({
-    state,
-    hub,
-    spoke,
-    unlock: ownerUnlock,
-    record: (change) => records.push(change),
-  });
-  const ownerApprovalAnswerUnlock = new OwnerApprovalAnswerUnlock({
-    state,
-    record: (change) => records.push(change),
-  });
-  const hubOwnerRoutes = createHubOwnerRouteHandler({
-    ...(input.ownerApprovals === undefined ? {} : { approvals: input.ownerApprovals }),
-    approvalAnswerNeedsOwnUnlock: () => ownerApprovalAnswerUnlock.required(),
-    hub,
-    spoke,
-    unlock: ownerUnlock,
-    postures,
-    threadWakes,
-    credentials: credentialCopy,
-    provision: spokeProvision,
-    signIn,
-    spokeSignIn,
-    record: (change) => records.push(change),
-    now: ownerNow,
-  });
-  const peerCredentialRoutes = createPeerCredentialRouteHandler({ copy: credentialCopy });
-  const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
   const reopenLinks = () =>
     createDirectComputerLinks({
       ...(input.movePhones ? { movePhones: input.movePhones } : {}),
@@ -1116,7 +727,6 @@ export async function startHubTestHost(input: {
     now: wakeNow,
     local: directPush,
     sender: directSender,
-    legacy: spokePush,
     readHeldSecrets: async () => ({ status: "ready", values: [] }),
   });
   const makeReminders = () =>
@@ -1172,7 +782,7 @@ export async function startHubTestHost(input: {
     clock: isoNow,
   });
   const actionsHost = input.peerThreadActionsHost;
-  const threadSenders = input.legacyPeerThreads ? memberSenders : direct.senders;
+  const threadSenders = direct.senders;
   const peerThreadsRoutes =
     input.peerThreadsDisabled === true || input.peerThreadsHost === undefined
       ? undefined
@@ -1224,7 +834,6 @@ export async function startHubTestHost(input: {
       namesProtectedPath: (text) => text.includes("~/.ssh/"),
     });
     const sync = createPersonMemorySyncTransport({
-      senders: memberSenders,
       links: direct,
       identity: () => identity,
       transport: input.directTransport?.(transport) ?? transport,
@@ -1243,7 +852,7 @@ export async function startHubTestHost(input: {
   });
   const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
     (input.moveReceiver && (await moves.route(request, input.moveReceiver))) ??
-    (await hubLinkRoutes(request, facts)) ??
+    (await usageRoute(request)) ??
     (await reminders.route(request, facts)) ??
     (await computerPush.route(request, facts)) ??
     (await directSetup(request, facts, direct, provision, spokeProvision)) ??
@@ -1251,8 +860,7 @@ export async function startHubTestHost(input: {
     (await sharing.route(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await memoryRoute?.(request, facts)) ??
-    (await peerCredentialRoutes(request)) ??
-    hubOwnerRoutes(request);
+    endedGroupRoutes(request);
 
   const lan = new Map<string, { readonly origin: string; readonly fetch: ServeOptions["fetch"] }>();
   const serve: Serve = (serveOptions) => {
@@ -1282,8 +890,6 @@ export async function startHubTestHost(input: {
       signing: identity.signing,
       webAssets: () => Promise.resolve(new Response("web", { status: 200 })),
       hubLink,
-      ownerDeviceActsAsPerson: (deviceId) =>
-        hub.ownerDeviceActsAsPerson(deviceId) || spoke.ownerDeviceActsAsPerson(deviceId),
       pushStatus: computerPush.status,
       relayAddressFor: (deviceId) => spokeRelay.relayAddressFor(deviceId),
       onDeviceRemoved: (deviceId) => {
@@ -1404,26 +1010,14 @@ export async function startHubTestHost(input: {
     networkPort,
     administration,
     gateway,
-    hub,
+    usage,
     pairedDeviceAlerts,
-    spoke,
-    failover,
-    wake,
-    get spokeWake() {
-      return spokeWake;
-    },
     get reminders() {
       return reminders;
     },
     restartReminders: () => {
       reminders = makeReminders();
     },
-    restartSpokeWake: () => {
-      spokeWake = makeSpokeWake();
-      return spokeWake;
-    },
-    push,
-    spokePush,
     directPush,
     phoneStatus: computerPush.status,
     directSent,
@@ -1439,8 +1033,6 @@ export async function startHubTestHost(input: {
     spokeVisitors,
     relayHub,
     spokeRelay,
-    pairedMergeUnlock,
-    ownerApprovalAnswerUnlock,
     accounts,
     signInCommands,
     accountGate,
@@ -1449,7 +1041,6 @@ export async function startHubTestHost(input: {
     schedulerPokes,
     state,
     records,
-    grantRecords,
     direct,
     sharing,
     reopenLinks,
@@ -1459,9 +1050,6 @@ export async function startHubTestHost(input: {
     startPersonMemory,
     journal,
     connection,
-    credentials,
-    postures,
-    threadWakes,
     listener,
     moveListener: async (moved) => {
       await gateway?.stop();
@@ -1482,19 +1070,43 @@ export async function startHubTestHost(input: {
     signHostPayload,
     hostPublicKey: publicDer.toString("base64url"),
     privateKey: keys.privateKey,
-    clock,
-    attachPublicEntrance: (entrance) => {
-      attachedPublicEntrance = entrance;
-    },
-    forwardPublicRequest: (envelope) =>
-      forwardToActingHub({
-        state,
-        identity: () => identity,
-        transport,
-        envelope,
-        now: Date.now(),
-        followingStandby: failover.status().followingStandby,
-      }),
-    forwardPublicRelay: forwardRelay.handle,
   };
+}
+
+/** Saves what the person at `host` decides about `peer`, as their own window does. */
+export async function allowComputer(
+  host: HubTestHost,
+  peer: HubTestHost,
+  access: Partial<ComputerLinkAccess>,
+): Promise<void> {
+  const command = decodeComputerLinkCommand({
+    kind: "approve",
+    peer: peer.direct.endpoint(),
+    expectedVersion: host.direct.permissionVersion(peer.hostId),
+    access: {
+      incoming: "off",
+      outgoing: false,
+      projects: "all",
+      sendMoves: false,
+      receiveMoves: false,
+      ...access,
+    },
+  });
+  if (command.kind !== "approve") throw new Error("Expected an approval.");
+  const saved = await host.direct.change(
+    command,
+    decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+    () => true,
+  );
+  if (saved.status !== "saved") throw new Error(JSON.stringify(saved));
+}
+
+/** Links two computers so agents on `asker` may act on `asked` as `access` says. */
+export async function linkForThreads(
+  asker: HubTestHost,
+  asked: HubTestHost,
+  access: Partial<ComputerLinkAccess> = { incoming: "ask" },
+): Promise<void> {
+  await allowComputer(asked, asker, access);
+  await allowComputer(asker, asked, { outgoing: true });
 }

@@ -314,7 +314,7 @@ describe("Desktop pane routes", () => {
     ).toBe(400);
   });
 
-  it("asks for the person's machines from a local window or person-paired device, never a hub-introduced device", async () => {
+  it("asks for the person's machines from a local window or person-paired device, never an unproved device", async () => {
     const { handler, service } = routes();
     const request = { kind: "recipe-machines", providerId: "cua", placementId: "other-machine" };
     const local = await handler(post("/api/code/desktops", request));
@@ -350,7 +350,7 @@ describe("Desktop pane routes", () => {
     expect(service.recipeMachines).toHaveBeenCalledTimes(3);
   });
 
-  it("reads and sets the monthly spend cap for a local window or person-paired device, never a hub-introduced device", async () => {
+  it("reads and sets the monthly spend cap for a local window or person-paired device, never an unproved device", async () => {
     const { handler, service } = routes();
     const set = { kind: "set-spend-cap", monthlyCapUsdCents: 5_000 };
     const local = await handler(post("/api/code/desktops", set));
@@ -401,7 +401,7 @@ describe("Desktop pane routes", () => {
     expect(service.setSpendCap).toHaveBeenCalledTimes(3);
   });
 
-  it("changes the lease settings for a person at a local window or on a device they paired, as that device, never for a hub-introduced device", async () => {
+  it("changes the lease settings for a person at a local window or on a device they paired, as that device, never for an unproved device", async () => {
     const { handler, service } = routes();
     const set = { kind: "set-lease-settings", confirmBilledDesktops: false, leasesPerThread: 4 };
     const local = await handler(post("/api/code/desktops", set));
@@ -480,7 +480,7 @@ describe("Desktop pane routes", () => {
     const { handler } = routes();
     await expect(handler(post("/api/code/board", {}))).resolves.toBeUndefined();
   });
-  it("allows preview decisions from a local window or person-paired device and refuses hub-introduced devices before dispatch", async () => {
+  it("allows preview decisions from a local window or person-paired device and refuses unproved devices before dispatch", async () => {
     const previews = vi.fn<
       NonNullable<Parameters<typeof createDesktopPaneRouteHandler>[0]["previews"]>
     >(async () => ({ status: "preview-state", available: true }));

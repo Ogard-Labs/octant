@@ -34,6 +34,8 @@ export interface SidebarRowDropState {
   readonly shelf?: "snoozed" | "completed";
   /** The row was dragged from the Pinned group, not just a pinned thread elsewhere. */
   readonly fromPinned?: boolean;
+  /** A Project conversation: its Project owns everything but its pin. */
+  readonly pinOnly?: boolean;
 }
 
 /**

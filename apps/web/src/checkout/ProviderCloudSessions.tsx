@@ -123,7 +123,11 @@ export function ProviderCloudSessions(props: {
     }
   };
   return (
-    <OctantCollapsible className="provider-cloud-sessions" summary="Provider cloud sessions">
+    <OctantCollapsible
+      chevron="end"
+      className="provider-cloud-sessions"
+      summary="Provider cloud sessions"
+    >
       <p>
         Run a separate task in this provider's remote sandbox. Your thread and checkout stay local.
       </p>

@@ -54,7 +54,10 @@ direct a different coordinator’s worker.
 The Project conversation has no delivery or Done action, while still allowing
 host-checked **Done when** watches on pull requests and worker threads. Its
 backing Code thread carries checkout and delivery defaults for the workers it
-starts. The Project owns its lifecycle. Workers assigned from a detached
+starts. The Project owns its lifecycle: archive, settle, snooze, rename, move and
+Done are refused. Pinning it in Activity is allowed and is separate from the
+icon rail, and its working folder can change inside the Project like any
+thread's. Workers assigned from a detached
 Project checkout start at the commit recorded when the conversation opened.
 Work Projects support the same lasting Project conversation binding
 (`work-project-conversation` / `folder.project-conversation-bound@1`, opened via
@@ -179,8 +182,13 @@ make changes itself.
   the rounds nor the hourly count stops the next wake. That is advice: `wait`
   stays offered. The roster explains other computers only while one is linked or
   holds a worker of its.
-- **It is set apart in the workspace, and its workers live inside it.** A
-  coordinator sits in its own section at the top of its Project. Its workers are
+- **It is set apart in the workspace, and its workers live inside it.** Inside
+  an expanded active Code or Work Project, rows sit in one compact list with no
+  sub-heading. **Project conversation** comes first, then named single-Project
+  coordinators, then ordinary threads. A named coordinator whose recorded scope
+  spans more than one Project appears once in a collapsible **Across Projects**
+  section above the Projects tree, hidden when empty
+  ([Workspace: Coordinators](workspace.md#coordinators)). Its workers are
   not part of the thread list: by default they are not listed in the sidebar or
   on the board, and a person reaches them from the coordinator's Workers panel,
   the worker cards in its transcript, and Needs you. The **Show workers**
@@ -314,9 +322,9 @@ its original ID. A missing reply never moves the assignment elsewhere.
 
 - **Discovery.** `octant_threads list` reports eligible Projects in
   `members[].mayDo.workerProjects` under the destination's
-  [thread grants](hub-and-spokes.md#messaging-between-members). A Code
+  [thread grants](hub-and-spokes.md#messaging-between-computers). A Code
   coordinator starts Code workers and a Work coordinator starts Work workers.
-  A restricted device, helper, Plan turn or thread held to another member
+  A restricted device, helper, Plan turn or thread held to another computer
   cannot start linked workers.
 - **Placement.** A single `start` takes the usual title, prompt and optional
   level, plus either `member` and `projectId` or an ordered `targets` array of
@@ -428,9 +436,13 @@ request clears both. A restart forgets them.
   meanwhile is left alone, and the model they chose is not marked down for
   the earlier failure. The host knows a turn failed before any output only when the
   provider recorded a session for it; a turn whose provider never got that far
-  is left as it is, and the coordinator hears of it as a state notice. A next
-  model that would ask a person first, or none at all, leaves the worker too.
-  The prompt is kept in memory for up to 15 minutes for this, never journaled.
+  is left as it is, and the coordinator hears of it as a state notice. When the
+  next eligible replacement model sits in a role with **Ask before using**, the
+  host does not move the worker automatically; instead it creates a versioned
+  [first-turn fallback review](#delegation-preview) with the same 15-minute
+  in-memory prompt lifetime, expiring the pending offer after 15 minutes. When
+  no eligible model remains, the worker stays as it is. The prompt is kept in
+  memory for up to 15 minutes for this, never journaled.
 - **Ask before using.** A start whose role has **Ask before using** becomes a
   proposal through the proposal path below, even under Start without asking,
   and a retry that climbs into such a role asks too; a named model asks when a
@@ -563,15 +575,50 @@ on). The person's fallback list is their consent (maintainer decision,
   state notice. With the box off it pauses too, and the coordinator may start
   a worker on the fallback itself.
 - **Staged starts (`after` and `baseFromDependency`).** A local Code `start`
-  may pass `after` (1–8 references to sibling workers of this coordinator) and,
-  with one dependency, `baseFromDependency: true`. While any prerequisite is
-  still open under Start without asking, the host queues the start durably in
-  the journal (`coordinator-staged-start`), counts it toward the open-worker
-  bound, lists it in the coordinator's host-fact roster, and dispatches it
-  through ordinary start admission once every prerequisite settles (using the
-  settled worker's delivery branch when `baseFromDependency` is set). If a
-  prerequisite is archived without settling, the staged start becomes
-  `blocked` and wakes the coordinator.
+  may pass `after` (1–8 references to sibling workers or pending sibling
+  proposals of this coordinator) and, with one dependency,
+  `baseFromDependency: true`. While any prerequisite is still open under Start
+  without asking — or when a person approves a dependent proposal in
+  [Delegation preview](#delegation-preview) — the host queues the start durably
+  in the journal (`coordinator-staged-start`) without creating a worker thread
+  yet, counts it toward the open-worker bound, lists it in the coordinator's
+  host-fact roster and dependency graph, and dispatches it through ordinary
+  start admission once every prerequisite settles (using the settled worker's
+  delivery branch when `baseFromDependency` is set). Recorded prerequisites are
+  also stored on the created worker thread (`coordinatorAfter`) so the
+  dependency graph survives restarts without inferring links. If a prerequisite
+  is archived without settling, the staged start becomes `blocked` and wakes the
+  coordinator without offering to retry the archived worker. The same holds
+  for a prerequisite that can no longer settle: a worker thread that was
+  deleted or moved to another Project, a proposal a person declined, or a
+  queued start that ended without a worker. The reason names which one and
+  what happened to it. A queued start that made its worker and then stopped
+  because the first turn did not begin is not one of these. Its worker exists
+  and a person can retry it, so work queued after it waits for that worker.
+  Until a turn begins on that worker the graph shows it as blocked with the
+  recorded reason, never as finished, so the wait has a cause a person can
+  read. It keeps reading so when the worker's thread is deleted. A worker
+  started at once whose first turn was refused has no such record. The
+  coordinator is told in the start's answer, and the graph still shows that
+  worker as finished. Deleting a thread keeps no record that it had settled,
+  so the host does not count a deleted prerequisite as done. Marking the
+  coordinator Done cancels its queue. The host therefore never settles a
+  thread by itself while that thread has a queued start, whether for
+  inactivity, a quiet routine or a merged pull request. This matters for a
+  Project conversation that proposes work, which is not a marked coordinator
+  and so is within reach of those rules. The hard line is that approved work
+  is dropped only by a person's act. A person's Mark done still cancels it.
+  Archiving a thread cancels its queue as settling does. An agent's settle or
+  archive of a thread with approved work queued is therefore refused when no
+  person was asked about it. Under Strict the person approves that very
+  action first, so it goes through as theirs. Starts a thread queued by
+  itself, which no person approved, are its own to drop either way. The same
+  refusal meets an outside agent that archives under a grant. The person
+  ticked `archive_thread` for the grant once, which is not an answer about
+  this thread. The refusal does not reach a hub member's device, which a
+  person holds, or a local command-line session without a grant. That session
+  holds the person's own window authority, and the host cannot tell its
+  commands from the person's.
 - **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).
@@ -620,7 +667,7 @@ restrict that can do it for the whole host or for one Project.
   on the requested provider and model when the window can select them, starts
   its mode at the requested level, and offers no mode above it. A paired browser
   or phone reviews and answers the same proposals as a window does (maintainer
-  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer".
+  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer".
 
 Rationale: the person who enables a coordinator asked for work to happen without
 a click per thread, and a worker can do nothing a person could not have started
@@ -694,17 +741,7 @@ capped ([Starting workers](#starting-workers)).
   wakes the worker only when its switch is on. A person can stop a worker from
   waking for its coordinator with **Wake for coordinator** in the worker's
   row menu or pane header menu, journaled with its principal.
-- **From a paired device.** A device the host's own person paired sets these switches as a local window does (maintainer decision, 2026-11-12; built on the server). A device the host knows only through the hub's roster sets them only as an owner device, which may set **Wake when a message
-  arrives** and **Wake for coordinator** (never the coordinator role) through
-  the owner routes `code-threads/wake/read` and `code-threads/wake/change`. Each
-  change needs its own fresh unlock, is checked against a digest of the current
-  thread and Project, and is journaled as the owner device; refusals are
-  `not-found`, `not-a-worker`, `wake-stale`, and `refused`. A roster member that is not an owner device cannot set them, and an agent never can. The owner access recovery
-  screen
-  on the phone and in a browser's owner section shows them for a chosen Code
-  thread: **Read wake switches** (covered by an open administration session),
-  then a Turn on or Turn off per switch, each asking for its own unlock, after
-  which the reading is dropped and each refusal is stated in words.
+- **From a paired device.** A device the host's own person paired sets these switches as a local window does (maintainer decision, 2026-11-12; built on the server). An unproved device cannot set them, and an agent never can.
 - **Worker to coordinator.** A worker uses `send` to its coordinator. Making a
   thread a coordinator turns on its **Wake when a message arrives** switch, as
   part of the person's journaled change; the person can turn it off as on any
@@ -895,9 +932,30 @@ workers itself.
   and journals the optional `coordinatorDoneWhen` field on
   `thread.updated@1` (backward-compatible so older journals without it
   replay cleanly). Only a person at a local window or a device the host's own
-  person paired may set or clear it; agents, routines, hub-roster devices, and
+  person paired may set or clear it; agents, routines, unproved devices, and
   agent-grant sessions are refused. **Stop coordinating** drops it with the
   role, and a new thread creation command may not carry it.
+- **Exact revision matching.** A `pull-request-checks-green` condition matches
+  the exact repository (`owner/name`), pull request number, and current branch
+  head revision (`headSha`). A check result observed against an older revision
+  (`checksHeadSha !== headSha`) is reported as stale and never clears the
+  condition. The verdict comes only from the host's forge read of the pull
+  request's required checks. The pull request row the host keeps for its
+  lists counts every check, required or not, and can be older than the forge
+  read, so it never supplies or overrides a verdict: one red optional check
+  does not hold the condition open, and an all-passing row does not meet it.
+  That row shows one thing, that a verdict is out of date. If its head moved
+  while the host was reading, or has moved since, the check result reads as
+  stale for the new revision until the next forge read. Forge reads are kept
+  in memory for each coordinator separately, so a read made for another
+  coordinator that only waits for the same pull request to merge, and so
+  carries no checks, does not replace it. A condition the host recorded as
+  met is not read again. After a restart its items therefore show that
+  recorded outcome, where "not read yet" would stay for good. A `thread-done`
+  condition stays open until the host accepts settlement (`markedDoneAt` or
+  host-recorded settlement). `Done when`
+  conditions remain strictly separate from recorded worker prerequisite edges
+  in the dependency graph.
 - **Host-checked schedule with backoff.** The host evaluates each active
   coordinator's condition on a per-coordinator schedule starting at 30 seconds
   and backing off exponentially up to 15 minutes while the same items remain
@@ -1203,6 +1261,197 @@ below the workers. The task of a run is text its worker's agent wrote, as a
 worker's title is, and the window already lists that; what the worker found
 stays behind the worker. Reading facts through the coordinator is the smallest
 widening that shows the orchestration (maintainer request, 2026-11-11).
+
+## Delegation preview
+
+Both named coordinators and permanent Project conversations present an
+expandable **Delegation preview** above the composer whenever workers are
+proposed for approval, an automatic-start routing record is available, or a
+first-turn replacement model requires consent.
+
+- **Strictly read-only inspection.** Expanding, collapsing, or inspecting the
+  Delegation preview never launches a worker, creates a checkout, consumes a
+  start, or calls a model.
+- **Exact scope and separated earlier spend.** Each proposed assignment shows
+  its destination Project, approved folder or checkout, branch base (or
+  prerequisite branch), role, provider and model, selection reason, effective
+  starting access, destination restrictions, and recorded prerequisites, making
+  parallel immediate starts and prerequisite-gated assignments distinct. Spend
+  and results from earlier completed workers stay separated from the proposed
+  assignments, keeping provider-reported charges, API-equivalent usage, and
+  unpriced usage distinct. Unpriced usage is never counted as `$0`.
+- **No cost stated for work that has not run.** The preview gives no figure for
+  a proposed assignment, for the plan, or for a replacement model. The host
+  cannot know how long a worker's conversation will run, and a figure built
+  from an assumed size is the same for every task of that size, so it reads as
+  knowledge the host does not have. The cost of this choice is that a person
+  approves without a number. Spend ceilings are the limit and apply at
+  dispatch, and what earlier workers recorded is the guide (maintainer
+  decision, 2026-12-29).
+- **Eligible pre-approval edits and host versioning.** Where policy allows, the
+  person may adjust a proposed assignment's model or starting access before
+  approval. Every proposal revision is versioned and revalidated on the host
+  (`edit-planner-work-proposal`) before approval or dispatch. The access choice
+  sets a level and nothing else. Plan is the read-only level and is offered
+  under its own name; Strict is a separate protection, so no level is named
+  for it and choosing a level never changes it. A proposal carries no Strict
+  of its own and the host stamps none on a worker it starts: the worker
+  resolves Strict for itself from its Project and Settings
+  ([Strict](approvals.md#guardrail-levels-and-strict)), so a proposal made
+  while Strict was off cannot start a worker with Strict off after someone
+  turned it on. Incompatible
+  choices (such as Plan on an editing assignment), stale
+  revisions, unavailable models, fixed-level locks, Project ceilings, and
+  independent review rules are refused and explained clearly before approval.
+- **Hold, resume, and safe batch dispatch.** The person may hold the plan for
+  review (`hold-planner-work-proposal`), resume it
+  (`resume-planner-work-proposal`), approve eligible assignments together
+  (starting immediate ones in parallel and queueing prerequisite-gated ones via
+  `queue-planner-work-proposal` without creating their threads yet), or review
+  and decline individual proposals. The host rechecks grants, scope,
+  availability, capacity, spend limits, and dependencies before dispatch,
+  reporting partial outcomes cleanly so retries never create duplicate workers.
+  A queued assignment starts as the person approved it: at that level, on the
+  model the preview showed (the coordinator's model at approval when the
+  proposal names none), and without the coordinator's auto-approve, exactly as
+  an assignment approved to start at once. A prerequisite that reopens while
+  the host dispatches leaves the same queued assignment waiting.
+  A person can decline a queued assignment until the host begins creating its
+  worker. The decline and the cancelled start are one journal transaction.
+  Hold does not apply, since it exists for a proposal nobody has approved yet.
+  While the worker is being created the host refuses the decline and points
+  at the worker instead. The hard line is that the record never reads
+  declined for an assignment whose worker started. Once that worker exists
+  the proposal reads as confirmed with it, the same as one approved to start
+  at once. A worker that exists was started, also when its first turn was
+  refused and when the host stopped before it recorded the start. The worker
+  of a queued assignment takes the proposal's id, so the host finds it by
+  that id. On its next sweep the host records such a worker before it looks
+  at the roster, the spend ceiling or the proposal record, by whether its
+  first turn began. A first turn that did not begin blocks the start and
+  tells the coordinator. A decline that arrives before that sweep is
+  refused, and so is one from a view that has not refreshed.
+  A proposal counts toward the hourly start limit when the coordinator makes
+  it. Starting its queued worker is not held to that limit again and holds no
+  hourly place. The worker it creates counts among the workers created in
+  that hour, like any other, so a start in a later hour counts toward the
+  coordinator's own next starts then. A ready approved assignment waits while
+  the coordinator's running workers are at the open-worker limit or its spend
+  is at the ceiling, also when either is reached between the host's check
+  and the start, and starts on a later sweep when there is room. It waits
+  the same way while its Project is archived and starts once a person
+  restores the Project. An agent can archive a Project with Strict off, and
+  that must not drop work a person approved. It needs a
+  free place among the running workers only, so queued assignments never
+  hold one another up. Approving is refused once running and queued workers
+  together reach the limit. Any other refusal blocks the assignment with its
+  reason, and the person can decline it. A direct approval of a worker whose
+  earlier work is a proposal with no worker yet answers that the work is not
+  done, and one whose earlier proposal was declined names it. A direct
+  approval looks up threads and proposals only, so earlier work named by its
+  place in the queue still reads there as a name it does not know. Queueing
+  the approval instead resolves every name.
+- **Automatic-start read-only record.** Under Start without asking, recorded
+  routing decisions and actual destinations appear in an expandable read-only
+  **Delegation record** without pausing work, adding prompts, or permitting
+  retroactive edits.
+- **First-turn fallback review.** When a worker's first turn fails with an
+  availability error before any output, reasoning, tool call, or edits and the
+  next eligible replacement model requires approval, the host creates a
+  versioned fallback review (`POST /api/code/coordinator/fallback/commands`)
+  showing the affected worker, unavailable model, proposed replacement, and
+  reason for consent. Each pending offer shares the
+  15-minute in-memory prompt lifetime and expires (`superseded`) after 15
+  minutes so stale offers cannot start later. On approval, the host atomically
+  reserves the decision before moving the worker (so concurrent approve and
+  decline never both succeed), revalidates live role membership, model
+  availability, and active non-Done coordinator and worker eligibility, and
+  suppresses duplicate approvals or retries once a fallback is already running.
+  If moving the worker to the replacement model succeeds while starting the
+  replacement turn is temporarily refused (for example by turn admission or a
+  spend ceiling), the host preserves recoverable post-move state so retrying
+  the approval starts the turn cleanly once ready. A failed turn that already
+  produced edits routes to worker recovery in **Workers -> Graph** instead.
+  A worker is never left on a model nobody agreed to. When an offer that
+  already moved its worker is declined, expires or ends for another reason,
+  the host puts the worker back on the model it failed on. It does so only
+  for an untouched worker, one still on the offered model with the failed turn
+  as its latest. Anything else means a person or a turn has taken the worker
+  on. It is theirs, it stays where they are using it, and no new offer is
+  made for it. An offer made before then stays listed until its fifteen
+  minutes are up, and approving it is refused. A change a person makes while
+  the host is moving the worker back counts the same way, and the host
+  reports no error for it. A graph read ends an expired offer and moves
+  nothing, and the next sweep moves the worker. When the host moves a worker by itself and
+  then starts no turn, it puts the worker back at once. If a setting has begun
+  to ask first, the offer is made with the worker back where it failed. If the
+  start was refused, the start becomes an offer a person can approve to retry,
+  since the watch that would have tried again is over. Putting a worker back
+  is not a new choice of model. The host therefore does not ask whether that
+  provider is ready first, since the provider being down is why the worker
+  left, and it gives the worker back the model options it ran with. This
+  holds only for the exact reverse of the worker's last recorded model
+  change, and the Project's provider policy is still checked. If the change
+  back is refused all the same, the review says the worker is still on the
+  replacement and the host reports the error once. Offers live in memory, so the
+  one case a restart can leave moved is a replacement a person approved whose
+  start was refused, and that person agreed to the model.
+  A move a person approved is journaled as that person's, and the host's own
+  moves as the host's. A running offer follows its turn. It stays running
+  while the turn runs or waits on a question or a usage limit, reads
+  completed when the turn ends, and ends with the reason when the turn fails
+  or is stopped. A later turn on the worker ends it too. Approval skips the
+  models the worker already failed on when it looks for a better choice, as
+  the automatic path does. Without that an offer could not be approved once
+  the failed provider's five-minute down mark cleared inside the offer's
+  fifteen minutes.
+
+## Live worker dependency graph
+
+Both named coordinators and permanent Project conversations offer
+**Workers -> Graph** beside the existing **Workers -> List** view, with a
+**Full pane** mode that overlays the pane without unmounting the conversation
+so returning preserves both the selected assignment and any unsent composer
+draft. The existing per-worker subagent hierarchy remains separate in the
+Agents dock.
+
+- **Recorded facts only.** `GET /api/code/coordinator/graph` returns a
+  read-only snapshot built strictly from host-recorded assignment facts
+  (proposals, durable staged starts, created workers with recorded
+  `coordinatorAfter` links, earlier spend, fallback reviews, and `Done when`
+  evidence). Directed prerequisite edges (`prerequisite -> dependent`) are
+  drawn exclusively from recorded `after` facts and are never inferred from
+  names, launch order, timestamps, or ownership. Opening, navigating, or
+  refreshing the graph starts no work.
+- **Stable identity and clear states.** Every assignment keeps a stable
+  `assignmentId` as it moves from `proposed` or `held` to `queued` (no worker
+  thread yet) to a dispatched worker (`working`, `needs-you`, `blocked`,
+  `failed`, `cancelled`, `finished`, `in-review`, `settled`). Waiting reasons
+  explicitly distinguish missing, failed, or archived prerequisites from
+  worker capacity waits. Failed and cancelled branches stay visible without
+  hiding unrelated work.
+- **Recovery and original authorization.** Selecting a node inspects its
+  destination, model, access, status, waiting reason, and recorded links.
+  Pending permission or input requests reuse the original request path so
+  answering settles only that decision while the host alone admits subsequent
+  queued assignments. Failed turns with partial edits offer direct diff
+  inspection and a follow-up prompt to the same worker preserving earlier
+  edits. Blocked assignments whose prerequisite was archived offer **Open
+  plan** without offering to retry the archived worker.
+- **Privacy, accessibility, and completion evidence.** Viewer reach is enforced
+  per Project: restricted destinations and worker content are redacted, and
+  disconnected or stale reads are labeled honestly. What decides is the
+  Project a worker lives in now, not the one it started in. A worker moved to
+  a Project the viewer cannot reach is hidden as a whole. Its node stays as
+  a restricted placeholder that keeps the shape of the graph. Its automatic
+  start record and any replacement-model offer for it are left out, because
+  they name its title, models, provider, role and access level and have no
+  form that says nothing. The conditions that name it and its share of
+  earlier spend are left out too. A condition on a thread that left the coordinator's Project
+  shows neither its title nor its pending request. Every status and directed
+  edge has text equivalents alongside full keyboard navigation and responsive
+  narrow/full-pane layouts. `Done when` conditions render in a separate section
+  linked to their matching worker and original PR/check or settlement evidence.
 
 ## Model roles
 
@@ -1520,7 +1769,7 @@ CLI designation or resolution are not added. The rules are:
   and `POST /api/code/planner/proposals/commands` (confirm or decline) accept
   only the host's own person (`operationInitiator === "user"` and not an agent
   grant session), which covers a local window and a device the host's person
-  paired while refusing agent grants and hub-introduced devices. Every command
+  paired while refusing agent grants and unproved devices. Every command
   carries the expected aggregate version, and a stale one is refused, never
   merged. A body cannot supply window identity.
 - **Designation.** Only an active Code Project, one planner per Project, and

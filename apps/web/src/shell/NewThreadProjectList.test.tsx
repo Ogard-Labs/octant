@@ -80,6 +80,22 @@ describe("NewThreadProjectList", () => {
     expect(onPick).toHaveBeenCalledWith(decodeProjectId("00000000-0000-4000-8000-000000000003"));
   });
 
+  it("puts a name that starts with the typed letters above one that only holds them", async () => {
+    const user = userEvent.setup();
+    const { onPick } = renderList({
+      currentProjectId: decodeProjectId("00000000-0000-4000-8000-000000000001"),
+      projects: [
+        project("00000000-0000-4000-8000-000000000001", "harbor", "/Users/ada/Code/harbor"),
+        project("00000000-0000-4000-8000-000000000002", "My books", "/Users/ada/Code/books"),
+        project("00000000-0000-4000-8000-000000000003", "Board papers", "/Users/ada/Board"),
+      ],
+    });
+    await user.type(screen.getByRole("combobox", { name: "Search Projects" }), "bo");
+    expect(optionNames()).toEqual(["Board papers", "My books", "harbor"]);
+    await user.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith(decodeProjectId("00000000-0000-4000-8000-000000000003"));
+  });
+
   it("picks one of the first nine Projects with its number", () => {
     const { onPick } = renderList();
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Search Projects" }), {

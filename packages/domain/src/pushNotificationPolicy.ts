@@ -174,7 +174,6 @@ export type PushAlertBuildInput = PushAlertCommonInput &
     | {
         readonly source: "device-joined";
         readonly deviceName: string;
-        readonly joined: "hub" | "host";
         readonly computerLabel: string;
       }
     | {
@@ -298,13 +297,10 @@ export function buildPushAlert(input: PushAlertBuildInput): CheckedPushMessageV2
         device === undefined
           ? FALLBACK_DEVICE_TITLE
           : clampBytes(`New device: ${device}`, MAX_TITLE_BYTES);
-      body =
-        input.joined === "hub"
-          ? "Joined the hub"
-          : clampBytes(
-              `Paired with ${checkedComputerName(input.computerLabel, held)}`,
-              MAX_BODY_BYTES,
-            );
+      body = clampBytes(
+        `Paired with ${checkedComputerName(input.computerLabel, held)}`,
+        MAX_BODY_BYTES,
+      );
       break;
     }
   }

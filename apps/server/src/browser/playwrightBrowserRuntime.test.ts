@@ -733,6 +733,17 @@ describe("PlaywrightBrowserRuntime", () => {
     );
   });
 
+  it("opens a page at the size of the pane that will show it", async () => {
+    const { browser, runtime } = harness();
+    await runtime.createContext(firstId, policy, new AbortController().signal, undefined, {
+      viewport: { width: 640, height: 900 },
+    });
+
+    expect(browser.newContext).toHaveBeenNthCalledWith(1, {
+      viewport: { width: 640, height: 900 },
+    });
+  });
+
   it("shrinks an oversized screenshot and restores the page viewport afterwards", async () => {
     const { pages, runtime } = harness();
     vi.mocked(pages[0]!.screenshot)

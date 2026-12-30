@@ -8,7 +8,6 @@ import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remot
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
-import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createProjectRouteHandler } from "./projectRoutes";
@@ -217,7 +216,7 @@ describe("Project routes", () => {
     }
   });
 
-  it("lets a device the host's own person paired change a Project's access grant and set its level to Full access, and refuses a hub-introduced device both", async () => {
+  it("lets a device the host's own person paired change a Project's access grant and set its level to Full access, and refuses an unproved device both", async () => {
     const executeProject = vi.fn(() => ({ kind: "code-project-access-changed" }));
     const route = routeFixture({ executeProject });
     const commands = [
@@ -269,7 +268,7 @@ describe("Project routes", () => {
     }
   });
 
-  it("refuses a hub-introduced device's access-grant change while a local window keeps the route", async () => {
+  it("refuses an unproved device's access-grant change while a local window keeps the route", async () => {
     const executeProject = vi.fn(() => ({ kind: "code-project-access-changed" }));
     const route = routeFixture({ executeProject });
     const headers = {
@@ -465,7 +464,7 @@ describe("Project routes", () => {
     { kind: "change-project-image-generation-choice", media: "image" },
     { kind: "change-project-image-generation-choice", media: "video" },
   ] as const)(
-    "admits a person-paired device and local window on $kind while refusing hub-introduced and restricted devices",
+    "admits a person-paired device and local window on $kind while refusing unproved and restricted devices",
     async (setting) => {
       const executeProject = vi.fn(() => ({ kind: "code-project-agent-merge-changed" }));
       const route = routeFixture({ executeProject });
@@ -734,7 +733,7 @@ describe("Project routes", () => {
     expect(executeProject).toHaveBeenCalledTimes(2);
   });
 
-  it("admits scratch folder create and promote for a local window and a host-person paired device, while refusing restricted, hub-introduced, and agent-grant callers", async () => {
+  it("admits scratch folder create and promote for a local window and a host-person paired device, while refusing restricted, unproved, and agent-grant callers", async () => {
     const executeProject = vi.fn(() => ({ kind: "scratch-project-created" }));
     const route = routeFixture({ executeProject });
     const headers = {
@@ -1546,73 +1545,6 @@ describe("Project icon change route", () => {
     expect(remoteResponse?.status).toBe(403);
   });
 
-  it("lists to a hub-introduced device only the checkout Projects the member's Act item names", async () => {
-    const named = decodeProjectId("00000000-0000-4000-8000-000000000710");
-    const unnamed = decodeProjectId("00000000-0000-4000-8000-000000000711");
-    const chat = decodeProjectId("00000000-0000-4000-8000-000000000712");
-    const summary = (id: typeof named, type: "code" | "chat") => ({ id, type, name: String(id) });
-    const projects = [summary(named, "code"), summary(unnamed, "code"), summary(chat, "chat")];
-    const available = (id: typeof named) => ({
-      projectId: id,
-      observedAt: "2026-11-22T00:00:00.000Z",
-      status: "available",
-    });
-    const store = new WindowAuthorityStore();
-    store.register({ windowId, capability, now: 0 });
-    const route = createProjectRouteHandler({
-      service: {
-        bootstrap: vi.fn(() => ({
-          active: projects,
-          archived: [],
-          availability: [available(named), available(unnamed), available(chat)],
-          memory: [],
-        })),
-        search: vi.fn(() => projects),
-      } as never,
-      environmentService: {} as never,
-      windowAuthorityStore: store,
-      now: () => 1,
-      hubActScope: () =>
-        hubActScopeFromSpokeLink({
-          status: () =>
-            ({
-              membership: "member",
-              grant: { items: ["roster", "introduce", "act"], actProjects: [named] },
-            }) as never,
-        }),
-    });
-    const from = (path: string, admittedBy: "hub-roster" | "host-person") => {
-      const remote = new Request(`http://127.0.0.1${path}`, {
-        headers: { "x-octant-window-capability": capability },
-      });
-      bindPrincipalRouteContext(remote, {
-        principal: createRemoteDevicePrincipal({
-          hostId: "local" as never,
-          deviceId: pairedDeviceId as never,
-          credentialGeneration: 1,
-          origin: "https://octant.invalid",
-          protocolVersion: 1,
-          capabilityDigest: "b".repeat(64),
-          sessionId: "00000000-0000-4000-8000-000000000713" as never,
-          admittedBy,
-        }),
-        scopeId: windowId,
-      });
-      return remote;
-    };
-    const ids = (values: ReadonlyArray<{ readonly id?: unknown; readonly projectId?: unknown }>) =>
-      values.map((value) => String(value.id ?? value.projectId));
-
-    const bootstrap = await (await route(from("/api/projects/bootstrap", "hub-roster")))?.json();
-    expect(ids(bootstrap.active)).toEqual([String(named), String(chat)]);
-    expect(ids(bootstrap.availability)).toEqual([String(named), String(chat)]);
-    const search = await (await route(from("/api/projects/search?q=", "hub-roster")))?.json();
-    expect(ids(search)).toEqual([String(named), String(chat)]);
-    // A device the member's own person paired is that person and reads every Project.
-    const paired = await (await route(from("/api/projects/bootstrap", "host-person")))?.json();
-    expect(ids(paired.active)).toEqual(ids(projects));
-  });
-
   it("keeps GitHub login discovery and changes local, with a fresh admission for the write", async () => {
     const profile = { host: "github.com", login: "work" };
     const choices = { status: "ready", profiles: [profile] };
@@ -1688,7 +1620,7 @@ describe("Project icon change route", () => {
     expect(executeProject).not.toHaveBeenCalled();
   });
 
-  it("admits a person-paired device and local window on change-project-linear-target while refusing hub-introduced and restricted devices", async () => {
+  it("admits a person-paired device and local window on change-project-linear-target while refusing unproved and restricted devices", async () => {
     const executeProject = vi.fn(() => ({
       kind: "project-linear-target-changed",
       project: project(),

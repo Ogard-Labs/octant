@@ -13,8 +13,8 @@ import { readVisitors, VISITOR_REFUSALS, VisitorLinkList, type VisitorsView } fr
 /**
  * Share with visitor, from the folder row of a thread's Environment on the
  * computer that owns the thread: make a read-only link with an expiry, see the
- * link once, and stop sharing it. The spoke signs and checks every link; this
- * dialog only asks it through the loopback hub administration. Loaded as its
+ * link once, and stop sharing it. This computer signs and checks every link; this
+ * dialog only asks it over the loopback administration route. Loaded as its
  * own chunk (hub-and-spokes.md, Visitor links).
  */
 
@@ -141,7 +141,7 @@ export default function VisitorShareDialog(props: {
     await refresh();
   };
 
-  // The host answers a whole link when it knows the hub's public address.
+  // The host answers a whole link when it knows this computer's public address.
   const whole = shared?.url.startsWith("https://") === true;
 
   return (
@@ -214,7 +214,7 @@ export default function VisitorShareDialog(props: {
           </div>
           {shared.published ? null : (
             <p className="setrow-hint">
-              The hub has not taken the link yet; this computer tries again shortly.
+              The public entrance does not have the link yet; this computer tries again shortly.
             </p>
           )}
         </div>

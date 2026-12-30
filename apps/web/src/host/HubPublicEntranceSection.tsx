@@ -8,8 +8,6 @@ export interface PublicEntranceView {
   readonly paused: boolean;
   readonly address?: string;
   readonly funnel: { readonly enabled: boolean; readonly port?: number };
-  /** This host's own choice, as a named standby, to serve the entrance while it stands in. */
-  readonly serveWhileStandingIn: boolean;
 }
 
 function field(value: unknown, key: string): unknown {
@@ -38,22 +36,18 @@ export function readPublicEntrance(value: unknown): PublicEntranceView | undefin
     paused: field(value, "paused") === true,
     ...(typeof address === "string" ? { address } : {}),
     funnel: { enabled: funnelOn, ...(typeof port === "number" ? { port } : {}) },
-    serveWhileStandingIn: field(value, "serveWhileStandingIn") === true,
   };
 }
 
 export const PUBLIC_ENTRANCE_REFUSALS: Readonly<Record<string, string>> = {
-  "not-in-a-hub": "Turn the hub role on, or join a hub, first.",
   "entrance-off": "Turn the public entrance on first.",
   "remote-access-paused": "Remote access is paused. Resume it first.",
-  "port-shadows-private-listener":
-    "The private listener serves on that port, and Funnel would hide it.",
+  "port-shadows-private-listener": "Remote access uses that port, and Funnel would hide it.",
   "funnel-not-allowed":
     "Tailscale refused Funnel. Turn on HTTPS and MagicDNS, and add the funnel node attribute in your tailnet policy.",
   "daemon-not-reachable": "Octant could not reach Tailscale on this computer.",
   "funnel-off-failed": "Tailscale did not turn Funnel off. Funnel is still on.",
   "listener-failed": "The public entrance could not open a port on this computer.",
-  "not-a-named-standby": "The hub has not named this computer a standby.",
 };
 
 export function HubPublicEntranceSection(props: {
@@ -61,19 +55,13 @@ export function HubPublicEntranceSection(props: {
   readonly busy: boolean;
   readonly onEntrance: (on: boolean) => void;
   readonly onFunnel: (on: boolean) => void;
-  /** This computer is a standby the hub named; only then can it choose to serve. */
-  readonly local?: boolean;
-  readonly namedStandby: boolean;
-  readonly onStandbyServe: (on: boolean) => void;
   readonly focusedSetting?: string | undefined;
 }) {
   const { view } = props;
   const funnelClosed = !view.enabled && !view.funnel.enabled;
-  const mayServe = props.namedStandby || view.serveWhileStandingIn;
   // A link to a choice not drawn here lands on the switch above it.
   const focusedSetting =
-    (funnelClosed && props.focusedSetting === "hub-public-funnel") ||
-    ((props.local === true || !mayServe) && props.focusedSetting === "hub-public-standby")
+    funnelClosed && props.focusedSetting === "hub-public-funnel"
       ? "hub-public-entrance"
       : props.focusedSetting;
   return (
@@ -110,23 +98,6 @@ export function HubPublicEntranceSection(props: {
               disabled={props.busy || view.paused || funnelClosed}
               label="Tailscale Funnel"
               onCheckedChange={props.onFunnel}
-            />
-          </SettingRow>
-        )}
-        {!props.local && mayServe && (
-          <SettingRow
-            description="While this computer stands in for the hub, answer visitor links and webhooks here."
-            more="Off by default."
-            focused={focusedSetting === "hub-public-standby"}
-            label="Serve the public entrance"
-            scope="host"
-            settingId="hub-public-standby"
-          >
-            <OctantSwitch
-              checked={view.serveWhileStandingIn}
-              disabled={props.busy}
-              label="Serve the public entrance"
-              onCheckedChange={props.onStandbyServe}
             />
           </SettingRow>
         )}

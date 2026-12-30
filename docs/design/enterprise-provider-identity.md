@@ -74,7 +74,7 @@ These follow from current specifications and are not reopened here:
   ([Credentials](provider-registry.md#driver-policy-catalog-and-accounts)).
 - A paired device starts a sign-in, acknowledges terms, refreshes and signs out
   as a local window does (maintainer decision, 2026-11-12); the grant still goes
-  only to the credential broker and is never returned. A hub, a peer host and an
+  only to the credential broker and is never returned. A peer host and an
   agent grant cannot. Not built yet: today no remote principal can start a
   sign-in, acknowledge terms, refresh, sign out, or change broker material; it
   may run turns on an instance that is
@@ -435,7 +435,7 @@ Rules slice 2 resolved, each the most conservative reading of decision 2:
   A Full host-person paired device instead uses
   `/api/providers/device-sign-in/begin` and `/poll` over its authenticated
   product session (refusing unauthenticated callers with `401`, and refusing
-  restricted, read-only, approve-and-steer, hub-introduced, agent-grant, and
+  restricted, read-only, approve-and-steer, unproved, agent-grant, and
   local-window callers with `403`, journaling the device as actor). Settings'
   `/api/providers/oauth` route never begins a device code, even when a command
   asks for one: a code is shown only in the terminal where the person typed the
@@ -609,7 +609,7 @@ conservative reading of decision 4 and the broker operations above:
   A local desktop window (through `/api/desktop/provider-sign-in/*`) or a Full
   host-person paired device (through `/api/providers/device-sign-in/*`) may
   begin it and show the code as for the directory sign-in above; restricted,
-  read-only, and hub-introduced sessions are refused.
+  read-only, and unproved sessions are refused.
 
 ## Expiry, refresh, and revocation
 
@@ -1013,7 +1013,7 @@ secret-absence suite, and, for closure, the real-account smoke named above.
   own authenticated session on `/api/providers/device-sign-in/begin` and `/poll`
   (and begins PKCE organization sign-in on `/api/providers/oauth`), journaling
   the device as actor and refusing restricted, read-only, approve-and-steer,
-  and hub-introduced devices with `403`, while `/api/desktop/provider-sign-in/*`
+  and unproved devices with `403`, while `/api/desktop/provider-sign-in/*`
   stays host-local and `/api/providers/oauth` never begins a device code. A code may be shown in a
   local desktop window or a Full host-person paired browser as well as in the terminal that asked for it
   (maintainer request, 2026-11-12). The broker builds the tenant's device
@@ -1026,7 +1026,7 @@ secret-absence suite, and, for closure, the real-account smoke named above.
   on the portal region's device host or the organization's own access portal
   host. Settings' `/api/providers/oauth` route answers a Bedrock instance's status,
   AWS profile / access-key connect, and Sign out for a local window or a Full
-  host-person paired device (refusing restricted, read-only, and hub-introduced
+  host-person paired device (refusing restricted, read-only, and unproved
   devices).
   [Enterprise provider identity](#enterprise-provider-identity)
   owns the rules.

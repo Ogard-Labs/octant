@@ -252,6 +252,26 @@ export function useZenController(options: UseZenControllerOptions) {
     return next;
   }, []);
 
+  const adoptSpace = useCallback((next: ZenSpace) => {
+    setSpace(next);
+    presentationSpace.current = next;
+  }, []);
+
+  /**
+   * Runs one command after those already on their way, against the space as it
+   * is by then. A press on a card that stands behind another first brings it
+   * forward, which moves the space's version: a command built from the space as
+   * it was drawn was refused, and the press was lost.
+   */
+  const onCurrentSpace = useCallback(
+    (run: (current: ZenSpace) => Promise<void>): Promise<void> =>
+      enqueueSpaceMutation(async () => {
+        const current = presentationSpace.current;
+        if (current !== null) await run(current);
+      }),
+    [enqueueSpaceMutation],
+  );
+
   const markActive = useCallback(
     (next: boolean) => {
       if (next) deskClosedOnHost.current = false;
@@ -624,11 +644,20 @@ export function useZenController(options: UseZenControllerOptions) {
         const current = presentationSpace.current;
         if (current === null) return;
         const previous = current;
+        const held = current.elements.find((el) => el.elementId === element.elementId);
+        if (held === undefined) return;
+        // A press or a drag changes where a card stands, never what is in it,
+        // and what is in it may have been written while this waited its turn.
+        const next = {
+          ...held,
+          geometry: element.geometry,
+          zIndex: element.zIndex,
+          minimized: element.minimized,
+          locked: element.locked,
+        };
         const optimistic: ZenSpace = {
           ...current,
-          elements: current.elements.map((el) =>
-            el.elementId === element.elementId ? element : el,
-          ),
+          elements: current.elements.map((el) => (el.elementId === element.elementId ? next : el)),
         };
         setSpace(optimistic);
         presentationSpace.current = optimistic;
@@ -637,7 +666,7 @@ export function useZenController(options: UseZenControllerOptions) {
           const result = await client.command({
             command: "update-element",
             spaceId: current.spaceId,
-            element,
+            element: next,
             expectedVersion: current.version,
           });
           if (!mounted.current) return;
@@ -871,37 +900,43 @@ export function useZenController(options: UseZenControllerOptions) {
 
   const pinThread = useCallback(
     async (catalogRef: ZenThreadCatalogRef) => {
-      if (client === undefined || space === null) return;
+      if (client === undefined) return;
       const releaseBusy = beginPanelOperation();
       try {
-        const result = await client.pinThread({
-          catalogRef,
-          expectedVersion: space.version,
+        await onCurrentSpace(async (current) => {
+          try {
+            const result = await client.pinThread({
+              catalogRef,
+              expectedVersion: current.version,
+            });
+            if (mounted.current) {
+              adoptSpace(result.space);
+              setThreadPickerOpen(false);
+              // No arrival notice: the card that just appeared says the same
+              // thing, and the notice landed on top of it. The message region is
+              // for problems a person has to know about.
+              setMessage(undefined);
+            }
+          } catch (error) {
+            if (!mounted.current) return;
+            if (isZenStaleConflict(error)) {
+              const refreshed = await client.bootstrap().catch(() => null);
+              if (refreshed !== null && mounted.current) setFocusZone(refreshed.focusZone);
+              if (refreshed?.space !== null && refreshed?.space !== undefined)
+                adoptSpace(refreshed.space);
+              setMessage("Zen changed elsewhere; refreshed before pinning.");
+            } else {
+              setMessage(
+                error instanceof Error ? error.message : "That thread could not be pinned.",
+              );
+            }
+          }
         });
-        if (mounted.current) {
-          setSpace(result.space);
-          setThreadPickerOpen(false);
-          // No arrival notice: the card that just appeared says the same
-          // thing, and the notice landed on top of it. The message region is
-          // for problems a person has to know about.
-          setMessage(undefined);
-        }
-      } catch (error) {
-        if (!mounted.current) return;
-        if (isZenStaleConflict(error)) {
-          const refreshed = await client.bootstrap().catch(() => null);
-          if (refreshed !== null && mounted.current) setFocusZone(refreshed.focusZone);
-          if (refreshed?.space !== null && refreshed?.space !== undefined)
-            setSpace(refreshed.space);
-          setMessage("Zen changed elsewhere; refreshed before pinning.");
-        } else {
-          setMessage(error instanceof Error ? error.message : "That thread could not be pinned.");
-        }
       } finally {
         releaseBusy();
       }
     },
-    [beginPanelOperation, client, space],
+    [adoptSpace, beginPanelOperation, client, onCurrentSpace],
   );
 
   const continueThread = useCallback(
@@ -1111,21 +1146,22 @@ export function useZenController(options: UseZenControllerOptions) {
       readonly terminalId: CodeTerminalId;
       readonly title?: string;
     }) => {
-      if (client === undefined || space === null) return;
+      if (client === undefined) return;
       const releaseBusy = beginPanelOperation();
       try {
-        const result = await client.pinTerminal({
-          threadId: request.threadId,
-          checkoutId: request.checkoutId,
-          terminalId: request.terminalId,
-          expectedVersion: space.version,
-          ...(request.title === undefined ? {} : { title: request.title }),
+        await onCurrentSpace(async (current) => {
+          const result = await client.pinTerminal({
+            threadId: request.threadId,
+            checkoutId: request.checkoutId,
+            terminalId: request.terminalId,
+            expectedVersion: current.version,
+            ...(request.title === undefined ? {} : { title: request.title }),
+          });
+          if (mounted.current) {
+            adoptSpace(result.space);
+            setMessage(undefined);
+          }
         });
-        if (mounted.current) {
-          setSpace(result.space);
-          presentationSpace.current = result.space;
-          setMessage(undefined);
-        }
       } catch (error) {
         if (mounted.current) {
           setMessage(error instanceof Error ? error.message : "That terminal could not be pinned.");
@@ -1134,7 +1170,7 @@ export function useZenController(options: UseZenControllerOptions) {
         releaseBusy();
       }
     },
-    [beginPanelOperation, client, space],
+    [adoptSpace, beginPanelOperation, client, onCurrentSpace],
   );
 
   /**
@@ -1211,19 +1247,20 @@ export function useZenController(options: UseZenControllerOptions) {
    */
   const pinCanvas = useCallback(
     async (request: { readonly canvasId: CanvasId; readonly title?: string }) => {
-      if (client === undefined || space === null) return;
+      if (client === undefined) return;
       const releaseBusy = beginPanelOperation();
       try {
-        const result = await client.pinCanvas({
-          canvasId: request.canvasId,
-          expectedVersion: space.version,
-          ...(request.title === undefined ? {} : { title: request.title }),
+        await onCurrentSpace(async (current) => {
+          const result = await client.pinCanvas({
+            canvasId: request.canvasId,
+            expectedVersion: current.version,
+            ...(request.title === undefined ? {} : { title: request.title }),
+          });
+          if (mounted.current) {
+            adoptSpace(result.space);
+            setMessage(undefined);
+          }
         });
-        if (mounted.current) {
-          setSpace(result.space);
-          presentationSpace.current = result.space;
-          setMessage(undefined);
-        }
       } catch (error) {
         if (mounted.current) {
           setMessage(error instanceof Error ? error.message : "That artifact could not be pinned.");
@@ -1232,7 +1269,7 @@ export function useZenController(options: UseZenControllerOptions) {
         releaseBusy();
       }
     },
-    [beginPanelOperation, client, space],
+    [adoptSpace, beginPanelOperation, client, onCurrentSpace],
   );
 
   /**
@@ -1253,21 +1290,22 @@ export function useZenController(options: UseZenControllerOptions) {
       readonly width?: number;
       readonly collapsed?: boolean;
     }) => {
-      if (!enabled || client === undefined || space === null) return;
+      if (!enabled || client === undefined) return;
       const releaseBusy = beginPanelOperation();
       try {
-        const result = await client.dockResearch({
-          thread: request.thread,
-          ...(request.project === undefined ? {} : { project: request.project }),
-          expectedVersion: space.version,
-          ...(request.width === undefined ? {} : { width: request.width }),
-          ...(request.collapsed === undefined ? {} : { collapsed: request.collapsed }),
+        await onCurrentSpace(async (current) => {
+          const result = await client.dockResearch({
+            thread: request.thread,
+            ...(request.project === undefined ? {} : { project: request.project }),
+            expectedVersion: current.version,
+            ...(request.width === undefined ? {} : { width: request.width }),
+            ...(request.collapsed === undefined ? {} : { collapsed: request.collapsed }),
+          });
+          if (mounted.current) {
+            adoptSpace(result.space);
+            setMessage(undefined);
+          }
         });
-        if (mounted.current) {
-          setSpace(result.space);
-          presentationSpace.current = result.space;
-          setMessage(undefined);
-        }
       } catch (error) {
         if (mounted.current) {
           setMessage(
@@ -1278,7 +1316,7 @@ export function useZenController(options: UseZenControllerOptions) {
         releaseBusy();
       }
     },
-    [beginPanelOperation, client, enabled, space],
+    [adoptSpace, beginPanelOperation, client, enabled, onCurrentSpace],
   );
 
   /**
@@ -1400,32 +1438,37 @@ export function useZenController(options: UseZenControllerOptions) {
 
   const addTimer = useCallback(
     async (durationMs: number) => {
-      if (client === undefined || space === null) return;
+      if (client === undefined) return;
       const releaseBusy = beginPanelOperation();
       try {
-        const result = await client.command({
-          command: "create-timer",
-          spaceId: space.spaceId,
-          durationMs,
-          expectedVersion: space.version,
+        await onCurrentSpace(async (current) => {
+          try {
+            const result = await client.command({
+              command: "create-timer",
+              spaceId: current.spaceId,
+              durationMs,
+              expectedVersion: current.version,
+            });
+            // No arrival notice, as for a pinned thread.
+            if ("result" in result && result.result === "mutation" && mounted.current) {
+              adoptSpace(result.space);
+              setMessage(undefined);
+            }
+          } catch (error) {
+            if (!mounted.current) return;
+            if (isZenStaleConflict(error)) {
+              await refreshTimers();
+              setMessage("Zen changed elsewhere; refreshed before adding the timer.");
+            } else {
+              setMessage(error instanceof Error ? error.message : "Timer creation failed.");
+            }
+          }
         });
-        if ("result" in result && result.result === "mutation" && mounted.current) {
-          setSpace(result.space);
-          setMessage("Timer added.");
-        }
-      } catch (error) {
-        if (!mounted.current) return;
-        if (isZenStaleConflict(error)) {
-          await refreshTimers();
-          setMessage("Zen changed elsewhere; refreshed before adding the timer.");
-        } else {
-          setMessage(error instanceof Error ? error.message : "Timer creation failed.");
-        }
       } finally {
         releaseBusy();
       }
     },
-    [beginPanelOperation, client, refreshTimers, space],
+    [adoptSpace, beginPanelOperation, client, onCurrentSpace, refreshTimers],
   );
 
   const timerAction = useCallback(
@@ -1434,49 +1477,54 @@ export function useZenController(options: UseZenControllerOptions) {
       action: ZenTimerAction,
       durationMs?: number,
     ) => {
-      if (client === undefined || space === null) return;
-      try {
-        const result = await client.command({
-          command: "timer-action",
-          spaceId: space.spaceId,
-          elementId,
-          action,
-          ...(durationMs === undefined ? {} : { durationMs }),
-          expectedVersion: space.version,
-        });
-        if ("result" in result && result.result === "mutation" && mounted.current)
-          setSpace(result.space);
-      } catch (error) {
-        if (!mounted.current) return;
-        if (isZenStaleConflict(error)) {
-          await refreshTimers();
-          setMessage("Zen changed elsewhere; refreshed the timer state.");
-        } else {
-          setMessage(error instanceof Error ? error.message : "Timer action failed.");
+      if (client === undefined) return;
+      await onCurrentSpace(async (current) => {
+        try {
+          const result = await client.command({
+            command: "timer-action",
+            spaceId: current.spaceId,
+            elementId,
+            action,
+            ...(durationMs === undefined ? {} : { durationMs }),
+            expectedVersion: current.version,
+          });
+          if ("result" in result && result.result === "mutation" && mounted.current)
+            adoptSpace(result.space);
+        } catch (error) {
+          if (!mounted.current) return;
+          if (isZenStaleConflict(error)) {
+            await refreshTimers();
+            setMessage("Zen changed elsewhere; refreshed the timer state.");
+          } else {
+            setMessage(error instanceof Error ? error.message : "Timer action failed.");
+          }
         }
-      }
+      });
     },
-    [client, refreshTimers, space],
+    [adoptSpace, client, onCurrentSpace, refreshTimers],
   );
 
   const runWidgetCommand = useCallback(
-    async (command: ZenCommand): Promise<void> => {
+    async (build: (current: ZenSpace) => ZenCommand): Promise<void> => {
       if (client === undefined) throw new Error("Zen widgets are unavailable.");
+      if (presentationSpace.current === null) throw new Error("Zen space is unavailable.");
       try {
-        const result = await client.command(command);
-        if (!("result" in result && result.result === "mutation"))
-          throw new Error("Zen widget mutation failed.");
-        if (mounted.current) {
-          setSpace(result.space);
-          setMessage(undefined);
-        }
+        await onCurrentSpace(async (current) => {
+          const result = await client.command(build(current));
+          if (!("result" in result && result.result === "mutation"))
+            throw new Error("Zen widget mutation failed.");
+          if (mounted.current) {
+            adoptSpace(result.space);
+            setMessage(undefined);
+          }
+        });
       } catch (error) {
         if (mounted.current) {
           if (isZenStaleConflict(error)) {
             const refreshed = await client.bootstrap().catch(() => null);
             if (refreshed !== null && mounted.current) setFocusZone(refreshed.focusZone);
             if (refreshed?.space !== null && refreshed?.space !== undefined) {
-              setSpace(refreshed.space);
+              adoptSpace(refreshed.space);
               setMessage("Zen widget changed elsewhere; refreshed the saved copy.");
             } else {
               setMessage("Zen widget changed elsewhere and could not be refreshed.");
@@ -1488,34 +1536,32 @@ export function useZenController(options: UseZenControllerOptions) {
         throw error;
       }
     },
-    [client],
+    [adoptSpace, client, onCurrentSpace],
   );
 
   const createWidget = useCallback(
     async (kind: "notes" | "checklist") => {
-      if (space === null) throw new Error("Zen space is unavailable.");
-      await runWidgetCommand({
+      await runWidgetCommand((current) => ({
         command: "create-widget",
-        spaceId: space.spaceId,
+        spaceId: current.spaceId,
         kind,
-        expectedVersion: space.version,
-      });
+        expectedVersion: current.version,
+      }));
     },
-    [runWidgetCommand, space],
+    [runWidgetCommand],
   );
 
   const createReference = useCallback(
     async (url: string, label?: string) => {
-      if (space === null) throw new Error("Zen space is unavailable.");
-      await runWidgetCommand({
+      await runWidgetCommand((current) => ({
         command: "create-reference",
-        spaceId: space.spaceId,
+        spaceId: current.spaceId,
         url: url as never,
         ...(label === undefined ? {} : { label }),
-        expectedVersion: space.version,
-      });
+        expectedVersion: current.version,
+      }));
     },
-    [runWidgetCommand, space],
+    [runWidgetCommand],
   );
 
   const uploadBackground = useCallback(
@@ -1632,17 +1678,16 @@ export function useZenController(options: UseZenControllerOptions) {
       content: string,
       expectedWidgetVersion: number,
     ) => {
-      if (space === null) throw new Error("Zen space is unavailable.");
-      await runWidgetCommand({
+      await runWidgetCommand((current) => ({
         command: "save-notes",
-        spaceId: space.spaceId,
+        spaceId: current.spaceId,
         elementId,
         content,
-        expectedVersion: space.version,
+        expectedVersion: current.version,
         expectedWidgetVersion: expectedWidgetVersion as ZenSpace["version"],
-      });
+      }));
     },
-    [runWidgetCommand, space],
+    [runWidgetCommand],
   );
 
   const addChecklistItem = useCallback(
@@ -1651,17 +1696,16 @@ export function useZenController(options: UseZenControllerOptions) {
       text: string,
       expectedWidgetVersion: number,
     ) => {
-      if (space === null) throw new Error("Zen space is unavailable.");
-      await runWidgetCommand({
+      await runWidgetCommand((current) => ({
         command: "add-checklist-item",
-        spaceId: space.spaceId,
+        spaceId: current.spaceId,
         elementId,
         text,
-        expectedVersion: space.version,
+        expectedVersion: current.version,
         expectedWidgetVersion: expectedWidgetVersion as ZenSpace["version"],
-      });
+      }));
     },
-    [runWidgetCommand, space],
+    [runWidgetCommand],
   );
 
   const setChecklistItemCompleted = useCallback(
@@ -1671,18 +1715,17 @@ export function useZenController(options: UseZenControllerOptions) {
       done: boolean,
       expectedWidgetVersion: number,
     ) => {
-      if (space === null) throw new Error("Zen space is unavailable.");
-      await runWidgetCommand({
+      await runWidgetCommand((current) => ({
         command: "set-checklist-item-completed",
-        spaceId: space.spaceId,
+        spaceId: current.spaceId,
         elementId,
         itemId,
         done,
-        expectedVersion: space.version,
+        expectedVersion: current.version,
         expectedWidgetVersion: expectedWidgetVersion as ZenSpace["version"],
-      });
+      }));
     },
-    [runWidgetCommand, space],
+    [runWidgetCommand],
   );
 
   const reorderChecklistItem = useCallback(
@@ -1692,18 +1735,17 @@ export function useZenController(options: UseZenControllerOptions) {
       beforeItemId: ZenChecklistItemId | null,
       expectedWidgetVersion: number,
     ) => {
-      if (space === null) throw new Error("Zen space is unavailable.");
-      await runWidgetCommand({
+      await runWidgetCommand((current) => ({
         command: "reorder-checklist-item",
-        spaceId: space.spaceId,
+        spaceId: current.spaceId,
         elementId,
         itemId,
         beforeItemId,
-        expectedVersion: space.version,
+        expectedVersion: current.version,
         expectedWidgetVersion: expectedWidgetVersion as ZenSpace["version"],
-      });
+      }));
     },
-    [runWidgetCommand, space],
+    [runWidgetCommand],
   );
 
   const removeChecklistItem = useCallback(
@@ -1712,17 +1754,16 @@ export function useZenController(options: UseZenControllerOptions) {
       itemId: ZenChecklistItemId,
       expectedWidgetVersion: number,
     ) => {
-      if (space === null) throw new Error("Zen space is unavailable.");
-      await runWidgetCommand({
+      await runWidgetCommand((current) => ({
         command: "remove-checklist-item",
-        spaceId: space.spaceId,
+        spaceId: current.spaceId,
         elementId,
         itemId,
-        expectedVersion: space.version,
+        expectedVersion: current.version,
         expectedWidgetVersion: expectedWidgetVersion as ZenSpace["version"],
-      });
+      }));
     },
-    [runWidgetCommand, space],
+    [runWidgetCommand],
   );
 
   // Switching between the wall and a hand-made arrangement is a presentation
@@ -1837,6 +1878,8 @@ export function useZenController(options: UseZenControllerOptions) {
   }, [active, busy, client, enabled, setSpace, windowId]);
 
   // One identity while nothing in it moved; see useRetainedRecord.
+  const dismissMessage = useCallback(() => setMessage(undefined), []);
+
   return useRetainedRecord({
     enabled,
     active: active && enabled,
@@ -1859,6 +1902,7 @@ export function useZenController(options: UseZenControllerOptions) {
     setLayout,
     recoveryNeeded: recoveryNeeded && enabled,
     message,
+    dismissMessage,
     enterZen,
     exitZen,
     recoverZen,

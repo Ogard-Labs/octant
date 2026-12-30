@@ -1,4 +1,6 @@
 import { overviewDraftScope, welcomeDraftScope } from "../composer/threadDraftScopes";
+import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import { decodeProviderSessionId } from "@octant/contracts/providers";
 import { THREAD_ROUTES, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   type FolderBoundRoute,
@@ -80,7 +82,6 @@ import type {
   WorkspaceSurfaceDescriptor,
   WorkspaceTab,
 } from "@octant/contracts/shell";
-import { decodeWorkMutationRequestId } from "@octant/contracts";
 import type {
   CodeOperationId,
   CodeProjectPullRequestRow,
@@ -120,7 +121,6 @@ import { SplitWorkspace, type PaneFacts, type SplitWorkspaceProps } from "./Spli
 import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectController";
 import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 
-import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
 import { usePersonalMove } from "../environment/threadMove/usePersonalMove";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveControls";
@@ -508,6 +508,8 @@ export interface WorkspaceViewProps {
    */
   readonly draftProjectSelection?: Partial<Readonly<Record<ThreadRoute, ProjectId>>>;
   readonly onDraftSelectProject?: (mode: ThreadRoute, projectId: ProjectId) => void;
+  /** Takes the open draft to a Project of the other kind, words and files with it. */
+  readonly onDraftMoveToProject?: (mode: ThreadRoute, projectId: ProjectId) => void;
   readonly onDraftSelectUnfiled?: (mode: ThreadRoute) => void;
   readonly focusedPaneId?: PaneId;
   readonly hosts?: ReadonlyArray<HostIdentity>;
@@ -558,12 +560,6 @@ export interface WorkspaceViewProps {
   readonly onViewAllMemoryProjectThreads?: (projectId: ProjectId) => void;
   /** Opens the Side Chat tab for a sidecar the host has already resolved. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;
-  readonly onCreateFolderThread?: (
-    projectId: ProjectId,
-    draft: string,
-    images?: ReadonlyArray<File>,
-    modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
-  ) => boolean | Promise<boolean>;
   readonly workOverviewClient?: WorkOverviewClient;
   readonly workResearchClient?: WorkResearchClient;
   readonly goalClient?: GoalClient;
@@ -575,7 +571,6 @@ export interface WorkspaceViewProps {
   readonly pullRequestReviewClient?: import("@octant/client-runtime").PullRequestReviewClient;
   readonly spendCeilingShown?: boolean;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
-  readonly canCreateFolderThread?: boolean;
   readonly onCommitResize: (splitNodeId: LayoutNodeId, ratio: number) => void;
   readonly onFocus: (paneId: PaneId) => void;
   readonly onPinCheckoutThread?: (threadId: string, pinned: boolean) => void;
@@ -1521,8 +1516,7 @@ function SurfaceLinkActionsProvider(props: {
 /**
  * The follow-up offers each thread's surfaces read, kept the same object across
  * renders. A fresh object every render re-rendered every reader of the context,
- * and with Environment's Suggested tasks open that put a commit in the thread
- * pane on streamed events. The latest `onCreated` is always the one called.
+ * which put a commit in the thread pane on streamed events. The latest `onCreated` is always the one called.
  */
 function useStableFollowUpOffers(host: WorkspaceViewProps["followUpSuggestions"]) {
   const latestHost = useRef(host);
@@ -1824,7 +1818,9 @@ function coordinatorWorkersSourceFor(
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const threads = props.checkoutThreadController.navigation ?? [];
   const coordinator = threads.find((thread) => String(thread.threadId) === String(tab.threadId));
-  if (coordinator?.coordinator !== true) return undefined;
+  if (coordinator?.coordinator !== true && coordinator?.projectConversation !== true) {
+    return undefined;
+  }
   const groups = props.checkoutProviderGroups ?? props.draftProviderGroups ?? [];
   return {
     rows: coordinatorWorkerRows(threads, String(tab.threadId), (thread) =>
@@ -2530,6 +2526,57 @@ function renderCodeTab(
               },
             }
           : {})}
+        {...(checkoutThreadController.client.readCoordinatorGraph === undefined
+          ? {}
+          : {
+              graphContext: {
+                client: checkoutThreadController.client,
+                coordinatorThreadId: tab.threadId,
+                ...(props.workerRequestSource === undefined
+                  ? {}
+                  : { pendingRequestSource: props.workerRequestSource }),
+                onInspectPartialEdits: (workerId: ThreadId) => {
+                  const found = checkoutThreadController.bootstrap?.threads.find(
+                    (candidate) => String(candidate.id) === String(workerId),
+                  );
+                  if (props.onOpenReview !== undefined) {
+                    props.onOpenReview(workerId);
+                  } else if (project !== undefined) {
+                    props.onOpenCheckoutThread(workerId, found?.title ?? "Worker", project.id);
+                  }
+                },
+                onFollowUpWorker: async (workerId: ThreadId, promptText: string) => {
+                  const worker = checkoutThreadController.bootstrap?.threads.find(
+                    (candidate) => String(candidate.id) === String(workerId),
+                  );
+                  if (worker === undefined) {
+                    throw new Error("Worker details are unavailable.");
+                  }
+                  const promptRef = await checkoutThreadController.client.putEvidence(
+                    worker.id,
+                    promptText,
+                  );
+                  const outcome = await checkoutThreadController.client.executeOperation({
+                    kind: "start-provider-turn",
+                    operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
+                    threadId: worker.id,
+                    checkoutId: worker.checkoutId,
+                    sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
+                    prompt: promptRef,
+                  });
+                  if (outcome.kind === "operation-failed") {
+                    throw new Error(outcome.failure.message || "The follow-up was refused.");
+                  }
+                  if (outcome.kind !== "provider-turn-state" || outcome.state !== "running") {
+                    throw new Error(
+                      (outcome.kind === "provider-turn-state"
+                        ? outcome.failure?.message
+                        : undefined) || "The follow-up turn did not start.",
+                    );
+                  }
+                },
+              },
+            })}
         {...(project === undefined || props.onOpenProjectDestination === undefined
           ? {}
           : {
@@ -3005,6 +3052,11 @@ function renderNonCodeTab(
             : {
                 onSelectProject: (projectId) => props.onDraftSelectProject?.(tab.mode, projectId),
               })}
+          {...(props.onDraftMoveToProject === undefined
+            ? {}
+            : {
+                onMoveToProject: (projectId) => props.onDraftMoveToProject?.(tab.mode, projectId),
+              })}
           {...(props.onDraftSelectUnfiled === undefined
             ? {}
             : { onSelectUnfiled: () => props.onDraftSelectUnfiled?.(tab.mode) })}
@@ -3430,6 +3482,16 @@ function renderNonCodeTab(
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
                   <FolderWorkspace
                     transfer={transfer}
+                    {...(props.onThreadHandedOff === undefined
+                      ? {}
+                      : {
+                          onThreadHandedOff: (outcome: ThreadHandOffOutcome) =>
+                            props.onThreadHandedOff?.(
+                              String(tab.threadId),
+                              outcome,
+                              THREAD_ROUTE.folder,
+                            ),
+                        })}
                     {...(isFolderProjectConversation ? { projectConversation: true } : {})}
                     projects={props.projects}
                     {...(props.folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}
@@ -3948,19 +4010,6 @@ function renderNonCodeTab(
             ? {
                 workOverview: (
                   <WorkProjectOverviewSlot
-                    {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
-                    {...(props.selectedCreateHostId === undefined
-                      ? {}
-                      : { selectedHostId: props.selectedCreateHostId })}
-                    {...(props.selectedCreateHostId === undefined
-                      ? {}
-                      : { fixedHostId: props.selectedCreateHostId })}
-                    {...(props.lastSelectedHealthyHostId === undefined
-                      ? {}
-                      : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
-                    {...(props.createHostViewScope === undefined
-                      ? {}
-                      : { viewScope: props.createHostViewScope })}
                     {...(availability === undefined ? {} : { availability })}
                     {...(props.workOverviewClient === undefined
                       ? {}
@@ -3988,54 +4037,15 @@ function renderNonCodeTab(
                     {...(props.workMutationClient === undefined
                       ? {}
                       : { mutationClient: props.workMutationClient })}
-                    createStarterArtifactAvailable={
-                      availability?.status === "available" && project.lifecycle === "active"
-                    }
-                    createThreadAvailable={
-                      props.canCreateFolderThread === true &&
-                      props.onCreateFolderThread !== undefined &&
-                      availability?.status === "available" &&
-                      project.lifecycle === "active"
-                    }
                     onReloadPromotion={props.workPromotionController.reload}
-                    onCreateThread={(draft, images, modelOptionValues) =>
-                      modelOptionValues !== undefined
-                        ? (props.onCreateFolderThread?.(
-                            project.id,
-                            draft,
-                            images,
-                            modelOptionValues,
-                          ) ?? false)
-                        : images === undefined
-                          ? (props.onCreateFolderThread?.(project.id, draft) ?? false)
-                          : (props.onCreateFolderThread?.(project.id, draft, images) ?? false)
-                    }
-                    {...(openProviderSettings === undefined
-                      ? {}
-                      : { onOpenSettings: openProviderSettings })}
                     onOpenThread={(threadId) => {
                       props.onOpenFolderThread?.(threadId as ThreadId, project.id);
                     }}
-                    {...(props.onDraftSelectProvider === undefined
-                      ? {}
-                      : { onSelectProvider: props.onDraftSelectProvider })}
                     projectId={project.id}
-                    projectName={project.name}
-                    {...(pickerHasReadyInstance(
-                      props.folderProviderGroups ?? props.draftProviderGroups ?? [],
-                    )
-                      ? { providersReady: true }
-                      : {})}
                     providerGroups={providerGroupsForProject(
                       project,
                       props.folderProviderGroups ?? props.draftProviderGroups ?? [],
                     )}
-                    {...(props.draftSelectedModelId === undefined
-                      ? {}
-                      : { selectedModelId: props.draftSelectedModelId })}
-                    {...(props.draftSelectedProviderInstanceId === undefined
-                      ? {}
-                      : { selectedProviderInstanceId: props.draftSelectedProviderInstanceId })}
                   />
                 ),
               }
@@ -4316,15 +4326,26 @@ function coordinatorProposalsFor(
   )
     return undefined;
   // A partial controller (tests, an early render) may hold no navigation yet.
-  const coordinator = checkoutThreadController.navigation?.find(
-    (item) => String(item.threadId) === String(tab.threadId) && item.coordinator === true,
+  const isProjectConversation =
+    checkoutThreadController.bootstrap?.projectConversationIds?.includes(tab.threadId) === true;
+  const coordinatorNav = checkoutThreadController.navigation?.find(
+    (item) =>
+      String(item.threadId) === String(tab.threadId) &&
+      (item.coordinator === true || item.projectConversation === true),
   );
-  if (coordinator === undefined) return undefined;
+  const coordinatorBootstrap = checkoutThreadController.bootstrap?.threads.find(
+    (item) => String(item.id) === String(tab.threadId) && item.coordinator === true,
+  );
+  const coordinatorThreadId =
+    coordinatorNav?.threadId ??
+    coordinatorBootstrap?.id ??
+    (isProjectConversation ? tab.threadId : undefined);
+  if (coordinatorThreadId === undefined) return undefined;
   return (
     <Suspense fallback={null}>
       <CoordinatorProposalCards
         controller={checkoutThreadController}
-        coordinatorThreadId={coordinator.threadId}
+        coordinatorThreadId={coordinatorThreadId}
         {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
         onOpenThread={(threadId) => {
           const thread = checkoutThreadController.bootstrap?.threads.find(
@@ -4950,34 +4971,12 @@ function WorkProjectOverviewSlot(props: {
   readonly hostId?: import("@octant/contracts/host").HostId;
   readonly onRefreshThreads?: () => void;
   readonly researchClient?: WorkResearchClient;
-  readonly createStarterArtifactAvailable: boolean;
-  readonly createThreadAvailable: boolean;
-  readonly hosts?: ReadonlyArray<HostIdentity>;
-  readonly selectedHostId?: import("@octant/contracts/host").HostId;
-  readonly fixedHostId?: import("@octant/contracts/host").HostId;
-  readonly lastSelectedHealthyHostId?: import("@octant/contracts/host").HostId;
-  readonly viewScope?: import("@octant/domain").CreateHostViewScope;
-  readonly onSelectHost?: (hostId: import("@octant/contracts/host").HostId) => void;
   readonly mutationClient?: WorkMutationClient;
   readonly onReloadPromotion: () => Promise<void>;
-  readonly onCreateThread: (
-    draft: string,
-    images?: ReadonlyArray<File>,
-    modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
-  ) => boolean | Promise<boolean>;
-  readonly onOpenSettings?: () => void;
-  readonly providersReady?: boolean;
   readonly onOpenThread?: (threadId: string) => void;
-  readonly onSelectProvider?: (selection: {
-    readonly providerInstanceId: import("@octant/contracts/providers").ProviderInstanceId;
-    readonly modelId: import("@octant/contracts/providers").ProviderModelId;
-  }) => void;
   readonly overviewModel?: WorkOverviewModel;
   readonly projectId: ProjectId;
-  readonly projectName: string;
   readonly providerGroups: ReadonlyArray<import("@octant/domain").PickerGroup>;
-  readonly selectedModelId?: import("@octant/contracts/providers").ProviderModelId;
-  readonly selectedProviderInstanceId?: import("@octant/contracts/providers").ProviderInstanceId;
 }) {
   const researchController = useWorkResearchController({
     client: props.researchClient,
@@ -5019,115 +5018,57 @@ function WorkProjectOverviewSlot(props: {
     props.overviewModel,
     props.projectId,
   ]);
-  const createStarterArtifactAvailable =
-    props.createStarterArtifactAvailable && props.mutationClient !== undefined;
-  const handleCreateStarterArtifact = useCallback(
-    async (draft: {
-      readonly content: string;
-      readonly displayName: string;
-      readonly format: "markdown";
-    }) => {
-      if (!createStarterArtifactAvailable || props.mutationClient === undefined) return false;
-      try {
-        const reply = await props.mutationClient.mutate({
-          kind: "create-artifact",
-          requestId: decodeWorkMutationRequestId(globalThis.crypto.randomUUID()),
-          projectId: props.projectId,
-          format: draft.format,
-          displayName: draft.displayName,
-          content: draft.content,
-        });
-        if (reply.outcome.kind !== "created") return false;
-        controller.retry();
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [controller, createStarterArtifactAvailable, props.mutationClient, props.projectId],
-  );
   return (
-    <NewTaskDraftScopeContext.Provider
-      value={overviewDraftScope(THREAD_ROUTE.folder, props.projectId)}
-    >
-      <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
-        <WorkOverview
-          projectId={props.projectId}
-          {...(props.threadClient?.readCoordinator === undefined
-            ? {}
-            : {
-                coordinator: (
-                  <Suspense fallback={null}>
-                    <WorkProjectCoordinator
-                      client={props.threadClient}
-                      {...(props.turnClient === undefined ? {} : { turnClient: props.turnClient })}
-                      {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
-                      {...(props.changeRevision === undefined
-                        ? {}
-                        : { changeRevision: props.changeRevision })}
-                      {...(props.navigationRows === undefined
-                        ? {}
-                        : { navigationRows: props.navigationRows })}
-                      onOpenThread={(threadId) => props.onOpenThread?.(String(threadId))}
-                      {...(props.onRefreshThreads === undefined
-                        ? {}
-                        : { onRefreshThreads: props.onRefreshThreads })}
-                      projectId={props.projectId}
-                      providerGroups={props.providerGroups}
-                      threads={props.threads ?? []}
-                    />
-                  </Suspense>
-                ),
-              })}
-          {...(props.researchClient === undefined
-            ? {}
-            : {
-                research: (
-                  <WorkResearchPanel
-                    briefs={researchController.briefs}
-                    status={researchController.status}
-                    onRetry={researchController.reload}
-                    onCreateBrief={researchController.createBrief}
-                    onAddSource={researchController.addSource}
-                    onRevokeSource={researchController.revokeSource}
-                    onRecordEvidence={researchController.recordEvidence}
-                    onRecordClaim={researchController.recordClaim}
-                    {...(props.mutationClient === undefined
+    <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
+      <WorkOverview
+        {...(props.threadClient?.readCoordinator === undefined
+          ? {}
+          : {
+              coordinator: (
+                <Suspense fallback={null}>
+                  <WorkProjectCoordinator
+                    client={props.threadClient}
+                    {...(props.turnClient === undefined ? {} : { turnClient: props.turnClient })}
+                    {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
+                    {...(props.changeRevision === undefined
                       ? {}
-                      : { onFinalizeReport: researchController.finalizeReport })}
+                      : { changeRevision: props.changeRevision })}
+                    {...(props.navigationRows === undefined
+                      ? {}
+                      : { navigationRows: props.navigationRows })}
+                    onOpenThread={(threadId) => props.onOpenThread?.(String(threadId))}
+                    {...(props.onRefreshThreads === undefined
+                      ? {}
+                      : { onRefreshThreads: props.onRefreshThreads })}
+                    projectId={props.projectId}
+                    providerGroups={props.providerGroups}
+                    threads={props.threads ?? []}
                   />
-                ),
-              })}
-          createStarterArtifactAvailable={createStarterArtifactAvailable}
-          createThreadAvailable={props.createThreadAvailable}
-          {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
-          {...(props.selectedHostId === undefined ? {} : { selectedHostId: props.selectedHostId })}
-          {...(props.fixedHostId === undefined ? {} : { fixedHostId: props.fixedHostId })}
-          {...(props.lastSelectedHealthyHostId === undefined
-            ? {}
-            : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
-          {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
-          {...(props.onSelectHost === undefined ? {} : { onSelectHost: props.onSelectHost })}
-          model={model}
-          onCreateStarterArtifact={handleCreateStarterArtifact}
-          onCreateThread={props.onCreateThread}
-          {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
-          {...(props.providersReady === undefined ? {} : { providersReady: props.providersReady })}
-          {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
-          {...(props.onSelectProvider === undefined
-            ? {}
-            : { onSelectProvider: props.onSelectProvider })}
-          projectName={props.projectName}
-          providerGroups={props.providerGroups}
-          {...(props.selectedModelId === undefined
-            ? {}
-            : { selectedModelId: props.selectedModelId })}
-          {...(props.selectedProviderInstanceId === undefined
-            ? {}
-            : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
-        />
-      </Suspense>
-    </NewTaskDraftScopeContext.Provider>
+                </Suspense>
+              ),
+            })}
+        {...(props.researchClient === undefined
+          ? {}
+          : {
+              research: (
+                <WorkResearchPanel
+                  briefs={researchController.briefs}
+                  status={researchController.status}
+                  onRetry={researchController.reload}
+                  onCreateBrief={researchController.createBrief}
+                  onAddSource={researchController.addSource}
+                  onRevokeSource={researchController.revokeSource}
+                  onRecordEvidence={researchController.recordEvidence}
+                  onRecordClaim={researchController.recordClaim}
+                  {...(props.mutationClient === undefined
+                    ? {}
+                    : { onFinalizeReport: researchController.finalizeReport })}
+                />
+              ),
+            })}
+        model={model}
+      />
+    </Suspense>
   );
 }
 

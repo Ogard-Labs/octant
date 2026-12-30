@@ -87,9 +87,6 @@ export function FolderProjectScene() {
             />
           }
           model={MODEL}
-          onCreateThread={accepted}
-          projectId={RELEASE_NOTES.id}
-          projectName={RELEASE_NOTES.name}
           research={
             <WorkResearchPanel
               briefs={[]}

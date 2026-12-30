@@ -916,7 +916,7 @@ export function createBrowserAppManagedTools(
     }
     if (input.operation === "download-save") {
       // A CLI in a terminal is not the person who would be asked, and a
-      // restricted or hub-introduced device cannot save downloads here.
+      // restricted or unproved device cannot save downloads here.
       if (options.profileCaller === "terminal-grant") return failure("download-needs-a-person");
       if (isRestrictedPairedDevice(options)) {
         return failure("download-needs-this-computer");

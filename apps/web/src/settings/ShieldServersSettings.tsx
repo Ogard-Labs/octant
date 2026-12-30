@@ -63,7 +63,7 @@ export interface ShieldServersSettingsProps {
 }
 
 export const SHIELD_SERVERS_INTRO =
-  "Agents use your SSH agent, or a key Octant makes for one server. Your key files are never read.";
+  "Agents sign in with your SSH agent, the program that holds your unlocked keys, or with a key Octant makes for one server. Your key files are never read.";
 export const SHIELD_SSH_AGENT_MISSING_NOTE =
   "No SSH agent is running for Octant, so SSH commands cannot sign in.";
 /** The profile fold's closed line: what every profile shares. */
@@ -1114,7 +1114,7 @@ export function ShieldServers(
                         ? `${projectName} uses the account's servers`
                         : `${projectName} has its own servers`
                   }
-                  title="Project"
+                  title="Servers for one Project"
                 >
                   {/* The picker is a row like every Settings control: its label and
                 the fold's sentence at the start, the 180px select at the

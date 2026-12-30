@@ -34,6 +34,7 @@ import {
 } from "@octant/contracts/canvas-revision";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
+import { canvasBlockName } from "./canvasBlockName";
 import { CanvasCardsPolicyRejected, clampCanvasAuthority } from "./canvasCardsPolicy";
 import { assertCanvasVersionAppend } from "./canvasLifecyclePolicy";
 import { CanvasPolicyRejected, validateCanvasDefinition } from "./canvasPolicy";
@@ -566,6 +567,13 @@ function resolveRestoreBaseline(
   };
 }
 
+/** What a later version changed, by the name a reader knows it by. */
+function changedLine(name: string | undefined, sequence: number): string {
+  const known = name?.trim() ?? "";
+  const shown = known.length > 80 ? `${known.slice(0, 79).trimEnd()}…` : known;
+  return `${shown === "" ? "A part" : shown}, changed in version ${String(sequence)}`;
+}
+
 /**
  * Inspect versions strictly after the restore target to report any blocks or
  * frames that were subsequently edited (by manual edits, agent turns, or prior
@@ -599,8 +607,11 @@ export function previewCanvasRestoreConflicts(input: {
         : version.createdBy.kind === "local-user"
           ? "manual-edit"
           : "unknown");
+    const blocksHere = [...version.definition.blocks, ...previous.definition.blocks];
     for (const blockId of diff.touchedBlockIds) {
       const key = String(blockId);
+      const block = blocksHere.find((candidate) => String(candidate.blockId) === key);
+      const blockName = block === undefined ? undefined : canvasBlockName(block);
       if (scopeBlockIds !== "all" && !scopeBlockIds.has(key)) continue;
       const scopedFrames = scopeFramesByBlock.get(key);
       if (scopedFrames !== undefined && scopedFrames.size > 0) {
@@ -616,7 +627,14 @@ export function previewCanvasRestoreConflicts(input: {
             frameId: frame.frameId,
             modifiedAtSequence: version.sequence,
             modifiedBy,
-            reason: `Frame "${String(frame.frameId)}" in block "${key}" was modified in v${String(version.sequence)}.`,
+            reason: changedLine(
+              (block?.kind === "design"
+                ? block.frames.find(
+                    (candidate) => String(candidate.frameId) === String(frame.frameId),
+                  )?.title
+                : undefined) ?? blockName,
+              version.sequence,
+            ),
           });
         }
         continue;
@@ -627,7 +645,7 @@ export function previewCanvasRestoreConflicts(input: {
         blockId,
         modifiedAtSequence: version.sequence,
         modifiedBy,
-        reason: `Block "${key}" was modified in v${String(version.sequence)}.`,
+        reason: changedLine(blockName, version.sequence),
       });
     }
   }
@@ -688,7 +706,7 @@ export function admitCanvasVersionRestore(input: {
     return {
       kind: "rejected",
       code: "restore-conflicts",
-      message: `Restoring from v${String(baseline.sequence)} will overwrite ${String(conflicts.length)} later edit${conflicts.length === 1 ? "" : "s"}. Review and confirm to proceed.`,
+      message: `Going back to version ${String(baseline.sequence)} replaces ${conflicts.length === 1 ? "a later change" : `${String(conflicts.length)} later changes`}.`,
       conflicts,
     };
   }

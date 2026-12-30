@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/thread-protocol";
 import {
   readCheckoutThreadsWithIssueHistory,
+  readCodePlannerProposals,
   readPullRequestSettleCandidates,
 } from "../persistence/checkoutThreadProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
@@ -244,7 +245,10 @@ import { CoordinatorService } from "../coordinator/coordinatorService";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
-import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorStagedJournal";
+import {
+  createCoordinatorStagedStartJournal,
+  queuedStartsStanding,
+} from "../coordinator/coordinatorStagedJournal";
 import {
   createCoordinatorEscalationJournal,
   escalationWait,
@@ -259,6 +263,7 @@ import {
   listEscalationsForWindow,
 } from "../coordinator/coordinatorEscalationRequests";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
+import { readCoordinatorWorkerSpend } from "../coordinator/coordinatorWorkerSpend";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
 import { lookToolForThread } from "../image/lookTool";
@@ -641,6 +646,7 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     | "threadFollowUpSuggestions"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
+    | "readThreadHarnessPendingApproval"
     | "turnMetrics"
   > &
   Pick<
@@ -813,6 +819,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     resolveThreadStrict,
     conversationInputTransfer,
     threadAwaitsHarnessApproval,
+    readThreadHarnessPendingApproval,
     agentMessageService,
     agentRunPersistence,
     agentsManagedToolsFor,
@@ -1799,12 +1806,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   providerRuntimeRegistry.observedState(instanceId),
                 ),
               executeCheckoutThreadCommand: async (targetWindowId, command, _signal, context) =>
-                await checkoutThreadService.execute(
-                  targetWindowId,
-                  command,
-                  undefined,
-                  context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
-                ),
+                // The context holds host-only facts about an agent's settle
+                // or archive, and goes through whole.
+                await checkoutThreadService.execute(targetWindowId, command, undefined, context),
               executeCodeOperation: async (targetWindowId, command, context) => {
                 const execute = boardRouteCheckoutThreadService.executeOperation;
                 if (execute === undefined) {
@@ -3014,14 +3018,14 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           browserTransferLimits(persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .maxFileBytes,
         // A Full person-paired device saves downloads as a local window does;
-        // restricted, below-Full, and hub-introduced devices remain refused.
+        // restricted, below-Full, and unproved devices remain refused.
         browserDownloadRefusal: (windowId) =>
           browserToolApprovalService.isRestrictedDevice(windowId)
             ? "download-needs-this-computer"
             : undefined,
         browserSignIn: {
-          // A routine's or subagent's turn has nobody to sign in, and a
-          // hub-introduced/restricted device cannot hold the Browser page.
+          // A routine's or subagent's turn has nobody to sign in, and an
+          // unproved/restricted device cannot hold the Browser page.
           refusal: (windowId) =>
             browserToolApprovalService.isUnattendedScope(windowId)
               ? "sign-in-needs-a-person"
@@ -3798,12 +3802,21 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       clock: () => new Date().toISOString(),
       redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
     });
+    // Built before the Code service, which asks it whether a thread still has
+    // approved work waiting before the host settles that thread by itself.
+    const coordinatorStagedStarts = createCoordinatorStagedStartJournal({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      clock: () => new Date().toISOString(),
+      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
+    });
     const { checkoutCompletedThreadSource, checkoutInactiveThreadSource, checkoutThreadService } =
       buildCheckoutThreadService(
         codeOperationRuntime,
         (threadIds) =>
           deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
         (threadId) => escalationWait(coordinatorEscalations.openFor(threadId)),
+        (threadId) => queuedStartsStanding(coordinatorStagedStarts.openFor(threadId)),
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;
@@ -4153,6 +4166,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       // coordinator service is wired just below.
       rechooseAsBuilder: (coordinatorThreadId, filters) =>
         coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters),
+      validateProposalForHost: (input) => coordinatorService.validateProposalForHost(input),
+      queueStagedProposal: (input) => coordinatorService.queueApprovedProposalStart(input),
+      cancelQueuedProposalStart: (proposal) =>
+        coordinatorService.cancelQueuedProposalStart(proposal),
     });
     // Merge when ready, Auto-fix, and coordinator done-when checks. The forge
     // calls run through the host's own `gh`; with none installed every check
@@ -4205,12 +4222,6 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       journal: persistence.journal,
       connection: persistence.connection,
       clock: () => new Date().toISOString(),
-    });
-    const coordinatorStagedStarts = createCoordinatorStagedStartJournal({
-      journal: persistence.journal,
-      connection: persistence.connection,
-      clock: () => new Date().toISOString(),
-      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
     });
     const coordinatorService = new CoordinatorService({
       stagedStarts: coordinatorStagedStarts,
@@ -4442,7 +4453,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       },
       // The host moves a worker whose first request failed before any work as
       // the host, like the usage-limit hand-off, never as the person.
-      moveWorkerToModel: async (worker, model, choice) => {
+      moveWorkerToModel: async (worker, model, choice, approvedBy, back) => {
         if (!(checkoutThreadService instanceof CheckoutThreadService)) return "refused";
         const moved = await checkoutThreadService.execute(
           ROUTINE_HOST_SCOPE_ID,
@@ -4452,11 +4463,18 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             expectedVersion: worker.version,
             providerInstanceId: model.providerInstanceId,
             modelId: model.modelId,
+            // A worker that goes back takes the options it had there.
+            ...(back?.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: back.modelOptionValues }),
           },
           undefined,
           {
-            actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+            // A move a person approved is theirs on the record. Any other is
+            // the host's own.
+            actor: approvedBy ?? { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
             coordinatorChoice: choice,
+            ...(back === undefined ? {} : { returnsToPreviousModel: true as const }),
           },
         );
         return moved.kind === "thread-updated" ? "moved" : "refused";
@@ -4530,6 +4548,94 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             };
       },
       readAssignmentProposal: (id) => codePlannerService.assignmentProposal(id),
+      proposalStarted: (proposalId, workerThreadId) =>
+        codePlannerService.markQueuedProposalStarted(proposalId, decodeThreadId(workerThreadId)),
+      readProposals: (projectId) => readCodePlannerProposals(persistence.connection, projectId),
+      spendCeilingAvailable: ({ projectId, threadId }) => {
+        const snap = spendCeiling.snapshot({
+          principalKind: "local-window",
+          projectId: String(projectId),
+          threadId: String(threadId),
+          threadType: "thread.checkout",
+        });
+        if ("kind" in snap) return { ok: true };
+        return snap.refusal === undefined
+          ? { ok: true }
+          : { ok: false, message: snap.refusal.message };
+      },
+      workerSpend: (workerIds) => readCoordinatorWorkerSpend(persistence.connection, workerIds),
+      workerPendingRequests: (workerThreadId) => {
+        const items: Array<{
+          readonly requestKey: string;
+          readonly kind: "permission" | "question" | "escalation";
+          readonly summary: string;
+        }> = [];
+        // Passive, side-effect-free read of live turn requests only — never invokes
+        // listPendingForWindow or triggers second-opinion model calls.
+        for (const req of codeOperationRuntime?.passivePendingRequestsForThread?.(workerThreadId) ??
+          []) {
+          if (req.kind === "approval") {
+            items.push({
+              requestKey: `${THREAD_ROUTE.checkout}:${workerThreadId}:${String(req.approvalId)}`,
+              kind: "permission",
+              summary: req.summary.slice(0, 400),
+            });
+          } else {
+            items.push({
+              requestKey: `${THREAD_ROUTE.checkout}:${workerThreadId}:${req.requestId}`,
+              kind: "question",
+              summary: req.prompt.slice(0, 400),
+            });
+          }
+        }
+        const leadApproval = readThreadHarnessPendingApproval?.(workerThreadId);
+        if (leadApproval !== undefined) {
+          const text = leadApproval.summary.slice(0, 400);
+          items.push({
+            requestKey:
+              `${THREAD_ROUTE.checkout}:${workerThreadId}:lead-approval:${leadApproval.requestedAt}:${text}`.slice(
+                0,
+                256,
+              ),
+            kind: "permission",
+            summary: text,
+          });
+        }
+        return items;
+      },
+      workerPullRequestHead: (workerThreadId) => {
+        const worker = persistence.readThreadWithCheckout(decodeThreadId(workerThreadId));
+        if (worker === undefined) return undefined;
+        const summary = codeBoardEventStore.summaryForThread(worker.id);
+        const evidence = checkoutThreadMetadataService.coordinatorEvidence(worker, () => summary);
+        const pr = evidence?.pullRequest;
+        const link = pullRequestLinkService
+          .listForThread(worker.id)
+          .find((candidate) => (pr === undefined ? true : candidate.number === pr.number));
+        if (link === undefined) return undefined;
+        // Read remote PR head SHA and independently observed check revision from
+        // cached remote GitHub observations; never substitute local checkout HEAD.
+        const cachedRemote = projectPullRequestService.cachedPullRequestForTarget(
+          worker.projectId,
+          link.repositoryOwner,
+          link.repositoryName,
+          link.number,
+        );
+        const state: "open" | "draft" | "merged" | "closed" =
+          cachedRemote?.state ?? pr?.state ?? "open";
+        const checks = cachedRemote?.checks ?? pr?.checks;
+        return {
+          repositoryOwner: cachedRemote?.repositoryOwner ?? link.repositoryOwner,
+          repositoryName: cachedRemote?.repositoryName ?? link.repositoryName,
+          number: cachedRemote?.number ?? link.number,
+          state,
+          ...(checks === undefined ? {} : { checks }),
+          ...(cachedRemote?.headSha === undefined ? {} : { headSha: cachedRemote.headSha }),
+          ...(cachedRemote?.checksHeadSha === undefined
+            ? {}
+            : { checksHeadSha: cachedRemote.checksHeadSha }),
+        };
+      },
       propose: (coordinatorThreadId, draft, workerOptions, assignmentId) => {
         const outcome = codePlannerService.proposeForCoordinator(
           coordinatorThreadId,
@@ -4576,7 +4682,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         );
     });
     /**
-     * Whether a checkout thread's turn on this window reads hub members on other
+     * Whether a checkout thread's turn on this window reads linked
      * computers: a person-started turn, or a coordinator's own turn outside a
      * routine run. The helper of a turn asks the same question of its parent.
      */
@@ -4652,7 +4758,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               callerMode: THREAD_ROUTE.checkout,
               windowId,
               // Every running turn but an outside agent's reads this
-              // host's other Projects; hub members on other computers
+              // host's other Projects; linked computers
               // stay with person-started and coordinator turns.
               widerView: !deps.isRestrictedDeviceScope(windowId),
               hubReads,
@@ -5514,6 +5620,30 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         codePlannerService.execute(windowId, command, actor),
       executePlannerProposal: (windowId, command, signal, actor) =>
         codePlannerService.resolveProposal(windowId, command, signal, actor),
+      readCoordinatorGraph: (windowId, coordinatorThreadId) => {
+        const thread = persistence.readThreadWithCheckout(coordinatorThreadId);
+        if (thread === undefined || !canAccessCheckoutProject(windowId, thread.projectId)) {
+          return undefined;
+        }
+        return coordinatorService.workspaceGraphSnapshot(String(coordinatorThreadId), {
+          canViewProject: (projectId) => canAccessCheckoutProject(windowId, projectId),
+        });
+      },
+      executeCoordinatorFallback: async (windowId, command, actor) => {
+        const thread = persistence.readThreadWithCheckout(command.coordinatorThreadId);
+        if (thread === undefined || !canAccessCheckoutProject(windowId, thread.projectId)) {
+          return {
+            status: "refused",
+            reason: "fallback-not-found",
+            message: "This window cannot manage fallback reviews for that coordinator.",
+          };
+        }
+        return await coordinatorService.resolveFallbackReview(
+          String(command.coordinatorThreadId),
+          command,
+          actor,
+        );
+      },
       queryProjectPullRequests: async (windowId, query) =>
         pullRequestSwitchService.withBabysitProgress(
           await projectPullRequestService.query(windowId, query),
@@ -5567,7 +5697,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       noteComposerActivity: (_windowId, activity) =>
         pullRequestSwitchService.noteComposerActivity(activity.threadId),
       // A person's Stop that interrupts a checkout turn is told to hosts composed
-      // after Code (delegation to another member), as a folder turn's Stop is.
+      // after Code (delegation to another computer), as a folder turn's Stop is.
       ...(boardExecuteOperation === undefined
         ? {}
         : {
@@ -5601,7 +5731,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       }
     };
     // A window here or the host's own paired device is the person; the
-    // host acting for a routine or a hub-introduced device is not.
+    // host acting for a routine or an unproved device is not.
     const isCodePerson = (windowId: WindowId): boolean =>
       !isRoutineHostScope(windowId) && !deps.isRestrictedDeviceScope(windowId);
     const codeSessionRoutes = createCodeSessionRouteHandler({

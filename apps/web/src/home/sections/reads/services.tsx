@@ -101,10 +101,7 @@ function LocalServerRow(props: {
                 openLive: (mode: RemoteOpenMode) => openLive(service, mode),
               },
             })}
-        {...(forwardPort === undefined ||
-        host === undefined ||
-        service.forwardable !== true ||
-        (source.forwardsThreadServersOnly === true && service.thread === undefined)
+        {...(forwardPort === undefined || host === undefined || service.forwardable !== true
           ? {}
           : { forwardPort: () => forwardPort(service) })}
         service={service}

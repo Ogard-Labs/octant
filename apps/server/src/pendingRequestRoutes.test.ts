@@ -777,7 +777,7 @@ describe("pending request route", () => {
     expect(response?.status).toBe(400);
   });
 
-  it("lists for a device the host's own person paired under the device's own scope, and refuses a hub-introduced device and an unproved pairing", async () => {
+  it("lists for a device the host's own person paired under the device's own scope, and refuses an unproved device and an unproved pairing", async () => {
     const { route, sources } = fixture();
     const deviceScope = decodeWindowId("22222222-2222-4222-8222-222222222222");
     const fromDevice = (admittedBy?: "host-person" | "hub-roster") => {

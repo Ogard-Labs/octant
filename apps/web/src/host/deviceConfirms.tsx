@@ -25,12 +25,12 @@ export function DisableListenerConfirm(
   return (
     <OctantConfirmDialog
       {...dialog}
-      confirmLabel="Disable listener"
+      confirmLabel="Turn off"
       destructive
-      title="Disable the remote listener?"
+      title="Turn off remote access?"
     >
-      {who} paired but cannot reach this computer until you enable the listener again. Work on this
-      computer goes on.
+      {who} paired but cannot reach this computer until you turn remote access on again. Work on
+      this computer goes on.
     </OctantConfirmDialog>
   );
 }

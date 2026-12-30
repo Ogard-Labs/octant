@@ -1,14 +1,12 @@
-import { localPublicHost } from "./publicStandIn";
-// Webhook endpoints on the spoke that owns them (decisions H33 and H34). The
-// spoke mints each endpoint and its secret, shows the secret once, and hands
-// the hub only the secret sealed to the hub's own sealing key. Stripe mints
-// its own secret after it is given the URL, so a Stripe endpoint waits for its
-// person to paste that secret and reaches the hub only then. A delivery the
-// hub forwards is checked again here on its original bytes and claimed by its
-// dedupe keys, which this spoke keeps seven days; only then does it become an
-// event of the webhook source, which a routine reads through the ordinary
-// integration-event path: framed outside content, run-first claims, and the
-// routine's own allowance. Nothing in a payload reaches a routine's authority.
+// Webhook addresses and their secrets. This half mints each address and its
+// secret, shows the secret once, and hands the half that faces the internet only
+// the secret sealed to its sealing key. Stripe mints its own secret after it is
+// given the URL, so a Stripe address waits for its person to paste that secret
+// and is served only then. A delivery is checked again here on its original
+// bytes and claimed by its dedupe keys, which are kept seven days; only then does
+// it become an event of the webhook source, which a routine reads through the
+// ordinary integration-event path: framed outside content, run-first claims, and
+// the routine's own allowance. Nothing in a payload reaches a routine's authority.
 
 import { createHash } from "node:crypto";
 import {
@@ -81,6 +79,7 @@ import {
   readEnvelopeHeaders,
   verifiedWebhookDeliveryByAny,
 } from "./publicEntranceCrypto";
+import { localPublicHost } from "./ownPublicServices";
 import type { WebhookBodyFiles, WebhookDeliveryCopy } from "./webhookBodyFiles";
 
 const decodeEndpointId = Schema.decodeUnknownSync(WebhookEndpointId);
@@ -91,8 +90,8 @@ const EVENTS_PER_READ = 128;
 const LOG_MAX = 50;
 const DELIVERIES_MAX = 1_024;
 const CLAIMED_MAX = 50_000;
-// A routine takes at most 32 waiting events at one look, so a spoke takes no
-// more than this many unread deliveries per endpoint; the rest stay on the hub.
+// A routine takes at most 32 waiting events at one look, so no more than this
+// many unread deliveries are taken per endpoint; the rest stay queued.
 // A folded burst holds one of them however long it runs.
 const UNREAD_PER_ENDPOINT_MAX = 20;
 /** Headers that only prove a delivery; they are checked and never kept past that. */
@@ -104,36 +103,24 @@ const STRIPE_SECRET = new RegExp(`^whsec_[A-Za-z0-9+/=_-]{16,${STRIPE_SECRET_BOD
 /** A signed-body sender's secret: printable text, as long as a pasted Stripe one may be. */
 const HMAC_SECRET = new RegExp(`^[\\x21-\\x7e]{16,${STRIPE_SECRET_BODY_MAX + "whsec_".length}}$`);
 
-/**
- * The hub this spoke hands its endpoints to, and each named standby when the
- * spoke's person ticked Standby, over the pinned private transport. The hub is
- * always first.
- */
+/** The half that faces the internet: this computer's own entrance, or none while it is off. */
 export interface SpokeWebhookHubPort {
-  /** Each recipient's member id and the identity-key fingerprint the hub-signed roster lists for it. */
+  /** Who seals and checks the secrets, and the identity-key fingerprint its sealing key must carry. */
   readonly targets: () => ReadonlyArray<{
     readonly memberId: string;
     readonly fingerprint: string;
   }>;
-  /** Every member that could hold copies (the hub and each named standby), ticked or not. */
-  readonly named?: () => ReadonlyArray<string>;
-  /**
-   * The sequence of the hub-signed roster the targets came from. A standby
-   * taken out of the order forgets its copies, and one put back gets the same
-   * member id, so a new roster sends the list again.
-   */
-  readonly copyEpoch?: () => string;
   readonly sealingKey: (memberId: string) => Promise<HubSealingKey | undefined>;
   readonly sendEndpoints: (memberId: string, update: HubWebhookEndpointsUpdate) => Promise<boolean>;
 }
 
 export interface SpokeWebhookServiceOptions {
   readonly state: HubStatePort;
-  /** Whether this spoke's person ticked Public in the hub grant. Read on every request. */
+  /** Whether the public entrance is on. Read on every request. */
   readonly publicGranted: () => boolean;
-  /** Whether this host's person paused remote access; a paused spoke takes no delivery. */
+  /** Whether this host's person paused remote access; a paused one takes no delivery. */
   readonly remoteAccessPaused: () => boolean;
-  /** Absent in a test that has no hub; then nothing is published. */
+  /** Absent in a test that has no entrance; then nothing is published. */
   readonly hub: SpokeWebhookHubPort | undefined;
   readonly record: (change: HubMembershipChangedPayload) => void;
   readonly now: () => number;
@@ -176,8 +163,8 @@ export type SpokeWebhookSecretSet =
   | {
       readonly status: "refused";
       /**
-       * `scheme-mints-its-own`: the endpoint's scheme uses the secret this spoke
-       * minted, not a pasted one. `too-many-replaced-secrets`: the paste would
+       * `scheme-mints-its-own`: the endpoint's scheme uses the secret
+       * minted here, not a pasted one. `too-many-replaced-secrets`: the paste would
        * drop a replaced secret whose day is not over.
        */
       readonly kind:
@@ -222,14 +209,14 @@ function eventData(body: Buffer): string {
 
 export class SpokeWebhookService {
   readonly #options: SpokeWebhookServiceOptions;
-  /** Whether Public was ticked at the last list the hub took; unticking it withdraws every endpoint. */
+  /** Whether the entrance was on at the last list taken; turning it off withdraws every endpoint. */
   #publishedGranted: boolean | undefined;
-  /** One publication at a time, so an older list can never reach the hub after a newer one. */
+  /** One publication at a time, so an older list can never land after a newer one. */
   #publishing: Promise<boolean> = Promise.resolve(true);
   /** Counts endpoint changes; a send clears `unpublished` only if none came while it was out. */
   #revision = 0;
-  #publishedRecipients: string | undefined;
-  /** Which verified sealing key each recipient last received endpoints under (`v1:...` or `v2:xwing:...`). */
+  #publishedTo: string | undefined;
+  /** Which verified sealing key the endpoints were last sealed to (`v1:...` or `v2:xwing:...`). */
   #publishedSealingKeys = new Map<string, string>();
 
   constructor(options: SpokeWebhookServiceOptions) {
@@ -281,7 +268,7 @@ export class SpokeWebhookService {
   }
 
   /**
-   * Mints a new endpoint and its secret, then hands the hub its sealed copy.
+   * Mints a new endpoint and its secret, then hands over its sealed copy.
    * A Stripe endpoint gets no secret here; it waits for {@link setSecret}. An
    * `hmac-sha256` endpoint gets one the person may give its sender, or replace
    * with the sender's own through {@link setSecret}.
@@ -333,12 +320,12 @@ export class SpokeWebhookService {
   }
 
   /**
-   * Takes the secret a sender minted for one of this spoke's Stripe or
+   * Takes the secret a sender minted for one of the Stripe or
    * `hmac-sha256` endpoints, first or after the person rolled it, and hands
-   * the hub its sealed copy. The other schemes keep the secret this spoke
-   * minted. New deliveries signed
+   * its sealed copy. The other schemes keep the secret minted
+   * here. New deliveries signed
    * with a replaced secret are still taken for a day, as Stripe itself does,
-   * and the secret is kept a further hold after that, because the hub answered
+   * and the secret is kept a further hold after that, because the entrance answered
    * Stripe for what it holds and Stripe will not send those deliveries again.
    * So a paste that would have to drop one still kept is refused.
    */
@@ -424,11 +411,9 @@ export class SpokeWebhookService {
   }
 
   /**
-   * Hands the hub, and each standby the spoke lets stand in, every endpoint
-   * with its secret sealed to each recipient's own sealing key. A key is taken
-   * only when its signer is the member the hub-signed roster lists. An empty
-   * list withdraws everything; without Public, that is what is sent. It counts
-   * as published only once every recipient took it.
+   * Hands over every endpoint with its secret sealed to the entrance's sealing
+   * key. A key is taken only when this computer's own identity key signed it. An
+   * empty list withdraws everything.
    */
   publish(): Promise<boolean> {
     const next = this.#publishing.then(
@@ -443,13 +428,10 @@ export class SpokeWebhookService {
     const hub = this.#options.hub;
     const targets = hub?.targets() ?? [];
     if (hub === undefined || targets.length === 0) return false;
-    // The roster these targets came from, read before any send awaits: one
-    // that changes while the list is out must not count as published.
-    const epoch = hub.copyEpoch?.() ?? "";
     const revision = this.#revision;
     const held = this.#load();
     const now = this.#options.now();
-    // A Stripe endpoint still waiting for its secret has nothing the hub could check.
+    // A Stripe endpoint still waiting for its secret has nothing a delivery could be checked with.
     const endpoints = this.#options.publicGranted()
       ? held.endpoints.flatMap((endpoint) =>
           endpoint.secret === undefined ? [] : [{ ...endpoint, secret: endpoint.secret }],
@@ -461,12 +443,11 @@ export class SpokeWebhookService {
         const verified = verifyTargetSealingKey(target, await hub.sealingKey(target.memberId));
         if (verified !== undefined) keys.set(target.memberId, verified);
       }
-      // Without the hub's own key there is nothing the hub could open.
+      // Without the key there is nothing the entrance could open.
       if (!keys.has(targets[0]?.memberId ?? "")) return false;
     }
-    const state = this.#options.state.load();
-    const local = localPublicHost(state);
-    const spokeMemberId = local ? decodeMemberId(local) : state.link?.selfMemberId;
+    const local = localPublicHost(this.#options.state.load());
+    const spokeMemberId = local === undefined ? undefined : decodeMemberId(local);
     if (endpoints.length > 0 && spokeMemberId === undefined) return false;
     // Each recipient gets only the copy sealed to its own key, preferring its
     // verified v2 hybrid X-Wing key and falling back to v1 P-256 otherwise.
@@ -508,17 +489,11 @@ export class SpokeWebhookService {
         complete = false;
       }
     }
-    // A standby the person withdrew (Standby unticked, or out of the order)
-    // is sent an empty list, so it keeps no sealed secret it was not meant to.
-    for (const memberId of hub.named?.() ?? []) {
-      if (recipients.includes(memberId)) continue;
-      if (!(await hub.sendEndpoints(memberId, { endpoints: [] }))) complete = false;
-    }
     // An endpoint made or removed while this list was out is not in it; the
     // flag stays, and the next look sends the newer list.
     if (complete && revision === this.#revision) {
       this.#publishedGranted = granted;
-      this.#publishedRecipients = `${recipients.join(",")}@${epoch}`;
+      this.#publishedTo = recipients.join(",");
       this.#publishedSealingKeys = new Map(
         Array.from(keys.entries(), ([memberId, verified]) => [memberId, verified.marker]),
       );
@@ -531,9 +506,8 @@ export class SpokeWebhookService {
   }
 
   /**
-   * Sends the list again when the hub has not taken it, when Public or the
-   * recipient roster changed, or when a recipient that previously published
-   * only a v1 P-256 key now publishes a verified hybrid key.
+   * Sends the list again when it was not taken, when the entrance changed, or
+   * when it now has a verified hybrid key where it had only a v1 P-256 one.
    */
   async look(): Promise<void> {
     this.#dropEndedPrevious();
@@ -543,8 +517,7 @@ export class SpokeWebhookService {
     const sameShape =
       this.#load().unpublished !== true &&
       granted === this.#publishedGranted &&
-      `${recipients.join(",")}@${this.#options.hub?.copyEpoch?.() ?? ""}` ===
-        this.#publishedRecipients;
+      recipients.join(",") === this.#publishedTo;
     if (sameShape) {
       const hasSecrets =
         granted && this.#load().endpoints.some((endpoint) => endpoint.secret !== undefined);
@@ -573,10 +546,10 @@ export class SpokeWebhookService {
     await this.publish();
   }
 
-  /** A delivery the hub, or a standing-in standby, forwarded. */
+  /** A delivery the entrance checked and queued. */
   receive(envelope: WebhookDeliveryEnvelope): WebhookDeliveryAnswer {
     if (!this.#options.publicGranted()) return { status: "refused", kind: "public-not-granted" };
-    // Pause refuses this spoke's deliveries; the hub keeps them for the hold,
+    // Pause refuses deliveries; they stay queued for the hold,
     // so a resume within a day still runs what arrived.
     if (this.#options.remoteAccessPaused()) return { status: "refused", kind: "paused" };
     const now = this.#options.now();
@@ -623,7 +596,7 @@ export class SpokeWebhookService {
       ],
       reading,
       body,
-      // The hub minted an `hmac-sha256` delivery's id; the other schemes name their own.
+      // The entrance minted an `hmac-sha256` delivery's id; the other schemes name their own.
       mintedId: envelope.deliveryId,
     });
     const claimed = new Set(
@@ -631,9 +604,8 @@ export class SpokeWebhookService {
         .filter((entry) => entry.key.startsWith(`${endpointId}|`))
         .map((entry) => entry.key),
     );
-    // The hub may hold a delivery up to a day, so its timestamp is judged at the
-    // time the hub received it, and that time must itself be inside the hold.
-    // The hub's clock may lead this one by as much as a signature may.
+    // The queue may hold a delivery up to a day, so its timestamp is judged at the
+    // time the entrance received it, and that time must itself be inside the hold.
     const decision =
       envelope.receivedAt > now + WEBHOOK_TIMESTAMP_WINDOW_MS ||
       now - envelope.receivedAt > WEBHOOK_HOLD_MS
@@ -651,8 +623,8 @@ export class SpokeWebhookService {
     // An accepted decision always has a verified delivery; this narrows it.
     if (verified === undefined) return outcome({ status: "refused", kind: "bad-signature" });
     // Dedupe keys are the only replay guard for GitHub, so they are never
-    // evicted to make room; a spoke that is full, or whose routine has not read
-    // what it holds, answers busy and the hub keeps the delivery for a later look.
+    // evicted to make room; a full store, or a routine that has not read
+    // what waits, answers busy and the delivery stays queued for a later look.
     const unread = held.deliveries.filter(
       (entry) => String(entry.endpointId) === endpointId && entry.readAt === undefined,
     ).length;
@@ -671,8 +643,8 @@ export class SpokeWebhookService {
       data: eventData(body),
     };
     // The body is on disk before its row, so a crash leaves only an orphan
-    // file, which the next start removes. A spoke that cannot keep the body
-    // answers busy, and the hub keeps the delivery for a later look.
+    // file, which the next start removes. A body that cannot be kept
+    // answers busy, and the delivery stays queued for a later look.
     const request = keptRequest(envelope, body, endpoint.signature?.header);
     try {
       this.#options.bodies.write(endpointId, delivery.deliveryId, request);
@@ -755,7 +727,7 @@ export class SpokeWebhookService {
   }
 
   /**
-   * One logged delivery's request as the spoke kept it, and the event id a
+   * One logged delivery's request as it was kept, and the event id a
    * routine's run names it by. Nothing once it has left the log, or once the
    * endpoint it reached was rotated away and its copies went with it.
    */
@@ -779,7 +751,7 @@ export class SpokeWebhookService {
    * Why a routine with these filters left out these events of its endpoint,
    * judged again from the copies the log keeps. An event is absent when the
    * copy, or the record of its replay key, no longer says for certain. It
-   * records nothing. It gives way before it reads the spoke's state and
+   * records nothing. It gives way before it reads the state and
    * between copies, since that state may hold 50,000 claims, a full log holds
    * fifty copies of 64 KiB, and this thread serves every window.
    */
@@ -945,7 +917,7 @@ export class SpokeWebhookService {
           return undefined;
         const endpointId = selection.filters[AUTOMATION_WEBHOOK_ENDPOINT_FILTER];
         if (endpointId === undefined) return undefined;
-        // A key the spoke does not know, or cannot read, binds nothing, so a
+        // A key this half does not know, or cannot read, binds nothing, so a
         // Save refuses it and a stored routine stops rather than run on less.
         const reading = readWebhookRoutineRules(selection.filters);
         if (reading.status === "refused") return undefined;
@@ -1109,7 +1081,7 @@ export class SpokeWebhookService {
       });
       return true;
     });
-    // A spoke whose claims hold nothing but dedupe keys and open groups keeps
+    // A store whose claims hold nothing but dedupe keys and open groups keeps
     // the answer for this look only.
     const room = added.length > 0 ? claimsWithRoom(held.claimed, added.length) : undefined;
     if (room !== undefined) this.#save({ ...held, claimed: [...room, ...added] });
@@ -1180,7 +1152,7 @@ export class SpokeWebhookService {
     };
     if (added.length > 0 || held.claimed.some((entry) => finished(entry.key))) {
       const claimed = held.claimed.filter((entry) => !finished(entry.key));
-      // A spoke whose claims are full folds this look from what it read.
+      // A store whose claims are full folds this look from what it read.
       this.#save({
         ...held,
         claimed: claimed.length + added.length <= CLAIMED_MAX ? [...claimed, ...added] : claimed,
@@ -1269,7 +1241,7 @@ export class SpokeWebhookService {
   }
 }
 
-/** The secrets Stripe pastes replaced that this spoke still holds, oldest first. */
+/** The secrets Stripe pastes replaced that are still held, oldest first. */
 function keptPrevious(
   endpoint: SpokeWebhookEndpoint,
   now: number,
@@ -1282,7 +1254,7 @@ function keptPrevious(
 
 /**
  * The claims with room for `needed` more, made by dropping the oldest replay
- * records (the only claims that name a delivery). A busy spoke can reach the
+ * records (the only claims that name a delivery). A busy computer can reach the
  * bound inside the seven days, at about five deliveries a minute, and a recent
  * replay is worth more than an old one. A dedupe key is a sender's only replay
  * guard and a fold record holds an open group, so neither is dropped; with
@@ -1323,7 +1295,7 @@ function replayPrefixes(endpoint: SpokeWebhookEndpoint, template: string): Reado
   );
 }
 
-/** By a filled key's digest: the delivery that first filled it, and when the hub received that one. */
+/** By a filled key's digest: the delivery that first filled it, and when the entrance received that one. */
 function replayRecords(
   held: SpokeWebhookState,
   endpoint: SpokeWebhookEndpoint,
@@ -1391,11 +1363,11 @@ function foldRulesText(filters: Readonly<Record<string, string>>): string {
 }
 
 /**
- * What the spoke keeps of a verified request for its routines: the content
+ * What is kept of a verified request for its routines: the content
  * type, every forwarded header except those that only prove the delivery, the
  * query (the first value of a repeated name), and the body when it is text.
  * A header or query value whose name marks a credential is dropped here too,
- * whatever the hub sent (hard line: Octant never journals a secret value).
+ * whatever was sent (hard line: Octant never journals a secret value).
  */
 function keptRequest(
   envelope: WebhookDeliveryEnvelope,
@@ -1484,9 +1456,9 @@ interface VerifiedSealingTarget {
 }
 
 /**
- * Verifies a hub's or standby's sealing key against the roster identity-key
- * fingerprint for that member. If a hybrid X-Wing key is published, its v2
- * signature must also verify under the same roster-listed key; a tampered or
+ * Verifies the entrance's sealing key against the identity-key fingerprint of
+ * the computer it runs on. If a hybrid X-Wing key is published, its v2
+ * signature must also verify under the same key; a tampered or
  * wrongly signed hybrid key fails closed rather than silently downgrading to v1.
  */
 function verifyTargetSealingKey(

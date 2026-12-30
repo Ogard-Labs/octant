@@ -320,7 +320,9 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
       ? "Local Paper setup"
       : connector !== undefined
         ? "Connector"
-        : packageSource(pkg.source),
+        : pkg.addedInSettings === true
+          ? "Added by you"
+          : packageSource(pkg.source),
     provider: providers.join(", "),
     providers,
     ...(only === undefined ? {} : { providerLogo: only }),

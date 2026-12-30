@@ -740,7 +740,7 @@ export function BrowserCaptureLimitSettings(props: LimitSettingsProps) {
               props.settings.browserRecordingSizeLimitMegabytes ===
               DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES
             }
-            defaultValue={`${DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES} MiB`}
+            defaultValue={`${DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES} MB`}
             description="A recording stops when it reaches this size, and you keep what was recorded."
             focused={props.focusedSetting === settingId("browser-recording-size-limit")}
             label="Browser recording, size limit"
@@ -765,9 +765,9 @@ export function BrowserCaptureLimitSettings(props: LimitSettingsProps) {
                     : "50",
               ]}
             >
-              <OctantToggleGroupItem value="50">50 MiB</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="100">100 MiB</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="200">200 MiB</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="50">50 MB</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="100">100 MB</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="200">200 MB</OctantToggleGroupItem>
             </OctantToggleGroup>
           </SettingRow>
         </div>

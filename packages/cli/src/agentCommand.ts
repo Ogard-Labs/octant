@@ -1441,7 +1441,11 @@ async function offerCheckoutAsProject(
     input.stderr.write(`${added.message}\n`);
     return "refused";
   }
-  input.stdout.write(`Added Project ${added.name}.\n`);
+  input.stdout.write(
+    added.kind === "already-added"
+      ? `This folder is already Project ${added.name}.\n`
+      : `Added Project ${added.name}.\n`,
+  );
   return "added";
 }
 

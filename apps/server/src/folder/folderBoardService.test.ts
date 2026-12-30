@@ -503,7 +503,7 @@ describe("a folder thread at rest, read from its journal", () => {
       payload,
     }));
   };
-  const groupOf = async (events: ReturnType<typeof turnEvents>) => {
+  const cardOf = async (events: ReturnType<typeof turnEvents>) => {
     const projection = new FolderTurnProjection();
     expect(
       hydrateFolderTurnProjectionFromJournal({
@@ -526,7 +526,10 @@ describe("a folder thread at rest, read from its journal", () => {
           childWaiting: 0,
         }),
     }).query(decodeWorkBoardQuery({ version: 1 }));
-    const card = cardFor(view.cards, ids.ready);
+    return cardFor(view.cards, ids.ready);
+  };
+  const groupOf = async (events: Parameters<typeof cardOf>[0]) => {
+    const card = await cardOf(events);
     return threadBoardGroup({ status: card.status, reason: card.statusReason });
   };
   const failure = (category: string) => ({
@@ -538,6 +541,12 @@ describe("a folder thread at rest, read from its journal", () => {
     expect(await groupOf(turnEvents(undefined))).toBe("working");
     expect(await groupOf(turnEvents({ status: "completed", response: "Here is the brief." }))).toBe(
       "finished",
+    );
+  });
+
+  it("says why a failed turn stopped", async () => {
+    expect((await cardOf(turnEvents(failure("failed")))).blockingReason).toBe(
+      "The agent stopped on an error. Open the thread to see why.",
     );
   });
 

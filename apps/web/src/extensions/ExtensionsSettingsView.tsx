@@ -1,6 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
-import { Box, ChevronDown, ChevronUp, Monitor, Search, X } from "../ui/icons";
+import { Box, ChevronDown, ChevronUp } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
@@ -8,7 +7,6 @@ import type { HostFederationTransports } from "@octant/client-runtime/host-feder
 import type {
   DiscoveredAgentToolingListing,
   ExtensionCommand,
-  ExtensionCommandFailure,
   ExtensionProjectPinListing,
   ExtensionSnapshot,
   McpServerConnection,
@@ -17,33 +15,23 @@ import type {
 import type {
   ExtensionActivationScope,
   ExtensionBlockReason,
-  ExtensionEffectiveState,
   StandaloneSkillRecord,
 } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { CONNECTOR_PACKAGE_PREFIX } from "@octant/domain";
-import { useHostNames } from "../privacy/displayMask";
 import {
   SettingsDisclosure,
   SettingsEmptyRow,
+  SettingsFactList,
   SettingsSection,
   SettingsState,
 } from "../settings/primitives";
-import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { CreateSkillDialog } from "./CreateSkillDialog";
-import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 import { LibraryView } from "./LibraryView";
-import { McpServerSignInControl } from "./McpServerSignInControl";
-import { ProjectConnectorOverridesList } from "./ProjectConnectorOverrideControl";
-import { ServerConnections, serverKey } from "./ServerConnections";
+import { ListFilter } from "./ListFilter";
 import { buildLibrary } from "./libraryModel";
-import { providerFit } from "./providerFit";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import { formatBytes } from "../ui/formatBytes";
 
 /**
  * Human-readable labels for the deterministic {@link ExtensionBlockReason}
@@ -81,12 +69,6 @@ const ENABLE_BLOCKING_STATES: ReadonlySet<ExtensionBlockReason> = new Set([
   "waiting",
 ]);
 
-function effectiveLabel(state: ExtensionEffectiveState): string {
-  return state.kind === "effective"
-    ? "Effective"
-    : `Blocked — ${BLOCK_REASON_LABELS[state.reason]}`;
-}
-
 function sourceLabel(source: ExtensionSnapshot["packages"][number]["source"]): string {
   switch (source.kind) {
     case "bundled":
@@ -104,39 +86,6 @@ function sourceLabel(source: ExtensionSnapshot["packages"][number]["source"]): s
     case "user-added":
       return "Added by you";
   }
-}
-
-function installedPackageName(
-  pkg: ExtensionSnapshot["packages"][number],
-  serverName?: ReturnType<typeof useHostNames>,
-): string {
-  const server =
-    pkg.addedInSettings === true || pkg.components.length === 1
-      ? pkg.components.find((entry) => entry.component.kind === "mcp-server")
-      : undefined;
-  const name =
-    (pkg.addedInSettings === true ? server?.component.displayName : undefined) ??
-    pkg.displayName ??
-    pkg.slug ??
-    pkg.extensionId;
-  if (server && serverName) {
-    return serverName(
-      serverKey({ extensionId: pkg.extensionId, componentId: server.component.id }),
-      name,
-    );
-  }
-  return name;
-}
-
-function installedSourceLabel(pkg: ExtensionSnapshot["packages"][number]): string {
-  if (pkg.addedInSettings !== true) return sourceLabel(pkg.source);
-  return pkg.slug?.startsWith(CONNECTOR_PACKAGE_PREFIX) === true ? "Connector" : "Added by you";
-}
-
-function skillContentSize(bytes: number): string {
-  if (bytes < 1000) return `${bytes} B`;
-  if (bytes < 1000 * 1000) return `${(bytes / 1000).toFixed(1)} KB`;
-  return `${(bytes / (1000 * 1000)).toFixed(1)} MB`;
 }
 
 function standaloneSkillSourceLabel(skill: StandaloneSkillRecord): string {
@@ -177,59 +126,35 @@ function standaloneSkillSummarySourceLabel(skill: StandaloneSkillRecord): string
   return "Project skill";
 }
 
-type LoadStatus = "loading" | "ready" | "unavailable";
-
-type FailureBanner = {
-  readonly category: ExtensionCommandFailure["category"];
-  readonly message: string;
-};
-
-type ConnectorsSubView = "connectors" | "servers" | "account-tools";
-
-function normalizeInitialConnectorsView(
-  initialView: ExtensionsSettingsViewProps["initialView"],
-  focusedSetting: string | undefined,
-): ConnectorsSubView {
-  if (focusedSetting === "mcp-servers" || focusedSetting === "discovered-mcp-servers") {
-    return "servers";
-  }
-  if (
-    focusedSetting === "provider-tooling-account" ||
-    focusedSetting === "provider-tooling-configured"
-  ) {
-    return "account-tools";
-  }
-  if (focusedSetting === "cloud-documents" || focusedSetting === "connectors-catalog") {
-    return "connectors";
-  }
-  if (initialView === "servers" || initialView === "installed") return "servers";
-  if (initialView === "account-tools") return "account-tools";
-  return "connectors";
+/** Whether agents can use the skill now, and if not, what is in the way. */
+function skillStanding(skill: StandaloneSkillRecord): string {
+  const { effectiveState: state } = skill;
+  if (!skill.reviewed || (state.kind === "blocked" && state.reason === "review-required"))
+    return "Not in use until you review it.";
+  if (!skill.provenance.reviewed || (state.kind === "blocked" && state.reason === "untrusted"))
+    return "Not in use until you trust it.";
+  if (!skill.desiredEnabled) return "Off.";
+  if (state.kind === "blocked") return `On, but not in use: ${BLOCK_REASON_LABELS[state.reason]}.`;
+  return skill.skill.available ? "On." : "On, but it could not be loaded.";
 }
+
+type LoadStatus = "loading" | "ready" | "unavailable";
 
 export interface ExtensionsSettingsViewProps {
   readonly client: ExtensionClient;
-  /** Which Settings page is mounted: MCP & Connectors (default) or Skills. */
+  /** Which Settings page is mounted: Connectors (default) or Skills. */
   readonly surface?: "connectors" | "skills";
   readonly showHeading?: boolean;
-  /** The initial sub-view on the MCP & Connectors surface. */
-  readonly initialView?: "connectors" | "servers" | "account-tools" | "library" | "installed";
-  /** Focused deep-link setting id on this page, if any. */
-  readonly focusedSetting?: string;
-  /**
-   * The panel for adding tools to Claude Code and Codex themselves. Shown on
-   * MCP & Connectors as the "Claude and Codex" view when available.
-   */
-  readonly accountTools?: ReactNode;
+  /** Opens Settings › MCP servers, where every server is listed with its switch. */
+  readonly onOpenServers?: () => void;
+  /** Opens Settings › Integrations, for a service that Octant also connects to itself. */
+  readonly onOpenIntegrations?: () => void;
   /** Skill folder sources rendered on the Skills surface. */
   readonly sources?: ReactNode;
   readonly cloudDocuments?: ReactNode;
-  readonly focusCloudDocuments?: boolean;
   /** Changes when the skill folders in Settings change, so discovery runs again. */
   readonly skillFoldersKey?: string;
   readonly onSkillRootsChanged?: (statuses: ReadonlyArray<SkillRootStatus>) => void;
-  /** Opens Settings › Permissions › Remembered tool approvals. */
-  readonly onOpenToolApprovals?: () => void;
   readonly scope?: ExtensionActivationScope;
   /**
    * The sessions this window holds to the person's other computers, so a
@@ -253,37 +178,10 @@ const INSTALLED_SKILL_PREVIEW_LIMIT = 12;
 export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   const surface = props.surface ?? "connectors";
   const scope = props.scope ?? DEFAULT_EXTENSION_SETTINGS_SCOPE;
-  const [connectorsView, setConnectorsView] = useState<ConnectorsSubView>(() =>
-    normalizeInitialConnectorsView(props.initialView, props.focusedSetting),
-  );
-  const [lastFocusedSetting, setLastFocusedSetting] = useState(props.focusedSetting);
-  if (lastFocusedSetting !== props.focusedSetting) {
-    setLastFocusedSetting(props.focusedSetting);
-    if (surface === "connectors" && props.focusedSetting !== undefined) {
-      setConnectorsView(normalizeInitialConnectorsView(props.initialView, props.focusedSetting));
-    }
-  }
-  const [connectorDetail, setConnectorDetail] = useState<{
-    readonly itemId: string;
-    readonly returnTo: "connectors" | "servers";
-  }>();
-  useEffect(() => {
-    if (props.focusCloudDocuments) {
-      setConnectorDetail(undefined);
-      setConnectorsView("connectors");
-    }
-  }, [props.focusCloudDocuments]);
-
-  const openConnector = (itemId: string, returnTo: "connectors" | "servers") => {
-    setConnectorDetail({ itemId, returnTo });
-    setConnectorsView("connectors");
-  };
-
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [snapshot, setSnapshot] = useState<ExtensionSnapshot | undefined>();
   const [connections, setConnections] = useState<ReadonlyArray<McpServerConnection> | undefined>();
   const connectionsEpoch = useRef(0);
-  const [connectionsRead, setConnectionsRead] = useState(false);
   const loadConnections = useCallback(async () => {
     const epoch = ++connectionsEpoch.current;
     let next: ReadonlyArray<McpServerConnection> | undefined;
@@ -294,37 +192,16 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     }
     if (epoch === connectionsEpoch.current) {
       setConnections(next);
-      setConnectionsRead(true);
     }
   }, [props.client]);
 
-  const [failure, setFailure] = useState<FailureBanner | undefined>();
-  const [busyPackageId, setBusyPackageId] = useState<string | undefined>();
+  const [failure, setFailure] = useState<string>();
   const [busySkillId, setBusySkillId] = useState<string | undefined>();
-  const [addingServer, setAddingServer] = useState(false);
   const [creatingSkill, setCreatingSkill] = useState(false);
-  const [uninstallingPackage, setUninstallingPackage] =
-    useState<ExtensionSnapshot["packages"][number]>();
-  const serverName = useHostNames(
-    [
-      ...(connections ?? []).map(serverKey),
-      ...(snapshot?.packages ?? []).flatMap((pkg) =>
-        pkg.components.flatMap(({ component }) =>
-          component.kind === "mcp-server"
-            ? [serverKey({ extensionId: pkg.extensionId, componentId: component.id })]
-            : [],
-        ),
-      ),
-    ],
-    "Server",
-  );
-  const uninstallName =
-    uninstallingPackage && installedPackageName(uninstallingPackage, serverName);
   const [discoveredRevision, setDiscoveredRevision] = useState(0);
   const [projectPins, setProjectPins] = useState<ExtensionProjectPinListing>();
   const [installedSkillQuery, setInstalledSkillQuery] = useState("");
   const [showAllInstalledSkills, setShowAllInstalledSkills] = useState(false);
-  const installedSkillSearch = useRef<HTMLInputElement>(null);
   const [discovered, setDiscovered] = useState<DiscoveredAgentToolingListing>();
   const [scanFailed, setScanFailed] = useState(false);
   const [libraryBusyId, setLibraryBusyId] = useState<string>();
@@ -340,7 +217,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   );
 
   useEffect(() => {
-    if (surface !== "connectors" || connectorsView !== "connectors") return;
+    if (surface !== "connectors") return;
     let cancelled = false;
     props.client
       .listDiscoveredTooling()
@@ -355,12 +232,10 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [props.client, surface, connectorsView, discoveredRevision]);
+  }, [props.client, surface, discoveredRevision]);
 
   useEffect(() => {
-    if ((surface !== "connectors" && surface !== "skills") || !props.client.toolGrantsAvailable) {
-      return;
-    }
+    if (!props.client.toolGrantsAvailable) return;
     let cancelled = false;
     props.client
       .projectPins({ kind: "list" })
@@ -393,17 +268,11 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           if (reconciled.kind === "extension-state-updated") {
             next = reconciled.snapshot;
           } else if (reconciled.kind === "extension-command-failed") {
-            setFailure({
-              category: reconciled.failure.category,
-              message: reconciled.failure.message,
-            });
+            setFailure(reconciled.failure.message);
           }
         } catch {
           if (epoch !== reloadEpoch.current) return;
-          setFailure({
-            category: "unavailable" as never,
-            message: "Skill discovery could not be refreshed.",
-          });
+          setFailure("Skill discovery could not be refreshed.");
         }
       }
       setSnapshot(next);
@@ -413,13 +282,11 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     } catch {
       if (epoch !== reloadEpoch.current) return;
       setStatus("unavailable");
-      setFailure({
-        category: "unavailable",
-        message:
-          surface === "skills"
-            ? "Skills could not be refreshed. The last loaded settings are shown."
-            : "MCP & Connectors could not be refreshed. The last loaded settings are shown.",
-      });
+      setFailure(
+        surface === "skills"
+          ? "Skills could not be refreshed. The last loaded settings are shown."
+          : "Connectors could not be refreshed. The last loaded settings are shown.",
+      );
     }
   }, [props.client, surface, loadConnections, scope]);
 
@@ -439,62 +306,33 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   }, [props.skillFoldersKey, reload]);
 
   const runLifecycle = useCallback(
-    async (command: ExtensionCommand, packageId?: string, skillId?: string): Promise<boolean> => {
-      if (packageId !== undefined) setBusyPackageId(packageId);
+    async (command: ExtensionCommand, skillId?: string): Promise<boolean> => {
       if (skillId !== undefined) setBusySkillId(skillId);
       setFailure(undefined);
       try {
         const result = await props.client.execute(command);
         if (result.kind === "extension-command-failed") {
-          setFailure({ category: result.failure.category, message: result.failure.message });
+          setFailure(result.failure.message);
           return false;
         }
         await reload();
         return true;
       } catch {
-        setFailure({
-          category: "unavailable" as never,
-          message: "Settings could not be reached. Restart Octant and try again.",
-        });
+        setFailure("Settings could not be reached. Restart Octant and try again.");
         return false;
       } finally {
-        if (packageId !== undefined) setBusyPackageId(undefined);
         if (skillId !== undefined) setBusySkillId(undefined);
       }
     },
     [props.client, reload],
   );
 
-  const sectionLabel = surface === "skills" ? "Skills" : "MCP & Connectors";
+  const sectionLabel = surface === "skills" ? "Skills" : "Connectors";
   const sectionId = surface === "skills" ? "settings-skills" : "settings-connectors";
   const headingId =
     surface === "skills" ? "skills-settings-heading" : "connectors-settings-heading";
 
-  const connectorsSwitchBar =
-    surface !== "connectors" ? null : (
-      <>
-        <div className="extensions-settings__switch">
-          <OctantToggleGroup<ConnectorsSubView>
-            aria-label="View"
-            onValueChange={(value) => {
-              const selected = value[0];
-              if (selected !== undefined) {
-                setConnectorDetail(undefined);
-                setConnectorsView(selected);
-              }
-            }}
-            value={[connectorsView]}
-          >
-            <OctantToggleGroupItem value="connectors">Connectors</OctantToggleGroupItem>
-            <OctantToggleGroupItem value="servers">MCP servers</OctantToggleGroupItem>
-            {props.accountTools === undefined ? null : (
-              <OctantToggleGroupItem value="account-tools">Claude and Codex</OctantToggleGroupItem>
-            )}
-          </OctantToggleGroup>
-        </div>
-        {connectorsView === "connectors" ? props.cloudDocuments : null}
-      </>
-    );
+  const cloudDocuments = surface === "connectors" ? props.cloudDocuments : null;
 
   if (status === "unavailable" && snapshot === undefined) {
     return (
@@ -505,7 +343,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         id={sectionId}
       >
         {props.showHeading === false ? null : <h2 id={headingId}>{sectionLabel}</h2>}
-        {connectorsSwitchBar}
+        {cloudDocuments}
         <SettingsEmptyRow
           action={
             <OctantButton onClick={() => void reload()} size="sm" type="button" variant="secondary">
@@ -513,9 +351,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
             </OctantButton>
           }
         >
-          {surface === "skills"
-            ? "Skills could not be read."
-            : "MCP & Connectors could not be read."}
+          {surface === "skills" ? "Skills could not be read." : "Connectors could not be read."}
         </SettingsEmptyRow>
         {surface === "skills" ? props.sources : null}
       </section>
@@ -531,18 +367,15 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         id={sectionId}
       >
         {props.showHeading === false ? null : <h2 id={headingId}>{sectionLabel}</h2>}
-        {connectorsSwitchBar}
+        {cloudDocuments}
         <SettingsState kind="loading">
-          {surface === "skills" ? "Loading skills…" : "Loading MCP & Connectors…"}
+          {surface === "skills" ? "Loading skills…" : "Loading connectors…"}
         </SettingsState>
         {surface === "skills" ? props.sources : null}
       </section>
     );
   }
 
-  const installedPackages = snapshot.packages.filter(
-    (pkg) => pkg.activation.installed && pkg.source.kind !== "bundled",
-  );
   const libraryPackage = (extensionId: string | undefined) =>
     snapshot.packages.find((pkg) => String(pkg.extensionId) === extensionId);
 
@@ -606,10 +439,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         ),
       );
     } catch {
-      setFailure({
-        category: "unavailable",
-        message: "The Project connector setting could not be changed.",
-      });
+      setFailure("The Project connector setting could not be changed.");
     }
   };
 
@@ -627,272 +457,81 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           <p className="extensions-settings__description">
             {surface === "skills"
               ? "Review skills discovered from your Projects and folders, then trust and enable only what you want available."
-              : "Connect services and MCP servers, then choose which tools agents may use."}
+              : "Connect services, then choose which of their tools agents may use."}
           </p>
         </>
       )}
-      {connectorsSwitchBar}
+      {cloudDocuments}
 
       {surface === "connectors" ? (
-        connectorsView === "account-tools" && props.accountTools !== undefined ? (
-          props.accountTools
-        ) : connectorsView === "connectors" ? (
-          <LibraryView
-            busyExtensionId={libraryBusyId}
-            connectClient={props.client}
-            disabled={false}
-            {...(connectorDetail === undefined
-              ? {}
-              : {
-                  initialDetailId: connectorDetail.itemId,
-                  onCloseDetail: () => {
-                    setConnectorDetail(undefined);
-                    setConnectorsView(connectorDetail.returnTo);
-                  },
-                })}
-            items={libraryItems}
-            localHost={props.client.toolGrantsAvailable}
-            {...(props.otherComputers === undefined
-              ? {}
-              : { otherComputers: props.otherComputers })}
-            {...(snapshot.newThreadOffers === undefined
-              ? {}
-              : { newThreadOffers: snapshot.newThreadOffers.map(String) })}
-            {...(projectPins === undefined
-              ? {}
-              : {
-                  projectPins,
-                  onSetProjectOffer: setProjectOfferMode,
-                })}
-            onConnected={() => {
-              setDiscoveredRevision((revision) => revision + 1);
-              void reload();
-            }}
-            onRemoveOldConnection={async (item) => {
-              if (item.connection?.catalogSetupChanged !== true) return false;
-              const pkg = libraryPackage(item.packageRef?.extensionId);
-              if (pkg === undefined) return false;
-              setLibraryBusyId(String(pkg.extensionId));
-              try {
-                return await runLifecycle(
-                  {
-                    kind: "uninstall-package",
-                    extensionId: pkg.extensionId,
-                    packageId: pkg.packageId,
-                  },
-                  `${pkg.extensionId}:${pkg.packageId}`,
-                );
-              } finally {
-                setLibraryBusyId(undefined);
-              }
-            }}
-            loading={status === "loading" && snapshot.packages.length === 0}
-            onOpen={(target) => {
-              setConnectorDetail(undefined);
-              setConnectorsView(target === "installed" ? "servers" : "connectors");
-            }}
-            onPluginDesired={(item, desired) => {
-              const pkg = libraryPackage(item.packageRef?.extensionId);
-              if (pkg === undefined) return;
-              setLibraryBusyId(String(pkg.extensionId));
-              void runLifecycle(
-                {
-                  kind: "set-plugin-desired",
-                  commandVersion: COMMAND_VERSION,
-                  extensionId: pkg.extensionId,
-                  expectedStateVersion: pkg.stateVersion,
-                  desired,
-                },
-                `${pkg.extensionId}:${pkg.packageId}`,
-              ).finally(() => setLibraryBusyId(undefined));
-            }}
-            onTrust={(item, trusted) => {
-              const pkg = libraryPackage(item.packageRef?.extensionId);
-              if (pkg === undefined) return;
-              setLibraryBusyId(String(pkg.extensionId));
-              void runLifecycle(
-                {
-                  kind: "set-source-trust",
-                  commandVersion: COMMAND_VERSION,
-                  extensionId: pkg.extensionId,
-                  expectedStateVersion: pkg.stateVersion,
-                  trusted,
-                },
-                `${pkg.extensionId}:${pkg.packageId}`,
-              ).finally(() => setLibraryBusyId(undefined));
-            }}
-            scanFailed={scanFailed}
-          />
-        ) : (
-          <>
-            <ServerConnections
-              serverName={serverName}
-              client={props.client}
-              disabled={false}
-              localHost={props.client.toolGrantsAvailable}
-              manageConnector={(server) => {
-                const item = libraryItems.find(
-                  (candidate) =>
-                    candidate.packageRef?.extensionId === String(server.extensionId) &&
-                    (candidate.connectorId !== undefined || candidate.localSetupId === "paper") &&
-                    candidate.mcpComponentId === String(server.componentId),
-                );
-                return item === undefined ? undefined : () => openConnector(item.id, "servers");
-              }}
-              addServer={
-                <OctantButton
-                  onClick={() => setAddingServer(true)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Add MCP server…
-                </OctantButton>
-              }
-              onChanged={() => void loadConnections()}
-              loading={!connectionsRead}
-              servers={connections}
-            />
-            <OctantDialogPresence>
-              {addingServer ? (
-                <AddMcpServerDialog
-                  client={props.client}
-                  onAdded={() => {
-                    setAddingServer(false);
-                    setDiscoveredRevision((revision) => revision + 1);
-                    void reload();
-                  }}
-                  onClose={() => setAddingServer(false)}
-                  open
-                  secretsAvailable={props.client.toolGrantsAvailable}
-                />
-              ) : null}
-            </OctantDialogPresence>
-            <div data-setting-id="mcp-servers">
-              <SettingsSection
-                actions={
-                  props.onOpenToolApprovals === undefined ? undefined : (
-                    <OctantButton
-                      onClick={props.onOpenToolApprovals}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Remembered tool approvals
-                    </OctantButton>
-                  )
-                }
-                className="extensions-settings__section"
-                title="Connected MCP servers"
-              >
-                <div className="extensions-settings__body">
-                  {installedPackages.length === 0 ? (
-                    <SettingsEmptyRow>No MCP servers are connected yet.</SettingsEmptyRow>
-                  ) : (
-                    <ul className="extensions-settings__cards">
-                      {installedPackages.map((pkg) => (
-                        <InstalledServerCard
-                          serverName={serverName}
-                          key={`${pkg.extensionId}:${pkg.packageId}`}
-                          packageState={pkg}
-                          busy={busyPackageId === `${pkg.extensionId}:${pkg.packageId}`}
-                          {...(props.client.toolGrantsAvailable ? { signIn: props.client } : {})}
-                          {...(projectPins === undefined
-                            ? {}
-                            : {
-                                projectPins,
-                                onSetOffer: (projectId: string, mode: ExtensionProjectOfferMode) =>
-                                  setProjectOfferMode(String(pkg.extensionId), projectId, mode),
-                              })}
-                          onTrust={(trusted) =>
-                            runLifecycle(
-                              {
-                                kind: "set-source-trust",
-                                commandVersion: COMMAND_VERSION,
-                                extensionId: pkg.extensionId,
-                                expectedStateVersion: pkg.stateVersion,
-                                trusted,
-                              },
-                              `${pkg.extensionId}:${pkg.packageId}`,
-                            )
-                          }
-                          onPluginDesired={(desired) =>
-                            runLifecycle(
-                              {
-                                kind: "set-plugin-desired",
-                                commandVersion: COMMAND_VERSION,
-                                extensionId: pkg.extensionId,
-                                expectedStateVersion: pkg.stateVersion,
-                                desired,
-                              },
-                              `${pkg.extensionId}:${pkg.packageId}`,
-                            )
-                          }
-                          onComponentDesired={(componentId, desired) =>
-                            runLifecycle(
-                              {
-                                kind: "set-component-desired",
-                                commandVersion: COMMAND_VERSION,
-                                extensionId: pkg.extensionId,
-                                expectedStateVersion: pkg.stateVersion,
-                                componentId,
-                                desired,
-                              },
-                              `${pkg.extensionId}:${pkg.packageId}`,
-                            )
-                          }
-                          onUninstall={() => {
-                            setUninstallingPackage(pkg);
-                            return Promise.resolve(false);
-                          }}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                  <OctantDialogPresence>
-                    {uninstallingPackage !== undefined ? (
-                      <OctantConfirmDialog
-                        confirmLabel="Remove server"
-                        destructive
-                        onCancel={() => setUninstallingPackage(undefined)}
-                        onConfirm={() => {
-                          const target = uninstallingPackage;
-                          setUninstallingPackage(undefined);
-                          void runLifecycle(
-                            {
-                              kind: "uninstall-package",
-                              extensionId: target.extensionId,
-                              packageId: target.packageId,
-                            },
-                            `${target.extensionId}:${target.packageId}`,
-                          );
-                        }}
-                        title={`Remove ${uninstallName}?`}
-                      >
-                        This removes {uninstallName} from Octant and revokes its active grants. You
-                        can add it again later.
-                      </OctantConfirmDialog>
-                    ) : null}
-                  </OctantDialogPresence>
-                </div>
-              </SettingsSection>
-            </div>
-
-            {props.client.toolGrantsAvailable ? (
-              <div data-setting-id="discovered-mcp-servers">
-                <DiscoveredToolingSection
-                  client={props.client}
-                  disabled={false}
-                  onServerAdded={() => {
-                    setDiscoveredRevision((revision) => revision + 1);
-                    void reload();
-                  }}
-                  revision={discoveredRevision}
-                />
-              </div>
-            ) : null}
-          </>
-        )
+        <LibraryView
+          busyExtensionId={libraryBusyId}
+          connectClient={props.client}
+          disabled={false}
+          items={libraryItems}
+          localHost={props.client.toolGrantsAvailable}
+          {...(props.otherComputers === undefined ? {} : { otherComputers: props.otherComputers })}
+          {...(snapshot.newThreadOffers === undefined
+            ? {}
+            : { newThreadOffers: snapshot.newThreadOffers.map(String) })}
+          {...(projectPins === undefined
+            ? {}
+            : {
+                projectPins,
+                onSetProjectOffer: setProjectOfferMode,
+              })}
+          onConnected={() => {
+            setDiscoveredRevision((revision) => revision + 1);
+            void reload();
+          }}
+          onRemoveOldConnection={async (item) => {
+            if (item.connection?.catalogSetupChanged !== true) return false;
+            const pkg = libraryPackage(item.packageRef?.extensionId);
+            if (pkg === undefined) return false;
+            setLibraryBusyId(String(pkg.extensionId));
+            try {
+              return await runLifecycle({
+                kind: "uninstall-package",
+                extensionId: pkg.extensionId,
+                packageId: pkg.packageId,
+              });
+            } finally {
+              setLibraryBusyId(undefined);
+            }
+          }}
+          loading={status === "loading" && snapshot.packages.length === 0}
+          onOpen={(target) => {
+            if (target === "installed") props.onOpenServers?.();
+          }}
+          {...(props.onOpenIntegrations === undefined
+            ? {}
+            : { onOpenIntegrations: props.onOpenIntegrations })}
+          onPluginDesired={(item, desired) => {
+            const pkg = libraryPackage(item.packageRef?.extensionId);
+            if (pkg === undefined) return;
+            setLibraryBusyId(String(pkg.extensionId));
+            void runLifecycle({
+              kind: "set-plugin-desired",
+              commandVersion: COMMAND_VERSION,
+              extensionId: pkg.extensionId,
+              expectedStateVersion: pkg.stateVersion,
+              desired,
+            }).finally(() => setLibraryBusyId(undefined));
+          }}
+          onTrust={(item, trusted) => {
+            const pkg = libraryPackage(item.packageRef?.extensionId);
+            if (pkg === undefined) return;
+            setLibraryBusyId(String(pkg.extensionId));
+            void runLifecycle({
+              kind: "set-source-trust",
+              commandVersion: COMMAND_VERSION,
+              extensionId: pkg.extensionId,
+              expectedStateVersion: pkg.stateVersion,
+              trusted,
+            }).finally(() => setLibraryBusyId(undefined));
+          }}
+          scanFailed={scanFailed}
+        />
       ) : (
         <>
           <div data-setting-id="skills-discovered">
@@ -903,7 +542,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                     onClick={() => setCreatingSkill(true)}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     New skill…
                   </OctantButton>
@@ -917,34 +556,16 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                   <SettingsEmptyRow>No skills were discovered yet.</SettingsEmptyRow>
                 ) : (
                   <>
-                    <div className="extensions-settings__installed-filter">
-                      <Search aria-hidden="true" size={16} />
-                      <OctantInput
-                        aria-label="Filter discovered skills"
-                        onChange={(event) => {
-                          setInstalledSkillQuery(event.currentTarget.value);
-                          setShowAllInstalledSkills(false);
-                        }}
-                        placeholder="Filter skills…"
-                        ref={installedSkillSearch}
-                        type="search"
-                        value={installedSkillQuery}
-                      />
-                      {installedSkillQuery === "" ? null : (
-                        <OctantIconButton
-                          className="extensions-settings__installed-filter-clear"
-                          label="Clear skill filter"
-                          onClick={() => {
-                            setInstalledSkillQuery("");
-                            setShowAllInstalledSkills(false);
-                            installedSkillSearch.current?.focus();
-                          }}
-                          type="button"
-                        >
-                          <X aria-hidden="true" size={16} />
-                        </OctantIconButton>
-                      )}
-                    </div>
+                    <ListFilter
+                      clearLabel="Clear skill filter"
+                      label="Filter discovered skills"
+                      onChange={(value) => {
+                        setInstalledSkillQuery(value);
+                        setShowAllInstalledSkills(false);
+                      }}
+                      placeholder="Filter skills…"
+                      value={installedSkillQuery}
+                    />
                     <div
                       aria-label="Skill summary"
                       className="extensions-settings__summary"
@@ -977,7 +598,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                   qualifiedId: String(skill.skill.qualifiedId),
                                   digest: skill.skill.digest,
                                 },
-                                undefined,
                                 String(skill.skill.qualifiedId),
                               )
                             }
@@ -989,7 +609,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                   digest: skill.skill.digest,
                                   trusted,
                                 },
-                                undefined,
                                 String(skill.skill.qualifiedId),
                               )
                             }
@@ -1001,7 +620,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                   digest: skill.skill.digest,
                                   desired,
                                 },
-                                undefined,
                                 String(skill.skill.qualifiedId),
                               )
                             }
@@ -1012,7 +630,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                   name: skill.skill.name,
                                   qualifiedId: String(skill.skill.qualifiedId),
                                 },
-                                undefined,
                                 String(skill.skill.qualifiedId),
                               )
                             }
@@ -1114,8 +731,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
       <div className="settings-feedback-slot" aria-live="polite">
         {failure !== undefined ? (
           <p className="extensions-settings__failure" role="status">
-            <span>{failure.category}</span>
-            <span>{failure.message}</span>
+            {failure}
           </p>
         ) : null}
       </div>
@@ -1224,257 +840,49 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
       {skill.description === undefined ? null : <p className="extcard-desc">{skill.description}</p>}
       {detailsOpen ? (
         <div className="extensions-settings__technical-details">
-          <span className="extensions-settings__technical-source">
-            {standaloneSkillSourceLabel(skill)}
-          </span>
+          <p className="extensions-settings__standing">
+            {skillStanding(skill)}
+            {/* The row's own line already names a source that has no folder. */}
+            {skill.source.kind === "agents-skills-directory"
+              ? ` ${standaloneSkillSourceLabel(skill)}`
+              : null}
+          </p>
           {skill.skill.diagnostic === undefined ? null : (
             <p className="extensions-settings__failure" role="status">
-              <span>{skill.skill.diagnostic.code}</span>
-              <span>{skill.skill.diagnostic.message}</span>
+              {skill.skill.diagnostic.message}
             </p>
           )}
-          <code className="extensions-settings__skill-id" title={String(skill.skill.qualifiedId)}>
-            {skill.skill.qualifiedId}
-          </code>
-          <dl className="extensions-settings__compatibility">
-            <div>
-              <dt>Review</dt>
-              <dd>{skill.reviewed ? "Reviewed" : "Review required"}</dd>
-            </div>
-            <div>
-              <dt>Trusted</dt>
-              <dd>{skill.provenance.reviewed ? "Trusted" : "Not trusted"}</dd>
-            </div>
-            <div>
-              <dt>Requested</dt>
-              <dd>{skill.desiredEnabled ? "Enabled" : "Disabled"}</dd>
-            </div>
-            <div>
-              <dt>Effective state</dt>
-              <dd data-blocked={blocked ? "true" : "false"}>
-                {effectiveLabel(skill.effectiveState)}
-              </dd>
-            </div>
-            <div>
-              <dt>Content</dt>
-              <dd>{skillContentSize(skill.contentBytes)}</dd>
-            </div>
-          </dl>
-          {skill.provenance.reviewed ? (
-            <OctantButton
-              aria-label={`Revoke trust for ${skill.displayName}`}
-              className="extensions-settings__revoke"
-              disabled={props.busy}
-              onClick={() => void props.onTrust(false)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Revoke trust
-            </OctantButton>
-          ) : null}
+          <SettingsDisclosure title="Details" variant="inline">
+            <SettingsFactList
+              facts={[
+                { label: "Reviewed by you", value: skill.reviewed ? "Yes" : "No" },
+                { label: "Trusted by you", value: skill.provenance.reviewed ? "Yes" : "No" },
+                { label: "Size", value: formatBytes(skill.contentBytes) },
+                {
+                  label: "Identifier",
+                  value: (
+                    <code className="extensions-settings__skill-id">
+                      {String(skill.skill.qualifiedId)}
+                    </code>
+                  ),
+                },
+              ]}
+            />
+            {skill.provenance.reviewed ? (
+              <OctantButton
+                aria-label={`Revoke trust for ${skill.displayName}`}
+                className="extensions-settings__revoke"
+                disabled={props.busy}
+                onClick={() => void props.onTrust(false)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Revoke trust
+              </OctantButton>
+            ) : null}
+          </SettingsDisclosure>
         </div>
-      ) : null}
-    </li>
-  );
-}
-
-interface InstalledServerCardProps {
-  readonly serverName: ReturnType<typeof useHostNames>;
-  readonly packageState: ExtensionSnapshot["packages"][number];
-  readonly busy: boolean;
-  readonly signIn?: Pick<ExtensionClient, "mcpServerSignIn">;
-  readonly projectPins?: ExtensionProjectPinListing;
-  readonly onSetOffer?: (projectId: string, mode: ExtensionProjectOfferMode) => Promise<void>;
-  readonly onTrust: (trusted: boolean) => Promise<boolean>;
-  readonly onPluginDesired: (desired: boolean) => Promise<boolean>;
-  readonly onComponentDesired: (
-    componentId: ExtensionSnapshot["packages"][number]["components"][number]["component"]["id"],
-    desired: boolean,
-  ) => Promise<boolean>;
-  readonly onUninstall: () => Promise<boolean>;
-}
-
-function ProviderFitLine(props: { readonly packageState: ExtensionSnapshot["packages"][number] }) {
-  const fit = providerFit(props.packageState);
-  return (
-    <p className="extcard-fit">
-      <span>{fit.sentence}</span>
-      {fit.limits.map((limit) => (
-        <span className="extcard-fit__limit" key={limit}>
-          {limit}
-        </span>
-      ))}
-    </p>
-  );
-}
-
-function InstalledServerCard(props: InstalledServerCardProps) {
-  const pkg = props.packageState;
-  const retired =
-    pkg.components.length > 0 &&
-    pkg.components.every(({ component }) => isRetiredStoredComponent(component));
-  const runtimeBlocked = pkg.components.some(
-    (component) =>
-      !isRetiredStoredComponent(component.component) &&
-      component.effectiveState.kind === "blocked" &&
-      ENABLE_BLOCKING_STATES.has(component.effectiveState.reason),
-  );
-  const enableDisabled = (runtimeBlocked && !pkg.activation.pluginDesired) || props.busy;
-
-  return (
-    <li className="extcard">
-      <span aria-hidden="true" className="icon-mark">
-        <Monitor aria-hidden="true" className="icon" size={16} />
-      </span>
-      <span className="extcard-name">{installedPackageName(pkg, props.serverName)}</span>
-      <span className="extcard-right">
-        {!retired || pkg.activation.trusted ? (
-          <OctantButton
-            size="sm"
-            variant="secondary"
-            aria-label={pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-            disabled={props.busy}
-            onClick={() => void props.onTrust(!pkg.activation.trusted)}
-            type="button"
-          >
-            {pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-          </OctantButton>
-        ) : null}
-        {!retired || pkg.activation.pluginDesired ? (
-          <OctantButton
-            size="sm"
-            variant="secondary"
-            aria-label={pkg.activation.pluginDesired ? "Disable server" : "Enable server"}
-            disabled={enableDisabled}
-            onClick={() => void props.onPluginDesired(!pkg.activation.pluginDesired)}
-            type="button"
-          >
-            {pkg.activation.pluginDesired ? "Disable" : "Enable"}
-          </OctantButton>
-        ) : null}
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          aria-label="Remove"
-          disabled={props.busy}
-          onClick={() => void props.onUninstall()}
-          type="button"
-        >
-          Remove
-        </OctantButton>
-      </span>
-      <span className="extcard-src">
-        {installedSourceLabel(pkg)} · v<span>{pkg.version}</span>
-      </span>
-      <ProviderFitLine packageState={pkg} />
-      <div className="extcard-scopes">
-        {pkg.compatibility.platforms.map((platform) => (
-          <span className="tag" key={`platform:${platform}`}>
-            {platform}
-          </span>
-        ))}
-        {pkg.compatibility.providerFamilies.map((family) => (
-          <span className="tag" key={`provider:${family}`}>
-            {family}
-          </span>
-        ))}
-      </div>
-      {pkg.components.length > 0 ? (
-        <div className="extensions-settings__components">
-          {pkg.components.map((componentState) => {
-            const componentRetired = isRetiredStoredComponent(componentState.component);
-            const label = componentRetired
-              ? "No longer supported"
-              : effectiveLabel(componentState.effectiveState);
-            const componentRuntimeBlocked =
-              componentState.effectiveState.kind === "blocked" &&
-              ENABLE_BLOCKING_STATES.has(componentState.effectiveState.reason);
-            const componentEnableDisabled =
-              (componentRuntimeBlocked && !componentState.activation.componentDesired) ||
-              props.busy;
-            return (
-              <div className="extensions-settings__component" key={componentState.component.id}>
-                <p className="extensions-settings__component-name">
-                  {componentState.component.kind === "mcp-server"
-                    ? props.serverName(
-                        serverKey({
-                          extensionId: pkg.extensionId,
-                          componentId: componentState.component.id,
-                        }),
-                        componentState.component.displayName,
-                      )
-                    : componentState.component.displayName}
-                </p>
-                <p
-                  className="extensions-settings__effective"
-                  data-blocked={componentState.effectiveState.kind === "blocked" ? "true" : "false"}
-                  role="status"
-                  aria-label={label}
-                >
-                  {label}
-                </p>
-                {!componentRetired || componentState.activation.componentDesired ? (
-                  <OctantButton
-                    size="sm"
-                    variant="secondary"
-                    aria-label={
-                      componentState.activation.componentDesired
-                        ? "Disable component"
-                        : "Enable component"
-                    }
-                    disabled={componentEnableDisabled}
-                    onClick={() =>
-                      void props.onComponentDesired(
-                        componentState.component.id,
-                        !componentState.activation.componentDesired,
-                      )
-                    }
-                    type="button"
-                  >
-                    {componentState.activation.componentDesired
-                      ? "Disable component"
-                      : "Enable component"}
-                  </OctantButton>
-                ) : null}
-                {props.signIn !== undefined && componentState.component.kind === "mcp-server" ? (
-                  <McpServerSignInControl
-                    client={props.signIn}
-                    componentId={String(componentState.component.id)}
-                    disabled={props.busy}
-                    extensionId={String(pkg.extensionId)}
-                  />
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-      {!retired &&
-      props.projectPins !== undefined &&
-      props.onSetOffer !== undefined &&
-      props.projectPins.projects.length > 0 &&
-      pkg.activation.installed ? (
-        <SettingsDisclosure
-          className="extensions-settings__pins-disclosure"
-          title="Use in a Project"
-          variant="inline"
-        >
-          <ProjectConnectorOverridesList
-            canEdit={props.signIn !== undefined}
-            disabled={props.busy || !pkg.activation.trusted || !pkg.activation.pluginDesired}
-            extensionId={String(pkg.extensionId)}
-            onSetMode={(projectId, mode) => void props.onSetOffer?.(projectId, mode)}
-            projectPins={props.projectPins}
-          />
-        </SettingsDisclosure>
-      ) : null}
-      {pkg.diagnostics.length > 0 ? (
-        <ul className="extensions-settings__diagnostics">
-          {pkg.diagnostics.map((diagnostic) => (
-            <li key={diagnostic.code}>{diagnostic.message}</li>
-          ))}
-        </ul>
       ) : null}
     </li>
   );

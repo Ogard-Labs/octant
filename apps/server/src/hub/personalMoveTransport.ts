@@ -11,8 +11,8 @@ import {
 import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
-import { readBody, refused } from "./hubLinkRoutes";
-import type { HubHostIdentity } from "./hubService";
+import { readBody, refused } from "./linkedRequestBody";
+import type { HubHostIdentity } from "./hubLink";
 import { memberOrigin } from "./memberOrigin";
 import type { HubMemberSenders } from "./memberSenders";
 import type { HubTransport } from "./pinnedHubTransport";
@@ -36,7 +36,7 @@ export function personalMoveTransport(options: {
 }) {
   const { senders } = options;
   const self = () => String(options.identity().hostId);
-  // A roster entry, thread-read grant or agent action grant never authorizes a move.
+  // A thread-read grant or agent action grant never authorizes a move.
   const permitted = (id: string, direction: "send" | "receive") =>
     id !== self() && senders.canMoveThreads?.(id, direction) === true;
   const canCheckpoint = (id: string, direction: "send" | "receive") =>

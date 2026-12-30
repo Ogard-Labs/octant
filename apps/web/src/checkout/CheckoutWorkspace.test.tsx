@@ -1730,7 +1730,7 @@ describe("CheckoutWorkspace", () => {
       });
     });
 
-    it("gives a device the hub introduced the sentence without the button", () => {
+    it("gives an unproved device the sentence without the button", () => {
       render(
         <CheckoutWorkspace
           controller={withCleanup()}
@@ -1872,7 +1872,7 @@ describe("CheckoutWorkspace", () => {
       expect(screen.queryByText(message)).not.toBeInTheDocument();
     });
 
-    it("gives a device the hub introduced no button even when a session client exists", () => {
+    it("gives an unproved device no button even when a session client exists", () => {
       render(
         <CheckoutWorkspace
           controller={withCleanup()}
@@ -2799,7 +2799,7 @@ describe("CheckoutWorkspace", () => {
       <CheckoutWorkspace
         controller={controller({
           turnStatus: "waiting",
-          turnError: "Provider completed with unresolved checkout reconciliation.",
+          turnError: "The provider is out of capacity.",
         })}
         threadId={threadId}
       />,
@@ -2809,7 +2809,7 @@ describe("CheckoutWorkspace", () => {
     // true thing to say; "waiting for approval" here sent people looking for
     // a button that did not exist.
     const status = screen
-      .getByText("Waiting · Provider completed with unresolved checkout reconciliation.")
+      .getByText("Waiting · The provider is out of capacity.")
       .closest('[role="status"]');
     expect(status).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -2839,6 +2839,75 @@ describe("CheckoutWorkspace", () => {
 
     expect(screen.getAllByText(reason, { exact: false })).toHaveLength(1);
     expect(screen.queryByText(`Waiting · ${reason}`)).toBeNull();
+    expect(screen.getAllByText("Waiting")).toHaveLength(1);
+  });
+
+  it("marks a failed turn and puts its message back in the composer to send again", async () => {
+    const setPendingDraft = vi.fn();
+    render(
+      <CheckoutWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "ask",
+              role: "user",
+              text: "Update it",
+              operationId: "op-failed" as never,
+              at: "2026-09-30T08:00:00.000Z",
+            },
+            {
+              id: "failed",
+              operationId: "op-failed" as never,
+              role: "assistant",
+              text: "The provider stopped before it answered.",
+              status: "failed",
+              at: "2026-09-30T08:00:02.000Z",
+            },
+          ],
+          turnStatus: "failed",
+          setPendingDraft,
+        })}
+        threadId={threadId}
+      />,
+    );
+
+    expect(screen.getByText("Failed")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Edit and resend" }));
+    expect(setPendingDraft).toHaveBeenLastCalledWith("Update it", "Update it".length);
+  });
+
+  it("says why a turn failed over its half reply, and offers no message the person did not write", () => {
+    render(
+      <CheckoutWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "ask",
+              role: "user",
+              text: "A subagent you delegated has finished.",
+              delivery: { kind: "agent-result", runId: "run-1", generation: 1 } as never,
+              operationId: "op-failed" as never,
+              at: "2026-09-30T08:00:00.000Z",
+            },
+            {
+              id: "failed",
+              operationId: "op-failed" as never,
+              role: "assistant",
+              text: "I will use the result",
+              failureReason: "Claude Code stopped before it finished.",
+              status: "failed",
+              at: "2026-09-30T08:00:02.000Z",
+            },
+          ],
+          turnStatus: "failed",
+        })}
+        threadId={threadId}
+      />,
+    );
+
+    expect(screen.getByText("Claude Code stopped before it finished.")).toBeVisible();
+    expect(screen.getByText("I will use the result")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Edit and resend" })).toBeNull();
   });
 
   it("offers a new task in the Project when the provider refused to resume its session", async () => {
@@ -2857,7 +2926,7 @@ describe("CheckoutWorkspace", () => {
     );
 
     const status = screen
-      .getByText("Waiting · Mistral Vibe resume identity does not match this Project.")
+      .getByText("Failed · Mistral Vibe resume identity does not match this Project.")
       .closest('[role="status"]');
     expect(status).toBeVisible();
     await user.click(screen.getByRole("button", { name: "New thread in this Project" }));
@@ -3285,7 +3354,7 @@ describe("CheckoutWorkspace", () => {
 
     // The assistant reply carries no checkout snapshot, so only the message
     // that started the turn offers to put the files back.
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
     await user.click(screen.getByRole("button", { name: "Restore files" }));
 
     // This thread decides effects by approval, and the approval was declined:
@@ -3304,7 +3373,7 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
     await user.click(screen.getByRole("button", { name: "Restore files" }));
 
     await waitFor(() =>
@@ -3564,18 +3633,18 @@ describe("CheckoutWorkspace", () => {
       />,
     );
 
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
-    // The question sits ahead of the menu in tab order, so without a move of
-    // its own a keyboard user lands back on the menu with the question behind.
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Keep current files" })).toHaveFocus(),
-    );
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
+    const question = await screen.findByRole("dialog", { name: "Restore files to this point?" });
+    expect(question).toHaveTextContent("yours and other threads’ too");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
 
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("button", { name: "Restore files" })).not.toBeInTheDocument();
-    expect(
-      within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
+      ).toHaveFocus(),
+    );
     expect(executeOperation).not.toHaveBeenCalled();
   });
 
@@ -3618,7 +3687,7 @@ describe("CheckoutWorkspace", () => {
     }
     const { rerender } = render(<Harness open />);
 
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
     await user.click(screen.getByRole("button", { name: "Restore files" }));
     await waitFor(() => expect(screen.getByText("Files restored to this point.")).toBeVisible());
     // The host returned what it replaced, so the destructive overwrite is
@@ -3717,7 +3786,7 @@ describe("CheckoutWorkspace", () => {
       // The menu is open, and the restore is not in it.
       expect(await screen.findByRole("menuitem", { name: "Copy message" })).toBeVisible();
       expect(
-        screen.queryByRole("menuitem", { name: "Restore files to this point" }),
+        screen.queryByRole("menuitem", { name: "Restore files to this point…" }),
       ).not.toBeInTheDocument();
       await user.keyboard("{Escape}");
     }
@@ -3725,7 +3794,7 @@ describe("CheckoutWorkspace", () => {
       within(turnArticle("after the move")).getByRole("button", { name: "More actions" }),
     );
     expect(
-      await screen.findByRole("menuitem", { name: "Restore files to this point" }),
+      await screen.findByRole("menuitem", { name: "Restore files to this point…" }),
     ).toBeVisible();
   });
 
@@ -3965,7 +4034,7 @@ describe("CheckoutWorkspace", () => {
       within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
     );
     expect(
-      screen.queryByRole("menuitem", { name: "Restore files to this point" }),
+      screen.queryByRole("menuitem", { name: "Restore files to this point…" }),
     ).not.toBeInTheDocument();
   });
 
@@ -3995,7 +4064,7 @@ describe("CheckoutWorkspace", () => {
       within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
     );
     expect(
-      await screen.findByRole("menuitem", { name: "Restore files to this point" }),
+      await screen.findByRole("menuitem", { name: "Restore files to this point…" }),
     ).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Restore from here" })).not.toBeInTheDocument();
   });

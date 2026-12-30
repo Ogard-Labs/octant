@@ -4,6 +4,7 @@ import { hostRelayOf, carriedByRelay } from "@octant/client-runtime/host-connect
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   MACHINE_CONNECTION_PATHS,
+  PAIRED_BY_YOU,
   buildMachineConnectionMap,
   machineConnectionPathLabel,
   machineConnectionWayStateLabel,
@@ -17,7 +18,6 @@ import {
   type MachineConnectionWayState,
   type MachinePairLinkPlan,
   type MachineRoutesInput,
-  type MachineRosterEntryInput,
 } from "@octant/domain";
 import {
   useCallback,
@@ -29,13 +29,12 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { failureMessage } from "../lib/failureMessage";
-import { SettingsEmptyRow, SettingsSection, SettingsState } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsSection } from "../settings/primitives";
 import type {
   HubAdministrationBridge,
   PairedComputer,
   PrivateListenerPublicStatus,
 } from "../shell/hostBridge";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -47,139 +46,6 @@ import { ComputerLinkReview, SavedComputerLinks } from "./ComputerLinkReview";
 import { useConnectionLines } from "./connectionLines";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import "../styles/machine-connections-map.css";
-
-interface HubRosterSnapshot {
-  readonly localRole: "hub" | "spoke" | "standalone";
-  readonly localHubMemberId?: string | undefined;
-  readonly roster: ReadonlyArray<MachineRosterEntryInput>;
-  readonly heldMemberIds: ReadonlyArray<string>;
-}
-
-const EMPTY_ROSTER: HubRosterSnapshot = {
-  localRole: "standalone",
-  roster: [],
-  heldMemberIds: [],
-};
-
-const EMPTY_REFUSALS: ReadonlyArray<{ readonly memberId: string; readonly kind: string }> = [];
-
-function field(record: unknown, key: string): unknown {
-  return typeof record === "object" && record !== null && key in record
-    ? (record as Record<string, unknown>)[key]
-    : undefined;
-}
-
-function readRosterMembers(
-  raw: unknown,
-  acceptedIds: ReadonlySet<string> | undefined,
-): ReadonlyArray<MachineRosterEntryInput> {
-  if (!Array.isArray(raw)) return [];
-  const members: MachineRosterEntryInput[] = [];
-  for (const item of raw) {
-    const memberId = field(item, "memberId");
-    const name = field(item, "name");
-    const role = field(item, "role");
-    if (
-      typeof memberId !== "string" ||
-      typeof name !== "string" ||
-      (role !== "hub" && role !== "standby-hub" && role !== "spoke" && role !== "guest")
-    ) {
-      continue;
-    }
-    const rawAddresses = field(item, "addresses");
-    const addresses = Array.isArray(rawAddresses)
-      ? rawAddresses.filter((address): address is string => typeof address === "string")
-      : [];
-    const port = field(item, "port");
-    members.push({
-      memberId,
-      name,
-      role,
-      addresses,
-      ...(typeof port === "number" ? { port } : {}),
-      // On a spoke, `acceptedMemberIds` tracks peer grants only; the hub holds
-      // its own hub grant and must not be marked as an unconfirmed peer.
-      ...(acceptedIds === undefined || role === "hub"
-        ? {}
-        : { accepted: acceptedIds.has(memberId) }),
-    });
-  }
-  return members;
-}
-
-function readHubRosterSnapshot(
-  body: unknown,
-  listenerHostname: string | null | undefined,
-): HubRosterSnapshot {
-  const hub = field(body, "hub");
-  const spoke = field(body, "spoke");
-  const hubEnabled = field(hub, "enabled") === true;
-  if (hubEnabled) {
-    const members = readRosterMembers(
-      field(field(field(hub, "roster"), "roster"), "members"),
-      undefined,
-    );
-    const self = members.find((member) => member.role === "hub");
-    return {
-      localRole: "hub",
-      ...(self === undefined ? {} : { localHubMemberId: self.memberId }),
-      roster: members,
-      heldMemberIds: [],
-    };
-  }
-  const membership = field(spoke, "membership");
-  if (membership === "member") {
-    const rawAccepted = field(spoke, "acceptedMemberIds");
-    const accepted = Array.isArray(rawAccepted)
-      ? new Set(rawAccepted.filter((id): id is string => typeof id === "string"))
-      : undefined;
-    const members = readRosterMembers(
-      field(field(field(spoke, "roster"), "roster"), "members"),
-      accepted,
-    );
-    const rawHeld = field(spoke, "heldMembers");
-    const heldMemberIds = Array.isArray(rawHeld)
-      ? rawHeld
-          .map((entry) => field(entry, "memberId"))
-          .filter((id): id is string => typeof id === "string")
-      : [];
-    const rawAwaiting = field(spoke, "awaitingConfirmation");
-    if (Array.isArray(rawAwaiting)) {
-      for (const id of rawAwaiting) {
-        if (typeof id === "string" && !heldMemberIds.includes(id)) heldMemberIds.push(id);
-      }
-    }
-    const normalizedHostname = listenerHostname?.trim().toLowerCase();
-    const self =
-      normalizedHostname === undefined || normalizedHostname.length === 0
-        ? undefined
-        : members.find((member) =>
-            member.addresses.some((address) => address.trim().toLowerCase() === normalizedHostname),
-          );
-    return {
-      localRole: "spoke",
-      ...(self === undefined ? {} : { localHubMemberId: self.memberId }),
-      roster: members,
-      heldMemberIds,
-    };
-  }
-  return EMPTY_ROSTER;
-}
-
-function roleLabel(role: MachineConnectionNode["role"]): string {
-  switch (role) {
-    case "hub":
-      return "Hub";
-    case "standby-hub":
-      return "Standby hub";
-    case "spoke":
-      return "Spoke";
-    case "guest":
-      return "Guest";
-    case "standalone":
-      return "Computer";
-  }
-}
 
 const WAY_STATES: ReadonlyArray<MachineConnectionWayState> = ["in-use", "standby", "offline"];
 
@@ -242,18 +108,16 @@ function LineSample({ state }: { readonly state: MachineConnectionWayState }) {
 export interface MachineConnectionsMapProps {
   readonly listenerStatus?: PrivateListenerPublicStatus | undefined;
   readonly hub?: HubAdministrationBridge | undefined;
-  /** Bumped when hub administration actions change roster/role state on this page. */
-  readonly hubRevision?: number | undefined;
   readonly onLinksChanged?: () => void;
   /** The paired computer with that address, with every address this app may dial it at. */
   readonly pairedAt?: ((origin: string) => PairedComputer | undefined) | undefined;
   /** Whether Octant Connect could carry a connection to that computer; undefined when it is not on it. */
   readonly connectReach?: ((hostId: string) => "standby" | "offline" | undefined) | undefined;
-  /** Start with a suggested computer or let the owner choose one. */
-  readonly onStartDirectPairing?: ((node?: MachineConnectionNode) => void) | undefined;
+  /** Leads to the field that takes a pairing code. */
+  readonly onStartDirectPairing?: (() => void) | undefined;
   /**
    * Optional explicit map input, used by tests and previews to render
-   * deterministic LAN, Tailscale, introduced, held, and offline fixtures.
+   * deterministic LAN, Tailscale, and offline fixtures.
    */
   readonly fixture?: MachineConnectionMapInput | undefined;
 }
@@ -314,12 +178,10 @@ function ConnectionRecovery({
   );
 }
 
-/** A roster introduction is only a hint to pair. Reviewing a server link
- * requires a direct owner connection to each computer. */
+/** Reviewing a link requires a direct owner connection to each computer. */
 export function MachineConnectionsMap({
   listenerStatus,
   hub,
-  hubRevision,
   onLinksChanged,
   onStartDirectPairing,
   pairedAt,
@@ -333,34 +195,11 @@ export function MachineConnectionsMap({
     () => federation?.lifecycle.list(),
     () => federation?.lifecycle.list(),
   );
-  const windowRefusals = useSyncExternalStore(
-    (listener) => federation?.hubWindowRefusals?.subscribe(listener) ?? (() => {}),
-    () => federation?.hubWindowRefusals?.list() ?? EMPTY_REFUSALS,
-    () => EMPTY_REFUSALS,
-  );
-  const [rosterSnapshot, setRosterSnapshot] = useState<HubRosterSnapshot>(EMPTY_ROSTER);
   const [selectedIds, setSelectedIds] = useState<ReadonlyArray<string>>([]);
   const [draggedId, setDraggedId] = useState<string | undefined>();
   const [dropTargetId, setDropTargetId] = useState<string | undefined>();
   const [activePlans, setActivePlans] = useState<ReadonlyArray<MachinePairLinkPlan>>([]);
-  const [actionMessage, setActionMessage] = useState<MachineConnectionNode | string>();
   const [linkRevision, setLinkRevision] = useState(0);
-
-  const listenerHostname = listenerStatus?.hostname;
-  useEffect(() => {
-    if (fixture !== undefined || hub === undefined) return;
-    let cancelled = false;
-    void hub
-      .hubAdministrationRequest("status")
-      .then((reply) => {
-        if (cancelled || reply.status !== 200) return;
-        setRosterSnapshot(readHubRosterSnapshot(reply.body, listenerHostname));
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [fixture, hub, hubRevision, listenerHostname]);
 
   const mapInput = useMemo<MachineConnectionMapInput>(() => {
     if (fixture !== undefined) return fixture;
@@ -380,8 +219,6 @@ export function MachineConnectionsMap({
           hostId: String(host.hostId),
           displayName: host.displayName,
           ...(host.origin === undefined ? {} : { origin: host.origin }),
-          ...(host.through === undefined ? {} : { through: host.through }),
-          ...(host.role === undefined ? {} : { role: host.role }),
           state: host.state,
           routes: {
             origins: known?.routeOrder,
@@ -392,38 +229,17 @@ export function MachineConnectionsMap({
           },
         };
       });
-    const unconfirmedByMemberIds = windowRefusals
-      .filter((entry) => entry.kind === "guest-not-confirmed")
-      .map((entry) => entry.memberId);
-    const windowGuestMemberId = federation?.hubWindowRefusals?.windowGuestMemberId();
     return {
       local: {
         hostId: String(localHost?.hostId ?? LOCAL_HOST_ID),
         displayName: localHost?.displayName ?? "This computer",
-        role: rosterSnapshot.localRole,
         ...(listenerStatus?.origin === null || listenerStatus?.origin === undefined
           ? {}
           : { listenerOrigin: listenerStatus.origin }),
-        ...(rosterSnapshot.localHubMemberId === undefined
-          ? {}
-          : { hubMemberId: rosterSnapshot.localHubMemberId }),
-        ...(windowGuestMemberId === undefined ? {} : { windowGuestMemberId }),
       },
       registry: remoteRegistry,
-      roster: rosterSnapshot.roster,
-      heldMemberIds: rosterSnapshot.heldMemberIds,
-      unconfirmedByMemberIds,
     };
-  }, [
-    connectReach,
-    federation,
-    fixture,
-    lifecycleHosts,
-    listenerStatus?.origin,
-    pairedAt,
-    rosterSnapshot,
-    windowRefusals,
-  ]);
+  }, [connectReach, federation, fixture, lifecycleHosts, listenerStatus?.origin, pairedAt]);
 
   const connectionMap = useMemo(() => buildMachineConnectionMap(mapInput), [mapInput]);
   const hostName = useHostNames(
@@ -435,12 +251,7 @@ export function MachineConnectionsMap({
     [connectionMap.nodes],
   );
   const directEdgeByTarget = useMemo(
-    () =>
-      new Map(
-        connectionMap.edges
-          .filter((edge) => edge.kind === "direct")
-          .map((edge) => [edge.toId, edge]),
-      ),
+    () => new Map(connectionMap.edges.map((edge) => [edge.toId, edge])),
     [connectionMap.edges],
   );
   const [query, setQuery] = useState("");
@@ -453,7 +264,6 @@ export function MachineConnectionsMap({
       node.displayName.toLowerCase().includes(filter) ||
       node.origin?.toLowerCase().includes(filter),
   );
-  const visibleIds = new Set(visibleNodes.map((node) => node.id));
   const matchingPeers = machinesInMapOrder(visibleNodes.filter((node) => node.kind === "remote"));
   // Every path some computer here has, each drawn once however many share it.
   const waysOn = (path: MachineConnectionPath) =>
@@ -523,10 +333,6 @@ export function MachineConnectionsMap({
     JSON.stringify([view, zoom, matchingPeers.map(({ id, ways }) => [id, ways])]),
   );
   const connected = matchingPeers.filter((node) => node.status === "connected").length;
-  const visibleEdges = connectionMap.edges.filter(
-    (edge) =>
-      edge.kind === "hub-roster" && visibleIds.has(edge.fromId) && visibleIds.has(edge.toId),
-  );
   const localNode = connectionMap.nodes.find((node) => node.kind === "this-computer");
   // With no other computer there is nothing to find, map, zoom or link, so
   // the section is its group with one line saying so.
@@ -551,38 +357,17 @@ export function MachineConnectionsMap({
       const from = nodeById.get(sourceId);
       const to = nodeById.get(targetId);
       if (from === undefined || to === undefined) return;
-      setActionMessage(undefined);
       setActivePlans([planMachinePairLink(from, to)]);
     },
     [nodeById],
   );
 
   const linkSelected = useCallback(() => {
-    setActionMessage(undefined);
     setActivePlans(planSelectedMachinesLinks(connectionMap.nodes, selectedIds));
   }, [connectionMap.nodes, selectedIds]);
 
-  const runPlanAction = useCallback(
-    (plan: MachinePairLinkPlan) => {
-      if (plan.action === "pair-directly") {
-        const target = nodeById.get(plan.targetNodeId);
-        if (target === undefined) return;
-        if (onStartDirectPairing !== undefined) {
-          onStartDirectPairing(target);
-          setActionMessage(target);
-        } else {
-          setActionMessage(plan.summary);
-        }
-        return;
-      }
-    },
-    [nodeById, onStartDirectPairing],
-  );
-
   function canReview(node: MachineConnectionNode) {
-    return node.kind === "this-computer"
-      ? hub !== undefined
-      : federation !== undefined && node.trust === "paired" && node.role !== "guest";
+    return node.kind === "this-computer" ? hub !== undefined : federation !== undefined;
   }
 
   function computerSelection(node: MachineConnectionNode) {
@@ -651,9 +436,6 @@ export function MachineConnectionsMap({
       >
         <div className="connections-map__node-header">
           {computerSelection(node)}
-          {node.kind === "this-computer" || node.role === "standalone" ? null : (
-            <OctantBadge variant="outline">{roleLabel(node.role)}</OctantBadge>
-          )}
           {node.kind === "remote" ? (
             <OctantIconButton
               aria-controls={open ? `${detailsId}-${node.id}` : undefined}
@@ -679,8 +461,8 @@ export function MachineConnectionsMap({
           ) : null}
           {node.kind === "this-computer"
             ? node.origin !== undefined
-              ? `Listener · ${node.pathLabel}`
-              : "Remote listener off"
+              ? `Remote access · ${node.pathLabel}`
+              : "Remote access off"
             : connectionWords(node)}
         </p>
         {node.status === "offline" ? recoveryFor(node) : null}
@@ -699,7 +481,7 @@ export function MachineConnectionsMap({
                 ))}
               </ul>
             )}
-            <p className="connections-map__node-meta">{node.trustLabel}</p>
+            <p className="connections-map__node-meta">{PAIRED_BY_YOU}</p>
             {node.origin === undefined ? null : (
               <p className="connections-map__node-origin">{display.text(node.origin, "host")}</p>
             )}
@@ -804,7 +586,6 @@ export function MachineConnectionsMap({
                       onClick={() => {
                         setSelectedIds([]);
                         setActivePlans([]);
-                        setActionMessage(undefined);
                       }}
                       size="sm"
                       type="button"
@@ -989,26 +770,9 @@ export function MachineConnectionsMap({
                           : display.text(plan.summary, "host")}
                       </p>
                     </div>
-                    {plan.action === "pair-directly" ? (
-                      <OctantButton
-                        onClick={() => runPlanAction(plan)}
-                        size="sm"
-                        type="button"
-                        variant="default"
-                      >
-                        Pair with {hostName(plan.targetNodeId, plan.targetName)}
-                      </OctantButton>
-                    ) : null}
                   </div>
                 );
               })}
-              {actionMessage === undefined ? null : (
-                <SettingsState kind="empty">
-                  {typeof actionMessage === "string"
-                    ? display.text(actionMessage, "host")
-                    : `Paste ${hostName(actionMessage.id, actionMessage.displayName)}'s pairing code under Other computers to pair directly.`}
-                </SettingsState>
-              )}
             </div>
           )}
 
@@ -1028,8 +792,8 @@ export function MachineConnectionsMap({
                         {computerSelection(node)}
                         <span className="connections-map__node-meta">
                           {node.kind === "this-computer"
-                            ? `This computer · ${node.origin !== undefined ? node.pathLabel : "Listener off"}`
-                            : `${edge?.label ?? node.trustLabel ?? "Unknown"} · ${node.statusLabel}${standbyWords(node)}`}
+                            ? `This computer · ${node.origin !== undefined ? node.pathLabel : "Remote access off"}`
+                            : `${edge?.label ?? PAIRED_BY_YOU} · ${node.statusLabel}${standbyWords(node)}`}
                         </span>
                         {node.origin && (
                           <span className="connections-map__node-origin">
@@ -1050,37 +814,9 @@ export function MachineConnectionsMap({
                         >
                           {localNode && canReview(localNode) && canReview(node)
                             ? "Review link"
-                            : pairWithLocal.action === "pair-directly"
-                              ? "Pair directly…"
-                              : "Connection details"}
+                            : "Connection details"}
                         </OctantButton>
                       )}
-                    </li>
-                  );
-                })}
-                {visibleEdges.map((edge) => {
-                  const from = nodeById.get(edge.fromId);
-                  const to = nodeById.get(edge.toId);
-                  if (from === undefined || to === undefined) return null;
-                  return (
-                    <li className="connections-map__list-row" key={edge.id}>
-                      <div className="connections-map__list-copy">
-                        <span>
-                          {hostName(from.id, from.displayName)} ↔ {hostName(to.id, to.displayName)}
-                        </span>
-                        <span className="connections-map__node-meta">
-                          Both in the hub (from roster; not a measured connection)
-                        </span>
-                      </div>
-                      <OctantButton
-                        aria-label={`Inspect link between ${hostName(from.id, from.displayName)} and ${hostName(to.id, to.displayName)}`}
-                        onClick={() => linkPair(from.id, to.id)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        How to link
-                      </OctantButton>
                     </li>
                   );
                 })}

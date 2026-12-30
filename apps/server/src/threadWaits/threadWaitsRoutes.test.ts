@@ -499,7 +499,7 @@ describe("unified thread waits routes and service", () => {
         )
       )?.status,
     ).toBe(403);
-    // Hub-introduced remote device refused on commands
+    // Unproved remote device refused on commands
     const hubIntroduced = commandReq(
       { kind: "cancel-wakeup", mode: "work", threadId: folderThreadId, wakeupId },
       {},

@@ -6,6 +6,7 @@ import {
   markThreadToolStepCanvasPreview,
   markThreadToolStepConnectorApp,
   markThreadToolStepRoutine,
+  placeThreadToolSteps,
   recordThreadAppToolStep,
   recordThreadShieldReview,
   recordThreadToolStep,
@@ -41,6 +42,24 @@ const starts = (count: number) =>
   );
 
 describe("a turn's tool steps", () => {
+  it("notes where in the reply a call began, and keeps it there until the call ends", () => {
+    const add = (
+      before: ThreadToolSteps | undefined,
+      next: ProviderRuntimeEvent,
+      replyBytes: number,
+    ) => placeThreadToolSteps(before, recordThreadToolStep(before, next, 64)!, replyBytes);
+    let steps = add(undefined, event({ kind: "tool-start", toolCallId: "a", toolName: "Read" }), 5);
+    steps = add(steps, event({ kind: "tool-start", toolCallId: "b", toolName: "Bash" }), 30);
+    steps = add(steps, event({ kind: "tool-progress", toolCallId: "a", message: "Half" }), 40);
+    steps = add(steps, event({ kind: "tool-success", toolCallId: "a", summary: "Read" }), 50);
+    expect(
+      steps.steps.map(({ toolCallId, state, replyBytes }) => [toolCallId, state, replyBytes]),
+    ).toEqual([
+      ["a", "completed", 5],
+      ["b", "started", 30],
+    ]);
+  });
+
   it("keeps one step per tool call id and updates it in place as the call moves", () => {
     const steps = fold([
       event({ kind: "tool-start", toolCallId: "a", toolName: "Read" }),

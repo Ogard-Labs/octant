@@ -73,7 +73,7 @@ describe("provider usage limit routes", () => {
     expect(response?.headers.get("access-control-allow-origin")).toBe("null");
   });
 
-  it("answers a device the host's own person paired, and refuses a hub-introduced device and an unproved pairing whatever the URL says", async () => {
+  it("answers a device the host's own person paired, and refuses an unproved device and an unproved pairing whatever the URL says", async () => {
     const refresh = vi.fn(async () => snapshot);
     const route = fixture({ snapshot: vi.fn(() => snapshot), refresh });
     // URL rewriting to loopback must not turn a bound remote principal into a

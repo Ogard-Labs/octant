@@ -121,7 +121,7 @@ describe("applyMigrations", () => {
       const before = connection.prepare("SELECT * FROM event_journal").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
           46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
@@ -129,7 +129,7 @@ describe("applyMigrations", () => {
           90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
           111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
           129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
-          148, 149, 150, 151, 152, 153, 154, 155,
+          148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -223,7 +223,7 @@ describe("applyMigrations", () => {
 
     try {
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
           26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -232,7 +232,7 @@ describe("applyMigrations", () => {
           92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111,
           112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,
           130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148,
-          149, 150, 151, 152, 153, 154, 155,
+          149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
 
@@ -604,7 +604,7 @@ describe("applyMigrations", () => {
         .run("existing-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
           29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
@@ -613,7 +613,7 @@ describe("applyMigrations", () => {
           95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
           115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133,
           134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
-          152, 153, 154, 155,
+          152, 153, 154, 155, 156,
         ],
       });
       expect(
@@ -651,7 +651,7 @@ describe("applyMigrations", () => {
         .run("kimi-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
           33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54,
@@ -660,7 +660,7 @@ describe("applyMigrations", () => {
           100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117,
           118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136,
           137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154,
-          155,
+          155, 156,
         ],
       });
       expect(
@@ -707,7 +707,7 @@ describe("applyMigrations", () => {
         .run("anthropic-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
           35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
@@ -715,7 +715,7 @@ describe("applyMigrations", () => {
           79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101,
           102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
           120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138,
-          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       expect(
@@ -753,14 +753,14 @@ describe("applyMigrations", () => {
         .run("foundry-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66,
           67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88,
           89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109,
           110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127,
           128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146,
-          147, 148, 149, 150, 151, 152, 153, 154, 155,
+          147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       expect(
@@ -798,13 +798,14 @@ describe("applyMigrations", () => {
         .run("grok-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,
           78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100,
           101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
           119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137,
           138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+          156,
         ],
       });
       expect(() =>
@@ -844,13 +845,13 @@ describe("applyMigrations", () => {
         .run("glm-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78,
           79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101,
           102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
           120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138,
-          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       expect(() =>
@@ -902,13 +903,13 @@ describe("applyMigrations", () => {
       const before = connection.prepare("SELECT * FROM event_journal").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
           80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102,
           103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
           121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139,
-          140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+          140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -969,13 +970,13 @@ describe("applyMigrations", () => {
       expect(() => insertImage.run("openai-image-provider", "openai-image")).toThrow();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
           86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106,
           107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124,
           125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143,
-          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       const insertImageAfter = connection.prepare(`
@@ -1074,7 +1075,7 @@ describe("applyMigrations", () => {
       const providerBefore = connection.prepare("SELECT * FROM provider_instance_projection").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
           29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
@@ -1083,7 +1084,7 @@ describe("applyMigrations", () => {
           95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
           115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133,
           134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
-          152, 153, 154, 155,
+          152, 153, 154, 155, 156,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -1119,12 +1120,12 @@ describe("applyMigrations", () => {
       expect(() => insertDriver("probe-provider", "probe-agent")).toThrow();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106,
           107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124,
           125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143,
-          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       expect(
@@ -1162,12 +1163,12 @@ describe("applyMigrations", () => {
         .run();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
           111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
           129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
-          148, 149, 150, 151, 152, 153, 154, 155,
+          148, 149, 150, 151, 152, 153, 154, 155, 156,
         ],
       });
       expect(
@@ -1275,7 +1276,7 @@ describe("applyMigrations", () => {
       insert("user");
       expect(() => insert("move-note")).toThrow();
       expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([
-        146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+        146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
       ]);
       insert("move-note", "text_content_store");
       expect(
@@ -1305,7 +1306,7 @@ describe("applyMigrations", () => {
         ) VALUES ('card', 'code', 'thread', 'canvas:one', 'one', 'canvas', 'card', 2, 'Forecast')
       `);
       expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([
-        147, 148, 149, 150, 151, 152, 153, 154, 155,
+        147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
       ]);
       expect(
         db
@@ -1330,7 +1331,7 @@ describe("applyMigrations", () => {
       const before = connection.prepare("SELECT * FROM schema_migrations").all();
 
       expect(applyMigrations(connection, MIGRATIONS, () => "2099-01-01T00:00:00.000Z")).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [],
       });
       expect(connection.prepare("SELECT * FROM schema_migrations").all()).toEqual(before);
@@ -1416,7 +1417,7 @@ describe("applyMigrations", () => {
       const projectBefore = connection.prepare("SELECT * FROM project_projection").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 155,
+        currentVersion: 156,
         appliedVersions: [
           8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
           31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
@@ -1425,7 +1426,7 @@ describe("applyMigrations", () => {
           97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115,
           116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134,
           135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152,
-          153, 154, 155,
+          153, 154, 155, 156,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -1771,13 +1772,13 @@ it("preserves child content and its purge index when adding generation evidence"
       .prepare("SELECT * FROM agent_run_content_store ORDER BY content_id")
       .all();
     expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-      currentVersion: 155,
+      currentVersion: 156,
       appliedVersions: [
         71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93,
         94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
         114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131,
         133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
-        151, 152, 153, 154, 155,
+        151, 152, 153, 154, 155, 156,
       ],
     });
     expect(
@@ -1863,11 +1864,11 @@ it("drops transcript search rows for turns an edit superseded", () => {
   }
 });
 
-it("rewinds the extension projection in Migration 155 so historical reinstall + trust revocation matches a full journal rebuild", () => {
+it("rewinds the extension projection in Migration 156 so historical reinstall + trust revocation matches a full journal rebuild", () => {
   const connection = openTemporaryDatabase();
   try {
-    const before155 = MIGRATIONS.filter((migration) => migration.version < 155);
-    applyMigrations(connection, before155, clock);
+    const before156 = MIGRATIONS.filter((migration) => migration.version < 156);
+    applyMigrations(connection, before156, clock);
 
     const extId = "76000000-0000-4000-8000-000000000001";
     const digest = `sha256:${"c".repeat(64)}`;
@@ -1956,9 +1957,9 @@ it("rewinds the extension projection in Migration 155 so historical reinstall + 
         );
     }
 
-    // Seed the pre-155 projected row (no installGeneration/reinstalledSequence, and
+    // Seed the pre-156 projected row (no installGeneration/reinstalledSequence, and
     // grantsEnded overwritten by trust-revoked at sequence 4) with checkpoint at head (5).
-    const pre155Record = {
+    const pre156Record = {
       schemaVersion: 1,
       extensionId: extId,
       packageId: extId,
@@ -1988,7 +1989,7 @@ it("rewinds the extension projection in Migration 155 so historical reinstall + 
           plugin_desired, quarantined, broken, waiting, record_json, aggregate_version, last_sequence
         ) VALUES (?, ?, 1, 'installed', 1, 1, 0, 0, 0, 0, ?, 5, 5)
       `)
-      .run(extId, extId, JSON.stringify(pre155Record));
+      .run(extId, extId, JSON.stringify(pre156Record));
     connection
       .prepare(`
         INSERT INTO projection_checkpoints (projection_name, last_sequence, updated_at)
@@ -1996,7 +1997,7 @@ it("rewinds the extension projection in Migration 155 so historical reinstall + 
       `)
       .run(clock());
 
-    // Apply Migration 155 and run startup catch-up replay.
+    // Apply Migration 156 and run startup catch-up replay.
     applyMigrations(connection, MIGRATIONS, clock);
     const registries = createPhase1RuntimeRegistries();
     const journal = new Journal({
@@ -2042,7 +2043,7 @@ it("rewinds the extension projection in Migration 155 so historical reinstall + 
   }
 });
 
-it("expires pre-155 legacy Project pins and new-thread marks across real persistence startup and full rebuild after uninstall, reinstall, and trust revocation", async () => {
+it("expires pre-156 legacy Project pins and new-thread marks across real persistence startup and full rebuild after uninstall, reinstall, and trust revocation", async () => {
   const decodeActor = Schema.decodeUnknownSync(EventActor);
   const actor = decodeActor({ kind: "local-user", actorId: validEventValues.actorId });
   const extId = "77000000-0000-4000-8000-000000000001";
@@ -2083,20 +2084,20 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
     ],
   };
 
-  // 1. Seed a pre-155 database with the exact historical lifecycle:
+  // 1. Seed a pre-156 database with the exact historical lifecycle:
   //    install (gen 1) -> legacy Project pin + legacy new-thread mark ->
   //    uninstall (tombstone, no forgetExtension) -> reinstall (gen 2) ->
   //    revoke trust -> restore trust -> enable gen 2.
-  const seedDir = mkdtempSync(join(tmpdir(), "octant-m155-seed-"));
-  const startupDir = mkdtempSync(join(tmpdir(), "octant-m155-startup-"));
-  const rebuildDir = mkdtempSync(join(tmpdir(), "octant-m155-rebuild-"));
+  const seedDir = mkdtempSync(join(tmpdir(), "octant-m156-seed-"));
+  const startupDir = mkdtempSync(join(tmpdir(), "octant-m156-startup-"));
+  const rebuildDir = mkdtempSync(join(tmpdir(), "octant-m156-rebuild-"));
   temporaryDirectories.push(seedDir, startupDir, rebuildDir);
   const seedPath = join(seedDir, "octant.sqlite3");
 
   const seed = openSqlite(seedPath);
   try {
-    const before155 = MIGRATIONS.filter((migration) => migration.version < 155);
-    applyMigrations(seed, before155, clock);
+    const before156 = MIGRATIONS.filter((migration) => migration.version < 156);
+    applyMigrations(seed, before156, clock);
 
     const insertJournalRow = (row: {
       readonly seq: number;
@@ -2170,7 +2171,7 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
       occurredAt: "2026-10-01T10:06:00.000Z",
       payload: { extensionId: extId, offered: true },
     });
-    // Seq 4: uninstall (pre-155 left tombstone and never called forgetExtension)
+    // Seq 4: uninstall (pre-156 left tombstone and never called forgetExtension)
     insertJournalRow({
       seq: 4,
       stream: EXTENSION_AGGREGATE_TYPE,
@@ -2261,7 +2262,7 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
       },
     });
 
-    // Seed pre-155 aggregate_heads and projection tables at journal head (seq 9).
+    // Seed pre-156 aggregate_heads and projection tables at journal head (seq 9).
     seed
       .prepare(`
         INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence)
@@ -2275,7 +2276,7 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
         EXTENSION_NEW_THREAD_OFFER_AGGREGATE,
         extId,
       );
-    const pre155ExtensionRecord = {
+    const pre156ExtensionRecord = {
       schemaVersion: 1,
       extensionId: extId,
       packageId: extId,
@@ -2305,7 +2306,7 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
           plugin_desired, quarantined, broken, waiting, record_json, aggregate_version, last_sequence
         ) VALUES (?, ?, 1, 'installed', 1, 1, 1, 0, 0, 0, ?, 7, 9)
       `)
-      .run(extId, extId, JSON.stringify(pre155ExtensionRecord));
+      .run(extId, extId, JSON.stringify(pre156ExtensionRecord));
     seed
       .prepare(`
         INSERT INTO extension_project_pin_projection (
@@ -2337,9 +2338,9 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
     seed.close();
   }
 
-  // Copy the exact pre-155 database for two independent verification paths:
-  // Path A: Migration 155 + real PersistenceService startup.
-  // Path B: Migration 155 + full projection rebuild (rebuildAll).
+  // Copy the exact pre-156 database for two independent verification paths:
+  // Path A: Migration 156 + real PersistenceService startup.
+  // Path B: Migration 156 + full projection rebuild (rebuildAll).
   copyFileSync(seedPath, join(startupDir, "octant.sqlite3"));
   copyFileSync(seedPath, join(rebuildDir, "octant.sqlite3"));
 
@@ -2677,7 +2678,7 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
     expect(newThreadOffers.list(), `${label}: post-rebuild new-thread offer`).toEqual([extId]);
   };
 
-  // Path A: Real persistence startup (runs Migration 155 + startup catch-up + store checks).
+  // Path A: Real persistence startup (runs Migration 156 + startup catch-up + store checks).
   const startupResult = await Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(Persistence, (persistence: PersistenceService) =>
@@ -2703,7 +2704,7 @@ it("expires pre-155 legacy Project pins and new-thread marks across real persist
   );
   if (Result.isFailure(startupResult)) throw startupResult.failure;
 
-  // Path B: Separate full projection rebuild from the exact same pre-155 DB.
+  // Path B: Separate full projection rebuild from the exact same pre-156 DB.
   const rebuildConnection = openSqlite(join(rebuildDir, "octant.sqlite3"));
   try {
     applyMigrations(rebuildConnection, MIGRATIONS, () => "2026-10-06T09:00:00.000Z");

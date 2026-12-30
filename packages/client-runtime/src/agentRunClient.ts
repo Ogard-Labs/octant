@@ -134,6 +134,13 @@ export interface AgentRunParentSummaryClientEntry {
    * limit, or a provider slot), so it has no session a message could reach.
    */
   readonly heldBeforeStart?: true;
+  /** The host starts or resumes this waiting run by itself; nobody has to do anything. */
+  readonly startsByItself?: true;
+  /**
+   * Why a finished run's result has not reached the thread that asked for it.
+   * Absent while the thread is only busy: its turn ends and lets the result in.
+   */
+  readonly resultHeldBecause?: string;
   /** How the host settled delivering this result to the parent; absent while owed. */
   readonly resultDeliveryOutcome?: "delivered" | "consumed" | "invalidated" | "failed";
   /** The normalized limit fact the host journaled when the run last waited. */

@@ -115,7 +115,7 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
 
   return (
     <SettingsSection
-      description="Plan writes nothing, so it starts none of a provider's own MCP servers unless you mark one. Mark only a server whose tools only read: Octant takes your word for it, never the server's own claim. Each call with Plan access still asks you."
+      description="With Plan access, these programs start only the servers of their own that you mark here. Mark only a server whose tools just read. Each call still asks you."
       title="MCP servers with Plan access"
     >
       {loaded.kind === "loading" ? (
@@ -170,7 +170,7 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
                       disabled={busy}
                       onClick={() => void set(server.provider, server.serverName, false)}
                       size="sm"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Withhold from Plan
                     </OctantButton>

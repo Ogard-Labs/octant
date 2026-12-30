@@ -178,9 +178,9 @@ the search results it had as a page of the list:
 | Threads             | Threads · Instructions · Compaction                                       |
 | Agents & limits     | Orchestration · Limits                                                    |
 | Code & worktrees    | Worktrees · Editor & terminal                                             |
-| Skills & connectors | MCP & Connectors · Skills · Integrations                                  |
+| Skills & connectors | Connectors · MCP servers · Skills · Integrations · Claude and Codex       |
 | Browser & apps      | Browser · Computer use                                                    |
-| Permissions         | Permissions · Secret stores                                               |
+| Permissions         | Permissions · Password manager                                            |
 | This computer       | This computer · Data & storage · Diagnostics                              |
 
 The list was thirty rows under seven labels, longer than most windows and
@@ -205,14 +205,15 @@ The thirty count what a person passes on the page. A row that is drawn only
 inside another setting's form or fold, or only once that setting is on, is part
 of that setting: it names the setting it belongs to, it stands on the same
 page, and it does not count. Search still finds it and a link still opens it.
-One kind is left out of search: the rows of an existing group of computers.
-Nobody can set such a group up any more, and Settings learns that a computer is
-in one only once the page is open, so on every other computer the result led to
-nothing. A link still opens them, and "hub" finds the page, as do the words for
-what linked computers offer without a group: waking one, and asking one to sign
-in (2026-12-29).
+A result whose row the page draws only in some windows or on some computers
+says what it needs beside its page: **needs the desktop app**, in a browser
+window, or **needs a linked password manager**. A link that still finds no row
+and nothing to stand in for it says so at the top of the page it opened.
+
+"Hub" finds the page, as do the words for what linked computers offer: waking
+one, and asking one to sign in (2026-12-29).
 Computers & devices has such rows (the steps of the set-up guide, the
-fields of a sign-in, a store or a hub), and so does Orchestration (the six
+fields of a sign-in or a store), and so does Orchestration (the six
 bounds in the Review flows Limits fold).
 
 A page that was renamed keeps its id, and a page that was folded away keeps
@@ -253,9 +254,11 @@ something, and a row whose control is not ready takes focus itself.
   A folder thread runs at a level as a general thread does, so the Access row
   for folder threads says what Default access says of the same level and Strict,
   in the sentence and behind the details mark (2026-12-29).
-- **Instructions** holds Your instructions and Orchestration, what every agent
-  reads first. The section is not named after its first row, which read as a
-  heading said twice.
+- **Instructions** holds Your instructions and Orchestration. Each stands under
+  a heading that says who reads it: **For every thread** and **For
+  coordinators**. Neither heading is its row's name, which read as a heading
+  said twice. A long text scrolls inside its field, at most two fifths of the
+  window high, so its count, any error and Save stay in sight.
 - **Orchestration** holds how work is split between agents, whichever provider
   runs them, and how long they may take: Coordinators (who starts workers, where
   workers show, how many stay open, how many coordinators a Project has), Model
@@ -263,7 +266,10 @@ something, and a row whose control is not ready takes focus itself.
   run at once, how long they work), Waiting for agents, Coordinator playbooks,
   Stalled turns (how long a silent provider may stall), and Automations, those
   agents make. A coordinator, its workers and the models they run on are set on
-  one page (maintainer decision, 2026-12-23).
+  one page (maintainer decision, 2026-12-23). A section that brings a word of
+  its own (agent, role, playbook) says what it means under its heading. Its
+  limit on agents at once and the one under Limits both apply, the lower
+  winning, and each of the two says so.
 - **Editor & terminal** holds the language services, the diff layout, the
   external editor, the apps Open in offers, the terminal's shell on Windows,
   and the terminal's own settings. Those are this client's own, kept with it
@@ -278,7 +284,9 @@ something, and a row whose control is not ready takes focus itself.
   debug adapters that Octant did not find share one **Not found** row
   in their section, which names them and holds **Check again**, and whose details
   say where Octant looks and that one elsewhere is added by its path; those it
-  found, and every one the person added, have a row each. A row for each missing
+  found, and every one the person added, have a row each. **Add language
+  server** and **Add debug adapter** open a Settings form dialog, where each
+  missing or wrong field is marked and says what it needs. A row for each missing
   one, eight of them with nothing to press, pushed the terminal's settings a
   screen down (2026-12-29).
 - **Computers & devices** joins what were Remote access, Octant Connect and
@@ -351,9 +359,10 @@ delivery, second-model pull-request reviewer, and pull-request review guide) so
 turning GitHub or GitLab off keeps its switch visible to turn back on. Below
 them it draws one section per enabled integration (GitHub, then GitLab, then
 Linear), and web search last (the data policy, then the backends), since a
-service is what a person comes here to connect. A service is headed by its own mark and name. Its row says
-whose account Octant reads, with the connection's state word (Connected in green,
-Not connected plain, a failed read in red); it offers one
+service is what a person comes here to connect. A service is headed by its own mark and name. Its row says whose account
+Octant reads, with the connection's state word (Connected in green,
+Not connected plain, a failed read in red), and GitLab's says at once when `glab` is
+missing or too old; it offers one
 main action (**Connect** while nothing is connected) and **Manage**. Manage
 opens the account's rows in the card's own group, under the account and on
 the page's edges, with no section head inside the card and at most one fold
@@ -426,7 +435,7 @@ that reports held, idle, or unavailable and never shows thread titles (live on
 the desktop app, and as of the last load in a window with no desktop app), with
 what it prevents behind its details mark, since the explanation, the state and More
 stacked to four lines beside one select; **Load readings** is one row whose sentence is the figures, cores, memory and CPU, with the last reading and why new work waits behind its details mark, because four lines of figures read as a block among one-sentence rows; **Automatic limits** saves at once, as every switch does, and is held while new work is paused, since switching it would start that work again; one **Save** under the four numbers covers those four only, keeps what was typed when it fails or while it is on its way, and is held until one of them differs from the saved one; a change that failed is said under its own row for as long as it is true, and settings that could not be read again say so above the card, with **Retry** (2026-12-29); how many agents may run at once is on Limits), ahead of the background service (see below); General had
-opened on those ten rows, before who the person is. General opens on Your identity (the profile, whose Name, Email and Avatar color are rows like every other, the label on the left and the control at the end, because labels above two half-width fields were a third form style), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. **Your instructions** (a
+opened on those ten rows, before who the person is. General opens on Your identity (the profile, whose Name, Email and Avatar color are rows like every other, the label on the left and the control at the end, because labels above two half-width fields were a third form style; the section says all of it is optional, so no one field is marked so), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. **Your instructions** (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
@@ -517,7 +526,9 @@ from before, so on every other computer the way there led to nothing
 (2026-12-29). Next comes **Automation notifications**, whose on and off is a switch like
 every other setting's, in one card with what delivery looks like now as
 ordinary rows (one **Delivery** row, Not set up, On or Off, since a provider
-delivery row over a delivery row said one thing twice) and, while push is not
+delivery row over a delivery row said one thing twice; with push set up and no
+phone registered, one line says to pair a phone and turn notifications on in
+the Octant app, instead of **Off** and **0**) and, while push is not
 set up on the computer, that notice as the card's last row. Each section's first row is named for what it does
 (**Banners and sound**, **Send to paired phones**, **Send automation
 updates**) and carries the section's introduction as its sentence: a first
@@ -536,7 +547,16 @@ control, and Access was the other half of the question Permissions answers, so
 the rail listed pages a person rarely needed alone; links to those pages open
 the page that holds them now. Data & storage holds what the host keeps
 (caches, backup, recovery, export, retention, purge, the to-do list's place),
-with room for a setting of what Canvas mirrors. The purge row names what the
+with room for a setting of what Canvas mirrors. A backup is put back only while
+Octant is stopped. In the desktop app that runs this computer's Octant, the
+**Restore** row has **Restart and restore…**, which asks first (the backup's
+date, that everything recorded since is lost, and how many agents would be
+stopped) and then does the whole of it
+([Host lifecycle](host-lifecycle.md#putting-a-backup-back-from-settings)). With
+no backup, in a browser or on another device, and while the background service
+runs Octant, the row has no button and says why. What
+**Create backup** and **Export my data** did is said in their own rows, under
+the button. The purge row names what the
 scope chosen above it covers ("Expired threads on this computer", the
 Project's or the thread's own name) and says in one sentence what goes: a
 computer or a Project loses only threads past their window, a Project also its
@@ -562,7 +582,8 @@ a paired client or Linux, where the app names no file manager, draws no
 button. **Browser** holds what the agent's Browser keeps and may
 fetch or send (extensions, profiles and accounts, automation permissions, the uploads and
 downloads switch and limits,
-captures kept per thread, keeping the Browser **Without windows** (not "Background", the name of the look's own setting) and
+captures kept per thread (a lower number asks first, and a typed number is
+read when the field is left), keeping the Browser **Without windows** (not "Background", the name of the look's own setting) and
 recorded flows), which
 filled Data & storage past 6,000 pixels; uploads, downloads and captures came
 from Permissions once Browser had a page, so Permissions answers what agents
@@ -586,7 +607,8 @@ health and is not read as one: the number of read models stood beside the number
 of events as "42 recorded, 42 applied", and read as work left undone where the
 two differed on a computer with nothing wrong. **Refresh status** is at the
 section's head. Then **Reports** (Save diagnostics and the failure report,
-whose domain, correlation ID and description open in
+which asks what failed, for the ID shown with the error and for a
+description, in
 the Settings form dialog from **Export a failure report…**, because labels over
 full-width fields were a form of its own among one-line rows). Last is
 **For support**: one **Copy**, which
@@ -642,7 +664,13 @@ it only clears the entry, so it reads **Remove**, is `secondary` and asks
 nothing. Maintenance's rows are **Pane
 layout** and **Window size and position**. Resetting the pane layout
 replaces the current workspace's panes with one start pane and preserves
-threads, other layouts, sidebar and dock preferences.
+threads, other layouts, sidebar and dock preferences. The panes are behind
+Settings, so the row answers "Layout reset." once the reset is saved, and says
+nothing if it failed. With that answer comes **Undo**, before **Reset**, for as
+long as the page stays open: it opens the same surfaces again in the same
+splits, sizes and order, each as an ordinary open the host checks, and answers
+"Your panes are back.", or "Not every pane could be put back." when one of them
+is gone or something else has been opened there since.
 
 The data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current
@@ -791,7 +819,7 @@ this computer's or an endpoint's, or this computer's while that endpoint cannot
 be used, with **Choose a voice…** or **Change…**), the
 Microphone dictation records from on this computer, a Test
 microphone row that plays a
-short clip back on this computer, the image profiles, custom image
+short clip back on this computer, the image providers, custom image
 sources (a row per source that says what it runs), with **Add image source**,
 **Add image provider** and **Add video provider** each the last row of its list,
 the secondary button in words alone (it opens its form below, not a menu, so it
@@ -802,9 +830,9 @@ aloud are one **Speech** section with that one line. Notices over the page's fir
 heading said the same thing four times. The form's fields stand as Settings rows, label at
 the start and control on the content edge, since labels over fields in two
 columns read as a form of its own among the page's rows,
-and, once two image profiles are ready, **Used without asking** with one
-select, **Image profile used without asking** (First ready profile, then each ready
-profile by name), the profile a general or folder thread at Full access, or
+and, once two image providers are ready, **Used without asking** with one
+select, **Image provider used without asking** (First ready provider, then each ready
+provider by name), the one a general or folder thread at Full access, or
 outside Strict, uses instead of asking when its Project keeps no choice (maintainer decision,
 2026-12-07). The Provider catalog lists every bundled driver of both kinds and
 sends each one to the page that configures it. A sign-in
@@ -842,7 +870,7 @@ the exceptions ("Applies to this app, except Default folder, which applies to
 this computer."), the first two and a count when there are more than three; a
 section whose rows all differ is named once by its heading ("except Agents and
 Coordinator playbooks"); it wraps where the window is narrow, since the exceptions are the point of it. A row
-most windows do not draw, such as the choice between two image profiles, is left
+most windows do not draw, such as the choice between two image providers, is left
 out, and so is a row the page does not have now: one this window cannot draw, such as
 phone notifications where the computer sends none, one that is still being read or could
 not be read, one that comes with a switch that is off, such as the two under Thread
@@ -1005,8 +1033,8 @@ the list empty.
 
 Below the list, still on Devices, come the set-up guide, **Pair a device**,
 **Other computers**, **Your servers** and **Projects on your servers**.
-Connections holds **Remote listener**, **Octant Connect**, **Public entrance**,
-**Public links**, the map of **Connections** and the hub. Sync & activity holds
+Connections holds **Remote access**, **Octant Connect**, **Public entrance**,
+**Public links** and the map of **Connections**. Sync & activity holds
 **Sync**, where new work runs, **Access activity**, **Phones receiving
 notifications** and **Agent access**. When Sync goes [through Octant
 Connect](connect-artifact-library.md#where-it-appears), that has a part of its
@@ -1082,13 +1110,15 @@ In the desktop app the section's card ends on **Prepare to shut down**, an
 ordinary row with a **Prepare…** button (it was a button the width of the
 page); without load balancing the row stands in a section of its own.
 
-The page says plainly what is not set up: while the remote listener is off
-and has no address, its facts are the listener group's first row, the one
-grey line "The remote listener is off. Enable it below to give paired devices
-an address to connect to.", not a table of dashes. While it is on, **Disable
-listener…** is `destructive` and asks first, "Disable the remote listener?": the paired
+The page says plainly what is not set up: while remote access is off
+and has no address, its facts are the group's first row, the one
+grey line "Remote access is off. Turn it on below to give paired devices
+an address to connect to.", not a table of dashes. While it is on, **Turn
+off…** is `destructive` and asks first, "Turn off remote access?": the paired
 devices, counted once the list has been read, stay paired but cannot reach this
-computer until the listener is enabled again, and work on this computer goes on.
+computer until it is turned on again, and work on this computer goes on. Settings
+never says "listener": it is the name of the part that answers, not of what a
+person turns on, and only the command line keeps it, for `octant listener`.
 Every empty line on the page
 is that one line ending on a period (the list, Access activity, Connections,
 Agent access): a bold title over a sentence, a box with and
@@ -1128,10 +1158,10 @@ A row's action is the Settings secondary button and a destructive one the
 destructive button, whose label rests in the reading ink and turns to the danger ink
 under the pointer, on focus and while its question is open (a red word on every row
 read before the names did; a destructive group of its own keeps the ink at rest); the solid one is kept for **Approve** where a request waits
-and for **Enable listener…** while the listener is off, so the page never shows
-two. The listener's Hostname, Port and Certificate (and the two PEM fields for
+and for **Turn on…** while remote access is off, so the page never shows
+two. Remote access's Hostname, Port and Certificate (and the two PEM fields for
 your own certificate) are rows of one group with their fields at the trailing
-edge, and the last row, Enable the listener, holds its buttons: labels over
+edge, and the last row, Turn on remote access, holds its buttons: labels over
 full-width fields read as a second form style. Hostname and the PEM fields are
 the wide 288px field, as Sync's addresses are, since an address does not fit
 180 and at twice a select's width they were a third field width. Port is the
@@ -1141,8 +1171,8 @@ two ragged edges. An address Octant will not listen on (loopback, public, or
 not an address) is said in red under Hostname, with the field
 `aria-invalid`, once the person leaves the field, and goes as soon as the
 address is private; it was a neutral row three rows below the field. A link to
-the listener lands on Hostname. **Pair a device** is one group: **Pairing network** (while the
-listener runs), **Pairing link** (or **Pairing code** for a listener serving
+Remote access lands on Hostname. **Pair a device** is one group: **Pairing network** (while
+remote access is on), **Pairing link** (or **Pairing code** for one serving
 its own certificate) with its Create button at the row's end, and **Keep
 devices paired for**, which was a section of its own; the network was a select
 the card's width over an empty band. With no other computer, **Connections**
@@ -1173,16 +1203,6 @@ answers, and otherwise [Octant Connect](octant-connect.md#reaching-a-computer-wh
 or the computer's public entrance. While a connection is carried the row adds
 **Through Octant Connect** or **Through its public entrance**.
 
-**Hub settings** remain available to existing members in Settings › Computers & devices. Pair each new computer directly. Keep pending approvals, removal and
-exit controls available until the group is gone. A browser can open the
-selected computer’s private address even while it has an older membership.
-On the hub, **Member
-windows** holds the checklist **Projects a member's window may work in**,
-this computer's Projects by name, the same checklist a member's Act item
-shows, with **Save the Projects**; it is the hub's own Act list, read at each
-request, and none ticked leaves a member's window nothing to start here
-([Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
-
 **Public entrance** is the last section of Settings › Experimental. Closed,
 it is the **Open the public entrance** switch alone, the row named for what it
 does under the section's name (titled "Public entrance" too, it repeated the
@@ -1193,17 +1213,14 @@ switch that opens this computer to the internet says so before it is on and
 the single row said nothing else. Once it is open it offers
 **Tailscale Funnel** in the same card, then **Visitor links**, **Webhook
 endpoints** and **Device relay**
-([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A
-standalone computer can enable its own entrance without joining a group.
-Visitor links and Device relay each need a separate switch, and the relay
-lists only this computer's paired devices. **Serve the public entrance**
-shows only on a standby the hub named. A window that cannot administer the
+([Linked computers: public entrance](hub-and-spokes.md#public-entrance)). Visitor links and Device relay each need a separate switch, and the relay
+lists only this computer's paired devices. A window that cannot administer the
 entrance keeps the switch's row with the reason. Settings search finds every
 one of these controls, and a link to one that is not drawn lands on the
 switch. Links from the former Public entrance page and its later location with
 remote access open Experimental. The section loads as its own chunk.
 
-**Pause remote access** is the listener group's last row. While paused, the page
+**Pause remote access** is that group's last row. While paused, the page
 leads with **Remote access is paused** and **Resume**, above the list. A paired
 device's row leads with its name, then Paired, its host address and last seen
 time. The full access level stays visible, taking a row above the actions when
@@ -1218,8 +1235,10 @@ can reach it; every other address, the certificate and its fingerprint wait
 behind **Other addresses and certificate**. The device name repeats only in controls' accessible names.
 
 A paired browser's Computer settings uses the same rows, followed by New
-device and Every device. **Sign out all other devices** and its confirmation
-say which browser stays paired. When the current session matches an active
+device and Every device. Signing out the others, pausing and revoking every
+device are a row each, each saying what it does to this browser, and a
+device's access menu is labeled **Access**. **Sign out all other devices** and
+its confirmation say which browser stays paired. When the current session matches an active
 device in the inventory, mark it and count the other active devices. The
 host decides [which devices to revoke](remote-client-authority.md).
 
@@ -1284,7 +1303,7 @@ rule is in [Architecture: Security and authority](../architecture.md#security-an
 ## Octant Connect
 
 **Octant Connect** is a section of [Computers & devices](#computers--devices),
-after the remote listener. The rules are in [Octant Connect](octant-connect.md) and
+after Remote access. The rules are in [Octant Connect](octant-connect.md) and
 [Connect terms and personal data](connect-terms-and-data.md);
 the section works only in a window on the computer itself, and a paired browser
 shows one line saying so.
@@ -1470,7 +1489,11 @@ section labels, and row labels have distinct roles; sections stand 24px
 apart ([DESIGN.md: Settings page](../../DESIGN.md#settings-page)). Navigation groups use quiet sentence-case labels
 without hairlines between groups. Page names use reading ink. At the default
 size, a 15px semibold section heading leads 14px row names and 13px
-explanations. Section actions wrap when the column narrows. A section is a
+explanations. A control's height (28px) and the column its fields and menus
+share (180px) are sizes at the default and grow with the interface size; a
+width in pixels elsewhere in this document is at that size. The code and
+terminal fonts and the transcript size each show a line set in them, in their
+row. Section actions wrap when the column narrows. A section is a
 label and its one-line description, one hairline, then hairline-divided rows on
 the page's own ground with their text on the heading's left edge (maintainer
 decision, 2026-12-23: a grey box round every group, most of them with one or two
@@ -1513,7 +1536,11 @@ key's own face alone and ending on the rows' control edge, since the button's
 fill around it drew a box in a box; an
 action with no chord reads **Not set** as words in the meta ink, and neither has
 the button's fill until the pointer is on it, since drawn as a keycap it read as a key
-named "Not set". Open thread 1 to 9 is one row, **Open thread 1 to 9**, whose
+named "Not set". While a row records, its button is outlined and reads
+**Press the keys, or Esc to cancel**, and the line about a shared or refused
+chord stands under the row, so the key stays on the rows' control edge. Both
+rows of a shared chord say it: the one that loses names the holder, and the one
+that keeps the keys names what will not run. Open thread 1 to 9 is one row, **Open thread 1 to 9**, whose
 shortcut is one chord with the digit left open; nine rows of one sentence buried
 the App area. A **Changed** filter beside the search shows only what differs from
 the defaults, and **Reset all** stands beside it, off until something does; it acts at
@@ -1570,6 +1597,9 @@ trigger provider discovery.
 Scope metadata remains available to assistive technology but does not compete
 with the setting label.
 
+A size on a Settings page reads in KB, MB and GB, counted in 1024s, so one page
+never spells the same measure two ways.
+
 ## Settings stability
 
 The app and Navigator open **Threads** with `threads` and **Instructions**
@@ -1613,6 +1643,7 @@ the open fold's title, and its content one step further in. Text's **Custom font
 stack** belongs to the font row above it and stands one step in from that
 row, under Interface font as under Code font: at the group's edge it read as
 the group's next fold and not as part of the font it sets.
+In a browser the Updates group's first row says only that the browser does not update itself; **Update all computers…** stands in an **All computers** row of its own under the computers, since on the browser's row it read as updating the browser. A computer that can check but not install says to install new versions there yourself.
 General's **What a check sends**, the Updates group's last row, and every fold on Usage
 (Operational details, More turn metrics, Turns by day, Octant health's two) are this fold too: an
 indented 32px line and a 52px card read as two more looks.
@@ -1878,9 +1909,9 @@ sub-pages, and Add provider) follow
 [Providers and model endpoints](model-endpoints.md): one link per
 row named with its state, the state in words beside a dot whose shape carries
 it, one plain fix per problem, and precise protocol terms only in Diagnostics.
-Skill rows show the source class and one effective state;
-filesystem paths, qualified identifiers, hashes, requested/effective
-breakdowns, and content size live behind Details. Usage opens on requests,
+Skill rows show the source class and one state. An opened skill says in one sentence
+whether it is in use and where it comes from; whether the person reviewed and trusted it,
+its size and its identifier live behind Details, and no line repeats its own label. Usage opens on requests,
 input, output, and measurement quality. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
 or cumulative breakdown table. Centre dates beneath their calendar slots.
@@ -1945,16 +1976,19 @@ controls sit above kit sections (overview, token totals, provider limits,
 breakdown), each a heading, its hairline and its rows on the page's ground,
 and the Settings header is the only title.
 
-## MCP & Connectors, Skills, and Usage cards
+## Skills & connectors, and Usage cards
 
 Usage totals stand on the page's ground inside Settings, in the kit's flat
 section. Provider create forms and artifact cards use the flat card recipe; in
-Settings, **MCP & Connectors** and **Skills** are separate pages in the Tools
-group. **MCP & Connectors** switches cleanly between **Connectors** (curated
-catalog and Cloud documents), **MCP servers** (connected servers, manual setup,
-1-click import from other agent tools on this computer, and a link to
-remembered tool approvals), and **Claude and Codex** (each account's own tools)
-using the same segmented control as Usage. **Skills** renders discovered
+Settings, **Skills & connectors** has one row of tabs and no second one under it:
+**Connectors** (the curated catalog, Cloud documents and package downloads),
+**MCP servers** ([every server with its switch](connectors.md#mcp-servers-page)),
+**Skills**, **Integrations**, and **Claude and Codex** (what a person adds to those
+programs themselves). Claude and Codex is a tab of its own because opening it asks each
+program for its list, and Claude Code starts its servers to answer. Removing or signing in
+to something listed there asks in a dialog over the list, with the command and both
+answers. A link to a setting that stood on MCP & Connectors opens the tab that
+holds it now. **Skills** renders discovered
 `SKILL.md` skills directly above **Skill folders** without sub-tabs or a
 Marketplace view. A connector row names its item at the row label's 14px medium
 weight (15px semibold was the heaviest text in Settings) and says after it what the
@@ -2095,7 +2129,7 @@ denial card say that agents can do whatever that service can do, also outside
 the Project, rather than claiming that it can affect only Project files. Credential-command
 approval shows the effective Strict boundary, including at Full access, while
 the existing fixed recipient/account/reference review and one-use consent stay
-in Secret stores.
+in Password manager.
 
 Running protection and requested changes are distinct. **Changes pending** means
 the old admitted policy remains in effect; stop the turn and start a new run to
@@ -2176,9 +2210,9 @@ still running in the thread) is said in the
 section's feedback line and the row stays. With none kept it says so in one
 line; a device the host's own person paired uses the section as a local window
 does, from Permissions in the paired browser's Computer settings (maintainer
-decision, 2026-11-12; the server refuses hub-introduced devices)
+decision, 2026-11-12; the server refuses unproved devices)
 ([rules](../architecture.md#modes-chat-work-and-code)).
-**Cleaned-up worktrees** follows the archived list and appears only when the host has cleaned one up: a row per thread with
+**Cleaned-up worktrees** follows the archived list and appears only when the host has cleaned one up, or when a link or a search result names it, where it then says that none has been: a row per thread with
 the Project, the branch in mono and what state it is in (cleaned up, cleanup
 interrupted, restore interrupted), and **Restore worktree**, which restores at
 once, since it only recreates the folder and the host checks the branch first. A
@@ -2186,8 +2220,7 @@ refusal, such as a branch that moved (it names the recorded branch and commit to
 running (it says which), or a folder a cut-short restore left with files the
 branch does not hold (it says to move it away), is said in the feedback line and
 the row stays. Search lists the three Worktrees lists (kept after archiving,
-cleaned up, on this computer) only in a window that draws them. A person-paired device may change these choices and restore; a
-hub-introduced device may not. The same restore is offered in the thread itself
+cleaned up, on this computer) only in a window that draws them. A person-paired device may change these choices and restore; an unproved device may not. The same restore is offered in the thread itself
 (see [Thread view](thread-view.md#cleaned-up-worktree)).
 **Worktrees on this computer** follows it: a first row says when the host last
 scanned ("Not scanned since Octant started" until then) and how many it found,
@@ -2294,11 +2327,11 @@ version and signature check, install location, user service, the boot
 command with a quiet Copy, a **Listens on** select of the server's private
 addresses and how to pair directly), with **Install and verify** and Cancel. Once
 confirmed it lists the six steps (Copy the build, Verify it on the server,
-Install, Start the service, Turn on the listener, Verify computer identity), each with
+Install, Start the service, Turn on remote access, Verify computer identity), each with
 Waiting, Running…, Done, Failed with what to fix, or Not run. A refusal shows
 in the alert role, with **Open the private network guide** for a server with
 no private address
-([Hub and spokes](hub-and-spokes.md#adding-a-computer-over-ssh)). A server
+([Linked computers](hub-and-spokes.md#adding-a-computer-over-ssh)). A server
 this computer made an Octant computer reads "Octant computer, version <v>"
 under its open row, and offers **Update** and **Remove Octant** in place of
 that action. Update opens a dialog stating both versions and the ring, the
@@ -2315,14 +2348,13 @@ signed hello) before **Update to <v>** and Cancel, then their states, the
 Drain step saying how many turns were still running when a wait ran out, with
 Roll back to <v> added after a failed drain, swap or confirmation and a
 closing line saying why it was rolled back.
-Remove Octant shows the identity check (or Leave for an old group install), how its user
+Remove Octant shows the identity check, how its user
 service is stopped and removed, what is Deleted and what is Kept, with one
 **Also delete the data folder** checkbox, unticked, that moves the data
 folder from Kept to Deleted with "This cannot be undone." (Deleted always
 names the install and its install and update work folders, and Kept then names
 service logs Octant keeps outside the data folder, with example paths, since
-logs inside it go with it, and files it did not make); it lists Verify computer identity
-(or Leave the hub for older installations), Stop and remove the service, and Delete the install (or the install and
+logs inside it go with it, and files it did not make); it lists Verify computer identity, Stop and remove the service, and Delete the install (or the install and
 the data folder), with **Remove Octant** (or **Remove Octant and its data**)
 and Cancel. The form is Alias, User, Profile, Sign in with
 (Your SSH agent, the default, or A key Octant keeps), Deploy commands (one per
@@ -2341,16 +2373,17 @@ CLI in a Code thread's terminal names the origin and the thread and says a
 program in the terminal asked, not the thread's agent
 ([Terminal Browser grant](terminal-browser-grant.md#the-window)).
 
-## Secret stores
+## Password manager
 
-Settings › Secret stores sits with Permissions under Safety and is
+Settings › Password manager sits with Permissions under Safety and is
 host-scoped. Until a store is linked the page is one composed group: **Use the
 password manager you already have**, one sentence (Octant asks it for a key each
 time and never stores, logs or shows one), and one button, **Link 1Password**. On
 a host with no keychain Octant can use, the group says that this computer cannot
 link a password manager and where 1Password can be linked, and offers no button; it
 uses the page's own word, password manager, since secret store, keychain and keyring
-read as three names for one thing (2026-12-29).
+read as three names for one thing (2026-12-29). The page itself is **Password
+manager** for the same reason.
 A store that is locked, not installed or out of reach says so on a line of its
 own under the group, with the warning or error mark and **Retry**, never at the
 end of the sentence on what linking gives. The line under the page's title names
@@ -2361,7 +2394,7 @@ empty sections they had nothing to act on; one that was set up before
 the store was unlinked, and a secret a thread already has, stay on the page to be
 taken away. A link to any part of the page lands on that group.
 
-Once a store is linked, **Linked secret stores** is a plain row per
+Once a store is linked, **Linked password manager** is a plain row per
 tool: the tool's name, one line saying whether it is linked and ready, and one
 button, Link or Unlink. A store that is not ready has the same line with
 **Retry** under its row. Unlink waits for a confirmation that says which providers stop getting
@@ -2441,6 +2474,12 @@ the thread. A mismatch leaves no thread and sends nothing. The desktop
 also compares the returned binding before handing over the text.
 The person reviews their words and the [limited diagnostic facts](journal-and-replay.md#diagnostics-recovery-and-reads)
 together. No files or background context accompany the text.
+
+Computers & devices › Sync speaks of a **sync group**, the computers that
+share through one store, and never of a replica, which is the design's own word
+([artifact replica sync](artifact-replica-sync.md)). Sync status shows only
+what the host reports: a row with nothing to say is left out, not marked as
+missing.
 
 Diagnostics › Reports holds Save diagnostics beside the failure report. Each
 row's button sits at the row's end like any other row's control, and the row
@@ -2617,7 +2656,7 @@ it: a reading longer than its one line runs on over the room above the plot. The
 End move between days, Escape closes the readout, and each day's mark is
 named with its readings.
 
-Totals follow in one horizontal stat strip: processed tokens, cached input, uncached input, output, input cache hit rate, and estimated cache savings above **Tokens by type**, one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
+Totals follow in one horizontal stat strip: processed tokens, input cache hit rate and estimated cache savings above **Tokens by type**, which alone splits the total into its kinds, so no figure stands twice under two names. It is one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 
 Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row, ordered by the selected measure, leads with its provider glyph and model name in words (the id in its tooltip), and its share is the Share figure alone: a rank before the name and a share bar under it said the share twice, and the bar in a provider's colour could hardly be seen on the dark ground. Individual chart readings also have a disclosed table, at the row label's size,
 its first column left-aligned and its figures right-aligned, and in Settings it
@@ -2625,7 +2664,9 @@ grows with its rows rather than scroll inside the card; opened, it takes the
 card's width under the chart, the total and providers standing above it, since
 in the chart's column it grew the card beside an empty left column. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
 
-Explanations wait behind an info mark that opens on hover or a press: where the
+One visible line on each of the three sources says what it counts, since their figures for
+the same work differ, and inside Requests the thread table and Top consumers each say how
+they add up. Other explanations wait behind an info mark that opens on hover or a press: where the
 history comes from, that costs are in USD and are not a subscription invoice,
 and what provider limits include. A state of the read itself (reading, failed,
 incomplete, no source) and the count of unpriced requests stay on the page.

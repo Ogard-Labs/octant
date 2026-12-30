@@ -222,9 +222,9 @@ export function TreemapBlock({
           />
         </span>
         <span className="canvas-block__treemap-control">
-          <span className="canvas-block__treemap-control-label">Colour by</span>
+          <span className="canvas-block__treemap-control-label">Color by</span>
           <OctantSelectField
-            aria-label="Colour by"
+            aria-label="Color by"
             onValueChange={setColorBy}
             options={measureOptions}
             value={colorBy}
@@ -492,7 +492,7 @@ function TreemapLegend({
     const rootId = treemapRootId(block);
     const groups = treemapChildren(block).get(rootId) ?? [];
     return (
-      <div className="canvas-block__treemap-legend" aria-label="Colour legend">
+      <div className="canvas-block__treemap-legend" aria-label="Color legend">
         <ul>
           {groups.map((groupId, index) => (
             <li key={groupId}>
@@ -514,8 +514,8 @@ function TreemapLegend({
       ? Array.from({ length: CHART_DIVERGING_STEPS }, (_v, index) => index)
       : Array.from({ length: CHART_SEQUENTIAL_STEPS }, (_v, index) => index);
   return (
-    <div className="canvas-block__treemap-legend" aria-label="Colour legend">
-      <span className="canvas-block__treemap-legend-title">{measure?.label ?? "Colour"}</span>
+    <div className="canvas-block__treemap-legend" aria-label="Color legend">
+      <span className="canvas-block__treemap-legend-title">{measure?.label ?? "Color"}</span>
       <ol className="canvas-block__treemap-scale">
         {steps.map((step) => (
           <li

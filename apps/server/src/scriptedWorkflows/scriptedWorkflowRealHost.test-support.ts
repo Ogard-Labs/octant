@@ -370,8 +370,6 @@ export class RealWorkflowHost {
   realPolicy = false;
   /** Folders of the Projects a test adds beside the first, by Project id, for the workflow service's file reads. */
   readonly otherProjectRoots = new Map<string, string>();
-  /** Owner devices the host honors as its person, as the hub and a spoke's owner lists would. */
-  readonly ownerDevices = new Set<string>();
   /**
    * Opt in before the first `start()`: the host also has a checkout Project over a
    * fresh Git repository with one commit, whose turns run on the same fixture
@@ -1140,7 +1138,6 @@ export class RealWorkflowHost {
           isDeviceRegistrationCurrent(readDeviceRegistration(connection, deviceId), Date.now()),
         pairedByPerson: (deviceId) => readDeviceApprovedByPerson(connection, deviceId),
         accessLevel: (deviceId) => readDeviceAccessLevel(connection, deviceId),
-        ownerDeviceActsAsPerson: (deviceId) => this.ownerDevices.has(deviceId),
       },
       readThread: (threadId) => host.work.readThread(threadId),
       ...(host.code === undefined

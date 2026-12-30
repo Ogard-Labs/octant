@@ -62,7 +62,7 @@ function signInFor(instance: ProviderInstance): {
     return {
       command: formatProviderAccountSignInCommand({ profile, binaryPath, ...directory }),
       guidance:
-        "Run this unmodified command in a terminal. Octant never reads, stores, or injects the login.",
+        "Run this command in a terminal, as it is. Octant never reads, stores, or injects the login.",
     };
   }
   if (isAcpAgentInstance(instance)) {

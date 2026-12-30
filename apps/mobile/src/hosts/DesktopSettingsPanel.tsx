@@ -237,7 +237,7 @@ export interface DesktopSettingsPanelProps {
 /**
  * Host-wide monthly desktop spend cap and Project disposable desktop recipes
  * on a phone the host's own person paired at Full. The host enforces standing
- * on every request and refuses restricted or hub-introduced devices.
+ * on every request and refuses restricted or unproved devices.
  */
 export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
   const { colors } = useTheme();

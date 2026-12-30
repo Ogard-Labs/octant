@@ -45,10 +45,6 @@ import {
 } from "../automation/pushDeliveryTransport";
 import type { Journal } from "../persistence/journal";
 import { writeOwnerOnly } from "./selfMadeListenerCertificate";
-import {
-  HUB_ACT_WITHDRAWN_REASON,
-  HUB_OWNER_STANDING_ENDED_REASON,
-} from "../remoteCredentialLifecycleService";
 
 /** The registration file's path under the data directory; data removal names it too. */
 export const PUSH_REGISTRATIONS_FILE = join("remote", "push-registrations.json");
@@ -252,8 +248,6 @@ export function pushRegistrationClearReasonFor(
     case "credential-rotated":
     case "credentials-rotated-all":
     case "listener-disabled":
-    case HUB_ACT_WITHDRAWN_REASON:
-    case HUB_OWNER_STANDING_ENDED_REASON:
       return undefined;
     case "signed-out":
     case "self-revoked":

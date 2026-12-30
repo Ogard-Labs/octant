@@ -12,7 +12,23 @@ import type {
   TerminalBrowserGrantOutcome,
   TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts/terminal-browser-grants";
-import { Ellipsis } from "../ui/icons";
+import {
+  Ban,
+  ClipboardPaste,
+  ColumnsTwo,
+  Copy,
+  Ellipsis,
+  Folder,
+  Globe,
+  MessageSquarePlus,
+  Pin,
+  Plus,
+  RotateCw,
+  Rows2,
+  Stop,
+  Terminal as TerminalIcon,
+  X,
+} from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { useTerminalEditor } from "./terminalEditor";
@@ -22,6 +38,7 @@ import {
   type TerminalLinkActions,
 } from "./terminalLinkActions";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
+import type { OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import {
   XtermTerminalAdapter,
@@ -885,45 +902,130 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     setNotice(undefined);
   };
 
-  const actions = [
-    { value: "copy", label: "Copy" },
-    ...(interactive ? [{ value: "paste", label: "Paste" }] : []),
-    { value: "clear", label: "Clear" },
-    ...(props.onAddSelectionToThread === undefined
-      ? []
-      : [{ value: "add-selection", label: "Add selection to thread" }]),
-    ...(props.onPinTerminal === undefined ? [] : [{ value: "pin", label: "Pin to Zen desk" }]),
-    ...(props.onOpenAnotherTerminal === undefined ? [] : [{ value: "new", label: "New terminal" }]),
-    ...(props.onSplit === undefined || props.executionPolicy === "plan"
-      ? []
-      : [
-          { value: "split-right", label: "Split right" },
-          { value: "split-down", label: "Split down" },
-        ]),
-    ...(props.onCloseSplit === undefined || props.executionPolicy === "plan"
-      ? []
-      : [{ value: "close-split", label: "Close split" }]),
-    ...(props.onOpenProviderTerminal === undefined || props.executionPolicy === "plan"
-      ? []
-      : [{ value: "provider", label: `Open ${props.onOpenProviderTerminal.name} terminal` }]),
-    ...(canOfferBrowser
-      ? [{ value: "browser-on", label: "Let this terminal use the Browser…" }]
-      : []),
-    ...(browserOn ? [{ value: "browser-off", label: "Switch the Browser off" }] : []),
-    ...(props.executionPolicy === "plan"
-      ? []
-      : result.state === "running"
-        ? [{ value: "stop", label: "Stop terminal" }]
-        : props.restart === undefined
-          ? []
-          : [{ value: "restart", label: "Restart terminal" }]),
-    ...(props.executionPolicy === "plan"
-      ? []
-      : (props.restart?.folders ?? []).map((folder) => ({
-          value: `folder:${folder}`,
-          label: `Restart in ${folder.slice(folder.lastIndexOf("/") + 1)}`,
-        }))),
+  // What the menu offers, one kind of action to a group.
+  const actionGroups: ReadonlyArray<ReadonlyArray<OctantMenuItem>> = [
+    [
+      { value: "copy", label: "Copy", icon: <Copy aria-hidden="true" size={16} /> },
+      ...(interactive
+        ? [
+            {
+              value: "paste",
+              label: "Paste",
+              icon: <ClipboardPaste aria-hidden="true" size={16} />,
+            },
+          ]
+        : []),
+      { value: "clear", label: "Clear", icon: <Ban aria-hidden="true" size={16} /> },
+    ],
+    [
+      ...(props.onAddSelectionToThread === undefined
+        ? []
+        : [
+            {
+              value: "add-selection",
+              label: "Add selection to thread",
+              icon: <MessageSquarePlus aria-hidden="true" size={16} />,
+            },
+          ]),
+      ...(props.onPinTerminal === undefined
+        ? []
+        : [{ value: "pin", label: "Pin to Zen desk", icon: <Pin aria-hidden="true" size={16} /> }]),
+    ],
+    [
+      ...(props.onOpenAnotherTerminal === undefined
+        ? []
+        : [{ value: "new", label: "New terminal", icon: <Plus aria-hidden="true" size={16} /> }]),
+      ...(props.onSplit === undefined || props.executionPolicy === "plan"
+        ? []
+        : [
+            {
+              value: "split-right",
+              label: "Split right",
+              icon: <ColumnsTwo aria-hidden="true" size={16} />,
+            },
+            {
+              value: "split-down",
+              label: "Split down",
+              icon: <Rows2 aria-hidden="true" size={16} />,
+            },
+          ]),
+      ...(props.onCloseSplit === undefined || props.executionPolicy === "plan"
+        ? []
+        : [
+            {
+              value: "close-split",
+              label: "Close split",
+              icon: <X aria-hidden="true" size={16} />,
+            },
+          ]),
+      ...(props.onOpenProviderTerminal === undefined || props.executionPolicy === "plan"
+        ? []
+        : [
+            {
+              value: "provider",
+              label: `Open ${props.onOpenProviderTerminal.name} terminal`,
+              icon: <TerminalIcon aria-hidden="true" size={16} />,
+            },
+          ]),
+    ],
+    [
+      ...(canOfferBrowser
+        ? [
+            {
+              value: "browser-on",
+              label: "Let this terminal use the Browser…",
+              icon: <Globe aria-hidden="true" size={16} />,
+            },
+          ]
+        : []),
+      ...(browserOn
+        ? [
+            {
+              value: "browser-off",
+              label: "Switch the Browser off",
+              icon: <Globe aria-hidden="true" size={16} />,
+            },
+          ]
+        : []),
+    ],
+    // Ending the shell stands apart from everything that works in it.
+    [
+      ...(props.executionPolicy === "plan"
+        ? []
+        : result.state === "running"
+          ? [
+              {
+                value: "stop",
+                label: "Stop terminal",
+                icon: <Stop aria-hidden="true" size={16} />,
+                destructive: true,
+              },
+            ]
+          : props.restart === undefined
+            ? []
+            : [
+                {
+                  value: "restart",
+                  label: "Restart terminal",
+                  icon: <RotateCw aria-hidden="true" size={16} />,
+                },
+              ]),
+      ...(props.executionPolicy === "plan"
+        ? []
+        : (props.restart?.folders ?? []).map((folder) => ({
+            value: `folder:${folder}`,
+            label: `Restart in ${folder.slice(folder.lastIndexOf("/") + 1)}`,
+            icon: <Folder aria-hidden="true" size={16} />,
+          }))),
+    ],
   ];
+  const actions = actionGroups
+    .filter((group) => group.length > 0)
+    .flatMap((group, groupIndex) =>
+      group.map((action, index) =>
+        groupIndex > 0 && index === 0 ? { ...action, startsGroup: true } : action,
+      ),
+    );
   const selectAction = (value: string) => {
     if (value === "copy") void copySelection();
     else if (value === "paste") void pasteClipboard();
@@ -952,7 +1054,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             id: "actions",
             label: "More terminal actions",
             icon: Ellipsis,
-            items: actions.map((action) => ({ id: action.value, label: action.label })),
+            items: actions.map(({ value, ...action }) => ({ id: value, ...action })),
             onSelect: selectAction,
             alsoInContextMenu: true,
           },

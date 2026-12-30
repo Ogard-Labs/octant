@@ -468,7 +468,7 @@ describe("FolderTurnRuntime", () => {
     });
   });
 
-  it("holds a turn the provider runtime lost as waiting, with the provider's reason", async () => {
+  it("ends a turn the provider runtime lost as failed, with the provider's reason", async () => {
     const events: ProviderRuntimeEvent[] = [
       {
         instanceId: ids.provider,
@@ -524,12 +524,81 @@ describe("FolderTurnRuntime", () => {
     });
 
     expect(outcome).toEqual({
-      kind: "waiting",
+      kind: "failed",
       failure: {
-        category: "interrupted",
+        category: "failed",
         message: "OpenCode shut down while this turn was running. Check what it did, then resume.",
       },
     });
+  });
+
+  it("keeps an answered question where the reply stood when it was asked", async () => {
+    const envelope = {
+      instanceId: ids.provider,
+      sessionId: ids.session as never,
+      sequence: 1,
+      correlationId: decodeCorrelationId(String(ids.project)),
+      occurredAt: decodeTimestamp("2026-08-11T12:00:00.000Z"),
+    };
+    let answered: ((answer: { requestId: string; text: string }) => void) | undefined;
+    const events = Stream.fromIterable<ProviderRuntimeEvent>([
+      { ...envelope, kind: "text-delta", text: "Two names fit." },
+      { ...envelope, kind: "text-delta", text: "\n\nI keep the old one." },
+      { ...envelope, kind: "completed" },
+    ]).pipe(
+      Stream.tap((event) =>
+        Effect.sync(() => {
+          if (event.kind === "text-delta" && event.text.includes("keep"))
+            answered?.({ requestId: "ask-1", text: "Keep the old name?\tYes" });
+        }),
+      ),
+    );
+    const placed: Array<{ readonly toolName: string; readonly replyBytes?: number | undefined }> =
+      [];
+    await new FolderTurnRuntime({ timeoutMs: 2_000 }).run({
+      command: decodeStartFolderThreadTurnCommand({
+        kind: THREAD_COMMAND.folder.startTurn,
+        requestId: ids.request,
+        threadId: ids.thread,
+        turnId: ids.turn,
+        prompt: "Rename it",
+        authority: {
+          hostId: "local",
+          projectId: ids.project,
+          bindingRevisionId: ids.binding,
+          workingDirectory: ".",
+          confinementPosture: "project-root-confined",
+          providerInstanceId: ids.provider,
+          modelId: "model",
+        },
+      }),
+      providerSessionId: ids.session as never,
+      projectRoot: "/tmp/work-project",
+      driver: {
+        kind: "claude",
+        probe: () => Effect.die("unused"),
+        acquire: (input) => {
+          answered = input.workRequest?.onQuestionAnswered as typeof answered;
+          return Effect.succeed({
+            subscribe: Effect.succeed(events),
+            start: () => Effect.void,
+            send: () => Effect.void,
+            interrupt: () => Effect.void,
+            stop: () => Effect.void,
+            answerApproval: () => Effect.void,
+            answerUserInput: () => Effect.void,
+            answerTool: () => Effect.void,
+          } as never);
+        },
+      },
+      signal: new AbortController().signal,
+      onToolSteps: (steps) => {
+        placed.splice(0, placed.length, ...steps.steps);
+      },
+    });
+    expect(placed).toEqual([
+      expect.objectContaining({ replyBytes: Buffer.byteLength("Two names fit.") }),
+    ]);
   });
 
   it("tags the tool row of a fetched page the Watcher found injection in, and stops the turn when the finding cannot be journaled", async () => {
@@ -1961,8 +2030,10 @@ describe("FolderTurnRuntime", () => {
       driver,
       signal: new AbortController().signal,
     });
-    expect(outcome.kind).toBe("waiting");
-    if (outcome.kind === "waiting") expect(outcome.failure?.message).toMatch(/timed out/i);
+    expect(outcome).toMatchObject({
+      kind: "failed",
+      failure: { category: "interrupted", message: expect.stringContaining("silent for too long") },
+    });
   });
 
   it("reports the prompt sent only once the provider accepts it, so carried messages survive a refused send", async () => {
@@ -2782,8 +2853,11 @@ describe("FolderTurnRuntime", () => {
         signal: controller.signal,
       });
       expect(outcome).toMatchObject({
-        kind: "waiting",
-        failure: { category: "interrupted", message: expect.stringContaining("timed out") },
+        kind: "failed",
+        failure: {
+          category: "interrupted",
+          message: expect.stringContaining("silent for too long"),
+        },
       });
       expect(interrupt).toHaveBeenCalledOnce();
       expect(stop).toHaveBeenCalledOnce();
@@ -3244,10 +3318,10 @@ describe("FolderTurnRuntime", () => {
 
     expect((await runWith(false)).kind).toBe("completed");
     expect(await runWith(true)).toEqual({
-      kind: "waiting",
+      kind: "failed",
       failure: {
-        category: "interrupted",
-        message: "Provider turn exceeded the bounded event budget.",
+        category: "failed",
+        message: expect.stringContaining("so it was stopped"),
       },
     });
   });
@@ -3735,7 +3809,7 @@ describe("FolderTurnRuntime", () => {
       expect(strictRun.record).toHaveBeenCalledTimes(1);
       expect(strictRun.interrupted).toHaveBeenCalledTimes(1);
       expect(strictRun.outcome).toEqual({
-        kind: "waiting",
+        kind: "failed",
         failure: {
           category: "interrupted",
           message: RUNTIME_OUTSIDE_CONTENT_AUTO_REVIEW_STOP,

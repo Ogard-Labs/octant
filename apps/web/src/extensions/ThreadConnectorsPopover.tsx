@@ -439,7 +439,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
 
       <div className="thread-connectors__footer">
         {props.onOpenConnectorSettings === undefined ? (
-          <span className="oct-meta">Manage defaults in Settings › MCP &amp; Connectors.</span>
+          <span className="oct-meta">Manage defaults in Settings › Connectors.</span>
         ) : (
           <OctantButton
             onClick={() => {

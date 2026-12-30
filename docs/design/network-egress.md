@@ -617,7 +617,7 @@ is the wider setting. The switch is journaled whole as
 `safe-networks.limits-set@1` (on its own fixed aggregate id under
 `safe-networks`), changes from a local window or a device the host's own
 person paired, which the event's actor names (maintainer decision,
-2026-11-12; built; a device the hub's roster introduced is refused), and
+2026-11-12; built; an unproved device is refused), and
 replays at startup.
 `ProviderRuntimeNetwork.start` reads it at each launch: off, it answers
 `open` for every runtime (open network as before, and Claude's sandbox without

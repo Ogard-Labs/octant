@@ -177,6 +177,7 @@ import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
 import { PullRequestBabysitDialog } from "./PullRequestBabysitDialog";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import type {
@@ -302,6 +303,7 @@ import { TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
+  TurnResendAction,
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
@@ -356,7 +358,6 @@ import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHisto
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
-import { turnMenuTrigger, useFocusAfterTurnMenuCloses } from "../transcript/turnPanelFocus";
 import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControls";
 import { boundsInsideViewport } from "../browser/useNativeBrowserSurface";
 import { observeComposerPlacement } from "./codeWorkspaceApprovals";
@@ -640,7 +641,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const displayReady = props.controller.conversationHistory === "loaded";
   // The host removed this thread's worktree folder: the thread keeps its
   // branch, takes no turn, and offers Restore to a window or a device the
-  // host's own person paired. A device the hub introduced, or a restricted
+  // host's own person paired. An unproved device, or a restricted
   // one, reads the sentence and nothing more.
   const hostWorktreeCleanup = view?.worktreeCleanup;
   const mayRestoreWorktree = props.pairedDevice !== true || props.actsAsHostPerson === true;
@@ -861,7 +862,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? [
           {
             id: "babysit-pr",
-            title: "/babysit",
+            title: "Babysit a pull request…",
             rankedTitle: "babysit",
             detail: "Fix a linked pull or merge request until it meets your conditions",
             keywords: ["pr-babysit", "checks", "review", "merge"],
@@ -1576,10 +1577,23 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       : shownRequest.kind === "approval"
         ? "approval"
         : "user-input";
-  // A turn the host parked itself (a rate limit, an unconfirmed checkout, a
-  // lost session) is waiting on nothing the person can click.
+  // A turn whose provider would not go on is over, so it reads as failed; one
+  // held by a usage limit waits on nothing the person can click.
   const waitingState =
-    openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : NEEDS_YOU_PRESENTATION[openAsk];
+    openAsk === undefined
+      ? THREAD_STATUS_PRESENTATION[parkedTurn ? "failed" : "waiting"]
+      : NEEDS_YOU_PRESENTATION[openAsk];
+  const newestMessage = props.controller.conversation.at(-1);
+  const waitingLine =
+    props.controller.providerRequests.length === 0 &&
+    props.controller.turnError !== undefined &&
+    // The parked turn's own row in the transcript already says why. Repeated
+    // here, a thread with three parked turns read the same sentence four times.
+    newestMessage?.text.includes(props.controller.turnError) !== true
+      ? `${waitingState.label} · ${props.controller.turnError}`
+      : props.controller.providerAnswerRefusal === undefined
+        ? waitingState.label
+        : `${waitingState.label} · ${props.controller.providerAnswerRefusal}`;
   const heldOn = busy ? openAsk : undefined;
   const followUpRoute: FollowUpRouteInput = {
     activeTurn: busy,
@@ -2059,6 +2073,16 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     message.checkoutId !== undefined &&
     view !== undefined &&
     String(message.checkoutId) === String(view.checkout.id);
+  // The question is asked only while the answer would still be taken.
+  const restoreTarget =
+    confirmingRestore === undefined || readOnly || serverCheckout || !mayRestore
+      ? undefined
+      : messages.find(
+          (message) =>
+            message.id === confirmingRestore.messageId &&
+            message.checkpoint !== undefined &&
+            restoresHere(message),
+        );
   const stash: ComposerStashBinding = {
     typedScope,
     link: thread,
@@ -2945,23 +2969,18 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
 
           {props.controller.turnStatus === "waiting" ? (
             props.controller.turnUsageLimit === undefined &&
-            (readOnly || props.controller.turnErrorCategory !== "tools-changed") ? (
+            (readOnly || props.controller.turnErrorCategory !== "tools-changed") &&
+            // The parked turn's own header says the same word; with nothing to
+            // add here, "Waiting" stood twice.
+            !(
+              newestMessage?.role === "assistant" &&
+              newestMessage.status === "waiting" &&
+              waitingLine === waitingState.label &&
+              !(parkedTurn && props.onNewThreadInProject !== undefined)
+            ) ? (
               <div className="checkout-workspace__waiting thread-column" role="status">
                 <StatusMark state={waitingState} />
-                <span>
-                  {props.controller.providerRequests.length === 0 &&
-                  props.controller.turnError !== undefined &&
-                  // The parked turn's own row in the transcript already says
-                  // why. Repeated here, a thread with three parked turns read
-                  // the same sentence four times.
-                  props.controller.conversation
-                    .at(-1)
-                    ?.text.includes(props.controller.turnError) !== true
-                    ? `${waitingState.label} · ${props.controller.turnError}`
-                    : props.controller.providerAnswerRefusal === undefined
-                      ? waitingState.label
-                      : `${waitingState.label} · ${props.controller.providerAnswerRefusal}`}
-                </span>
+                <span>{waitingLine}</span>
                 {parkedTurn && props.onNewThreadInProject !== undefined ? (
                   <OctantButton
                     onClick={() => props.onNewThreadInProject?.(thread.projectId)}
@@ -3644,6 +3663,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       ? {}
                                       : { startedAt: message.startedAt })}
                                     step={runningStepTitle(activity)}
+                                    {...(message.failureReason === undefined
+                                      ? {}
+                                      : { reason: message.failureReason })}
                                   />
                                   <TurnLoopStallNotice
                                     {...(message.loopNotice === undefined
@@ -3684,6 +3706,27 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                     // A turn whose subagents left no tool row still
                                     // lists them, at its level.
                                     activity={activity ?? NO_TURN_ACTIVITY}
+                                    // The turn's Canvases stand under the call that
+                                    // made them, before the words that follow, so a
+                                    // summary reads first and the reply adds to it.
+                                    made={turnCanvases(canvasPlacement.beforeReply.get(message.id))}
+                                    // An assistant reply is markdown: a plan arrives as
+                                    // a heading and a numbered list, and rendering it as
+                                    // one long line is what made plans unreadable here.
+                                    reply={{
+                                      text: replyText,
+                                      draw: (text) => (
+                                        <MarkdownFileActionsContext.Provider value={fileActions}>
+                                          <AssistantMessageBody
+                                            body={text}
+                                            streaming={
+                                              message.status === "incomplete" ||
+                                              message.status === "waiting"
+                                            }
+                                          />
+                                        </MarkdownFileActionsContext.Provider>
+                                      ),
+                                    }}
                                     liveCommand={liveCommand}
                                     publishedSnapshotRuntime={(toolCallId) =>
                                       publishedSnapshotRunRuntimeFor(props.canvasClient, {
@@ -3720,60 +3763,43 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                           ),
                                         })}
                                   />
-                                  {/* The turn's Canvases sit between its steps and its
-                            reply, so a summary reads first and the reply adds to
-                            it rather than introducing it. */}
-                                  {turnCanvases(canvasPlacement.beforeReply.get(message.id))}
-                                  {/* An assistant reply is markdown — a plan arrives as a
-                            heading and a numbered list, and rendering it as one
-                            long line is what made plans unreadable here. */}
-                                  {replyText.length > 0 ? (
-                                    <MarkdownFileActionsContext.Provider value={fileActions}>
-                                      <AssistantMessageBody
-                                        body={replyText}
-                                        streaming={
-                                          message.status === "incomplete" ||
-                                          message.status === "waiting"
+                                  {replyText.length > 0
+                                    ? null
+                                    : (() => {
+                                        const unanswered = unansweredUserTurnNotice({
+                                          isCoordinator: isCoordinatorConversation,
+                                          sender: turnUserMessage?.sender,
+                                          status: message.status,
+                                          stoppedByPerson: message.stoppedByPerson,
+                                          answerText: replyText,
+                                          hasPendingWork:
+                                            busy ||
+                                            heldOn !== undefined ||
+                                            turnTasks.some((t) => t.state !== "completed"),
+                                          hasDeliverables:
+                                            (canvasPlacement.byRow.get(message.id)?.length ?? 0) >
+                                              0 ||
+                                            (canvasPlacement.beforeReply.get(message.id)?.length ??
+                                              0) > 0 ||
+                                            (activity?.rows.some(
+                                              (r) =>
+                                                r.kind === "tool" &&
+                                                (r.published !== undefined ||
+                                                  r.routine !== undefined),
+                                            ) ??
+                                              false),
+                                        });
+                                        if (unanswered !== undefined) {
+                                          return <UnansweredTurnNotice notice={unanswered} />;
                                         }
-                                      />
-                                    </MarkdownFileActionsContext.Provider>
-                                  ) : (
-                                    (() => {
-                                      const unanswered = unansweredUserTurnNotice({
-                                        isCoordinator: isCoordinatorConversation,
-                                        sender: turnUserMessage?.sender,
-                                        status: message.status,
-                                        stoppedByPerson: message.stoppedByPerson,
-                                        answerText: replyText,
-                                        hasPendingWork:
-                                          busy ||
-                                          heldOn !== undefined ||
-                                          turnTasks.some((t) => t.state !== "completed"),
-                                        hasDeliverables:
-                                          (canvasPlacement.byRow.get(message.id)?.length ?? 0) >
-                                            0 ||
-                                          (canvasPlacement.beforeReply.get(message.id)?.length ??
-                                            0) > 0 ||
-                                          (activity?.rows.some(
-                                            (r) =>
-                                              r.kind === "tool" &&
-                                              (r.published !== undefined ||
-                                                r.routine !== undefined),
-                                          ) ??
-                                            false),
-                                      });
-                                      if (unanswered !== undefined) {
-                                        return <UnansweredTurnNotice notice={unanswered} />;
-                                      }
-                                      return (
-                                        <p className="oct-activity-line">
-                                          {/* The turn's header says what holds it; a second
+                                        return (
+                                          <p className="oct-activity-line">
+                                            {/* The turn's header says what holds it; a second
                                       line here said it again. */}
-                                          {busy && heldOn === undefined ? "Thinking…" : ""}
-                                        </p>
-                                      );
-                                    })()
-                                  )}
+                                            {busy && heldOn === undefined ? "Thinking…" : ""}
+                                          </p>
+                                        );
+                                      })()}
                                   {message.assistantTruncated === true ? (
                                     <p className="turn-activity__truncated">
                                       This reply was cut short: only its first parts are kept.
@@ -3787,6 +3813,28 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       }}
                                     />
                                   )}
+                                  {(message.status === "failed" ||
+                                    message.status === "interrupted") &&
+                                  !stopped &&
+                                  !readOnly &&
+                                  message.id === newestReplyId &&
+                                  turnUserMessage !== undefined &&
+                                  turnUserMessage.delivery === undefined &&
+                                  turnUserMessage.promptUnavailable !== true &&
+                                  messageSender(turnUserMessage) === undefined ? (
+                                    <TurnResendAction
+                                      onResend={() => {
+                                        const next = composerAfterRewind(
+                                          turnUserMessage.text,
+                                          draft,
+                                        );
+                                        draftRevisionRef.current += 1;
+                                        setDraft(next);
+                                        props.controller.setPendingDraft?.(next, next.length);
+                                        textareaRef.current?.focus();
+                                      }}
+                                    />
+                                  ) : null}
                                   {/* Only an incomplete turn is live; one held on the
                             person keeps its status in the header. */}
                                   <TurnLiveLine
@@ -3928,16 +3976,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       })}
                                 />
                               ) : null}
-                              {turnUserMessage !== undefined &&
-                              canUndoTurnFiles &&
-                              confirmingRestore?.anchorId === message.id &&
-                              confirmingRestore.messageId === turnUserMessage.id ? (
-                                <RestoreFilesConfirm
-                                  onKeep={() => setConfirmingRestore(undefined)}
-                                  onRestore={() => void restoreCheckpoint(turnUserMessage)}
-                                  restoring={restoring}
-                                />
-                              ) : null}
                               {reports.map((report) =>
                                 report === proof ? null : (
                                   <FinishedReceiptCard
@@ -4004,19 +4042,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                     }}
                                   />
                                 </footer>
-                              ) : null}
-                              {message.role === "user" &&
-                              message.checkpoint !== undefined &&
-                              restoresHere(message) &&
-                              mayRestore &&
-                              !readOnly &&
-                              confirmingRestore?.anchorId === message.id &&
-                              confirmingRestore.messageId === message.id ? (
-                                <RestoreFilesConfirm
-                                  onKeep={() => setConfirmingRestore(undefined)}
-                                  onRestore={() => void restoreCheckpoint(message)}
-                                  restoring={restoring}
-                                />
                               ) : null}
                               {delivered || message.role !== "assistant" ? null : (
                                 <TurnActions
@@ -4129,6 +4154,22 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 onClose={() => setBabysitThread(undefined)}
               />
             ) : null}
+          </OctantDialogPresence>
+          <OctantDialogPresence>
+            {restoreTarget === undefined ? null : (
+              <OctantConfirmDialog
+                confirmLabel="Restore files"
+                destructive
+                onCancel={() => setConfirmingRestore(undefined)}
+                onConfirm={() => void restoreCheckpoint(restoreTarget)}
+                pending={restoring}
+                title="Restore files to this point?"
+              >
+                Every file in this checkout goes back to how it was before this message. That
+                replaces later edits, yours and other threads’ too. The conversation stays as it is,
+                and you can undo the restore afterwards.
+              </OctantConfirmDialog>
+            )}
           </OctantDialogPresence>
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
@@ -5093,50 +5134,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   );
 }
 
-/**
- * The question that guards overwriting the checkout's files. It opens ahead of
- * the turn's menu in tab order, so it takes focus itself: the safe answer
- * first, as every destructive confirmation here does, and either answer hands
- * focus back to the menu that opened it rather than to the page body.
- */
 /** What kind of call an approval gates, when the call drew a row to read it from. */
 function gatedCallKind(kind: ToolKind | undefined): { readonly kind?: ToolKind } {
   return kind === undefined ? {} : { kind };
-}
-
-function RestoreFilesConfirm(props: {
-  readonly onKeep: () => void;
-  readonly onRestore: () => void;
-  readonly restoring: boolean;
-}) {
-  const root = useRef<HTMLElement>(null);
-  useFocusAfterTurnMenuCloses(root, "[data-safe-answer]", true);
-  const answer = (decide: () => void) => () => {
-    turnMenuTrigger(root.current)?.focus();
-    decide();
-  };
-  return (
-    <footer className="checkout-workspace__restore" ref={root}>
-      <span>Put the files back the way they were before this message?</span>
-      <OctantButton
-        disabled={props.restoring}
-        onClick={answer(props.onRestore)}
-        size="sm"
-        variant="destructive"
-      >
-        Restore files
-      </OctantButton>
-      <OctantButton
-        data-safe-answer=""
-        disabled={props.restoring}
-        onClick={answer(props.onKeep)}
-        size="sm"
-        variant="ghost"
-      >
-        Keep current files
-      </OctantButton>
-    </footer>
-  );
 }
 
 function checkoutTurnActions(input: {
@@ -5162,7 +5162,13 @@ function checkoutTurnActions(input: {
     });
   }
   if (input.canRewind) {
-    actions.push({ label: "Rewind to here…", value: "rewind" });
+    actions.push({
+      label: "Rewind to here…",
+      value: "rewind",
+      ...(input.canRestoreFiles
+        ? { description: "Takes the conversation back, and files if you choose." }
+        : {}),
+    });
   }
   if (input.canMergeBack) {
     actions.push({
@@ -5187,7 +5193,7 @@ function checkoutTurnActions(input: {
       });
     } else {
       actions.push({
-        label: "Checkpoint",
+        label: "Mark as checkpoint…",
         value: "checkpoint-mark",
         ...(input.checkpointBusy ? { disabled: true } : {}),
       });
@@ -5198,7 +5204,8 @@ function checkoutTurnActions(input: {
   }
   if (input.canRestoreFiles) {
     actions.push({
-      label: "Restore files to this point",
+      description: "The conversation stays as it is.",
+      label: "Restore files to this point…",
       value: "restore-files",
       ...(input.restoring ? { disabled: true } : {}),
     });

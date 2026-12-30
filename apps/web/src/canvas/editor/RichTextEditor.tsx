@@ -8,11 +8,13 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type CSSProperties,
 } from "react";
 import {
   ChevronDown,
@@ -84,6 +86,8 @@ export interface RichTextEditorProps {
   /** The block's stored Markdown. */
   readonly text: string;
   readonly label: string;
+  /** What an empty text says until something is typed. */
+  readonly placeholder?: string;
   /** The Markdown after an edit, written a moment after typing pauses. */
   readonly onChange: (text: string) => void;
   /** The person is done: Escape, Mod-Enter, Done, or focus leaving the editor. */
@@ -151,19 +155,48 @@ function openMenuAt(state: EditorState, mentions: boolean): OpenMenu | undefined
 }
 
 /** The menu stands under the `/` or `@` that opened it, inside the editor. */
+/** Pixels between the caret's line and its menu. */
+const MENU_GAP = 4;
+/** With this much room under the caret the menu stays there; with less it takes the roomier side. */
+const MENU_ROOM = 280;
+/** The least the menu is cut to, a few rows, however little room there is. */
+const MENU_LEAST = 120;
+
+/** Where the menu stands: under the caret, or over it near the pane's foot, and never past the pane. */
 function menuPlace(
   view: EditorView | undefined,
   root: HTMLElement | null,
   from: number,
-): { readonly top: number; readonly left: number } | undefined {
+): CSSProperties | undefined {
   if (view === undefined || root === null) return undefined;
   try {
     const caret = view.coordsAtPos(from);
     const box = root.getBoundingClientRect();
-    return { top: caret.bottom - box.top + 4, left: Math.max(0, caret.left - box.left) };
+    const left = Math.max(0, caret.left - box.left);
+    const pane = root.closest(".canvas-workspace-tab__document")?.getBoundingClientRect();
+    if (pane === undefined) return { top: caret.bottom - box.top + MENU_GAP, left };
+    const under = pane.bottom - caret.bottom - 2 * MENU_GAP;
+    const over = caret.top - pane.top - 2 * MENU_GAP;
+    return under >= MENU_ROOM || under >= over
+      ? { top: caret.bottom - box.top + MENU_GAP, left, maxHeight: Math.max(under, MENU_LEAST) }
+      : { bottom: box.bottom - caret.top + MENU_GAP, left, maxHeight: over };
   } catch {
     return undefined;
   }
+}
+
+/** A line of the document that the bar leaves clear above it, such as its title. */
+const TITLE_ROOM = 48;
+
+/**
+ * Whether the bar goes under the text. It floats over what stands above, and at
+ * the head of a page that is the document's own title and, on two lines, the
+ * line being typed.
+ */
+function barGoesUnder(root: HTMLElement | null, bar: HTMLElement | null): boolean {
+  const pane = root?.closest(".canvas-workspace-tab__document")?.getBoundingClientRect();
+  if (root === null || bar === null || pane === undefined) return false;
+  return root.getBoundingClientRect().top - pane.top < bar.offsetHeight + TITLE_ROOM;
 }
 
 function runAfterTrigger(view: EditorView, menu: OpenMenu, command: Command): void {
@@ -173,9 +206,18 @@ function runAfterTrigger(view: EditorView, menu: OpenMenu, command: Command): vo
   view.focus();
 }
 
+/** One empty paragraph: nothing typed, and no list or heading begun. */
+function isUnwritten({ doc }: EditorState): boolean {
+  const only = doc.childCount === 1 ? doc.firstChild : null;
+  return only !== null && only.type === schema.nodes.paragraph && only.content.size === 0;
+}
+
 export function RichTextEditor(props: RichTextEditorProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barUnder, setBarUnder] = useState(false);
+  useLayoutEffect(() => setBarUnder(barGoesUnder(rootRef.current, barRef.current)), []);
   const viewRef = useRef<EditorView | undefined>(undefined);
   const sourceRef = useRef<RichTextSource>(readRichText(props.text));
   const writtenRef = useRef(props.text);
@@ -210,6 +252,8 @@ export function RichTextEditor(props: RichTextEditorProps) {
       setNotice("This change would add HTML, which a document does not keep. Undo it to save.");
       return;
     }
+    // Nothing typed over a hint yet is not an empty text to refuse.
+    if (result.kind === "empty" && propsRef.current.placeholder !== undefined) return;
     if (result.kind === "empty") {
       setNotice("Empty text is not saved. Write something, or delete the block.");
       return;
@@ -329,12 +373,18 @@ export function RichTextEditor(props: RichTextEditorProps) {
       nodeViews: {
         list_item: (node, itemView, getPos) => new RichTextListItemView(node, itemView, getPos),
       },
-      attributes: {
-        class: "rich-text-editor__content thread-rich-text",
-        role: "textbox",
-        "aria-multiline": "true",
-        "aria-label": propsRef.current.label,
-        "aria-controls": menuId,
+      attributes: (current) => {
+        const placeholder = propsRef.current.placeholder;
+        return {
+          class: "rich-text-editor__content thread-rich-text",
+          role: "textbox",
+          "aria-multiline": "true",
+          "aria-label": propsRef.current.label,
+          "aria-controls": menuId,
+          ...(placeholder === undefined || !isUnwritten(current)
+            ? {}
+            : { "aria-placeholder": placeholder, "data-placeholder": placeholder }),
+        };
       },
       handleKeyDown: (_view, event) => {
         const current = menuRef.current;
@@ -600,181 +650,188 @@ export function RichTextEditor(props: RichTextEditorProps) {
           the tools a narrow bar leaves out need opens under it. Its tools
           stand in groups that wrap whole, never a lone button: marks,
           headings, lists and blocks, history, and the way out. */}
-      <div aria-label="Formatting" className="rich-text-editor__toolbar" role="toolbar">
-        <div className="rich-text-editor__group">
-          {tool(
-            "Bold",
-            <Bold aria-hidden="true" size={16} />,
-            toggleMark(schema.marks.strong),
-            state !== undefined && markActive(state, schema.marks.strong),
-          )}
-          {tool(
-            "Italic",
-            <Italic aria-hidden="true" size={16} />,
-            toggleMark(schema.marks.em),
-            state !== undefined && markActive(state, schema.marks.em),
-          )}
-          {strikethroughTool("overflow")}
-          {tool(
-            "Code",
-            <Code aria-hidden="true" size={16} />,
-            toggleMark(schema.marks.code),
-            state !== undefined && markActive(state, schema.marks.code),
-          )}
-          <OctantIconButton
-            aria-pressed={linkDraft !== undefined}
-            disabled={state === undefined || state.selection.empty}
-            label="Link"
-            onClick={() => {
-              setFlyout(undefined);
-              setLinkDraft((draft) => (draft === undefined ? "https://" : undefined));
-            }}
-            onMouseDown={(event) => event.preventDefault()}
-          >
-            <Link aria-hidden="true" size={16} />
-          </OctantIconButton>
-          {linkDraft === undefined ? null : (
-            <form
-              className="rich-text-editor__flyout rich-text-editor__link-form"
-              noValidate
-              onKeyDown={onFlyoutKeyDown}
-              onSubmit={(event) => {
-                event.preventDefault();
-                applyLink();
+      <div className="rich-text-editor__bar" {...(barUnder ? { "data-under": "" } : {})}>
+        <div
+          aria-label="Formatting"
+          className="rich-text-editor__toolbar"
+          ref={barRef}
+          role="toolbar"
+        >
+          <div className="rich-text-editor__group">
+            {tool(
+              "Bold",
+              <Bold aria-hidden="true" size={16} />,
+              toggleMark(schema.marks.strong),
+              state !== undefined && markActive(state, schema.marks.strong),
+            )}
+            {tool(
+              "Italic",
+              <Italic aria-hidden="true" size={16} />,
+              toggleMark(schema.marks.em),
+              state !== undefined && markActive(state, schema.marks.em),
+            )}
+            {strikethroughTool("overflow")}
+            {tool(
+              "Code",
+              <Code aria-hidden="true" size={16} />,
+              toggleMark(schema.marks.code),
+              state !== undefined && markActive(state, schema.marks.code),
+            )}
+            <OctantIconButton
+              aria-pressed={linkDraft !== undefined}
+              disabled={state === undefined || state.selection.empty}
+              label="Link"
+              onClick={() => {
+                setFlyout(undefined);
+                setLinkDraft((draft) => (draft === undefined ? "https://" : undefined));
               }}
-            >
-              <OctantInput
-                aria-label="Link address"
-                autoFocus
-                onChange={(event) => setLinkDraft(event.target.value)}
-                type="url"
-                value={linkDraft}
-              />
-              <OctantButton type="submit" variant="secondary">
-                Apply
-              </OctantButton>
-            </form>
-          )}
-        </div>
-        <div className="rich-text-editor__group">
-          <span aria-hidden="true" className="rich-text-editor__rule" />
-          {[2, 3].map((level) => (
-            <OctantButton
-              aria-pressed={
-                state !== undefined && blockActive(state, schema.nodes.heading, { level })
-              }
-              data-overflow={level === 2 ? undefined : ""}
-              key={level}
-              onClick={() => run(toggleHeading(level))}
               onMouseDown={(event) => event.preventDefault()}
-              type="button"
-              variant="ghost"
             >
-              {level === 2 ? "Heading" : "Subheading"}
-            </OctantButton>
-          ))}
-        </div>
-        <div className="rich-text-editor__group">
-          {tool(
-            "Bulleted list",
-            <List aria-hidden="true" size={16} />,
-            toggleList(schema.nodes.bullet_list),
-            state !== undefined && inList(state, schema.nodes.bullet_list),
-          )}
-          {tool(
-            "Numbered list",
-            <ListOrdered aria-hidden="true" size={16} />,
-            toggleList(schema.nodes.ordered_list),
-            state !== undefined && inList(state, schema.nodes.ordered_list),
-          )}
-          {tool(
-            "Checklist",
-            <ListChecks aria-hidden="true" size={16} />,
-            toggleList(schema.nodes.bullet_list, true),
-          )}
-          {quoteTool("overflow")}
-          {codeBlockTool("overflow")}
-          {inTable ? (
-            <OctantButton
-              aria-controls={openFlyout === "table" ? tableId : undefined}
-              aria-expanded={openFlyout === "table"}
-              aria-label="Table"
-              onClick={() => toggleFlyout("table")}
-              onMouseDown={(event) => event.preventDefault()}
-              type="button"
-              variant="ghost"
-            >
-              <TableIcon aria-hidden="true" size={16} />
-              <span data-overflow="">Table</span>
-              <ChevronDown aria-hidden="true" size={12} />
-            </OctantButton>
-          ) : (
-            tableTool("overflow")
-          )}
-          {openFlyout !== "table" ? null : (
-            <div
-              aria-label="Table"
-              aria-orientation="vertical"
-              className="rich-text-editor__flyout"
-              id={tableId}
-              onKeyDown={onFlyoutKeyDown}
-              role="toolbar"
-            >
-              {TABLE_TOOLS.map((entry) => (
-                <OctantButton
-                  disabled={state === undefined || !entry.command(state)}
-                  key={entry.label}
-                  onClick={() => run(entry.command)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  type="button"
-                  variant="ghost"
-                >
-                  {entry.label}
+              <Link aria-hidden="true" size={16} />
+            </OctantIconButton>
+            {linkDraft === undefined ? null : (
+              <form
+                className="rich-text-editor__flyout rich-text-editor__link-form"
+                noValidate
+                onKeyDown={onFlyoutKeyDown}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  applyLink();
+                }}
+              >
+                <OctantInput
+                  aria-label="Link address"
+                  autoFocus
+                  onChange={(event) => setLinkDraft(event.target.value)}
+                  type="url"
+                  value={linkDraft}
+                />
+                <OctantButton type="submit" variant="secondary">
+                  Apply
                 </OctantButton>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="rich-text-editor__group" data-overflow="">
-          <span aria-hidden="true" className="rich-text-editor__rule" />
-          {undoTool("bar")}
-          {redoTool("bar")}
-        </div>
-        <div className="rich-text-editor__group rich-text-editor__group--end">
-          <span aria-hidden="true" className="rich-text-editor__rule" />
-          <OctantIconButton
-            aria-controls={openFlyout === "more" ? moreId : undefined}
-            aria-expanded={openFlyout === "more"}
-            className="rich-text-editor__more"
-            label="More formatting"
-            onClick={() => toggleFlyout("more")}
-            onMouseDown={(event) => event.preventDefault()}
-          >
-            <Ellipsis aria-hidden="true" size={16} />
-          </OctantIconButton>
-          {markdownTool(true)}
-          <OctantButton onClick={finish} type="button" variant="secondary">
-            Done
-          </OctantButton>
-          {openFlyout !== "more" ? null : (
-            <div
-              aria-label="More formatting"
-              aria-orientation="vertical"
-              className="rich-text-editor__flyout rich-text-editor__more-tools"
-              id={moreId}
-              onKeyDown={onFlyoutKeyDown}
-              role="toolbar"
+              </form>
+            )}
+          </div>
+          <div className="rich-text-editor__group">
+            <span aria-hidden="true" className="rich-text-editor__rule" />
+            {[2, 3].map((level) => (
+              <OctantButton
+                aria-pressed={
+                  state !== undefined && blockActive(state, schema.nodes.heading, { level })
+                }
+                data-overflow={level === 2 ? undefined : ""}
+                key={level}
+                onClick={() => run(toggleHeading(level))}
+                onMouseDown={(event) => event.preventDefault()}
+                type="button"
+                variant="ghost"
+              >
+                {level === 2 ? "Heading" : "Subheading"}
+              </OctantButton>
+            ))}
+          </div>
+          <div className="rich-text-editor__group">
+            {tool(
+              "Bulleted list",
+              <List aria-hidden="true" size={16} />,
+              toggleList(schema.nodes.bullet_list),
+              state !== undefined && inList(state, schema.nodes.bullet_list),
+            )}
+            {tool(
+              "Numbered list",
+              <ListOrdered aria-hidden="true" size={16} />,
+              toggleList(schema.nodes.ordered_list),
+              state !== undefined && inList(state, schema.nodes.ordered_list),
+            )}
+            {tool(
+              "Checklist",
+              <ListChecks aria-hidden="true" size={16} />,
+              toggleList(schema.nodes.bullet_list, true),
+            )}
+            {quoteTool("overflow")}
+            {codeBlockTool("overflow")}
+            {inTable ? (
+              <OctantButton
+                aria-controls={openFlyout === "table" ? tableId : undefined}
+                aria-expanded={openFlyout === "table"}
+                aria-label="Table"
+                onClick={() => toggleFlyout("table")}
+                onMouseDown={(event) => event.preventDefault()}
+                type="button"
+                variant="ghost"
+              >
+                <TableIcon aria-hidden="true" size={16} />
+                <span data-overflow="">Table</span>
+                <ChevronDown aria-hidden="true" size={12} />
+              </OctantButton>
+            ) : (
+              tableTool("overflow")
+            )}
+            {openFlyout !== "table" ? null : (
+              <div
+                aria-label="Table"
+                aria-orientation="vertical"
+                className="rich-text-editor__flyout"
+                id={tableId}
+                onKeyDown={onFlyoutKeyDown}
+                role="toolbar"
+              >
+                {TABLE_TOOLS.map((entry) => (
+                  <OctantButton
+                    disabled={state === undefined || !entry.command(state)}
+                    key={entry.label}
+                    onClick={() => run(entry.command)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    type="button"
+                    variant="ghost"
+                  >
+                    {entry.label}
+                  </OctantButton>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="rich-text-editor__group" data-overflow="">
+            <span aria-hidden="true" className="rich-text-editor__rule" />
+            {undoTool("bar")}
+            {redoTool("bar")}
+          </div>
+          <div className="rich-text-editor__group rich-text-editor__group--end">
+            <span aria-hidden="true" className="rich-text-editor__rule" />
+            <OctantIconButton
+              aria-controls={openFlyout === "more" ? moreId : undefined}
+              aria-expanded={openFlyout === "more"}
+              className="rich-text-editor__more"
+              label="More formatting"
+              onClick={() => toggleFlyout("more")}
+              onMouseDown={(event) => event.preventDefault()}
             >
-              {subheadingTool()}
-              {strikethroughTool("panel")}
-              {quoteTool("panel")}
-              {codeBlockTool("panel")}
-              {inTable ? null : tableTool("panel")}
-              {undoTool("panel")}
-              {redoTool("panel")}
-              {markdownTool(false)}
-            </div>
-          )}
+              <Ellipsis aria-hidden="true" size={16} />
+            </OctantIconButton>
+            {markdownTool(true)}
+            <OctantButton onClick={finish} type="button" variant="secondary">
+              Done
+            </OctantButton>
+            {openFlyout !== "more" ? null : (
+              <div
+                aria-label="More formatting"
+                aria-orientation="vertical"
+                className="rich-text-editor__flyout rich-text-editor__more-tools"
+                id={moreId}
+                onKeyDown={onFlyoutKeyDown}
+                role="toolbar"
+              >
+                {subheadingTool()}
+                {strikethroughTool("panel")}
+                {quoteTool("panel")}
+                {codeBlockTool("panel")}
+                {inTable ? null : tableTool("panel")}
+                {undoTool("panel")}
+                {redoTool("panel")}
+                {markdownTool(false)}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <div onPointerDown={() => setFlyout(undefined)} ref={mountRef} />

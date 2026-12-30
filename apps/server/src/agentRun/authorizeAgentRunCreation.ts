@@ -166,9 +166,13 @@ const workParentReviewed = (
   }
 };
 
+/**
+ * What a parent's kept approvals cover is never lent to a helper: a grant that
+ * named the parent's standing approvals is wider than any helper's ceiling and
+ * was refused whole, so a thread at Full access could start no helper at all.
+ */
 const codeParentLiveGrant = (
   executionPolicy: ThreadWithCheckout["executionPolicy"],
-  permissionPersistence: ThreadWithCheckout["permissionPersistence"],
 ): AgentRunAuthority => {
   const planOnly = executionPolicy === "plan";
   return resolveAgentRunLiveParentGrant({
@@ -180,7 +184,7 @@ const codeParentLiveGrant = (
     tools: true,
     subagents: true,
     executionPolicy,
-    permissionPersistence,
+    permissionPersistence: "current-session",
   });
 };
 
@@ -192,8 +196,8 @@ const codeParentLiveGrant = (
  */
 const checkoutThreadLiveGrant = (thread: ThreadWithCheckout): AgentRunAuthority =>
   thread.executionPolicy === "full-access" && thread.fullAccessSandbox === true
-    ? codeParentLiveGrant("auto-accept-edits", "current-session")
-    : codeParentLiveGrant(thread.executionPolicy, thread.permissionPersistence);
+    ? codeParentLiveGrant("auto-accept-edits")
+    : codeParentLiveGrant(thread.executionPolicy);
 
 /**
  * The Code parent as its running turn may use it: a turn narrowed below the

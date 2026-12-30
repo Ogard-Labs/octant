@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { hostConnectionStoppedAt } from "@octant/client-runtime";
@@ -64,12 +64,8 @@ import {
 } from "./ComputerPage";
 import { connectionLabel, updateGuidance } from "./ConnectionHealth";
 import { HostFleetUpdates } from "./HostFleetUpdates";
-import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
-import { GuestHubRefusals } from "./GuestHubPanel";
 import { hostHealthTone } from "./hostHealthTone";
-import type { GuestSpokeRefusal } from "./hubGuestFlow";
 import { NewDevicesPanel } from "./NewDevicesPanel";
-import { OwnerAlertsPanel } from "./OwnerAlertsPanel";
 import { PairingPanel, type PairedHost } from "./PairingPanel";
 import { t, tShared } from "../language/translate";
 
@@ -160,7 +156,6 @@ export function HostsScreen(props: {
     bridge,
     deviceKeyStore,
     hub,
-    guestHubStore,
     transportForHost,
     transports,
     placementHostId,
@@ -176,24 +171,9 @@ export function HostsScreen(props: {
       hosts.find((host) => host.hostId === hostId)?.label ?? t("A paired computer"),
     [hosts],
   );
-  const [notAccepted, setNotAccepted] = useState<ReadonlyArray<GuestSpokeRefusal>>([]);
-  const previousHosts = useRef(hosts);
-  const hostsRevision = useRef(0);
-  if (previousHosts.current !== hosts) {
-    previousHosts.current = hosts;
-    hostsRevision.current += 1;
-  }
   const focusRefreshKey = props.focusRefreshKey ?? 0;
-  const ownerRefreshKey = `${focusRefreshKey}:${hostsRevision.current}`;
   const [healthChecks, setHealthChecks] = useState(0);
   const healthRefreshKey = `${focusRefreshKey}:${healthChecks}`;
-  useEffect(() => {
-    // The computers on a joined hub that refused this phone are listed beside the hosts.
-    void guestHubStore
-      .load()
-      .then((state) => setNotAccepted(state?.notAccepted ?? []))
-      .catch(() => undefined);
-  }, [guestHubStore, hosts, focusRefreshKey]);
   const [search, setSearch] = useState("");
   const [keyNotDeleted, setKeyNotDeleted] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
@@ -300,7 +280,6 @@ export function HostsScreen(props: {
       hosts.map(({ hostId, label }) => ({ hostId, label, transport: transportForHost(hostId) })),
     [hosts, transportForHost],
   );
-  const unlockKey = useMemo(() => createExpoPhoneUnlockKey(), []);
   const deviceIntegrity = useMemo(() => createUnavailableDeviceIntegrityPort(), []);
   const healthTint = {
     neutral: colors.textSecondary,
@@ -756,21 +735,12 @@ export function HostsScreen(props: {
                 draw their own layout; the gutter keeps them off the screen edge. */}
             {searching ? null : (
               <View style={styles.gutter}>
-                <GuestHubRefusals refused={notAccepted} />
                 {offlineDemo ? null : (
                   <NewDevicesPanel
                     computerName={computerName}
                     hostIds={pairedHostIds}
                     refreshKey={props.newDevicesRefreshKey}
                     transports={transports}
-                  />
-                )}
-                {offlineDemo || unlockKey === undefined ? null : (
-                  <OwnerAlertsPanel
-                    deviceKeyStore={deviceKeyStore}
-                    guestHubStore={guestHubStore}
-                    refreshKey={ownerRefreshKey}
-                    unlockKey={unlockKey}
                   />
                 )}
               </View>

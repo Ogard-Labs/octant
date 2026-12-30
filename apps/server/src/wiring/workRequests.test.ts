@@ -24,7 +24,6 @@ import {
   principalActsAsHostPerson,
   type ClientPrincipal,
 } from "../clientPrincipal";
-import { createHubActScopeSlot } from "../hub/hubActScope";
 import { folderlessImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
@@ -234,7 +233,6 @@ describe("wireWorkRequests service offers", () => {
             },
           };
           const wired = wireWorkRequests({
-            hubActScopeSlot: createHubActScopeSlot(),
             persistence,
             windowAuthorityStore,
             serviceOffers,
@@ -472,7 +470,6 @@ describe("wireWorkRequests active work", () => {
           windowAuthorityStore.register({ windowId, capability, now: Date.now() });
           const emptyList = () => [];
           const wired = wireWorkRequests({
-            hubActScopeSlot: createHubActScopeSlot(),
             persistence,
             windowAuthorityStore,
             providerDataDirectory: dataDirectory,
@@ -630,7 +627,6 @@ describe("wireWorkRequests archived threads", () => {
           const requests: Array<unknown> = [];
           const emptyList = () => [];
           const wired = wireWorkRequests({
-            hubActScopeSlot: createHubActScopeSlot(),
             persistence,
             windowAuthorityStore,
             providerDataDirectory: dataDirectory,
@@ -695,7 +691,6 @@ describe("wireWorkRequests Work settings", () => {
           windowAuthorityStore.register({ windowId, capability, now: Date.now() });
           const emptyList = () => [];
           const wired = wireWorkRequests({
-            hubActScopeSlot: createHubActScopeSlot(),
             persistence,
             windowAuthorityStore,
             providerDataDirectory: dataDirectory,

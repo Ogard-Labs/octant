@@ -108,7 +108,7 @@ Network limits switch; startup replays them. Only the person changes them, at a
 local window or on a device the host's own person paired (`GET`/`POST
 /api/access/safe-networks`, forwarded for that device; built): the payload's
 `principal` reads `local-window` or `person-paired-device` and the event's
-actor names the device. A device the hub's roster introduced is refused
+actor names the device. An unproved device is refused
 (`needs-local-window`). A harness
 command's proxy falls back to the places of its thread's Project after the
 thread's and Project's rules refuse, and a private answer passes for it only
@@ -176,9 +176,8 @@ at a local window or on a device the host's own person paired, changes them (`GE
 `?projectId=` for a Project's list). An account server's row also offers
 **Make this an Octant computer** (`POST /api/shield/servers/member-install`,
 for a window or a device the host's own person paired): the signed headless
-build installed over the server's SSH connection after one confirmation and
-joined to this computer's hub
-([Hub and spokes: adding a computer over SSH](hub-and-spokes.md#adding-a-computer-over-ssh)).
+build installed over the server's SSH connection after one confirmation
+([Linked computers: adding a computer over SSH](hub-and-spokes.md#adding-a-computer-over-ssh)).
 Its request and each step's outcome are journaled on the `shield-servers`
 aggregate under the server's own id, as
 `shield-servers.member-install-requested@1` (build version and ring, target,
@@ -469,7 +468,7 @@ call and the Project's root, never tool results or outside content) and
 memory's (a thread's title and the person's own messages, secrets redacted as
 today) and the second opinion's (the decision's ask, why and options and at
 most 3,000 characters of the reply before it, secrets removed; never files,
-tool output or web pages; one request per decision). Each row's line names
+tool output or web pages; one request per decision). Each row's line says what a job does where its name does not, then names
 where the content goes ("What the Judge reviews goes to Team key."), or for
 the second opinion while it is off that nothing is sent, and what is sent
 waits behind the row's details mark, because the whole account ran four or five

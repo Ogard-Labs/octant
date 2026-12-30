@@ -22,7 +22,6 @@ import {
   type ActiveMemoryEntry,
   type AgentAuthoredMemoryProvenance,
   type BoundProject,
-  type CheckoutProject,
   type ConnectedGitHubRepository,
   type GithubProfileRef,
   type ProjectGithubLogins,
@@ -42,7 +41,6 @@ import {
   type ProjectSummary,
   type ProjectType,
   type EventActor,
-  type PermissionPersistence,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -724,75 +722,6 @@ export class ProjectService implements ProjectServiceApi {
     }
   }
 
-  /** The owner route supplies verified host facts; this path needs no window. */
-  changeOwnerPosture(input: {
-    readonly projectId: ProjectId;
-    readonly expectedVersion: number;
-    readonly persistence: PermissionPersistence;
-    readonly ownerMemberId: string;
-    readonly freshFull: boolean;
-  }): Project {
-    this.#assertReady();
-    this.#assertModeEnabled(THREAD_ROUTE.checkout);
-    const current = this.#persistence.readProject(input.projectId);
-    this.#assertExpectedVersion(current, input.expectedVersion);
-    if (
-      current?.type !== THREAD_ROUTE.checkout ||
-      current.lifecycle !== "active" ||
-      (input.persistence === "project-default" && !input.freshFull)
-    ) {
-      throw new ProjectServiceError({
-        category: "unauthorized",
-        message: "A fresh owner unlock and an active Project are required.",
-      });
-    }
-    const project = changeCodeProjectAccess(
-      current,
-      input.persistence,
-      decodeTimestamp(this.#clock()),
-    );
-    const actor: EventActor = {
-      kind: "owner-unlock",
-      actorId: decodeActorId(input.ownerMemberId),
-      memberId: input.ownerMemberId,
-    };
-    this.#persistence.journal.transaction(() => {
-      this.#persistence.journal.append({
-        aggregate: { aggregateType: "project", aggregateId: project.id },
-        expectedVersion: input.expectedVersion,
-        events: [{ ...this.#pendingEvent("project.code-access-changed@1", { project }), actor }],
-      });
-      const from =
-        current.defaultPermissionMode ??
-        (current.codeAccessPersistence === "project-default" ? "full-access" : "ask-first");
-      const to = input.persistence === "project-default" ? "full-access" : "ask-first";
-      if (guardrailLowered(from, to))
-        this.#persistence.journal.append({
-          aggregate: { aggregateType: "guardrail-change", aggregateId: this.#uuid() },
-          expectedVersion: 0,
-          events: [
-            {
-              ...this.#pendingEvent(
-                GUARDRAIL_LEVEL_LOWERED,
-                decodeGuardrailLevelLowered({
-                  scope: "project",
-                  surface: THREAD_ROUTE.checkout,
-                  from,
-                  to,
-                  projectId: current.id,
-                }),
-              ),
-              actor,
-            },
-          ],
-        });
-    });
-    this.#bootstrapMemo = undefined;
-    const authoritative = this.#persistence.readProject(project.id);
-    if (authoritative?.version !== project.version) throw this.#unavailable();
-    return authoritative;
-  }
-
   async executeProject(
     authenticatedWindowId: WindowId,
     input: unknown,
@@ -868,7 +797,7 @@ export class ProjectService implements ProjectServiceApi {
         // file and shell tools in, so only the host's own person (a local
         // window, or a device they paired at Full whose route confirmed
         // actsAsHostPerson) may make or promote one. Routines, agent tools
-        // (no actor), and restricted or hub-introduced devices are refused.
+        // (no actor), and restricted or unproved devices are refused.
         throw new ProjectServiceError({
           category: "unauthorized",
           message:
@@ -1070,17 +999,16 @@ export class ProjectService implements ProjectServiceApi {
             projectType: type,
             now: this.#now(),
           });
-          const skipIfAdded =
-            command.kind === PROJECT_CREATION.createCheckout &&
-            command.skipIfAlreadyAProject === true;
+          const skipIfAdded = command.skipIfAlreadyAProject === true;
+          const alreadyAddedKind =
+            type === THREAD_ROUTE.folder
+              ? PROJECT_CREATION.folderAlreadyAdded
+              : PROJECT_CREATION.checkoutAlreadyAdded;
           const alreadyAdded = skipIfAdded
-            ? this.#activeCodeProjectAt(binding.canonicalRoot)
+            ? this.#activeProjectAt(type, binding.canonicalRoot)
             : undefined;
           if (alreadyAdded !== undefined) {
-            return decodeProjectCommandResult({
-              kind: PROJECT_CREATION.checkoutAlreadyAdded,
-              project: alreadyAdded,
-            });
+            return decodeProjectCommandResult({ kind: alreadyAddedKind, project: alreadyAdded });
           }
           if (
             type === THREAD_ROUTE.checkout &&
@@ -1099,11 +1027,11 @@ export class ProjectService implements ProjectServiceApi {
             // symlink. Nothing awaits between here and the journal append, so
             // this second look decides.
             const addedMeanwhile = skipIfAdded
-              ? this.#activeCodeProjectAt(binding.canonicalRoot)
+              ? this.#activeProjectAt(type, binding.canonicalRoot)
               : undefined;
             if (addedMeanwhile !== undefined) {
               return decodeProjectCommandResult({
-                kind: PROJECT_CREATION.checkoutAlreadyAdded,
+                kind: alreadyAddedKind,
                 project: addedMeanwhile,
               });
             }
@@ -1819,13 +1747,12 @@ export class ProjectService implements ProjectServiceApi {
     });
   }
 
-  #activeCodeProjectAt(canonicalRoot: string): CheckoutProject | undefined {
+  #activeProjectAt(type: BoundProject["type"], canonicalRoot: string): BoundProject | undefined {
     return this.#persistence
-      .readProjects({ type: THREAD_ROUTE.checkout, lifecycle: "active" })
+      .readProjects({ type, lifecycle: "active" })
       .find(
-        (candidate): candidate is CheckoutProject =>
-          candidate.type === THREAD_ROUTE.checkout &&
-          candidate.binding.canonicalRoot === canonicalRoot,
+        (candidate): candidate is BoundProject =>
+          candidate.type === type && candidate.binding.canonicalRoot === canonicalRoot,
       );
   }
 

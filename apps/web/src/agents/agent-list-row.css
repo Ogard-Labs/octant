@@ -1,5 +1,6 @@
-/* One agent in a list: its state, its name, the model and the time on one
-   line, and what it is doing under the name. The wash stands 8px outside the
+/* One agent in a list: its state, its name and the time on one line, and what
+   it is doing, then the model, under the name. The name has the line to
+   itself, since it is what tells one row from the next. The wash stands 8px outside the
    words, so the words keep the edge of the head above them. */
 .agent-list-row {
   position: relative;
@@ -10,7 +11,7 @@
   width: calc(100% + 2 * var(--oct-space-2));
   height: auto;
   min-width: 0;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   justify-content: stretch;
   gap: 1px var(--oct-space-2);
@@ -38,15 +39,23 @@ button.agent-list-row__open:hover {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
+.agent-list-row__under {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-3);
+  grid-column: 2 / -1;
+}
 .agent-list-row__model {
   overflow: hidden;
-  max-width: 14ch;
+  max-width: 40%;
+  flex: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A coordinator's worker has no time, so its model ends at the row's edge. */
-.agent-list-row__model:has(+ .agent-list-row__latest) {
-  grid-column: 3 / -1;
+/* A coordinator's worker has no time, so its name runs to the row's edge. */
+.agent-list-row__name:has(+ .agent-list-row__under) {
+  grid-column: 2 / -1;
 }
 .agent-list-row__time {
   min-width: 5ch;
@@ -55,9 +64,14 @@ button.agent-list-row__open:hover {
 }
 .agent-list-row__latest {
   overflow: hidden;
-  grid-column: 2 / -1;
+  min-width: 0;
+  flex: 1 1 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* What it waits for is read to its end: that it starts by itself comes last. */
+.agent-list-row__latest[data-wraps="true"] {
+  white-space: normal;
 }
 .agent-list-row__latest[data-tone="held"] {
   color: var(--octant-warning-text);

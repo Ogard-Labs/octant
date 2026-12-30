@@ -1,4 +1,4 @@
-// Signature and pin helpers shared by the hub role and the spoke link. Keys
+// Signature and pin helpers for the links between computers. Keys
 // are P-256 and signatures are IEEE-P1363 base64url, the same shapes the host
 // identity key already signs with.
 
@@ -6,7 +6,7 @@ import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto
 
 const PIN_PREFIX = "sha256-";
 
-/** SHA-256 (lowercase hex) of a base64url SubjectPublicKeyInfo, as a roster entry names a key. */
+/** SHA-256 (lowercase hex) of a base64url SubjectPublicKeyInfo, as a link names a key. */
 export function publicKeyFingerprint(publicKey: string): string {
   return createHash("sha256").update(Buffer.from(publicKey, "base64url")).digest("hex");
 }
@@ -34,14 +34,14 @@ export function verifySignature(input: {
   }
 }
 
-/** The 64-hex digest a roster holds for a listener pin written as `sha256-` and base64url. */
+/** The 64-hex digest a link holds for a listener pin written as `sha256-` and base64url. */
 export function digestFromListenerPin(pin: string): string | undefined {
   if (!pin.startsWith(PIN_PREFIX)) return undefined;
   const bytes = Buffer.from(pin.slice(PIN_PREFIX.length), "base64url");
   return bytes.byteLength === 32 ? bytes.toString("hex") : undefined;
 }
 
-/** The pin a transport holds a listener to, from the digest a roster holds. */
+/** The pin a transport holds a listener to, from the digest a link holds. */
 export function listenerPinFromDigest(digest: string): string {
   return `${PIN_PREFIX}${Buffer.from(digest, "hex").toString("base64url")}`;
 }

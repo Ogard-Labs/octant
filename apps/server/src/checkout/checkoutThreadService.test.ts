@@ -153,43 +153,6 @@ const ids = {
   profile: "00000000-0000-4000-8000-000000001011",
 } as const;
 
-describe("owner-device Code posture", () => {
-  it("journals the owner identity and refuses a stale version without an effect", () => {
-    const fixture = serviceFixture({
-      project: rememberedFullAccessProject,
-      threads: [thread({ executionPolicy: "approval-gated" })],
-    });
-    const request = {
-      threadId: ids.thread,
-      expectedVersion: thread().version,
-      executionPolicy: "full-access" as const,
-      permissionPersistence: "project-default" as const,
-      ownerMemberId: "00000000-0000-4000-8000-000000001099",
-      freshFull: true,
-    };
-    const changed = fixture.service.changeOwnerPosture(request);
-    expect(changed.executionPolicy).toBe("full-access");
-    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
-      expect.objectContaining({
-        events: [
-          expect.objectContaining({
-            actor: {
-              kind: "owner-unlock",
-              actorId: request.ownerMemberId,
-              memberId: request.ownerMemberId,
-            },
-          }),
-        ],
-      }),
-    );
-    fixture.persistence.journal.append.mockClear();
-    expect(() => fixture.service.changeOwnerPosture({ ...request, expectedVersion: 0 })).toThrow();
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
-    expect(() => fixture.service.changeOwnerPosture({ ...request, freshFull: false })).toThrow();
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
-  });
-});
-
 describe("a checkout Project's highest level", () => {
   const limited = (accessLimit: "no-full-access" | "ask-first") =>
     ({ ...(approvalGatedProject as object), accessLimit }) as unknown as Project;
@@ -308,24 +271,6 @@ describe("a checkout Project's highest level", () => {
       thread: { executionPolicy: "approval-gated" },
     });
     expect(left.kind === "thread-updated" && left.thread.autoApprove).toBeFalsy();
-  });
-
-  it("refuses an owner's unlock above it, however fresh", () => {
-    const fixture = serviceFixture({
-      threads: [thread({ executionPolicy: "approval-gated" })],
-      project: limited("no-full-access"),
-    });
-    expect(() =>
-      fixture.service.changeOwnerPosture({
-        threadId: ids.thread,
-        expectedVersion: 1,
-        executionPolicy: "full-access",
-        permissionPersistence: "project-default",
-        ownerMemberId: "00000000-0000-4000-8000-000000001099",
-        freshFull: true,
-      }),
-    ).toThrow(/highest level/);
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("lowers the Project's own threads above it as recorded changes, keeps their place in lists and drops session grants", async () => {
@@ -4373,6 +4318,134 @@ describe("CheckoutThreadService commands", () => {
     }
   });
 
+  it("pins and unpins a permanent Code Project conversation across journal reload while still refusing lifecycle mutations", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-project-conv-pin-"));
+    const path = join(directory, "journal.sqlite3");
+    const project = approvalGatedProject as Project;
+    const model = { providerInstanceId: ids.provider, modelId: "model-a" };
+    const openHost = () => {
+      const connection = openSqlite(path);
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const registries = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: () => now,
+      });
+      const fixture = serviceFixture({
+        project,
+        uuid: randomUUID,
+        threads: [],
+        reports: projectReportsReader(connection),
+      });
+      Object.assign(fixture.persistence, {
+        journal,
+        readThreadWithCheckout: (id: ThreadId) => readThreadWithCheckout(connection, id),
+        readCheckoutThreadActivity: () => readCheckoutThreadActivity(connection),
+        readCheckoutRuntimeWorksForThreads: (threadIds: ReadonlyArray<ThreadId>) =>
+          readCheckoutRuntimeWorksForThreads(connection, threadIds),
+        readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
+        readListedThreadsWithCheckout: () => readListedThreadsWithCheckout(connection),
+        readProject: (id: ProjectId) => ({ ...project, id }),
+      });
+      return { ...fixture, connection, journal };
+    };
+    let host = openHost();
+    try {
+      const opened = await host.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.openProjectConversation,
+        projectId: ids.project,
+        model,
+      });
+      if (opened.kind !== "project-conversation-opened") {
+        throw new Error("Expected opened permanent Project conversation.");
+      }
+      const conversationId = opened.thread.id;
+
+      // Pin succeeds and persists across a full host reload from the journal.
+      const pinned = await host.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.pin,
+        threadId: conversationId,
+        expectedVersion: opened.thread.version,
+        pinned: true,
+      });
+      expect(pinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, pinned: true, coordinator: true, version: 2 },
+      });
+
+      host.connection.close();
+      host = openHost();
+      expect(readThreadWithCheckout(host.connection, conversationId)).toMatchObject({
+        id: conversationId,
+        pinned: true,
+        coordinator: true,
+        version: 2,
+      });
+      const booted = await host.service.bootstrap(ids.window);
+      expect(booted.projectConversationIds).toContain(conversationId);
+      expect(booted.threads.find((row) => row.id === conversationId)?.pinned).toBe(true);
+      const navAfterReload = await host.service.navigation(ids.window);
+      expect(navAfterReload.projectConversationIds).toContain(conversationId);
+      expect(navAfterReload.threads.find((row) => row.id === conversationId)?.pinned).toBe(true);
+
+      // Unpin succeeds and clears the pin across reload.
+      const unpinned = await host.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.pin,
+        threadId: conversationId,
+        expectedVersion: 2,
+        pinned: false,
+      });
+      expect(unpinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, coordinator: true, version: 3 },
+      });
+      if (unpinned.kind !== "thread-updated") throw new Error("Expected thread-updated.");
+      expect("pinned" in unpinned.thread).toBe(false);
+
+      host.connection.close();
+      host = openHost();
+      const reloadedUnpinned = readThreadWithCheckout(host.connection, conversationId);
+      expect(reloadedUnpinned?.version).toBe(3);
+      expect(reloadedUnpinned !== undefined && "pinned" in reloadedUnpinned).toBe(false);
+
+      // All permanent Project conversation lifecycle, naming, role, and placement
+      // mutations remain strictly refused.
+      for (const command of [
+        { kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" },
+        { kind: THREAD_COMMAND.checkout.complete },
+        { kind: THREAD_COMMAND.checkout.markDone },
+        { kind: THREAD_COMMAND.checkout.snooze, until: "2027-01-01T00:00:00.000Z" },
+        { kind: THREAD_COMMAND.checkout.rename, title: "Renamed" },
+        { kind: THREAD_COMMAND.checkout.move, projectId: decodeProjectId(randomUUID()) },
+        { kind: THREAD_COMMAND.checkout.setCoordinator, coordinator: false },
+      ]) {
+        await expect(
+          host.service.execute(ids.window, {
+            ...command,
+            threadId: conversationId,
+            expectedVersion: 3,
+          }),
+        ).rejects.toMatchObject({
+          failure: {
+            category: "invalid",
+            message: "The Project owns this conversation and its lifecycle.",
+          },
+        });
+      }
+      expect(
+        host.service.archiveCompletedThread(conversationId, {
+          afterDays: 0,
+          now: "2027-01-01T00:00:00.000Z",
+        }),
+      ).toEqual({ status: "skipped", reason: "not-due" });
+    } finally {
+      host.connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("prepares a paired device checkout and lists its thread without granting desktop workspace authority", async () => {
     const fixture = serviceFixture();
     const access = new CodeProjectAccess({
@@ -7527,6 +7600,52 @@ describe("CheckoutThreadService commands", () => {
     });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     expect(fixture.persistence.readThreadWithCheckout(ids.thread)).toEqual(current);
+  });
+
+  it("puts a thread back on the model its last change left though that provider is not ready, and only then", async () => {
+    // The host moved the thread from model-a to model-b after a first turn
+    // that failed before any work. Model-a's provider is still down.
+    const moved = decodeThreadWithCheckout({
+      ...thread(),
+      modelId: "model-b",
+      providerHandoff: {
+        previousProviderInstanceId: ids.provider,
+        previousModelId: "model-a",
+        nextProviderInstanceId: ids.provider,
+        nextModelId: "model-b",
+        changedAt: now,
+      },
+    });
+    const probeProvider = vi.fn(async () => ({ readiness: "unavailable", models: [] }) as never);
+    const fixture = serviceFixture({ threads: [moved], probeProvider });
+    const back = {
+      kind: THREAD_COMMAND.checkout.changeProvider,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+      modelOptionValues: { effort: "high" },
+    } as const;
+    const notReady = { failure: { message: "Selected provider is not ready." } };
+
+    // The same change from anyone but the host is an ordinary choice of model.
+    await expect(fixture.service.execute(ids.window, back)).rejects.toMatchObject(notReady);
+    // The host's return reaches only the model the last change left.
+    await expect(
+      fixture.service.execute(ids.window, { ...back, modelId: "model-c" }, undefined, {
+        returnsToPreviousModel: true,
+      }),
+    ).rejects.toMatchObject(notReady);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    await expect(
+      fixture.service.execute(ids.window, back, undefined, { returnsToPreviousModel: true }),
+    ).resolves.toMatchObject({
+      kind: "thread-updated",
+      // The worker gets back the options it ran with there.
+      thread: { modelId: "model-a", modelOptionValues: { effort: "high" } },
+    });
+    expect(probeProvider).toHaveBeenCalledTimes(2);
   });
 
   it("persists a host-validated checkout-relative working directory", async () => {
@@ -11259,6 +11378,7 @@ function serviceFixture(
     readonly withNavigationSummaries?: CheckoutThreadServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CheckoutThreadServiceOptions["turnAwaiting"];
     readonly workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"];
+    readonly queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
     readonly runningSubagentCounts?: CheckoutThreadServiceOptions["runningSubagentCounts"];
     readonly forkMergeBack?: CheckoutThreadServiceOptions["forkMergeBack"];
     readonly forkConversation?: CheckoutThreadServiceOptions["forkConversation"];
@@ -11488,6 +11608,9 @@ function serviceFixture(
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),
     ...(options.turnAwaiting === undefined ? {} : { turnAwaiting: options.turnAwaiting }),
+    ...(options.queuedCoordinatorStarts === undefined
+      ? {}
+      : { queuedCoordinatorStarts: options.queuedCoordinatorStarts }),
     ...(options.workerRequestWait === undefined
       ? {}
       : { workerRequestWait: options.workerRequestWait }),
@@ -12497,6 +12620,79 @@ describe("completing and snoozing a checkout thread", () => {
     }
   });
 
+  it("does not settle a quiet thread by itself while approved work waits in its queue, though Mark done does", async () => {
+    const merged = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof merged, right: typeof merged) => left.number === right.number;
+    const held = serviceFixture({
+      putAwayWhenDone: () => true,
+      queuedCoordinatorStarts: (threadId) =>
+        threadId === String(ids.thread) ? "approved" : undefined,
+    });
+    // Settling would cancel the queue, and nobody declined that work.
+    expect(
+      held.service.settleInactiveThread(ids.thread, {
+        afterDays: 7,
+        now,
+        readLastActivityAt: () => "2026-07-01T00:00:00.000Z",
+      }),
+    ).toEqual({ status: "skipped", reason: "child-work" });
+    expect(held.service.settleQuietRoutineThread(ids.thread, now)).toBe(false);
+    expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
+      status: "skipped",
+      reason: "child-work",
+    });
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    // An agent that asked nobody would cancel the same queue by settling or
+    // by archiving, so both are refused.
+    const settle = {
+      kind: THREAD_COMMAND.checkout.complete,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    } as const;
+    const archive = {
+      kind: THREAD_COMMAND.checkout.changeLifecycle,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      lifecycle: "archived",
+    } as const;
+    const refused = {
+      failure: { message: expect.stringContaining("approved work waiting to start") },
+    };
+    await expect(
+      held.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+      }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      held.service.execute(ids.window, archive, undefined, { agentUnasked: true }),
+    ).rejects.toMatchObject(refused);
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    // Starts the thread queued by itself are its own to drop.
+    const own = serviceFixture({ queuedCoordinatorStarts: () => "own" });
+    await expect(
+      own.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+      }),
+    ).resolves.toMatchObject({ kind: "thread-updated" });
+    // Under Strict a person approved the agent's settle, so it is theirs.
+    const asked = serviceFixture({ queuedCoordinatorStarts: () => "approved" });
+    await expect(
+      asked.service.execute(ids.window, settle, undefined, { settledBy: "agent" }),
+    ).resolves.toMatchObject({ kind: "thread-updated" });
+
+    const marked = await held.service.execute(ids.window, {
+      kind: THREAD_COMMAND.checkout.markDone,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in marked)) throw new Error("expected the marked thread");
+    expect(marked.thread.completedAt).toBe(now);
+  });
+
   it("settles a quiet checkout thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {
     const quiet = "2026-07-01T00:00:00.000Z";
     const input = { afterDays: 7, now, readLastActivityAt: () => quiet };
@@ -12732,6 +12928,54 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     ]);
     const resumed = await fixture.service.navigation(ids.window);
     expect(resumed.runtime[0]).not.toHaveProperty("limited");
+  });
+
+  it("lets the person settle or snooze a thread that only its provider's limit holds", async () => {
+    const commands = [
+      { kind: THREAD_COMMAND.checkout.complete, threadId: ids.thread, expectedVersion: 1 },
+      {
+        kind: THREAD_COMMAND.checkout.snooze,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        until: "2027-07-20T09:00:00.000Z" as never,
+      },
+    ] as const;
+    for (const command of commands) {
+      const fixture = serviceFixture({ threads: [thread()], events: [waitingLimitEnvelope()] });
+      fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
+      await expect(fixture.service.execute(ids.window, command)).resolves.toMatchObject({
+        kind: "thread-updated",
+      });
+    }
+  });
+
+  it("marks a thread whose provider refused to go on as failed, as any failed turn", async () => {
+    const [, stopped] = runningThenStoppedEnvelopes();
+    const refused = {
+      ...stopped!,
+      payload: {
+        ...(stopped!.payload as Record<string, unknown>),
+        event: {
+          kind: "operation-state",
+          state: "waiting",
+          failure: { category: "stale", message: "The saved session is gone." },
+        },
+      },
+    };
+    const fixture = serviceFixture({ threads: [thread()], events: [refused as never] });
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
+
+    const row = (await fixture.service.navigation(ids.window)).runtime[0];
+    expect(row).toMatchObject({ latestTurnFailed: true, stoppedTurnId: operationId });
+    expect(row).not.toHaveProperty("limited");
+    // It asks nothing, so the person can put it away as they can any failed thread.
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.complete,
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
+    ).resolves.toMatchObject({ kind: "thread-updated", thread: { completedAt: now } });
   });
 
   it("says a thread's latest turn failed until a retry or a later turn replaces it", async () => {

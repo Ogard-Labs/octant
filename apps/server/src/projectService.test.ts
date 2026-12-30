@@ -1207,6 +1207,33 @@ describe("ProjectService", () => {
     ).resolves.toMatchObject({ kind: "code-project-created" });
   });
 
+  it("names the folder Project already on a folder when asked to skip", async () => {
+    const existing = workProject();
+    const folderReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 13));
+    const fixture = fixtureService({ projects: [existing], receipts: folderReceipts, nowMs: 1 });
+    const { receiptId } = folderReceipts.issue({
+      windowId,
+      projectType: "work",
+      canonicalBinding: { canonicalRoot: "/canonical/work" },
+      now: 0,
+    });
+    await expect(
+      fixture.service.executeProject(windowId, {
+        kind: "create-work-project",
+        projectId: decodeProjectId("00000000-0000-4000-8000-000000000681"),
+        expectedVersion: 0,
+        name: "Again",
+        receiptId,
+        hostId: "local",
+        skipIfAlreadyAProject: true,
+      }),
+    ).resolves.toMatchObject({
+      kind: "work-project-already-added",
+      project: { id: existing.id, name: existing.name },
+    });
+    expect(fixture.append).not.toHaveBeenCalled();
+  });
+
   it("makes one Project when two picked folders turn out to be one folder while Git is set up", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 12));
     const receipt = () =>

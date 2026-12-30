@@ -643,8 +643,8 @@ export class ShellService implements ShellServiceApi {
   }
 
   /**
-   * The release ring this host follows, set by the host itself: a hub's offer
-   * the person applied (or let apply on arrival) has no window to name, and the
+   * The release ring this host follows, set by the host itself: a linked
+   * computer's offer the person applied has no window to name, and the
    * ring is one field of the settings a window would have replaced. Every other
    * setting is carried over as stored.
    */

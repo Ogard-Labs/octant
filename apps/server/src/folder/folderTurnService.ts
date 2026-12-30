@@ -2272,10 +2272,14 @@ export class FolderTurnService {
     // The host's own limit-recovery dispatch is not the person re-engaging,
     // so it must not wake a snooze or reopen a completion the way their turn
     // would; the spent limit-owned snooze goes in the settle instead.
-    // A side-task report, a remote helper's result or a helper's question is
-    // not the person re-engaging either, and it is retried until the parent can take it: it
-    // changes the parent's rest only once it is admitted.
+    // A subagent's result, a side-task report, a remote helper's result or a
+    // helper's question is not the person re-engaging either, and it is retried
+    // until the parent can take it: it changes the parent's rest only once it
+    // is admitted. Changed on every try, a thread could never stay settled
+    // while a result was owed to it.
+    const agentResult = command.delivery?.kind === "agent-result";
     const reportsBack =
+      agentResult ||
       command.delivery?.kind === "side-task-report" ||
       command.delivery?.kind === "delegation-result" ||
       command.delivery?.kind === "helper-question";
@@ -3259,7 +3263,9 @@ export class FolderTurnService {
           )
         )
           throw this.#failure("unavailable", HELPER_QUESTION_MARK_REFUSAL);
-        if (reportsBack && thread !== undefined) this.#onReportAdmitted?.(thread.id);
+        // A subagent's result that lands ends a snooze too; the others keep it.
+        if (thread !== undefined && agentResult) this.#onTurnRequested?.(thread.id);
+        else if (thread !== undefined && reportsBack) this.#onReportAdmitted?.(thread.id);
         this.#append(
           command.requestId,
           0,

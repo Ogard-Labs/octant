@@ -96,6 +96,25 @@ export function changedThreadToolStep(
   return undefined;
 }
 
+/**
+ * Notes on each step `after` adds how much of the reply stood before it, so the
+ * transcript draws the call between the words it came between. A fold only adds
+ * steps at the end and changes earlier ones in place, and a step keeps the place
+ * it began at however late it settles.
+ */
+export function placeThreadToolSteps(
+  before: ThreadToolSteps | undefined,
+  after: ThreadToolSteps,
+  replyBytes: number,
+): ThreadToolSteps {
+  const known = before?.steps.length ?? 0;
+  if (replyBytes === 0 || after.steps.length <= known) return after;
+  return {
+    ...after,
+    steps: after.steps.map((step, index) => (index < known ? step : { ...step, replyBytes })),
+  };
+}
+
 const TRUNCATED_SUFFIX = " [truncated]";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -176,6 +195,7 @@ export function recordThreadToolStep(
         ...(previous?.sentMessages === undefined ? {} : { sentMessages: previous.sentMessages }),
         ...(previous?.canvasPreview === undefined ? {} : { canvasPreview: previous.canvasPreview }),
         ...(previous?.connectorApp === undefined ? {} : { connectorApp: previous.connectorApp }),
+        ...(previous?.replyBytes === undefined ? {} : { replyBytes: previous.replyBytes }),
       };
       break;
     }
@@ -198,6 +218,7 @@ export function recordThreadToolStep(
         ...(previous?.sentMessages === undefined ? {} : { sentMessages: previous.sentMessages }),
         ...(previous?.canvasPreview === undefined ? {} : { canvasPreview: previous.canvasPreview }),
         ...(previous?.connectorApp === undefined ? {} : { connectorApp: previous.connectorApp }),
+        ...(previous?.replyBytes === undefined ? {} : { replyBytes: previous.replyBytes }),
       };
       break;
     }
@@ -396,6 +417,7 @@ export function recordThreadAppToolStep(
     readonly toolCallId: string;
     readonly toolName: string;
     readonly state: "started" | "completed" | "failed";
+    readonly summary?: string;
   },
   limit: number | undefined,
   timing?: ThreadCallTiming | undefined,
@@ -409,17 +431,20 @@ export function recordThreadAppToolStep(
   }
   if (previous?.state === call.state) return current;
   const terminal = call.state === "completed" || call.state === "failed";
+  const summary = call.summary === undefined ? undefined : boundedSummary(call.summary);
   const next: ThreadToolStep =
     previous === undefined
       ? {
           toolCallId,
           toolName: boundedIdentifier(call.toolName),
           state: call.state,
+          ...(summary === undefined ? {} : { summary }),
           ...(terminal && timing !== undefined ? { timing } : {}),
         }
       : {
           ...previous,
           state: call.state,
+          ...(summary === undefined ? {} : { summary }),
           ...(terminal && timing !== undefined ? { timing } : {}),
         };
   const nextSteps = steps.slice();

@@ -133,6 +133,12 @@ describe("CodeDiffPane", () => {
     expect(file.queryByTitle("Not yet recorded")).toBeNull();
 
     await chooseSideBySide();
+    // Each side is numbered as in the file, not from the top of what is shown.
+    await waitFor(() =>
+      expect(fixture.session?.setLineNumbers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modified: [12, 13] }),
+      ),
+    );
     await userEvent.setup().click(screen.getByRole("button", { name: "Attribute lines" }));
     await waitFor(() =>
       expect(fixture.session?.setLineAttribution).toHaveBeenLastCalledWith([
@@ -725,8 +731,11 @@ describe("CodeDiffPane", () => {
   it("keeps the checks and findings words in a narrow tile instead of folding them to glyphs", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
     // In a 360px sheet the bare glyphs read as unnamed icons; the words take a
-    // second status line instead.
-    expect(css).not.toContain(".review-status-chip__words {");
+    // second status line instead, and one that is still too long is cut short.
+    const words = [...css.matchAll(/[^{}]*\.review-status-chip__words[^{}]*\{([^}]*)\}/g)];
+    expect(words).toHaveLength(1);
+    expect(words[0]?.[1]).toMatch(/text-overflow:\s*ellipsis/);
+    expect(words[0]?.[1]).not.toMatch(/display|visibility|clip/);
   });
 
   it("draws every diff line at the one diff line height", () => {
@@ -1369,6 +1378,7 @@ function runtime() {
         setValues: vi.fn(),
         setIgnoreTrimWhitespace: vi.fn(),
         setLineAttribution: vi.fn(),
+        setLineNumbers: vi.fn(),
       };
       return session;
     },

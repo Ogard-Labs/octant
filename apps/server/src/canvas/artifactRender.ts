@@ -46,6 +46,7 @@ import {
   canvasMockupFrames,
   type CanvasMockupBranch,
 } from "@octant/domain/canvas-mockup-outline";
+import { ensureDesignLayerIds, readDesignFrameLayers } from "@octant/domain";
 import { layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 import { layoutCanvasWhiteboard } from "@octant/domain/canvas-whiteboard-layout";
 
@@ -1971,7 +1972,6 @@ function comparisonMatrix(
   return parts.join("");
 }
 
-/** A row of frame outlines in the design's own proportions, as many as fit. */
 /**
  * A display formula as its source on a faint band, which is how a reader
  * recognises a formula at a glance without a typesetter on the host; a math
@@ -2092,6 +2092,117 @@ function whiteboardThumbnail(
   return parts.join("");
 }
 
+/** One thing a design shows, in reading order. */
+interface DesignSketchPart {
+  readonly kind: "heading" | "line" | "button" | "field" | "picture";
+  readonly words: string;
+}
+
+/**
+ * How much of a frame's markup is read for its picture. The picture shows a
+ * frame's top, and a page of cards draws a hundred of them before the host
+ * answers anything else.
+ */
+const MAX_SKETCHED_MARKUP = 40_000;
+const MAX_SKETCH_PARTS = 12;
+const SKETCH_HEADINGS: ReadonlySet<string> = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+const SKETCH_PICTURES: ReadonlySet<string> = new Set(["img", "picture", "svg", "video", "canvas"]);
+const SKETCH_FIELDS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
+type DesignFrame = Extract<CanvasBlock, { readonly kind: "design" }>["frames"][number];
+/** A frame never changes once stored, so its parts are read once. */
+const sketchedFrames = new WeakMap<DesignFrame, ReadonlyArray<DesignSketchPart>>();
+
+/** What a frame shows first, read from its markup without drawing the page. */
+function designSketch(frame: DesignFrame): ReadonlyArray<DesignSketchPart> {
+  const known = sketchedFrames.get(frame);
+  if (known !== undefined) return known;
+  const parts: DesignSketchPart[] = [];
+  const top = frame.html.slice(0, MAX_SKETCHED_MARKUP);
+  const layers = readDesignFrameLayers(ensureDesignLayerIds(top).html);
+  const unseen = new Set<string>();
+  for (const layer of layers) {
+    if (parts.length === MAX_SKETCH_PARTS) break;
+    if (layer.hidden || (layer.parentId !== undefined && unseen.has(layer.parentId))) {
+      unseen.add(layer.id);
+      continue;
+    }
+    const words = layer.showsText ? (layer.textPreview ?? "") : "";
+    const kind = SKETCH_HEADINGS.has(layer.tag)
+      ? "heading"
+      : layer.tag === "button"
+        ? "button"
+        : SKETCH_PICTURES.has(layer.tag)
+          ? "picture"
+          : SKETCH_FIELDS.has(layer.tag)
+            ? "field"
+            : words.length > 0
+              ? "line"
+              : undefined;
+    if (kind === undefined) continue;
+    parts.push({ kind, words: words || (layer.readingText ?? "") });
+    // What stands inside is this part's own.
+    unseen.add(layer.id);
+  }
+  sketchedFrames.set(frame, parts);
+  return parts;
+}
+
+/** The parts of a design's page one under another, from its top to where it ends. */
+function drawDesignSketch(
+  frame: DesignFrame,
+  title: string,
+  box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  palette: ArtifactThumbnailPalette,
+): string {
+  // The card names the artifact, so its picture leaves the title out.
+  const named = title.trim().toLocaleLowerCase();
+  const parts = designSketch(frame).filter(
+    (part) => part.kind !== "heading" || part.words.trim().toLocaleLowerCase() !== named,
+  );
+  const bar = (y: number, share: number, thick: number) =>
+    `<rect x="${String(box.x)}" y="${String(round(y))}" width="${String(round(Math.max(3, box.width * share)))}" height="${String(thick)}" rx="1.5" fill="${palette.muted}" opacity="0.5"/>`;
+  if (parts.length === 0) {
+    return [0.7, 1, 0.55]
+      .map((share, row) => bar(box.y + row * 8, share, row === 0 ? 5 : 3))
+      .join("");
+  }
+  const drawn: string[] = [];
+  let y = box.y;
+  for (const part of parts) {
+    const room = box.y + box.height - y;
+    const tall = { heading: 6, line: 3, button: 6, field: 6, picture: Math.min(14, room) }[
+      part.kind
+    ];
+    if (room < Math.max(3, tall)) break;
+    // A line is as long as what it says, up to the page's width.
+    const share = Math.min(1, Math.max(0.15, (part.words.length * 2) / box.width));
+    if (part.kind === "heading") {
+      const letters = Math.floor(box.width / 3.4);
+      drawn.push(
+        letters < 12
+          ? `<rect x="${String(box.x)}" y="${String(round(y))}" width="${String(round(box.width * Math.max(0.4, share)))}" height="4" rx="1.5" fill="${palette.ink}" opacity="0.8"/>`
+          : text(box.x, round(y + 5), clamp(part.words, letters), 6, palette.ink, 600),
+      );
+    } else if (part.kind === "line") {
+      drawn.push(bar(y, share, 2.5));
+    } else if (part.kind === "picture") {
+      drawn.push(
+        `<rect x="${String(box.x)}" y="${String(round(y))}" width="${String(round(box.width))}" height="${String(round(tall))}" rx="2" fill="${palette.accent}" opacity="0.28"/>`,
+      );
+    } else {
+      const width = round(Math.min(box.width, part.kind === "button" ? 18 : box.width * 0.7));
+      drawn.push(
+        part.kind === "button"
+          ? `<rect x="${String(box.x)}" y="${String(round(y))}" width="${String(width)}" height="6" rx="2" fill="${palette.accent}"/>`
+          : `<rect x="${String(box.x)}" y="${String(round(y))}" width="${String(width)}" height="6" rx="2" fill="none" stroke="${palette.muted}" stroke-width="0.8"/>`,
+      );
+    }
+    y += tall + 3;
+  }
+  return drawn.join("");
+}
+
+/** A design's frames in their own proportions, as many as fit, each with what it shows first. */
 function designFrames(
   block: Extract<CanvasBlock, { readonly kind: "design" }>,
   y: number,
@@ -2100,15 +2211,18 @@ function designFrames(
 ): string {
   const height = 48;
   if (block.size === "document") {
-    // A document is one page as wide as the Canvas: a sheet with a few lines.
+    // A document is one page as wide as the Canvas.
+    const page = block.frames[0];
     return (
       `<rect x="${String(PADDING)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>` +
-      [0.4, 1, 0.62]
-        .map(
-          (share, index) =>
-            `<rect x="${String(PADDING + 8)}" y="${String(y + 9 + index * 10)}" width="${String(Math.round((width - 16) * share))}" height="${index === 0 ? "5" : "3"}" rx="1.5" fill="${palette.muted}" opacity="0.5"/>`,
-        )
-        .join("")
+      (page === undefined
+        ? ""
+        : drawDesignSketch(
+            page,
+            block.title,
+            { x: PADDING + 8, y: y + 6, width: width - 16, height: height - 10 },
+            palette,
+          ))
     );
   }
   const viewport = CANVAS_DESIGN_VIEWPORT[block.size];
@@ -2118,15 +2232,16 @@ function designFrames(
   const shown = block.frames.slice(0, fits);
   const left = PADDING + (width - shown.length * (frameWidth + gap) + gap) / 2;
   return shown
-    .map((_frame, index) => {
+    .map((frame, index) => {
       const x = round(left + index * (frameWidth + gap));
-      const bars = [0.7, 1, 0.55].map(
-        (share, row) =>
-          `<rect x="${String(x + 4)}" y="${String(y + 6 + row * 8)}" width="${String(round((frameWidth - 8) * share))}" height="${row === 0 ? "5" : "3"}" rx="1.5" fill="${palette.muted}" opacity="0.5"/>`,
-      );
       return (
         `<rect x="${String(x)}" y="${String(y)}" width="${String(frameWidth)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>` +
-        bars.join("")
+        drawDesignSketch(
+          frame,
+          block.title,
+          { x: round(x + 4), y: y + 5, width: frameWidth - 8, height: height - 8 },
+          palette,
+        )
       );
     })
     .join("");

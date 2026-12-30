@@ -85,6 +85,14 @@ export interface CodeHomeActivityServicePorts {
     readonly threadId: string;
     readonly projectId: string | null;
   }) => Promise<boolean>;
+  /**
+   * What the thread is called now, for a run's row. Asked only about a thread
+   * `canReadThread` has just admitted this window to; absent names no thread.
+   */
+  readonly threadTitle?: (input: {
+    readonly mode: ThreadRoute;
+    readonly threadId: string;
+  }) => string | undefined;
   /** Newest-first normalized journal facts for one card and window. */
   readonly readFacts: (input: {
     readonly kind: Exclude<ActivityKind, "releases-published">;
@@ -819,7 +827,9 @@ export class CodeHomeActivityService {
         kind: "runs",
         occurredAt: fact.occurredAt as UtcTimestamp,
         id: fact.identity,
-        label: metadata.source === "agent-run" ? "Agent run" : "Thread run",
+        label:
+          this.#ports.threadTitle?.({ mode: metadata.mode, threadId: fact.threadId })?.trim() ||
+          (metadata.source === "agent-run" ? "Agent run" : "Thread run"),
         source: metadata.source,
         finish: metadata.finish,
         mode: metadata.mode,

@@ -96,6 +96,35 @@ describe("AgentRunHierarchy", () => {
     },
   );
 
+  it("keeps the files and checks of an attempt that waits, and drops one that left none", async () => {
+    const packet = resultPacketFixture();
+    const none = { status: "unavailable" as const, items: [] };
+    const waiting = { ...packet, lifecycleStatus: "waiting" as const };
+    const review = vi.fn();
+    const results = (shown: typeof waiting) => (
+      <AgentRunResults packets={[shown]} truncated={false} onReviewChanges={review} />
+    );
+    const view = render(
+      results({
+        ...waiting,
+        files: { ...packet.files, reviewStatus: "available" },
+        review: {
+          capturedAt: packet.occurredAt,
+          baseTree: "a".repeat(40),
+          resultTree: "b".repeat(40),
+          changedPaths: ["src/parser.ts"],
+          truncated: false,
+        },
+      }),
+    );
+    expect(screen.getByRole("heading", { name: "Files" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "What stopped it" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(review).toHaveBeenCalledOnce();
+    view.rerender(results({ ...waiting, files: { ...packet.files, ...none }, checks: none }));
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+  });
+
   it("inspects an observed child without sending its identity to managed conversation or controls", async () => {
     const user = userEvent.setup();
     const child = observedChildFixture({
@@ -187,17 +216,18 @@ describe("AgentRunHierarchy", () => {
     });
     render(<AgentRunHierarchy client={client} parentThreadId={parentThreadId} />);
     await user.click(await screen.findByRole("button", { name: /Review parser/ }));
-    const history = screen.getByRole("region", { name: "Attributed results" });
-    expect(history).toHaveTextContent("Earlier results are not retained.");
-    expect(history).toHaveTextContent("second-model");
-    expect(history).toHaveTextContent("Checks unavailable");
-    expect(history).toHaveTextContent("Provider reported · unverified");
+    const history = screen.getByRole("region", { name: "Results" });
+    expect(history).toHaveTextContent("Results of earlier attempts are not kept.");
+    expect(history).toHaveTextContent(/second model/i);
+    expect(history).toHaveTextContent("Reported by the agent, not checked by Octant.");
+    // This attempt recorded no summary and no checks, so neither has a heading.
+    expect(within(history).queryByRole("heading", { name: "Checks" })).toBeNull();
+    expect(within(history).queryByRole("heading", { name: "Summary" })).toBeNull();
     expect(history).not.toHaveTextContent("/workspace/child");
-    await user.click(within(history).getByRole("button", { name: "Attribution" }));
+    await user.click(within(history).getByRole("button", { name: "Technical details" }));
     expect(history).toHaveTextContent("/workspace/child");
-    await user.click(within(history).getByRole("button", { name: /Generation 1/ }));
-    expect(history).toHaveTextContent("first-model");
-    expect(history).toHaveTextContent("Summary unavailable");
+    await user.click(within(history).getByRole("button", { name: /Attempt 1/ }));
+    expect(history).toHaveTextContent(/first model/i);
     expect(history).not.toHaveTextContent("Checks passed");
   });
 
@@ -238,16 +268,100 @@ describe("AgentRunHierarchy", () => {
     });
     render(<AgentRunHierarchy client={client} parentThreadId={parentThreadId} />);
     await user.click(await screen.findByRole("button", { name: /Review checks/ }));
-    const history = screen.getByRole("region", { name: "Attributed results" });
+    const history = screen.getByRole("region", { name: "Results" });
     expect(history).toHaveTextContent("Inspected the parser.");
-    expect(history).toHaveTextContent("Summary truncated.");
-    expect(history).toHaveTextContent("File review unavailable.");
-    expect(history).toHaveTextContent("Inspect source · unknown · Host recorded");
+    expect(history).toHaveTextContent("The summary was cut short.");
+    expect(history).not.toHaveTextContent(/unavailable/);
+    expect(history).toHaveTextContent("Inspect source · unknown");
     expect(history).not.toHaveTextContent("Captured source excerpt");
     await user.click(within(history).getByRole("button", { name: "Check evidence" }));
     expect(history).toHaveTextContent("Captured source excerpt");
-    expect(history).toHaveTextContent("Recorded output is truncated.");
+    expect(history).toHaveTextContent("Recorded output is cut short.");
     expect(history).not.toHaveTextContent("passed");
+  });
+
+  it("says a queued run starts by itself and offers nothing that cannot work", async () => {
+    const user = userEvent.setup();
+    const client = emptyClient({
+      parentSummary: vi.fn(async () => ({
+        parentThreadId,
+        entries: [
+          {
+            ...summaryEntry({ lifecycleStatus: "waiting", task: "Check the costs" }),
+            recoveryReason: "provider-capacity-saturated",
+            heldBeforeStart: true as const,
+            startsByItself: true as const,
+            resultPackets: [
+              resultPacketFixture({
+                lifecycleStatus: "waiting",
+                blockers: {
+                  status: "recorded",
+                  items: [
+                    {
+                      text: "provider-capacity-saturated",
+                      reference: "blocker",
+                      source: "lifecycle",
+                    },
+                  ],
+                },
+              }),
+            ],
+          },
+        ],
+      })),
+    });
+    render(<AgentRunHierarchy client={client} parentThreadId={parentThreadId} />);
+    await user.click(await screen.findByRole("button", { name: /^Check the costs/ }));
+    const page = screen.getByRole("region", { name: "Agent" });
+    expect(page).toHaveTextContent("Waiting for a free place. It starts by itself.");
+    expect(page).toHaveTextContent("It has not started yet.");
+    expect(page).not.toHaveTextContent(/saturated|unavailable|no longer connected|Attempt/);
+    expect(within(page).queryByRole("button", { name: /Resume|Steer/ })).toBeNull();
+    expect(within(page).getByRole("button", { name: "Cancel this agent" })).toBeVisible();
+  });
+
+  it("keeps a refusal with its agent, and it can be closed", async () => {
+    const user = userEvent.setup();
+    const client = emptyClient({
+      resume: vi.fn<AgentRunClient["resume"]>().mockResolvedValue({
+        kind: "run-command-failed",
+        message: "This agent has no saved session to resume.",
+      }),
+      parentSummary: vi.fn(async () => ({
+        parentThreadId,
+        entries: [summaryEntry({ lifecycleStatus: "waiting", task: "Check the costs" })],
+      })),
+    });
+    render(<AgentRunHierarchy client={client} parentThreadId={parentThreadId} />);
+    await user.click(await screen.findByRole("button", { name: /^Check the costs/ }));
+    await user.click(screen.getByRole("button", { name: "Resume" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("no saved session");
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Resume" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back to agents" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why a finished agent's result has not reached the thread", async () => {
+    const user = userEvent.setup();
+    const client = emptyClient({
+      parentSummary: vi.fn(async () => ({
+        parentThreadId,
+        entries: [
+          {
+            ...summaryEntry({ lifecycleStatus: "completed", task: "Check the costs" }),
+            resultHeldBecause: "The folder is not there.",
+          },
+        ],
+      })),
+    });
+    render(<AgentRunHierarchy client={client} parentThreadId={parentThreadId} />);
+    await user.click(await screen.findByRole("button", { name: /^Check the costs/ }));
+    expect(screen.getByRole("region", { name: "Agent" })).toHaveTextContent(
+      "Its result has not reached the thread yet, and Octant keeps trying. The folder is not there.",
+    );
   });
 
   it.each(["running", "waiting", "failed"])(

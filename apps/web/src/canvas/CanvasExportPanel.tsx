@@ -176,10 +176,15 @@ function ExportForm(props: CanvasExportPanelProps) {
     fixedTarget === undefined
       ? props.offers.targets
       : props.offers.targets.filter((target) => target.targetId === fixedTarget);
-  // A version change invalidates approvals, but must never turn a folder
-  // choice into a publisher when the refreshed folder is unavailable.
+  // A folder of the person's own may stand ready; a place on the web is only
+  // ever chosen by the person. A version change invalidates approvals, but
+  // must never turn a folder choice into a publisher when the refreshed folder
+  // is unavailable.
   const [targetId, setTargetId] = useState<string>(
-    () => fixedTarget ?? targets.find(takes)?.targetId ?? "",
+    () =>
+      fixedTarget ??
+      targets.find((target) => target.targetId === FOLDER_TARGET && takes(target))?.targetId ??
+      "",
   );
   const historyProps = {
     canvasId: props.offers.canvasId,
@@ -577,6 +582,37 @@ function ExportForm(props: CanvasExportPanelProps) {
     );
   }
 
+  const chooseFolderButton = (
+    <OctantButton
+      disabled={busy || loading || pickerClient === undefined}
+      onClick={() => setPickingFolder(true)}
+      size="sm"
+      type="button"
+      variant="ghost"
+    >
+      Choose folder…
+    </OctantButton>
+  );
+  // The folder stands under the destination it belongs to. While it cannot be
+  // used its own line among the held destinations offers the chooser instead.
+  const folderHeld =
+    !props.folderOnly &&
+    folderView !== undefined &&
+    targetId !== FOLDER_TARGET &&
+    held.some((target) => target.targetId === FOLDER_TARGET);
+  const folderRow =
+    folderView === undefined ||
+    folderHeld ||
+    (targetId !== FOLDER_TARGET && targetId !== "") ? null : (
+      <div className="canvas-export__folder">
+        <span className="canvas-export__folder-label">Folder</span>
+        <span className="canvas-export__folder-path" data-testid="canvas-export-folder">
+          {folderView.folder ?? "No folder chosen yet"}
+        </span>
+        {chooseFolderButton}
+      </div>
+    );
+
   return (
     <div className="canvas-export" data-testid="canvas-export-panel">
       <OctantDialogHeader
@@ -616,23 +652,7 @@ function ExportForm(props: CanvasExportPanelProps) {
             : `Exports only ${frames.label}, as ${formats.length === 2 ? "PNGs or one PDF" : formats[0] === "png" ? "PNGs" : "one PDF"}.`}
         </p>
       )}
-      {card !== undefined || folder === undefined || folderView === undefined ? null : (
-        <div className="canvas-export__folder">
-          <span className="canvas-export__folder-label">Folder</span>
-          <span className="canvas-export__folder-path" data-testid="canvas-export-folder">
-            {folderView.folder ?? "No folder chosen yet"}
-          </span>
-          <OctantButton
-            disabled={busy || loading || pickerClient === undefined}
-            onClick={() => setPickingFolder(true)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Choose folder…
-          </OctantButton>
-        </div>
-      )}
+      {props.folderOnly && card === undefined ? folderRow : null}
       {!busy && card === undefined && message === undefined && props.loadHistory !== undefined ? (
         <CanvasExportHistoryView
           key={`${historyProps.canvasId}:${historyProps.scope}`}
@@ -710,26 +730,30 @@ function ExportForm(props: CanvasExportPanelProps) {
                   value={targetId}
                 />
               </label>
+              {folderRow}
               {/* The menu names every destination; under it stand only the ones
-                  that cannot be used yet, each with why. */}
+                  that cannot be used yet, each with why, said once. */}
               {held.length === 0 ? null : (
                 <ul className="canvas-export__statuses canvas-export__destinations">
                   {held.map((target) => (
                     <li key={String(target.targetId)}>
                       <span className="canvas-export__destination-name">{target.label}</span>
-                      <span className="canvas-export__destination-state">
-                        {STATUS_LABEL[target.status]}
+                      <span>
+                        {folderHeld &&
+                        target.targetId === FOLDER_TARGET &&
+                        folderView?.folder === undefined
+                          ? "No folder chosen yet"
+                          : (target.message ?? STATUS_LABEL[target.status])}
                       </span>
-                      {target.message === undefined ? null : (
-                        <span className="canvas-export__destination-reason">{target.message}</span>
-                      )}
+                      {folderHeld && target.targetId === FOLDER_TARGET ? chooseFolderButton : null}
                     </li>
                   ))}
                 </ul>
               )}
             </>
           )}
-          {formats.length === 0 ? (
+          {targetId === "" && !props.folderOnly && frames === undefined ? null : formats.length ===
+            0 ? (
             <p className="canvas-export__note">
               {props.folderOnly && (selected === undefined || selected.status === "not-connected")
                 ? "Choose a folder to see available formats."

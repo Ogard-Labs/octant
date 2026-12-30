@@ -100,6 +100,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
   const [dialog, setDialog] = useState<"worktree" | undefined>(undefined);
   const [subfolderOpen, setSubfolderOpen] = useState(false);
   const headingId = useId();
+  const rememberedNote = useId();
   const worktree = props.workspace === "managed-worktree";
   const subfolder =
     props.subfolderName === undefined || props.subfolderName === "." ? "" : props.subfolderName;
@@ -201,15 +202,14 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
                 value={candidate.id}
               >
                 <Icon aria-hidden="true" className="code-where__icon" size={16} />
-                {/* A long branch ends in an ellipsis; the whole of it stays in
-                    the row's accessible name and the line's tooltip. */}
                 <span className="code-where__choice-copy">
                   <span>{candidate.label}</span>
-                  <span className="code-where__choice-place" title={value}>
-                    {value}
-                  </span>
+                  <span className="code-where__choice-place">{value}</span>
                 </span>
-                {candidate.id === props.workspace ? <Check aria-hidden="true" size={16} /> : null}
+                {/* The tick's room is kept on both, so choosing never re-wraps a long branch. */}
+                <span aria-hidden="true" className="code-where__tick">
+                  {candidate.id === props.workspace ? <Check size={16} /> : null}
+                </span>
               </OctantRadioGroupItem>
             );
           })}
@@ -273,17 +273,17 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
         {remembered === undefined ? null : (
           <OctantButton
             aria-checked={rememberedHere}
-            // Remembering the default again would change nothing, so the
-            // row says so instead of offering a press that does nothing.
+            // Remembering the default again would change nothing, so the row
+            // offers no press. Its line says what new threads start with, in
+            // both states, so choosing a place never moves the menu.
             disabled={rememberedHere && !worktree}
             className="code-where__row code-where__row--check"
             onClick={() =>
               remembered.onChange(rememberedHere ? DEFAULT_NEW_THREAD_WORKSPACE : props.workspace)
             }
             role="checkbox"
-            {...(rememberedHere && !worktree
-              ? { title: "This is already what a new thread starts with." }
-              : {})}
+            aria-describedby={rememberedNote}
+            aria-label="Remember for this Project"
             type="button"
             variant="bare"
           >
@@ -291,7 +291,14 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
               <span aria-hidden="true" className="code-where__tick">
                 {rememberedHere ? <Check size={16} /> : null}
               </span>
-              Remember for this Project
+              <span className="code-where__choice-copy">
+                <span>Remember for this Project</span>
+                <span className="code-where__choice-place" id={rememberedNote}>
+                  {remembered.value === DEFAULT_NEW_THREAD_WORKSPACE
+                    ? "New threads here start in this checkout."
+                    : "New threads here start in a new worktree."}
+                </span>
+              </span>
             </span>
           </OctantButton>
         )}

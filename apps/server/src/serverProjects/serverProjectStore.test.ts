@@ -681,7 +681,7 @@ describe("server Project catalog", () => {
       });
     }
 
-    // Route admits host-person paired device and refuses hub-introduced device with 403.
+    // Route admits host-person paired device and refuses unproved device with 403.
     const windows = new WindowAuthorityStore();
     const handler = createServerProjectRouteHandler({
       store,

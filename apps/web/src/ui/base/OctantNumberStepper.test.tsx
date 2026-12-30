@@ -137,7 +137,7 @@ describe("OctantNumberStepper as a field", () => {
         sheet,
       )?.[1];
     expect(slot).toContain("inset-block-start: 0;");
-    expect(slot).toContain("height: var(--oct-settings-control-height, 28px);");
+    expect(slot).toContain("height: var(--oct-settings-control-height, var(--oct-field-height));");
     expect(slot).not.toMatch(/inset-block:/u);
   });
 

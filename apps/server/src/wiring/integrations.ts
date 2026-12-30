@@ -42,6 +42,7 @@ import {
   type LinearOperationRunner,
 } from "../trackerIssues/trackerIssuePorts";
 import { githubTrackerSource, linearTrackerSource } from "../trackerMentions/trackerMentionSources";
+import { JournalProviderSessionOwnership } from "../providers/providerSessionHolds";
 import { TerminalSessionImports } from "../terminalSessions/terminalSessionImports";
 import { createTerminalSessionRouteHandler } from "../terminalSessionRoutes";
 import {
@@ -731,7 +732,9 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // The person's own command-line homes, where those tools keep sessions.
     const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
     const codexHome = process.env.CODEX_HOME ?? join(homedir(), ".codex");
+    const sessionOwnership = new JournalProviderSessionOwnership(persistence.connection);
     const terminalSessionImports = new TerminalSessionImports({
+      heldByOctant: (provider) => sessionOwnership.held(provider),
       journal: persistence.journal,
       roots: () => ({
         claudeProjects: join(claudeHome, "projects"),
@@ -803,6 +806,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       linear: linearTrackerSource({ run: runLinearOperation, connected: linearConnected }),
     };
     return {
+      sessionOwnership,
       agentMessageProjection,
       agentMessageService,
       cacheStats,

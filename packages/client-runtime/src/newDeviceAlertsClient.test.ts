@@ -26,6 +26,22 @@ describe("reading a host's new-device alerts from any connected device", () => {
     expect(String(fetch.mock.calls[0]?.[0])).toBe("http://127.0.0.1/api/new-device-alerts");
   });
 
+  it("passes over a device that joined an older computer's group", async () => {
+    const joined = {
+      kind: "hub-member",
+      alertId: "00000000-0000-4000-8000-000000000a01",
+      name: "Tablet",
+      role: "spoke",
+      identityKeyFingerprint: "c".repeat(64),
+      raisedAt: "2026-11-19T22:00:00.000Z",
+    };
+    const client = createNewDeviceAlertsClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: vi.fn(async () => Response.json({ ...list, alerts: [joined, ...list.alerts] })),
+    });
+    await expect(client.read()).resolves.toEqual(list);
+  });
+
   it("reads nothing, so the last alerts stay shown, when the host refuses or answers off-contract", async () => {
     for (const answer of [new Response("no", { status: 403 }), Response.json({ alerts: "nope" })]) {
       const client = createNewDeviceAlertsClient({

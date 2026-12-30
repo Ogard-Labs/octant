@@ -102,7 +102,8 @@ With the setup on, Claude Code starts with `settingSources: ["user"]` (plus
 and Plan. With its tool servers on (every level but Plan) it starts with
 `strictMcpConfig: false` in every Project, so the account's own MCP servers,
 its claude.ai connectors, and its plugins' servers start
-(maintainer decision, 2026-11-14). In Plan, with tool servers off, a session
+(maintainer decision, 2026-11-14), apart from the servers the person switched off for
+Octant ([MCP servers page](connectors.md#mcp-servers-page)). In Plan, with tool servers off, a session
 whose person marked some of the account's servers "Read-only — allowed with
 Plan access" also starts with `strictMcpConfig: false` and `user`, under a flag
 `allowedMcpServers` list of those servers and Octant's own and
@@ -488,10 +489,17 @@ strictly
 What stays fatal is what guards authority or the transport:
 
 - A Claude Code launch that reports another working directory, permission
-  mode, MCP server or tool than it was given, or a second initialization; a
-  status naming another permission mode; a `tool_use` for a tool the session
-  was not offered; and a write Plan disabled that the runtime reports as
-  succeeded.
+  mode, MCP server or tool than it was given; a status naming another
+  permission mode; a `tool_use` for a tool the session was not offered; and a
+  write Plan disabled that the runtime reports as succeeded.
+- A running Claude Code session that announces itself again as something else.
+  The runtime repeats its announcement in a session that goes on: after a
+  steer, a finished background command or a move to Plan. The session goes on
+  while the announcement names the same session, version and model, the access
+  the host last gave it, and no tool or connection beyond what it was granted.
+  Its folder is judged as [every tool call is](runtime-claude.md): a folder the
+  session holds, or outside Strict in Work and Code any other, where each call
+  still asks. Anything wider, or another identity, ends the session.
 - A malformed approval or question request. It is never answered allow.
 - Transport corruption: malformed JSON framing or an oversize line.
 
@@ -827,9 +835,9 @@ rather than hang on an unanswerable form. Resume,
 interruption, and tool activity are reported. A Stop the person asked for
 (`user`) and OpenCode's own `superseded` and `inactivity` interruptions stay
 ordinary interruptions; a `shutdown` interruption, or the OpenCode process
-exiting under a running turn, is nobody's Stop, so the turn ends `waiting`
-with a reason naming what happened, and nothing sends it again on its own
-(Work, like Chat and Code, ends a turn on `waiting`); each allowed or approved edit
+exiting under a running turn, is nobody's Stop, so the adapter reports
+`waiting` with a reason naming what happened, the turn ends as failed with
+those words, and nothing sends it again on its own; each allowed or approved edit
 request admits one reported change to each file it names (resolved against
 the project root; `*` admits one change to any file), rejecting one request
 never withdraws another's grant, and a change to a file no remaining grant
@@ -2171,7 +2179,7 @@ apply.
 Opt-in defaults off independently for each provider instance. A local window or
 a device the host's own person paired that can open the current Code Project and
 thread opts in and submits (maintainer decision, 2026-11-12; built under
-**Paired devices and cloud jobs** below); hub-introduced devices, restricted
+**Paired devices and cloud jobs** below); unproved devices, restricted
 devices, routines, subagents and headless callers receive no implicit authority.
 Submission rechecks current
 window, Project binding, checkout, effective posture, opt-in, instance version,
@@ -2222,7 +2230,7 @@ acting device:
   window id: a local window, or a `person-paired-device` with its device id,
   session and credential generation. `decideProviderCloudSubmission` accepts
   `principalKind` `local-window` or `person-paired-device` and refuses
-  `remote-device` (a device the hub's roster introduced or an agent grant's
+  `remote-device` (an unproved device or an agent grant's
   session) as `unauthorized` before the job is journaled. An agent grant
   never spends a cloud account, whatever its level; routines, subagents and
   headless callers stay refused.

@@ -73,7 +73,7 @@ import {
   VERIFY_SCRIPT,
 } from "./memberInstall";
 import { createMemberInstallRouteHandler, MEMBER_INSTALL_PATH } from "./memberInstallRoutes";
-import { MemberUpkeepService, type MemberHelloReading, type MemberUpkeepHub } from "./memberUpkeep";
+import { MemberUpkeepService, type MemberHelloReading } from "./memberUpkeep";
 import { ShieldServerStore } from "./shieldServerStore";
 import * as sshDiscovery from "./sshHostDiscovery";
 import { SshHostSessionService } from "./sshHostSessionService";
@@ -110,7 +110,7 @@ const decodeMemberInstallResult = Schema.decodeUnknownSync(MemberInstallResult);
  * through the running owner, so it refuses once \`server stop\` stopped it;
  * \`$HOME/start-fails\` makes the new version's service start fail after the
  * swap, and \`$HOME/old-cli\` makes it a build whose usage predates
- * \`server disable --remove-service\` and \`hub join -\`. Like the real one it
+ * \`server disable --remove-service\`. Like the real one it
  * refuses to install a version twice, and \`$HOME/listen-fails\` makes its
  * listener fail. Reading its usage is not recorded.
  */
@@ -213,11 +213,6 @@ case "$1 $2" in
       [ "$7" = "$HOME/.local/share/octant" ] || { echo "User-data removal requires confirming the exact canonical data directory path." >&2; exit 1; }
       rm -rf "$7"; echo "Octant user data removed from $7."
     fi ;;
-  "hub leave")
-    # Like the real one, it exits 0 even when the hub did not hear it.
-    # A member that already dropped its own link refuses as the real one does.
-    [ -f "$HOME/link-dropped" ] && { echo "This computer has not joined a hub. (not-a-spoke)" >&2; exit 1; }
-    if [ -f "$HOME/hub-unreachable" ]; then touch "$HOME/link-dropped"; echo "Left; the hub could not be told."; else touch "$HOME/left-hub"; echo "Left the hub."; fi ;;
   "listener enable")
     [ -f "$HOME/listen-fails" ] && { echo "Port $6 is in use." >&2; exit 1; }
     if [ -f "$HOME/listener-pin" ]; then
@@ -401,11 +396,12 @@ function openJournal(path: string) {
 }
 
 /**
- * The hub as an update and a removal see it. The member's signed hello names
- * the version its `current` link points at, with the protocol range the test
- * sets, unless the test makes it unreachable or unproven.
+ * What this computer reads over the private network. The installed computer's
+ * signed hello names the version its `current` link points at, with the
+ * protocol range the test sets, unless the test makes it unreachable or
+ * unproven.
  */
-function standInUpkeepHub(state: string, home: string) {
+function standInHello(state: string) {
   const hello: {
     answer: "signed" | "unreachable" | "unproven";
     protocolRange: { readonly min: number; readonly max: number };
@@ -418,34 +414,18 @@ function standInUpkeepHub(state: string, home: string) {
       }
     >;
   } = { answer: "signed", protocolRange: { min: 1, max: 1 }, byVersion: {} };
-  const removed: HubMemberId[] = [];
-  // Another member the hub admitted later may listen at the departing
-  // member's old address; the roster still lists that one.
-  const roster = { otherAtOldListener: false, roleOn: true };
-  const hub: MemberUpkeepHub = {
-    roleOn: () => roster.roleOn,
-    listed: () => roster.otherAtOldListener || !existsSync(join(home, "left-hub")),
-    hellosFrom: () => roster.roleOn && !existsSync(join(home, "left-hub")),
-    listsMember: (memberId) =>
-      String(memberId) === String(MEMBER_ID) ? !existsSync(join(home, "left-hub")) : true,
-    readHello: async (): Promise<MemberHelloReading> => {
-      const current = basename(readlinkSync(join(state, "install", "current")));
-      const override = hello.byVersion[current];
-      const answer = override?.answer ?? hello.answer;
-      if (answer !== "signed") return { status: answer };
-      return {
-        status: "read",
-        buildVersion: override?.buildVersion ?? current,
-        protocolRange: override?.protocolRange ?? hello.protocolRange,
-      };
-    },
-    removeMember: async (memberId) => {
-      removed.push(memberId);
-      writeFileSync(join(home, "left-hub"), "");
-      return "removed";
-    },
+  const readHello = async (): Promise<MemberHelloReading> => {
+    const current = basename(readlinkSync(join(state, "install", "current")));
+    const override = hello.byVersion[current];
+    const answer = override?.answer ?? hello.answer;
+    if (answer !== "signed") return { status: answer };
+    return {
+      status: "read",
+      buildVersion: override?.buildVersion ?? current,
+      protocolRange: override?.protocolRange ?? hello.protocolRange,
+    };
   };
-  return { hub, hello, removed, roster };
+  return { hello, readHello };
 }
 
 function setUp(
@@ -461,7 +441,6 @@ function setUp(
       readonly releaseKey: ReturnType<typeof keyPair>;
       readonly otherKey: ReturnType<typeof keyPair>;
     }) => HeadlessBuildFeed;
-    readonly recordsIdentity?: boolean;
     readonly journalPath?: string;
     readonly server?: ReturnType<typeof standInServer>;
     readonly identify?: ConstructorParameters<typeof MemberInstallService>[0]["identify"];
@@ -530,12 +509,12 @@ function setUp(
     now: Date.now,
   } satisfies ConstructorParameters<typeof MemberInstallService>[0];
   const service = new MemberInstallService(serviceOptions);
-  const upkeepHub = standInUpkeepHub(server.state, server.home);
+  const { hello, readHello } = standInHello(server.state);
   const upkeep = new MemberUpkeepService({
     servers: () => store.servers(),
     connection: server.connection,
     builds: headlessBuilds,
-    hub: upkeepHub.hub,
+    readHello,
     verifyDirect: async (listener, output) =>
       listener.direct?.hostId === MEMBER_ID &&
       output.includes("listening on " + listener.address + ":" + listener.port),
@@ -559,11 +538,10 @@ function setUp(
     server,
     service,
     upkeep,
-    upkeepHub,
+    hello,
     store,
     serviceOptions,
     serverId,
-    recordsIdentity: options.recordsIdentity !== false,
     records,
     builds,
     otherKey,
@@ -921,7 +899,6 @@ describe("permanent installation from the SSH review", () => {
         .every(({ actor }) => actor.kind === "remote-device" && actor.deviceId === PAIRED_DEVICE),
     ).toBe(true);
     expect(target.direct.inventory().links).toEqual([]);
-    expect(target.hub.status().enabled).toBe(false);
 
     const reviewed = await client.inspect();
     expect(reviewed.existing).toMatchObject({
@@ -1819,9 +1796,8 @@ describe("making a registered server an Octant computer over SSH", () => {
     }
   });
 
-  it("installs and updates an independent computer after proving its identity without a group", async () => {
+  it("installs, updates and removes a computer after proving its identity", async () => {
     const setup = setUp();
-    setup.upkeepHub.roster.roleOn = false;
     const { plan, progress } = await installOver(setup);
     expect(plan.joins).toEqual({ kind: "direct" });
     expect(progress.state).toBe("installed");
@@ -1836,7 +1812,6 @@ describe("making a registered server an Octant computer over SSH", () => {
     expect((await updateOver(setup)).progress.state).toBe("updated");
     expect((await removeOver(setup, false)).progress.state).toBe("removed");
     expect(setup.server.calls()).not.toContain("hub ");
-    expect(setup.upkeepHub.removed).toEqual([]);
   });
   it("installs, starts and verifies a computer over SSH after one confirmation", async () => {
     const setup = setUp();
@@ -1918,7 +1893,7 @@ describe("making a registered server an Octant computer over SSH", () => {
   it("leaves a server that already runs this build untouched on a first attempt", async () => {
     const setup = setUp();
     expect((await installOver(setup)).progress.state).toBe("installed");
-    // A second hub window, or this one after a restart, has no failed attempt
+    // A second window, or this one after a restart, has no failed attempt
     // of its own here, so the CLI's refusal to install twice stands.
     const fresh = new MemberInstallService(setup.serviceOptions);
     const before = setup.server.calls().length;
@@ -2139,7 +2114,7 @@ describe("making a registered server an Octant computer over SSH", () => {
       ).toMatchObject({ kind: "member-install-refused", reason: "not-the-person" });
     }
     // The route reads who is asking from the authenticated principal: a
-    // device the hub's roster introduced and an agent grant's session are not
+    // device whose pairing is not proved and an agent grant's session are not
     // the person, and a device the person paired is.
     const prepare = { kind: "prepare-member-install", serverId: setup.serverId };
     const ask = (principal: { readonly origin: string; readonly admittedBy?: string }) =>
@@ -2162,7 +2137,14 @@ describe("making a registered server an Octant computer over SSH", () => {
 async function memberAt123(setup: ReturnType<typeof setUp>): Promise<number> {
   const { progress } = await installOver(setup);
   if (progress.state !== "installed") throw new Error(JSON.stringify(progress));
-  // Replay an earlier group installation. Only those records may use a roster for teardown.
+  return setup.server.calls().length;
+}
+
+/**
+ * Records the install at 1.2.3 as one from an earlier version, which joined
+ * the server to a group and recorded no identity for it.
+ */
+function recordedByAGroup(setup: ReturnType<typeof setUp>): void {
   const recorded = decodeMemberInstallRequestedPayload(setup.records()[0]?.payload);
   const legacy = decodeMemberInstallRequestedPayload({
     ...recorded,
@@ -2182,22 +2164,24 @@ async function memberAt123(setup: ReturnType<typeof setUp>): Promise<number> {
           installId: legacy.installId,
           step: "join",
           outcome: "succeeded",
-          ...(setup.recordsIdentity ? { memberId: MEMBER_ID } : {}),
+          memberId: MEMBER_ID,
         },
       },
       actor,
     ),
   ).toBe(true);
-  return setup.server.calls().length;
 }
 
-/** The CLI calls the server saw after `offset`, one per line. */
+/**
+ * The CLI calls the server saw after `offset`, one per line, without the
+ * listener reads that prove its identity and change nothing.
+ */
 function callsSince(setup: ReturnType<typeof setUp>, offset: number): ReadonlyArray<string> {
   return setup.server
     .calls()
     .slice(offset)
     .split("\n")
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0 && line !== "listener status");
 }
 
 function currentVersion(setup: ReturnType<typeof setUp>): string {
@@ -2266,7 +2250,7 @@ async function removeOver(setup: ReturnType<typeof setUp>, deleteData: boolean) 
   return { plan, progress: await settledRemoval(setup, String(confirmed.progress.removalId)) };
 }
 
-describe("updating a member and removing Octant from it over SSH", () => {
+describe("updating a computer and removing Octant from it over SSH", () => {
   it("updates a member by draining, swapping and confirming its signed hello", async () => {
     const setup = setUp();
     const before = await memberAt123(setup);
@@ -2325,41 +2309,11 @@ describe("updating a member and removing Octant from it over SSH", () => {
     });
   });
 
-  it("refuses an update while the hub role is off, before any command changes the member", async () => {
-    const setup = setUp();
-    const before = await memberAt123(setup);
-    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
-    setup.upkeepHub.roster.roleOn = false;
-    const offRefusal = await setup.upkeep.prepareUpdate(setup.serverId, person);
-    expect(offRefusal).toMatchObject({
-      kind: "member-install-refused",
-      reason: "not-a-member",
-    });
-    // Make this an Octant computer is hidden for a member, so the refusal
-    // names the action the person can take.
-    expect(JSON.stringify(offRefusal)).toContain(
-      "Turn on the hub in Settings › Computers & devices",
-    );
-    expect(JSON.stringify(offRefusal)).not.toContain("Octant computer again");
-
-    // A sheet read while the role was on is refused at confirmation once it is off.
-    setup.upkeepHub.roster.roleOn = true;
-    const plan = updatePlanOf(await setup.upkeep.prepareUpdate(setup.serverId, person));
-    setup.upkeepHub.roster.roleOn = false;
-    expect(
-      await setup.upkeep.confirmUpdate(
-        { planId: String(plan.planId), drain: { kind: "stop-now" } },
-        person,
-      ),
-    ).toMatchObject({ kind: "member-install-refused", reason: "not-a-member" });
-    expect(callsSince(setup, before)).toEqual([]);
-  });
-
   it("rolls back to the previous version when the updated member's hello does not cover this computer", async () => {
     const setup = setUp();
     const before = await memberAt123(setup);
     signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
-    setup.upkeepHub.hello.byVersion["1.2.4"] = { protocolRange: { min: 2, max: 3 } };
+    setup.hello.byVersion["1.2.4"] = { protocolRange: { min: 2, max: 3 } };
     const { progress } = await updateOver(setup);
     expect(progress.state).toBe("rolled-back");
     expect(progress.rollbackReason).toBe("protocol-not-covered");
@@ -2420,7 +2374,7 @@ describe("updating a member and removing Octant from it over SSH", () => {
     const silent = setUp();
     await memberAt123(silent);
     signedBuild(silent.builds, silent.releaseKey.privateKeyBase64, "1.2.4");
-    silent.upkeepHub.hello.byVersion["1.2.4"] = { answer: "unreachable" };
+    silent.hello.byVersion["1.2.4"] = { answer: "unreachable" };
     const unanswered = await updateOver(silent);
     expect(unanswered.progress.state).toBe("rolled-back");
     expect(unanswered.progress.rollbackReason).toBe("health-check-failed");
@@ -2433,11 +2387,11 @@ describe("updating a member and removing Octant from it over SSH", () => {
   });
 
   it("fails the roll-back when the restored version does not confirm its signed hello", async () => {
-    // Neither the updated build nor the restored build answers the hub.
+    // Neither the updated build nor the restored build answers.
     const silent = setUp();
     await memberAt123(silent);
     signedBuild(silent.builds, silent.releaseKey.privateKeyBase64, "1.2.4");
-    silent.upkeepHub.hello.answer = "unreachable";
+    silent.hello.answer = "unreachable";
     const unanswered = await updateOver(silent);
     expect(unanswered.progress.state).toBe("failed");
     expect(unanswered.progress.steps.at(-1)).toMatchObject({
@@ -2450,8 +2404,8 @@ describe("updating a member and removing Octant from it over SSH", () => {
     const unproven = setUp();
     await memberAt123(unproven);
     signedBuild(unproven.builds, unproven.releaseKey.privateKeyBase64, "1.2.4");
-    unproven.upkeepHub.hello.byVersion["1.2.4"] = { answer: "unreachable" };
-    unproven.upkeepHub.hello.byVersion["1.2.3"] = { answer: "unproven" };
+    unproven.hello.byVersion["1.2.4"] = { answer: "unreachable" };
+    unproven.hello.byVersion["1.2.3"] = { answer: "unproven" };
     const badSignature = await updateOver(unproven);
     expect(badSignature.progress.state).toBe("failed");
     expect(badSignature.progress.steps.at(-1)).toMatchObject({
@@ -2464,8 +2418,8 @@ describe("updating a member and removing Octant from it over SSH", () => {
     const wrongVersion = setUp();
     await memberAt123(wrongVersion);
     signedBuild(wrongVersion.builds, wrongVersion.releaseKey.privateKeyBase64, "1.2.4");
-    wrongVersion.upkeepHub.hello.byVersion["1.2.4"] = { answer: "unreachable" };
-    wrongVersion.upkeepHub.hello.byVersion["1.2.3"] = { buildVersion: "1.2.4" };
+    wrongVersion.hello.byVersion["1.2.4"] = { answer: "unreachable" };
+    wrongVersion.hello.byVersion["1.2.3"] = { buildVersion: "1.2.4" };
     const mismatch = await updateOver(wrongVersion);
     expect(mismatch.progress.state).toBe("failed");
     expect(mismatch.progress.steps.at(-1)).toMatchObject({
@@ -2708,22 +2662,8 @@ describe("updating a member and removing Octant from it over SSH", () => {
       "Update devbox first",
     );
     expect(callsSince(setup, before)).toEqual([]);
-    // The member still belongs to the hub, so it can be updated.
+    // It is still a computer Octant was added to, so it can be updated.
     expect(setup.store.memberComputer(setup.serverId)).toBeDefined();
-  });
-
-  it("refuses up front to remove a member the hub still lists while the hub role is off", async () => {
-    const setup = setUp();
-    const before = await memberAt123(setup);
-    setup.upkeepHub.roster.roleOn = false;
-    const refusal = await setup.upkeep.prepareRemoval(setup.serverId, person);
-    expect(refusal).toMatchObject({ kind: "member-install-refused" });
-    expect(refusal.kind === "member-install-refused" ? refusal.message : "").toContain(
-      "Turn on the hub in Settings › Computers & devices",
-    );
-    expect(callsSince(setup, before)).toEqual([]);
-    setup.upkeepHub.roster.roleOn = true;
-    expect((await removeOver(setup, false)).progress.state).toBe("removed");
   });
 
   it("stops offering Update and Remove Octant once the server's login is edited", async () => {
@@ -2742,58 +2682,30 @@ describe("updating a member and removing Octant from it over SSH", () => {
     });
   });
 
-  it("removes the member through the hub when its own leave did not reach the hub", async () => {
+  it("removes a computer an earlier group added, and asks for it to be added again before an update", async () => {
     const setup = setUp();
-    await memberAt123(setup);
-    writeFileSync(join(setup.server.home, "hub-unreachable"), "");
-    const { progress } = await removeOver(setup, false);
-    expect(progress.state).toBe("removed");
-    expect(setup.upkeepHub.removed).toEqual([MEMBER_ID]);
-  });
-
-  it("removes no other member that now listens at the departing member's old address", async () => {
-    const setup = setUp();
-    await memberAt123(setup);
-    expect(setup.store.memberComputer(setup.serverId)?.memberId).toBe(MEMBER_ID);
-    setup.upkeepHub.roster.otherAtOldListener = true;
-    const { progress } = await removeOver(setup, false);
-    expect(progress.state).toBe("removed");
-    expect(setup.upkeepHub.removed).toEqual([]);
-  });
-
-  it("refuses to remove a member by address when its join recorded no hub identity", async () => {
-    const setup = setUp({ recordsIdentity: false });
-    await memberAt123(setup);
-    writeFileSync(join(setup.server.home, "hub-unreachable"), "");
-    const { progress } = await removeOver(setup, false);
-    expect(progress.state).toBe("failed");
-    expect(setup.upkeepHub.removed).toEqual([]);
-  });
-
-  it("finishes removing a member that already left once its old address is cleared from the hub by hand", async () => {
-    const setup = setUp({ recordsIdentity: false });
-    await memberAt123(setup);
-    writeFileSync(join(setup.server.home, "hub-unreachable"), "");
-    const first = await removeOver(setup, false);
-    expect(first.progress.state).toBe("failed");
-    // The retry while the old address is still listed names the absent link,
-    // not an SSH or CLI failure, and still removes no one by address.
-    const stillListed = await removeOver(setup, false);
-    expect(stillListed.progress.state).toBe("failed");
-    expect(stillListed.progress.steps.find((step) => step.step === "leave")?.message).toContain(
-      "has already left the hub, but the hub still lists its old address",
+    const before = await memberAt123(setup);
+    recordedByAGroup(setup);
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
+    // Nothing recorded the identity its signed hello would be checked against.
+    const update = await setup.upkeep.prepareUpdate(setup.serverId, person);
+    expect(update).toMatchObject({ kind: "member-install-refused", reason: "not-a-member" });
+    expect(update.kind === "member-install-refused" ? update.message : "").toBe(
+      "Octant was set up on devbox before it recorded that computer's identity, so an update could not be confirmed. Remove Octant from devbox, then add it again.",
     );
-    expect(setup.upkeepHub.removed).toEqual([]);
-    // The owner removes the stale entry in Remote access.
-    writeFileSync(join(setup.server.home, "left-hub"), "");
-    const retried = await removeOver(setup, false);
-    expect(retried.progress.state).toBe("removed");
-    expect(retried.progress.steps.map((step) => [step.step, step.state])).toEqual([
-      ["leave", "succeeded"],
+    expect(callsSince(setup, before)).toEqual([]);
+
+    const { progress } = await removeOver(setup, false);
+    expect(progress.state).toBe("removed");
+    expect(progress.steps.map((step) => [step.step, step.state])).toEqual([
       ["stop", "succeeded"],
       ["delete", "succeeded"],
     ]);
-    expect(setup.upkeepHub.removed).toEqual([]);
+    expect(callsSince(setup, before)).toEqual([
+      "server disable --remove-service",
+      `server uninstall --install-root ${setup.server.state}/install`,
+    ]);
+    expect(setup.store.memberComputer(setup.serverId)).toBeUndefined();
   });
 
   it("removes Octant, leaving the data folder unless asked to delete it", async () => {
@@ -2822,12 +2734,11 @@ describe("updating a member and removing Octant from it over SSH", () => {
     const progress = await settledRemoval(keep, String(confirmed.progress.removalId));
     expect(progress.state).toBe("removed");
     expect(progress.steps.map((step) => [step.step, step.state])).toEqual([
-      ["leave", "succeeded"],
+      ["identify", "succeeded"],
       ["stop", "succeeded"],
       ["delete", "succeeded"],
     ]);
     expect(callsSince(keep, before)).toEqual([
-      "hub leave",
       "server disable --remove-service",
       `server uninstall --install-root ${root}`,
     ]);
@@ -2835,8 +2746,6 @@ describe("updating a member and removing Octant from it over SSH", () => {
     expect(existsSync(unit)).toBe(false);
     expect(existsSync(join(keep.server.state, "member-install"))).toBe(false);
     expect(readFileSync(join(data, "events.sqlite3"), "utf8")).toBe("threads");
-    // The member left by itself, so the hub removed nothing.
-    expect(keep.upkeepHub.removed).toEqual([]);
     expect(keep.store.memberComputer(keep.serverId)).toBeUndefined();
     expect(keep.upkeep.members(person)).toEqual({ kind: "member-computers", members: [] });
 
@@ -2937,7 +2846,7 @@ describe("updating a member and removing Octant from it over SSH", () => {
         return [payload.step, payload.outcome];
       }),
     ).toEqual([
-      ["leave", "succeeded"],
+      ["identify", "succeeded"],
       ["stop", "succeeded"],
       ["delete", "succeeded"],
     ]);
@@ -2954,7 +2863,7 @@ describe("updating a member and removing Octant from it over SSH", () => {
     expect(journaled).not.toContain(setup.server.home);
   });
 
-  it("a hub-introduced device, a routine and an agent are refused", async () => {
+  it("a device whose pairing is not proved, a routine and an agent are refused", async () => {
     const setup = setUp();
     const before = await memberAt123(setup);
     signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");

@@ -319,7 +319,7 @@ describe("the local-only thread external-content route", () => {
     return remote;
   };
 
-  it("refuses a hub-introduced device and an unproved pairing at the handler, for the read and for the clear", async () => {
+  it("refuses an unproved device and an unproved pairing at the handler, for the read and for the clear", async () => {
     const host = openHost();
     host.ingest("page-1", "web-fetch");
     for (const admittedBy of ["hub-roster", undefined] as const) {

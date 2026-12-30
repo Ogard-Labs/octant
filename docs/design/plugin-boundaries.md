@@ -151,7 +151,7 @@ assume package files on disk:
   GitLab, Git branch delivery, PR reviewer, and PR review guide under
   **Settings › Integrations**; Thread board and Zen under **Settings ›
   General**; Boat.dev cloud machines under **Settings › Experimental**) rather
-  than in MCP & Connectors or Skills.
+  than in Connectors, MCP servers or Skills.
 - **Off keeps data.** Switching a plugin off changes what it contributes and
   deletes nothing; its credentials, projections, and settings stay for when it
   is switched on again.
@@ -280,7 +280,7 @@ The host redacts job traces
 inside the credential lifetime and verifies the current pipeline and each
 planned job before admitting a bodyless retry. Retarget is available only
 during stack merge. The shared pull-request actions reach the reviewer,
-hub sharing and the Project ports and stay GitHub-only. A separate
+sharing with a linked computer and the Project ports and stay GitHub-only. A separate
 server-private router surface, held only by the host's GitLab authority,
 checks every capability a write needs before the sign-in is read and gives
 the call a port that admits only that one action's method, path and closed

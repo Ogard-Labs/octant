@@ -198,7 +198,7 @@ describe("saying why Transparency is off", () => {
     );
 
     expect(glassOffNote("unsupported-platform", true, mac)).toMatch(
-      /^Transparency is off because this system has/,
+      /^Transparency is off because this system cannot/,
     );
     expect(glassOffNote(null, true, mac)).toMatch(
       /^Transparency is off because the desktop app has not/,

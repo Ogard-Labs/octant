@@ -20,7 +20,10 @@ const bounded = (maxLength: number) =>
 const unique = <A>(items: ReadonlyArray<A>) => new Set(items.map(String)).size === items.length;
 const uniqueMessage = { message: "Entries must not repeat." };
 
-/** A member of a hub's roster: the hub, a standby, a spoke, or a guest. */
+/**
+ * A computer's place in an old group. A direct link still builds the `spoke`
+ * shape for the signed transport; the rest stands in stored state and journals.
+ */
 export const HubMemberId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
   Schema.brand("HubMemberId"),
@@ -31,10 +34,10 @@ export const HubMemberRole = Schema.Literals(["hub", "standby-hub", "spoke", "gu
 export type HubMemberRole = typeof HubMemberRole.Type;
 
 /**
- * Principals a spoke resolves for a request that arrives from another member.
- * `hub` is held to the hub grant and nothing else; `peer` is held to the peer
- * grant the receiving spoke gave that member. Neither carries a window's
- * authority, an owner's unlock, or the right to answer an approval.
+ * Principals for a request that arrives from another computer. `peer` is held
+ * to the grant the receiving computer gave it; `hub` marks a linked computer that
+ * sends a setup offer, a sign-in request or a wake. Neither carries a window's
+ * authority or the right to answer an approval.
  */
 export const HubPrincipal = Schema.Struct({
   kind: Schema.Literal("hub"),
@@ -49,9 +52,8 @@ export const PeerPrincipal = Schema.Struct({
 export type PeerPrincipal = typeof PeerPrincipal.Type;
 
 /**
- * An owner device acting on a host with a window's powers after a fresh
- * unlock. It names the owner for the journal only; a request resolves to it
- * after the host checked its owner list and the unlock, never from the request.
+ * An owner device of an old group, as journals name it. No request resolves to
+ * it any more.
  */
 export const OwnerUnlockPrincipal = Schema.Struct({
   kind: Schema.Literal("owner-unlock"),
@@ -81,7 +83,7 @@ export const HubGrantItem = Schema.Literals(HUB_GRANT_ITEMS);
 export type HubGrantItem = typeof HubGrantItem.Type;
 
 /**
- * What a spoke lets its hub do. The list is closed; `act` is the only item
+ * What a computer let its hub do, as an older state file holds it. The list is closed; `act` is the only item
  * that names Projects, and Projects are named only when `act` is ticked.
  */
 export const HubGrant = Schema.Struct({
@@ -104,7 +106,7 @@ export type PeerDelegationMode = typeof PeerDelegationMode.Type;
  * The levels a delegation can name, lowest first: Plan is read-only, Work
  * ask-first and Code approval-gated both read `approval-gated`, then Accept
  * edits, Auto (asking first with a reviewer answering), and `full-access`,
- * reached only through an owner's choice recorded on the grant.
+ * reached only through a person's choice recorded on the grant.
  */
 export const PeerDelegationPosture = Schema.Literals([
   "plan",
@@ -121,7 +123,7 @@ export const PeerProjectScope = Schema.Union([
 ]);
 export type PeerProjectScope = typeof PeerProjectScope.Type;
 
-/** An owner's recorded choice to let one peer run at Full access in named Projects, or in all of them. */
+/** A person's recorded choice to let one peer run at Full access in named Projects, or in all of them. */
 export const PeerFullAccessChoice = Schema.Struct({
   chosenBy: HubMemberId,
   chosenAt: UtcTimestamp,
@@ -158,10 +160,10 @@ export const PeerReadThreadsDepth = Schema.Literals(PEER_READ_THREADS_DEPTHS);
 export type PeerReadThreadsDepth = typeof PeerReadThreadsDepth.Type;
 
 /**
- * What a spoke lets one other member read of its open folder and checkout threads:
+ * What a computer lets one other computer read of its open folder and checkout threads:
  * every Project or named ones (none is off), at the chosen depth, bound to the
- * member's identity key fingerprint when granted. The full-member grant reads
- * every Project with text; a swapped key drops it.
+ * member's identity key fingerprint when granted. A swapped key
+ * drops it.
  */
 export const PeerReadThreadsGrant = Schema.Struct({
   projects: Schema.Union([
@@ -177,8 +179,7 @@ export const PeerReadThreadsGrant = Schema.Struct({
 export type PeerReadThreadsGrant = typeof PeerReadThreadsGrant.Type;
 
 /**
- * The hub's own read-threads scope: the hub keeps no peer grants, so its person
- * names the Projects here that full members may read, and at what depth.
+ * The Projects an old hub let its members read, as an older state file holds it.
  */
 export const HubReadThreadsScope = Schema.Struct({
   /** Every Project, named ones, or none (the hub's person turned reads off). */
@@ -202,8 +203,8 @@ export const PeerThreadActionsGrant = Schema.Struct({
   projects: PeerProjectScope,
   identityKeyFingerprint: digest,
   /**
-   * The level for a grant that holds no delegation item, such as the one a
-   * spoke gives the hub: the delegation item's own `posture` and
+   * The level for a grant that holds no delegation item, as a
+   * direct link's is: the delegation item's own `posture` and
    * `fullAccess` otherwise, so setting it never hands that member helpers.
    * Absent is Ask first.
    */
@@ -213,8 +214,8 @@ export const PeerThreadActionsGrant = Schema.Struct({
 export type PeerThreadActionsGrant = typeof PeerThreadActionsGrant.Type;
 
 /**
- * What a spoke lets another member do to it. Without `delegation` the member
- * may not delegate; `answerApprovals` is honored only for a guest.
+ * What a computer lets another one do to it. `delegation` and `answerApprovals`
+ * stand only in grants an old group stored.
  */
 export const PeerGrant = Schema.Struct({
   memberId: HubMemberId,
@@ -222,9 +223,7 @@ export const PeerGrant = Schema.Struct({
   readStatus: Schema.Boolean,
   answerApprovals: Schema.optional(Schema.Boolean),
   /**
-   * Move in: the member may move a thread here. Every move also needs an owner
-   * device's own fresh unlock, so this item is the receiving spoke's switch,
-   * not the authority. Absent reads as off.
+   * Move in: the member may move a thread here. Absent reads as off.
    */
   moveIn: Schema.optional(Schema.Boolean),
   /**
@@ -299,26 +298,9 @@ export const SignedHubRoster = Schema.Struct({
 });
 export type SignedHubRoster = typeof SignedHubRoster.Type;
 
-/** One entry of a host's own owner list; the roster's owner mark never adds one. */
-export const HostOwnerEntry = Schema.Struct({
-  memberId: HubMemberId,
-  identityKeyFingerprint: digest,
-  unlockKeyFingerprint: digest,
-  /**
-   * Present when this host's person requires an unlock of this device: it then
-   * acts here only through the owner routes, one fresh unlock per action.
-   * Absent, the default, the device acts here as the person.
-   */
-  requiresUnlock: Schema.optional(Schema.Literal(true)),
-});
-export type HostOwnerEntry = typeof HostOwnerEntry.Type;
-
 /**
- * What a host keeps beside a desktop window's device once that window
- * presented a note its owner computer signed: which computer signed it, that
- * computer's identity key, and the window key the note named. The host judges
- * the window as the person from this and its own owner list at each request,
- * never from the hub's word about whose window it is.
+ * What an older state file keeps beside a desktop window an old group admitted.
+ * Nothing is admitted by it any more.
  */
 export const OwnerWindowAcceptance = Schema.Struct({
   computerMemberId: HubMemberId,
@@ -326,36 +308,6 @@ export const OwnerWindowAcceptance = Schema.Struct({
   windowKeyFingerprint: digest,
 });
 export type OwnerWindowAcceptance = typeof OwnerWindowAcceptance.Type;
-
-const newMemberConfirmationFields = {
-  spokeId: HubMemberId,
-  memberId: HubMemberId,
-  identityKeyFingerprint: digest,
-  confirmedBy: HubMemberId,
-  unlockKeyFingerprint: digest,
-  confirmedAt: UtcTimestamp,
-};
-
-/**
- * An owner device's confirmation of one new member on one spoke, signed with
- * the owner's unlock key. The spoke checks the signature and the owner against
- * its own owner list; the hub cannot produce one. A raw key signs the
- * confirmation text; a passkey carries a WebAuthn assertion whose challenge is
- * the SHA-256 of that text, as for an unlock.
- */
-export const NewMemberConfirmation = Schema.Union([
-  Schema.Struct({
-    ...newMemberConfirmationFields,
-    authenticatorData: base64Url(1_024),
-    clientDataJson: base64Url(2_048),
-    signature: base64Url(512),
-  }),
-  Schema.Struct({
-    ...newMemberConfirmationFields,
-    signature: base64Url(512),
-  }),
-]);
-export type NewMemberConfirmation = typeof NewMemberConfirmation.Type;
 
 export const DelegatingThreadReference = Schema.Union([
   Schema.Struct({
@@ -385,18 +337,8 @@ export const DelegationRequestId = Schema.String.pipe(
 );
 export type DelegationRequestId = typeof DelegationRequestId.Type;
 
-export const decodeHubGrant = Schema.decodeUnknownSync(HubGrant, STRICT_DECODE_OPTIONS);
 export const decodePeerGrant = Schema.decodeUnknownSync(PeerGrant, STRICT_DECODE_OPTIONS);
 export const decodeHubAndSpokesPrincipal = Schema.decodeUnknownSync(
   HubAndSpokesPrincipal,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeSignedHubRoster = Schema.decodeUnknownSync(
-  SignedHubRoster,
-  STRICT_DECODE_OPTIONS,
-);
-export const encodeSignedHubRoster = Schema.encodeSync(SignedHubRoster);
-export const decodeNewMemberConfirmation = Schema.decodeUnknownSync(
-  NewMemberConfirmation,
   STRICT_DECODE_OPTIONS,
 );

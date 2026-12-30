@@ -17,7 +17,8 @@ import {
   noticeInWindowOrNative,
 } from "./desktopWindowAsk";
 import { maintenanceCommandSpawnSpec, readHostStartupRefusal } from "./hostRecovery";
-import { showHostRecovery } from "./hostRecoveryWindow";
+import { createBackupRestoreControl } from "./backupRestore";
+import { runHostMaintenance, showHostRecovery } from "./hostRecoveryWindow";
 import {
   attachWindowsDesktopHost,
   resolveWindowsDesktopHost,
@@ -329,11 +330,6 @@ import {
   makeHostIdentitySigningService,
   type HostIdentitySigningService,
 } from "./hostIdentityKeychain";
-import {
-  makeOwnerUnlockKeyService,
-  type OwnerUnlockChallenge,
-  type OwnerUnlockKeyService,
-} from "./ownerUnlockKeychain";
 import {
   centeredNativeWindowState,
   createNativeWindowStateStore,
@@ -724,7 +720,7 @@ export function installPrivateListenerIpcHandlers(options: {
 }
 
 /**
- * Settings › Hub: an owned window's request goes to the host's loopback hub
+ * Settings › Computers & devices: an owned window's request goes to the host's loopback
  * administration route it names, with that window's own capability.
  */
 export function installHubAdministrationIpcHandlers(options: {
@@ -739,7 +735,7 @@ export function installHubAdministrationIpcHandlers(options: {
     try {
       runtime = options.runtimeFor(event);
     } catch {
-      throw new Error("Octant rejected an unauthorized hub request.");
+      throw new Error("Octant rejected an unauthorized request.");
     }
     try {
       return await sendHubAdministrationOperation(runtime, operation, body);
@@ -747,7 +743,7 @@ export function installHubAdministrationIpcHandlers(options: {
       throw new Error(
         error instanceof HubAdministrationControlFailure
           ? error.message
-          : "Octant hub controls are unavailable.",
+          : "Octant could not reach this computer’s settings.",
       );
     }
   });
@@ -769,40 +765,6 @@ export function installShutdownIpcHandlers(options: {
     options.resolveOwnedWindow(event);
     options.onRequestQuit();
   });
-}
-
-/**
- * A Mac owner device's unlock key. An owned window may make the key, have it
- * sign one owner unlock challenge (Touch ID), and forget it. Nothing here
- * returns the private key or signs text the service did not build itself.
- */
-export function installOwnerUnlockIpcHandlers(options: {
-  readonly handle: (
-    channel: string,
-    handler: (event: unknown, ...args: readonly unknown[]) => unknown,
-  ) => void;
-  readonly resolveOwnedWindow: (event: unknown) => void;
-  /** Absent when this computer has no Secure Enclave helper (not a Mac). */
-  readonly service: () => OwnerUnlockKeyService | undefined;
-}): void {
-  const unavailable = { status: "refused", kind: "unavailable" } as const;
-  const run = async <T>(
-    event: unknown,
-    use: (service: OwnerUnlockKeyService) => Promise<T>,
-  ): Promise<T | typeof unavailable> => {
-    try {
-      options.resolveOwnedWindow(event);
-    } catch {
-      throw new Error("Octant rejected an unauthorized unlock request.");
-    }
-    const service = options.service();
-    return service === undefined ? unavailable : use(service);
-  };
-  options.handle(IPC_CHANNELS.ownerUnlockMake, (event) => run(event, (s) => s.makeKey()));
-  options.handle(IPC_CHANNELS.ownerUnlockSign, (event, challenge) =>
-    run(event, (s) => s.sign(challenge as OwnerUnlockChallenge)),
-  );
-  options.handle(IPC_CHANNELS.ownerUnlockForget, (event) => run(event, (s) => s.forgetKey()));
 }
 
 export function installRemoteDeviceIpcHandlers(options: {
@@ -1556,7 +1518,60 @@ const dataFolderControl =
         requestRelaunch: () => settingsRelaunch.request(),
       })
     : undefined;
-let nightlyImportStartsRelease: (() => void) | undefined;
+let heldHostStarts: (() => void) | undefined;
+// Offline maintenance runs with this app's own host stopped: it is stopped
+// through the menu's path, held stopped, and started again when the run ends.
+async function holdHostForMaintenance(): Promise<void> {
+  // Already stopped (tray, crash) is the wanted state; starts stay held
+  // until the maintenance is over.
+  keepAwakeController?.hostStopped();
+  heldHostStarts = await hostLifecycle.holdStartsStopped();
+  updateHostTray();
+}
+async function startHostAfterMaintenance(): Promise<void> {
+  heldHostStarts?.();
+  heldHostStarts = undefined;
+  await startHostFromMenu();
+}
+function desktopMaintenanceProcess() {
+  return {
+    packaged: app.isPackaged,
+    root: resolveDesktopHostRoot({
+      packaged: app.isPackaged,
+      platform: process.platform,
+      resourcesPath: process.resourcesPath,
+      appRoot: repositoryRoot(),
+    }),
+    execPath: resolveDesktopNodeRuntime({
+      packaged: app.isPackaged,
+      platform: process.platform,
+      resourcesPath: process.resourcesPath,
+      execPath: process.execPath,
+    }),
+    env: {
+      ...process.env,
+      OCTANT_DATA_DIR: desktopDataDirectory,
+      ...desktopHostStartup.hostEnvironment,
+    },
+  };
+}
+// The native Windows host keeps its store in an owned profile the offline
+// maintenance command does not open, and a client owns no host to stop.
+const backupRestoreControl =
+  desktopMayStartHost && desktopWindowsHost === undefined
+    ? createBackupRestoreControl({
+        snapshot: () => hostLifecycle.snapshot(),
+        workInFlight: () =>
+          workInFlight({ refreshActivity: refreshHostActivity, snapshot: hostLifecycle.snapshot }),
+        stopHost: holdHostForMaintenance,
+        startHost: startHostAfterMaintenance,
+        restore: () => runHostMaintenance({ ...desktopMaintenanceProcess(), action: "restore" }),
+        reloadWindows: () => {
+          for (const window of BrowserWindow.getAllWindows())
+            if (!window.isDestroyed()) window.webContents.reloadIgnoringCache();
+        },
+      })
+    : undefined;
 let nightlyImportStorageRead = false;
 const nightlyWindowStorage = desktopWindowStorageDirectory(
   applicationIdentity,
@@ -1578,18 +1593,8 @@ const nightlyOctantImportControl =
         ),
         env: process.env,
         now: () => new Date(),
-        stopHost: async () => {
-          // Already stopped (tray, crash) is the wanted state; starts stay held
-          // until the import is over.
-          keepAwakeController?.hostStopped();
-          nightlyImportStartsRelease = await hostLifecycle.holdStartsStopped();
-          updateHostTray();
-        },
-        startHost: async () => {
-          nightlyImportStartsRelease?.();
-          nightlyImportStartsRelease = undefined;
-          await startHostFromMenu();
-        },
+        stopHost: holdHostForMaintenance,
+        startHost: startHostAfterMaintenance,
         reloadOtherWindows: (requester) => {
           for (const window of BrowserWindow.getAllWindows())
             if (!window.isDestroyed() && window.webContents.id !== requester)
@@ -1597,29 +1602,7 @@ const nightlyOctantImportControl =
         },
         runMaintenance: (args) =>
           runMaintenanceProcess(
-            maintenanceCommandSpawnSpec(
-              {
-                packaged: app.isPackaged,
-                root: resolveDesktopHostRoot({
-                  packaged: app.isPackaged,
-                  platform: process.platform,
-                  resourcesPath: process.resourcesPath,
-                  appRoot: repositoryRoot(),
-                }),
-                execPath: resolveDesktopNodeRuntime({
-                  packaged: app.isPackaged,
-                  platform: process.platform,
-                  resourcesPath: process.resourcesPath,
-                  execPath: process.execPath,
-                }),
-                env: {
-                  ...process.env,
-                  OCTANT_DATA_DIR: desktopDataDirectory,
-                  ...desktopHostStartup.hostEnvironment,
-                },
-              },
-              args,
-            ),
+            maintenanceCommandSpawnSpec(desktopMaintenanceProcess(), args),
             // A large history takes minutes; a stuck run must not hold Nightly's host stopped.
             30 * 60_000,
           ),
@@ -4348,21 +4331,6 @@ function resolvePrivateListenerControlService(event: unknown): PrivateListenerCo
   });
 }
 
-let ownerUnlockKeyService: OwnerUnlockKeyService | undefined;
-
-function getOwnerUnlockKeyService(): OwnerUnlockKeyService | undefined {
-  if (process.platform !== "darwin") return undefined;
-  ownerUnlockKeyService ??= makeOwnerUnlockKeyService(
-    resolveKeychainHelperPath({
-      packaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      moduleUrl: import.meta.url,
-    }),
-    { storeScope: desktopHostId, serviceFamily: desktopKeychainServiceFamily },
-  );
-  return ownerUnlockKeyService;
-}
-
 function getHostIdentitySigningService(): HostIdentitySigningService {
   hostIdentitySigningService ??= makeHostIdentitySigningService(
     resolveDesktopNativeHelperPath(
@@ -4455,7 +4423,7 @@ function forgetAttentionBadge(windowId: number): void {
 function hubAdministrationRuntimeFor(event: unknown): HubAdministrationControlRuntime {
   const context = ownedWindowContext(event as IpcMainInvokeEvent);
   if (activeServerUrl === undefined) {
-    throw new HubAdministrationControlFailure("Octant hub controls are unavailable.");
+    throw new HubAdministrationControlFailure("Octant could not reach this computer’s settings.");
   }
   return {
     serverUrl: activeServerUrl,
@@ -4626,11 +4594,6 @@ function installIpcHandlers(): void {
         }),
       });
     },
-  });
-  installOwnerUnlockIpcHandlers({
-    handle: (channel, handler) => ipcMain.handle(channel, handler),
-    resolveOwnedWindow: (event) => void ownedWindowContext(event as IpcMainInvokeEvent),
-    service: getOwnerUnlockKeyService,
   });
   installShutdownIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),
@@ -5337,6 +5300,18 @@ function installIpcHandlers(): void {
       throw new Error("Octant rejected a Data folder request.");
     if (process.platform !== "darwin") return;
     shell.showItemInFolder(desktopDataDirectory);
+  });
+  // Neither request names a backup: the maintenance command picks the newest.
+  ipcMain.handle(IPC_CHANNELS.backupRestoreState, (event, ...rest: ReadonlyArray<unknown>) => {
+    ownedTopLevelWindowContext(event);
+    if (rest.length !== 0) throw new Error("Octant rejected a Restore request.");
+    return backupRestoreControl?.state() ?? { status: "unsupported" };
+  });
+  ipcMain.handle(IPC_CHANNELS.backupRestore, (event, ...rest: ReadonlyArray<unknown>) => {
+    ownedTopLevelWindowContext(event);
+    if (rest.length !== 0 || backupRestoreControl === undefined)
+      throw new Error("Octant rejected a Restore request.");
+    return backupRestoreControl.restore();
   });
   ipcMain.handle(IPC_CHANNELS.keepAwakeStatus, (event) => {
     ownedTopLevelWindowContext(event);
@@ -6981,24 +6956,7 @@ async function handleFatalStartup(error: unknown): Promise<void> {
     const choice = await showHostRecovery({
       refusal,
       commandName: applicationIdentity.commandName,
-      packaged: app.isPackaged,
-      root: resolveDesktopHostRoot({
-        packaged: app.isPackaged,
-        platform: process.platform,
-        resourcesPath: process.resourcesPath,
-        appRoot: repositoryRoot(),
-      }),
-      execPath: resolveDesktopNodeRuntime({
-        packaged: app.isPackaged,
-        platform: process.platform,
-        resourcesPath: process.resourcesPath,
-        execPath: process.execPath,
-      }),
-      env: {
-        ...process.env,
-        OCTANT_DATA_DIR: desktopDataDirectory,
-        ...desktopHostStartup.hostEnvironment,
-      },
+      ...desktopMaintenanceProcess(),
       supportBundle: {
         defaultDirectory: app.getPath("downloads"),
         build: (now) =>

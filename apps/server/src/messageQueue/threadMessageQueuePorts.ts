@@ -28,6 +28,7 @@ import {
   cleanedUpWorktreeSentence,
   parkedStopReleased,
   type CleanedUpWorktreeStanding,
+  standingAttemptOutcome,
 } from "@octant/domain";
 import { Effect } from "effect";
 import type {
@@ -301,7 +302,7 @@ function readFacts(
         : {
             tail: parkedStopReleased(thread, String(attempt.id))
               ? releasedTail(String(attempt.id))
-              : tailOf(String(attempt.id), attempt.outcome),
+              : tailOf(String(attempt.id), standingAttemptOutcome(attempt)),
           }),
     };
   }
@@ -451,7 +452,7 @@ export function createThreadMessageQueuePort(
       const attempt = turn.attempts.at(-1);
       if (attempt !== undefined && parkedStopReleased(view.thread, String(attempt.id)))
         return { status: "failed", ordinaryFailure: true };
-      return settledAs(attempt?.outcome ?? "queued");
+      return settledAs(attempt === undefined ? "queued" : standingAttemptOutcome(attempt));
     }
     if (scope.mode === THREAD_ROUTE.folder) {
       const id = decodeThreadId(scope.threadId);

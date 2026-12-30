@@ -4,8 +4,12 @@ import { toolDisplayName } from "@octant/domain/tool-kinds";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
-import { readableModelId } from "../providers/providerModelLabel";
-import { agentRunRecoveryLabel } from "./agentsCenterModel";
+import { readableModelId, resolvedModelName } from "../providers/providerModelLabel";
+import {
+  agentRunRecoveryLabel,
+  agentRunResultHeldLine,
+  agentRunWaitingLine,
+} from "./agentsCenterModel";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 import { useSubagentProviders } from "./subagentProviders";
 import {
@@ -103,7 +107,8 @@ export function subagentModelLabel(row: SubagentRow): string {
     row.kind === "octant-started" && row.entry.normalizedReasoning !== undefined
       ? (EFFORT_WORDS[row.entry.normalizedReasoning] ?? row.entry.normalizedReasoning)
       : undefined;
-  const model = readableModelId(row.model);
+  // It ran on the model behind the provider's default entry, so that is its name here.
+  const model = resolvedModelName(readableModelId(row.model));
   return effort === undefined ? model : `${model} ${effort}`;
 }
 
@@ -113,9 +118,10 @@ const MODEL_UNKNOWN = "Model unknown";
 /**
  * The one line under the name: what the subagent is doing, what it found, or
  * why it stopped. An observed child reports its own progress. A run Octant
- * started names the step it is on while it works, then its result, or the
- * host's recorded reason when it failed or was interrupted; its state stands
- * in where the host has none of these.
+ * started names the step it is on while it works, what it waits for while it
+ * waits, then its result, or the host's recorded reason when it failed or was
+ * interrupted; its state stands in where the host has none of these. A result
+ * that cannot reach the thread says that first.
  */
 export function subagentLatestLine(row: SubagentRow): string {
   const text =
@@ -139,7 +145,9 @@ function managedRunLine(entry: OctantStartedSubagentRow["entry"]): string | unde
     lifecycleStatus === "failed" || lifecycleStatus === "interrupted"
       ? agentRunRecoveryLabel(entry.recoveryReason)
       : undefined;
-  return reason ?? entry.result?.text;
+  return (
+    agentRunResultHeldLine(entry) ?? agentRunWaitingLine(entry) ?? reason ?? entry.result?.text
+  );
 }
 
 /** The task's first line, the row's name, as the agent that started it put it. */
@@ -208,11 +216,15 @@ export function TurnSubagentRows(props: {
             <span aria-hidden="true" className="turn-subagents__status">
               <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
             </span>
-            <span aria-hidden="true" className="turn-subagents__name" title={row.task}>
-              {name}
-            </span>
-            <span aria-hidden="true" className="turn-subagents__latest" title={latest}>
-              {latest}
+            {/* Beside each other once it ended; while it is under way the
+                line stands under the task, where a long task cannot cut it. */}
+            <span aria-hidden="true" className="turn-subagents__text">
+              <span className="turn-subagents__name" title={row.task}>
+                {name}
+              </span>
+              <span className="turn-subagents__latest" title={latest}>
+                {latest}
+              </span>
             </span>
             <span
               aria-hidden="true"

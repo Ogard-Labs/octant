@@ -12,24 +12,31 @@ export interface CopyCommandProps {
 
 /** A command to run in a terminal, with the button that copies it. */
 export function CopyCommand({ command, shown = command, label }: CopyCommandProps) {
-  const [copied, setCopied] = useState(false);
   return (
     <span className="settings-command">
       <code className="oct-meta--mono">{shown}</code>
-      <OctantButton
-        aria-label={label ?? `Copy ${command}`}
-        onClick={() => {
-          void navigator.clipboard?.writeText(command).then(
-            () => setCopied(true),
-            () => {},
-          );
-        }}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        {copied ? "Copied" : "Copy"}
-      </OctantButton>
+      <CopyButton label={label ?? `Copy ${command}`} text={command} />
     </span>
+  );
+}
+
+/** The button that copies a text, and says it did. */
+export function CopyButton({ label, text }: { readonly label: string; readonly text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <OctantButton
+      aria-label={label}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(
+          () => setCopied(true),
+          () => {},
+        );
+      }}
+      size="sm"
+      type="button"
+      variant="ghost"
+    >
+      {copied ? "Copied" : "Copy"}
+    </OctantButton>
   );
 }

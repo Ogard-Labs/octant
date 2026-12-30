@@ -17,7 +17,10 @@ import {
   type BrowserModelBinding,
 } from "../browser/browserAppManagedTools";
 import { BrowserToolApprovalService } from "../browser/browserToolApprovalService";
-import { hydrateFolderThreadProjectionFromJournal } from "./folderThreadProjection";
+import {
+  hydrateFolderProjectConversationsFromJournal,
+  hydrateFolderThreadProjectionFromJournal,
+} from "./folderThreadProjection";
 import type { BrowserRuntimePort } from "../browser/browserRuntimePort";
 import type { ToolActionAuthority, ToolActionRequest } from "@octant/contracts";
 import {
@@ -62,112 +65,6 @@ import {
 
 const now = "2026-07-26T21:00:00.000Z" as UtcTimestamp;
 
-describe("owner Work access recovery", () => {
-  it("replays an owner's chosen level and its lowered-guardrail attribution from SQLite", () => {
-    const directory = mkdtempSync(join(tmpdir(), "octant-owner-work-"));
-    const connection = openSqlite(join(directory, "events.sqlite3"));
-    try {
-      applyMigrations(connection, MIGRATIONS, () => now);
-      const registries = createPhase1RuntimeRegistries();
-      const journal = new Journal({
-        connection,
-        registry: registries.events,
-        projections: registries.projections,
-        clock: () => now,
-      });
-      journal.append({
-        aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
-        expectedVersion: 0,
-        events: [
-          {
-            eventId: ids.project,
-            eventName: "thread.created@1",
-            eventVersion: 1,
-            correlationId: ids.project,
-            actor: { kind: "system", actorId: ids.project },
-            occurredAt: now,
-            payload: { kind: "thread-created", thread: thread() },
-          },
-        ],
-      });
-      let sequence = 100;
-      const fixture = serviceFixture({
-        uuid: () => `72000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
-      });
-      fixture.persistence.journal.append.mockImplementation((input) => {
-        journal.append(input);
-      });
-      fixture.persistence.journal.transaction.mockImplementation((body) =>
-        journal.transaction(body),
-      );
-      const ownerMemberId = "72000000-0000-4000-8000-000000000099";
-      fixture.service.changeOwnerAccess({
-        threadId: ids.thread,
-        expectedVersion: 1,
-        access: "full-access",
-        ownerMemberId,
-        freshFull: true,
-      });
-      const recovered = new FolderThreadProjection();
-      hydrateFolderThreadProjectionFromJournal({
-        replay: ({ afterSequence, limit }) =>
-          journal.replay(Schema.decodeUnknownSync(ReplayCursor)({ afterSequence, limit })),
-        projection: recovered,
-      });
-      expect(recovered.read(ids.thread)).toMatchObject({ access: "full-access", version: 2 });
-      const ownerEvents = journal
-        .replay(Schema.decodeUnknownSync(ReplayCursor)({ afterSequence: 0, limit: 100 }))
-        .filter((event) => event.actor.kind === "owner-unlock");
-      expect(ownerEvents).toHaveLength(2);
-      expect(
-        ownerEvents.every(
-          (event) => event.actor.kind === "owner-unlock" && event.actor.memberId === ownerMemberId,
-        ),
-      ).toBe(true);
-    } finally {
-      connection.close();
-      rmSync(directory, { recursive: true, force: true });
-    }
-  });
-  it("journals the owner principal and refuses stale, unavailable or non-fresh Full access without a window", () => {
-    const fixture = serviceFixture();
-    const input = {
-      threadId: ids.thread,
-      expectedVersion: 1,
-      access: "full-access" as const,
-      ownerMemberId: "72000000-0000-4000-8000-000000000099",
-      freshFull: false,
-    };
-    expect(() => fixture.service.changeOwnerAccess(input)).toThrow(/fresh owner unlock/);
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
-    expect(fixture.service.changeOwnerAccess({ ...input, freshFull: true })).toMatchObject({
-      access: "full-access",
-      version: 2,
-    });
-    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
-      expect.objectContaining({
-        events: [
-          expect.objectContaining({
-            actor: {
-              kind: "owner-unlock",
-              actorId: input.ownerMemberId,
-              memberId: input.ownerMemberId,
-            },
-          }),
-        ],
-      }),
-    );
-    expect(fixture.projects.bootstrap).not.toHaveBeenCalled();
-    expect(() => fixture.service.changeOwnerAccess({ ...input, freshFull: true })).toThrow(
-      /changed/,
-    );
-    const unavailable = serviceFixture({ project: { ...workProject(), lifecycle: "archived" } });
-    expect(() => unavailable.service.changeOwnerAccess({ ...input, freshFull: true })).toThrow(
-      /unavailable/,
-    );
-    expect(unavailable.persistence.journal.append).not.toHaveBeenCalled();
-  });
-});
 const ids = {
   window: decodeWindowId("72000000-0000-4000-8000-000000000001"),
   project: decodeProjectId("72000000-0000-4000-8000-000000000002"),
@@ -3949,7 +3846,7 @@ describe("a folder Project's highest level", () => {
     });
   });
 
-  it("refuses raising a thread, or what Plan returns to, above it, an owner's fresh unlock included", async () => {
+  it("refuses raising a thread, or what Plan returns to, above it", async () => {
     const fixture = serviceFixture({ project: limited("ask-first") });
     const change = {
       kind: THREAD_COMMAND.folder.changeAccess,
@@ -3965,15 +3862,6 @@ describe("a folder Project's highest level", () => {
         fixture.service.execute(ids.window, { ...change, ...raised }),
       ).rejects.toMatchObject(aboveLimit);
     }
-    expect(() =>
-      fixture.service.changeOwnerAccess({
-        threadId: ids.thread,
-        expectedVersion: 1,
-        access: "full-access",
-        ownerMemberId: "72000000-0000-4000-8000-000000000099",
-        freshFull: true,
-      }),
-    ).toThrow(/highest level/);
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     await expect(
       fixture.service.execute(ids.window, { ...change, access: "plan" }),
@@ -5058,6 +4946,32 @@ describe("scheduling a folder thread's usage-limit resume", () => {
       },
     ]);
     expect((await fixture.service.bootstrap(ids.window)).runtime).toEqual(navigation.runtime);
+  });
+
+  it("lets the person settle or snooze a thread only a usage limit holds, not one that asks", async () => {
+    const until = "2027-07-20T09:00:00.000Z" as never;
+    const commands = [
+      { kind: THREAD_COMMAND.folder.complete, threadId: ids.thread, expectedVersion: 1 },
+      { kind: THREAD_COMMAND.folder.snooze, threadId: ids.thread, expectedVersion: 1, until },
+    ] as const;
+    for (const command of commands) {
+      const held = (waitsOnTurnAlone: boolean) =>
+        serviceFixture({
+          threads: [thread()],
+          turns: [usageLimitTurn()],
+          observeRuntime: () => ({
+            executing: false,
+            awaitingInput: true,
+            ...(waitsOnTurnAlone ? { waitsOnTurnAlone } : {}),
+          }),
+        });
+      await expect(held(true).service.execute(ids.window, command)).resolves.toMatchObject({
+        kind: "thread-updated",
+      });
+      await expect(held(false).service.execute(ids.window, command)).rejects.toMatchObject({
+        failure: { category: "invalid", message: /waiting on you/ },
+      });
+    }
   });
 
   it("keeps Needs you on a limited thread that also waits on the person", async () => {
@@ -6275,6 +6189,122 @@ describe(THREAD_COMMAND.folder.openProjectConversation, () => {
           message: "This conversation belongs to the Project and follows its lifecycle.",
         },
       });
+    } finally {
+      connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("pins and unpins a permanent Work Project conversation across journal replay while still refusing lifecycle mutations", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-work-project-conv-pin-"));
+    const connection = openSqlite(join(directory, "events.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const registries = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: () => now,
+      });
+      let sequence = 400;
+      const fixture = serviceFixture({
+        threads: [],
+        uuid: () => `72000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      });
+      fixture.persistence.journal.append.mockImplementation((input) => {
+        journal.append(input);
+      });
+      fixture.persistence.journal.transaction.mockImplementation(function (this: unknown, body) {
+        if (this !== fixture.persistence.journal) throw new TypeError("Detached journal call.");
+        return journal.transaction(body);
+      });
+      Object.assign(fixture.persistence.journal, {
+        replayAggregate: (query: Parameters<Journal["replayAggregate"]>[0]) =>
+          journal.replayAggregate(query),
+      });
+
+      const opened = await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.folder.openProjectConversation,
+        projectId: ids.project,
+        model: { providerInstanceId: ids.provider, modelId: "model-a" as never },
+      });
+      if (!("kind" in opened) || opened.kind !== "work-project-conversation-opened") {
+        throw new Error("expected work-project-conversation-opened");
+      }
+      const conversationId = opened.thread.id;
+
+      // Pin succeeds and persists through full journal replay into a fresh projection.
+      const pinned = await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.folder.pin,
+        threadId: conversationId,
+        expectedVersion: opened.thread.version,
+        pinned: true,
+      });
+      expect(pinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, pinned: true, version: 2 },
+      });
+
+      const replayIntoFreshProjection = () => {
+        const recovered = new FolderThreadProjection();
+        const replay = ({ afterSequence, limit }: { afterSequence: number; limit: number }) =>
+          journal.replay(Schema.decodeUnknownSync(ReplayCursor)({ afterSequence, limit }));
+        hydrateFolderThreadProjectionFromJournal({ replay, projection: recovered });
+        hydrateFolderProjectConversationsFromJournal({ replay, projection: recovered });
+        return recovered;
+      };
+
+      const afterPinReplay = replayIntoFreshProjection();
+      expect(afterPinReplay.projectConversationId(ids.project)).toBe(conversationId);
+      expect(afterPinReplay.read(conversationId)).toMatchObject({
+        id: conversationId,
+        pinned: true,
+        version: 2,
+      });
+
+      // Unpin succeeds and clears the pin across journal replay.
+      const unpinned = await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.folder.pin,
+        threadId: conversationId,
+        expectedVersion: 2,
+        pinned: false,
+      });
+      expect(unpinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, version: 3 },
+      });
+      if (!("thread" in unpinned)) throw new Error("expected thread-updated");
+      expect("pinned" in unpinned.thread).toBe(false);
+
+      const afterUnpinReplay = replayIntoFreshProjection();
+      expect(afterUnpinReplay.projectConversationId(ids.project)).toBe(conversationId);
+      const replayedThread = afterUnpinReplay.read(conversationId);
+      expect(replayedThread?.version).toBe(3);
+      expect(replayedThread !== undefined && "pinned" in replayedThread).toBe(false);
+
+      // Archive, settle, confirmCompletion, snooze, rename and move stay refused.
+      for (const command of [
+        { kind: THREAD_COMMAND.folder.changeLifecycle, lifecycle: "archived" },
+        { kind: THREAD_COMMAND.folder.complete },
+        { kind: THREAD_COMMAND.folder.confirmCompletion, deliveryTarget: opened.thread.title },
+        { kind: THREAD_COMMAND.folder.snooze, until: "2027-01-01T00:00:00.000Z" },
+        { kind: THREAD_COMMAND.folder.rename, title: "Renamed" },
+        { kind: THREAD_COMMAND.folder.move, projectId: ids.project },
+      ]) {
+        await expect(
+          fixture.service.execute(ids.window, {
+            ...command,
+            threadId: conversationId,
+            expectedVersion: 3,
+          } as never),
+        ).rejects.toMatchObject({
+          failure: {
+            category: "invalid",
+            message: "This conversation belongs to the Project and follows its lifecycle.",
+          },
+        });
+      }
     } finally {
       connection.close();
       rmSync(directory, { recursive: true, force: true });

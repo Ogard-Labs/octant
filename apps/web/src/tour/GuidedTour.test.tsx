@@ -178,6 +178,25 @@ describe("GuidedTour", () => {
     expect(screen.getByRole("button", { name: "Done" })).toBeVisible();
   });
 
+  it("sets the tools card beside an open panel, not over the tools it names", async () => {
+    const empty = box(window.innerWidth - 400, 44, 400, window.innerHeight - 44);
+    render(
+      <>
+        <Window blocked={false} firstRunStatus="completed" withTools />
+        <div className="right-utility-dock__content" ref={placed(empty)}>
+          <div className="side-panel-empty" />
+        </div>
+      </>,
+    );
+    act(() => openGuidedTour());
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(label()).toBe("3 of 3 · Tools");
+    const card = screen.getByRole("dialog");
+    expect(parseFloat(card.style.left) + card.offsetWidth).toBeLessThanOrEqual(empty.x);
+  });
+
   it("is never offered to an installation that answered first-run setup before the tour existed", async () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     // The card loads after the tour opens, so a missing dialog alone proves nothing.

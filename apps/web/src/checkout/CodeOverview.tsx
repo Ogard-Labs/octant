@@ -30,6 +30,7 @@ import {
 import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import type {
   CheckoutThreadController,
   CheckoutThreadNavigationItem,
@@ -39,7 +40,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProjectSettingRowSlotContext } from "../projects/ProjectOverviewInspector";
 import { threadBoardCardGroup } from "../threadBoard/threadBoardGrouping";
-import { threadRowState, threadStatusCount } from "../projects/threadRowState";
+import { threadListCount, threadRowState } from "../projects/threadRowState";
 import { checkoutThreadActivity, threadRest } from "../shell/shellModeRouting";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
 import {
@@ -548,20 +549,12 @@ function CodeProjectSessions(props: {
   const counted = rows.map((row) => threadState(row)?.counted);
   const inGroup = (group: ThreadStateReading["counted"]) =>
     counted.filter((entry) => entry === group).length;
-  const needsYou = inGroup("needs-you");
-  const waiting = inGroup("waiting");
-  const finished = inGroup("finished");
-  const count =
-    rows.length === 0
-      ? undefined
-      : [
-          `${rows.length} ${rows.length === 1 ? "thread" : "threads"}`,
-          needsYou > 0 && threadStatusCount("attention", needsYou),
-          waiting > 0 && `${waiting} waiting`,
-          finished > 0 && `${finished} finished`,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+  const count = threadListCount({
+    threads: rows.length,
+    needsYou: inGroup("needs-you"),
+    waiting: inGroup("waiting"),
+    finished: inGroup("finished"),
+  });
   return (
     <section aria-label="Project threads" className="code-project-overview__sessions">
       <header className="code-project-overview__section-header">
@@ -907,7 +900,7 @@ function detailThreadFacts(
   }
   const movedAt = threadMovedAt(card, thread);
   if (movedAt !== undefined) {
-    facts.push({ label: "Last activity", value: new Date(movedAt).toLocaleString() });
+    facts.push({ label: "Last activity", value: absoluteTimeFormatter.format(new Date(movedAt)) });
   }
   return facts;
 }

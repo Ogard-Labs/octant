@@ -10,7 +10,7 @@ import { RemoteServerGrantSource } from "./remoteServerGrants";
  * One port on a paired computer's own loopback that a device may reach as raw
  * TCP for an hour, through its proxy session (slice 10 of hub and spokes). A
  * device the computer's person paired may name any port, so a database or any
- * other TCP service can be reached. A device only the hub introduced names a
+ * other TCP service can be reached. An unproved device names a
  * thread's listed server instead, and the computer takes the port from it.
  */
 export const RemotePortForwardId = Schema.String.pipe(
@@ -88,11 +88,10 @@ export const RemotePortForwardCloseResult = Schema.Union([
 export type RemotePortForwardCloseResult = typeof RemotePortForwardCloseResult.Type;
 
 /**
- * - `not-the-person`: an agent grant forwards no port.
- * - `source-required`: a device only the hub introduced named a port rather than
- *   a thread's listed server.
- * - `outside-act`: the member's Act item does not let such a device act in the
- *   server's Project, or this computer is in no hub.
+ * - `not-the-person`: an agent grant and an unproved device forward no port.
+ * - `source-required`: a device below Full access named a port rather than a
+ *   thread's listed server.
+ * - `outside-act`: answered by an older computer in a group; no longer written.
  * - `thread-unreadable`, `not-found`, `not-octant-owned`, `not-in-thread`,
  *   `not-listening`, `open-denied`: the named server cannot leave the computer,
  *   by the same rules a server grant follows.
@@ -150,10 +149,9 @@ export const RemotePortForwardOpenedPayloadV2 = Schema.Struct({
 export type RemotePortForwardOpenedPayloadV2 = typeof RemotePortForwardOpenedPayloadV2.Type;
 
 /**
- * `outside-act`: the member's Act item stopped naming the server's Project, or
- * was unticked. `server-gone`: the thread's server no longer holds the port, or
- * the device can no longer open servers in that thread. Both are found when the
- * device opens its next connection.
+ * `outside-act`: stands only in rows written while groups of computers existed.
+ * `server-gone`: the thread's server no longer holds the port, or the device can
+ * no longer open servers in that thread, found when it opens its next connection.
  */
 export const RemotePortForwardCloseReason = Schema.Literals([
   "expired",

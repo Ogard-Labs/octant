@@ -615,19 +615,7 @@ policy, host authorization and saved data intact.
   so only Review numbers the actors who can be revoked. Undo, dismissal and
   revocation keep their original targets.
 - In [new-device alerts](../../apps/web/src/host/NewDeviceAlerts.tsx), number
-  alerts by ID and hide private addresses and key fingerprints. In the
-  [browser owner list](../../apps/web/src/host/BrowserOwnerDevicesSection.tsx),
-  identify the serving computer by role and each owner by a stable number.
-  Use those names for switches and results even when the scope changes
-  during an unlock. Keep passkey checks, member IDs and device actions intact.
-- For new members, keep the same member number across the
-  [alert and confirmation list](../../apps/web/src/host/HubOwnerPanels.tsx),
-  the hub roster and its removal dialog. Hide addresses, fingerprints and
-  names in action feedback. In [browser owner alerts](../../apps/web/src/host/BrowserOwnerSection.tsx),
-  use the same computer numbers for the rows, links and recovery pickers,
-  including their hidden values. Open the original computer only on request.
-  This covers computer selection only in recovery. The approval details
-  and separate owner enrollment checks still need review.
+  alerts by ID and hide private addresses and key fingerprints.
 - In [Updates](../../apps/web/src/settings/AppUpdateSettings.tsx), keep the
   same computer number in the paired picker, its hidden selection value,
   [host settings](../../apps/web/src/settings/HostUpdateManagementPanel.tsx)

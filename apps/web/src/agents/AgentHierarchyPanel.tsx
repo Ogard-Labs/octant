@@ -27,6 +27,7 @@ import {
   groupSubagentRows,
   isActiveSubagentRow,
   nestSubagentRows,
+  subagentWaitsOnPerson,
   type SubagentCompareGroup,
   type SubagentListItem,
   type SubagentRow,
@@ -39,8 +40,8 @@ import "./agent-hierarchy.css";
  *
  * It had been a filter, a search box, and rows that each unfolded a
  * plain-text transcript and five controls in place — for a list that is a
- * handful of rows. Now it is two sections, Working and Finished, of one-button
- * rows; a row opens that subagent's own page, where its conversation and
+ * handful of rows. Now it is three sections, Working, Waiting and Finished, of
+ * one-button rows; a row opens that subagent's own page, where its conversation and
  * controls live. Nothing here starts a subagent: the thread's agent does, when
  * it hands off part of its work, because only then does the result come back
  * to it.
@@ -158,7 +159,7 @@ export function AgentHierarchyPanel(props: {
         ]
       : [],
   );
-  const waiting = rows.filter((row) => row.lifecycleStatus === "waiting").length;
+  const asking = rows.filter(subagentWaitsOnPerson).length;
   const viewSwitch =
     hosted !== undefined || onViewChange === undefined || !anythingToArrange ? undefined : (
       <OctantToggleGroup<AgentHierarchyView>
@@ -186,11 +187,16 @@ export function AgentHierarchyPanel(props: {
       {rows.length > 0 ? (
         <ToolHead
           actions={viewSwitch}
-          title={agentsHeadline(sections)}
-          {...(waiting === 0
+          title={agentCounts({
+            working: itemCount(sections.working),
+            waiting: itemCount(sections.waiting),
+            finished: itemCount(sections.finished),
+          })}
+          {...(asking === 0
             ? {}
             : {
-                note: waiting === 1 ? "1 is waiting" : `${String(waiting)} are waiting`,
+                note:
+                  asking === 1 ? "1 is waiting for you" : `${String(asking)} are waiting for you`,
                 noteTone: "held" as const,
               })}
         />
@@ -238,6 +244,13 @@ export function AgentHierarchyPanel(props: {
             onStop={props.onStop}
           />
           <AgentHierarchySection
+            items={sections.waiting}
+            label="Waiting"
+            now={now}
+            onOpen={props.onOpen}
+            onStop={props.onStop}
+          />
+          <AgentHierarchySection
             items={sections.finished}
             label="Finished"
             now={now}
@@ -268,13 +281,6 @@ export function AgentHierarchyPanel(props: {
       )}
     </section>
   );
-}
-
-/** "3 working, 1 finished": how the thread's agents stand, as the panel's first line. */
-function agentsHeadline(sections: ReturnType<typeof subagentSections>): string {
-  const working = itemCount(sections.working);
-  const finished = itemCount(sections.finished);
-  return agentCounts(working, finished);
 }
 
 function workersHeadline(workers: ReadonlyArray<SubagentWorker>): string {
@@ -322,8 +328,10 @@ function WorkerRow(props: {
             />
           )}
           <span className="agent-list-row__name">{worker.title}</span>
-          <span className="agent-list-row__model">{worker.model}</span>
-          <span className="agent-list-row__latest">{workerFacts(worker)}</span>
+          <span className="agent-list-row__under">
+            <span className="agent-list-row__latest">{workerFacts(worker)}</span>
+            <span className="agent-list-row__model">{worker.model}</span>
+          </span>
         </OctantButton>
       </div>
       {props.graph && worker.runs.length > 0 ? (
@@ -361,12 +369,13 @@ function workerFacts(worker: SubagentWorker): string {
 const NO_OBSERVATIONS: ReadonlyArray<AgentObservedChild> = [];
 
 /**
- * Working leads in the host's order, so a row does not jump as its status
- * changes; Finished follows newest first. In each, a subagent sits under the
+ * Working leads in the host's order, so a row does not jump as its step
+ * changes; Waiting follows in the same order, and Finished newest first. In each, a subagent sits under the
  * one that started it, and a compare group is listed once.
  */
 function subagentSections(rows: ReadonlyArray<SubagentRow>): {
   readonly working: ReadonlyArray<SubagentListItem>;
+  readonly waiting: ReadonlyArray<SubagentListItem>;
   readonly finished: ReadonlyArray<SubagentListItem>;
 } {
   const groups = new Set(
@@ -383,18 +392,27 @@ function subagentSections(rows: ReadonlyArray<SubagentRow>): {
         : [],
     ),
   );
-  const working = (row: SubagentRow) =>
+  const waits = (row: SubagentRow) =>
+    row.lifecycleStatus === "waiting" &&
+    !(
+      row.kind === "octant-started" &&
+      row.compareGroup !== undefined &&
+      groups.has(row.compareGroup)
+    );
+  const working = (row: SubagentRow) => !waits(row) && underWay(row);
+  const underWay = (row: SubagentRow) =>
     row.kind === "octant-started" && row.compareGroup !== undefined && groups.has(row.compareGroup)
       ? groupWorking.has(row.compareGroup)
       : isActiveSubagentRow(row);
   const finished = rows
-    .filter((row) => !working(row))
+    .filter((row) => !underWay(row))
     .sort((a, b) => {
       if (a.updatedAt === b.updatedAt) return a.id.localeCompare(b.id);
       return a.updatedAt < b.updatedAt ? 1 : -1;
     });
   return {
     working: groupSubagentRows(nestSubagentRows(rows.filter(working))),
+    waiting: groupSubagentRows(nestSubagentRows(rows.filter(waits))),
     finished: groupSubagentRows(nestSubagentRows(finished)),
   };
 }

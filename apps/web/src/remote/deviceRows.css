@@ -43,6 +43,16 @@ html[data-octant-increased-contrast="true"] .device-rows {
   gap: 2px;
 }
 
+/* The access menu says what it sets: bare, it stood over the row's two
+   buttons with a level's name and no word for what was chosen. */
+.device-row__field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
 .device-row__name {
   overflow-wrap: anywhere;
   color: var(--octant-text-primary);

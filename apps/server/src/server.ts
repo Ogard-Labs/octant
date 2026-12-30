@@ -100,7 +100,8 @@ import { checkoutSessionKey } from "./checkout/codeOperationRuntime";
 import { isRoutineHostScope } from "./routineHostScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
-import { platformToolOfferedUnderScope, turnScopeCurrent } from "./turnScope";
+import { HTML_VISUAL_TOOL_NAME } from "@octant/plugin-host/platform-tools";
+import { platformToolOfferedUnderScope, turnScopeTools } from "./turnScope";
 import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
 import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
 import { agentRunNameForPerson } from "./sideTasks/threadUnfinishedWork";
@@ -273,7 +274,6 @@ import { wireRoutes } from "./wiring/routes";
 import { wireRemote } from "./wiring/remote";
 import { createAgentGrantRouteSlot } from "./agentAccess/agentGrantRoutes";
 import { createPairedDeviceRouteSlot } from "./remote/pairedDeviceRouteSlot";
-import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { FolderThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
@@ -439,10 +439,6 @@ export function startOctantServer(
     // start's journal head. A clean stop closes it earlier; a second close
     // saves nothing.
     yield* Effect.addFinalizer(() => Effect.sync(() => folderTurnSnapshots.close()));
-    // The member's Act item, which bounds what a device only the hub
-    // introduced may do in a Project here. The routes that read it are built
-    // before the hub side, which binds it once its spoke link exists.
-    const hubActScopeSlot = createHubActScopeSlot();
     const hostSiblingThreadsSlot = createHostSiblingThreadsSlot();
     const navigatorStopSlot: NavigatorStopSlot = {};
     // A connector app's calls read the thread as its page is found; the
@@ -563,6 +559,7 @@ export function startOctantServer(
       agentRunAdmission,
       agentRunChildWorktree,
       agentRunLiveConversations,
+      agentResultHolds,
       agentRunOrchestration,
       agentRunProcessSupervisor,
       agentRunRouteDependencies,
@@ -579,7 +576,6 @@ export function startOctantServer(
       contributeChildTools,
       coordinatorWorkersHolder,
       externalContentIngestionStore,
-      parentRunsAtFullAccess,
       threadStandingAnswers,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -602,6 +598,7 @@ export function startOctantServer(
       spendCeilingHolder,
       structuredOutputs,
       threadAwaitsHarnessApproval,
+      readThreadHarnessPendingApproval,
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
@@ -699,6 +696,7 @@ export function startOctantServer(
       siblingThreadsService,
       terminalSessionImports,
       terminalSessionRoutes,
+      sessionOwnership,
       threadOutsideContentMarks,
       trackerMentionTrackers,
       toolEgressRules,
@@ -935,12 +933,12 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      sessionOwnership,
       readWindowReach,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       runtimeScratch: threadRuntimeScratch,
       connectorAppReads,
       personDevices,
-      hubActScopeSlot,
       toolEffectLedger,
       resolveThreadStrict,
       resolveHostStrict,
@@ -1106,7 +1104,6 @@ export function startOctantServer(
       turnsAnsweredElsewhere,
       hostDrain,
       threadSecrets,
-      hubActScopeSlot,
       resolveThreadStrict,
       providerAvailabilityMarks,
       isProjectPolicyTargetAllowed,
@@ -1217,7 +1214,6 @@ export function startOctantServer(
       newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
-      hubActScopeSlot,
       isPairedDeviceScope,
       projectMemoryAccess,
       serverConnection,
@@ -1621,6 +1617,7 @@ export function startOctantServer(
       onPullRequestSnapshotRefreshed,
       onWindowRevoked,
       threadAwaitsHarnessApproval,
+      readThreadHarnessPendingApproval,
       agentMessageService,
       agentRunPersistence,
       agentsManagedToolsFor,
@@ -1764,7 +1761,6 @@ export function startOctantServer(
       languageServerApprovals,
       languageService,
       localServerRoutes,
-      pairedMergeUnlockSlot,
       projectTerminals,
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
@@ -1788,7 +1784,6 @@ export function startOctantServer(
       },
       childCheckoutThreads,
       configuredDriverOptions,
-      hubActScopeSlot,
       providerRuntimeNetwork,
       resolveThreadStrict,
       resolveProjectStrict,
@@ -1867,7 +1862,6 @@ export function startOctantServer(
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
-      hubActScopeSlot,
       projectService,
       trackerMentionTrackers,
       githubAdmittedHosts,
@@ -1968,11 +1962,14 @@ export function startOctantServer(
       readonly workspaceRoot?: string;
       readonly fullAccess?: () => boolean;
       readonly allowed?: (() => boolean) | undefined;
+      /** Whether whoever started the turn is still here; without it no file is read or loaded for a page. */
+      readonly attended?: (() => boolean) | undefined;
       readonly previewLead?: PreviewLead | undefined;
     }): HtmlVisualToolDeps => {
       const canReadImages = () =>
         input.fullAccess?.() === true &&
         input.allowed?.() !== false &&
+        input.attended?.() !== false &&
         !resolveThreadStrict(input.threadId) &&
         input.projectId !== null;
       const projectId = input.projectId;
@@ -2008,7 +2005,10 @@ export function startOctantServer(
                     detail,
                     signal,
                   }),
-          allowed: () => input.allowed?.() !== false && !resolveThreadStrict(input.threadId),
+          allowed: () =>
+            input.allowed?.() !== false &&
+            input.attended?.() !== false &&
+            !resolveThreadStrict(input.threadId),
         }),
         renderInlineHtml: async ({
           title,
@@ -2144,7 +2144,6 @@ export function startOctantServer(
       workSessionRoutes,
       folderThreadWakeupPort,
       observeFolderThreadRuntime,
-      onFolderTurnCancelled,
       workCoordinatorService,
       folderThreadService,
       folderThreadMentions,
@@ -2156,6 +2155,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireFolderThreads({
+      agentRunOrchestration,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadRuntimeScratch,
@@ -2171,6 +2171,7 @@ export function startOctantServer(
               turnId: input.turnId,
               fullAccess: input.fullAccess,
               allowed: input.allowed,
+              attended: input.attended,
               previewLead: input.previewLead,
               threadId: input.threadId,
               projectId: input.projectId,
@@ -2194,7 +2195,6 @@ export function startOctantServer(
       providerRuntimeNetwork,
       threadSecretFacts,
       narrationForTurn,
-      hubActScopeSlot,
       hostSiblingThreadsSlot,
       checkoutThreadReads,
       transcriptionForTurn,
@@ -2206,7 +2206,6 @@ export function startOctantServer(
       codeProjectAccess,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
-      personDevices,
       conversationInputTransfer,
       codeBoardEventStore,
       personMemoryAccess,
@@ -2531,6 +2530,7 @@ export function startOctantServer(
         .catch(() => undefined);
     });
     const continuation = yield* wireContinuation({
+      agentResultHolds,
       helperQuestions,
       nativeHarnessQuestions,
       onHarnessQuestionAsked,
@@ -2672,7 +2672,6 @@ export function startOctantServer(
             processPort,
             commands: workflowCommands,
             persistence,
-            personDevices,
             windowHoldsProject,
             readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
             recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
@@ -2707,7 +2706,6 @@ export function startOctantServer(
     } = wireZen({
       zenDeskSlot,
       connectorHistory,
-      hubActScopeSlot,
       hostSiblingThreadsSlot,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
@@ -2732,7 +2730,6 @@ export function startOctantServer(
       shellService,
       windowAuthorityStore,
       windowHoldsProject,
-      folderThreadProjection,
       folderTurnService,
       zenEventStore,
     });
@@ -2748,7 +2745,6 @@ export function startOctantServer(
       readWindowReach,
       threadWakeups,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
-      hubActScopeSlot,
       resolveThreadStrict,
       onWindowRevoked,
       browserCredentialUseService,
@@ -2982,7 +2978,6 @@ export function startOctantServer(
         scriptedWorkflowEngine?.service.questions(reader) ?? [],
       threadReadPositionService,
       threadSecrets,
-      hubActScopeSlot,
       agentRunInteractions,
       browserToolApprovalService,
       extensionToolApprovalService,
@@ -3219,6 +3214,11 @@ export function startOctantServer(
       };
     }) => {
       const allowlist = input.toolConstraints ?? [];
+      const scopeAllows = turnScopeTools(input.windowId, {
+        registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+        isPairedDeviceScope,
+        isRestrictedDeviceScope,
+      });
       const structuredOutput = createStructuredOutputHostPort(
         input.threadId,
         structuredOutputs,
@@ -3254,12 +3254,7 @@ export function startOctantServer(
                 fullAccess: () => input.readPosture?.() === "full-access",
                 strict: input.readStrict ?? (() => true),
                 threadExists: input.workflows.threadExists,
-                allowed: () =>
-                  turnScopeCurrent(input.windowId, {
-                    registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-                    isPairedDeviceScope,
-                    isRestrictedDeviceScope,
-                  }),
+                allowed: () => scopeAllows(),
               },
               ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
             })
@@ -3270,12 +3265,7 @@ export function startOctantServer(
           inPlan: () => input.readPosture?.() === "plan",
           fullAccess: () => input.readPosture?.() === "full-access",
           ...(input.readStrict === undefined ? {} : { strict: input.readStrict }),
-          allowed: () =>
-            turnScopeCurrent(input.windowId, {
-              registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-              isPairedDeviceScope,
-              isRestrictedDeviceScope,
-            }),
+          allowed: scopeAllows,
         },
         ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
         ...(structuredOutput === undefined ? {} : { structuredOutput }),
@@ -3432,13 +3422,8 @@ export function startOctantServer(
         html: createHtmlVisualHostPort(
           buildInlineHtmlToolDeps({
             ...input,
-            allowed: () =>
-              input.visualAllowed() &&
-              turnScopeCurrent(input.windowId, {
-                registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-                isPairedDeviceScope,
-                isRestrictedDeviceScope,
-              }),
+            allowed: () => input.visualAllowed() && scopeAllows(HTML_VISUAL_TOOL_NAME),
+            attended: () => scopeAllows(),
             fullAccess: () => input.imageAccess?.() === true,
             previewLead: workflowsHostRun ? undefined : input.previewLead,
           }),
@@ -3468,12 +3453,7 @@ export function startOctantServer(
             inPlan: () => input.readPosture?.() === "plan",
             fullAccess: () => input.readPosture?.() === "full-access",
             ...(input.mode === THREAD_ROUTE.checkout ? { proposals: connectorOfferProposals } : {}),
-            allowed: () =>
-              turnScopeCurrent(input.windowId, {
-                registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-                isPairedDeviceScope,
-                isRestrictedDeviceScope,
-              }),
+            allowed: () => scopeAllows(),
           });
           return connectors === undefined ? {} : { connectors };
         })(),
@@ -4301,7 +4281,6 @@ export function startOctantServer(
       onSecretStoreLinkChange: () => commands.linkChanged(),
       browserUploadPermissions,
       browserDownloadPermissions,
-      browserAutomationService,
       checkoutThreadService,
       playbookService,
       projectService,
@@ -4331,8 +4310,6 @@ export function startOctantServer(
       hubPushHandoffSlot,
       webhookEventSourceSlot,
       webhookEndpointSlot,
-      pairedMergeUnlockSlot,
-      hubActScopeSlot,
       directPushSender,
       heldSecretValues,
       pushSenderService,
@@ -4349,13 +4326,10 @@ export function startOctantServer(
       hostMemoryGuard,
       languageServerApprovals,
       languageService,
-      nativeHarnessSessions,
       nativeHarnessApprovals,
       nativeHarnessQuestions,
       serverAttachmentCleanup,
-      onFolderTurnCancelled,
       computerLinksHolder,
-      threadStandingAnswers,
       options,
       persistence,
       providerDataDirectory,
@@ -4377,11 +4351,8 @@ export function startOctantServer(
       folderTurnProjection,
       codeBoardEventStore,
       observeFolderThreadRuntime,
-      folderThreadServiceWithWorkflows,
       folderTurnService,
-      agentRunAdmission,
       agentRunOrchestration,
-      parentRunsAtFullAccess,
     });
     // The idle check of a restorable worktree cleanup: every kind of work the
     // host tracks for a thread, the same turns and child runs a move waits for.

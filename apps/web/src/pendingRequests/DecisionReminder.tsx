@@ -1,7 +1,7 @@
 import { resolveSnoozePresets } from "@octant/domain";
 import { octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { AlarmClock } from "../ui/icons";
+import { Clock } from "../ui/icons";
 
 /** Choose a reminder in one menu, relative to the instant the preset is picked. */
 export function DecisionReminder(props: {
@@ -14,7 +14,7 @@ export function DecisionReminder(props: {
     <OctantMenu
       trigger={
         <>
-          <AlarmClock aria-hidden="true" size={16} />
+          <Clock aria-hidden="true" size={16} />
           <span>Snooze</span>
         </>
       }

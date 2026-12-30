@@ -510,7 +510,7 @@ function remotePrincipal(overrides: {
 }
 
 describe("thread-finished follow-ups and routine waits", () => {
-  it("arms all three actions from a local window and refuses hub-introduced, narrower paired, and agent-grant principals", async () => {
+  it("arms all three actions from a local window and refuses unproved, narrower paired, and agent-grant principals", async () => {
     const h = createHarness();
 
     // Action 1: same-thread follow-up when target finishes.
@@ -584,7 +584,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(attached.body.kind).toBe("automation-updated");
     expect(h.projection.getFinishWait(existingId)?.state).toBe("armed");
 
-    // Hub-introduced device, narrower paired device, and agent grant are all refused.
+    // Unproved device, narrower paired device, and agent grant are all refused.
     const refusedPrincipals: ReadonlyArray<ClientPrincipal> = [
       remotePrincipal({ admittedBy: "hub-roster" }),
       remotePrincipal({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
@@ -1799,7 +1799,7 @@ describe("thread-finished follow-ups and routine waits", () => {
       reason: "invalid",
     });
 
-    // 5. A hub-introduced remote principal cannot create or update a thread-finished routine.
+    // 5. An unproved remote principal cannot create or update a thread-finished routine.
     const hubHarness = createHarness({
       principalOverride: remotePrincipal({ admittedBy: "hub-roster" }),
     });

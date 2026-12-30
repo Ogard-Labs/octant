@@ -35,7 +35,7 @@ person confirms it.
   `lldb-dap`/`lldb-vscode`/`codelldb`) without auto-installing anything, and
   loads host-owner custom debug adapters from `CheckoutSettings.codeToolchains`,
   configured in **Settings › Editor & terminal** from a local window only
-  (paired devices, hub-introduced devices, and agent sessions receive 403).
+  (paired devices, unproved devices, and agent sessions receive 403).
 - **Declaration.** Each preset or custom adapter carries an
   `ExtensionDebugAdapterDeclaration` (`{ runtimes, launchArguments, importTypes, debugPorts, childSessions?, childAnnouncement?, attach? }`).
   Unknown fields are refused on decode.
@@ -823,10 +823,11 @@ the addendum left a choice open.
   refreshed; the panel does not poll for one. An answer of `403`, which the remote gate and the routes
   give a device session the host's own person did not pair, shows that
   debugging stays on this computer and offers nothing to start or confirm.
-  With no adapter switched on, the panel says so in one line and offers
-  **Open Editor & terminal**, which opens Debug adapters there, beside
-  **Check again**: the three-line sentence named the path to Settings, and
-  Check again was the only thing to press.
+  With no adapter switched on, the panel says **No debugger switched on**, says
+  in one plain line what one is for, and offers **Open Editor & terminal**, which
+  opens Debug adapters there, beside **Check again**, each a button: a link in
+  the sentence hid the second step, and naming the settings page in the sentence
+  and on the button said it twice.
 - **What it draws.** The panel is a tool that is read
   ([DESIGN.md](../../DESIGN.md)). With nothing running its parts are the
   configurations, each with **Start**, the running processes a person can

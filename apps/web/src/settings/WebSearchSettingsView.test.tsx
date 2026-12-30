@@ -73,7 +73,7 @@ describe("Web search on Settings › Integrations", () => {
     const brave = screen.getByRole("group", { name: "2. Brave Search setting" });
     expect(brave).toHaveTextContent("Held back until you state it processes in the EU or UK");
     // EU only covers these services alone; a provider's own search is not withheld.
-    expect(screen.getByText(/The data policy covers only the search services below/)).toBeVisible();
+    expect(screen.getByText(/The data policy above does not change that/)).toBeVisible();
     expect(screen.queryByText(/No provider's own search runs/)).not.toBeInTheDocument();
   });
 

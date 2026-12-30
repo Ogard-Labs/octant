@@ -49,6 +49,40 @@ function disclosure(name: string): HTMLDetailsElement {
   return details;
 }
 
+it.each(["low", "high"] as const)(
+  "keeps what the person answered in sight and out of the tool calls at %s reply detail",
+  (level) => {
+    render(
+      <ReplyDetailContext value={level}>
+        <TurnActivityRows
+          activity={{
+            reasoning: "",
+            rows: [
+              { kind: "tool", id: "call-1", toolName: "Grep", state: "completed", summary: "Note" },
+              {
+                kind: "tool",
+                id: "your-answer:ask-1",
+                toolName: "your-answer",
+                state: "completed",
+                summary: "Keep the old name?\tYes, until 3.0\nWhere to rename:\tCode, Docs",
+              },
+            ],
+          }}
+          running={false}
+          settled
+        />
+      </ReplyDetailContext>,
+    );
+    const answers = within(screen.getByRole("list", { name: "Your answers" }));
+    expect(answers.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Keep the old name? Yes, until 3.0",
+      "Where to rename: Code, Docs",
+    ]);
+    expect(answers.getByText("Yes, until 3.0")).toBeVisible();
+    expect(screen.queryByText(/2 tool calls/)).not.toBeInTheDocument();
+  },
+);
+
 it("keeps what the turn's calls sent to other threads in sight when its steps are folded", async () => {
   render(
     <ReplyDetailContext value="low">
@@ -1749,5 +1783,195 @@ describe("a turn that kept only its earliest steps", () => {
     screen.getByRole("button", { name: "Elsewhere" }).focus();
     await act(async () => finish?.({ rows: toolRows(300), reasoning: "" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
+  });
+});
+
+describe("a reply written around its calls", () => {
+  const text = "I will look.\n\nFound it.\n\nDone.";
+  const call = (id: string, before: string, state: "completed" | "running" = "completed") =>
+    ({
+      kind: "tool",
+      id,
+      toolName: "Bash",
+      state,
+      summary: `run ${id}`,
+      replyBytes: before.length,
+    }) as const;
+  const rows = [
+    call("a", "I will look."),
+    call("b", "I will look."),
+    call("c", "I will look.\n\nFound it."),
+  ];
+  const draw = (words: string, section: number) => (
+    <p data-testid="words" key={section}>
+      {words.trim()}
+    </p>
+  );
+  const order = () =>
+    [...document.querySelectorAll('[data-testid="words"], .turn-activity')].map((element) =>
+      element.classList.contains("turn-activity")
+        ? (element.querySelector("summary")?.getAttribute("aria-label") ?? "")
+        : element.textContent,
+    );
+
+  it("stands each group of calls after the words it followed", () => {
+    render(
+      <TurnActivityRows
+        activity={{ reasoning: "", rows }}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    expect(order()).toEqual([
+      "I will look.",
+      "2 tool calls: 2 commands",
+      "Found it.",
+      "1 tool call: 1 command",
+      "Done.",
+    ]);
+  });
+
+  it("folds a group once words follow it, so the turn's end moves nothing", () => {
+    const { rerender } = render(
+      <TurnActivityRows
+        activity={{ reasoning: "", rows }}
+        reply={{ text, draw }}
+        running
+        settled={false}
+      />,
+    );
+    const live = order();
+    rerender(
+      <TurnActivityRows
+        activity={{ reasoning: "", rows }}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    expect(order()).toEqual(live);
+  });
+
+  it("offers hidden steps once for the turn, and opens them in their places", async () => {
+    render(
+      <ReplyDetailContext value="answers">
+        <TurnActivityRows
+          activity={{ reasoning: "", rows }}
+          reply={{ text, draw }}
+          running={false}
+          settled
+        />
+      </ReplyDetailContext>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "3 steps hidden" }));
+    expect(order().slice(1)).toEqual([
+      "I will look.",
+      "Bash, done",
+      "Found it.",
+      "Bash, done",
+      "Done.",
+    ]);
+  });
+
+  it("stands each agent under the call that started it, not under a later look at it", () => {
+    const at = (second: string) => `2026-09-26T10:00:${second}.000Z`;
+    const agents = (id: string, before: string, from: string, to: string) => ({
+      ...call(id, before),
+      toolName: "mcp__octant__octant_agents",
+      ran: { startedAt: at(from), endedAt: at(to) },
+    });
+    const child = (id: string, second: string) =>
+      observedChildFixture({
+        observationId: id,
+        childAgentId: id,
+        task: `Task ${id}`,
+        firstObservedAt: at(second) as never,
+      });
+    const controller: ChildRunStatusController = {
+      observations: [child("one", "05"), child("two", "15")],
+      observationsTruncated: false,
+      entries: [],
+      summary: buildChildRunStatusSummary([]),
+      status: "ready",
+      reconnecting: false,
+      busy: false,
+      errorMessage: undefined,
+      stopAll: async () => true,
+      cancelRun: async () => true,
+      acknowledge: async () => {},
+      refresh: () => {},
+    };
+    render(
+      <ThreadSubagentsContext.Provider value={controller}>
+        <TurnActivityRows
+          activity={{
+            reasoning: "",
+            rows: [
+              agents("first", "I will look.", "04", "06"),
+              agents("second", "I will look.\n\nFound it.", "14", "16"),
+              agents("wait", text, "20", "30"),
+            ],
+          }}
+          reply={{ text, draw }}
+          running={false}
+          settled
+          subagents={{ from: "2026-09-26T09:00:00.000Z" }}
+        />
+      </ThreadSubagentsContext.Provider>,
+    );
+    expect(
+      [...document.querySelectorAll('[data-testid="words"], .turn-subagents__name')].map(
+        (element) => element.textContent,
+      ),
+    ).toEqual(["I will look.", "Task one", "Found it.", "Task two", "Done."]);
+  });
+
+  it("stands an answer where its question was asked, with no call beside it", () => {
+    render(
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: [
+            {
+              ...rows[0]!,
+              id: "your-answer:ask-1",
+              toolName: "your-answer",
+              summary: "Keep the old name?\tYes",
+            },
+          ],
+        }}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    const answers = screen.getByRole("list", { name: "Your answers" });
+    const after = (node: Element) =>
+      (answers.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(screen.getAllByTestId("words").map(after)).toEqual([false, true]);
+  });
+
+  it("stands what an artifact call made right under it", () => {
+    render(
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: [{ ...rows[0]!, toolName: "octant_canvas" }, rows[2]!],
+        }}
+        made={<p data-testid="words">Artifact card</p>}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    expect(order()).toEqual([
+      "I will look.",
+      "1 tool call: 1 artifact call",
+      "Artifact card",
+      "Found it.",
+      "1 tool call: 1 command",
+      "Done.",
+    ]);
   });
 });

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import { validateCanvasDefinition } from "./canvasPolicy";
-import { CANVAS_QUICK_STARTS, canvasQuickStart, canvasQuickStartBlocks } from "./canvasQuickStarts";
+import {
+  CANVAS_DOCUMENT_STARTER_TEXT,
+  CANVAS_QUICK_STARTS,
+  canvasQuickStart,
+  canvasQuickStartBlocks,
+} from "./canvasQuickStarts";
 
 const definitionWith = (blocks: ReadonlyArray<unknown>) => ({
   schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -30,10 +35,9 @@ describe("canvasQuickStartBlocks", () => {
     }
   });
 
-  it("opens a document as its title and a line to write over", () => {
+  it("opens a document as one line to write over, its title the page's own", () => {
     const blocks = canvasQuickStartBlocks("document", "Board update");
-    expect(blocks.map((block) => block.kind)).toEqual(["heading", "rich-text"]);
-    expect(blocks[0]).toMatchObject({ level: 1, text: "Board update" });
+    expect(blocks).toMatchObject([{ kind: "rich-text", text: CANVAS_DOCUMENT_STARTER_TEXT }]);
   });
 
   it("opens a sheet as an empty grid named for the Canvas", () => {

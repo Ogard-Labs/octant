@@ -1,6 +1,7 @@
 import type { ProviderInstance, ProviderObservedState } from "@octant/contracts";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { modelName, resolvedModelName } from "../providers/providerModelLabel";
 import type { SubagentProviderIdentity } from "./AgentRunDependencyGraph";
 
 /**
@@ -61,6 +62,33 @@ export function useSubagentProviders(
 ): ReadonlyMap<string, SubagentProviderIdentity> | undefined {
   const provided = useContext(SubagentProvidersContext).providers;
   return given ?? provided;
+}
+
+/**
+ * What the model a run used is called: the catalogue's name, the model behind a
+ * provider's default entry, and an id nobody named as words.
+ */
+export function useSubagentModelName(
+  providerInstanceId: string | undefined,
+  modelId: string | undefined,
+): string | undefined {
+  const nameOf = modelNameIn(useSubagentProviders());
+  return modelId === undefined ? undefined : nameOf(providerInstanceId, modelId);
+}
+
+/** The same rule for a surface that names several models at once. */
+export function modelNameIn(
+  providers: ReadonlyMap<string, SubagentProviderIdentity> | undefined,
+): (providerInstanceId: string | undefined, modelId: string) => string {
+  return (providerInstanceId, modelId) =>
+    resolvedModelName(
+      modelName(
+        modelId,
+        providerInstanceId === undefined
+          ? undefined
+          : providers?.get(providerInstanceId)?.models?.get(modelId),
+      ),
+    );
 }
 
 /**

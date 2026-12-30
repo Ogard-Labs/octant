@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
+import { readAutomationProfile } from "@octant/domain/automation-profile";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { BrowserDownloadPermissions } from "../browser/browserDownloadPermissions";
 import { browserDownloadPermissionJournal } from "../browser/browserDownloadPermissionJournal";
@@ -321,7 +322,10 @@ export function wireBrowser(deps: BrowserDependencies) {
       const observed = providerRuntimeRegistry.observedState(
         definition.executionProfile.providerInstanceId,
       );
-      const profile = persistence.readAgentProfile(definition.executionProfile.profileId);
+      const profile = readAutomationProfile(
+        (id) => persistence.readAgentProfile(id),
+        definition.executionProfile.profileId,
+      );
       const binding = definition.binding;
       const checkout =
         binding.kind === THREAD_ROUTE.checkout
@@ -1201,7 +1205,7 @@ export function wireBrowser(deps: BrowserDependencies) {
 
 /**
  * Whether a Browser approval's answerer is held to one answer instead of the
- * person's remembered one: a hub-introduced, below-Full or unproved device, or
+ * person's remembered one: an unproved, below-Full or unproved device, or
  * any scope that is neither a person's window or Full device nor the host.
  */
 export function isRestrictedBrowserDevice(input: {
@@ -1225,7 +1229,7 @@ export type BrowserWiring = Effect.Success<ReturnType<typeof wireBrowser>>;
  * local window journals through its registered shell window id; a live device
  * the host's own person paired has no shell window registration, so its live
  * device actor is resolved from `hostPersonScopes` and passed to `ShellService`
- * so the preference persists and is attributed to that device. Hub-introduced,
+ * so the preference persists and is attributed to that device. Unproved,
  * restricted, and revoked devices are refused before reaching `ShellService`.
  */
 export function createBrowserRememberCallbacks(input: {

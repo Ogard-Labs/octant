@@ -213,7 +213,9 @@ a posture and not the sandbox choice. The level read is the lower of the level t
 thread's running turn holds and the level the thread stores now, and the
 helper is sandboxed when either keeps the sandbox, as a Code parent is
 clamped: a helper never keeps Full access after the person lowered the thread
-mid-turn. Under Strict a Work parent's helpers
+mid-turn. A parent's grant never lends its kept approvals (`project-default`):
+a helper keeps answers for its own session only, so a thread at Full access can
+start one. Under Strict a Work parent's helpers
 stay approval-gated with no shell, Git or network. Every answer
 to a helper's request covers that one action, a person's as a reviewer's
 (maintainer decision, 2026-12-29, replacing the one of 2026-11-25); a debug
@@ -293,6 +295,9 @@ on every runtime (provider-wide support, Verify tools, or `mixed` for a child
 at Full access) before it is advertised or admitted (`modelCanTakeDelegatedWork`).
 Rationale: an ACP agent without negotiated tools, or OpenCode below Full
 access, was advertised and then refused at start with `tools-unsupported`.
+At start a provider the host has no current reading of, such as after another
+session of it died, is not refused: the host reads it again while the child
+waits for a request slot and starts by itself, never without its tools.
 `capabilities` also lists every configured provider it leaves out, including
 disabled accounts (`disabled`, `not-ready`, `tools-unsupported`, `project-policy`,
 `helper-runs-refused`), accepts an optional case-insensitive `search` filter across
@@ -466,9 +471,9 @@ OpenCode from the child's first reply; ACP names only an agent profile), a
 final summary of at most 2,048 characters when it completes, and token usage
 (input and output for Codex and OpenCode, a total for Claude, none for ACP).
 The summary is shown to the person only and never added to the parent's
-context, so it changes no outside-content mark. A helper on another hub member follows
+context, so it changes no outside-content mark. A helper on a linked computer follows
 the same rule, and the same answer covers it (maintainer decision, 2026-11-13;
-[Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+[Messaging between computers](hub-and-spokes.md#messaging-between-computers)).
 
 Parent conversation context is opt-in and fixed at admission. Chat uses its
 admitted conversation; Work and Code expose bounded accepted prompts and
@@ -515,6 +520,14 @@ it neither identity nor Project binding. Admission still rechecks the parent's
 Project access (an inactive Code Project refuses and the delivery fails), mode,
 and posture as for any turn. A Work delivery waits while Work is turned off,
 since no window stands in for the mode switch, and lands once Work is back on.
+Every turn the host starts in a Work thread (a child's result, a side task's
+report, a helper's question, a usage resume, a goal's next round) names the
+thread's own working folder and directory, through `folderTurnAuthorityFor`, so
+admission does not take it for a changed folder. A refusal counts as mid-turn
+only while the parent is busy or has just changed. Any other refusal that a
+retry meets again is a hold: the summary carries it as `resultHeldBecause`, and
+the agent's row and page say that its result has not reached the thread, why,
+and that Octant keeps trying.
 A Work delivery turn is journaled as the host's `system` actor, and any
 approval it raises reaches the Project's local windows, and the person's paired
 devices once built, the way a routine's does. A child that ends without a reply
@@ -524,7 +537,7 @@ outcome line: its journaled reason, redacted with the diagnostics rules and cut
 to 512 characters. Once `wait` has reported that outcome, it counts as handed
 back, so no delivery turn repeats it.
 
-A helper the thread started on another hub member is not a managed run, but
+A helper the thread started on another linked computer is not a managed run, but
 `octant_agents` reads it the same way: `status` lists it under `remoteChildren`
 (request id, member, last reported state) for the thread that sent it and no
 other, and `wait` takes its request id in `runId` or `runIds`. `wait` asks the
@@ -578,7 +591,7 @@ member on a build that takes shorter answers, or an answer too large for the
 member's route once encoded, answers `answer-too-long` with its limit. An
 answer resent after a lost reply answers `answered` as the first did. Another thread's request id answers
 `run-not-found` before anything is sent
-([Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+([Messaging between computers](hub-and-spokes.md#messaging-between-computers)).
 
 Its result also reaches the parent unasked, as a local helper's does. Once the
 host records a remote result, or hears the helper failed, it starts one
@@ -817,10 +830,10 @@ title.
   helpers rather than its own. The refusal protects the hard line that
   authority is checked on the host before any side effect
   ([principles](../architecture.md#overview-and-principles)).
-  A helper on another member takes `level` too, at most the parent's own and
-  the level that member's grant allows; absent, it runs at the parent's level
+  A helper on a linked computer takes `level` too, at most the parent's own and
+  the level that computer's grant allows; absent, it runs at the parent's level
   lowered to the grant's
-  ([Hub and spokes](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+  ([Linked computers](hub-and-spokes.md#messaging-between-computers)).
   Absent on this host, the helper runs at the parent's level, as before. A
   side-task agent names no level, so it runs there too. No level adds an
   ask.

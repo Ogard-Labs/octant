@@ -118,6 +118,7 @@ import {
   linkExternal16,
   listUnordered16,
   lock16,
+  log16,
   mail16,
   maximize16,
   meter16,
@@ -129,6 +130,7 @@ import {
   package16,
   paintbrush16,
   paperclip16,
+  paste16,
   pause16,
   pencil16,
   people16,
@@ -311,6 +313,7 @@ export const CirclePause = /* @__PURE__ */ makeIcon("circle-pause", {
 export const CircleSlash = /* @__PURE__ */ makeIcon("circle-slash", { 16: circleSlash16 });
 export const CircleX = /* @__PURE__ */ makeIcon("circle-x", { 12: xCircleFill12, 16: xCircle16 });
 export const ClipboardCheck = /* @__PURE__ */ makeIcon("clipboard-check", { 16: fileCheck16 });
+export const ClipboardPaste = /* @__PURE__ */ makeIcon("clipboard-paste", { 16: paste16 });
 export const Clock = /* @__PURE__ */ makeIcon("clock", { 12: clock16, 16: clock16 });
 export const ClockFading = /* @__PURE__ */ makeIcon("clock-fading", { 16: hourglass16 });
 export const Cloud = /* @__PURE__ */ makeIcon("cloud", { 16: cloud16 });
@@ -319,6 +322,7 @@ export const Code = /* @__PURE__ */ makeIcon("code", { 16: code16 });
 export const CodeJs = /* @__PURE__ */ makeIcon("code-js", { 16: codeSquare16 });
 export const CodeTs = /* @__PURE__ */ makeIcon("code-ts", { 16: fileCode16 });
 export const ColumnsTwo = /* @__PURE__ */ makeIcon("columns-two", { 16: columnsTwo16 });
+export const CompactLog = /* @__PURE__ */ makeIcon("compact-log", { 16: log16 });
 export const Compass = /* @__PURE__ */ makeIcon("compass", { 16: compass16 });
 export const Copy = /* @__PURE__ */ makeIcon("copy", { 16: copy16 });
 export const CornerUpLeft = /* @__PURE__ */ makeIcon("corner-up-left", { 16: reply16 });
@@ -418,6 +422,7 @@ export const MessageSquare = /* @__PURE__ */ makeIcon("message-square", {
 });
 export const MessageSquarePlus = /* @__PURE__ */ makeIcon("message-square-plus", { 16: chatAdd16 });
 export const MessagesSquare = /* @__PURE__ */ makeIcon("messages-square", {
+  12: commentDiscussion16,
   16: commentDiscussion16,
 });
 export const Mic = /* @__PURE__ */ makeIcon("mic", { 16: mic16 });

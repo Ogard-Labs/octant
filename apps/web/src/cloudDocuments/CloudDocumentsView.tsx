@@ -172,7 +172,7 @@ function CloudBrowser(props: {
   // a sign-in that isn't the person's own.
   const atRoot = path.length === 0;
   const ownSignIn = root.route === "Personal" || root.route === "Microsoft";
-  const detail = (
+  const detail = (copyOnly = false) => (
     <>
       {!atRoot && label + dot}
       {display.enabled ? (
@@ -181,7 +181,7 @@ function CloudBrowser(props: {
         <MaskedIdentity kind="account" value={root.account} />
       )}
       {(atRoot || !ownSignIn) && dot + rootSignIn(root, display)}
-      {dot + rootAccess(root)}
+      {dot + (copyOnly ? "Changes are saved as a copy" : rootAccess(root))}
     </>
   );
   if (entry && entry.kind !== "folder") {
@@ -199,7 +199,7 @@ function CloudBrowser(props: {
   }
   return (
     <CloudPane key={entry?.opaqueRef ?? root.opaqueRef} title={entry?.title ?? label} onBack={back}>
-      <p className="oct-meta">{detail}</p>
+      <p className="oct-meta">{detail()}</p>
       <CloudFolder
         client={documents.client}
         root={root}

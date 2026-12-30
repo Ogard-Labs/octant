@@ -50,10 +50,8 @@ import {
 import { Schema } from "effect";
 import { DEFAULT_ARCHIVED_THREADS_PAGE, isArchivedThreadsLimit } from "./archivedThreadsPage";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
-import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {
   authenticateRoutePrincipal,
-  boundPrincipalIsHubIntroduced,
   boundPrincipalIsRestricted,
   boundPrincipalIsAgent,
   boundPrincipalIsThePerson,
@@ -142,8 +140,6 @@ export interface FolderThreadRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly maxJsonBodySize?: number;
   readonly now?: () => number;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may start a thread. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
 }
 
 export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDependencies) {
@@ -511,34 +507,6 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         );
       }
       const command = decodeFolderThreadCommand(value);
-      // A device only the hub introduced starts a thread only in a Project the
-      // member's Act item names, read at this start; the server always binds
-      // the scope, so a route built without one belongs to no hub. A fork's
-      // Project is its source's, which this route does not read, so a fork
-      // from such a device is refused while this host is in a hub, as the
-      // Code route does.
-      const startProjectId =
-        command.kind === THREAD_COMMAND.folder.create
-          ? String(command.projectId)
-          : command.kind === THREAD_COMMAND.folder.fork
-            ? ""
-            : undefined;
-      if (startProjectId !== undefined && boundPrincipalIsHubIntroduced(request)) {
-        const scope = dependencies.hubActScope?.();
-        const refusal = hubActRefusal(scope, startProjectId, "start");
-        if (refusal !== undefined) {
-          // A fork is refused whatever Act names, so it says so rather than
-          // pointing at a grant change that would not help.
-          const decision = scope?.decide(startProjectId);
-          const message =
-            command.kind === THREAD_COMMAND.folder.fork &&
-            decision?.status === "refused" &&
-            decision.kind === "project-not-named"
-              ? "A device the hub introduced cannot fork a thread on this computer while it is in a hub."
-              : refusal;
-          return failureResponse({ category: "unauthorized", message }, 403, origin);
-        }
-      }
       if (
         boundPrincipalIsRestricted(request) &&
         ((command.kind === THREAD_COMMAND.folder.changeAccess &&
@@ -594,7 +562,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
           origin,
         );
       }
-      // A hub-introduced device or an agent grant may lower a thread; raising
+      // An unproved device or an agent grant may lower a thread; raising
       // one, or the default new threads start at, to Full access is the
       // person's choice, at a window on this host or on a device they paired,
       // as it is for Code.
@@ -687,8 +655,8 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         );
       }
       // Which model a thread's agents run on is the person's choice, at a
-      // window on this host or on a device they paired. An agent's grant and a
-      // hub-introduced device may change a thread's model, never this.
+      // window on this host or on a device they paired. An agent's grant and an
+      // unproved device may change a thread's model, never this.
       const setsHelperModel =
         command.kind === THREAD_COMMAND.folder.setHelperModel ||
         (command.kind === THREAD_COMMAND.folder.create && command.helperModel !== undefined);

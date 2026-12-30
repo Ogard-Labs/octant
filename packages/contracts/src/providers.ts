@@ -1,5 +1,4 @@
 import { THREAD_ROUTE } from "./threadProtocol";
-import { OwnerApprovalAction } from "./providerApprovalAction";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { OptionalQuestions, Questionnaire } from "./questionnaire";
@@ -2932,12 +2931,8 @@ export const MAX_PROVIDER_APPROVAL_CALL_INPUT_LENGTH = 8_192;
  * credentials redacted, and where it runs. It never carries the call's output.
  * A driver hands it to the host through `ProviderConnection.approvalCall` for
  * an automatic reviewer. Judged input is never put on an event or journaled.
- * Optional ownerAction is a separate complete file-operation consent body,
- * shown only through fresh owner authorization and never journaled.
  */
 export const ProviderApprovalCall = Schema.Struct({
-  /** Complete, unredacted file-operation consent facts, absent when unavailable. Never journal. */
-  ownerAction: Schema.optional(OwnerApprovalAction),
   tool: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
   input: Schema.optional(
     Schema.String.check(Schema.isMaxLength(MAX_PROVIDER_APPROVAL_CALL_INPUT_LENGTH)),

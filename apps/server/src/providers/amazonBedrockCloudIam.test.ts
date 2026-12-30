@@ -792,7 +792,7 @@ describe("Amazon Bedrock with cloud single sign-on, end to end", () => {
     expect(unauthenticated?.status).toBe(401);
     expect(await unauthenticated?.json()).toEqual({ kind: "refused", reason: "invalid" });
 
-    // Hub-introduced and restricted remote devices are refused before touching the broker.
+    // Unproved and restricted remote devices are refused before touching the broker.
     const hubDeviceId = "90000000-0000-4000-8000-0000000000c2";
     for (const admittedBy of ["hub-roster", undefined] as const) {
       const refused = await scene.browserRoute(deviceRequest(hubDeviceId, admittedBy, "654321"));

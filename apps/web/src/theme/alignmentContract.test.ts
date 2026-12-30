@@ -128,6 +128,18 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".sidebar-navigation__thread-spacer")).toMatch(/flex:\s*1 1 0/);
   });
 
+  it("starts a name right after its glyph in the Activity view too", () => {
+    // The view gives a name a longer floor. Its rule replaced the one that
+    // hands a glyph its own column, so the glyph took the name's and
+    // "Ship 2.0" started 54px after its coordinator mark.
+    const feed = shell.slice(
+      shell.indexOf("\n.project-nav[data-activity-feed] .sidebar-navigation__thread-project {"),
+    );
+    expect(feed).toMatch(
+      /^\n[^{]*\{\s*grid-template-columns:\s*minmax\(8ch, max-content\);[^{}]*&:has\(> :not\(\.sidebar-navigation__thread-project-label\)\)\s*\{\s*grid-template-columns:\s*auto minmax\(8ch, max-content\);/,
+    );
+  });
+
   it("keeps a linked issue's ticket on the list's row when its key no longer fits", () => {
     // The room kept before the provider's mark is the line's own gap. A wider
     // one left the fullest row a pixel short at the default width, and the
@@ -768,6 +780,18 @@ describe("the shell's edges and gaps", () => {
     expect(
       rule(dock, ".right-utility-dock__tool .git-history__list--changes .code-local-review"),
     ).toMatch(/gap:\s*var\(--oct-space-3\)/);
+  });
+
+  it("leaves a Review tile's code more than half the height, and scrolls the findings beside it", () => {
+    const review = readFileSync(
+      new URL("../checkout/code-review-pane.css", import.meta.url),
+      "utf8",
+    );
+    const tile = ".right-utility-dock__tool .git-history__list--changes";
+    expect(rule(review, `${tile} .code-local-review`)).toMatch(/max-height:\s*45%/);
+    expect(rule(review, `${tile} .code-review-pane__findings`)).toMatch(/flex:\s*0 1 auto/);
+    // A row keeps its own height when the list is shorter than its findings.
+    expect(rule(review, ".code-review-pane__findings")).toMatch(/grid-auto-rows:\s*max-content/);
   });
 
   it("gives a details mark 24px at the least, so one that carries words keeps them on a line", () => {

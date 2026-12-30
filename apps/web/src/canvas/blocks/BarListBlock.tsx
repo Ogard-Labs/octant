@@ -237,7 +237,7 @@ function BarListData({
   const hasFile =
     actionRuntime !== undefined && block.rows.some((row) => row.sourceId !== undefined);
   return (
-    <OctantCollapsible className="canvas-block__bar-list-data" summary="View bar list data">
+    <OctantCollapsible className="canvas-block__bar-list-data" summary="View chart data">
       <div
         aria-label="Bar list data"
         className="canvas-block__bar-list-table"

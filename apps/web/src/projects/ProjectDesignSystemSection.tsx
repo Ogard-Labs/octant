@@ -52,7 +52,7 @@ const REFUSAL_COPY: Readonly<
 };
 
 const GROUP_LABEL: Readonly<Record<DesignSystemToken["group"], string>> = {
-  color: "Colour",
+  color: "Color",
   font: "Typography",
   radius: "Radius",
   space: "Spacing",
@@ -426,7 +426,7 @@ function DesignSystemView(props: {
       ) : null}
       {reading.frontMatter === "absent" ? (
         <p className="project-provider-policy__hint">
-          This file has only text, no tokens. Add colours, typography, radius, and spacing in front
+          This file has only text, no tokens. Add colors, typography, radius, and spacing in front
           matter for artifacts to use them.
         </p>
       ) : null}
@@ -523,7 +523,7 @@ function FollowsLine(props: {
   const choice = props.list.choice;
   const follows =
     choice?.kind === "none"
-      ? "Design systems are off for this Project. Turns get none, and artifacts use the brand kit or workspace colours."
+      ? "Design systems are off for this Project. Turns get none, and artifacts use the brand kit or workspace colors."
       : props.list.choiceMissing === true && choice?.kind === "file"
         ? `The chosen ${placeOf(choice, props.mainFolder)} is missing, so this Project follows no design system until it is back or another is chosen.`
         : primary === undefined

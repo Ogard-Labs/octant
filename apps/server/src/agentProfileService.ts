@@ -17,6 +17,11 @@ import {
   type ResolveEffectiveProfileRequest,
 } from "@octant/contracts";
 import { resolveEffectiveProfile } from "@octant/domain";
+import {
+  isHostAutomationProfile,
+  readAutomationProfile,
+  withHostAutomationProfile,
+} from "@octant/domain/automation-profile";
 import { Schema } from "effect";
 import {
   ConcurrencyConflict,
@@ -72,7 +77,7 @@ export class AgentProfileService implements AgentProfileServiceApi {
   async list(): Promise<ReadonlyArray<AgentProfile>> {
     this.#assertReady();
     try {
-      return this.#persistence.readAgentProfiles();
+      return withHostAutomationProfile(this.#persistence.readAgentProfiles());
     } catch {
       throw this.#invalid("Agent profile service is unavailable.");
     }
@@ -81,7 +86,7 @@ export class AgentProfileService implements AgentProfileServiceApi {
   async read(profileId: AgentProfileId): Promise<AgentProfile | undefined> {
     this.#assertReady();
     try {
-      return this.#persistence.readAgentProfile(profileId);
+      return readAutomationProfile((id) => this.#persistence.readAgentProfile(id), profileId);
     } catch {
       throw this.#invalid("Agent profile service is unavailable.");
     }
@@ -193,7 +198,10 @@ export class AgentProfileService implements AgentProfileServiceApi {
   async #create(
     command: Extract<AgentProfileCommand, { kind: "create-agent-profile" }>,
   ): Promise<AgentProfileCommandResult> {
-    if (this.#persistence.readAgentProfile(command.profileId) !== undefined) {
+    if (
+      isHostAutomationProfile(String(command.profileId)) ||
+      this.#persistence.readAgentProfile(command.profileId) !== undefined
+    ) {
       throw this.#invalid("Profile ID is already in use.");
     }
     const timestamp = decodeTimestamp(this.#clock());

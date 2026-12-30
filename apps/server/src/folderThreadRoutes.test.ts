@@ -10,9 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { createFolderThreadRouteHandler } from "./folderThreadRoutes";
-import type { HubGrant } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
-import { hubActScopeFromSpokeLink, type HubActScopePort } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -70,7 +68,7 @@ describe("Folder thread routes", () => {
     const activity = [{ threadId, lastSequence: 9 }];
     const bootstrap = vi.fn(async () => ({ threads: [thread()], runtime, activity }));
     let lookups = 0;
-    const route = routeFixture({ bootstrap }, undefined, () => {
+    const route = routeFixture({ bootstrap }, () => {
       lookups += 1;
       return new Map([[threadId, { readThrough: 5, markedUnread: true }]]);
     });
@@ -259,77 +257,6 @@ describe("Folder thread routes", () => {
     expect(execute).not.toHaveBeenCalled();
 
     expect((await route(fromDevice("canvas")))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledOnce();
-  });
-
-  it("lets a hub-introduced device start a folder thread only in a Project the member's Act item names", async () => {
-    const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
-    const grant: { current: HubGrant } = {
-      current: { items: ["act"], actProjects: [projectId as never] },
-    };
-    const route = routeFixture(
-      { execute },
-      hubActScopeFromSpokeLink({
-        status: () => ({ membership: "member", grant: grant.current }) as never,
-      }),
-    );
-    const remoteDeviceId = "73000000-0000-4000-8000-000000000030";
-    const create = {
-      kind: THREAD_COMMAND.folder.create,
-      threadId,
-      projectId,
-      title: "Draft brief",
-      providerInstanceId: "73000000-0000-4000-8000-000000000004",
-      modelId: "model-a",
-      hostId: "local",
-      bindingRevisionId: "72000000-0000-4000-8000-000000000008",
-    };
-    const fromIntroduced = (command: Record<string, unknown> = create) => {
-      const remote = request("/api/work/threads/commands", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(command),
-      });
-      bindPrincipalRouteContext(remote, {
-        principal: createRemoteDevicePrincipal({
-          hostId: "local" as never,
-          deviceId: remoteDeviceId as never,
-          credentialGeneration: 1,
-          origin: "https://octant.invalid",
-          protocolVersion: 1,
-          capabilityDigest: "b".repeat(64),
-          sessionId: "73000000-0000-4000-8000-000000000031" as never,
-          admittedBy: "hub-roster",
-        }),
-        scopeId: remoteDeviceId as never,
-      });
-      return remote;
-    };
-
-    expect((await route(fromIntroduced()))?.status).toBe(200);
-    // A fork lands in its source's Project, which the route does not read, so
-    // even with Act naming a Project a fork from such a device is refused.
-    const forked = await route(
-      fromIntroduced({
-        kind: THREAD_COMMAND.folder.fork,
-        threadId: "73000000-0000-4000-8000-000000000040",
-        sourceThreadId: threadId,
-        throughRequestId: "73000000-0000-4000-8000-000000000041",
-        title: "Draft brief, again",
-      }),
-    );
-    expect(forked?.status).toBe(403);
-    expect(await forked?.json()).toMatchObject({
-      message:
-        "A device the hub introduced cannot fork a thread on this computer while it is in a hub.",
-    });
-    grant.current = { items: ["act"], actProjects: [] };
-    const refused = await route(fromIntroduced());
-    expect(refused?.status).toBe(403);
-    expect(await refused?.json()).toMatchObject({
-      message:
-        "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot start threads in it here.",
-    });
     expect(execute).toHaveBeenCalledOnce();
   });
 
@@ -533,7 +460,7 @@ describe("Folder thread routes", () => {
     );
   });
 
-  it("refuses a hub-introduced device raising a folder thread or the Work default to Full access, and lets it lower one", async () => {
+  it("refuses an unproved device raising a folder thread or the Work default to Full access, and lets it lower one", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000020";
@@ -602,7 +529,7 @@ describe("Folder thread routes", () => {
     expect(local?.status).toBe(200);
   });
 
-  it("refuses a hub-introduced device turning Strict off for a folder thread or as Work's default, and lets it turn Strict on", async () => {
+  it("refuses an unproved device turning Strict off for a folder thread or as Work's default, and lets it turn Strict on", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000030";
@@ -1189,7 +1116,6 @@ function request(path: string, init: RequestInit = {}): Request {
 
 function routeFixture(
   overrides: Record<string, unknown>,
-  hubActScope?: HubActScopePort,
   readPositions?: (mode: string) => ReadonlyMap<string, ThreadReadState>,
 ) {
   const store = new WindowAuthorityStore();
@@ -1204,7 +1130,6 @@ function routeFixture(
     service,
     windowAuthorityStore: store,
     now: () => 1,
-    ...(hubActScope === undefined ? {} : { hubActScope: () => hubActScope }),
     ...(readPositions === undefined ? {} : { readPositions: readPositions as never }),
   });
 }

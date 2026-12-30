@@ -268,12 +268,11 @@ export function useListboxController(options: ListboxControllerOptions): Listbox
   return { activeIndex, setActiveIndex, handleKeyDown };
 }
 
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
-  if (typeof ref === "function") {
-    ref(value);
-  } else if (ref !== undefined && ref !== null) {
-    (ref as RefObject<T | null>).current = value;
-  }
+/** Hands the node to a caller's ref, and back the clean-up a callback ref returns. */
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): (() => void) | undefined {
+  if (typeof ref === "function") return ref(value) ?? undefined;
+  if (ref !== undefined && ref !== null) (ref as RefObject<T | null>).current = value;
+  return undefined;
 }
 
 export interface ListboxProps {
@@ -455,6 +454,22 @@ export function Listbox({
     [itemSelector, navigation, syncRovingTabIndex],
   );
 
+  // Stable, and it hands on a caller's own clean-up, so a ref that watches the
+  // list (its edge fade) is set once and not again on every render.
+  const containerCallback = useCallback(
+    (node: HTMLElement | null) => {
+      containerRef.current = node;
+      const cleanUp = assignRef(ref, node);
+      return cleanUp === undefined
+        ? undefined
+        : () => {
+            containerRef.current = null;
+            cleanUp();
+          };
+    },
+    [ref],
+  );
+
   const sharedProps = {
     ...rest,
     ...(activeDescendantId === undefined ? {} : { "aria-activedescendant": activeDescendantId }),
@@ -463,10 +478,7 @@ export function Listbox({
     "data-slot": "listbox",
     onFocusCapture: handleFocusCapture,
     onKeyDown: handleRovingKeyDown,
-    ref: (node: HTMLElement | null) => {
-      containerRef.current = node;
-      assignRef(ref, node);
-    },
+    ref: containerCallback,
     role: "listbox" as const,
   };
 

@@ -118,7 +118,7 @@ describe("a thread's visitor links", () => {
     expect(stop).toHaveBeenLastCalledWith(linkId, { kind: "local-window" });
   });
 
-  it("refuses a restricted, hub-introduced, unproved, agent or unregistered caller", async () => {
+  it("refuses a restricted, unproved, agent or unregistered caller", async () => {
     const { route, request, asDevice, share, stop } = setup();
     for (const [path, body] of calls) {
       expect((await route(request(path, body)))?.status).toBe(401);

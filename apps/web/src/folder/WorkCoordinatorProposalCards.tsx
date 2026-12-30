@@ -6,11 +6,13 @@ import type {
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import { accessLevelName } from "@octant/domain/access-level-names";
+import { projectAccessLimitName } from "@octant/domain/guardrail-policy";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useWorkCoordinatorState } from "./useWorkCoordinatorState";
 import { useProjectAccessLimit } from "../checkout/GuardrailLevelIndicator";
@@ -108,6 +110,56 @@ export function WorkCoordinatorProposalCards(props: WorkCoordinatorProposalCards
           )}
         </p>
       )}
+      {proposals.length > 0 ? (
+        <section aria-label="Delegation preview" className="delegation-preview">
+          <OctantCollapsible
+            summary={
+              <span className="delegation-preview__summary">
+                <span className="delegation-preview__title">
+                  {`Delegation preview · ${String(proposals.length)} ${proposals.length === 1 ? "proposed assignment" : "proposed assignments"}`}
+                </span>
+                <span className="delegation-preview__summary-meta">
+                  Inspect folders and starting access before approving
+                </span>
+              </span>
+            }
+            summaryClassName="delegation-preview__trigger"
+          >
+            <div className="delegation-preview__body">
+              <ul aria-label="Proposed assignments" className="delegation-preview__list">
+                {proposals.map((entry) => {
+                  const chosen = chosenApprovalLevel(
+                    entry,
+                    selectedLevels[String(entry.proposal.id)],
+                    accessLimit,
+                  );
+                  const folder = entry.proposal.workerOptions?.workingDirectory;
+                  return (
+                    <li className="delegation-preview__row" key={String(entry.proposal.id)}>
+                      <div className="delegation-preview__row-head">
+                        <span className="delegation-preview__row-title">
+                          {entry.proposal.title}
+                        </span>
+                        <span className="delegation-preview__row-state">
+                          {accessLevelName(chosen)}
+                        </span>
+                      </div>
+                      <p className="delegation-preview__meta">
+                        {folder !== undefined && String(folder) !== "."
+                          ? `Approved folder: ${String(folder)}`
+                          : "Project root folder"}
+                        {accessLimit === undefined
+                          ? ""
+                          : ` · Project limit: ${projectAccessLimitName(accessLimit)}`}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </OctantCollapsible>
+        </section>
+      ) : null}
       {proposals.map((entry) => {
         const attempt = readWorkCoordinatorAttempt(entry);
         const proposed = entry.proposal.workerOptions?.access ?? "ask-first";

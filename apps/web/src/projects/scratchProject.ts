@@ -57,3 +57,6 @@ export function projectNamesWithNoProject(
   }
   return names;
 }
+
+/** What No Project does, one line wherever a thread's Project is picked. */
+export const START_WITHOUT_PROJECT = "Start without a Project";

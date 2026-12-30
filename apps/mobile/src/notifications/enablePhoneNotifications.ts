@@ -28,7 +28,6 @@ export type EnablePhoneNotificationsRefusalReason =
   | "host-service-unreachable"
   | "host-missing-ios-credential"
   | "host-missing-android-credential"
-  | "host-hub-push-off"
   | "host-rejected"
   | "host-unreachable";
 
@@ -1015,8 +1014,6 @@ export function formatEnableRefusal(
       return t`Add an Apple push key in Settings › Notifications on ${hostLabel} to notify iPhones and iPads.`;
     case "host-missing-android-credential":
       return t`Add a Google service account in Settings › Notifications on ${hostLabel} to notify Android devices.`;
-    case "host-hub-push-off":
-      return t`Turn on the push sender on ${hostLabel}'s hub, or add push credentials in Settings › Notifications on ${hostLabel}.`;
     case "host-rejected":
       return t`This phone is not allowed to register notifications with ${hostLabel}.`;
     case "host-unreachable":

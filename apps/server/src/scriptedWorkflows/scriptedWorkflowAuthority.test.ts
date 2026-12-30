@@ -513,18 +513,6 @@ describe("the live authority facts", () => {
 
       await expectRefusedAsAuthority(host, runId);
     });
-
-    it("keeps an owner device the host honors as its person current without a pairing at Full", async () => {
-      const host = await realHost();
-      const deviceId = randomUUID();
-      pairDevice(host, deviceId);
-      setDeviceLevel(host, deviceId, "read-only");
-      host.ownerDevices.add(deviceId);
-      const runId = await startAgent(host, { principal: { kind: "remote-device", deviceId } });
-
-      await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
-      expect(eventsNamed(host, runId, "launch-refused")).toHaveLength(0);
-    });
   });
 });
 
@@ -624,8 +612,8 @@ describe("the workflow service's authority table", () => {
     it("is a window that holds the Project or a device paired at Full, and no other principal", async () => {
       const { host, fx } = await serviceHost();
       await enabled(fx);
-      const [full, steer, readOnly, hub, grant] = [1, 2, 3, 4, 5].map(() => randomUUID());
-      for (const id of [full, steer, readOnly, hub, grant]) {
+      const [full, steer, readOnly, unproved, grant] = [1, 2, 3, 4, 5].map(() => randomUUID());
+      for (const id of [full, steer, readOnly, unproved, grant]) {
         if (id !== undefined) pairDevice(host, id);
       }
       if (steer !== undefined) setDeviceLevel(host, steer, "approve-and-steer");
@@ -635,7 +623,7 @@ describe("the workflow service's authority table", () => {
         ["full", devicePrincipal(String(full))],
         ["approve-and-steer", devicePrincipal(String(steer), { accessLevel: "approve-and-steer" })],
         ["read-only", devicePrincipal(String(readOnly), { accessLevel: "read-only" })],
-        ["hub-introduced", devicePrincipal(String(hub), { admittedBy: "hub-roster" })],
+        ["unproved", devicePrincipal(String(unproved), { admittedBy: "hub-roster" })],
         ["agent-grant", devicePrincipal(String(grant), { origin: "octant-agent-access" })],
       ];
 
@@ -650,7 +638,7 @@ describe("the workflow service's authority table", () => {
         ["full", "started"],
         ["approve-and-steer", "not-the-person"],
         ["read-only", "not-the-person"],
-        ["hub-introduced", "not-the-person"],
+        ["unproved", "not-the-person"],
         ["agent-grant", "not-the-person"],
       ]);
     });
@@ -664,17 +652,6 @@ describe("the workflow service's authority table", () => {
       expect(
         fx.service.runs({ kind: "person", principal: fx.window }, { projectId: host.projectId }),
       ).toEqual({ status: "refused", reason: "not-held" });
-    });
-
-    it("honors an owner device the host treats as its person, whatever level it was paired at", async () => {
-      const { host, fx } = await serviceHost();
-      await enabled(fx);
-      const owner = randomUUID();
-      pairDevice(host, owner);
-      setDeviceLevel(host, owner, "read-only");
-      host.ownerDevices.add(owner);
-
-      expect((await startAs(fx, "owner-start", {}, devicePrincipal(owner))).status).toBe("started");
     });
 
     it("refuses a device narrowed between review and commit, and enables nothing", async () => {
@@ -1330,22 +1307,18 @@ describe("the workflow service's authority table", () => {
         commandId,
       });
 
-    it("is answered or withdrawn by a window, a device paired at Full and an owner device, and by no other principal", async () => {
+    it("is answered or withdrawn by a window and a device paired at Full, and by no other principal", async () => {
       const { host, fx } = await serviceHost();
-      const [full, steer, readOnly, hub, grant, owner] = [1, 2, 3, 4, 5, 6].map(() => randomUUID());
-      for (const id of [full, steer, readOnly, hub, grant, owner]) {
+      const [full, steer, readOnly, unproved, grant] = [1, 2, 3, 4, 5].map(() => randomUUID());
+      for (const id of [full, steer, readOnly, unproved, grant]) {
         if (id !== undefined) pairDevice(host, id);
       }
       if (steer !== undefined) setDeviceLevel(host, steer, "approve-and-steer");
       if (readOnly !== undefined) setDeviceLevel(host, readOnly, "read-only");
-      if (owner !== undefined) {
-        setDeviceLevel(host, owner, "read-only");
-        host.ownerDevices.add(owner);
-      }
       const refused: ReadonlyArray<readonly [string, ClientPrincipal]> = [
         ["approve-and-steer", devicePrincipal(String(steer), { accessLevel: "approve-and-steer" })],
         ["read-only", devicePrincipal(String(readOnly), { accessLevel: "read-only" })],
-        ["hub-introduced", devicePrincipal(String(hub), { admittedBy: "hub-roster" })],
+        ["unproved", devicePrincipal(String(unproved), { admittedBy: "hub-roster" })],
         ["agent-grant", devicePrincipal(String(grant), { origin: "octant-agent-access" })],
       ];
       const open = await asking(host, fx, "refused-all");
@@ -1364,13 +1337,9 @@ describe("the workflow service's authority table", () => {
 
       const byWindow = await asking(host, fx, "by-window");
       const byDevice = await asking(host, fx, "by-device");
-      const byOwner = await asking(host, fx, "by-owner");
       expect(withdrawOf(fx, fx.window, byWindow, "window-withdraw").status).toBe("done");
       expect(
         await answerOf(fx, devicePrincipal(String(full)), byDevice, "full-answer"),
-      ).toMatchObject({ status: "done" });
-      expect(
-        await answerOf(fx, devicePrincipal(String(owner)), byOwner, "owner-answer"),
       ).toMatchObject({ status: "done" });
       expect(actorOf(host, byWindow.runId, "step-settled")?.kind).toBe("local-user");
       expect(actorOf(host, byDevice.runId, "step-settled")).toMatchObject({
@@ -1507,22 +1476,18 @@ describe("the workflow service's authority table", () => {
     const signalReceiptOf = (host: RealWorkflowHost, runId: string, signalId: string) =>
       host.engine.store.projection.receipt(scriptedWorkflowReceiptId(`signal:${runId}`, signalId));
 
-    it("is sent by a window, a device paired at Full and an owner device, and by no other principal", async () => {
+    it("is sent by a window and a device paired at Full, and by no other principal", async () => {
       const { host, fx } = await serviceHost();
-      const [full, steer, readOnly, hub, grant, owner] = [1, 2, 3, 4, 5, 6].map(() => randomUUID());
-      for (const id of [full, steer, readOnly, hub, grant, owner]) {
+      const [full, steer, readOnly, unproved, grant] = [1, 2, 3, 4, 5].map(() => randomUUID());
+      for (const id of [full, steer, readOnly, unproved, grant]) {
         if (id !== undefined) pairDevice(host, id);
       }
       if (steer !== undefined) setDeviceLevel(host, steer, "approve-and-steer");
       if (readOnly !== undefined) setDeviceLevel(host, readOnly, "read-only");
-      if (owner !== undefined) {
-        setDeviceLevel(host, owner, "read-only");
-        host.ownerDevices.add(owner);
-      }
       const refused: ReadonlyArray<readonly [string, ClientPrincipal]> = [
         ["approve-and-steer", devicePrincipal(String(steer), { accessLevel: "approve-and-steer" })],
         ["read-only", devicePrincipal(String(readOnly), { accessLevel: "read-only" })],
-        ["hub-introduced", devicePrincipal(String(hub), { admittedBy: "hub-roster" })],
+        ["unproved", devicePrincipal(String(unproved), { admittedBy: "hub-roster" })],
         ["agent-grant", devicePrincipal(String(grant), { origin: "octant-agent-access" })],
       ];
       const open = await waiting(host, fx, "refused-all");
@@ -1537,12 +1502,8 @@ describe("the workflow service's authority table", () => {
 
       const byWindow = await waiting(host, fx, "by-window");
       const byDevice = await waiting(host, fx, "by-device");
-      const byOwner = await waiting(host, fx, "by-owner");
       expect(signalOf(fx, fx.window, byWindow, "sig-window").status).toBe("done");
       expect(signalOf(fx, devicePrincipal(String(full)), byDevice, "sig-full")).toMatchObject({
-        status: "done",
-      });
-      expect(signalOf(fx, devicePrincipal(String(owner)), byOwner, "sig-owner")).toMatchObject({
         status: "done",
       });
       expect(actorOf(host, byWindow.runId, "step-settled")?.kind).toBe("local-user");

@@ -1,37 +1,18 @@
-// Exercise standalone installations and older roster entries on private listeners.
+// Proves who an installed computer is over its private listener.
 
 import { afterEach, describe, expect, it } from "vitest";
-import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
+import { HubTestNetwork, startHubTestHost } from "./hubHost.test-support";
 import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts/remote-access";
 import { createPinnedHubTransport } from "./pinnedHubTransport";
-import {
-  identifyInstalledComputer,
-  readMemberHello,
-  hubMemberAt,
-  rosterListsListener,
-} from "./memberHello";
+import { identifyInstalledComputer, readMemberHello } from "./memberHello";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const window = { kind: "local-window" } as const;
-
-async function joinSpoke(hub: HubTestHost, spoke: HubTestHost) {
-  const minted = hub.hub.mintJoinCode({ owner: false });
-  if (minted.status !== "minted") throw new Error(minted.status);
-  const started = await spoke.spoke.startJoin({ code: minted.code });
-  if (started.status !== "awaiting-approval") throw new Error(JSON.stringify(started));
-  const [pending] = hub.administration.listPendingPairings();
-  if (pending === undefined) throw new Error("The hub shows no pairing to approve.");
-  hub.administration.approvePairing({ ticketId: pending.ticketId });
-  const finished = await spoke.spoke.finishJoin(window);
-  if (finished.status !== "joined") throw new Error(JSON.stringify(finished));
-}
-
-describe("a member found by its listener address", () => {
-  it("verifies an installed computer through its private listener without enrolling either host", async () => {
+describe("an installed computer found by its listener address", () => {
+  it("verifies an installed computer through its private listener without linking either computer", async () => {
     const network = new HubTestNetwork();
     const target = await startHubTestHost({
       name: "Devbox",
@@ -88,34 +69,5 @@ describe("a member found by its listener address", () => {
       await readMemberHello({ member: { ...member, memberId: "other" }, transport, now: Date.now }),
     ).toEqual({ status: "unproven" });
     expect(target.direct.inventory().links).toEqual([]);
-    expect(target.hub.status().enabled).toBe(false);
   }, 60000);
-  it("stays listed for removal while the hub role is off, though no hello is believed from it then", async () => {
-    const network = new HubTestNetwork();
-    const hub = await startHubTestHost({
-      name: "Mac mini",
-      address: "100.101.102.103",
-      network,
-      cleanups,
-    });
-    const spoke = await startHubTestHost({
-      name: "Studio",
-      address: "100.101.102.105",
-      network,
-      cleanups,
-    });
-    if (hub.hub.enable(window).status !== "enabled") throw new Error("The hub did not start.");
-    await joinSpoke(hub, spoke);
-    const listener = { address: "100.101.102.105", port: 8443 };
-    expect(rosterListsListener(hub.state, listener)).toBe(true);
-    expect(hubMemberAt(hub.state, listener)).toBeDefined();
-
-    // The owner turns the hub off with the address-only member still listed,
-    // then retries its removal: the guard and the leave step must still see it.
-    expect(hub.hub.disable(window).status).toBe("disabled");
-
-    expect(rosterListsListener(hub.state, listener)).toBe(true);
-    expect(hubMemberAt(hub.state, listener)).toBeUndefined();
-    expect(rosterListsListener(hub.state, { address: "100.101.102.199", port: 8443 })).toBe(false);
-  }, 60_000);
 });

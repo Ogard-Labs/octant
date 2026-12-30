@@ -148,6 +148,7 @@ function workPort(isEnabled = true, readThread = () => folderThread) {
     uuid,
     resultText: () => "Found the regression.",
     isEnabled: () => isEnabled,
+    busy: () => false,
     readThread,
     startFirstTurn,
   });
@@ -240,6 +241,7 @@ describe("agent result delivery to a Work or Code parent", () => {
       uuid,
       resultText: () => "Found the regression.",
       isEnabled: () => true,
+      busy: () => false,
       readThread: () =>
         reads++ === 0
           ? folderThread
@@ -254,6 +256,26 @@ describe("agent result delivery to a Work or Code parent", () => {
     expect(startFirstTurn).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["is busy", true, { detail: "The parent thread is mid-turn.", parentRunning: true }],
+    ["does not fit the turn", false, { detail: "The working folder changed." }],
+  ])("says what holds a result back when the Work parent %s", async (_name, busy, expected) => {
+    const port = createFolderAgentResultDeliveryPort({
+      uuid,
+      resultText: () => "Found the regression.",
+      isEnabled: () => true,
+      busy: () => busy,
+      readThread: () => folderThread,
+      startFirstTurn: async () => {
+        throw new FolderTurnServiceError({
+          category: "stale",
+          message: "The working folder changed.",
+        });
+      },
+    });
+    expect(await port.dispatch([run])).toEqual({ kind: "deferred", ...expected });
+  });
+
   it("holds a Code parent's result while its session compacts, then delivers it", async () => {
     let compacting = true;
     const code = codePort(() => compacting);
@@ -261,6 +283,7 @@ describe("agent result delivery to a Work or Code parent", () => {
     expect(await code.port.dispatch([run])).toEqual({
       kind: "deferred",
       detail: "The parent thread's session is being compacted.",
+      parentRunning: true,
     });
     expect(code.stageEvidence).not.toHaveBeenCalled();
     expect(code.executeOperation).not.toHaveBeenCalled();
@@ -282,6 +305,7 @@ describe("agent result delivery to a Work or Code parent", () => {
     expect(await code.port.dispatch([run])).toEqual({
       kind: "deferred",
       detail: "This session is being compacted. Send again when it finishes.",
+      parentRunning: true,
     });
   });
 
@@ -460,6 +484,7 @@ describe("wording a result by who started its run", () => {
       resultText: () => "Done.",
       startedFromSideTask: fromSideTask,
       isEnabled: () => true,
+      busy: () => false,
       readThread: () => folderThread,
       startFirstTurn,
     }).dispatch([sideTaskRun]);

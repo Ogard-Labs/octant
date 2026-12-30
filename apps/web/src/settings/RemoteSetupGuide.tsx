@@ -31,9 +31,9 @@ const CHOICES: ReadonlyArray<{
 
 /** What the next step's button opens, in the row's one sentence. */
 const NEXT_STEP: Readonly<Record<RemoteSetupIntent, string>> = {
-  "control-host": "Turn on this computer's remote listener and pair a device.",
+  "control-host": "Turn on this computer's remote access and pair a device.",
   "server-command": "Register the server's SSH alias and login user.",
-  "server-folder": "Bind a folder on a registered server as a Project.",
+  "server-folder": "Use a folder on a server you added as a Project.",
 };
 
 /** Choosing a journey grants no access and starts no connection or command. */
@@ -66,7 +66,7 @@ export function RemoteSetupGuide(props: {
       ? "Files, providers and thread history stay on that computer."
       : intent === "server-command"
         ? "The thread and its history stay on this computer; the named SSH command runs on the server."
-        : "Only files and commands run on the server. Inference, approvals and thread history stay on this computer.";
+        : "Only files and commands run on the server. The model, approvals and thread history stay on this computer.";
   // One group: the choice and what it keeps where, how it works behind a fold,
   // the read-only checks and the next step as rows, then the two network
   // guides as folds. The steps and their notes stood open as a page of text,
@@ -109,9 +109,7 @@ export function RemoteSetupGuide(props: {
             {intent === "control-host" ? (
               <div className="remote-setup__details">
                 <ol className="remote-setup__steps">
-                  <li>
-                    Keep Octant running on that computer and turn on its private HTTPS listener.
-                  </li>
+                  <li>Keep Octant running on that computer and turn on its remote access.</li>
                   <li>Pair this device and confirm the request on that computer.</li>
                   <li>Open a thread and read its latest message before sending a first message.</li>
                 </ol>
@@ -178,7 +176,7 @@ export function RemoteSetupGuide(props: {
           {chosen === undefined ? null : intent === "control-host" && !props.canConfigureHost ? (
             <SettingRow
               description="Open Settings › Computers & devices in the Octant desktop app on that computer."
-              more="Listener and pairing controls are unavailable in this client."
+              more="Remote access and pairing cannot be set up from here."
               label="Next step"
               scope="host"
               settingId="remote-setup-next"
@@ -221,15 +219,15 @@ export function RemoteSetupGuide(props: {
           )}
           <SettingsFold
             title="Connect with Tailscale"
-            state="Over your own tailnet"
+            state="Over your own Tailscale network"
             settingId="tailscale-setup"
             focused={props.focusedSetting === "tailscale-setup"}
           >
             <ol className="remote-setup__steps">
               <li>
                 Install Tailscale on both computers or devices. Sign in from each Tailscale app to
-                join the same tailnet. On a headless devbox, run <code>tailscale up</code> and open
-                the sign-in URL it prints.
+                join the same Tailscale network, or tailnet. On a headless devbox, run{" "}
+                <code>tailscale up</code> and open the sign-in URL it prints.
                 <SettingsSetupAction
                   host={props.externalUrlHost}
                   href="https://tailscale.com/download"
@@ -240,7 +238,7 @@ export function RemoteSetupGuide(props: {
               <li>
                 Find the destination’s Tailscale IP or full MagicDNS name in the Tailscale app. From
                 the connecting computer, run <code>tailscale ping</code> followed by that name.
-                Allow the required SSH or Octant listener port in your tailnet access rules.
+                Allow the SSH port, or the port of remote access, in your tailnet access rules.
               </li>
               <li>
                 For a devbox, use its tailnet address in your SSH alias and choose a server
@@ -248,8 +246,8 @@ export function RemoteSetupGuide(props: {
                 access, enable HTTPS certificates in the tailnet and run <code>tailscale cert</code>{" "}
                 with that computer’s full MagicDNS name on that computer.{" "}
                 {props.canConfigureHost
-                  ? "In Remote listener, enter that name, choose My own certificate, and enter the certificate and key."
-                  : "In Remote listener in Settings on that computer, enter that name, choose My own certificate, and enter the certificate and key."}{" "}
+                  ? "In Remote access, enter that name, choose My own certificate, and enter the certificate and key."
+                  : "In Remote access in Settings on that computer, enter that name, choose My own certificate, and enter the certificate and key."}{" "}
                 {props.canConfigureHost
                   ? "Then pair the device under Pair a device."
                   : "Then pair this device."}
@@ -258,7 +256,7 @@ export function RemoteSetupGuide(props: {
           </SettingsFold>
           <SettingsFold
             title="Set up Cloudflare private routing"
-            state="Through Zero Trust"
+            state="Through your Cloudflare account"
             settingId="cloudflare-setup"
             focused={props.focusedSetting === "cloudflare-setup"}
           >
@@ -286,8 +284,8 @@ export function RemoteSetupGuide(props: {
                 address from that device, then continue to server registration. For an Octant
                 computer,
                 {props.canConfigureHost
-                  ? " enable its HTTPS listener on the routed private address and pair under Pair a device."
-                  : " enable its HTTPS listener on the routed private address in Settings on that computer, then pair this device."}{" "}
+                  ? " turn on its remote access at the routed private address and pair under Pair a device."
+                  : " turn on its remote access at the routed private address in Settings on that computer, then pair this device."}{" "}
                 Browser pairing needs a certificate trusted for that address.
               </li>
             </ol>

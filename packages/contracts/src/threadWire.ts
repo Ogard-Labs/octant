@@ -180,7 +180,6 @@ export const WIRE_THREAD_COMMAND = {
 
 const waitsSegment = `${checkout}-waits` as const;
 const waits = `/api/${waitsSegment}` as const;
-const ownerWake = `/api/hub/owner/${checkout}s/wake` as const;
 
 function headers<const Route extends string>(route: Route) {
   return {
@@ -241,6 +240,7 @@ export const PROJECT_CREATION = {
   folderCreated: "work-project-created",
   checkoutCreated: "code-project-created",
   checkoutAlreadyAdded: "code-project-already-added",
+  folderAlreadyAdded: "work-project-already-added",
 } as const;
 
 export const THREAD_PROTOCOL = {
@@ -265,8 +265,6 @@ export const THREAD_PROTOCOL = {
   waitsSegment,
   waits,
   stopWait: `${waits}/stop`,
-  ownerWakeRead: `${ownerWake}/read`,
-  ownerWakeChange: `${ownerWake}/change`,
   pullRequestThread: `/api/code/project-pull-requests/${folder}`,
   pullRequestWaitStopped: `${checkout}-pull-request-wait-stopped`,
   everyCheckoutThread: `every-${checkout}`,

@@ -1,3 +1,4 @@
+import { toolDisplayName } from "@octant/domain/tool-kinds";
 import type { TurnDiagnosticsReport, TurnFailureFacts } from "@octant/contracts";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -195,7 +196,7 @@ export function diagnosticsDashboard(
         bucket.toolCalls === 0 ? [] : [bucket.toolFailures / bucket.toolCalls],
       ),
     }),
-    tile("first-token-p95", "First token, slow (p95)", now.firstTokenP95s, {
+    tile("first-token-p95", "First token, slow", now.firstTokenP95s, {
       format: "number",
       unit: "s",
       digits: 2,
@@ -207,7 +208,7 @@ export function diagnosticsDashboard(
       good: "down",
       prior: before?.turnP50s,
     }),
-    tile("turn-p95", "Turn length, slow (p95)", now.turnP95s, {
+    tile("turn-p95", "Turn length, slow", now.turnP95s, {
       format: "duration",
       good: "down",
       prior: before?.turnP95s,
@@ -371,7 +372,7 @@ export function diagnosticsDashboard(
   const toolRows = report.tools
     .filter((tool) => tool.failed > 0)
     .map((tool) => ({
-      label: display.label(tool.toolName),
+      label: display.label(toolDisplayName(tool.toolName)),
       value: tool.failed,
       secondaryValue: tool.calls,
     }));
@@ -385,7 +386,7 @@ export function diagnosticsDashboard(
       ttftPoints.length === 0
         ? undefined
         : chart("first-token-over-time", "line", `Typical first token, by ${span}`, "duration", [
-            series("first-token", "First token (p50)", ttftPoints),
+            series("first-token", "First token, typical", ttftPoints),
           ]),
     speedOverTime:
       speedPoints.length === 0
@@ -395,7 +396,7 @@ export function diagnosticsDashboard(
             "line",
             `Typical speed in tokens per second, by ${span}`,
             "number",
-            [series("speed", "Speed (p50)", speedPoints)],
+            [series("speed", "Speed, typical", speedPoints)],
           ),
     // Ranked bars keep a model's full name, which a grouped chart's axis cuts.
     firstTokenByModel:
@@ -408,8 +409,8 @@ export function diagnosticsDashboard(
               value: round(row.p50 / 1_000, "duration"),
               secondaryValue: round(row.p95 / 1_000, "duration"),
             })),
-            "Typical (p50), seconds",
-            "Slow (p95), seconds",
+            "Typical, seconds",
+            "Slow, seconds",
             "neutral",
           ),
     speedByModel:
@@ -422,8 +423,8 @@ export function diagnosticsDashboard(
               value: row.p50,
               secondaryValue: row.p95,
             })),
-            "Typical (p50), tokens per second",
-            "Fast (p95), tokens per second",
+            "Typical, tokens per second",
+            "Fast, tokens per second",
             "neutral",
           ),
     failureCauses:

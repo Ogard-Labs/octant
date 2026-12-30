@@ -11,6 +11,7 @@ import {
   enabledModes,
   threadRoute,
   modelRolesRouteHelpers,
+  nativeHarnessApprovalLine,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   folderAccessOf,
@@ -86,7 +87,7 @@ import { isRoutineHostScope } from "../routineHostScope";
 import { stableCodeFileId } from "./checkoutThreads";
 import { readFolderlessThreadView } from "../folderless/folderlessThreadService";
 import { FolderThreadProjection } from "../folder/folderThreadProjection";
-import { awaitsLeadApproval } from "../harness/leadApprovalAttention";
+import { awaitsLeadApproval, leadApprovalFor } from "../harness/leadApprovalAttention";
 import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
 import { ManagedWorktreeSetReceiptStore } from "../checkout/managedWorktreeSetReceiptStore";
 import {
@@ -366,7 +367,7 @@ export function authorizeScopedAgentRunCreation(
  * routes. A window here is judged by its own workspace, as before. A device
  * the host's own person paired at Full is that person, so it reaches any
  * thread whose Project is active on this host, as it reaches the thread's live
- * tasks. Every other device (a narrower level, one the hub introduced, an
+ * tasks. Every other device (a narrower level, an unproved one, an
  * agent grant) is refused here as well as by the remote action catalogue.
  */
 export function createAgentRunRouteAuthority(input: {
@@ -965,6 +966,30 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       },
       threadId,
     );
+  const readThreadHarnessPendingApproval = (
+    threadId: string,
+  ):
+    | {
+        readonly approvalId: string;
+        readonly requestedAt: string;
+        readonly summary: string;
+      }
+    | undefined => {
+    const pending = leadApprovalFor(
+      {
+        approvals: nativeHarnessApprovals,
+        sessions: nativeHarnessSessions,
+      },
+      threadId,
+    );
+    if (pending === undefined) return undefined;
+    const summary = nativeHarnessApprovalLine(pending.approval);
+    return {
+      approvalId: String(pending.approval.id),
+      requestedAt: pending.approval.askedAt,
+      summary,
+    };
+  };
   // Follow-up suggestions ride the same per-turn hooks as the harness, but
   // on every provider: any model can end a reply with the block, and the
   // chips it becomes are the thread's, not the harness session's.
@@ -1101,6 +1126,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       threadId: string,
     ) => Parameters<NativeHarnessRouter["resolve"]>[0]["coordinator"];
   } = {};
+  // Result delivery is built after every mode's thread service; until it is,
+  // no result is known to be held.
+  const agentResultHolds: { read?: (run: AgentRun) => string | undefined } = {};
   // Read per call: the service is built after this wiring, before any child runs.
   const spendService = (): SpendCeilingService => {
     const service = spendCeilingHolder.service;
@@ -1114,6 +1142,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       spendService().settle(input)) as SpendCeilingService["settle"],
     abandon: ((input: Parameters<SpendCeilingService["abandon"]>[0]) =>
       spendService().abandon(input)) as SpendCeilingService["abandon"],
+    snapshot: ((input: Parameters<SpendCeilingService["snapshot"]>[0]) =>
+      spendService().snapshot(input)) as SpendCeilingService["snapshot"],
     // A summary a runtime's driver prepared ahead of time on a second process
     // is the thread's spend, recorded where its ceilings read committed spend.
     recordBackgroundSummaryUsage: backgroundSummaryUsageRecorder({
@@ -1301,7 +1331,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     parentReadsHub: (run, windowId) => {
       if (isRestrictedDeviceScope(windowId)) return false;
       const parentId = String(run.parentThreadId);
-      // A coordinator's own turn reads hub members on the routine's scope too,
+      // A coordinator's own turn reads linked computers on the routine's scope too,
       // so only the person branch leaves that scope out.
       const person =
         !isRoutineHostScope(windowId) &&
@@ -1937,12 +1967,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       return instance !== undefined && isNativeHarnessDriverKind(instance.driverKind);
     },
   });
-  // Hub membership is wired after this scope, so computer-link tool calls and
+  // Computer links are wired after this scope, so computer-link tool calls and
   // linked-computer listings reach it through a holder wireRemote fills.
   const computerLinksHolder: {
-    /** An agent's request to link a computer, and its forgetting one; filled with the hub side. */
+    /** An agent's request to link a computer, and its forgetting one; filled with the links. */
     computers?: ComputerLinksPort;
-    /** Linked computers on this host's roster, for Environment Reads. */
+    /** The computers this host is linked to, for Environment Reads. */
     listLinkedEnvironments?: () => Promise<
       ReadonlyArray<{
         readonly memberId: string;
@@ -2403,6 +2433,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     // own paired device, the thread's active Project), never from a scope
     // the caller supplied.
     ...agentRunRouteAuthority,
+    resultHeldBecause: (run) => agentResultHolds.read?.(run),
     coordinatorWorkers: (coordinatorThreadId) =>
       coordinatorWorkersHolder.read?.(coordinatorThreadId),
     resolveCenterContext: ({ parentThreadId, mode, requestId, workspaceReceipt }) =>
@@ -2481,6 +2512,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ),
     agentRunChildWorktree,
     agentRunLiveConversations,
+    agentResultHolds,
     agentRunOrchestration,
     agentRunProcessSupervisor,
     agentRunRouteDependencies,
@@ -2518,6 +2550,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     spendCeilingHolder,
     structuredOutputs,
     threadAwaitsHarnessApproval,
+    readThreadHarnessPendingApproval,
     threadFollowUpSuggestions,
     turnMetrics,
   };

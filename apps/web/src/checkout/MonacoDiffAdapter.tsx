@@ -3,7 +3,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EditorTypographyProjection } from "@octant/theme/typography";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 import { useTypographyProjection } from "../theme/TypographyProvider";
-import type { MonacoDiffRuntime, MonacoDiffSession } from "./MonacoEditorAdapter";
+import type {
+  MonacoDiffLineNumbers,
+  MonacoDiffRuntime,
+  MonacoDiffSession,
+} from "./MonacoEditorAdapter";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface MonacoDiffAdapterProps {
@@ -20,6 +24,7 @@ export interface MonacoDiffAdapterProps {
     readonly side: "original" | "modified";
     readonly line: number;
   }) => void;
+  readonly lineNumbers?: MonacoDiffLineNumbers;
   readonly typography?: EditorTypographyProjection;
   readonly lineAttribution?: ReadonlyArray<CodeReviewLineMark & { readonly line: number }>;
 }
@@ -76,6 +81,8 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
         if (disposed) mounted.dispose();
         else {
           session.current = mounted;
+          if (latestProps.current.lineNumbers !== undefined)
+            mounted.setLineNumbers?.(latestProps.current.lineNumbers);
           mounted.setLineAttribution?.(latestProps.current.lineAttribution ?? []);
           latestProps.current.onReadyChange?.(true);
         }
@@ -95,6 +102,9 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
     () => session.current?.setValues({ original: props.original, modified: props.modified }),
     [props.modified, props.original],
   );
+  useEffect(() => {
+    if (props.lineNumbers !== undefined) session.current?.setLineNumbers?.(props.lineNumbers);
+  }, [props.lineNumbers]);
   useEffect(
     () => session.current?.setRenderSideBySide(props.renderSideBySide),
     [props.renderSideBySide],

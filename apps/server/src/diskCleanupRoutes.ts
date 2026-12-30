@@ -93,8 +93,8 @@ export interface DiskCleanupRouteDependencies {
 /**
  * Settings › Worktrees › Worktrees on this computer, and Data & storage › Xcode builds. The lists
  * name folders on this computer and removal deletes from its disk, so only a
- * window on this host or a device the host's own person paired may ask; a
- * hub-introduced or restricted device is refused. The last scan is kept in
+ * window on this host or a device the host's own person paired may ask; an
+ * unproved or restricted device is refused. The last scan is kept in
  * memory only, never journaled, and one scan runs at a time.
  */
 export function createDiskCleanupRouteHandler(dependencies: DiskCleanupRouteDependencies) {

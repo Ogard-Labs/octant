@@ -8,6 +8,7 @@ import {
   decodeExtensionPackageManifest,
   type ExtensionActivationState,
   type ExtensionDiagnostic,
+  type ExtensionFailedStart,
   type ExtensionPackageManifest,
   type ExtensionPackageState,
   type ExtensionPublisherKeyFingerprint,
@@ -111,6 +112,12 @@ export interface ProjectedExtensionRecord {
   readonly sourceUpdate?: ProjectedExtensionSourceUpdate;
   readonly draining: boolean;
   readonly broken: boolean;
+  /**
+   * Set while `quarantined` and `broken` both stand only because an MCP server
+   * did not start, took too long or ended by itself. A person may lift that
+   * hold to try again. Any other cause drops this, and the hold then stays.
+   */
+  readonly failedStart?: ExtensionFailedStart;
   readonly unavailable: boolean;
   readonly interrupted: boolean;
   readonly waiting: boolean;
@@ -351,7 +358,7 @@ function applyLifecycle(
           }
         : {};
       return withPublisherStanding({
-        ...withoutSourceUpdate(withoutPending(next)),
+        ...withoutFailedStart(withoutSourceUpdate(withoutPending(next))),
         ...installMeta,
         // Lost trust is the whole hold for a publisher's key; the state
         // says quarantined only where a review or an admission is owed.
@@ -409,7 +416,7 @@ function applyLifecycle(
     }
     case "rollback-selected":
       return withPublisherStanding({
-        ...withoutSourceUpdate(withoutPending(next)),
+        ...withoutFailedStart(withoutSourceUpdate(withoutPending(next))),
         grantsEnded: { sequence: lastSequence, reason: "rolled-back" },
         lifecycleState: holdsProviderDriver(payload.manifest) ? "quarantined" : "installed",
         current: payload.manifest,
@@ -518,7 +525,7 @@ function applyLifecycle(
       const selected =
         next.current?.version === payload.version && next.current.digest === payload.digest;
       return {
-        ...next,
+        ...(selected ? withoutFailedStart(next) : next),
         lifecycleState: selected ? "broken" : next.lifecycleState,
         versions: next.versions.map((version) =>
           version.manifest.version === payload.version && version.manifest.digest === payload.digest
@@ -548,7 +555,24 @@ function applyLifecycle(
           ? next
           : { ...next, diagnostics: appendDiagnostic(next.diagnostics, payload.reason) };
       }
-      return applyRuntimeState(next, payload.state, payload.reason);
+      return applyRuntimeState(
+        next,
+        payload.state,
+        payload.reason,
+        failedStartOf(next, payload.componentId, payload.reason?.code),
+      );
+    case "failed-start-cleared":
+      return next.failedStart === undefined
+        ? next
+        : {
+            ...withoutFailedStart(next),
+            quarantined: false,
+            broken: false,
+            lifecycleState:
+              next.lifecycleState === "quarantined" || next.lifecycleState === "broken"
+                ? "installed"
+                : next.lifecycleState,
+          };
     case "package-inspected":
     case "install-requested":
     case "update-requested":
@@ -574,9 +598,14 @@ function applyRuntimeState(
     | "interrupted"
     | "waiting",
   reason?: ExtensionDiagnostic,
+  failedStart?: ExtensionFailedStart,
 ): ProjectedExtensionRecord {
+  const holds = state === "quarantined" || state === "broken" || state === "crashed";
+  const heldForAnotherReason =
+    (record.quarantined || record.broken) && record.failedStart === undefined;
   return {
-    ...record,
+    ...(holds ? withoutFailedStart(record) : record),
+    ...(holds && failedStart !== undefined && !heldForAnotherReason ? { failedStart } : {}),
     lifecycleState:
       state === "effective" || state === "starting" || state === "ready" || state === "stopped"
         ? "installed"
@@ -594,6 +623,35 @@ function applyRuntimeState(
     diagnostics:
       reason === undefined ? record.diagnostics : appendDiagnostic(record.diagnostics, reason),
   };
+}
+
+const FAILED_STARTS: Readonly<Record<string, ExtensionFailedStart>> = {
+  "runtime-process-start-failed": "did-not-start",
+  "runtime-startup-timeout": "timed-out",
+  "runtime-process-crashed": "ended",
+};
+
+/**
+ * Which of an MCP server's own failures a runtime reason records. A refused
+ * launch (`runtime-startup-failed`) is not one: it also covers a package whose
+ * files or owner no longer match, which no retry may lift.
+ */
+function failedStartOf(
+  record: ProjectedExtensionRecord,
+  componentId: string,
+  code: string | undefined,
+): ExtensionFailedStart | undefined {
+  if (code === undefined || !Object.hasOwn(FAILED_STARTS, code)) return undefined;
+  return record.current?.components.some(
+    (component) => String(component.id) === String(componentId) && component.kind === "mcp-server",
+  )
+    ? FAILED_STARTS[code]
+    : undefined;
+}
+
+function withoutFailedStart(record: ProjectedExtensionRecord): ProjectedExtensionRecord {
+  const { failedStart: _ended, ...rest } = record;
+  return rest;
 }
 
 function projectPackageState(record: ProjectedExtensionRecord): ExtensionPackageState {
@@ -622,6 +680,7 @@ function projectPackageState(record: ProjectedExtensionRecord): ExtensionPackage
     ...(manifest.provenance.npm === undefined ? {} : { npm: manifest.provenance.npm }),
     ...(publisherState(record) === undefined ? {} : { publisher: publisherState(record) }),
     ...(updatedState(record) === undefined ? {} : { updated: updatedState(record) }),
+    ...(record.failedStart === undefined ? {} : { failedStart: record.failedStart }),
     components: manifest.components.map((component) => {
       const desired = record.componentDesired[component.id] ?? false;
       const componentActivation = activation(

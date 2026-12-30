@@ -102,19 +102,17 @@
   margin-block: auto;
 }
 
-/* Its Check again is every tool state's action: 32px, its label the
-   sentence's size, so it never reads louder than the title above it. */
-.run-debug__body > .shell-state [data-slot="empty-content"] > [data-slot="button"] {
-  font-size: var(--oct-text-xs);
+/* Its buttons are every tool state's action: 32px, the label the sentence's
+   size, so neither reads louder than the title above them. */
+.run-debug__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--oct-space-2);
 }
 
-/* "check again" is a word of the sentence, not a button beside it: at the
-   button's 28px and 8px sides it stood apart from "then" and its full stop. */
-.run-debug__body > .shell-state [data-slot="empty-description"] > [data-variant="link"] {
-  height: auto;
-  padding: 0;
-  vertical-align: baseline;
-  font-size: inherit;
+.run-debug__body > .shell-state [data-slot="empty-content"] [data-slot="button"] {
+  font-size: var(--oct-text-xs);
 }
 
 .run-debug__line {

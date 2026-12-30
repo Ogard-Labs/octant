@@ -162,7 +162,7 @@ describe("XtermTerminalAdapter", () => {
           document.getElementById(terminal.getAttribute("aria-describedby") ?? "")?.textContent ??
           "";
 
-        expect(text).toBe("Ctrl+K leaves the terminal · Ctrl+Shift+Escape goes back");
+        expect(text).toBe("Ctrl+K or Ctrl+Shift+Escape leaves the terminal");
       } finally {
         localStorage.removeItem("octant.keybindings.v1");
       }

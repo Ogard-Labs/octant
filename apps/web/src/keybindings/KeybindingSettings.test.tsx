@@ -224,7 +224,7 @@ describe("KeybindingSettings", () => {
 
     const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
     await user.click(zen);
-    expect(zen).toHaveTextContent("Press the keys…");
+    expect(zen).toHaveTextContent("Press the keys, or Esc to cancel");
     fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 
     expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "Mod+Alt+J" });
@@ -359,7 +359,7 @@ describe("KeybindingSettings", () => {
     await user.click(next);
     // A bare Escape cancels recording; one held with a modifier is the chord.
     fireEvent.keyDown(next, { key: "Escape" });
-    expect(next).not.toHaveTextContent("Press the keys…");
+    expect(next).not.toHaveTextContent("Press the keys, or Esc to cancel");
     await user.click(next);
     fireEvent.keyDown(next, { key: "Escape", altKey: true });
 
@@ -419,7 +419,13 @@ describe("KeybindingSettings", () => {
   it("names the action that will not run when two share a chord", () => {
     renderSettings(memoryStore('{"code-file-search":"Mod+K"}'));
 
-    expect(screen.getByRole("note")).toHaveTextContent(/Shares .* with Open the command palette/);
+    const notes = screen.getAllByRole("note").map((note) => note.textContent);
+    expect(notes).toHaveLength(2);
+    expect(notes).toContainEqual(
+      expect.stringMatching(/Shares .* with Open the command palette and will not run/),
+    );
+    // The row that keeps the keys says so too.
+    expect(notes).toContain("Find a file by name uses these keys too and will not run.");
   });
 
   it("shows no warning when a Review-page key shares a chord with a global action", () => {

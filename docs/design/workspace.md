@@ -85,7 +85,7 @@ single-click continuation, and preservation of the composer draft.
 In an existing thread, choose **+ → Thread info** in the composer to open the
 panel above the message, titled **Thread info** in the group label a menu names
 its groups with, so it does not read as one more row (2026-12-29). The plus that opened it looks
-pressed while it is open, and **Continue elsewhere** and **Recap** say in a
+pressed while it is open and takes the focus back when Escape closes the panel, and **Continue elsewhere** and **Recap** say in a
 second line what they do, since their names alone did not (2026-12-28). It shows
 the active thread’s
 [turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
@@ -93,7 +93,8 @@ the active thread’s
 composer menus’ edge, corner and
 4px inset, 288px wide and never wider than the line, with rows 30px tall that
 answer the pointer across their whole width. A row is its name leading, and at
-the trailing edge its current value in muted ink and its arrow. The level in
+the trailing edge its current value in muted ink and one 16px arrow, the last thing in the row
+and the same on every row that opens something, **Continue elsewhere** too. The level in
 force heads the menu, its name over where it came from ("Matches your
 default"), and a hairline closes that group. A row that opens in place
 (**Access details**, **Credential commands**, **Active secrets**, **Provider cloud sessions**)
@@ -171,9 +172,9 @@ paired browser can copy its already authenticated origin's task link. A missing
 browser-verifiable listener offers the existing paired app's task selection
 instead; opening the flow never pairs a device or enables a listener. Changing
 screens never moves execution. Moving a thread to another of the person's
-computers is its own owner-signed act, started from the thread's Environment
+computers is its own act, started from the thread's Environment
 tool (its folder row), under
-[Hub and spokes: moving a thread](hub-and-spokes.md#moving-a-thread-to-another-member).
+[Moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation).
 
 ## Navigation and Projects
 
@@ -375,7 +376,11 @@ actions stand before it, as in a thread's header (see
 [Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), so where they run ("Run in") stays
 reachable outside a thread; **Relink folder** and **Archive Project** (Archive on a
 Chat Project) wait in a **More Project actions** menu at its right, and
-Archive keeps its confirmation. When the Project's folder is unavailable,
+Archive asks first, from the page and from the sidebar's row alike: "Archive
+harbor?" says how many threads leave the sidebar with the Project, how many of
+them wait for the person or are still working, and that nothing is deleted.
+Once archived, a toast offers **Undo** for five seconds. An archived or stale
+Project's name is plain text, not a field. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 Under the header the page has three tabs, each as wide as the header, in the page's one
 column ([One column](../../DESIGN.md#page-shell)):
@@ -383,7 +388,14 @@ column ([One column](../../DESIGN.md#page-shell)):
 - **Threads**, where the page opens: the Project's threads, with the Repository
   card (Folders on a Work Project) beside them, 304px wide, at 880px of page
   width and up and under them below that. The tab names the list, so the list
-  is headed by what it holds ("3 threads · 1 needs you").
+  is headed by what it holds ("3 threads · 1 needs you"). A Work Project's tab
+  goes on with what its `STATUS.md` and its folder say: one section each for what is
+  in the folder, what Octant produced, approvals, versions, validation and
+  exports, drawn only when it holds something or could not be read. Two folded
+  rows end it, **Research** and **Continue in another Project** (a proposed
+  thread there that starts from an artifact made here); a proposal that waits
+  stands open above them. The page has no form for a new thread, since **New
+  thread** at its top is that, and none for writing a file.
 - **Memory & instructions** (one word where only one of them is there): what
   agents remember, the Project's instructions, and the switch that lets agents
   write memory without asking.
@@ -430,8 +442,8 @@ labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. The Repository card is the page's one
 card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
-Project's **Coordinator and workers** row comes first under Settings.
-It holds **Board survey**, **Starting workers**, **Automatic worker review**
+or Work Project's **Coordinator and workers** row comes first under Settings.
+A Code Project's holds **Board survey**, **Starting workers**, **Automatic worker review**
 and **Show workers**. The
 survey heading ends in a refresh control. The row names the designated
 coordinator and says it always proposes. Hosts without board surveys show
@@ -481,7 +493,8 @@ thread's own time through the sidebar row's formatter, so the page and the
 sidebar never give one thread two ages (the Board card's last activity said
 `6m` beside a sidebar row's `1d`); the card's time stands in only for a
 thread the sidebar does not list.
-The date and time are Last activity in Details. **Pin** takes the age's place while the pointer is on the
+The date and time are Last activity in Details, whose labels are the interface's
+type on one line with their values. **Pin** takes the age's place while the pointer is on the
 row or the row holds focus, so the age carries no tooltip, and a screen reader
 still reads it; on a touch screen Pin stands in a slot of its own beside the
 age. At
@@ -668,8 +681,11 @@ search field, by title or Project name, beside its Project filter. Search
 narrows the rows read so far, and while older ones remain the empty line says
 so ("None of the archived threads shown so far match the search.") with
 **Show older** under it. With nothing archived the page says what brings a
-thread here and what takes it back ("Threads you archive, or leave settled past
-the time set in Settings, stay here until you restore them."). It has no button: nothing is done from an empty archive.
+thread here and what takes it back ("Projects and threads you archive, and
+threads left settled past the time set in Settings, stay here until you restore
+them."). It has no button: nothing is done from an empty archive.
+Archived Projects stand first, under **Projects**, each with its mark, its name
+and **Restore**; search and the Project filter narrow them too.
 A tab restored on an archived Code thread reads that thread by id to name it.
 
 **Working** (followed by the threads waiting on pull requests), **Snoozed** and
@@ -824,11 +840,26 @@ Work list opens in Chat
 The pane's header names the Code or Work Project and offers Conversation and
 Overview after the name, where a thread's title stands
 ([Navigation and Projects](#navigation-and-projects)).
-The conversation, on Code and on Work alike, stays outside every list and count
-of threads: the sidebar, the palette, thread search by title, the Project page's
-Threads, finished threads, the thread lists in Settings, status buckets, and the
-Board. Its Project opens it, and the Project's row says when it holds something
-new. Search in transcripts still finds what was said in it, and a sandbox
+The conversation, on Code and on Work alike, stays outside ordinary thread
+counts and lists: the command palette, thread search by title, the Project
+page's Threads, finished threads, the thread lists in Settings, status counts,
+and the Board. In the desktop sidebar it has explicit, filterable navigation
+entries governed by **Project conversations** (shown by default):
+
+- In **Projects**, every eligible expanded active Code or Work Project shows
+  one **Project conversation** row first, before named coordinators and
+  ordinary threads. A Project with zero threads shows it too. Clicking it opens
+  the permanent Project conversation explicitly, even when Work ordinarily
+  opens Overview. Rendering the sidebar never creates, mutates, or runs a
+  thread, and an untouched shortcut row never takes ownership of workers or
+  inflates ordinary thread counts.
+- In **Activity**, each _used_ permanent Project conversation appears once by
+  activity (with its Project name, conversation icon, and "Project
+  conversation" label), and never populates Activity for untouched Projects. It
+  can be pinned and unpinned in Activity independently of the icon rail, and
+  opening it returns to the same conversation.
+
+Search in transcripts still finds what was said in it, and a sandbox
 restriction on it is named "Project conversation" in Settings.
 Opening Conversation gets or creates the Project’s permanent coordinator on
 demand (Code Projects default to Conversation; Work Projects default to
@@ -877,8 +908,10 @@ second pane, preserving the Project draft. A narrow window opens the worker in
 place and offers a return to the Project conversation. Read state and pending
 decisions are independent. **Load earlier reports** adds the next older page.
 With Show workers off for the sidebar, working and needs-you counts for the
-Project conversation's hidden workers appear on the Project row even when its
-thread list is closed. The Status row setting controls those marks.
+Project conversation's hidden workers appear on its visible Project conversation
+row, or on the Project row when the conversation row is hidden or collapsed
+(rolled up with the Project's threads without duplicating totals). The Status
+row setting controls those marks.
 If a default open fails, ordinary opens show Overview for the rest of the window
 session. Conversation and the pinned shortcut retry, and a successful retry
 restores ordinary opens. [Coordinator threads](coordinator-threads.md) owns
@@ -897,34 +930,55 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   **Show workers** (below) lists them
   outside the coordinator again. Hiding changes only where a worker is listed,
   never what it may do or who sees its requests.
-- **Sidebar.** A Code Project with coordinators shows a **Coordinators**
-  section at the top of its Project tree, above its other threads. Each
-  coordinator row has the coordinator mark in place of the thread icon. Visible
-  named coordinators and visible permanent Project conversations also carry a
-  concise, timestamped progress line derived strictly from existing turns and
-  host facts (what changed, what is happening next, or what is blocked), with
-  no model work on sidebar open, scroll, or refresh. When a Project's permanent
-  conversation is collapsed or not listed separately, its Project row shows the
-  permitted progress line alongside hidden worker counts without repeating it
-  on two rows; ordinary threads keep their existing presentation. Live counts,
-  failures, outstanding requests, checks, and completion remain under host
-  control so newer contradicting events retire stale summaries, and display
-  masking/viewer access rules apply across desktop, Navigator, and mobile.
-  With Show workers off for the sidebar (the default) the row is alone: its workers
-  are listed neither under it nor among the Project's other threads, and the
-  row always reports how many of them are working and how many need input,
-  through the [sidebar status policy](#sidebar-thread-status), so a hidden
-  worker never hides a request. It says them in the groups' own words ("1 needs
-  you, 2 working"; "2 need you"). With it on, the row has a fold button
-  (`aria-expanded`) that shows or hides its workers beneath it; folded, the row
-  reports the same counts. Its workers are listed only under it, never again
-  among the Project's other threads; finished workers follow the ordinary
+- **Sidebar.** Inside each expanded active Code or Work Project, rows appear in
+  a single compact hierarchy with no extra visible sub-heading: **Project
+  conversation** first (when **Project conversations** is shown), then named
+  single-Project coordinators, then ordinary threads in their existing order
+  and checkout groups. **No Project** remains for standalone threads. Named
+  coordinators whose recorded scope spans more than one Project appear once in
+  a collapsible **Across Projects** section above the Projects tree (showing
+  compact Project scope and worker/decision counts), which stays hidden
+  whenever empty; a coordinator with several folders inside one Project stays
+  in that Project, and scope changes preserve selection, drafts, and navigation
+  history. Distinct accessible icons distinguish Project conversations, named
+  coordinators, workers, and regular threads. Every selected row has the same
+  flat neutral fill, and keyboard focus has its own indicator.
+  Visible named coordinators and visible permanent Project conversations also
+  carry a concise, timestamped progress line derived strictly from existing
+  turns and host facts (what changed, what is happening next, or what is
+  blocked), with no model work on sidebar open, scroll, or refresh. When a
+  Project's permanent conversation is collapsed or not listed separately, its
+  Project row shows the permitted progress line alongside hidden worker counts
+  without repeating them on two rows; ordinary threads keep their existing
+  presentation. Live counts, failures, outstanding requests, checks, and
+  completion remain under host control so newer contradicting events retire
+  stale summaries, and display masking/viewer access rules apply across
+  desktop, Navigator, and mobile.
+  With Show workers off for the sidebar (the default) each owner row is alone:
+  its workers are listed neither under it nor among the Project's other
+  threads, and the owner row reports how many of them are working and how many
+  need input, through the [sidebar status policy](#sidebar-thread-status), so a
+  hidden worker never hides a request. It says them in the groups' own words
+  ("1 needs you, 2 working"; "2 need you"). When collapsed, the Project row
+  rolls up those counts without duplicating workers or totals. With worker
+  listing on (decided by each worker's destination Project through Settings ›
+  Orchestration › Coordinators › Show workers and any per-Project override,
+  consistently across Work and Code), the owner row has a fold button
+  (`aria-expanded`) that shows or hides its workers beneath it, naming a
+  worker's destination Project when it runs in another Project; folded, the
+  owner reports the same counts. Permanent Project conversations and Across
+  Projects coordinators are owner rows too. An owner's workers are listed only
+  under it, never again among the Project's other threads; finished workers
+  follow the ordinary
   completion and settle rules. The window remembers each coordinator's fold
   state as session storage. A worker whose coordinator is not listed (stopped
   coordinating, archived, settled, or hidden by sidebar filters while worker
   listing is on) stays listed once with its owner context under its destination
-  Project in Projects or in Activity. The Project's designated board survey
-  coordinator is listed among its coordinators.
+  Project in Projects or in Activity, and an unlisted worker with a pending
+  decision stays reachable once under **Needs you** (or under its destination
+  Project when its owner is hidden) without opting the person into routine
+  worker rows. The Project's designated board survey coordinator is listed
+  among its coordinators.
 - **Sidebar visibility filters.** The sidebar filter menu offers independent
   **Project conversations** and **Named coordinators** checkboxes (both shown
   by default and persisted across reloads and view changes), alongside **Only
@@ -938,11 +992,20 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   keeps Pin to rail, active panes, open drafts, search, Needs you, and Inbox
   independent. An empty filtered list explains that nothing was deleted and
   offers **Clear filters**.
-- **List.** Coordinators are listed under **Pinned**, with the status
-  headings on or off. Workers
-  are left out unless Show workers lists them in the sidebar, and then keep
-  their ordinary places, with their coordinator's name as secondary text on
-  the row.
+- **List.** Activity remains the default arrangement when no saved choice
+  exists. Named coordinators stay under **Pinned** while coordinating (once per
+  assignment, with Project or compact multi-Project scope, worker counts, and
+  request summary, alongside manual pins and honoring the hide-section-headings
+  preference). Used permanent Project conversations appear by activity when
+  **Project conversations** is enabled, and can be pinned or unpinned in
+  Activity independently of the icon rail. **Needs you** gives one actionable
+  route per pending decision. That includes workers hidden by listing
+  preferences, with their destination Project and owner named when permitted. A
+  pinned parent shows count summaries without duplicating the action; opening reaches
+  the original worker or decision, honors existing approval rules, and clears
+  only when resolved. Routine workers stay out unless Show workers lists them
+  for their destination Project, in which case each appears by its own state
+  with its coordinator named on the row.
 - **Board.** A coordinator is never a board card: the host's board read
   leaves it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the
@@ -985,10 +1048,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A Chat or Work thread's row menu carries the same **Continue after restart**
   checkbox, and a Work thread's the **Wake when a message arrives** checkbox.
   The same items appear in a Code thread pane's header menu (right-click the
-  header), above Close pane, through the same handlers. A Chat or Code
-  thread's own menu (the **…** Thread actions button) stands in the pane's
+  header), above Close pane, through the same handlers. A thread's
+  own menu (the **…** Thread actions button) stands in the pane's
   header, before the panel toggles; the receipt line an action leaves stays
-  above the transcript. In both modes it leads with the row's **Pin to
+  above the transcript. In every mode it leads with the row's **Pin to
   sidebar**, **Settle** and **Snooze…**, in the row's own words and through its
   handlers, so a thread just read is put away from where it was read
   (maintainer decision, 2026-12-23). Under a line come **Share as link…**,
@@ -1180,10 +1243,6 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   same cards and decide them as a window does (maintainer decision, 2026-11-12;
   not built yet: today they are read-only there, with "Approve at a window on
   this computer" and no decision).
-- **Owner devices.** The owner access recovery screen (phone, and a browser's
-  owner section) shows a chosen Code thread's **Wake when a message arrives**
-  and, on a worker, **Wake for coordinator**, each change under its own fresh
-  unlock; the coordinator role is never there.
 - **Needs you.** A worker's row in Needs you and the Inbox shows the worker
   mark and "via" its coordinator beside the worker's title, from the window's
   thread list. Requests are never hidden by Show workers.
@@ -1295,7 +1354,8 @@ cannot rank the same facts differently.
   once the named reset has passed on its clock, on the row's minute tick. A
   snoozed or settled thread says where it rests instead. A Work turn stopped
   on a limit, a stop a move released included, is therefore not reported as
-  waiting on the person unless a request or a child also waits, so it raises no
+  waiting on the person unless a request or a child the person must start also
+  waits (one that starts by itself counts as working), so it raises no
   Needs you row, Inbox entry or early wake, as in Chat and Code. The receipt of
   a side task that started a thread still reads such a child as needing the
   person.
@@ -1589,8 +1649,12 @@ chooser or Review popover updates at each minute boundary and when the
 window returns. Keep focus on the same choice or an adjacent choice if it
 disappears. Count a relative snooze from the press, including the seconds.
 Use the preferred
-clock or the locale default for menu and palette times, the custom preview
-and wake tooltips. Pad the hour on a 24-hour clock (09:00). Let the locale
+clock or the locale default for menu and palette times and wake tooltips. The
+custom step draws the date and time in the browser's own fields, in the
+computer's order and clock, which a page cannot read. The line under them
+therefore never writes the date or the time a second way: it says the weekday,
+how far off the time is and the time zone ("Wakes Wednesday, in 15 hours
+(GMT+1)"). Pad the hour on a 24-hour clock (09:00). Let the locale
 supply the day period on a 12-hour clock.
 
 **Indefinitely** has no timed wake. It keeps all the early wakes above,
@@ -1676,8 +1740,9 @@ finished child's result is unread. The pull request rules wait until the
 result is acknowledged.
 
 A pending report does not block settlement when the parent cannot receive it
-because a Work thread is marked Done, the mode is off or the Code worktree
-has been cleaned up. A report waiting only for the parent's turn to end
+because a Work thread is marked Done, the mode is off, the Code worktree
+has been cleaned up or a Work thread refuses the turn for a reason its running
+turn does not explain. A report waiting only for the parent's turn to end
 blocks settlement until delivery. A refused **Settle** request must be made
 again. Automatic rules check eligibility on their next pass. If the person
 continues a child after the parent settles, the child's report brings the
@@ -1695,7 +1760,9 @@ starts, so that turn does not hide the thread again. A report the thread cannot
 take yet changes neither rest, however often it is retried. A remote helper's
 result keeps the snooze the same way, in Work and Code, and waits while the
 parent is marked Done ([Agent runs](agent-runs.md#delegation-and-managed-child-runs)).
-Managed child results are not changed by this.
+A managed child result ends the snooze and brings a settled Work thread back,
+but only when its turn is admitted. A result the thread cannot take yet leaves
+it settled, however often it is retried.
 
 One host sweep archives
 completed threads of every mode once their completion is older than the
@@ -1986,7 +2053,7 @@ returns both on the list rows it already serves (`readThrough`, `markedUnread`):
 the mode navigation and bootstrap reads and the bounded thread list
 (`GET /api/thread-list`) the phone reads a computer through, and
 only to its local windows and the devices its person paired at any access level.
-A hub guest, a hub-introduced device and an agent grant get neither and keep
+An unproved device and an agent grant get neither and keep
 their own state on the device. A thread reads unread when it is marked unread on
 the host, or when its lastSequence is past both the host's position and this
 device's own read cursor and baseline. A position is per host, because each
@@ -1994,7 +2061,9 @@ host's journal numbers its own positions. A window posts a read when it opens a
 thread, from Mark as read and the Review page's mark-seen, and while a thread on
 screen moves. A thread behind a page that covers the panes is not on screen: its
 read waits for the page to close, and is dropped when the page closes on another
-thread. Opening a thread the host reports marked unread posts its read
+thread. Opening a thread also means closing a page onto it and choosing the
+row of the thread already in front: both clear a Mark unread, though nothing
+loads. Opening a thread the host reports marked unread posts its read
 even when this window had already sent that position. It sends its moves to the
 host at most every 2 s, and the host journals at most one event per thread every
 5 s. A read that fails to reach the host is sent again, unless the person marked
@@ -2072,8 +2141,9 @@ access](connectors.md#operation-authority-and-handoff), **Document** offers the
 connected accounts, each with its service and access on one line and the account
 and whose sign-in reaches it ("Your Google sign-in") under them. The account's
 own page says the same. An opened folder, file or message says the service, the
-account and the access on one line and leaves the person's own sign-in out; any
-other route stays named. No such line starts with a dot (2026-12-29: four facts
+account and the access on one line and leaves the person's own sign-in out; any other route stays named. A document whose
+changes can only become a copy says "Changes are saved as a copy" there in
+place of the access. No such line starts with a dot (2026-12-29: four facts
 and a note stood as four grey lines). Choosing one opens its files or primary
 mailbox, and a folder's row ends in an arrow. A search stays with that account
 and folder. Mail is plain text, attachments open read-only and a linked
@@ -3409,9 +3479,16 @@ width: in a narrow window Active work is written "Active" (its spoken name
 stays) and the graph scrolls in its pane, since a switch that dropped Graph
 at 900 wide gave no hint where it went. It opens on [Active work](#active-work). Runs and Graph
 share one toolbar row: search, one Filter menu (Status and Mode as two
-labelled groups), and a "…" menu that holds Save as Canvas. A run's Open thread shows while the pointer or focus is on its row and
-always on touch, keeping its space; pressing the row still opens the run's
-detail (maintainer request, 2026-11-16). There a live run has **Stop run…**,
+labelled groups), and a "…" menu that holds Save as artifact. A line under it
+says that they cover the threads open in this window. Runs stand in three parts,
+Working, Waiting and Ended. When any row offers Acknowledge, every row keeps that
+button's place, so the columns before it line up. A run's Open thread shows while the pointer or focus is on its row and
+always on touch, in the age's place; pressing the row still opens the run's
+detail (maintainer request, 2026-11-16). The detail stands apart from the list by
+a line and room, with its state and why it waits or stopped under the title, then
+its actions, a note to a running agent, and its facts. Escape closes it and puts
+focus back on the run, unless a note is being written. What an action was refused
+names the run. There a live run has **Stop run…**,
 which asks first in the
 [shared confirm](../../DESIGN.md#octantconfirmdialog): "Stop “Summarize the
 design”?" names the run, the sentence says that the agents it started stop too,
@@ -3446,6 +3523,24 @@ number drawn only while one is on, says it in its accessible name ("Filter, 2
 active"), and its menu ends with Reset filters while anything is on. No room is
 kept for an absent count: an empty slot left the word short of the edge the
 controls around it end on.
+The form for an automation is one column in three parts under the name and the
+task: **Where it runs** (the kind of thread, Project beside Environment, Model
+beside Access with one line that says what the chosen level means, and whether
+each run starts a thread or continues in one), **When it runs** and
+**Afterwards**. Its fields are the 28px ones, two abreast where both are short.
+The fields scroll between the form's title and its foot, which holds the
+confirmation, Cancel and Save, so Save is never below the window's edge. A Save
+that lacks something marks every such field with its own message, puts focus on
+the first, and says "Fill in the marked fields to save." at the foot's leading
+edge. A mark goes when its field is right. What a person has typed is kept while
+the window is open: leaving the page and coming back opens the form as it was,
+without its confirmation, and Cancel or a save lets it go. A General threads
+Project that has no thread in a worktree of its own cannot hold an automation
+yet, and a line under the select names it and says to start one there first.
+While the form is open on a page with no automations, the suggestions step
+aside. With an automation open beside the list, the 30-day totals take their
+own line under the search and the controls, and a calendar entry shows its time
+alone, with the name in its label.
 Whether push notifications can be delivered is said once, in Settings ›
 Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
@@ -3474,7 +3569,8 @@ dash, read out as "No result yet". The row ends with its on switch, which pauses
 and resumes it, and a "…" menu (Open
 details, Run now, Archive). A paused routine's name, mark and runs step back
 while its switch stays at full strength. The toolbar shows the 30-day totals
-("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded") and New
+("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded"), the share taken
+of the runs that have ended, so one still going does not lower it, and New
 automation is the page's primary button. In a narrow list the runs column gives
 way first. The scheduled time or, when absent, the state then shares one
 column and moves under the name in the smallest panes. The trailing columns
@@ -3483,9 +3579,16 @@ arrives or the switch flips (maintainer request, 2026-11-17).
 
 An open automation reads in parts under its actions: **Events** for one that
 waits for events (its source and state, how often it is checked, its runs left
-and what was left out), then **Setup**: its schedule when it has one, where it
-runs on one line (Project, mode and computer), its model and access, how a run
-is confirmed and its latest run. Seven loose lines under the deliveries read as
+and what was left out), **File input** for one that watches a folder, then
+**Setup**: its schedule when it has one, where it
+runs on one line (Project, mode and computer), its model and its access, how a run
+is confirmed and its latest run. File input is facts under short names (State,
+Folder, Runs, Waits for you, Never counted), and **Activity history** after it
+holds the count, the limit with Raise limit on its line, and Clear history with
+what it leads to. When something is wrong or files wait, one notice above them
+says so and carries **Review and turn on again**. **Advanced** says what a run
+may use and what happens to missed runs. A schedule in another zone than the
+reader's says the next run's time as "your time". Seven loose lines under the deliveries read as
 part of them. Dates follow the interface's locale and a 24-hour clock in every
 part, the row's Next run and its schedule line say a time the same way
 ("Mon 9:00", "Weekly on Mon at 9:00"), and **Run now** is an outlined button,
@@ -3615,6 +3718,11 @@ group heading. The title opens the thread.
   count and "Not settled yet"; a row has the title over what came of the thread (the
   files it changed and its pull request, or what it made, as Home says it; no line
   when the host knows of nothing), the Project and the age.
+  Above it, only while there is one, **Failed** lists in the same rows the threads
+  the Board holds as Paused because their latest turn failed, which is what their
+  sidebar row says; its heading says "Open one to see why". A thread the person
+  stopped is not among them. They are not asked about, so no count has them but
+  the list's own and the Finished filter's.
   A row opens the thread, and **Settle** at its end
   [puts it away](#settling-a-finished-thread). The first 25 are drawn, then **Show all**.
   A finished thread asks nothing, so it counts neither in the page's count, the
@@ -3785,7 +3893,9 @@ The optional desktop **Board** combines the host's Work and Code cards in one
 set of lanes: Needs you, Working, Finished, Waiting and Paused, and Settled
 while a thread carries an old Done mark
 ([Board](workspace-presentation.md#board)). The same Board opens
-over an older Chat. Chat threads are not on the Board. They appear in
+over an older Chat. A card whose latest turn failed, or whose provider would not
+go on, is Paused and says that the agent stopped and that the thread says why;
+only a card with something to answer is under Needs you. Chat threads are not on the Board. They appear in
 Home, Inbox and To review as applicable. The host decides each card's
 status. Dragging cannot move a thread between columns. Only Code cards
 with a live plan show a plan progress count, calculated on read.
@@ -4085,7 +4195,7 @@ with choices, the question wraps in full above the provider and branch.
 The primary **Answer** button expands the
 numbered choices in place. Number keys apply only while choices are visible.
 **Reply…** opens the thread for a typed answer. Tool-call approvals retain
-**Deny** and **Approve**. Requests that need the thread or an agent's own
+**Deny** and **Allow once**. Requests that need the thread or an agent's own
 card still open there. A listed question replaces the generic wait reason
 while recovery and failing checks remain visible.
 
@@ -4225,7 +4335,7 @@ overwriting, and (unless disk-only) issues the one-time binding receipt the Code
 from; everything is journaled, cancels cleanly, quarantines instead of deleting, and reconciles
 after restart without re-running work. Paired-device access to profile discovery, catalogue reads,
 and managed clone commands is restricted to host-person-paired Full devices and fails closed with
-403 for hub-introduced devices, restricted pairings, and agent grants.
+403 for unproved devices, restricted pairings, and agent grants.
 
 The host runs a confirmed batch itself. The client sends one `confirm-clone-batch` holding each
 repository's confirmed plan (request, node id, destination digest, mode and Project name); the host
@@ -4237,9 +4347,9 @@ repositories" lists the clones still queued or running, and cancelling one remov
 A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
-**Several local folders.** Code's Add Project dialog offers "Add several folders…" (the
-quiet action at the start of its footer, as Import HTML… is in the New canvas dialog), and
-the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
+**Several local folders.** Code's Add Project dialog offers "Add several folders…" (a
+small outlined button under the dialog's sentence, or at the end of the Folder line, never in the
+footer, whose leading edge says why the answer waits), and the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
 folders…"), the host folder browser lets the person tick folders, including every Git repository in
 the folder they are viewing. The host issues one binding receipt per folder, and each folder becomes
@@ -4247,7 +4357,10 @@ its own Code Project named after it, four at a time. "Set up Git in folders that
 on by default, as for one folder. The create command carries `skipIfAlreadyAProject`, so a folder an
 active Code Project already holds is answered with `code-project-already-added` naming that Project
 and nothing changes. The dialog then lists each folder as Added, Already a Project, or Not added
-with the host's reason.
+with the host's reason. `octant project add` and the terminal's MCP tool carry the same flag for
+both Project types: a folder an active Project of that type holds is answered with that Project
+(`work-project-already-added` for a Work Project), the terminal says which one it is, and nothing
+is added.
 
 Code also has a host-scoped Linear issues workspace contributed by the
 bundled Linear plugin (enabled by default) as `sidebar.destination` `linear-issues`, offered
@@ -4310,7 +4423,7 @@ the host resolves through the Linear plugin). The row opens a lazily loaded
 dialog that lists the links with **Unlink**. Links are journaled as
 `thread.issue-linked@1` and `thread.issue-unlinked@1` on their own
 `thread-linked-issues` aggregate. A person changes them at a window on the
-host or on a device they paired (a device only the hub introduced is refused,
+host or on a device they paired (an unproved device is refused,
 since a link decides what the host's tracker accounts may write), and the
 thread's agent through its issue tools, held by **Agents may create and update
 issues** below.
@@ -4393,8 +4506,10 @@ includes available managed worktrees whose ready ownership receipt matches its
 current binding, thread, repository and checkout. Clients supply no source
 folder: the server resolves eligible scopes and verifies the session's own
 canonical working directory at listing and again at creation. Symlink escapes
-and foreign scopes are refused; the picker and imported history name the exact
-original working directory.
+and foreign scopes are refused; the imported history names the exact original
+working directory, and a picker row its folder, with the whole path in its
+tooltip. Sessions Octant ran itself are left out: its own threads are in the
+sidebar. The popup draws its tabs only where there is more than one source.
 
 Selecting a session explicitly chooses a **text handoff**. The server rereads
 bounded visible user/assistant words, excludes original inputs, tool activity,
@@ -4478,7 +4593,9 @@ composer at its foot told a person nothing (maintainer request, 2026-12-26). Onc
 has begun the same facts are one card above it: a
 line that counts them ("2 need you · 1 working"), up to four asking threads that each open their thread,
 and **Show all**. The card shows nothing when nothing
-asks and nothing works. Its counts are Active work's own. These are the facts the window already reads for
+asks and nothing works. Its counts are Active work's own, with one addition: a
+finished thread the Inbox lists because its reply asked something stands under
+**Needs you**, so the two never disagree. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each asking thread on this computer also offers **Pin**, which
@@ -4792,8 +4909,8 @@ and its one answer goes back in the provider's own shape; the questionnaire
 capability uses the provider-neutral app tool boundary.
 
 A waiting questionnaire is found from everywhere a person looks for what waits
-on them. A Needs you, Inbox or Home row says how many questions wait, with
-their headers, and offers only **Open**, so the set is answered whole on its
+on them. A Needs you, Inbox or Home row shows the first question and says how many
+wait, and offers only **Answer…**, so the set is answered whole on its
 own card; a Work agent's own set and a subagent's set are counted the same way. A sidebar row whose thread waits on a question says **Input**, and an
 approval says **Permission**. The phone shows the same one card in Work,
 native-harness, Chat and Code threads, keeps its unsent draft in memory per
@@ -5105,7 +5222,9 @@ stopped. The token is
 single-use, expires after five minutes, and is bound to the renderer origin it
 was minted for, which must be one this listener serves (below). The renderer
 strips it from the address bar with a history replace before it exchanges it at
-`/api/shell/launch-session`; an exchange from any other origin, or with no
+`/api/shell/launch-session`. A link pasted into the tab that asks for one changes
+only the fragment, so the page takes the token without a reload; a tab that
+already has its session strips it and keeps the session; an exchange from any other origin, or with no
 Origin, is refused and burns the token. `/api/shell/local-session` never mints
 authority: it only refreshes a capability the tab already holds (so a reload
 keeps its session) and answers 401 otherwise. Typing the host address by hand,
@@ -5511,7 +5630,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   accepts the commands only from a local window that names the person or from
   a non-read-only device paired directly by the host's own person
   (`actsAsHostPerson === true`, never an agent grant, restricted, watching, or
-  hub-introduced session), never from an agent (whose tools name no one) or a
+  unproved session), never from an agent (whose tools name no one) or a
   routine, and journals paired-device actions with the device as actor. Both
   protect the hard line "Authority is checked on the host before any side
   effect; a phone or web client never exceeds what the person allowed on the
@@ -5987,10 +6106,9 @@ only, with no telemetry and no copy kept by the shell.
   decision, 2026-12-11). The host answers a Full host-person device's
   saved-action run and its shell in a server Project as it answers a window's;
   the paired browser's Project tools surfaces both (Work Projects only when
-  Developer tools are enabled; restricted, read-only, and hub-introduced
+  Developer tools are enabled; restricted, read-only, and unproved
   sessions are refused), and the mobile companion runs saved Project actions
-  through the host's action routes. A device the hub's
-  roster introduced is refused: a remote Code terminal is gated as an agent,
+  through the host's action routes. An unproved device is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain
   shell the person opened in a local Project can be continued from another
@@ -6000,8 +6118,7 @@ only, with no telemetry and no copy kept by the shell.
   a window on the computer, or a paired device by the name the host holds
   for it. Either may then attach to one, read its bounded recent output,
   type into it, resize it and stop it. Nobody else is told of a shell or
-  reaches one: a device below Full, a hub member that is not an owner
-  device, and an agent grant are refused as before, and no window or device
+  reaches one: a device below Full, an unproved device, and an agent grant are refused as before, and no window or device
   learns of or reaches a shell of a Project it cannot open. A device session
   that is no longer current picks nothing up. A saved action's run, a
   provider program's terminal and a login on a server (a server Project's

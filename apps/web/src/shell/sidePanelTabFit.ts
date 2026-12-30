@@ -4,9 +4,9 @@
  * nothing (measured 2026-12-17 at 550px). When the names do not fit, the
  * idle tabs turn to icons together while the open tool keeps its name; then
  * the idle tabs that do not fit beside it move into one menu at the end of
- * the strip. Only where too few icons would stay beside it does the open tool
- * turn to its icon too: a strip of icons alone had to be hovered to tell
- * Tasks, Agents and Artifacts apart.
+ * the strip, down to none beside the name. Only where the name and that menu
+ * do not fit together does the open tool turn to its icon too: a strip of icons
+ * alone had to be hovered to tell Tasks, Agents and Artifacts apart.
  *
  * The widths mirror the tab recipe in `styles.css` and `dock.css`.
  */
@@ -31,9 +31,6 @@ export type SidePanelTabFit =
    */
   | { readonly kind: "overflow"; readonly shown: number; readonly named: boolean };
 
-/** Fewer idle icons than this beside a named open tool: the name gives way. */
-const MIN_ICONS_BESIDE_NAME = 3;
-
 export function namedTabWidth(labelWidth: number): number {
   return Math.min(SIDE_PANEL_TAB.maxWidth, SIDE_PANEL_TAB.namedChrome + Math.ceil(labelWidth));
 }
@@ -52,11 +49,6 @@ export function fitSidePanelTabs(input: {
   readonly available: number;
   readonly labelWidths: ReadonlyArray<number>;
   readonly selectedIndex: number;
-  /**
-   * The narrow window's sheet shows one tool at a time, so the open tool keeps
-   * its name beside a single icon: a strip of icons alone named nothing there.
-   */
-  readonly keepOpenName?: boolean;
 }): SidePanelTabFit {
   const { available, labelWidths, selectedIndex } = input;
   if (available <= 0 || labelWidths.length === 0) return { kind: "names" };
@@ -74,8 +66,15 @@ export function fitSidePanelTabs(input: {
   // another tool never changes how many tabs stay in the strip.
   const widestNamed = Math.max(...labelWidths.map(namedTabWidth));
   const namedShown = iconsBeside(available, widestNamed);
-  if (namedShown >= (input.keepOpenName === true ? 1 : MIN_ICONS_BESIDE_NAME)) {
+  if (namedShown >= 1) {
     return { kind: "overflow", shown: Math.min(labelWidths.length - 1, namedShown), named: true };
+  }
+  // No icon stays beside a name: the open tool's own name and the menu.
+  if (
+    selectedLabel !== undefined &&
+    rowWidth([namedTabWidth(selectedLabel), SIDE_PANEL_TAB.moreWidth]) <= available
+  ) {
+    return { kind: "overflow", shown: 0, named: true };
   }
   if (rowWidth(icons) <= available) return { kind: "icons", named: false };
   return {

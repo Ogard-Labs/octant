@@ -9,7 +9,7 @@ import {
 } from "@octant/plugin-host/platform-tools";
 import { describe, expect, it } from "vitest";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
-import { platformToolOfferedUnderScope, turnScopeCurrent } from "./turnScope";
+import { platformToolOfferedUnderScope, turnScopeCurrent, turnScopeTools } from "./turnScope";
 
 const window = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const fullDevice = decodeWindowId("20000000-0000-4000-8000-000000000001");
@@ -37,6 +37,27 @@ describe("a turn's platform tools under each scope a turn runs as", () => {
   it("refuses a window's turn once that window is no longer registered", () => {
     expect(turnScopeCurrent(window, facts([window]))).toBe(true);
     expect(turnScopeCurrent(window, facts([]))).toBe(false);
+  });
+
+  it("keeps a turn whose window has closed able to show a visual and submit its output, and nothing else", () => {
+    let open: ReadonlyArray<WindowId> = [window];
+    const allowed = turnScopeTools(window, { ...facts([]), registeredWindowIds: () => open });
+    expect(allowed("octant_projects")).toBe(true);
+    open = [];
+    expect(allowed(HTML_VISUAL_TOOL_NAME)).toBe(true);
+    expect(allowed(SUBMIT_OUTPUT_TOOL_NAME)).toBe(true);
+    expect(allowed("octant_projects")).toBe(false);
+    expect(allowed(SEND_TO_USER_TOOL_NAME)).toBe(false);
+    expect(allowed()).toBe(false);
+  });
+
+  it("gives a revoked or restricted device's turn no tool, a visual included", () => {
+    const revoked = turnScopeTools(fullDevice, {
+      ...facts([window]),
+      isPairedDeviceScope: () => false,
+    });
+    expect(revoked(HTML_VISUAL_TOOL_NAME)).toBe(false);
+    expect(turnScopeTools(restrictedDevice, facts([window]))(HTML_VISUAL_TOOL_NAME)).toBe(false);
   });
 
   it("offers a turn the host runs as itself only its structured output and inline HTML, never tools that reach the host's Projects, settings, theme or Playbooks", () => {

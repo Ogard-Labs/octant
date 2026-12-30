@@ -10,6 +10,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { useKeptDraft } from "../ui/useKeptDraft";
 
 export function TeachRepoDialog(
   props: Pick<RepoLessonOffer, "threadKind" | "scopeId"> & {
@@ -18,7 +19,10 @@ export function TeachRepoDialog(
     readonly onClose: () => void;
   },
 ) {
-  const [correction, setCorrection] = useState("");
+  const [correction, setCorrection, dropCorrection] = useKeptDraft(
+    `teach:${props.threadKind}:${String(props.scopeId)}:${props.excerpt}`,
+    "",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const titleId = useId();
@@ -35,8 +39,10 @@ export function TeachRepoDialog(
         correction: correction.trim(),
         excerpt: props.excerpt.trim().slice(0, MAX_REPO_LESSON_EXCERPT).trimEnd(),
       });
-      if (result.kind === "lesson-proposed") props.onClose();
-      else if (result.kind === "lesson-refused") setError(result.reason);
+      if (result.kind === "lesson-proposed") {
+        dropCorrection();
+        props.onClose();
+      } else if (result.kind === "lesson-refused") setError(result.reason);
     } catch {
       setError("The repository lesson could not be proposed. Try again.");
     } finally {
@@ -59,7 +65,7 @@ export function TeachRepoDialog(
         }}
       >
         <OctantDialogHeader title="Teach the repo" titleId={titleId} />
-        <label>
+        <label className="octant-dialog__field">
           What should the agent do differently next time?
           <OctantTextarea
             value={correction}
@@ -71,7 +77,15 @@ export function TeachRepoDialog(
         </label>
         {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
         <OctantDialogFooter>
-          <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
+          <OctantButton
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              dropCorrection();
+              props.onClose();
+            }}
+          >
             Cancel
           </OctantButton>
           <OctantButton type="submit" disabled={busy || correction.trim() === ""}>

@@ -3,14 +3,20 @@ import {
   type AgentRunConversationEntry,
   type AgentRunConversationResponse,
 } from "@octant/contracts";
-import { agentRunRecoveryLabel } from "./agentsCenterModel";
+import {
+  agentRunRecoveryLabel,
+  agentRunResultHeldLine,
+  agentRunWaitingLine,
+  agentRunWaitTakesResume,
+} from "./agentsCenterModel";
 import { ArrowLeft } from "../ui/icons";
 import { useId, useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { Markdown } from "../markdown/Markdown";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
-import { AgentRunResults } from "./AgentRunResults";
+import { AgentRunResults, ResultDisclosure } from "./AgentRunResults";
+import { useSubagentModelName } from "./subagentProviders";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import { FollowUpControl } from "./FollowUpControl";
 import type { AgentHierarchyRow } from "./buildAgentHierarchyModel";
@@ -66,11 +72,13 @@ export function AgentRunDetail(props: {
   const status = row.lifecycleStatus;
   const command = { runId: row.runId, version: row.version };
   const managed = row.executionKind === "octant-managed";
-  const canSteer = managed && (status === "running" || status === "waiting");
+  // A run held before it starts has no session: a note would reach nobody.
+  const held = status === "waiting" && row.heldBeforeStart === true;
+  const canSteer = managed && (status === "running" || (status === "waiting" && !held));
   const canRetry = managed && (status === "failed" || status === "interrupted");
   const canResume =
     managed &&
-    (status === "waiting" ||
+    (agentRunWaitTakesResume(row) ||
       (status === "interrupted" && row.recoveryReason !== "restart-without-resumable-execution"));
   const usageResumeScheduled = managed && row.usageResume?.status === "scheduled";
   const canArmUsageResume =
@@ -85,9 +93,22 @@ export function AgentRunDetail(props: {
   const latestTime = recordedTime.at(-1);
   const recordedTotalMs = recordedTime.reduce((sum, item) => sum + item.totalActiveMs, 0);
   const recordedAttempts = recordedTime.reduce((sum, item) => sum + item.attempts, 0);
+  const model = useSubagentModelName(row.providerInstanceId, row.model);
+  // One sentence says why it waits or stopped; the results below do not repeat it.
+  const reason =
+    status === "waiting" ? agentRunWaitingLine(row) : agentRunRecoveryLabel(row.recoveryReason);
+  const undelivered =
+    agentRunResultHeldLine(row) ??
+    (row.resultDeliveryOutcome === "failed"
+      ? "Its result could not be added to the thread. You can read it here."
+      : undefined);
+  // A long task is cut as the title and read in full as the brief below it.
+  const briefSaysMore = row.task.includes("\n") || row.task.length > 160;
+  const route =
+    row.routeLabel !== undefined && row.routeLabel !== row.model ? row.routeLabel : undefined;
   const facts = [
     subagentRoleWord(row.role),
-    row.model,
+    model,
     row.effort,
     relativeTimeLabel(row.updatedAt),
   ].filter((part): part is string => part !== undefined);
@@ -108,7 +129,9 @@ export function AgentRunDetail(props: {
       </div>
 
       <header className="agent-run-detail__header">
-        <h2 className="agent-run-detail__title">{row.task}</h2>
+        <h2 className="agent-run-detail__title" data-cut={briefSaysMore ? "true" : undefined}>
+          {row.task}
+        </h2>
         <p className="agent-run-detail__status">
           <SubagentStatusIcon lifecycleStatus={status} />
           <span className="agent-run-detail__state">{subagentStatusWord(status)}</span>
@@ -119,14 +142,9 @@ export function AgentRunDetail(props: {
             Runs after {row.runsAfter.map((run) => run.task).join(", ")}
           </p>
         )}
-        {row.routeLabel !== undefined && row.routeLabel !== row.model ? (
-          <p className="agent-run-detail__fact">Route: {row.routeLabel}</p>
-        ) : null}
-        {row.routeReason === undefined ? null : (
-          <p className="agent-run-detail__fact">{row.routeReason}</p>
-        )}
-        {row.recoveryReason === undefined ? null : (
-          <p className="agent-run-detail__fact">{agentRunRecoveryLabel(row.recoveryReason)}</p>
+        {reason === undefined ? null : <p className="agent-run-detail__reason">{reason}</p>}
+        {undelivered === undefined ? null : (
+          <p className="agent-run-detail__reason">{undelivered}</p>
         )}
         {status === "waiting" && row.usageLimit !== undefined ? (
           <p className="agent-run-detail__fact">{usageLimitFact(row)}</p>
@@ -139,32 +157,43 @@ export function AgentRunDetail(props: {
             Runs inside the provider. Octant can read it but not steer it.
           </p>
         ) : null}
-        {row.executionKind !== "octant-managed" ? null : (
-          <p className="agent-run-detail__fact">
-            Retry and Resume start a fresh working-time window using Agents settings (
-            {DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES} minutes by default). Waiting for your input
-            does not count. Project and thread ceilings still apply.
-          </p>
-        )}
-        {!managed ? null : latestTime === undefined ? (
-          <p className="agent-run-detail__fact">Working time not recorded yet.</p>
-        ) : (
-          <p className="agent-run-detail__fact">
-            Latest recorded attempt: {Math.round(latestTime.activeMs / 1000)} seconds active
-            {latestTime.limitMs === undefined
-              ? ", with no time limit"
-              : ` of ${latestTime.limitMs / 60_000} minutes`}
-            . Recorded total: {Math.round(recordedTotalMs / 1000)} seconds across {recordedAttempts}{" "}
-            attempts. Earlier or lost attempts may be unavailable; this is not wall time.
-          </p>
+        {!managed && route === undefined && row.routeReason === undefined ? null : (
+          <ResultDisclosure label="Details">
+            {route === undefined ? null : <p className="agent-run-detail__fact">Route: {route}</p>}
+            {row.routeReason === undefined ? null : (
+              <p className="agent-run-detail__fact">{row.routeReason}</p>
+            )}
+            {!managed ? null : (
+              <p className="agent-run-detail__fact">
+                Retry and Resume start a fresh working-time window using Agents settings (
+                {DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES} minutes by default). Waiting for your input
+                does not count. Project and thread ceilings still apply.
+              </p>
+            )}
+            {!managed ? null : latestTime === undefined ? (
+              <p className="agent-run-detail__fact">Working time not recorded yet.</p>
+            ) : (
+              <p className="agent-run-detail__fact">
+                Latest recorded attempt: {Math.round(latestTime.activeMs / 1000)} seconds active
+                {latestTime.limitMs === undefined
+                  ? ", with no time limit"
+                  : ` of ${latestTime.limitMs / 60_000} minutes`}
+                . Recorded total: {Math.round(recordedTotalMs / 1000)} seconds across{" "}
+                {recordedAttempts} attempts. Earlier or lost attempts may be unavailable; this is
+                not wall time.
+              </p>
+            )}
+          </ResultDisclosure>
         )}
       </header>
 
       <div aria-label="Agent conversation" className="agent-run-detail__transcript" role="log">
-        <div className="agent-run-detail__brief">
-          <span className="agent-run-detail__label">Brief</span>
-          <p>{row.task}</p>
-        </div>
+        {briefSaysMore ? (
+          <div className="agent-run-detail__brief">
+            <span className="agent-run-detail__label">Brief</span>
+            <p>{row.task}</p>
+          </div>
+        ) : null}
         {props.conversation?.inputManifest === undefined ? null : (
           <div className="agent-run-detail__brief" aria-label="Original inputs">
             <span className="agent-run-detail__label">Original inputs</span>
@@ -196,13 +225,6 @@ export function AgentRunDetail(props: {
             </ul>
           </div>
         )}
-        <AgentRunResults
-          packets={row.resultPackets}
-          truncated={row.resultsTruncated === true}
-          {...(props.onReviewChanges === undefined
-            ? {}
-            : { onReviewChanges: props.onReviewChanges })}
-        />
         <AgentRunReply
           active={active}
           row={row}
@@ -212,6 +234,14 @@ export function AgentRunDetail(props: {
           {...(props.conversationError === undefined
             ? {}
             : { errorMessage: props.conversationError })}
+        />
+        <AgentRunResults
+          packets={row.resultPackets}
+          shown={{ reason, reply: shownReply(row, props.conversation) }}
+          truncated={row.resultsTruncated === true}
+          {...(props.onReviewChanges === undefined
+            ? {}
+            : { onReviewChanges: props.onReviewChanges })}
         />
       </div>
 
@@ -297,6 +327,17 @@ export function AgentRunDetail(props: {
   );
 }
 
+/** The reply on the page as one text, so the results do not repeat it as a summary. */
+function shownReply(
+  row: AgentHierarchyRow,
+  conversation: AgentRunConversationResponse | undefined,
+): string | undefined {
+  const said = replyBlocks(conversation?.entries ?? []).filter(
+    (block) => block.kind === "assistant",
+  );
+  return said.at(-1)?.text ?? row.result?.text;
+}
+
 /**
  * What the subagent said. Managed conversation history is bounded and saved;
  * after restart it is stale until execution reconnects. Provider-native runs
@@ -315,6 +356,14 @@ function AgentRunReply(props: {
   const conversation = props.conversation;
   const entries = conversation?.entries ?? [];
   const notes: string[] = [];
+  // Before it has started there is no conversation to lose or reconnect to.
+  if (props.row.lifecycleStatus === "waiting" && props.row.heldBeforeStart === true) {
+    return (
+      <p className="agent-run-detail__note" role="status">
+        It has not started yet. What it says appears here.
+      </p>
+    );
+  }
   if (conversation?.status === "stale") {
     notes.push(conversation.staleReason ?? "The live conversation is stale.");
   }
@@ -505,6 +554,8 @@ function replyBlocks(entries: ReadonlyArray<AgentRunConversationEntry>): Readonl
     // Tool steps are drawn where a subagent opens as its own tab; this compact
     // page keeps to what it said.
     if (entry.kind === "tool") continue;
+    // The brief is the page's title already.
+    if (entry.kind === "status" && entry.text.startsWith("task: ")) continue;
     const last = blocks.at(-1);
     if (entry.kind === "assistant" && last?.kind === "assistant") {
       last.text += entry.text;

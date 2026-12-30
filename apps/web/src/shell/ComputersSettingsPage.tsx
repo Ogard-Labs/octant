@@ -16,7 +16,6 @@ import { settingId } from "../settings/registry";
 import {
   agentAccessAdministrationOf,
   hubAdministrationOf,
-  ownerUnlockOf,
   pairedComputersOf,
   remoteAccessAdministrationOf,
   type AgentAccessAdministrationBridge,
@@ -104,9 +103,7 @@ export default function ComputersSettingsPage(props: {
         })
       }
       onSettingsChange={view.onSettingsChange}
-      ownerUnlock={ownerUnlockOf(hostBridge)}
       pairedComputers={pairedComputersOf(hostBridge)}
-      projectNames={view.actProjectNames ?? NO_PROJECT_NAMES}
       publicLinks={
         view.canvasClient?.publicLinkSettings === undefined ? null : (
           <SettingsSection title="Public links">

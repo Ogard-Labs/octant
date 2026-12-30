@@ -5,7 +5,12 @@ import {
   PersonalMoveRecord,
   PersistedPersonalMoveRecord,
 } from "@octant/contracts/thread-move-requests";
-import { CHANGE_NOTICE_DISMISSED, ChangeNoticeDismissed } from "@octant/contracts/access-activity";
+import {
+  CHANGE_NOTICE_DISMISSED,
+  ChangeNoticeDismissed,
+  GROUP_ENDED,
+  GroupEnded,
+} from "@octant/contracts/access-activity";
 import {
   BROWSER_DOWNLOAD_PERMISSION_EVENT,
   BrowserDownloadPermissionChanged,
@@ -1235,6 +1240,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(HUB_MEMBERSHIP_CHANGED, 1, HubMembershipChangedPayload, {
       persistedSchema: PersistedHubMembershipChangedPayload,
     })
+    .register(GROUP_ENDED, 1, GroupEnded)
     .register(LEGACY_OWNER_BROWSER_AUDIT_EVENT, 1, LegacyOwnerBrowserAuditRecord)
     .register(PAIRED_BROWSER_HOLD_STARTED_EVENT, 1, PairedBrowserHoldStartedPayload)
     .register(PAIRED_BROWSER_HOLD_ENDED_EVENT, 1, PairedBrowserHoldEndedPayload)

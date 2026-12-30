@@ -40,7 +40,7 @@ const LOCAL_ONLY_PROBES = [
   { path: "/api/speech/local-engine", method: "GET" },
   { path: "/api/speech/local-engine", method: "POST" },
   { path: "/api/desktop/agent-access", method: "GET" },
-  // The computer's whole visitor link list and the hub's switch. One thread's
+  // The computer's whole visitor link list and its switch. One thread's
   // links have a route of their own.
   { path: "/api/desktop/hub/visitors", method: "GET" },
   { path: "/api/desktop/hub/visitors", method: "POST" },
@@ -176,7 +176,7 @@ export interface ForwardListClassifierMismatch {
 /**
  * Compare the default remote forward list with the product route classifier.
  *
- * The classifier is what holds a hub-introduced device and an agent grant: a
+ * The classifier is what holds an unproved device and an agent grant: a
  * forwarded path must never classify as local-host-required for them. A
  * local-only path must never be forwarded. A classified remote-approvable
  * product path in the probe set must be forwarded, or the two lists have

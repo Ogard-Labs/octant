@@ -38,6 +38,11 @@ export interface CanvasEditSession<T> {
   readonly redo: () => void;
   /** Commit pending changes immediately (e.g. Cmd+S, blur, or before an agent turn). */
   readonly flush: () => Promise<boolean>;
+  /**
+   * The host wrote this sequence for the person's own click (a proposed deck).
+   * When it arrives, what stood before stays one Undo away, as with an edit.
+   */
+  readonly takeOwnStep: (sequence: number) => void;
   /** Discard local unsaved edits and adopt the latest authoritative baseValue. */
   readonly discard: () => void;
   /** Handle Cmd+Z / Ctrl+Z and Shift+Cmd+Z / Ctrl+Y inside editable surfaces. */
@@ -102,6 +107,7 @@ export function useCanvasEditSession<T>(
   const baseSequenceRef = useRef(options.baseSequence);
   baseSequenceRef.current = options.baseSequence;
   const lastLocalCommitSequenceRef = useRef<number | undefined>(undefined);
+  const ownStepSequenceRef = useRef<number | undefined>(undefined);
   const pendingExternalRevisionRef = useRef<
     { readonly sequence: number; readonly value: T } | undefined
   >(undefined);
@@ -136,14 +142,27 @@ export function useCanvasEditSession<T>(
       options.baseValue !== undefined &&
       lastLocalCommitSequenceRef.current !== undefined &&
       options.baseSequence === lastLocalCommitSequenceRef.current;
+    const isOwnStep =
+      options.baseValue !== undefined && options.baseSequence === ownStepSequenceRef.current;
     if (!dirtyRef.current) {
+      const before = committedBaseRef.current;
       sequenceRef.current = options.baseSequence;
       committedBaseRef.current = options.baseValue;
       pendingExternalRevisionRef.current = undefined;
       draftRef.current = options.baseValue;
       setDraft(options.baseValue);
       setStaleConflict(undefined);
-      if (!isOwnCommitEcho) {
+      if (isOwnStep) {
+        ownStepSequenceRef.current = undefined;
+        lastCoalesceRef.current = undefined;
+        const nextUndo = [...undoStackRef.current, { value: before, recordedAt: Date.now() }].slice(
+          -undoLimit,
+        );
+        undoStackRef.current = nextUndo;
+        redoStackRef.current = [];
+        setUndoStack(nextUndo);
+        setRedoStack([]);
+      } else if (!isOwnCommitEcho) {
         lastLocalCommitSequenceRef.current = undefined;
         undoStackRef.current = [];
         redoStackRef.current = [];
@@ -174,7 +193,11 @@ export function useCanvasEditSession<T>(
     ) {
       pendingExternalRevisionRef.current = undefined;
     }
-  }, [options.baseSequence, options.baseValue]);
+  }, [options.baseSequence, options.baseValue, undoLimit]);
+
+  const takeOwnStep = useCallback((sequence: number) => {
+    ownStepSequenceRef.current = sequence;
+  }, []);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== undefined) {
@@ -477,6 +500,7 @@ export function useCanvasEditSession<T>(
     undo,
     redo,
     flush,
+    takeOwnStep,
     discard,
     handleKeyDown,
   };

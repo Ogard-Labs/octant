@@ -116,7 +116,7 @@ describe("plan routes", () => {
     expect(await read!.json()).toEqual({ plan: null, history: [] });
   });
 
-  it("refuses plan mutations to read-only, approve-and-steer, and hub-introduced devices, and refuses all plan access to agent grants", async () => {
+  it("refuses plan mutations to read-only, approve-and-steer, and unproved devices, and refuses all plan access to agent grants", async () => {
     const handle = handler(() => true);
     const scopeId = "00000000-0000-4000-8000-000000000399";
     const readWith = (principal: object) => {

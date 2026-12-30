@@ -4,7 +4,28 @@ import { approvalAsk, askLine } from "./approvalAsk";
 const ofRuntime = { reason: true } as const;
 
 describe("approvalAsk", () => {
-  it("heads the card with a short line of a long command and keeps the whole of it for the well", () => {
+  it.each([
+    ["Bash · npm test", "Run this command?"],
+    ["Bash outside the sandbox · npm test", "Run this command outside the sandbox?"],
+    ["This runs on build-box. Bash · npm test", "This runs on build-box. Run this command?"],
+    ["File change · src/a.ts", "Change this file?"],
+    ["Edit · src/a.ts, src/b.ts", "Change these files?"],
+    ["Edit · src/a.ts and 3 more", "Change these files?"],
+    ["Delete · src/a.ts", "Delete this file?"],
+    ["Move · src/a.ts", "Move this file?"],
+    ["Read · ~/notes/plan.md", "Read this file?"],
+    ["WebFetch · https://example.com", "Use the web?"],
+    ["Grep · src", "Search the files?"],
+    ["mcp__tracker__create_issue · /items/7", "Use create issue (tracker)?"],
+    ["Clear the old build folder · rm -rf dist", "Clear the old build folder"],
+  ])("asks about %s in words, since the well holds the call", (text, question) => {
+    const asked = approvalAsk(text, ofRuntime);
+    expect(asked.question).toBe(question);
+    expect(asked.command).toBe(text.slice(text.indexOf(" · ") + 3));
+    expect(asked.summary).toBe(text);
+  });
+
+  it("keeps a line of a long command for a list and the whole of it for the well", () => {
     const command = `cd app && ${"bun test && ".repeat(20)}bun run build`;
     const asked = approvalAsk(`Bash · ${command}`, ofRuntime, "cd app && bun test…");
     expect(asked.command).toBe(command);
@@ -16,6 +37,7 @@ describe("approvalAsk", () => {
   it("keeps a command's line breaks in the well and folds them in the head", () => {
     expect(approvalAsk("Bash · git status\n  && git diff", ofRuntime)).toEqual({
       summary: "Bash · git status && git diff",
+      question: "Run this command?",
       command: "git status\n  && git diff",
     });
   });
@@ -23,6 +45,7 @@ describe("approvalAsk", () => {
   it("shows the call the host named over the step's own shortened line", () => {
     expect(approvalAsk("Write · ~/notes/gen.py", ofRuntime, "…/gen.py")).toEqual({
       summary: "Write · ~/notes/gen.py",
+      question: "Change this file?",
       command: "~/notes/gen.py",
     });
   });
@@ -48,9 +71,5 @@ describe("approvalAsk", () => {
     expect(line).not.toContain("\n");
     expect(Array.from(line).length).toBeLessThanOrEqual("Bash · ".length + 120);
     expect(askLine({ kind: "question", text: "Which · one?" })).toBe("Which · one?");
-  });
-
-  it("leaves a short ask without a step as it is", () => {
-    expect(approvalAsk("Edit · report.md", ofRuntime)).toEqual({ summary: "Edit · report.md" });
   });
 });

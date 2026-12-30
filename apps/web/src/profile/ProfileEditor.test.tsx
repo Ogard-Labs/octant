@@ -44,7 +44,7 @@ describe("ProfileEditor", () => {
     // No name means no invented initial: the avatar says nothing rather than
     // showing a letter the user never gave.
     expect(screen.getByLabelText("Name")).toHaveValue("");
-    expect(screen.getByLabelText("Email (optional)")).toHaveValue("");
+    expect(screen.getByLabelText("Email")).toHaveValue("");
   });
 
   it("commits a settled edit once, not on every keystroke", async () => {
@@ -122,7 +122,7 @@ describe("ProfileEditor", () => {
     view.rerender(<ProfileEditor onChange={vi.fn()} profile={stored} />);
 
     expect(screen.getByLabelText("Name")).toHaveValue("Ada");
-    expect(screen.getByLabelText("Email (optional)")).toHaveValue("ada@example.com");
+    expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com");
   });
 
   it("treats tabbing through an untouched field as no edit at all", async () => {
@@ -144,11 +144,11 @@ describe("ProfileEditor", () => {
     const onCommit = vi.fn();
     render(<Harness onCommit={onCommit} />);
 
-    await user.type(screen.getByLabelText("Email (optional)"), "ada@example");
+    await user.type(screen.getByLabelText("Email"), "ada@example");
     await user.tab();
 
     expect(screen.getByText("That does not look like an email address yet.")).toBeVisible();
-    expect(screen.getByLabelText("Email (optional)")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
     expect(onCommit).not.toHaveBeenCalled();
   });
 
@@ -157,7 +157,7 @@ describe("ProfileEditor", () => {
     const onChange = vi.fn();
     render(<ProfileEditor onChange={onChange} profile={{ ...empty, email: "ada@example.com" }} />);
 
-    await user.type(screen.getByLabelText("Email (optional)"), "@");
+    await user.type(screen.getByLabelText("Email"), "@");
 
     // An owner left holding the last value that happened to parse would persist
     // an address the field no longer shows and the user did not choose.
@@ -174,7 +174,7 @@ describe("ProfileEditor", () => {
     // offered from anything the host merely happens to know.
     expect(screen.getByRole("button", { name: "Use Gravatar" })).toBeDisabled();
 
-    await user.type(screen.getByLabelText("Email (optional)"), "ada@example.com");
+    await user.type(screen.getByLabelText("Email"), "ada@example.com");
     expect(screen.getByRole("button", { name: "Use Gravatar" })).toBeEnabled();
   });
 
@@ -210,7 +210,7 @@ describe("ProfileEditor", () => {
       </HostPlatformContext.Provider>,
     );
 
-    await user.type(screen.getByLabelText("Email (optional)"), "ada@example.com");
+    await user.type(screen.getByLabelText("Email"), "ada@example.com");
     await user.click(screen.getByRole("button", { name: "Use Gravatar" }));
     await screen.findByText("Gravatar imported and saved on this Mac.");
 
@@ -235,7 +235,7 @@ describe("ProfileEditor", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("Email (optional)"), "ada@example.com");
+    await user.type(screen.getByLabelText("Email"), "ada@example.com");
     await user.click(screen.getByRole("button", { name: "Use Gravatar" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("That address has no Gravatar");

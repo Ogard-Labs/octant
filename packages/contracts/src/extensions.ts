@@ -1066,6 +1066,10 @@ export const ExtensionSelection = Schema.Union([
 ]);
 export type ExtensionSelection = typeof ExtensionSelection.Type;
 
+/** How an MCP server's own start went wrong: nothing about its files, owner or trust. */
+export const ExtensionFailedStart = Schema.Literals(["did-not-start", "timed-out", "ended"]);
+export type ExtensionFailedStart = typeof ExtensionFailedStart.Type;
+
 export const ExtensionPackageState = Schema.Struct({
   extensionId: ToolExtensionId,
   packageId: ExtensionPackageId,
@@ -1087,6 +1091,12 @@ export const ExtensionPackageState = Schema.Struct({
   addedInSettings: Schema.optional(Schema.Literal(true)),
   /** Host-verified local setup identity; never trusted from a package claim. */
   localSetupId: Schema.optional(Schema.Literal("paper")),
+  /**
+   * Present while the package is held only because its MCP server failed to
+   * start or ended by itself. The person may then try again; every other hold
+   * leaves it absent.
+   */
+  failedStart: Schema.optional(ExtensionFailedStart),
   compatibility: ExtensionCompatibility,
   activation: ExtensionActivationState,
   /**

@@ -152,6 +152,8 @@ export interface AgentRunRouteDependencies {
     readonly parentThreadId: AgentRunParentThreadId;
     readonly windowId: string;
   }) => boolean | Promise<boolean>;
+  /** Why a finished run's result has not reached its parent thread, once a retry met the same refusal. */
+  readonly resultHeldBecause?: (run: AgentRun) => string | undefined;
   /**
    * The workers a coordinator thread started, or `undefined` when the thread
    * does not read as a coordinator. Absent on a host without coordinators,
@@ -280,6 +282,7 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
       const observations = [...(root?.observations ?? [])];
       let observationsTruncated = root?.observationsTruncated ?? false;
       const latestSteps = new Map<AgentRunId, AgentRunLatestStep>();
+      const startsWithoutPerson = dependencies.orchestration.waitsOnItsOwn();
       for (const entry of entries) {
         const run = dependencies.persistence.getById(entry.runId);
         if (run === undefined) continue;
@@ -314,6 +317,8 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
             const results = dependencies.persistence.resultPackets(entry.runId);
             const run = dependencies.persistence.getById(entry.runId);
             const latestStep = latestSteps.get(entry.runId);
+            const heldBecause =
+              run === undefined ? undefined : dependencies.resultHeldBecause?.(run);
             return {
               ...entry,
               ...(latestStep === undefined ? {} : { latestStep }),
@@ -324,13 +329,10 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
               // provider slot. Its tab takes no message until it runs, since a
               // Resume there only releases the hold. The provider-slot wait is
               // read from the host's record, never from the reason text.
-              ...(run !== undefined &&
-              run.lifecycleStatus === "waiting" &&
-              (run.recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON ||
-                run.recoveryReason === AGENT_RUN_CAPACITY_WAITING_REASON ||
-                dependencies.orchestration.waitsForProviderSlot(run))
-                ? { heldBeforeStart: true as const }
-                : {}),
+              ...(run === undefined
+                ? {}
+                : waitFacts(run, dependencies.orchestration, startsWithoutPerson)),
+              ...(heldBecause === undefined ? {} : { resultHeldBecause: heldBecause }),
             };
           }),
           observations: observations.slice(0, 64),
@@ -1057,9 +1059,11 @@ async function handleCenter(
     }
   }
   const page = paginateCenterCandidates(authorized, query.limit, query.cursor);
-  const items = page.items.map((candidate) =>
-    serializeCenterSummary(candidate, dependencies.resolveCenterContext),
-  );
+  const startsWithoutPerson = dependencies.orchestration.waitsOnItsOwn();
+  const items = page.items.map((candidate) => ({
+    ...serializeCenterSummary(candidate, dependencies.resolveCenterContext),
+    ...waitFacts(candidate.run, dependencies.orchestration, startsWithoutPerson),
+  }));
   return json(
     {
       items,
@@ -1068,6 +1072,26 @@ async function handleCenter(
     200,
     origin,
   );
+}
+
+/**
+ * What the host itself knows of a waiting run: whether it has started, and
+ * whether anyone has to do something before it goes on.
+ */
+function waitFacts(
+  run: AgentRun,
+  orchestration: Pick<AgentRunOrchestrationService, "waitsForProviderSlot">,
+  startsWithoutPerson: (run: AgentRun) => boolean,
+): { readonly heldBeforeStart?: true; readonly startsByItself?: true } {
+  if (run.lifecycleStatus !== "waiting") return {};
+  const held =
+    run.recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON ||
+    run.recoveryReason === AGENT_RUN_CAPACITY_WAITING_REASON ||
+    orchestration.waitsForProviderSlot(run);
+  return {
+    ...(held ? { heldBeforeStart: true as const } : {}),
+    ...(startsWithoutPerson(run) ? { startsByItself: true as const } : {}),
+  };
 }
 
 function serializeCenterSummary(

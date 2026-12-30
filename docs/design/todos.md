@@ -10,8 +10,7 @@ trust each other and that mutations name one destination
 ([Security and authority](../architecture.md#security-and-authority)), modes
 and Projects ([Modes](../architecture.md#modes-chat-work-and-code)), and release
 scope ([Current Release Boundary](../architecture.md#current-release-boundary)).
-[Hub and spokes](hub-and-spokes.md) owns the hub, owner devices and the
-roster; [Workspace](workspace.md) owns the icon rail and pages.
+[Linked computers](hub-and-spokes.md) owns links between computers; [Workspace](workspace.md) owns the icon rail and pages.
 
 **Status: approved design 2026-11-14 (maintainer decision); built for paired devices.**
 The list on one host is built: its events, the list rebuilt from them, the
@@ -107,8 +106,7 @@ Each list has one **list host**.
 - **Default.** A computer starts with its own list. Pairing, discovery, membership
   changes and reads never set or change the list host. Existing journal choices,
   including a former system choice of a hub, remain authoritative across
-  restarts. The window needs a direct pairing to use that computer, even
-  when it still appears on a roster. A phone uses the computer it connects to.
+  restarts. The window needs a direct pairing to use that computer. A phone uses the computer it connects to.
 - **Choosing.** Settings › Data & storage › Keep the list on offers this computer
   and computers paired directly with this window. A saved computer without
   a usable pairing remains visible with instructions to pair directly. For now
@@ -147,9 +145,8 @@ Each list has one **list host**.
   private listener forwards both, and every other caller is refused, a read
   included. A window on another
   computer reaches the list as such a paired device, through the paired
-  computer channel. A hub membership or owner mark alone grants no access;
-  the window still needs its own pairing (the product-route distinction in
-  [Owner devices](hub-and-spokes.md#owner-devices)). Agents, routines,
+  computer channel. A link between two computers alone grants no access;
+  the window still needs its own pairing. Agents, routines,
   delegated runs and peer hosts are refused: a peer grant has no to-do item.
 
 ## Sync, conflicts and offline
@@ -267,9 +264,10 @@ A to-do may be started again; each start adds a link.
   "@ Project" at its end until something is typed, and Add there after. Enter adds the to-do on
   top. `#word` adds a tag and `@name` picks a Project by name: the Project
   whose name, without spaces and ignoring case, is the word, or the only one
-  that starts with it. A word that names no Project or several stays in the
+  that starts with it. A name written with its spaces (`@Board papers`) is
+  taken whole. A word that names no Project or several stays in the
   title. Both show as chips before the to-do is added, and removing a chip
-  removes its word.
+  removes its words.
 - **Filters.** One **Filter** menu in the page's header. It holds a Project
   group (this list's Projects and No Project), a Tag group once the list has a
   tag, and Show dropped. Filter shows how many of those choices are on, and
@@ -280,7 +278,8 @@ A to-do may be started again; each start adds a link.
   a tag never takes their place. A narrow column puts the tags and Projects
   under the title. Start (Start again for a started to-do, Tick off once its thread is
   settled) and a more menu (Edit, Move up, Move down, Drop or Bring back,
-  Delete) appear at the end on hover and keyboard focus. Selecting a row
+  Delete) appear at the end on hover and keyboard focus, in room the row keeps
+  for them so the Projects' column never moves. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a
   link to another host's Project is kept as it is. Rows drag to reorder within
   their part, and Move up and Move down do the same from the keyboard. Delete asks first and
@@ -365,6 +364,5 @@ and due dates.
 - **Web:** quick add with `#` and `@`, each filter, reorder, Start, and the
   stale read-only list, at desktop and phone width.
 - **Multi-host.** A directly paired window and phone add, edit and tick the
-  same to-do on their chosen computer, and both see the change. A roster
-  introduction alone cannot read it. Replaying a former system choice twice
+  same to-do on their chosen computer, and both see the change. An unproved device cannot read it. Replaying a former system choice twice
   keeps the original host and creates no local list.

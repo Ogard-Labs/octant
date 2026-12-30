@@ -22,7 +22,7 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthori
  * dispatch and the remote forward list, and the desktop app's save, where the
  * host writes the file at the path the native dialog chose. A local window and
  * a device the host's own person paired take a bundle (maintainer decision,
- * 2026-11-12); a restricted or hub-introduced device and an agent grant are
+ * 2026-11-12); a restricted or unproved device and an agent grant are
  * refused. The save stays on the loopback administration chain beside host
  * control: it needs the desktop secret, refuses any browser origin, and writes
  * to a path on this computer, so no device reaches it.

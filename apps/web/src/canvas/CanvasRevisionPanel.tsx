@@ -1,16 +1,16 @@
 import type {
-  CanvasRestoreConflict,
   CanvasRestoreScope,
   CanvasReviseRequest,
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
 import type { CanvasReviseSuggested } from "@octant/contracts/canvas-suggestion";
 import { useCallback, useState } from "react";
-import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { History, ReviewDiff, Undo2 } from "../ui/icons";
 
 /** The dialog that holds the form names itself by its title and its sentence. */
 export const CANVAS_REFINE_TITLE_ID = "canvas-refine-title";
@@ -154,154 +154,102 @@ export interface CanvasVersionHistoryPanelProps {
     readonly scope: CanvasRestoreScope;
     readonly acknowledgeConflicts?: boolean;
   }) => void;
-  readonly pendingRestore?: {
-    readonly targetVersionId: string;
-    readonly scope: CanvasRestoreScope;
-    readonly message: string;
-    readonly conflicts: ReadonlyArray<CanvasRestoreConflict>;
-  };
-  readonly onCancelRestore?: () => void;
   readonly restoreBusy?: boolean;
 }
 
-function checkpointBadge(entry: CanvasVersionHistoryEntry): string | undefined {
+/** What made a version, in the reader's words. */
+function versionStory(entry: CanvasVersionHistoryEntry): string {
   const checkpoint = entry.checkpoint;
-  if (checkpoint === undefined) return undefined;
-  switch (checkpoint.kind) {
-    case "manual-edit":
-      return "Manual edit";
-    case "agent-turn":
-      return "Agent turn";
-    case "restore-point":
-      return checkpoint.restoredFromSequence === undefined
-        ? "Restore point"
-        : `Restored from v${String(checkpoint.restoredFromSequence)}`;
+  if (checkpoint?.kind === "restore-point") {
+    return checkpoint.restoredFromSequence === undefined
+      ? "Went back to an earlier version"
+      : `Went back to version ${String(checkpoint.restoredFromSequence)}`;
   }
+  const byAgent = checkpoint?.kind === "agent-turn" || entry.createdBy.kind === "agent";
+  if (entry.sequence === 1) return byAgent ? "The agent made it" : "Created";
+  return byAgent ? "The agent changed it" : "You changed it";
 }
 
 export function CanvasVersionHistoryPanel(props: CanvasVersionHistoryPanelProps) {
+  // The one to go back to is most often the last but one.
+  const newestFirst = [...props.entries].sort((left, right) => right.sequence - left.sequence);
   return (
     <section className="canvas-version-history" aria-label="Artifact version history">
       <h2 className="canvas-version-history__title">Version history</h2>
-      {props.pendingRestore === undefined ? null : (
-        <OctantAlert
-          className="canvas-version-history__conflict"
-          role="alert"
-          testId="canvas-restore-conflict"
-          tone="warning"
-        >
-          <p>{props.pendingRestore.message}</p>
-          <ul>
-            {props.pendingRestore.conflicts.map((conflict) => (
-              <li
-                key={`${String(conflict.blockId)}:${String(conflict.frameId ?? "")}:${String(conflict.modifiedAtSequence)}`}
-              >
-                {conflict.reason}
-              </li>
-            ))}
-          </ul>
-          <div className="canvas-version-history__conflict-actions">
-            <OctantButton
-              disabled={props.restoreBusy === true}
-              onClick={() => props.onCancelRestore?.()}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Cancel
-            </OctantButton>
-            <OctantButton
-              disabled={props.restoreBusy === true}
-              onClick={() =>
-                props.onRestore?.({
-                  targetVersionId: props.pendingRestore?.targetVersionId ?? "",
-                  scope: props.pendingRestore?.scope ?? { kind: "whole-version" },
-                  acknowledgeConflicts: true,
-                })
-              }
-              size="sm"
-              type="button"
-              variant="destructive"
-            >
-              Restore anyway
-            </OctantButton>
-          </div>
-        </OctantAlert>
-      )}
       <ol className="canvas-version-history__list" data-testid="canvas-version-history">
-        {props.entries.map((entry) => {
+        {newestFirst.map((entry, index) => {
           const isCurrent = String(entry.versionId) === String(props.currentVersionId);
           const isSelected = String(entry.versionId) === String(props.selectedVersionId);
-          const badge = checkpointBadge(entry);
           const agentTurnId =
             entry.checkpoint?.kind === "agent-turn" ? entry.checkpoint.turnId : undefined;
+          const before = newestFirst[index + 1];
+          const writtenAt = absoluteTimeFormatter.format(new Date(entry.createdAt));
           return (
-            <li key={String(entry.versionId)}>
-              <div className="canvas-version-history__row">
-                <OctantButton
-                  type="button"
-                  className="canvas-version-history__item"
-                  data-testid={`canvas-version-${entry.sequence}`}
-                  aria-current={isSelected ? "true" : undefined}
-                  onClick={() => props.onSelect(String(entry.versionId))}
-                  variant="bare"
-                >
-                  <span className="canvas-version-history__label">{entry.title}</span>
-                  <span className="oct-menu-detail">
-                    {[`v${String(entry.sequence)}`, isCurrent ? "Current" : undefined, badge]
-                      .filter((part) => part !== undefined)
-                      .join(" · ")}
-                  </span>
-                  {entry.promptSummary ? (
-                    <span className="oct-menu-detail">{entry.promptSummary}</span>
-                  ) : null}
-                </OctantButton>
-                <div className="canvas-version-history__actions">
-                  {props.onShowChange !== undefined && entry.sequence > 1 ? (
-                    <OctantButton
-                      onClick={() => props.onShowChange?.(String(entry.versionId))}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Show change
-                    </OctantButton>
-                  ) : null}
-                  {props.onRestore !== undefined && !isCurrent ? (
-                    <OctantButton
-                      disabled={props.restoreBusy === true}
-                      onClick={() =>
-                        props.onRestore?.({
-                          targetVersionId: String(entry.versionId),
-                          scope: { kind: "whole-version" },
-                        })
-                      }
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Restore this version
-                    </OctantButton>
-                  ) : null}
-                  {props.onRestore !== undefined &&
-                  agentTurnId !== undefined &&
-                  entry.sequence > 1 ? (
-                    <OctantButton
-                      disabled={props.restoreBusy === true}
-                      onClick={() =>
-                        props.onRestore?.({
-                          targetVersionId: String(entry.versionId),
-                          scope: { kind: "agent-turn", turnId: agentTurnId },
-                        })
-                      }
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Undo agent turn
-                    </OctantButton>
-                  ) : null}
-                </div>
+            <li className="canvas-version-history__row" key={String(entry.versionId)}>
+              <OctantButton
+                type="button"
+                className="canvas-version-history__item"
+                data-testid={`canvas-version-${entry.sequence}`}
+                aria-current={isSelected ? "true" : undefined}
+                onClick={() => props.onSelect(String(entry.versionId))}
+                variant="bare"
+              >
+                <span className="canvas-version-history__label">{versionStory(entry)}</span>
+                <span className="oct-menu-detail">
+                  <time dateTime={entry.createdAt} title={writtenAt}>
+                    {relativeTimeLabel(entry.createdAt)}
+                  </time>
+                  {` · Version ${String(entry.sequence)}${isCurrent ? " · Current" : ""}`}
+                </span>
+                {before !== undefined && before.title !== entry.title ? (
+                  <span className="oct-menu-detail">{`Renamed to ${entry.title}`}</span>
+                ) : null}
+                {entry.promptSummary ? (
+                  <span className="oct-menu-detail">{entry.promptSummary}</span>
+                ) : null}
+              </OctantButton>
+              <div className="canvas-version-history__actions">
+                {props.onShowChange !== undefined && entry.sequence > 1 ? (
+                  <OctantIconButton
+                    label={`Show what changed in version ${String(entry.sequence)}`}
+                    onClick={() => props.onShowChange?.(String(entry.versionId))}
+                    size="icon-sm"
+                  >
+                    <ReviewDiff aria-hidden="true" size={16} />
+                  </OctantIconButton>
+                ) : null}
+                {props.onRestore !== undefined &&
+                agentTurnId !== undefined &&
+                entry.sequence > 1 ? (
+                  <OctantIconButton
+                    disabled={props.restoreBusy === true}
+                    label={`Undo the agent's change in version ${String(entry.sequence)}`}
+                    onClick={() =>
+                      props.onRestore?.({
+                        targetVersionId: String(entry.versionId),
+                        scope: { kind: "agent-turn", turnId: agentTurnId },
+                      })
+                    }
+                    size="icon-sm"
+                  >
+                    <Undo2 aria-hidden="true" size={16} />
+                  </OctantIconButton>
+                ) : null}
+                {props.onRestore !== undefined && !isCurrent ? (
+                  <OctantIconButton
+                    disabled={props.restoreBusy === true}
+                    label={`Go back to version ${String(entry.sequence)}`}
+                    onClick={() =>
+                      props.onRestore?.({
+                        targetVersionId: String(entry.versionId),
+                        scope: { kind: "whole-version" },
+                      })
+                    }
+                    size="icon-sm"
+                  >
+                    <History aria-hidden="true" size={16} />
+                  </OctantIconButton>
+                ) : null}
               </div>
             </li>
           );

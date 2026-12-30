@@ -3619,6 +3619,48 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 155,
+    name: "allow_queued_checkout_planner_proposals",
+    // Extends checkout_planner_proposal_projection.status to permit 'queued'
+    // for prerequisite-gated coordinator proposals approved without creating a
+    // worker thread yet, and advances the store version for coordinatorAfter
+    // and proposal edit/hold metadata.
+    sql: `
+      CREATE TABLE checkout_planner_proposal_projection_v155 (
+        proposal_id TEXT PRIMARY KEY CHECK(length(trim(proposal_id)) > 0),
+        project_id TEXT NOT NULL CHECK(length(trim(project_id)) > 0),
+        status TEXT NOT NULL CHECK(status IN ('pending', 'confirmed', 'queued', 'declined')),
+        schema_version INTEGER NOT NULL CHECK(schema_version > 0),
+        proposal_json TEXT NOT NULL CHECK(json_valid(proposal_json)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0)
+      ) STRICT;
+      INSERT INTO checkout_planner_proposal_projection_v155 (
+        proposal_id,
+        project_id,
+        status,
+        schema_version,
+        proposal_json,
+        aggregate_version,
+        last_sequence
+      )
+      SELECT
+        proposal_id,
+        project_id,
+        status,
+        schema_version,
+        proposal_json,
+        aggregate_version,
+        last_sequence
+      FROM checkout_planner_proposal_projection;
+      DROP TABLE checkout_planner_proposal_projection;
+      ALTER TABLE checkout_planner_proposal_projection_v155
+        RENAME TO checkout_planner_proposal_projection;
+      CREATE INDEX code_planner_proposal_project_status_idx
+        ON checkout_planner_proposal_projection(project_id, status);
+    `,
+  },
+  {
+    version: 156,
     name: "add_extension_project_offer_mode",
     // The extension package projection now tracks monotonic `installGeneration`,
     // `installedAt`/`installedSequence`, and `reinstalledAt`/`reinstalledSequence`

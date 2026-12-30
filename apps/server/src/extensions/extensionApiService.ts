@@ -42,6 +42,13 @@ export interface ExtensionActivationServicePort {
   ): ExtensionEffectiveSnapshot;
 }
 
+/** A removed package stays in the snapshot, marked as not installed. */
+export function isExtensionInstalled(snapshot: ExtensionSnapshot, extensionId: string): boolean {
+  return snapshot.packages.some(
+    (candidate) => candidate.extensionId === extensionId && candidate.activation.installed,
+  );
+}
+
 export class ExtensionApiService {
   readonly #lifecycle: ExtensionLifecycleService;
   readonly #resolver: ExtensionPackageResolverPort;
@@ -264,7 +271,7 @@ export class ExtensionApiService {
               source !== undefined &&
               "sourceRef" in source &&
               this.#userAddedMcpServers?.owns(source.sourceRef) === true &&
-              !snapshot.packages.some((candidate) => candidate.extensionId === command.extensionId)
+              !isExtensionInstalled(snapshot, command.extensionId)
             ) {
               await this.#userAddedMcpServers?.remove(source.sourceRef, command.extensionId);
             }

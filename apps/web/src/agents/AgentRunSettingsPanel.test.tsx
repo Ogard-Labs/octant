@@ -21,7 +21,8 @@ function toggle() {
 }
 
 describe("leaving a page whose numbers were saved", () => {
-  const minutes = () => screen.getByRole("spinbutton", { name: "Working minutes per attempt" });
+  const minutes = () =>
+    screen.getByRole("spinbutton", { name: "Working time per attempt, in minutes" });
   const steps = () => screen.getByRole("spinbutton", { name: "Steps per playbook" });
 
   it("reads the host again on coming back, and keeps a number whose save is under way or was refused", async () => {
@@ -48,9 +49,9 @@ describe("leaving a page whose numbers were saved", () => {
     fireEvent.focus(minutes());
     fireEvent.input(minutes(), { target: { value: "45" } });
     rerender(page("text"));
-    expect(screen.getByLabelText("Working minutes per attempt")).toHaveValue(45);
+    expect(screen.getByLabelText("Working time per attempt, in minutes")).toHaveValue(45);
     await act(async () => answer.resolve());
-    expect(screen.queryByLabelText("Working minutes per attempt")).toBeNull();
+    expect(screen.queryByLabelText("Working time per attempt, in minutes")).toBeNull();
 
     // Changed in another window meanwhile, it is what the host says now.
     stored = { ...stored, workingTimeLimitMinutes: 60 };
@@ -62,7 +63,7 @@ describe("leaving a page whose numbers were saved", () => {
     fireEvent.input(minutes(), { target: { value: "90" } });
     await act(async () => answer.reject(new Error("offline")));
     rerender(page("text"));
-    expect(screen.getByLabelText("Working minutes per attempt")).toHaveValue(90);
+    expect(screen.getByLabelText("Working time per attempt, in minutes")).toHaveValue(90);
   });
 
   it("does so for the playbook limits", async () => {
@@ -176,9 +177,9 @@ describe("AgentRunSettingsPanel", () => {
     };
     render(<AgentRunSettingsPanel client={client} />);
     await waitFor(() => expect(toggle()).toBeChecked());
-    expect(screen.getByRole("spinbutton", { name: "Working minutes per attempt" })).toHaveValue(
-      120,
-    );
+    expect(
+      screen.getByRole("spinbutton", { name: "Working time per attempt, in minutes" }),
+    ).toHaveValue(120);
     expect(
       screen.getByText("Stops an agent after this long on one try, unless the row below lifts it."),
     ).toBeInTheDocument();
@@ -217,7 +218,7 @@ describe("AgentRunSettingsPanel", () => {
     render(<AgentRunSettingsPanel client={client} />);
     await waitFor(() => expect(toggle()).toBeChecked());
     const wait = () =>
-      screen.getByRole("spinbutton", { name: "Minutes to wait for a full provider" });
+      screen.getByRole("spinbutton", { name: "Wait for a full provider, in minutes" });
     expect(wait()).toHaveValue(30);
 
     // One change event, so the saved version the mock hands back is not

@@ -126,7 +126,6 @@ vi.mock("../notifications/mobilePushRegistrationBook", () => ({
   mobilePushRegistrationBook: () => ({}),
 }));
 vi.mock("../hosts/HostsScreen", () => ({ HostsScreen: () => null }));
-vi.mock("../hosts/expoOwnerUnlockPorts", () => ({ createExpoPhoneUnlockKey: () => undefined }));
 vi.mock("../todos/TodosScreen", () => ({ TodosScreen: () => null }));
 vi.mock("../inbox/ThreadRowActionsSheet", () => ({ ThreadRowActionsSheet: () => null }));
 vi.mock("../inbox/CheckoutSheet", () => ({ CheckoutSheet: () => null }));
@@ -245,7 +244,6 @@ beforeEach(async () => {
     inboxHostFilter: "all",
     setInboxHostFilter: () => undefined,
     deviceKeyStore: {},
-    guestHubStore: {},
   };
   context.rows = [
     {

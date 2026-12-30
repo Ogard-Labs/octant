@@ -21,9 +21,6 @@ import {
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { Option, Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
-import type { HubService } from "../hub/hubService";
-import type { HubStatePort } from "../hub/hubStateStore";
-import type { SpokeLinkService } from "../hub/spokeLinkService";
 
 const decodeRequestId = Schema.decodeUnknownSync(ComputerLinkRequestId);
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
@@ -61,7 +58,7 @@ export interface ComputerLinkRecorder {
   readonly computerForgotten: (input: {
     readonly thread: MovedThreadReference;
     readonly memberId: HubMemberId;
-    readonly how: "removed-from-hub" | "left-hub" | "grants-ended";
+    readonly how: "grants-ended";
   }) => void;
 }
 
@@ -372,59 +369,22 @@ export async function actsForAnotherComputer(input: {
 }
 
 /**
- * An agent's forget does what the person's own action for that computer
- * does here, with no card: Remove on the hub, Leave for the hub itself on a
- * spoke, and on a spoke, for a computer only the hub introduced, ending what
- * this computer gives it and keeping it out, as Remove on its alert does.
- * Each is journaled by that action as this host's window, and this host
- * records which thread's agent did it.
+ * An agent's forget does what the person's own removal of that computer does
+ * here, with no card: it ends the direct link. The link journals that itself,
+ * and this computer records which thread's agent did it.
  */
 export function forgetComputer(options: {
-  readonly hub: Pick<HubService, "removeMember" | "hubMemberId">;
-  readonly spoke: Pick<SpokeLinkService, "leave" | "forgetMember">;
-  readonly state: HubStatePort;
   readonly record: Pick<ComputerLinkRecorder, "computerForgotten">;
-  /** Only a computer without any direct decision can use an earlier membership. */
-  readonly revokeDirect?: (id: string) => Promise<boolean> | undefined;
+  readonly revokeDirect: (id: string) => Promise<boolean> | undefined;
   /** A thread that works for another computer acts under that computer's grant here. */
   readonly actsForAnotherComputer: (threadId: string) => Promise<boolean>;
 }): ComputerLinksPort["forget"] {
-  const principal = { kind: "local-window" } as const;
   return async (thread, memberId) => {
     if (await options.actsForAnotherComputer(thread.threadId)) return ACTING_FOR_ANOTHER_COMPUTER;
     const member = Schema.decodeUnknownOption(HubMemberId)(memberId);
     if (Option.isNone(member)) return NO_SUCH_COMPUTER;
-    const forgotten = (how: "removed-from-hub" | "left-hub" | "grants-ended") => {
-      options.record.computerForgotten({ thread, memberId: member.value, how });
-      return { status: "forgotten", memberId } as const;
-    };
-    const direct = options.revokeDirect?.(memberId);
-    if (direct !== undefined) return (await direct) ? forgotten("grants-ended") : NO_SUCH_COMPUTER;
-    const state = options.state.load();
-    // Only a computer is forgotten here: a phone in the roster is the person's
-    // to remove in Settings, as it is never listed to an agent.
-    const roster = state.hub?.enabled === true ? state.hub.roster : state.link?.roster;
-    const entry = roster?.roster.members.find((member) => String(member.memberId) === memberId);
-    if (entry === undefined || (entry.role !== "hub" && entry.role !== "spoke")) {
-      return NO_SUCH_COMPUTER;
-    }
-    if (state.hub?.enabled === true) {
-      if (memberId === String(options.hub.hubMemberId())) return NO_SUCH_COMPUTER;
-      const removed = await options.hub.removeMember({ memberId }, principal);
-      return removed.status === "removed"
-        ? forgotten("removed-from-hub")
-        : {
-            status: "refused",
-            error: "refused",
-            message: "The hub did not remove that computer.",
-          };
-    }
-    if (state.link !== undefined && String(state.link.hubMemberId) === memberId) {
-      const left = await options.spoke.leave(principal);
-      return left.status === "left" ? forgotten("left-hub") : NO_SUCH_COMPUTER;
-    }
-    return options.spoke.forgetMember(memberId, principal) === "forgotten"
-      ? forgotten("grants-ended")
-      : NO_SUCH_COMPUTER;
+    if (!(await options.revokeDirect(memberId))) return NO_SUCH_COMPUTER;
+    options.record.computerForgotten({ thread, memberId: member.value, how: "grants-ended" });
+    return { status: "forgotten", memberId };
   };
 }

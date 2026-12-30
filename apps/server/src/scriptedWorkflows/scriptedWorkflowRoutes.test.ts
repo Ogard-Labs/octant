@@ -64,7 +64,6 @@ class Fixture {
         registrationCurrent: () => true,
         pairedByPerson: () => true,
         accessLevel: () => "full",
-        ownerDeviceActsAsPerson: () => false,
       },
     };
     const definitions = new ScriptedWorkflowDefinitions({

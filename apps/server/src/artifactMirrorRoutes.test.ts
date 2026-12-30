@@ -143,7 +143,7 @@ describe("settling where artifacts are mirrored", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("admits a person-paired device for artifact mirror settings while refusing hub-introduced and restricted devices", async () => {
+  it("admits a person-paired device for artifact mirror settings while refusing unproved and restricted devices", async () => {
     const { handler, execute } = route();
     for (const admittedBy of [undefined, "hub-roster"] as const) {
       const remote = request("GET");

@@ -515,7 +515,9 @@ open Model roles in Settings:
   holds no bounds of its own either
   ([Coordinator threads](coordinator-threads.md#what-a-coordinator-is)). On
   those two the menu item opens the same dialog with every role said in those
-  words and no control that would be held. _Why:_ a held select and two ticked
+  words and no control that would be held: its line at the top says the models are
+  changed in Settings, and Review flows and Default flow are words with their source
+  under them. _Why:_ a held select and two ticked
   boxes for each of eleven roles drew one form eleven times over, and hid the
   one row that differed.
 - **Edit in Settings** at the dialog's foot opens Model roles.
@@ -626,7 +628,7 @@ change is journaled with its principal, as the Project's start setting is.
   bounds, the Project's provider policy, spend ceilings, and Strict.
 - **Who changes them.** Only a person, from a local window on the host or a
   device the host's own person paired, as for model roles and the person's
-  texts. No agent, routine, peer, hub or spoke changes them, and no tool
+  texts. No agent, routine or peer computer changes them, and no tool
   writes them.
 - **Journal.** The flows are one record: the flows, the other checks, the six
   bounds and **Use flows in**. Each change is journaled with the
@@ -640,8 +642,8 @@ change is journaled with its principal, as the Project's start setting is.
 - **Secrets.** The editor shows the likely-secret warning the instruction
   fields show (`@octant/domain/secret-shaped-text-policy`) on a "when" line or
   a note that matches. The text is kept as written.
-- **Where they are kept.** On this host only. They are not synced to a hub or
-  spoke and travel with no thread. Export my data carries them as a
+- **Where they are kept.** On this host only. They are not synced to another
+  computer and travel with no thread. Export my data carries them as a
   `review-flows` page.
 
 ## Settings

@@ -54,7 +54,11 @@ export function UsageThreadMetrics(props: {
     <SurfaceSection
       className="usage-dashboard__section usage-thread-section"
       label="Threads"
-      {...(reading.listedTurnsOnly ? { note: "These figures cover only the turns listed." } : {})}
+      note={
+        reading.listedTurnsOnly
+          ? "These figures cover only the turns listed."
+          : "Added up turn by turn, as each provider reported them."
+      }
     >
       <div className="usage-thread-metrics-scroll">
         <table aria-label="Usage by thread" className="usage-dashboard__table usage-thread-metrics">

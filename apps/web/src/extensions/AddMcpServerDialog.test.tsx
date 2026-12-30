@@ -382,4 +382,45 @@ describe("Add MCP server", () => {
       },
     });
   });
+
+  it.each([
+    ["Add server", {}],
+    ["Add only", { installOnly: true }],
+  ])(
+    "hands on the choice to offer the server in every new thread with %s",
+    async (button, extra) => {
+      const user = userEvent.setup();
+      const added = {
+        extensionId: "15000000-0000-4000-8000-000000000001",
+        componentId: "server",
+      } as never;
+      const addUserMcpServer = vi.fn(
+        async () =>
+          ({ kind: "extension-state-updated", snapshot: {}, addedPackage: added }) as never,
+      );
+      const onAdded = vi.fn();
+      render(
+        <AddMcpServerDialog
+          canOffer
+          client={{ addUserMcpServer }}
+          onAdded={onAdded}
+          onClose={vi.fn()}
+          open
+          secretsAvailable
+        />,
+      );
+      const choice = screen.getByRole("checkbox", { name: "Offer in every new thread" });
+      expect(choice).not.toBeChecked();
+      await user.type(screen.getByLabelText("Name"), "Docs");
+      await user.type(screen.getByLabelText("Command"), "docs");
+      await user.click(choice);
+      await user.click(screen.getByRole("button", { name: button }));
+      expect(addUserMcpServer).toHaveBeenCalledWith({
+        name: "Docs",
+        server: { type: "stdio", command: "docs", args: [], env: [] },
+        ...extra,
+      });
+      expect(onAdded).toHaveBeenCalledWith(added, true);
+    },
+  );
 });

@@ -52,6 +52,8 @@ export interface PairedBrowserControlClient {
   /** A view-only live picture of the thread's headless page; it holds nothing. */
   readonly watch: (input: {
     readonly threadId: string;
+    /** The page to watch, where the thread holds more than one. */
+    readonly contextId?: string;
     readonly onEvent: (event: PairedBrowserStreamEvent) => void;
     readonly signal?: AbortSignal;
   }) => Promise<PairedBrowserStreamOutcome>;
@@ -118,8 +120,13 @@ export function createPairedBrowserControlClient(
     },
     stream: ({ leaseId, onEvent, signal }) =>
       readStream("/api/browser/remote-control/stream", { leaseId }, onEvent, signal),
-    watch: ({ threadId, onEvent, signal }) =>
-      readStream("/api/browser/remote-control/watch", { threadId }, onEvent, signal),
+    watch: ({ threadId, contextId, onEvent, signal }) =>
+      readStream(
+        "/api/browser/remote-control/watch",
+        { threadId, ...(contextId === undefined ? {} : { contextId }) },
+        onEvent,
+        signal,
+      ),
   };
 
   async function readStream(

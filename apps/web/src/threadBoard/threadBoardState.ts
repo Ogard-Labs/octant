@@ -1,5 +1,5 @@
 import { readThreadPreference } from "../threads/threadPreferenceMigration";
-import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 export type ThreadBoardState<TView> =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly view: TView }
@@ -47,10 +47,14 @@ export function writeStoredValue(
   }
 }
 
-export function activityLabel(timestamp: string): string {
+/** When the thread last moved, as its age, with the moment itself on hover. */
+export function activityFact(timestamp: string): { readonly text: string; readonly title: string } {
   const parsed = Date.parse(timestamp);
-  if (!Number.isFinite(parsed)) return timestamp;
-  return absoluteTimeFormatter.format(new Date(parsed));
+  if (!Number.isFinite(parsed)) return { text: timestamp, title: timestamp };
+  return {
+    text: relativeTimeLabel(timestamp),
+    title: absoluteTimeFormatter.format(new Date(parsed)),
+  };
 }
 
 export function firstOrEmpty(values: ReadonlySet<string>): string {

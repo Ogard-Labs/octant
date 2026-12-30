@@ -1,3 +1,4 @@
+import { evaluateCoordinatorDoneWhen } from "@octant/domain";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1237,6 +1238,10 @@ describe("forge switch port", () => {
   });
 
   it("reads only merge state and optional required checks for a coordinator done-when condition", async () => {
+    const viewIdentity = {
+      number: 12,
+      url: "https://github.com/octant/octant/pull/12",
+    };
     const { port: forge, run } = port((args) =>
       args[1] === "checks"
         ? {
@@ -1246,6 +1251,7 @@ describe("forge switch port", () => {
         : {
             exitCode: 0,
             stdout: JSON.stringify({
+              ...viewIdentity,
               state: "MERGED",
               baseRefName: "main",
               mergeStateStatus: "CLEAN",
@@ -1258,7 +1264,13 @@ describe("forge switch port", () => {
       { requiredChecks: false },
       signal,
     );
-    expect(stateOnly).toEqual({ status: "observed", state: "merged" });
+    expect(stateOnly).toEqual({
+      status: "observed",
+      state: "merged",
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
+    });
     expect(run).toHaveBeenCalledTimes(1);
 
     const withChecks = await forge.observePullRequestCondition(
@@ -1269,6 +1281,9 @@ describe("forge switch port", () => {
     expect(withChecks).toEqual({
       status: "observed",
       state: "merged",
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
       requiredChecks: "green",
     });
     expect(run).toHaveBeenCalledTimes(3);
@@ -1345,6 +1360,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -1353,7 +1369,7 @@ describe("forge switch port", () => {
     }).port;
     expect(
       await unreported.observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
 
     // Partially reported required checks stay pending until every required context has passed.
     const partialChecks = (
@@ -1401,6 +1417,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1413,13 +1430,13 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     expect(
       await partialChecks([
         { name: "lint", bucket: "pass" },
         { name: "test", bucket: "pass" },
       ]).observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
 
     // A review-blocked PR whose required checks all pass on the test merge commit reports green,
     // while passing checks split across head and test-merge commits are never mixed.
@@ -1457,6 +1474,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1482,20 +1500,20 @@ describe("forge switch port", () => {
         [passRun("lint")],
         [passRun("lint"), passRun("integration")],
       ).observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
     expect(
       await testMergePort([passRun("lint")], [passRun("integration")]).observePullRequestCondition(
         request,
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     expect(
       await testMergePort(
         [passRun("lint")],
         [passRun("lint"), failRun("integration")],
       ).observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "failing" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "failing" });
 
     // When the test-merge commit reports statuses, it is authoritative even if all required
     // checks passed on the head commit.
@@ -1538,6 +1556,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -1550,7 +1569,7 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
 
     // Same-name required checks from distinct GitHub Apps must each pass under their pinned app.
     const multiAppPort = (headNodes: ReadonlyArray<unknown>) =>
@@ -1590,6 +1609,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1602,14 +1622,14 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     expect(
       await multiAppPort([passRun("ci", 100), passRun("ci", 200)]).observePullRequestCondition(
         request,
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
 
     // An app-pinned StatusContext passes only when GitHub marks it isRequired on the PR.
     const statusContextPort = (isRequired: boolean) =>
@@ -1657,6 +1677,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1669,14 +1690,14 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
     expect(
       await statusContextPort(false).observePullRequestCondition(
         request,
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
 
     // A newer passing rerun supersedes an older failed CheckRun of the same check identity.
     const rerunPort = (headNodes: ReadonlyArray<unknown>) =>
@@ -1713,6 +1734,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1753,14 +1775,14 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
     expect(
       await rerunPort([newPass, oldFail]).observePullRequestCondition(
         request,
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
 
     // A queued rerun without startedAt/completedAt stays pending over an earlier passing run.
     const queuedRerun = {
@@ -1783,14 +1805,14 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     expect(
       await rerunPort([queuedRerun, newPass]).observePullRequestCondition(
         request,
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     const undatedPass = {
       __typename: "CheckRun",
       name: "ci",
@@ -1823,14 +1845,14 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     expect(
       await rerunPort([undatedQueued, undatedPass]).observePullRequestCondition(
         request,
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
 
     // Without databaseId, every permutation of [undated queued, older failure, newer pass]
     // resolves identically to pending (transitive, order-independent fallback).
@@ -1863,7 +1885,7 @@ describe("forge switch port", () => {
           idLessTriplet[j],
           idLessTriplet[k],
         ]).observePullRequestCondition(request, { requiredChecks: true }, signal),
-      ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+      ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     }
     // Mixed ID and ID-less attempts also remain permutation-invariant.
     const mixedTriplet = [undatedQueued, oldFail, newPass] as const;
@@ -1874,7 +1896,7 @@ describe("forge switch port", () => {
           mixedTriplet[j],
           mixedTriplet[k],
         ]).observePullRequestCondition(request, { requiredChecks: true }, signal),
-      ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+      ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     }
 
     // Without run IDs, a dated pass never hides an undated failure in either order.
@@ -1897,14 +1919,14 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "failing" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "failing" });
     expect(
       await rerunPort([undatedFail, undatedPass]).observePullRequestCondition(
         request,
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "failing" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "failing" });
 
     // An older ID-less attempt never makes run ID order between identified attempts fall back
     // to completion timestamps: run 102 (failing at 10:20) beats run 101 (passing at 10:30).
@@ -1957,7 +1979,7 @@ describe("forge switch port", () => {
           reversedFinishTriplet[j],
           reversedFinishTriplet[k],
         ]).observePullRequestCondition(request, { requiredChecks: true }, signal),
-      ).toEqual({ status: "observed", state: "open", requiredChecks: "failing" });
+      ).toMatchObject({ status: "observed", state: "open", requiredChecks: "failing" });
     }
 
     // Distinct workflows with different workflow ids never hide each other's failures.
@@ -1995,7 +2017,7 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "failing" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "failing" });
 
     // When a context has both an any-source rule and an app-pinned rule, an isRequired
     // StatusContext satisfies only the any-source rule and leaves the app pin pending.
@@ -2039,6 +2061,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -2058,13 +2081,13 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
     expect(
       await overlappingRulesPort([
         statusOnly,
         passRun("deploy-check", 300),
       ]).observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
 
     // Multi-page commit rollups paginate through pullRequest(number:) so fork head commits work.
     const paginatedQueries: string[] = [];
@@ -2132,6 +2155,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2140,7 +2164,7 @@ describe("forge switch port", () => {
     }).port;
     expect(
       await paginatedPort.observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
     expect(paginatedQueries).toHaveLength(2);
     expect(paginatedQueries[1]).not.toContain("object(oid:");
     expect(paginatedQueries[1]).toContain("pullRequest(number:");
@@ -2178,6 +2202,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2190,7 +2215,7 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
 
     // Ruleset-required check on a later rules page still keeps unreported checks pending.
     const rulesetUnreported = port((args) => {
@@ -2221,6 +2246,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2233,7 +2259,7 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "pending" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "pending" });
 
     // A malformed rules page fails closed as unavailable rather than reporting green.
     const malformedRulesPage = port((args) => {
@@ -2258,6 +2284,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2270,7 +2297,7 @@ describe("forge switch port", () => {
         { requiredChecks: true },
         signal,
       ),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "unavailable" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "unavailable" });
 
     // Empty check array with CLEAN merge state confirms no required checks are missing.
     const noRequiredClean = port((args) =>
@@ -2279,6 +2306,7 @@ describe("forge switch port", () => {
         : {
             exitCode: 0,
             stdout: JSON.stringify({
+              ...viewIdentity,
               state: "OPEN",
               baseRefName: "main",
               mergeStateStatus: "CLEAN",
@@ -2287,17 +2315,270 @@ describe("forge switch port", () => {
     ).port;
     expect(
       await noRequiredClean.observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "green" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "green" });
 
     // Unknown check bucket fails closed as unavailable.
     const unknownBucket = port((args) =>
       args[1] === "checks"
         ? { exitCode: 0, stdout: JSON.stringify([{ name: "ci", bucket: "mystery" }]) }
-        : { exitCode: 0, stdout: JSON.stringify({ state: "OPEN", mergeStateStatus: "UNSTABLE" }) },
+        : {
+            exitCode: 0,
+            stdout: JSON.stringify({
+              ...viewIdentity,
+              state: "OPEN",
+              mergeStateStatus: "UNSTABLE",
+            }),
+          },
     ).port;
     expect(
       await unknownBucket.observePullRequestCondition(request, { requiredChecks: true }, signal),
-    ).toEqual({ status: "observed", state: "open", requiredChecks: "unavailable" });
+    ).toMatchObject({ status: "observed", state: "open", requiredChecks: "unavailable" });
+  });
+
+  it("captures remote headRefOid and independently observed check revision SHA for done-when checks", async () => {
+    const headSha = "a".repeat(40);
+    const staleRollupSha = "b".repeat(40);
+
+    // Matching remote headRefOid + GraphQL commit rollup oid passes through both SHAs cleanly.
+    const matchedPort = port((args) => {
+      if (args[1] === "checks") {
+        return { exitCode: 0, stdout: JSON.stringify([{ name: "lint", bucket: "pass" }]) };
+      }
+      if (args[0] === "api" && args[1] === "graphql") {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            data: {
+              repository: {
+                pullRequest: {
+                  commits: {
+                    nodes: [
+                      {
+                        commit: {
+                          oid: headSha,
+                          statusCheckRollup: {
+                            contexts: {
+                              nodes: [
+                                {
+                                  __typename: "CheckRun",
+                                  name: "lint",
+                                  status: "COMPLETED",
+                                  conclusion: "SUCCESS",
+                                  checkSuite: { app: { databaseId: 15368 } },
+                                },
+                              ],
+                              pageInfo: { hasNextPage: false, endCursor: null },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                  potentialMergeCommit: null,
+                },
+              },
+            },
+          }),
+        };
+      }
+      if (args[0] === "api" && args.some((arg) => arg.includes("/rules/branches/main"))) {
+        return { exitCode: 0, stdout: JSON.stringify([[]]) };
+      }
+      if (args[0] === "api" && args[1]?.includes("/branches/main")) {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            protected: true,
+            protection: {
+              enabled: true,
+              required_status_checks: { contexts: ["lint"], checks: [{ context: "lint" }] },
+            },
+          }),
+        };
+      }
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          number: 12,
+          url: "https://github.com/octant/octant/pull/12",
+          state: "OPEN",
+          baseRefName: "main",
+          mergeStateStatus: "BLOCKED",
+          headRefOid: headSha,
+        }),
+      };
+    }).port;
+
+    expect(
+      await matchedPort.observePullRequestCondition(request, { requiredChecks: true }, signal),
+    ).toEqual({
+      status: "observed",
+      state: "open",
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
+      headSha,
+      checksHeadSha: headSha,
+      requiredChecks: "green",
+    });
+
+    // When a push changes the remote head between `gh pr view` and rollup observation,
+    // `checksHeadSha` honestly reports the rollup commit OID instead of copying `headSha`.
+    const mismatchedPort = port((args) => {
+      if (args[1] === "checks") {
+        return { exitCode: 0, stdout: JSON.stringify([{ name: "lint", bucket: "pass" }]) };
+      }
+      if (args[0] === "api" && args[1] === "graphql") {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            data: {
+              repository: {
+                pullRequest: {
+                  commits: {
+                    nodes: [
+                      {
+                        commit: {
+                          oid: staleRollupSha,
+                          statusCheckRollup: {
+                            contexts: {
+                              nodes: [
+                                {
+                                  __typename: "CheckRun",
+                                  name: "lint",
+                                  status: "COMPLETED",
+                                  conclusion: "SUCCESS",
+                                  checkSuite: { app: { databaseId: 15368 } },
+                                },
+                              ],
+                              pageInfo: { hasNextPage: false, endCursor: null },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                  potentialMergeCommit: null,
+                },
+              },
+            },
+          }),
+        };
+      }
+      if (args[0] === "api" && args.some((arg) => arg.includes("/rules/branches/main"))) {
+        return { exitCode: 0, stdout: JSON.stringify([[]]) };
+      }
+      if (args[0] === "api" && args[1]?.includes("/branches/main")) {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            protected: true,
+            protection: {
+              enabled: true,
+              required_status_checks: { contexts: ["lint"], checks: [{ context: "lint" }] },
+            },
+          }),
+        };
+      }
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          number: 12,
+          url: "https://github.com/octant/octant/pull/12",
+          state: "OPEN",
+          baseRefName: "main",
+          mergeStateStatus: "BLOCKED",
+          headRefOid: headSha,
+        }),
+      };
+    }).port;
+
+    expect(
+      await mismatchedPort.observePullRequestCondition(request, { requiredChecks: true }, signal),
+    ).toEqual({
+      status: "observed",
+      state: "open",
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
+      headSha,
+      checksHeadSha: staleRollupSha,
+      requiredChecks: "green",
+    });
+
+    // Wrong PR URL/repository identity fails closed as unavailable.
+    const wrongUrlPort = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        number: 12,
+        url: "https://github.com/other/repo/pull/12",
+        state: "OPEN",
+        baseRefName: "main",
+        mergeStateStatus: "CLEAN",
+        headRefOid: headSha,
+      }),
+    })).port;
+    expect(
+      await wrongUrlPort.observePullRequestCondition(request, { requiredChecks: true }, signal),
+    ).toEqual({ status: "unavailable" });
+
+    // Omitting observed forge `number` or `url` fails closed as unavailable and NEVER satisfies done-when.
+    const missingNumberPort = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        url: "https://github.com/octant/octant/pull/12",
+        state: "OPEN",
+        baseRefName: "main",
+        mergeStateStatus: "CLEAN",
+        headRefOid: headSha,
+      }),
+    })).port;
+    const missingNumberFact = await missingNumberPort.observePullRequestCondition(
+      request,
+      { requiredChecks: true },
+      signal,
+    );
+    expect(missingNumberFact).toEqual({ status: "unavailable" });
+
+    const missingUrlPort = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        number: 12,
+        state: "OPEN",
+        baseRefName: "main",
+        mergeStateStatus: "CLEAN",
+        headRefOid: headSha,
+      }),
+    })).port;
+    const missingUrlFact = await missingUrlPort.observePullRequestCondition(
+      request,
+      { requiredChecks: true },
+      signal,
+    );
+    expect(missingUrlFact).toEqual({ status: "unavailable" });
+
+    const condition = {
+      items: [
+        {
+          kind: "pull-request-checks-green" as const,
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 12,
+        },
+      ],
+    };
+    expect(
+      evaluateCoordinatorDoneWhen(condition, {
+        pullRequests: new Map([["octant/octant#12", missingNumberFact]]),
+        threads: new Map(),
+      }).status,
+    ).toBe("unmet");
+    expect(
+      evaluateCoordinatorDoneWhen(condition, {
+        pullRequests: new Map([["octant/octant#12", missingUrlFact]]),
+        threads: new Map(),
+      }).status,
+    ).toBe("unmet");
   });
 });
 

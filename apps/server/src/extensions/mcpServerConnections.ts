@@ -1,6 +1,7 @@
 import {
   decodeUtcTimestamp,
   type ExtensionBlockReason,
+  type ExtensionFailedStart,
   type ExtensionPackageState,
   type ExtensionSnapshot,
   type McpServerConnection,
@@ -44,13 +45,20 @@ export interface McpServerConnectionSources {
 type ComponentState = ExtensionPackageState["components"][number];
 
 const BLOCKED_REASONS: Partial<Record<ExtensionBlockReason, string>> = {
-  untrusted: "The package is not trusted yet.",
-  "review-required": "The package is waiting for review.",
-  incompatible: "The package does not work with this version of Octant.",
-  quarantined: "The package is quarantined.",
-  broken: "The package is broken. Reinstall it.",
-  unavailable: "The server is not available on this host.",
-  "host-prohibited": "This host's policy does not allow it.",
+  untrusted: "It is not trusted yet.",
+  "review-required": "It is waiting for your review.",
+  incompatible: "It does not work with this version of Octant.",
+  quarantined: "Octant is holding it back after a problem. Remove it and add it again.",
+  broken: "It is broken. Remove it and add it again.",
+  unavailable: "It is not available on this computer.",
+  "host-prohibited": "This computer's policy does not allow it.",
+};
+
+/** A server held only by its own failed start: the person tries it again, nothing is removed. */
+const FAILED_START_REASONS: Readonly<Record<ExtensionFailedStart, string>> = {
+  "did-not-start": "Its command did not start or ended at once. Check that it runs in a terminal.",
+  "timed-out": "It took too long to start.",
+  ended: "It stopped by itself.",
 };
 
 const SIGN_IN_AGAIN: Record<
@@ -82,6 +90,8 @@ export function describeMcpServerConnection(input: {
    */
   readonly signInRequired: boolean;
   readonly observation?: McpConnectionObservation;
+  /** Set while the host holds the package for nothing but its own failed start. */
+  readonly failedStart?: ExtensionFailedStart;
 }): {
   readonly state: McpServerConnectionState;
   readonly reason?: string;
@@ -127,12 +137,19 @@ export function describeMcpServerConnection(input: {
     return { state: "needs-sign-in", reason: signIn.message, ...at };
   if (observation?.state === "connected") return { state: "connected", ...at };
   if (observation?.state === "connecting") return { state: "connecting", ...at };
+  // The hold's own sentence says more to a person than the closed transport did.
+  if (
+    input.failedStart !== undefined &&
+    effective.kind === "blocked" &&
+    (effective.reason === "quarantined" || effective.reason === "broken")
+  )
+    return { state: "failed", reason: FAILED_START_REASONS[input.failedStart], ...at };
   if (observation?.state === "failed")
     return { state: "failed", reason: failureSentence(observation.reason), ...at };
   if (effective.kind === "blocked")
     return {
       state: "blocked",
-      reason: BLOCKED_REASONS[effective.reason] ?? "The host is not running it now.",
+      reason: BLOCKED_REASONS[effective.reason] ?? "This computer is not running it now.",
       ...at,
     };
   return { state: "ready", ...at };
@@ -162,6 +179,30 @@ function transportOfEntry(entry: object | undefined): McpServerConnection["trans
   if (entry !== undefined && "url" in entry) return "streamable-http";
   if (entry !== undefined && "command" in entry) return "stdio";
   return "unknown";
+}
+
+/** The command line or address the installed entry names; its values stay placeholders. */
+function summaryOfEntry(entry: object | undefined): string | undefined {
+  if (entry === undefined) return undefined;
+  if ("url" in entry && typeof entry.url === "string") return bounded(entry.url, 512);
+  if (!("command" in entry) || typeof entry.command !== "string") return undefined;
+  const args = "args" in entry && Array.isArray(entry.args) ? entry.args : [];
+  return bounded(
+    [entry.command, ...args.filter((arg): arg is string => typeof arg === "string")].join(" "),
+    512,
+  );
+}
+
+function bounded(text: string, limit: number): string | undefined {
+  const trimmed = text.trim().slice(0, limit).trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+/** What a reader who is not this host's own person is told: how a server is, not what it runs. */
+export function withoutServerSummaries(
+  listing: McpServerConnectionListing,
+): McpServerConnectionListing {
+  return { servers: listing.servers.map(({ summary: _summary, ...server }) => server) };
 }
 
 function configuredServer(
@@ -232,6 +273,8 @@ export async function listMcpServerConnections(
         entry !== undefined &&
         "url" in entry &&
         entry.url === "https://mcp.asana.com/mcp";
+      const summary = summaryOfEntry(entry);
+      const tools = observation?.tools?.flatMap((tool) => bounded(tool, 256) ?? []).slice(0, 256);
       servers.push({
         extensionId: packageState.extensionId,
         packageId: packageState.packageId,
@@ -240,6 +283,8 @@ export async function listMcpServerConnections(
           packageState.displayName ?? packageState.slug ?? String(packageState.packageId),
         serverName: component.component.displayName,
         transport: transportOfEntry(entry),
+        ...(summary === undefined ? {} : { summary }),
+        ...(tools === undefined ? {} : { tools }),
         ...(legacyAsana
           ? {
               state: "blocked",
@@ -252,6 +297,9 @@ export async function listMcpServerConnections(
               signIn,
               signInRequired: catalogRequiresSignIn,
               ...(observation === undefined ? {} : { observation }),
+              ...(packageState.failedStart === undefined
+                ? {}
+                : { failedStart: packageState.failedStart }),
             })),
       });
     }

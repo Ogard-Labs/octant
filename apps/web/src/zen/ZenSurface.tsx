@@ -95,6 +95,8 @@ import { ZenChecklist } from "./widgets/ZenChecklist";
 import { ZenNotes } from "./widgets/ZenNotes";
 import { ZenReference } from "./widgets/ZenReference";
 import { useZenArrivals } from "./useZenArrivals";
+import { readReferenceAddress } from "./zenReferenceAddress";
+import { scrollFadeRef } from "../ui/scrollFade";
 import {
   bringElementToFront,
   carryCard,
@@ -126,6 +128,7 @@ export interface ZenSurfaceProps {
   readonly onRenameSpace?: (spaceId: ZenSpaceId, name: string) => void;
   readonly onShowSpace?: (spaceId: ZenSpaceId) => void;
   readonly message?: string;
+  readonly onDismissMessage?: () => void;
   readonly onExit: () => void;
   readonly onAddTimer?: (durationMs: number) => void;
   /** Adds a terminal owned by the chosen checkout thread to this space. */
@@ -271,6 +274,8 @@ export interface ZenSurfaceProps {
    */
   readonly renderResearchDock?: (input: {
     readonly dock: NonNullable<ZenSpace["research"]>;
+    /** The bound thread's name, where the desk already knows it. */
+    readonly threadTitle?: string;
   }) => ReactNode | undefined;
   /**
    * Opens this window's Zen assistant surface. Awaited before a turn is sent,
@@ -400,6 +405,13 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const [referenceUrl, setReferenceUrl] = useState("");
   const [referenceLabel, setReferenceLabel] = useState("");
   const [removingElement, setRemovingElement] = useState<ZenElementPayload>();
+  const [removingSpace, setRemovingSpace] = useState<{
+    readonly spaceId: ZenSpaceId;
+    readonly name: string;
+  }>();
+  const [referenceProblem, setReferenceProblem] = useState<string>();
+  // The card a press in the Threads sheet asked to see.
+  const [broughtForward, setBroughtForward] = useState<string>();
   const surfaceRef = useRef<HTMLDivElement>(null);
   // Which cards may stream depends on how much of the space is on screen, and
   // the surface fills the window, so the only thing that changes that size is a
@@ -981,6 +993,80 @@ export function ZenSurface(props: ZenSurfaceProps) {
     void placeCard(desk, card, place);
   }
 
+  // What a person wrote goes with the card and nothing brings it back, so ×
+  // asks first. Every other card leaves at once.
+  function requestRemoval(element: ZenElementPayload, card: Element | null): void {
+    const typed = card?.querySelector("textarea")?.value.trim() ?? "";
+    const holdsWords =
+      (element.kind === "notes" && (element.content.trim().length > 0 || typed.length > 0)) ||
+      (element.kind === "checklist" && element.items.length > 0);
+    if (holdsWords) setRemovingElement(element);
+    else props.onRemoveElement?.(element.elementId);
+  }
+
+  // Only the space in front is known here, so another one is always asked about.
+  function requestSpaceRemoval(spaceId: ZenSpaceId): void {
+    const empty =
+      String(spaceId) === String(props.space.spaceId) &&
+      props.space.elements.length === 0 &&
+      (props.space.research ?? null) === null;
+    const name = props.focusZone?.spaces.find(
+      (candidate) => String(candidate.spaceId) === String(spaceId),
+    )?.name;
+    if (empty || name === undefined) props.onRemoveSpace?.(spaceId);
+    else setRemovingSpace({ spaceId, name });
+  }
+
+  // The cards that hold a thread, so the Threads sheet can say which already stand here.
+  const threadCards = new Map(
+    props.space.elements.flatMap((element) =>
+      element.kind === "thread"
+        ? [[`${element.sourceContext.mode}:${String(element.sourceContext.threadId)}`, element]]
+        : [],
+    ),
+  );
+
+  function showOnDesk(element: ZenElementPayload): void {
+    closeSheet();
+    const raised = bringElementToFront(props.space.elements, element.elementId).find(
+      (candidate) => candidate.elementId === element.elementId,
+    );
+    if (element.minimized) {
+      const open = { ...(raised ?? element), minimized: false };
+      props.onUpdateElement({ ...open, geometry: standWithin(open, desk.reach) });
+    }
+    setBroughtForward(String(element.elementId));
+  }
+
+  useEffect(() => {
+    if (broughtForward === undefined) return;
+    const element = props.space.elements.find(
+      (candidate) => String(candidate.elementId) === broughtForward,
+    );
+    // A folded card is opened first, so raising it does not fold it again.
+    if (element?.minimized === true) return;
+    setBroughtForward(undefined);
+    surfaceRef.current
+      ?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(broughtForward)}"]`)
+      ?.focus();
+  }, [broughtForward, props.space.elements]);
+
+  function addReference(): void {
+    const address = readReferenceAddress(referenceUrl);
+    if (address.kind === "refused") {
+      setReferenceProblem(address.message);
+      return;
+    }
+    props.onCreateReference?.(
+      address.url,
+      referenceLabel.trim().length === 0 ? undefined : referenceLabel.trim(),
+    );
+    setReferenceUrl("");
+    setReferenceLabel("");
+    setReferenceProblem(undefined);
+    setManualPanel(null);
+  }
+
   /**
    * Closes the sheet that is open, so the next one takes its place. True when
    * it was `asked`: pressing the key of the open sheet closes it.
@@ -1011,7 +1097,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
   // surface, and a person pressing Escape in the thread picker expects the
   // picker to close, not the whole focus zone.
   const closeTopPanel = useCallback((): boolean => {
-    if (removingElement !== undefined) {
+    if (removingElement !== undefined || removingSpace !== undefined) {
       return false;
     }
     if (manualPanel !== null) {
@@ -1027,7 +1113,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       return true;
     }
     return false;
-  }, [manualPanel, props, removingElement]);
+  }, [manualPanel, props, removingElement, removingSpace]);
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
@@ -1137,16 +1223,34 @@ export function ZenSurface(props: ZenSurfaceProps) {
       )}
       {groundEffectLayer === null ? null : <ZenGroundEffectLayer {...groundEffectLayer} />}
       <div className="zen-surface__titlebar window-drag-region" aria-hidden="true" />
-      {props.focusZone === null || props.focusZone === undefined ? null : (
+      {(props.focusZone === null || props.focusZone === undefined) &&
+      props.message === undefined ? null : (
         <div className="zen-surface__spaces-anchor window-no-drag">
-          <ZenSpaceSwitcher
-            busy={props.spacesBusy === true}
-            zone={props.focusZone}
-            {...(props.onAddSpace === undefined ? {} : { onAddSpace: props.onAddSpace })}
-            {...(props.onRemoveSpace === undefined ? {} : { onRemoveSpace: props.onRemoveSpace })}
-            {...(props.onRenameSpace === undefined ? {} : { onRenameSpace: props.onRenameSpace })}
-            {...(props.onShowSpace === undefined ? {} : { onShowSpace: props.onShowSpace })}
-          />
+          {props.focusZone === null || props.focusZone === undefined ? null : (
+            <ZenSpaceSwitcher
+              busy={props.spacesBusy === true}
+              zone={props.focusZone}
+              {...(props.onAddSpace === undefined ? {} : { onAddSpace: props.onAddSpace })}
+              {...(props.onRemoveSpace === undefined ? {} : { onRemoveSpace: requestSpaceRemoval })}
+              {...(props.onRenameSpace === undefined ? {} : { onRenameSpace: props.onRenameSpace })}
+              {...(props.onShowSpace === undefined ? {} : { onShowSpace: props.onShowSpace })}
+            />
+          )}
+          {/* Beside the space names, the one row no window stands in. */}
+          {props.message === undefined ? null : (
+            <div className="zen-surface__message" role="status">
+              <span>{props.message}</span>
+              {props.onDismissMessage === undefined ? null : (
+                <OctantIconButton
+                  label="Dismiss message"
+                  onClick={props.onDismissMessage}
+                  type="button"
+                >
+                  <X aria-hidden="true" size={16} />
+                </OctantIconButton>
+              )}
+            </div>
+          )}
         </div>
       )}
       {overlay > 0 ? (
@@ -1190,26 +1294,28 @@ export function ZenSurface(props: ZenSurfaceProps) {
           const title =
             element.kind === "terminal" || element.kind === "project-terminal"
               ? `Terminal · ${element.title ?? "Terminal"}`
-              : "title" in element && typeof element.title === "string"
-                ? element.title
-                : element.kind === "notes"
-                  ? "Notes"
-                  : element.kind === "checklist"
-                    ? "Checklist"
-                    : element.kind === "thread"
-                      ? // A card that hosts a conversation is named by that
-                        // thread; three cards all labelled "Thread" tell a
-                        // keyboard reader nothing about which one they are on.
-                        (threadCard?.entry?.title ?? "Thread")
-                      : element.kind === "timer"
-                        ? "Timer"
-                        : element.kind === "canvas"
-                          ? // A card that hosts a document is named by that
-                            // document; three cards all labelled "Canvas" tell
-                            // a keyboard reader nothing about which one they
-                            // are on.
-                            (element.title ?? "Artifact")
-                          : element.kind;
+              : element.kind === "reference"
+                ? (element.label ?? referenceSiteName(element.url))
+                : "title" in element && typeof element.title === "string"
+                  ? element.title
+                  : element.kind === "notes"
+                    ? "Notes"
+                    : element.kind === "checklist"
+                      ? "Checklist"
+                      : element.kind === "thread"
+                        ? // A card that hosts a conversation is named by that
+                          // thread; three cards all labelled "Thread" tell a
+                          // keyboard reader nothing about which one they are on.
+                          (threadCard?.entry?.title ?? "Thread")
+                        : element.kind === "timer"
+                          ? "Timer"
+                          : element.kind === "canvas"
+                            ? // A card that hosts a document is named by that
+                              // document; three cards all labelled "Canvas" tell
+                              // a keyboard reader nothing about which one they
+                              // are on.
+                              (element.title ?? "Artifact")
+                            : element.kind;
           const geometry =
             previewGeometry?.elementId === element.elementId
               ? previewGeometry.geometry
@@ -1218,6 +1324,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
             <div
               aria-label={title}
               className={`zen-el${focusedId === element.elementId ? " zen-element--focused" : ""}`}
+              data-element-id={element.elementId}
               data-locked={element.locked ? "true" : undefined}
               data-minimized={element.minimized ? "true" : undefined}
               key={element.elementId}
@@ -1319,7 +1426,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     label={`Remove ${title}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      props.onRemoveElement?.(element.elementId);
+                      requestRemoval(element, event.currentTarget.closest(".zen-el"));
                     }}
                     type="button"
                   >
@@ -1329,7 +1436,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
               </header>
               {element.minimized ? null : (
                 <>
-                  <div className="zen-el-body">
+                  <div className="zen-el-body scroll-fade" ref={scrollFadeRef}>
                     {element.kind === "thread" ? (
                       <ZenThreadElement
                         {...(threadCard ?? {})}
@@ -1418,7 +1525,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
 
       {props.space.research === null || props.space.research === undefined
         ? null
-        : props.renderResearchDock?.({ dock: props.space.research })}
+        : props.renderResearchDock?.(researchDockInput(props.space.research, props.threadEntries))}
 
       {/* The one layout control a desk needs: put everything back in a
           tidy grid. Moving and sizing are the cards' own handles. */}
@@ -1436,12 +1543,6 @@ export function ZenSurface(props: ZenSurfaceProps) {
         </div>
       )}
 
-      {props.message === undefined ? null : (
-        <div className="zen-surface__message" role="status">
-          {props.message}
-        </div>
-      )}
-
       {openSheet === undefined ? null : (
         <div className="zen-surface__sheet window-no-drag">
           {openSheet === "threads" ? (
@@ -1449,6 +1550,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
               {...(props.panelBusy === undefined ? {} : { busy: props.panelBusy })}
               entries={props.threadEntries ?? []}
               onPin={(catalogRef) => props.onPinThread?.(catalogRef)}
+              onDesk={threadCards}
+              onShowOnDesk={showOnDesk}
               onClose={() => props.onCloseThreadPicker?.()}
               onQueryChange={(query) => props.onOpenThreads?.(query)}
               query={props.threadQuery ?? ""}
@@ -1595,9 +1698,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
                         </OctantButton>
                       ) : null}
                       <p className="zen-add-picker__hint">
-                        {toolTarget === "terminal"
-                          ? "Or open it in a thread's checkout."
-                          : "Or open it in a thread's browsing context."}
+                        {(toolTarget === "terminal" ? projectTerminal : projectBrowser) ===
+                        undefined
+                          ? "Choose the thread it belongs to."
+                          : "Or choose a thread."}
                       </p>
                       {toolCandidates.length === 0 ? (
                         <p className="zen-add-picker__hint" role="status">
@@ -1688,7 +1792,16 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     <Link aria-hidden="true" className="zen-add__row-icon" size={16} />
                     <OctantInput
                       aria-label="Reference URL"
-                      onChange={(event) => setReferenceUrl(event.currentTarget.value)}
+                      aria-invalid={referenceProblem === undefined ? undefined : true}
+                      onChange={(event) => {
+                        setReferenceUrl(event.currentTarget.value);
+                        setReferenceProblem(undefined);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" || referenceUrl.trim().length === 0) return;
+                        event.preventDefault();
+                        addReference();
+                      }}
                       placeholder="https://"
                       type="url"
                       value={referenceUrl}
@@ -1706,15 +1819,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       disabled={
                         props.onCreateReference === undefined || referenceUrl.trim().length === 0
                       }
-                      onClick={() => {
-                        props.onCreateReference?.(
-                          referenceUrl.trim(),
-                          referenceLabel.trim().length === 0 ? undefined : referenceLabel.trim(),
-                        );
-                        setReferenceUrl("");
-                        setReferenceLabel("");
-                        setManualPanel(null);
-                      }}
+                      onClick={addReference}
                       size="sm"
                       type="button"
                       variant="secondary"
@@ -1722,6 +1827,12 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       Add link
                     </OctantButton>
                   </div>
+                  {referenceProblem === undefined ? null : (
+                    /* ui-boundary-exception: inline-field-error */
+                    <p className="zen-add__problem" role="alert">
+                      {referenceProblem}
+                    </p>
+                  )}
                   <p className="zen-appearance__note">
                     Notes, checklists, timers, and links stay local to this Zen space.
                   </p>
@@ -1783,12 +1894,51 @@ export function ZenSurface(props: ZenSurfaceProps) {
                 : removingElement.kind
             } from this space?`}
           >
-            This removes the card from this Zen space.
+            {removingElement.kind === "notes"
+              ? "The note is erased with it. This can't be undone."
+              : removingElement.kind === "checklist"
+                ? "The list is erased with it. This can't be undone."
+                : "This removes the card from this Zen space."}
+          </OctantConfirmDialog>
+        ) : null}
+        {removingSpace !== undefined ? (
+          <OctantConfirmDialog
+            confirmLabel="Remove space"
+            destructive
+            onCancel={() => setRemovingSpace(undefined)}
+            onConfirm={() => {
+              const target = removingSpace;
+              setRemovingSpace(undefined);
+              props.onRemoveSpace?.(target.spaceId);
+            }}
+            title={`Remove ${removingSpace.name}?`}
+          >
+            Every window on it goes too, with its notes and checklists. This can't be undone. Your
+            threads stay.
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>
     </div>
   );
+}
+
+function researchDockInput(
+  dock: NonNullable<ZenSpace["research"]>,
+  entries: ReadonlyArray<ZenThreadCatalogEntry> | undefined,
+) {
+  if ("project" in dock) return { dock };
+  const entry = entries?.find(
+    (candidate) => String(candidate.threadId) === String(dock.sourceContext.threadId),
+  );
+  return entry === undefined ? { dock } : { dock, threadTitle: entry.title };
+}
+
+function referenceSiteName(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "Link";
+  }
 }
 
 function ZenRecipeElement(props: {

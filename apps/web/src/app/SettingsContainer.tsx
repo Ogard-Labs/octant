@@ -26,6 +26,7 @@ import type { useShellController } from "../shell/useShellController";
 import type { useBackgroundImageLibrary } from "../shell/useShellPresentation";
 import type { useThemeController } from "../theme/useThemeController";
 import { UsageNamesProvider } from "../usage/UsageName";
+import { usageReach } from "../usage/usageReach";
 import type { useFolderSettings } from "../folder/useFolderSettings";
 import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
@@ -88,8 +89,6 @@ export interface SettingsContainerProps {
   readonly nativeBoundsAvailable: boolean;
   readonly pendingUsageFilter?: UsageQueryFilter;
   readonly projectNamesById: ReadonlyMap<string, string>;
-  /** The checkout and folder Projects, which the hub grant's Act item can name. */
-  readonly actProjectNamesById: ReadonlyMap<string, string>;
   readonly providerController: ProviderController;
   readonly settings: NonNullable<ReturnType<typeof useShellController>["settings"]>;
   /** Which of the two this draws. */
@@ -127,7 +126,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     nativeBoundsAvailable,
     pendingUsageFilter,
     projectNamesById,
-    actProjectNamesById,
     providerController,
     settings,
     sidebarVibrancySupported,
@@ -238,28 +236,38 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         .map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
-  const usageNames = useMemo(() => {
+  const workspace = controller.workspace;
+  const { usageNames, filterableUsageNames } = useMemo(() => {
     const names = new Map<string, string>();
+    const filterable = new Map<string, string>();
+    const reads = usageReach(workspace);
+    const add = (key: string, name: string, readable: boolean) => {
+      names.set(key, name);
+      if (readable) filterable.set(key, name);
+    };
     for (const instance of providerController.instances)
-      names.set(`provider/${instance.id}`, instance.displayName);
+      add(`provider/${instance.id}`, instance.displayName, true);
     for (const project of allProjects) {
-      names.set(
+      add(
         `project/${project.id}`,
         isScratchProject(project) ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
+        reads(String(project.id)),
       );
     }
     for (const thread of folderlessThreads ?? [])
-      names.set(`thread.text/${thread.id}`, thread.title);
-    for (const thread of folderThreads ?? []) names.set(`thread.folder/${thread.id}`, thread.title);
+      add(`thread.text/${thread.id}`, thread.title, reads(thread.projectId));
+    for (const thread of folderThreads ?? [])
+      add(`thread.folder/${thread.id}`, thread.title, reads(thread.projectId));
     for (const thread of checkoutThreads ?? [])
-      names.set(`thread.checkout/${thread.id}`, thread.title);
-    return names;
+      add(`thread.checkout/${thread.id}`, thread.title, reads(thread.projectId));
+    return { usageNames: names, filterableUsageNames: filterable };
   }, [
     allProjects,
     folderlessThreads,
     checkoutThreads,
     providerController.instances,
     folderThreads,
+    workspace,
   ]);
 
   // Only threads can be opened from Usage; any other subject stays put.
@@ -317,7 +325,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     if (navigation === undefined) return undefined;
     const listed =
       activeMode === THREAD_ROUTE.checkout
-        ? navigation.checkoutSidebarThreads
+        ? navigation.checkoutSidebarThreads.filter((thread) => thread.projectConversation !== true)
         : activeMode === THREAD_ROUTE.folder
           ? navigation.folderProjectThreads
           : navigation.markedFolderlessThreadNavigation;
@@ -336,7 +344,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         ? { cloudDocumentSetupClient: props.cloudDocumentSetupClient }
         : {})}
       projectNames={projectNamesById}
-      actProjectNames={actProjectNamesById}
       {...(pickSkillFolder === undefined ? {} : { pickSkillFolder })}
       {...(pickWorktreeFolder === undefined ? {} : { pickWorktreeFolder })}
       {...(selectLocalPluginFolder === undefined
@@ -358,6 +365,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       lastPage={controller.lastSettingsPage}
       onDeepLinkApplied={controller.clearPendingSettingsDeepLink}
       onResetLayout={controller.resetActiveLayout}
+      onUndoLayoutReset={controller.undoLayoutReset}
       onResetNativeBounds={controller.resetNativeBounds}
       onSearchChange={controller.setSettingsSearch}
       onSettingsChange={controller.updateSettings}
@@ -466,7 +474,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   );
 
   return (
-    <UsageNamesProvider names={usageNames}>
+    <UsageNamesProvider filterable={filterableUsageNames} names={usageNames}>
       {props.surface === "settings" ? (
         <SidebarRowPreviewSourceContext.Provider value={sidebarRowPreview}>
           {settingsSurface}

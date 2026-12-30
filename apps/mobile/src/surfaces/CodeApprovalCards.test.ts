@@ -240,7 +240,7 @@ describe("CodeApprovalCards", () => {
     expect(host.sent[0]).not.toHaveProperty("keepForSession");
   });
 
-  it("offers only Allow once and Deny (never Always allow) for below-Full, hub-introduced, or agent-grant devices", async () => {
+  it("offers only Allow once and Deny (never Always allow) for below-Full, unproved, or agent-grant devices", async () => {
     const auth = makeAuthenticator("confirmed");
     const host = makeHost([pendingApproval({ canRememberForProject: true })]);
     const container = await mount({

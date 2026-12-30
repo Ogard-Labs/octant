@@ -454,7 +454,7 @@ describe("Side Chat from a paired device", () => {
     }
   });
 
-  it("refuses restricted, hub-introduced and agent callers before the service is asked", async () => {
+  it("refuses restricted, unproved and agent callers before the service is asked", async () => {
     const { execute, handler } = createRoute();
     for (const extra of [
       { accessLevel: "read-only" },

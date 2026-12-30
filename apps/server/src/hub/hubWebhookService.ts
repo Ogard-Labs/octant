@@ -1,10 +1,10 @@
-// Webhook receipt on the acting hub (decisions H33 and H35). A spoke whose hub
-// grant ticks Public hands the hub its endpoints with each secret sealed to the
-// hub's own sealing key. A delivery is checked on its raw bytes before anything
-// is queued: a forged, stale or repeated one is answered and dropped. Accepted
-// deliveries wait in the hub's state file, at most a day, until the spoke takes
-// them; the spoke checks them again and alone decides whether a routine runs.
-// The hub journals counts, never a payload.
+// Receipt of webhook deliveries at this computer's public entrance. This half
+// holds each address with its secret sealed to its own sealing key. A delivery
+// is checked on its raw bytes before anything is queued: a forged, stale or
+// repeated one is answered and dropped. Accepted deliveries wait in the state
+// file, at most a day, until the owning half takes them; it checks them again
+// and alone decides whether a routine runs. The journal keeps counts, never a
+// payload.
 
 import { randomBytes } from "node:crypto";
 import {
@@ -20,7 +20,6 @@ import {
   webhookNameMarksCredential,
   type WebhookMethod,
   WEBHOOK_HOLD_MS,
-  WEBHOOK_TIMESTAMP_WINDOW_MS,
   WEBHOOK_QUEUE_MAX_BYTES,
   WEBHOOK_QUEUE_MAX_DELIVERIES,
   WEBHOOK_REQUESTS_PER_MINUTE,
@@ -28,7 +27,6 @@ import {
   type HubSealingKey,
   type HubWebhookEndpoint,
   type HubWebhookEndpointsUpdate,
-  type HubWebhookHandback,
   type WebhookDeliveryAnswer,
   type WebhookDeliveryEnvelope,
   type WebhookLeftOutPart,
@@ -41,7 +39,7 @@ import {
   readWebhookHeaders,
   replacedWebhookSecretVerifies,
 } from "@octant/domain";
-import type { HubHostIdentity } from "./hubService";
+import type { HubHostIdentity } from "./hubLink";
 import type { HubStatePort, HubWebhookQueued } from "./hubStateStore";
 import type { PublicAnswer, PublicRequest } from "./publicEntrance";
 import {
@@ -49,38 +47,24 @@ import {
   makeSealingKeyPair,
   openPreviousWebhookSecret,
   openWebhookSecret,
-  readEnvelopeHeaders,
   verifiedWebhookDeliveryByAny,
 } from "./publicEntranceCrypto";
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 const MINUTE_MS = 60_000;
-/** A sleeping spoke gets one Wake-on-LAN packet per this long while deliveries wait for it. */
-const WAKE_EVERY_MS = 5 * MINUTE_MS;
 
 export interface HubWebhookServiceOptions {
   readonly state: HubStatePort;
   readonly identity: () => HubHostIdentity;
-  /** This hub's member id in its roster: what spokes seal secrets to. */
+  /** This computer's id: what an address's secret is sealed to. */
   readonly hubMemberId: () => string;
-  /** Whether this host serves the entrance now: it is the acting hub. */
+  /** Whether this computer serves its public entrance now. */
   readonly serving: () => boolean;
-  /** Hands one delivery to its spoke over the pinned transport; undefined when the spoke cannot be reached. */
+  /** Hands one delivery to the half that owns the address; undefined while it cannot take it. */
   readonly send: (
     spokeMemberId: string,
     envelope: WebhookDeliveryEnvelope,
   ) => Promise<WebhookDeliveryAnswer | undefined>;
-  /** Sends a Wake-on-LAN packet to a spoke whose address the wake service holds; nothing else. */
-  readonly wake?: (spokeMemberId: string) => Promise<void>;
-  /** The member ids the roster this host serves lists; absent while it holds none. */
-  readonly members?: () => ReadonlyArray<string> | undefined;
-  /**
-   * Whether this host may take deliveries for endpoints it owns as a spoke:
-   * only while its own hub's Public grant stands. A standby promoted to hub is
-   * no one's spoke, so its own endpoints could never reach a routine; they
-   * answer 404 rather than acknowledge a delivery nothing will run.
-   */
-  readonly servesOwnEndpoints?: () => boolean;
   readonly record: (change: HubMembershipChangedPayload) => void;
   readonly now: () => number;
 }
@@ -107,7 +91,6 @@ const NOT_FOUND = answer(404, { error: "not-found" });
 export class HubWebhookService {
   readonly #options: HubWebhookServiceOptions;
   readonly #rate = new Map<string, number[]>();
-  readonly #wokenAt = new Map<string, number>();
   #inFlight: Promise<void> | undefined;
   #unsaved = { forwarded: 0, refused: 0 };
 
@@ -116,10 +99,10 @@ export class HubWebhookService {
   }
 
   /**
-   * This hub's sealing keys, made on first use and kept in the state file,
+   * This entrance's sealing keys, made on first use and kept in the state file,
    * signed with its identity key. Keeps the legacy P-256 key so existing v1
    * seals still open alongside the v2 hybrid X-Wing key. Callers serving
-   * older spokes that enforce a strict four-field schema pass
+   * older computers that enforce a strict four-field schema pass
    * `includeHybrid: false` to omit `hybrid`.
    */
   sealingKey(options?: { readonly includeHybrid?: boolean }): HubSealingKey {
@@ -168,7 +151,7 @@ export class HubWebhookService {
     };
   }
 
-  /** Replaces what this hub holds for one spoke. Queued deliveries for a withdrawn endpoint are dropped. */
+  /** Replaces the addresses held. Queued deliveries for a withdrawn endpoint are dropped. */
   receiveEndpoints(
     spokeMemberId: string,
     update: HubWebhookEndpointsUpdate,
@@ -180,7 +163,7 @@ export class HubWebhookService {
     const kept = hub.endpoints.filter(
       (endpoint) => String(endpoint.spokeMemberId) !== spokeMemberId,
     );
-    // An id another member already holds stays that member's: the public
+    // An id another computer already holds stays that computer's: the public
     // lookup takes the first match, so a second holder could have genuine
     // deliveries checked against its own secret.
     const othersHold = new Set(kept.map((endpoint) => String(endpoint.endpointId)));
@@ -205,153 +188,6 @@ export class HubWebhookService {
       webhookCount: own.length,
     });
     return { status: "recorded", count: own.length };
-  }
-
-  /**
-   * A delivery a standby queued while it stood in and hands back now. The hub
-   * checks it as it checks one from the internet: the signature on the
-   * original bytes with its own copy of the secret, the timestamp at the time
-   * the standby received it, and dedupe keys it works out itself, so a standby
-   * can neither slip in a forged delivery nor name keys that would make a
-   * genuine one look like a duplicate. It is queued once, and one for an
-   * endpoint this hub does not hold for that spoke is dropped. Whether it runs
-   * is still the spoke's claim to decide.
-   */
-  takeHandback(
-    standbyMemberId: string,
-    queued: HubWebhookHandback,
-  ): {
-    readonly status: "queued" | "duplicate" | "unknown-endpoint" | "queue-full" | "refused";
-  } {
-    this.sealingKey();
-    const state = this.#options.state.load();
-    const hub = state.webhookHub;
-    if (hub === undefined) return { status: "unknown-endpoint" };
-    const endpointId = String(queued.envelope.endpointId);
-    const endpoint = hub.endpoints.find(
-      (entry) =>
-        String(entry.endpointId) === endpointId &&
-        String(entry.spokeMemberId) === String(queued.spokeMemberId),
-    );
-    if (endpoint === undefined) return { status: "unknown-endpoint" };
-    const receivedAt = queued.envelope.receivedAt;
-    const secrets = this.#secretsFor(
-      endpoint,
-      {
-        privateKey: hub.sealingKey.privateKey,
-        ...(hub.hybridSealingKey === undefined
-          ? {}
-          : { hybridPrivateKey: hub.hybridSealingKey.privateKey }),
-      },
-      receivedAt,
-    );
-    if (secrets.length === 0) return { status: "unknown-endpoint" };
-    const body = Buffer.from(queued.envelope.body, "base64");
-    const reading = readEnvelopeHeaders(endpoint, queued.envelope);
-    const now = this.#options.now();
-    if (
-      reading.status === "refused" ||
-      receivedAt > now + WEBHOOK_TIMESTAMP_WINDOW_MS ||
-      now - receivedAt > WEBHOOK_HOLD_MS
-    ) {
-      return { status: "refused" };
-    }
-    const verified = verifiedWebhookDeliveryByAny({
-      scheme: endpoint.scheme,
-      secrets,
-      reading,
-      body,
-      mintedId: queued.envelope.deliveryId,
-    });
-    if (verified !== undefined && verified.deliveryId !== queued.envelope.deliveryId) {
-      return { status: "refused" };
-    }
-    const keys = verified?.keys ?? [];
-    const forEndpoint = hub.queue.filter(
-      (entry) => String(entry.envelope.endpointId) === endpointId,
-    );
-    const held = new Set(forEndpoint.flatMap((entry) => entry.keys));
-    const decision = decideWebhookDelivery({
-      endpointEnabled: true,
-      signatureMatches: verified !== undefined,
-      ...(reading.timestampMs === undefined ? {} : { timestampMs: reading.timestampMs }),
-      nowMs: receivedAt,
-      dedupeKeys: keys,
-      claimed: (key) => held.has(key),
-    });
-    if (decision.status === "refused") return { status: "refused" };
-    if (decision.status === "duplicate") return { status: "duplicate" };
-    const heldBytes = forEndpoint.reduce((total, entry) => total + entry.bytes, 0);
-    // Counted from the delivery itself, not from what the standby says it weighs.
-    const envelope = withoutCredentialQuery(queued.envelope);
-    const bytes = queuedBytes(envelope);
-    if (
-      forEndpoint.length >= WEBHOOK_QUEUE_MAX_DELIVERIES ||
-      heldBytes + bytes > WEBHOOK_QUEUE_MAX_BYTES
-    ) {
-      return { status: "queue-full" };
-    }
-    this.#options.state.save({
-      ...state,
-      webhookHub: {
-        ...hub,
-        queue: [...hub.queue, { ...queued, envelope, bytes, keys: [...keys] }],
-      },
-    });
-    this.#options.record({
-      change: "webhook-deliveries-handed-back",
-      actingPrincipal: { kind: "peer", memberId: decodeMemberId(standbyMemberId) },
-      memberId: decodeMemberId(standbyMemberId),
-      webhookCount: 1,
-    });
-    return { status: "queued" };
-  }
-
-  /**
-   * Forgets every endpoint copy and queued delivery this host holds; for a host
-   * that is no longer a hub or a named standby, so it keeps no sealed secret
-   * the spokes meant only for the members that may stand in.
-   */
-  forgetCopies(): void {
-    const state = this.#options.state.load();
-    const hub = state.webhookHub;
-    if (hub === undefined || (hub.endpoints.length === 0 && hub.queue.length === 0)) return;
-    this.#options.state.save({ ...state, webhookHub: { ...hub, endpoints: [], queue: [] } });
-    if (hub.queue.length > 0) {
-      this.#options.record({
-        change: "webhook-deliveries-dropped",
-        actingPrincipal: { kind: "hub", memberId: decodeMemberId(this.#options.hubMemberId()) },
-        webhookCount: hub.queue.length,
-      });
-    }
-  }
-
-  /** What this host still queues, for a standby to hand back when the hub returns. */
-  handbackQueue(): ReadonlyArray<HubWebhookHandback> {
-    return (this.#options.state.load().webhookHub?.queue ?? []).map((queued) => ({
-      spokeMemberId: queued.spokeMemberId,
-      keys: [...queued.keys],
-      bytes: queued.bytes,
-      envelope: queued.envelope,
-    }));
-  }
-
-  /** Drops what the hub took back; it is the hub's to deliver now. */
-  handedBack(taken: ReadonlyArray<HubWebhookHandback>): void {
-    // One write for the whole hand-back: a write per delivery rewrote the
-    // queue, up to 32 MiB, once for each of up to 500 deliveries.
-    this.#removeAll(taken);
-  }
-
-  /** Drops deliveries the returning hub can never take, and journals how many. */
-  dropHandback(dropped: ReadonlyArray<HubWebhookHandback>): void {
-    if (dropped.length === 0) return;
-    this.#removeAll(dropped);
-    this.#options.record({
-      change: "webhook-deliveries-dropped",
-      actingPrincipal: { kind: "hub", memberId: decodeMemberId(this.#options.hubMemberId()) },
-      webhookCount: dropped.length,
-    });
   }
 
   status(): HubWebhookStatus {
@@ -383,23 +219,15 @@ export class HubWebhookService {
     if (body.status === "too-large") return answer(413, { error: "too-large" });
     if (body.status === "aborted") return answer(400, { error: "invalid" });
     // The body read awaited; the endpoint, its queue and this host's role are
-    // judged as they are now, and nothing below awaits before the save. A
-    // standby that began handing back meanwhile has already taken its queue's
-    // snapshot, so it answers 503 and the sender retries at the hub.
+    // judged as they are now, and nothing below awaits before the save.
     if (!this.#options.serving()) {
       return answer(503, { error: "unavailable" }, { "retry-after": "60" });
     }
     const hub = this.#options.state.load().webhookHub;
     const endpoint = hub?.endpoints.find((entry) => String(entry.endpointId) === endpointId);
     if (hub === undefined || endpoint === undefined) return NOT_FOUND;
-    if (
-      String(endpoint.spokeMemberId) === this.#options.hubMemberId() &&
-      this.#options.servesOwnEndpoints?.() === false
-    ) {
-      return NOT_FOUND;
-    }
     // An `hmac-sha256` endpoint's named header proves the delivery; it is read
-    // here, carried apart for the spoke's own check, and never kept.
+    // here, carried apart for the owning half's own check, and never kept.
     const signatureHeader = endpoint.signature?.header;
     const signature =
       signatureHeader === undefined ? undefined : request.headers.get(signatureHeader);
@@ -431,7 +259,7 @@ export class HubWebhookService {
       secrets,
       reading,
       body: body.bytes,
-      // Its sender names no id, so the hub mints one.
+      // Its sender names no id, so one is minted here.
       ...(endpoint.scheme === "hmac-sha256" ? { mintedId: randomBytes(16).toString("hex") } : {}),
     });
     const keys = verified?.keys ?? [];
@@ -458,8 +286,7 @@ export class HubWebhookService {
     const forEndpoint = hub.queue.filter(
       (queued) => String(queued.envelope.endpointId) === endpointId,
     );
-    const queryLeftOut =
-      request.queryLeftOut === true || request.query.length > WEBHOOK_QUERY_MAX_CHARS;
+    const queryLeftOut = request.query.length > WEBHOOK_QUERY_MAX_CHARS;
     const query = queryLeftOut ? "" : queryWithoutCredentials(request.query);
     const cut: Array<WebhookLeftOutPart> = [
       ...(headers.leftOut ? (["headers"] as const) : []),
@@ -500,7 +327,7 @@ export class HubWebhookService {
     return answer(202, { queued: true });
   };
 
-  /** One look at the queue: drop what is older than a day, hand the rest to each spoke, wake a spoke that does not answer. */
+  /** One look at the queue: drop what is older than a day and hand the rest to the owning half. */
   tick(): Promise<void> {
     if (!this.#options.serving()) return Promise.resolve();
     // A look already under way is the one a caller waits for.
@@ -512,13 +339,12 @@ export class HubWebhookService {
 
   async #look(): Promise<void> {
     this.#flushCounts();
-    this.#forgetDeparted();
     this.#expire();
     const queue = this.#options.state.load().webhookHub?.queue ?? [];
     const unreachable = new Set<string>();
     const paused = new Set<string>();
-    // A spoke counts room per endpoint, so one full endpoint holds back only
-    // its own deliveries, not another routine's on the same spoke.
+    // Room is counted per endpoint, so one full endpoint holds back only its
+    // own deliveries, not another routine's.
     const busy = new Set<string>();
     for (const queued of queue) {
       const spoke = String(queued.spokeMemberId);
@@ -530,27 +356,25 @@ export class HubWebhookService {
         continue;
       }
       if (result.status === "refused" && result.kind === "busy") {
-        // The spoke is awake but this routine has not caught up; no wake, and
-        // the rest of this endpoint's queue waits for the next look.
+        // This routine has not caught up, so the rest of this endpoint's queue
+        // waits for the next look.
         busy.add(endpoint);
         continue;
       }
       if (result.status === "refused" && result.kind === "paused") {
-        // The spoke's person paused remote access: held for the day, no wake.
+        // The person paused remote access: held for the day.
         paused.add(spoke);
         continue;
       }
       this.#remove(queued);
       this.#count(result.status === "refused" ? "refused" : "forwarded");
     }
-    for (const spoke of unreachable) await this.#wake(spoke).catch(() => undefined);
   }
 
   /**
    * This host's copy of the endpoint's secret, then, for a Stripe endpoint
    * whose person pasted new ones, each replaced one that was still taken when
-   * the delivery was received (now, for one from the internet; the standby's
-   * receipt, for one handed back). Empty when nothing here opens.
+   * the delivery was received. Empty when nothing here opens.
    */
   #secretsFor(
     endpoint: HubWebhookEndpoint,
@@ -596,15 +420,6 @@ export class HubWebhookService {
     return true;
   }
 
-  async #wake(spokeMemberId: string): Promise<void> {
-    const now = this.#options.now();
-    const last = this.#wokenAt.get(spokeMemberId);
-    if (this.#options.wake === undefined || (last !== undefined && now - last < WAKE_EVERY_MS))
-      return;
-    this.#wokenAt.set(spokeMemberId, now);
-    await this.#options.wake(spokeMemberId).catch(() => undefined);
-  }
-
   #expire(): void {
     const state = this.#options.state.load();
     const hub = state.webhookHub;
@@ -625,20 +440,6 @@ export class HubWebhookService {
       change: "webhook-deliveries-expired",
       actingPrincipal: { kind: "hub", memberId: decodeMemberId(this.#options.hubMemberId()) },
       webhookCount: dropped,
-    });
-  }
-
-  #removeAll(targets: ReadonlyArray<Pick<HubWebhookQueued, "envelope">>): void {
-    if (targets.length === 0) return;
-    const state = this.#options.state.load();
-    const hub = state.webhookHub;
-    if (hub === undefined) return;
-    const key = (queued: Pick<HubWebhookQueued, "envelope">) =>
-      `${String(queued.envelope.endpointId)}|${queued.envelope.deliveryId}`;
-    const gone = new Set(targets.map(key));
-    this.#options.state.save({
-      ...state,
-      webhookHub: { ...hub, queue: hub.queue.filter((queued) => !gone.has(key(queued))) },
     });
   }
 
@@ -681,28 +482,6 @@ export class HubWebhookService {
     });
     this.#unsaved = { forwarded: 0, refused: 0 };
   }
-
-  /** Drops the endpoints and queue of a spoke the roster no longer lists; it cannot withdraw them itself. */
-  #forgetDeparted(): void {
-    const listed = this.#options.members?.();
-    if (listed === undefined) return;
-    const members = new Set(listed);
-    const state = this.#options.state.load();
-    const hub = state.webhookHub;
-    if (hub === undefined) return;
-    const endpoints = hub.endpoints.filter((endpoint) =>
-      members.has(String(endpoint.spokeMemberId)),
-    );
-    if (endpoints.length === hub.endpoints.length) return;
-    this.#options.state.save({
-      ...state,
-      webhookHub: {
-        ...hub,
-        endpoints,
-        queue: hub.queue.filter((queued) => members.has(String(queued.spokeMemberId))),
-      },
-    });
-  }
 }
 
 function emptyCounts() {
@@ -710,7 +489,7 @@ function emptyCounts() {
 }
 
 /**
- * The headers a delivery carries to the spoke: the scheme's signing headers,
+ * The headers a delivery carries on: the scheme's signing headers,
  * for verification, then the sender's others in the order sent, except those
  * whose name marks a credential, up to the bound. A value too long to carry
  * is left out rather than cut, so no header reaches a routine changed, and
@@ -759,7 +538,7 @@ function webhookMethodOf(method: string): WebhookMethod {
 }
 
 /**
- * The query without the values whose name marks a credential, which the hub
+ * The query without the values whose name marks a credential, which is
  * never queues or forwards (hard line: Octant never journals a secret value).
  * Kept parts stay as the sender wrote them.
  */
@@ -773,16 +552,9 @@ function queryWithoutCredentials(query: string): string {
     .join("&");
 }
 
-function withoutCredentialQuery(envelope: WebhookDeliveryEnvelope): WebhookDeliveryEnvelope {
-  if (envelope.query === undefined) return envelope;
-  const { query: _query, ...rest } = envelope;
-  const query = queryWithoutCredentials(envelope.query);
-  return query === "" ? rest : { ...rest, query };
-}
-
 /**
  * What a queued delivery weighs against the queue's bound: the envelope as the
- * hub's state file holds it, the body as base64 with every header, the query
+ * state file holds it, the body as base64 with every header, the query
  * and the signature beside it. Counting raw body bytes let 32 MiB of bodies
  * fill the state file with about 43 MiB.
  */

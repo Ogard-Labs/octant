@@ -1091,6 +1091,27 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   line-height: var(--oct-leading-body);
 }
 
+/* The reason a tool is dimmed stands under its name, in a tile or a row. */
+.side-panel-empty__words[data-reason] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  text-align: start;
+}
+
+.side-panel-empty__item:has([data-reason]) {
+  height: auto;
+  padding-block: var(--oct-space-1);
+}
+
+.side-panel-empty__reason {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-leading-body);
+  white-space: normal;
+}
+
 .side-panel-empty__label {
   min-width: 0;
   flex: 1 1 auto;

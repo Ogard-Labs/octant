@@ -392,6 +392,12 @@ export function InboxView(props: InboxViewProps) {
     all: requestCounts.all + pairedWaiting.length,
     stuck: requestCounts.stuck + pairedWaiting.length,
   };
+  // Suggested has a heading and a count of its own, so this heading counts what
+  // stands under it. Every filter still counts what it would list.
+  const standingUnder =
+    filter === "finished"
+      ? 0
+      : counts[filter] - (filter === "all" || filter === "decide" ? suggestions : 0);
   const quiet =
     counts.all === 0 && filter === "all" && !loading && !unavailable && !truncated && !showSections;
   // Read, with nothing to answer, while finished threads are listed: the page
@@ -527,11 +533,17 @@ export function InboxView(props: InboxViewProps) {
             nothing; the line under the title or the empty state says it. */}
         <div
           className="inbox-page__toolbar"
-          hidden={quiet && !externalSectionsPresent && !filtersOpen}
+          hidden={
+            !externalSectionsPresent &&
+            !filtersOpen &&
+            (quiet ||
+              (standingUnder === 0 && visibleSections.length > 0 && !unavailable && !loading))
+          }
         >
           <OctantTabsList aria-label="Inbox sections">
             <OctantTabsTab value="Needs you">
-              Needs you {counts.all === 0 ? null : <span className="oct-meta">{counts.all}</span>}
+              Needs you{" "}
+              {standingUnder === 0 ? null : <span className="oct-meta">{standingUnder}</span>}
             </OctantTabsTab>
             {loadGithub === undefined ? null : (
               <InboxSourceTab count={githubUnseenCount} label="GitHub" unseen={githubUnseen} />
@@ -635,141 +647,148 @@ export function InboxView(props: InboxViewProps) {
               </div>
             )
           ) : (
-            groups.map((group) => (
-              <section
-                aria-label={group.name}
-                className="inbox-group"
-                key={group.projectKey === "" ? "no-project" : group.projectKey}
-              >
-                {group.items.length === 1 &&
+            groups.map((group) => {
+              // One open question names its Project itself, so no heading does.
+              const headless =
+                group.items.length === 1 &&
                 group.items[0]?.key === current &&
-                group.projectKey !== "" ? null : (
-                  <h3 className="inbox-group__head">
-                    <ProjectMark
-                      name={group.name}
-                      {...(group.projectKey === "" ? {} : { projectId: group.projectKey })}
-                    />
-                    <span className="oct-row-label">{group.name}</span>
-                    {/* One group's count is the tab's own, said just above it. */}
-                    {groups.length === 1 ? null : (
-                      <span className="oct-meta">{group.items.length}</span>
-                    )}
-                    {group.urgentCount === 0 ? null : (
-                      <span className="oct-meta inbox-view__urgent">{`${group.urgentCount} urgent`}</span>
-                    )}
-                  </h3>
-                )}
-                <ul className="page-list">
-                  {group.items.map((item) =>
-                    item.kind === "request" ? (
-                      <li
-                        className={
-                          access
-                            ? "surface-row inbox-row decisions-view__card"
-                            : "surface-row inbox-row"
-                        }
-                        data-open={item.key === current || undefined}
-                        key={item.key}
-                      >
-                        {access ? (
-                          <DecisionRequestCard
-                            {...access}
-                            entry={item.entry}
-                            projectInHeading={group.items.length > 1}
-                            rows={rows}
-                            onShowChoices={
-                              item.key !== current && choices.has(item.key)
-                                ? () => setChosenRequest(item.key)
-                                : undefined
-                            }
-                          />
-                        ) : (
-                          <PendingRequestRow
-                            presentation="inbox"
-                            onShowChoices={
-                              item.key !== current && choices.has(item.key)
-                                ? () => setChosenRequest(item.key)
-                                : undefined
-                            }
-                            coordinatorTitle={decisions?.coordinatorTitles?.get(
-                              String(item.entry.request.threadId),
-                            )}
-                            onDefer={defer}
-                            now={decisions?.now ?? 0}
-                            onAnswer={answer}
-                            onOpenThread={(request) => decisions?.onOpenThread(request)}
-                            projectName={decisions?.projectNames.get(
-                              String(item.entry.request.projectId),
-                            )}
-                            request={item.entry.request}
-                            settled={item.entry.unlisted}
-                          />
-                        )}
-                      </li>
-                    ) : item.kind === "workflow" ? (
-                      <li
-                        className="surface-row inbox-row"
-                        data-open={item.key === current || undefined}
-                        key={item.key}
-                      >
-                        <WorkflowQuestionRow
-                          now={decisions?.now ?? 0}
-                          onAnswered={refresh}
-                          onShowChoices={
-                            item.key !== current && choices.has(item.key)
-                              ? () => setChosenRequest(item.key)
-                              : undefined
-                          }
-                          presentation="inbox"
-                          projectName={decisions?.projectNames.get(String(item.question.projectId))}
-                          question={item.question}
-                        />
-                      </li>
-                    ) : item.kind === "ask" ? (
-                      <li className="surface-row inbox-row" key={item.key}>
-                        <WaitingAskRow
-                          ask={item.ask}
-                          now={decisions?.now ?? 0}
-                          onAnswer={
-                            canAnswerWaitingAsk(decisions?.askClients, item.ask)
-                              ? answerAsk
-                              : undefined
-                          }
-                          onOpenThread={(ask) => decisions?.onOpenAsk?.(ask)}
-                          projectName={
-                            item.ask.projectId === undefined
-                              ? undefined
-                              : decisions?.projectNames.get(String(item.ask.projectId))
-                          }
-                        />
-                      </li>
-                    ) : (
-                      <li className="surface-row inbox-row" key={item.key}>
-                        <div className="page-row">
-                          <OctantButton
-                            className="page-row__open"
-                            onClick={() => openThread(item.item.signal)}
-                            type="button"
-                            variant="bare"
-                          >
-                            <span className="page-row__title">
-                              {item.item.signal.title}
-                              {item.item.signal.detail === undefined ? null : (
-                                <span className="oct-meta">{item.item.signal.detail}</span>
-                              )}
-                            </span>
-                            <span className="page-row__meta">
-                              <StatusMark state={inboxAttentionState(item.item)} />
-                              <span>{inboxAttentionMeta(item.item)}</span>
-                            </span>
-                          </OctantButton>
-                        </div>
-                      </li>
-                    ),
+                group.projectKey !== "";
+              return (
+                <section
+                  aria-label={group.name}
+                  className="inbox-group"
+                  key={group.projectKey === "" ? "no-project" : group.projectKey}
+                >
+                  {headless ? null : (
+                    <h3 className="inbox-group__head">
+                      <ProjectMark
+                        name={group.name}
+                        {...(group.projectKey === "" ? {} : { projectId: group.projectKey })}
+                      />
+                      <span className="oct-row-label">{group.name}</span>
+                      {/* One group's count is the tab's own, said just above it. */}
+                      {groups.length === 1 ? null : (
+                        <span className="oct-meta">{group.items.length}</span>
+                      )}
+                      {group.urgentCount === 0 ? null : (
+                        <span className="oct-meta inbox-view__urgent">{`${group.urgentCount} urgent`}</span>
+                      )}
+                    </h3>
                   )}
-                </ul>
-              </section>
-            ))
+                  <ul className="page-list">
+                    {group.items.map((item) =>
+                      item.kind === "request" ? (
+                        <li
+                          className={
+                            access
+                              ? "surface-row inbox-row decisions-view__card"
+                              : "surface-row inbox-row"
+                          }
+                          data-open={item.key === current || undefined}
+                          key={item.key}
+                        >
+                          {access ? (
+                            <DecisionRequestCard
+                              {...access}
+                              entry={item.entry}
+                              projectInHeading={!headless}
+                              rows={rows}
+                              onShowChoices={
+                                item.key !== current && choices.has(item.key)
+                                  ? () => setChosenRequest(item.key)
+                                  : undefined
+                              }
+                            />
+                          ) : (
+                            <PendingRequestRow
+                              presentation="inbox"
+                              onShowChoices={
+                                item.key !== current && choices.has(item.key)
+                                  ? () => setChosenRequest(item.key)
+                                  : undefined
+                              }
+                              coordinatorTitle={decisions?.coordinatorTitles?.get(
+                                String(item.entry.request.threadId),
+                              )}
+                              onDefer={defer}
+                              now={decisions?.now ?? 0}
+                              onAnswer={answer}
+                              onOpenThread={(request) => decisions?.onOpenThread(request)}
+                              projectName={decisions?.projectNames.get(
+                                String(item.entry.request.projectId),
+                              )}
+                              request={item.entry.request}
+                              settled={item.entry.unlisted}
+                            />
+                          )}
+                        </li>
+                      ) : item.kind === "workflow" ? (
+                        <li
+                          className="surface-row inbox-row"
+                          data-open={item.key === current || undefined}
+                          key={item.key}
+                        >
+                          <WorkflowQuestionRow
+                            now={decisions?.now ?? 0}
+                            onAnswered={refresh}
+                            onShowChoices={
+                              item.key !== current && choices.has(item.key)
+                                ? () => setChosenRequest(item.key)
+                                : undefined
+                            }
+                            presentation="inbox"
+                            projectName={decisions?.projectNames.get(
+                              String(item.question.projectId),
+                            )}
+                            question={item.question}
+                          />
+                        </li>
+                      ) : item.kind === "ask" ? (
+                        <li className="surface-row inbox-row" key={item.key}>
+                          <WaitingAskRow
+                            ask={item.ask}
+                            now={decisions?.now ?? 0}
+                            onAnswer={
+                              canAnswerWaitingAsk(decisions?.askClients, item.ask)
+                                ? answerAsk
+                                : undefined
+                            }
+                            onOpenThread={(ask) => decisions?.onOpenAsk?.(ask)}
+                            projectName={
+                              item.ask.projectId === undefined
+                                ? undefined
+                                : decisions?.projectNames.get(String(item.ask.projectId))
+                            }
+                          />
+                        </li>
+                      ) : (
+                        <li className="surface-row inbox-row" key={item.key}>
+                          <div className="page-row">
+                            <OctantButton
+                              className="page-row__open"
+                              onClick={() => openThread(item.item.signal)}
+                              type="button"
+                              variant="bare"
+                            >
+                              <span className="page-row__title">
+                                {item.item.signal.title}
+                                {item.item.signal.detail === undefined ? null : (
+                                  <span className="oct-meta">{item.item.signal.detail}</span>
+                                )}
+                              </span>
+                              <span className="page-row__meta">
+                                <StatusMark state={inboxAttentionState(item.item)} />
+                                <span>{inboxAttentionMeta(item.item)}</span>
+                              </span>
+                            </OctantButton>
+                          </div>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </section>
+              );
+            })
           )}
           {access && (showSections || pairedUnavailable) ? (
             <div className="decisions-view" data-alone={pairedAlone ? "true" : undefined}>

@@ -4,7 +4,7 @@ import {
   type HomeSections,
 } from "@octant/contracts/shell";
 import { homeSectionsOf } from "@octant/domain/home-sections";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
@@ -20,6 +20,7 @@ import {
   todayAt,
   turnsReport,
 } from "./sections/HomeSectionsView.test-fixtures";
+import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { HomePage, type HomePageProps } from "./HomePage";
 
 const UNARRANGED: HomeCardCustomization = { order: [], visibility: [] };
@@ -453,6 +454,23 @@ describe("arranging Home", () => {
     // The button leaves with the order it undid, and must not take the focus with it.
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
     expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+
+    const undo = threadRestUndoStore.current();
+    expect(undo?.title).toBe("Home reset");
+    act(() => undo?.undo());
+    expect(onCustomizationChange).toHaveBeenLastCalledWith(ARRANGED);
+    expect(sectionOrder()).toEqual(ARRANGED.sections?.map(({ id }) => id));
+  });
+
+  it("opens a grip's menu on the release, so a press that drags moves the section", async () => {
+    const { user } = renderArranging();
+    await customize(user);
+    const grip = screen.getAllByRole("button", { name: /^Arrange / })[0] as HTMLElement;
+
+    await user.pointer({ keys: "[MouseLeft>]", target: grip });
+    expect(screen.queryByRole("menu")).toBeNull();
+    await user.pointer({ keys: "[/MouseLeft]", target: grip });
+    expect(await screen.findByRole("menuitem", { name: "Move down" })).toBeVisible();
   });
 
   it("offers no Reset on Octant's own order", async () => {
@@ -661,7 +679,6 @@ describe("Home's widget gallery", () => {
     expect(within(form).getByText("Enter a widget title.")).toBeVisible();
 
     await user.type(within(form).getByLabelText("Title"), "Active work view");
-    await user.click(within(form).getByRole("button", { name: "Pin" }));
     await user.click(within(form).getByRole("button", { name: "Create & add" }));
 
     const yours = within(gallery).getByRole("list", { name: "Yours" });
@@ -674,7 +691,7 @@ describe("Home's widget gallery", () => {
     expect(created).toMatchObject({
       kind: "read",
       title: "Active work view",
-      icon: "pin",
+      icon: "running",
       read: "working-threads",
     });
     expect(created?.id).toMatch(/^custom:/);

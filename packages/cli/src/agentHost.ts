@@ -16,6 +16,7 @@ import {
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
   threadActivityTime,
+  standingAttemptOutcome,
 } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -625,7 +626,8 @@ export async function reviseAgentGoal(
 }
 
 export function isAgentTurnRunning(thread: FolderlessThreadView | undefined): boolean {
-  const outcome = thread?.turns.at(-1)?.attempts.at(-1)?.outcome;
+  const attempt = thread?.turns.at(-1)?.attempts.at(-1);
+  const outcome = attempt === undefined ? undefined : standingAttemptOutcome(attempt);
   return outcome === "streaming" || outcome === "queued" || outcome === "waiting";
 }
 

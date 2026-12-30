@@ -23,7 +23,7 @@ const COULD_NOT_START = "Octant couldn't start the sign-in. Try again.";
 /**
  * An organization sign-in with a device code, shown in a local desktop window
  * or a Full paired browser of the host's person. Restricted, read-only, and
- * hub-introduced sessions are handed no `request`, so this renders nothing for
+ * unproved sessions are handed no `request`, so this renders nothing for
  * them and the host refuses those routes regardless.
  */
 export function DeviceCodeSignIn(props: {

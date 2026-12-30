@@ -35,29 +35,19 @@ import { SPEECH_SYNTHESIS_MAX_AUDIO_BYTES } from "@octant/contracts";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import {
-  CODE_OWNER_UNLOCKED_MERGE_PATHS,
+  CODE_PULL_REQUEST_MERGE_PATHS,
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
   CHECKOUT_ATTACHMENT_MEDIA_TYPES,
-  HUB_WAKE_MAX_SPOKES,
   HUB_PUSH_BODY_MAX_BYTES,
-  HUB_WAKE_MAX_TIMES_PER_SPOKE,
-  HUB_WINDOW_NOTE_HEADER,
   MAX_BROWSER_RECORDING_BYTES,
   MAX_CHECKOUT_ATTACHMENT_BYTES,
   THREAD_IMAGE_CHUNK_BYTES,
   MAX_FOLDER_ATTACHMENT_BYTES,
-  OWNER_IDENTITY_KEY_HEADER,
-  OWNER_SESSION_HEADER,
-  OWNER_UNLOCK_HEADER,
-  PUBLIC_FORWARD_MAX_WIRE_BYTES,
-  WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
-  WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES,
   PROJECT_HOOK_RESULTS_PATH,
   REMOTE_SERVER_PROXY_RELAYED,
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
   SHELL_SETTINGS_PATH,
-  VISITOR_FETCH_ANSWER_MAX_BYTES,
   REPO_LESSON_PATH,
   SERVICE_OFFERS_DECIDE_PATH,
   SERVICE_OFFERS_PATH,
@@ -69,6 +59,7 @@ import {
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
 import { CANVAS_DESIGN_PAGE_POLICY, isConnectorAppPagePolicy } from "./canvas/canvasDesignPage";
 import { AGENT_SIGN_IN_PAGE_POLICY, isAgentSignInPagePolicy } from "./agentAccess/agentSignInPage";
+import { ENDED_GROUP_PREFIX } from "./hub/endedGroupRoutes";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { FORGE_ACCOUNTS_PATH } from "./forges/forgeAccounts";
@@ -84,7 +75,6 @@ import { THREAD_LIST_PATH } from "@octant/contracts/thread-list";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./checkout/codeFileService";
 import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
-import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
 const DEFAULT_BODY_BYTES = 1_048_576;
 /**
@@ -184,8 +174,8 @@ const LOCAL_ONLY_PREFIXES = [
 /**
  * Routes forwarded for a device the host's own person paired, which does what
  * a local window does (maintainer decision, 2026-11-12). Forwarding admits
- * nobody: the product dispatch holds every other device session (one the hub's
- * roster introduced, an agent grant) to the remote action catalogue, where
+ * nobody: the product dispatch holds every other device session (one no pairing
+ * by the person proves, an agent grant) to the remote action catalogue, where
  * none of these is an action, and each route refuses such a principal itself.
  */
 const PERSON_PAIRED_DEVICE_ROUTES = [
@@ -256,27 +246,6 @@ export const REMOTE_PROTOCOL_ROUTE_IDS = {
   negotiate: "remote-protocol-negotiate",
 } as const;
 
-/**
- * The most a wake copy carries, from the schema's bounds: every spoke at the
- * per-spoke maximum of times. One encoded time is 117 bytes (a 64-character id and
- * a timestamp) and one spoke's own fields come to about 130; the budget rounds both
- * up. Four full spokes already overran the 64 KiB these routes started with, and the
- * gateway answered 413 to a body the hub could not shrink.
- */
-export const HUB_WAKE_COPY_MAX_BODY_BYTES =
-  HUB_WAKE_MAX_SPOKES * (HUB_WAKE_MAX_TIMES_PER_SPOKE * 128 + 256) + 4_096;
-/** A hand-back adds up to 64 members the standby made (a few KiB each) and the ids it removed. */
-export const HUB_HANDBACK_MAX_BODY_BYTES = HUB_WAKE_COPY_MAX_BODY_BYTES + 1_048_576;
-
-/**
- * The routes an outside agent reaches (docs/design/agent-access.md): a key
- * claim against a one-time ticket, its one MCP endpoint, and OAuth sign-in.
- * They sit on the pre-auth surface because each authenticates itself, a
- * signed bridge request or a bearer agent key, as the hub's signed routes do,
- * or, for sign-in, finishes only with a sign-in code the person made or their
- * paired browser's approval. The sign-in routes answer only on the listener's
- * Tailscale name; on any other address they refuse.
- */
 export const REMOTE_AGENT_ACCESS_ROUTE_IDS = {
   claim: "agent-access-claim",
   mcp: "agent-access-mcp",
@@ -290,39 +259,8 @@ export const REMOTE_AGENT_ACCESS_ROUTE_IDS = {
 } as const;
 
 export const REMOTE_HUB_LINK_ROUTE_IDS = {
-  join: "hub-link-join",
-  leave: "hub-link-leave",
-  roster: "hub-link-roster",
-  status: "hub-link-status",
-  usage: "hub-link-usage",
-  guestRoster: "hub-link-guest-roster",
-  guest: "hub-link-guest",
-  windowGuest: "hub-link-window-guest",
-  standby: "hub-link-standby",
-  heartbeat: "hub-link-heartbeat",
-  handback: "hub-link-handback",
-  wakeTimes: "hub-link-wake-times",
-  wakeNudge: "hub-link-wake-nudge",
-  wakeCopy: "hub-link-wake-copy",
-  push: "hub-link-push",
-  pushGrant: "hub-link-push-grant",
-  pushCopy: "hub-link-push-copy",
-  provisionOffer: "hub-link-provision-offer",
-  provisionMirror: "hub-link-provision-mirror",
-  signInRequest: "hub-link-sign-in-request",
-  signInOutcome: "hub-link-sign-in-outcome",
-  publicForward: "hub-link-public-forward",
-  publicForwardRelay: "hub-link-public-forward-relay",
-  publicSealingKey: "hub-link-public-sealing-key",
-  publicWebhookEndpoints: "hub-link-public-webhook-endpoints",
-  publicWebhookDelivery: "hub-link-public-webhook-delivery",
-  publicVisitorGrants: "hub-link-public-visitor-grants",
-  publicVisitorFetch: "hub-link-public-visitor-fetch",
-  publicWebhookHandback: "hub-link-public-webhook-handback",
-  publicRelayDevices: "hub-link-public-relay-devices",
-  relayTunnel: "hub-link-relay-tunnel",
-  owner: "hub-link-owner",
-  credentialTransfer: "hub-link-credential-transfer",
+  /** What an older computer or phone asks this one as a member of a group; every ask is refused. */
+  endedGroup: "hub-link-ended-group",
   peerThreadsList: "hub-link-peer-threads-list",
   peerThreadsRead: "hub-link-peer-threads-read",
   peerThreadsState: "hub-link-peer-threads-state",
@@ -540,379 +478,9 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 8_192,
     maxResponseBytes: 8_192,
   },
-  // Member-to-member requests of a hub and its spokes. They carry no paired
-  // device's session: each is signed with the sender's identity key, and the
-  // handler answers only a sender it already trusts, within what the receiving
-  // host's hub role or hub grant allows.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.join,
-    match: { kind: "exact", path: "/api/hub/join" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 16_384,
-    // A join a standing-in standby answers carries two signed rosters.
-    maxResponseBytes: 131_072,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.leave,
-    match: { kind: "exact", path: "/api/hub/leave" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.roster,
-    match: { kind: "exact", path: "/api/hub/roster" },
-    surface: "pre-auth",
-    methods: ["PUT"],
-    allowQuery: false,
-    // A standby that is standing in presents its identity key beside its signature.
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 65_536,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.standby,
-    match: { kind: "exact", path: "/api/hub/standby" },
-    surface: "pre-auth",
-    methods: ["PUT"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.heartbeat,
-    match: { kind: "exact", path: "/api/hub/heartbeat" },
-    surface: "pre-auth",
-    methods: ["GET"],
-    allowQuery: false,
-    allowedRequestHeaders: [HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    maxResponseBytes: 131_072,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.handback,
-    match: { kind: "exact", path: "/api/hub/handback" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: HUB_HANDBACK_MAX_BODY_BYTES,
-    maxResponseBytes: 65_536,
-  },
-  // The wake service: a spoke's routine times (opaque ids and times only), the
-  // hub's nudge before one is due, and the copy a standby holds.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.wakeTimes,
-    match: { kind: "exact", path: "/api/hub/wake-times" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 32_768,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.wakeNudge,
-    match: { kind: "exact", path: "/api/hub/wake-nudge" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.wakeCopy,
-    match: { kind: "exact", path: "/api/hub/wake-copy" },
-    surface: "pre-auth",
-    methods: ["PUT"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: HUB_WAKE_COPY_MAX_BODY_BYTES,
-    maxResponseBytes: 4_096,
-  },
-  // Push through the hub: a spoke's sealed delivery request for the hub to forward
-  // (a capability and one sealed envelope, never readable here), the hub's question
-  // whether the spoke's grant ticks Push, and the switch a standby holds.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.push,
-    match: { kind: "exact", path: "/api/hub/push" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 32_768,
-    maxResponseBytes: 4_096,
-  },
-  // A member's public entrance hands the acting hub a request it admitted from
-  // the internet: one public request and its answer, base64 inside JSON.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicForward,
-    match: { kind: "exact", path: "/api/hub/public/forward" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: PUBLIC_FORWARD_MAX_WIRE_BYTES,
-    maxResponseBytes: PUBLIC_FORWARD_MAX_WIRE_BYTES,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicForwardRelay,
-    match: { kind: "exact", path: "/api/hub/public/forward-relay" },
-    surface: "pre-auth",
-    methods: ["GET"],
-    allowQuery: false,
-    allowedRequestHeaders: [HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 4_096,
-    opensDeviceRelay: true,
-  },
-  // Webhook receipt (decision H33): a spoke fetches the hub's sealing key and
-  // hands it its endpoints, and the acting hub hands a spoke one queued delivery.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicSealingKey,
-    match: { kind: "exact", path: "/api/hub/public/sealing-key" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicWebhookEndpoints,
-    match: { kind: "exact", path: "/api/hub/public/webhook-endpoints" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicWebhookDelivery,
-    match: { kind: "exact", path: "/api/hub/public/webhook-delivery" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
-    maxResponseBytes: 4_096,
-  },
-  // A standby that stood in hands the hub back one webhook delivery it still queues.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicWebhookHandback,
-    match: { kind: "exact", path: "/api/hub/public/webhook-handback" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicVisitorGrants,
-    match: { kind: "exact", path: "/api/hub/public/visitor-grants" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 262_144,
-    maxResponseBytes: 4_096,
-  },
-  // The device relay (decision H36): a host lists the device keys the hub may
-  // admit, and the hub opens one device's tunnel here, a WebSocket whose bytes
-  // are that device's own TLS to this listener.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicRelayDevices,
-    match: { kind: "exact", path: "/api/hub/public/relay-devices" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 32_768,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.relayTunnel,
-    match: { kind: "prefix", path: "/api/hub/relay" },
-    surface: "pre-auth",
-    methods: ["GET"],
-    allowQuery: false,
-    allowedRequestHeaders: [HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 4_096,
-    opensDeviceRelay: true,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.publicVisitorFetch,
-    match: { kind: "exact", path: "/api/hub/public/visitor-fetch" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 16_384,
-    maxResponseBytes: VISITOR_FETCH_ANSWER_MAX_BYTES,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.pushGrant,
-    match: { kind: "exact", path: "/api/hub/push-grant" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.pushCopy,
-    match: { kind: "exact", path: "/api/hub/push-copy" },
-    surface: "pre-auth",
-    methods: ["PUT"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 4_096,
-  },
-  // Provisioning: the hub's offer to a spoke (configuration, never a secret) and a
-  // spoke's request for the signed update feed document an offer mirrors.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.provisionOffer,
-    match: { kind: "exact", path: "/api/hub/provision-offer" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 65_536,
-    maxResponseBytes: 4_096,
-  },
-  // Hub-started sign-in: the hub's question to a spoke (a kind and a request id, never a
-  // credential) and a spoke's one-word answer about how it ended.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.signInRequest,
-    match: { kind: "exact", path: "/api/hub/sign-in-request" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 1_024,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.signInOutcome,
-    match: { kind: "exact", path: "/api/hub/sign-in-outcome" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 1_024,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.provisionMirror,
-    match: { kind: "exact", path: "/api/hub/provision-mirror" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 1_024,
-    maxResponseBytes: 16_384,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.status,
-    match: { kind: "exact", path: "/api/hub/status" },
-    surface: "pre-auth",
-    methods: ["GET"],
-    allowQuery: false,
-    allowedRequestHeaders: [HUB_LINK_HEADER],
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.usage,
-    match: { kind: "exact", path: "/api/hub/usage" },
-    surface: "pre-auth",
-    methods: ["GET"],
-    allowQuery: false,
-    allowedRequestHeaders: [HUB_LINK_HEADER],
-    // At most 128 provider entries, each a handful of windows.
-    maxResponseBytes: 524_288,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.guestRoster,
-    match: { kind: "exact", path: "/api/hub/guest-roster" },
-    surface: "pre-auth",
-    methods: ["GET"],
-    allowQuery: false,
-    allowedRequestHeaders: [HUB_LINK_HEADER],
-    maxResponseBytes: 65_536,
-  },
-  // A spoke asks the hub to list its own desktop window as a guest, signed
-  // with the spoke's identity key like a leave.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.windowGuest,
-    match: { kind: "exact", path: "/api/hub/window-guest" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.guest,
-    match: { kind: "exact", path: "/api/hub/guest" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    // A desktop window adds its own computer's note; a phone or browser sends none.
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_WINDOW_NOTE_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 4_096,
-  },
-  // The sending host's half of a sign-in copy an owner device started: the key
-  // arrives only against a one-time ticket the owner made on this host.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.credentialTransfer,
-    match: { kind: "exact", path: "/api/hub/peer/credentials" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 16_384,
-    maxResponseBytes: 4_096,
-  },
+  // Requests between linked computers carry no paired device's session: each is
+  // signed with the sender's identity key, and the handler answers only a sender
+  // it already trusts, within what this computer's person allows it.
   // Cross-computer thread status, transcript, and state reads from another linked
   // computer, signed with the asking computer's identity key and gated by the
   // receiving host's `readThreads` grant.
@@ -1074,24 +642,18 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: PERSON_MEMORY_SYNC_MAX_BYTES,
     maxResponseBytes: PERSON_MEMORY_SYNC_MAX_BYTES,
   },
-  // An owner device's administration of a host, signed like the routes above
-  // and checked against the host's own owner list and a fresh unlock.
+  // Groups of computers ended. An older computer or phone still asks on these
+  // paths and gets the refusal it already reads, whatever it sent. This stays
+  // last: moves and memory between linked computers keep addresses under it.
   {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.owner,
-    match: { kind: "prefix", path: "/api/hub/owner" },
+    id: REMOTE_HUB_LINK_ROUTE_IDS.endedGroup,
+    match: { kind: "prefix", path: ENDED_GROUP_PREFIX },
     surface: "pre-auth",
-    methods: ["GET", "POST"],
-    allowQuery: false,
-    allowedRequestHeaders: [
-      "content-type",
-      HUB_LINK_HEADER,
-      OWNER_UNLOCK_HEADER,
-      OWNER_SESSION_HEADER,
-      OWNER_IDENTITY_KEY_HEADER,
-    ],
+    methods: ["GET", "POST", "PUT"],
+    allowQuery: true,
+    allowedRequestHeaders: ["content-type"],
     allowedContentTypes: ["application/json"],
-    maxBodyBytes: 16_384,
-    maxResponseBytes: 32_768,
+    maxResponseBytes: 4_096,
   },
 ];
 
@@ -1218,7 +780,7 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 4_096,
     maxResponseBytes: 4_096,
   },
-  // The hub's relay address for this device (decision H36): answered on the
+  // The relay address for this device: answered on the
   // private network only, so it is also refused through the relay itself.
   {
     id: "remote-relay-address",
@@ -1480,7 +1042,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   // Forge accounts, connected gh profiles, repository catalogue reads, and managed clone
   // operations for a device the host's own person paired at Full. None has a
-  // catalogued remote action, so hub-introduced devices, narrower pairings,
+  // catalogued remote action, so unproved devices, narrower pairings,
   // and agent grants fail closed before reaching the route.
   {
     kind: "exact" as const,
@@ -1587,7 +1149,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   {
     // A paired device lists and answers the MCP tool prompts its own turns
     // raised. The approval service lets only the host's own person remember
-    // an answer: a hub-introduced device approves once or denies.
+    // an answer: an unproved device approves once or denies.
     kind: "exact" as const,
     path: "/api/extensions/tool-approvals",
     // The route accepts ?include=connector-history only when listing.
@@ -1670,12 +1232,12 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     path: "/api/providers/bootstrap",
     methods: ["GET", "HEAD"] as const,
   },
-  // A paired client's merge may carry an owner device's unlock beside it.
-  ...CODE_OWNER_UNLOCKED_MERGE_PATHS.map((path) => ({
+  // Merging a pull request, whose body is JSON.
+  ...CODE_PULL_REQUEST_MERGE_PATHS.map((path) => ({
     kind: "exact" as const,
     path,
     methods: ["POST"] as const,
-    allowedRequestHeaders: [...REMOTE_REQUEST_HEADERS, OWNER_UNLOCK_HEADER] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"] as const,
   })),
   // Restoring a cleaned-up worktree from the thread, for a device the host's own
@@ -1749,7 +1311,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   // One-use credential cards on a device that acts as the host's person: GET
   // reads pending cards for one thread (`?threadId=`), POST submits a one-use
-  // answer or decline. Uncatalogued, so restricted and hub-introduced devices
+  // answer or decline. Uncatalogued, so restricted and unproved devices
   // never reach it; the route itself refuses any non-person or agent session.
   {
     kind: "exact" as const,
@@ -1841,10 +1403,9 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["GET"] as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
   },
-  // Every connected device is told when a new device joins, a hub guest
-  // included: the read changes nothing, and dismissing or removing stays with
-  // a Full host-person paired device (uncatalogued, so restricted and
-  // hub-introduced devices are refused before reaching the route).
+  // Every connected device is told when a new device joins: the read changes
+  // nothing, and dismissing or removing stays with a Full host-person paired
+  // device (uncatalogued, so any other is refused before reaching the route).
   {
     kind: "exact" as const,
     path: NEW_DEVICE_ALERTS_PATH,
@@ -2082,7 +1643,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     path: "/api/usage/diagnostics",
     methods: ["POST"] as const,
   },
-  // Combined spoke plan-limit readings when this computer is the acting hub.
+  // The plan limits of the computers linked to this one.
   // Uncatalogued so only a Full host-person paired device reaches it; the
   // handler re-checks the principal too.
   {
@@ -2162,7 +1723,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   // Server Projects (read, bind, rename, remove, saved actions, Developer
   // tools), server load, setup checks, relayed previews, cloud machines and
-  // provider cloud jobs, for a device the host's own person paired. Hub-introduced
+  // provider cloud jobs, for a device the host's own person paired. Unproved
   // devices and agent grants are held to the remote action catalogue (none of
   // these is catalogued) and refused again inside each route.
   {
@@ -2519,7 +2080,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 64 * 1_024,
   })),
-  // Which MCP servers Plan may reach, shown beside that tooling. A hub-introduced
+  // Which MCP servers Plan may reach, shown beside that tooling. An unproved
   // or restricted device is refused before dispatch, as for the tooling itself.
   { kind: "exact" as const, path: "/api/mcp-plan-read-only", methods: ["GET"] as const },
   {
@@ -2666,7 +2227,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     uploadsAttachment: true as const,
   },
   // Authenticated retrieval of a single-use ticketed Canvas design page HTML
-  // document for native mobile companions, including over the hub device relay
+  // document for native mobile companions, including over the device relay
   // (where pre-auth routes remain strictly limited to handshake paths). Only
   // fetch requests (absent or `Sec-Fetch-Dest: empty`) may reach it so browser
   // document/iframe navigations are refused before auth strips `sec-fetch-*`.
@@ -2791,12 +2352,6 @@ export interface RemoteRouteDefinition {
    */
   readonly relaysDevServer?: true;
   /**
-   * Set only on the device relay's tunnel route. An answer that accepted the
-   * WebSocket upgrade passes as it is, so the listener's transport can take
-   * the acceptance; the hub's own tunnel cap bounds how many stay open.
-   */
-  readonly opensDeviceRelay?: true;
-  /**
    * Set only on a mode's attachment upload route. Its body budget is its own,
    * above the listener's default, so a phone photo fits; its media types are
    * still the route's own.
@@ -2855,19 +2410,6 @@ export interface RemoteRoutePolicyOptions {
   readonly maxResponseBytes?: number;
   readonly maxConcurrentRequests?: number;
   readonly maxConcurrentServerProxyRequests?: number;
-  /**
-   * The origin of the hub's web app, when this host is a spoke that holds a
-   * roster naming one. A browser guest on the hub's page reaches the spoke
-   * directly from there, so the page's origin may make the few signed requests
-   * in `HUB_WEB_APP_REQUESTS` and no other.
-   */
-  readonly hubWebOrigin?: () => string | undefined;
-  /**
-   * The web origins of the roster members this host, as a hub, serves its web
-   * app to. The page may connect to exactly these besides itself, so a browser
-   * on it can reach each spoke; read per response so a roster change applies.
-   */
-  readonly spokeWebOrigins?: () => readonly string[];
 }
 
 export interface RemoteRoutePolicy {
@@ -2917,7 +2459,7 @@ export interface RemoteRouteFacts {
   readonly privateAddress?: string;
   /** The remote-access state when the gateway first admitted an agent request. */
   readonly agentAccessPauseSignal?: AbortSignal;
-  /** Set only on a request a paired device sent through its hub's device relay. */
+  /** Set only on a request a paired device sent through this computer's device relay. */
   readonly relayed?: true;
   /** The relayed device's key fingerprint; a session there must be that device's. */
   readonly relayedDeviceFingerprint?: string;
@@ -2926,7 +2468,7 @@ export interface RemoteRouteFacts {
 /**
  * The pre-auth routes a paired device uses to reach its session: the signed
  * host hello, negotiation, and the device-key sign-in. Every other pre-auth
- * route (pairing, hub member routes, agent access, push, the server proxy's
+ * route (pairing, linked computers, agent access, push, the server proxy's
  * own sign-in) is for the private network, never for the relay.
  */
 const RELAYED_PRE_AUTH_PATHS: ReadonlySet<string> = new Set([
@@ -3024,32 +2566,8 @@ export function createRemoteRoutePolicy(options: RemoteRoutePolicyOptions): Remo
         maxResponseBytes,
         clampBodyToDefault,
         clampResponseToDefault,
-        options.hubWebOrigin?.(),
-        options.spokeWebOrigins?.() ?? [],
       ),
   };
-}
-
-/**
- * What a browser on the hub's own page may ask a spoke from that other origin:
- * admit it as a guest, and read the alerts and holds an owner device sees. Both
- * reads change nothing; every request that changes something (and so asks for
- * an unlock, which a passkey bound to the hub's origin cannot give here) stays
- * same-origin. Each is signed by the browser's device key and judged by the
- * handler, so the origin is a door the handler still has to open.
- */
-const HUB_WEB_APP_REQUESTS: ReadonlyArray<{ readonly method: string; readonly path: string }> = [
-  { method: "POST", path: "/api/hub/guest" },
-  { method: "GET", path: "/api/hub/owner/alerts" },
-  { method: "GET", path: "/api/hub/owner/held-members" },
-];
-
-function hubWebAppMayAsk(request: Request, pathname: string): boolean {
-  const method =
-    request.method.toUpperCase() === "OPTIONS"
-      ? normalizedHeader(request.headers, "access-control-request-method")?.toUpperCase()
-      : request.method.toUpperCase();
-  return HUB_WEB_APP_REQUESTS.some((entry) => entry.method === method && entry.path === pathname);
 }
 
 export function createRemoteRouteHandler(
@@ -3162,10 +2680,6 @@ export function createRemoteRouteHandler(
       // uncapped, holding this request's slot until it ends.
       return withAdmissionRelease(response, release);
     }
-    if (decision.route?.opensDeviceRelay === true && carriesWebSocketUpgrade(response)) {
-      release();
-      return response;
-    }
     // A streamed product answer runs for as long as its view is open: a
     // Simulator's frames, a terminal's output, a Browser page, a file watch.
     // Each route bounds its own frames, and the stream ends when the client
@@ -3226,20 +2740,12 @@ function inspectRequest(
   defaultMaxResponseBytes: number,
   clampBodyToDefault: boolean,
   clampResponseToDefault: boolean,
-  hubWebOrigin: string | undefined,
-  spokeWebOrigins: readonly string[],
 ): RemoteRouteDecision {
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
   const headerOrigin = request.headers.get("origin");
   const authorityMatched = request.headers.get("host") === origin.host;
   const ownOrigin = headerOrigin === null || headerOrigin === origin.origin;
-  const fromHubWebApp =
-    !ownOrigin &&
-    hubWebOrigin !== undefined &&
-    headerOrigin === hubWebOrigin &&
-    hubWebAppMayAsk(request, url.pathname);
-  const originMatched = ownOrigin || fromHubWebApp;
   const forwardedHeaders = hasForwardedIdentity(request.headers);
   const pathSurface = classifyPath(url.pathname, routes);
   const facts: RedactedRemoteRequestFacts = {
@@ -3254,15 +2760,10 @@ function inspectRequest(
     return reject(400, facts);
   }
   if (forwardedHeaders) return reject(400, facts);
-  if (!originMatched || headerOrigin === "null") return reject(403, facts);
+  if (!ownOrigin || headerOrigin === "null") return reject(403, facts);
 
   const fetchSite = normalizedHeader(request.headers, "sec-fetch-site");
-  if (
-    fetchSite !== undefined &&
-    fetchSite !== "same-origin" &&
-    fetchSite !== "none" &&
-    !(fromHubWebApp && (fetchSite === "cross-site" || fetchSite === "same-site"))
-  ) {
+  if (fetchSite !== undefined && fetchSite !== "same-origin" && fetchSite !== "none") {
     return reject(403, facts);
   }
 
@@ -3271,12 +2772,7 @@ function inspectRequest(
     if (route === undefined || headerOrigin === null || !routeAllowsQuery(route, url)) {
       return reject(404, facts);
     }
-    return inspectPreflight(
-      request,
-      route,
-      facts,
-      fromHubWebApp && headerOrigin !== null ? headerOrigin : origin.origin,
-    );
+    return inspectPreflight(request, route, facts, origin.origin);
   }
 
   if (pathSurface === "local-only" || pathSurface === "unknown") return reject(404, facts);
@@ -3285,13 +2781,9 @@ function inspectRequest(
     if (hasBody(request)) return reject(413, facts);
     const headers = remoteHeaders(headerOrigin === null ? undefined : headerOrigin, []);
     // The app frames one thing: a running design's page on this same origin.
-    // The page's own meta policy allows any tailnet name; this header narrows
-    // that to the spokes the roster names. A browser enforces both.
-    const connectSrc =
-      spokeWebOrigins.length === 0 ? "" : `; connect-src 'self' ${spokeWebOrigins.join(" ")}`;
     headers.set(
       "content-security-policy",
-      `${REMOTE_SECURITY_POLICY.csp}${connectSrc}; frame-src ${origin.origin}${CANVAS_DESIGN_PAGE_PATH}`,
+      `${REMOTE_SECURITY_POLICY.csp}; frame-src ${origin.origin}${CANVAS_DESIGN_PAGE_PATH}`,
     );
     return allow(
       "web-assets",

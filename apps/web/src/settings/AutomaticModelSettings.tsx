@@ -9,6 +9,7 @@ import {
   AUTOMATIC_MODEL_DISCLOSURE,
   AUTOMATIC_MODEL_JOB_LABELS,
   AUTOMATIC_MODEL_NO_SWITCH_NOTE,
+  AUTOMATIC_MODEL_PURPOSE,
   DECISION_REVIEW_OFF_LABEL,
   automaticModelUnavailableReason,
   threadTitleEndpointSource,
@@ -522,11 +523,16 @@ function jobNote(props: {
   const sent = split === -1 ? undefined : disclosure.slice(split + 2);
   // A second opinion goes nowhere until an account is chosen.
   const off = props.job === "decision-review" && props.choice === undefined;
-  const lead = off
+  const sentTo = off
     ? "While it is off, nothing is sent."
     : split === -1
       ? `${disclosure} It goes to ${destination(props.snapshot, props.choice)}.`
       : `${head.replace("this provider", destination(props.snapshot, props.choice))}.`;
+  // One sentence: what the job does where its name does not say, then where
+  // what it reads goes.
+  const purpose = AUTOMATIC_MODEL_PURPOSE[props.job];
+  const lead =
+    purpose === undefined ? sentTo : `${purpose}; ${sentTo[0]?.toLowerCase()}${sentTo.slice(1)}`;
   const sends =
     sent === undefined ? undefined : `${off ? "Once on, it sends" : "It sends"} ${sent}`;
   const more = [sends, props.leadMore]

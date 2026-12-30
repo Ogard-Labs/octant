@@ -206,7 +206,7 @@ export function AcpAgentConfigurationForm(props: {
   const [authentication, setAuthentication] = useState<AcpAgentAuthentication | undefined>(
     saved !== undefined && offered.includes(saved) ? saved : offered[0],
   );
-  const binaryLabel = `${profile.executable} binary path`;
+  const binaryLabel = `${profile.executable} program path`;
   // The form saves without the browser's own validation, so a missing Cloud
   // project or location is caught here rather than sent and refused.
   const [googleCloudProblem, setGoogleCloudProblem] = useState<

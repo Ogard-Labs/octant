@@ -159,6 +159,7 @@ import {
   readCheckoutRuntimeWorkAggregateVersion,
   readCheckoutRuntimeWorks,
   readCheckoutRuntimeWorksForThreads,
+  readWaitingCheckoutTurns,
   readCheckoutCoordinatorThreads,
   readCheckoutThreadsWithUnconfirmedRemoteSteps,
   readListedThreadsWithCheckout,
@@ -384,6 +385,7 @@ export interface PersistenceService {
   ) => ReadonlyMap<string, CodeCheckoutIdentity>;
   /** The provider turns this start found the previous host still running. */
   readonly checkoutTurnsCutOffByRestart: ReadonlyArray<CheckoutTurnCutOffByRestart>;
+  readonly readWaitingCheckoutTurns: () => ReadonlyArray<CheckoutTurnCutOffByRestart>;
   readonly readCheckoutThreadsWithUnconfirmedRemoteSteps: () => ReadonlyArray<ThreadId>;
   readonly readCodeReviewFinding: (findingId: CodeReviewFindingId) => CodeReviewFinding | undefined;
   readonly readCodeReviewFindings: (threadId: ThreadId) => ReadonlyArray<CodeReviewFinding>;
@@ -1076,6 +1078,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readCheckoutRuntimeWorksForThreads(connection, threadIds),
       readCodeCheckoutsById: (checkoutIds) => readCodeCheckoutsById(connection, checkoutIds),
       checkoutTurnsCutOffByRestart,
+      readWaitingCheckoutTurns: () => readWaitingCheckoutTurns(connection),
       readCheckoutThreadsWithUnconfirmedRemoteSteps: () =>
         readCheckoutThreadsWithUnconfirmedRemoteSteps(connection),
       readCodeReviewFinding: (findingId) => readCodeReviewFinding(connection, findingId),

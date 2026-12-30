@@ -2713,7 +2713,7 @@ export function composeBuiltinPlatformToolSet(input: {
     },
     execute: async (call) => {
       const isAborted = (): boolean => call.signal?.aborted === true;
-      if (closed || isAborted() || !input.port.turn.allowed()) {
+      if (closed || isAborted() || !input.port.turn.allowed(call.name)) {
         return CONTRIBUTED_REFUSED;
       }
       const owner = byName.get(call.name);
@@ -2721,7 +2721,7 @@ export function composeBuiltinPlatformToolSet(input: {
         return fail("tool-unavailable");
       }
       const outcome = await owner.execute(call);
-      if (closed || isAborted() || !input.port.turn.allowed()) {
+      if (closed || isAborted() || !input.port.turn.allowed(call.name)) {
         return CONTRIBUTED_REFUSED;
       }
       return {

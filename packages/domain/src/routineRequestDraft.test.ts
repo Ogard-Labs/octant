@@ -51,18 +51,22 @@ describe("drafting a routine from a plain-English request", () => {
     expect(draft.scheduleSummary).toMatch(/^Every minute from /);
   });
 
-  it("anchors a daily routine at the time that was asked for", () => {
+  it("keeps a daily routine at its clock time in the person's zone, through summer time", () => {
     expect(draftRoutineFromRequest("Every day at 17:00, write a digest", context).trigger).toEqual({
-      kind: "interval",
-      anchorAt: "2026-08-18T17:00:00.000Z",
-      intervalMinutes: 1_440,
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "17:00",
+      timeZone: "UTC",
     });
   });
 
-  it("rolls a daily routine to the next day when the time has already passed", () => {
-    expect(
-      draftRoutineFromRequest("Every day at 7:00, write a digest", context).trigger,
-    ).toMatchObject({ anchorAt: "2026-08-19T07:00:00.000Z" });
+  it("reads a daily time that has already passed today the same way", () => {
+    expect(draftRoutineFromRequest("Every day at 7:00, write a digest", context).trigger).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "07:00",
+      timeZone: "UTC",
+    });
   });
 
   it("reads a one-time request for tomorrow", () => {
@@ -96,21 +100,28 @@ describe("drafting a routine from a plain-English request", () => {
   });
 
   it("reads am and pm rather than assuming a 24-hour clock", () => {
-    expect(
-      draftRoutineFromRequest("Every day at 5pm, do the thing", context).trigger,
-    ).toMatchObject({ anchorAt: "2026-08-18T17:00:00.000Z" });
-    expect(
-      draftRoutineFromRequest("Every day at 12am, do the thing", context).trigger,
-    ).toMatchObject({ anchorAt: "2026-08-19T00:00:00.000Z" });
+    expect(draftRoutineFromRequest("Every day at 5pm, do the thing", context).trigger).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "17:00",
+      timeZone: "UTC",
+    });
+    expect(draftRoutineFromRequest("Every day at 12am, do the thing", context).trigger).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "00:00",
+      timeZone: "UTC",
+    });
   });
 
   it("reads every morning as every day at 9:00 and keeps the work apart from it", () => {
     const draft = draftRoutineFromRequest("Every morning, sum up new issues", context);
 
     expect(draft.trigger).toEqual({
-      kind: "interval",
-      anchorAt: "2026-08-18T09:00:00.000Z",
-      intervalMinutes: 1_440,
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "09:00",
+      timeZone: "UTC",
     });
     expect(draft.needsSchedule).toBe(false);
     expect(draft.prompt).toBe("sum up new issues");
@@ -118,12 +129,20 @@ describe("drafting a routine from a plain-English request", () => {
   });
 
   it("reads every evening at 18:00 and lets a typed time win over the part of the day", () => {
-    expect(draftRoutineFromRequest("Every evening, write a digest", context).trigger).toMatchObject(
-      { anchorAt: "2026-08-18T18:00:00.000Z", intervalMinutes: 1_440 },
-    );
+    expect(draftRoutineFromRequest("Every evening, write a digest", context).trigger).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "18:00",
+      timeZone: "UTC",
+    });
     expect(
       draftRoutineFromRequest("Every morning at 7:30, check the queue", context).trigger,
-    ).toMatchObject({ anchorAt: "2026-08-19T07:30:00.000Z", intervalMinutes: 1_440 });
+    ).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "07:30",
+      timeZone: "UTC",
+    });
   });
 
   it("reads a weekday morning and tomorrow morning at 9:00", () => {
@@ -143,7 +162,12 @@ describe("drafting a routine from a plain-English request", () => {
   it("leaves a morning in the work itself out of the schedule", () => {
     expect(
       draftRoutineFromRequest("Every day at 17:00, summarize the morning standup", context).trigger,
-    ).toMatchObject({ anchorAt: "2026-08-18T17:00:00.000Z" });
+    ).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      localTime: "17:00",
+      timeZone: "UTC",
+    });
     expect(
       draftRoutineFromRequest("Summarize the morning standup", context).trigger,
     ).toBeUndefined();
@@ -210,7 +234,6 @@ describe("drafting a routine from a plain-English request", () => {
       timeZone: "America/Los_Angeles",
     });
 
-    // 09:00 in Los Angeles on 18 Aug is 16:00Z, which is still ahead of 08:00Z.
-    expect(draft.trigger).toMatchObject({ anchorAt: "2026-08-18T16:00:00.000Z" });
+    expect(draft.trigger).toMatchObject({ localTime: "09:00", timeZone: "America/Los_Angeles" });
   });
 });

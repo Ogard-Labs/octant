@@ -12,7 +12,6 @@ import {
 } from "../github/projectGithubLaunch";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
-import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
 import type {
   ConnectorAppCapture,
   ConnectorAppKeeper,
@@ -30,7 +29,6 @@ import type {
   CodeOperationObservation,
   CodeOperationOwnership,
 } from "./codeOperationObservation";
-import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
 import { withHandoverSummary } from "../agentRun/conversationHandoff";
 import { projectExtraFolderRoots, validateQuestionnaireAnswer } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
@@ -216,7 +214,7 @@ import {
   type PullRequestTemplateRead,
 } from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
-import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
+import { agentStoppedEarly, STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -406,6 +404,12 @@ import {
 } from "../canvas/canvasDeliveryInstructions";
 import { CodeEvidenceCapacityExceeded } from "./codeEvidenceStore";
 import { appToolHostLines } from "../providers/appToolHostLines";
+import { redactHostSecrets } from "../process/secretRedaction";
+import {
+  ANSWERED_QUESTION_STEP,
+  answeredQuestionStepId,
+  answeredQuestionText,
+} from "@octant/domain/answered-questions";
 import {
   nativeSessionHistoryAppend,
   readImportedSessionHistory,
@@ -1073,7 +1077,7 @@ export interface CodeOperationRuntimeOptions {
   }) => Promise<void>;
   /**
    * Whether a window acts as the host's own person: a local window or a device
-   * the person paired, never a routine or a device the hub introduced. Absent
+   * the person paired, never a routine or an unproved device. Absent
    * reads as no, so what only the person may allow is never offered.
    */
   readonly actsAsPerson?: (windowId: WindowId) => boolean;
@@ -1558,7 +1562,8 @@ export interface CodeOperationRuntimeOptions {
 }
 
 export interface CodeOperationRuntime {
-  readonly ownerApprovals?: () => ReadonlyArray<RuntimeApprovalRecovery>;
+  /** How many approvals running turns wait on. */
+  readonly pendingApprovalCount?: () => number;
   readChangesSinceMessage?(
     windowId: WindowId,
     query: CodeChangesSinceMessageQuery,
@@ -1726,6 +1731,11 @@ export interface CodeOperationRuntime {
    */
   pendingRequests?(windowId: WindowId): Promise<ReadonlyArray<PendingRequest>>;
   /**
+   * Passive, synchronous, side-effect-free lookup of live pending approvals and
+   * questions for one thread. Never triggers second-opinion model calls.
+   */
+  passivePendingRequestsForThread?(threadId: string): ReadonlyArray<CheckoutTurnPendingRequest>;
+  /**
    * Gives up the app-managed tool asks (a Browser session, a device effect, a
    * terminal command, a pull-request change) a thread's turn is parked on,
    * when the thread is archived or deleted. They wait with no expiry, so the
@@ -1771,10 +1781,13 @@ export interface CodeOperationRuntime {
    * Settles one operation a host restart cut off, by its id alone, for the
    * host caller that owns it. Every other operation on the thread, and its
    * open asks, are left as they are. Repeatable: a second call appends nothing.
+   * With `agentGone` the turn's agent had ended before the restart, so the turn
+   * reads as failed, not as cut off.
    */
   settleCutOffOperation?(
     threadId: string,
     operationId: string,
+    options?: { readonly agentGone?: boolean },
   ): Promise<CodeCutOffOperationSettlement>;
   /** The operation is running or being prepared in this process. */
   operationLive?(operationId: string): boolean;
@@ -3020,7 +3033,7 @@ export function createCodeOperationRuntime(
     return { kind: "first-run-sessions-imported", results };
   };
   const runtime: CodeOperationRuntime = {
-    ownerApprovals: () => turns.ownerApprovals(),
+    pendingApprovalCount: () => turns.pendingApprovalCount(),
     onRepositoryTestPassed: (listener) => service.onRepositoryTestPassed(listener),
     terminals: terminal,
     providerFileReview,
@@ -3456,6 +3469,8 @@ export function createCodeOperationRuntime(
     raiseHarnessQuestion: (input) => turns.raiseHarnessQuestion(input),
     withdrawHarnessQuestion: (input) => turns.withdrawHarnessQuestion(input),
     pendingRequests: (windowId) => service.listPendingForWindow(windowId),
+    passivePendingRequestsForThread: (threadId) =>
+      turns.pendingRequests().filter((request) => String(request.threadId) === threadId),
     withdrawThreadAsks: (threadId) => turns.withdrawThreadAsks(threadId),
     admitsTurn: (windowId, thread) => service.admitsTurn(windowId, thread),
     turnAwaitsPerson: (threadId) => turns.awaiting(threadId) !== undefined,
@@ -3480,8 +3495,8 @@ export function createCodeOperationRuntime(
     turnAwaiting: (threadId) => turns.awaiting(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
-    settleCutOffOperation: async (threadId, operationId) =>
-      turns.settleCutOffOperation(threadId, operationId),
+    settleCutOffOperation: async (threadId, operationId, settle) =>
+      turns.settleCutOffOperation(threadId, operationId, settle),
     operationLive: (operationId) => ownership.operationLive(operationId),
     observeOperation: (operationId) => service.observeOperation(operationId),
     interruptOperation: (input) => service.interruptOperation(input),
@@ -4772,6 +4787,8 @@ interface ActiveTurn {
   /** The provider questions on this turn that ask for a secret; see `answerInput`. */
   readonly secretQuestions: Set<string>;
   readonly providerQuestionnaires: Map<string, Questionnaire>;
+  /** What each open provider question asks, for the line its answer leaves; none for a secret. */
+  readonly questionPrompts: Map<string, string>;
   /** Questions the native harness asked on this turn; answered by the host, not the provider. */
   readonly harnessQuestions: Set<string>;
   providerSession?: CheckoutTurnSession;
@@ -6222,6 +6239,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       secretQuestions: new Set(),
       harnessQuestions: new Set(),
       providerQuestionnaires: new Map(),
+      questionPrompts: new Map(),
       cursor: 0,
       state: "running",
     };
@@ -6867,6 +6885,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active.questions.delete(input.requestId);
     active.secretQuestions.delete(input.requestId);
     active.providerQuestionnaires.delete(input.requestId);
+    const prompt = active.questionPrompts.get(input.requestId);
+    active.questionPrompts.delete(input.requestId);
     try {
       await Effect.runPromise(
         active.providerSession.connection.answerUserInput({
@@ -6882,7 +6902,53 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       throw error;
     }
     this.#recordInputSettled(active, "question", String(input.requestId), "answered");
+    if (prompt !== undefined)
+      this.#recordAnswer(active, {
+        requestId: String(input.requestId),
+        prompt,
+        questionnaire,
+        response: input.response,
+      });
     return answeredTurnState(active.state);
+  }
+
+  /**
+   * Leaves what was asked and what the person answered in the turn, since the
+   * card is gone. The agent already has the answer, so a journal that refuses
+   * the line leaves the result as it is.
+   */
+  #recordAnswer(
+    active: ActiveTurn,
+    answered: {
+      readonly requestId: string;
+      readonly prompt: string;
+      readonly questionnaire: Questionnaire | undefined;
+      readonly response: string;
+    },
+  ): void {
+    if (active.closed) return;
+    const text = answeredQuestionText(answered);
+    const summary =
+      text === undefined
+        ? undefined
+        : boundProviderSummary(
+            redactHostSecrets(sanitizeProviderText(text, active.checkoutRoot, active.secrets)),
+          );
+    if (summary === undefined) return;
+    try {
+      const frame = this.#appendTurnEvent(active, {
+        event: {
+          kind: "tool-activity",
+          toolCallId: answeredQuestionStepId(answered.requestId),
+          toolName: ANSWERED_QUESTION_STEP,
+          state: "completed",
+          summary,
+        },
+      });
+      active.cursor = frame.cursor;
+    } catch {
+      // The transcript misses one line; nothing else depends on this row.
+    }
   }
 
   /**
@@ -7474,7 +7540,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * the checkout the thread shares with its Project, started by the person
    * (a local window or a device the person paired at Full) or by the host on
    * its own (a routine, a usage-limit resume, a helper's result). A turn a
-   * device held below the person's grant started (one the hub introduced, or
+   * device held below the person's grant started (an unproved one, or
    * one paired below Full) takes no thread action at all
    * (`deviceRestricted`), so it is never offered the move either.
    */
@@ -7843,8 +7909,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       readThread: (windowId, threadId) => this.#effectiveThread(windowId, threadId),
       ask: (summary, signal) => {
         const bounded = boundProviderSummary(summary);
-        // An approval never covers text the person cannot read whole, and a
-        // device the hub introduced cannot allow a write under the host's
+        // An approval never covers text the person cannot read whole, and an
+        // unproved device cannot allow a write under the host's
         // tracker account: the ask stays open for the person.
         return bounded === undefined || bounded !== summary.trim()
           ? Promise.resolve("unavailable")
@@ -8036,96 +8102,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
   }
 
-  ownerApprovals(): ReadonlyArray<RuntimeApprovalRecovery> {
-    const pending: RuntimeApprovalRecovery[] = [];
+  pendingApprovalCount(): number {
+    let count = 0;
     for (const active of this.#ownership.active.values()) {
       if (active.abort.signal.aborted || (active.state !== "running" && active.state !== "waiting"))
         continue;
-      for (const requestId of active.toolApprovals.keys()) {
-        pending.push({
-          mode: THREAD_ROUTE.checkout,
-          threadId: active.thread.id,
-          requestId: OwnerApprovalId.make(requestId),
-          identity: String(active.operationId),
-          action: undefined,
-          current: () => false,
-          answer: async () => false,
-        });
-      }
-      for (const [requestId, callback] of active.approvals) {
-        pending.push({
-          mode: THREAD_ROUTE.checkout,
-          threadId: active.thread.id,
-          requestId: OwnerApprovalId.make(requestId),
-          root: active.checkoutRoot,
-          identity: JSON.stringify({
-            operationId: active.operationId,
-            sessionId: active.sessionId,
-            callback,
-            windowId: active.windowId,
-            policy: active.thread.executionPolicy,
-            persistence: active.thread.permissionPersistence,
-          }),
-          get action() {
-            try {
-              return active.providerSession?.connection.approvalCall?.({
-                sessionId: decodeProviderSessionId(active.sessionId),
-                requestId: callback,
-              })?.ownerAction;
-            } catch {
-              return undefined;
-            }
-          },
-          current: () =>
-            this.#ownership.active.get(active.thread.id) === active &&
-            active.approvals.get(requestId) === callback &&
-            !active.abort.signal.aborted &&
-            (active.state === "running" || active.state === "waiting"),
-          answer: async (approved, current, principal) => {
-            const thread = this.#options.persistence.readThreadWithCheckout(active.thread.id);
-            if (thread === undefined || !current() || active.abort.signal.aborted) return false;
-            let outcome: "approved" | "denied" | "uncertain" = "uncertain";
-            try {
-              const result = await this.answerApproval(
-                {
-                  thread,
-                  checkoutRoot: active.checkoutRoot,
-                  approvalId: requestId,
-                  decision: approved ? "approved" : "denied",
-                },
-                current,
-              );
-              if (result.state === "failed") return false;
-              outcome = approved ? "approved" : "denied";
-              return true;
-            } finally {
-              // Once the turn has closed, its end already settled this ask.
-              if (!active.approvals.has(requestId) && !active.closed) {
-                const frame = this.#appendTurnEvent(active, {
-                  event: {
-                    kind: "owner-approval-settled",
-                    approvalId: CodeApprovalId.make(requestId),
-                    outcome,
-                    actingPrincipal: principal,
-                  },
-                });
-                active.cursor = frame.cursor;
-                this.#options.onPendingRequestWithdrawn?.();
-              }
-            }
-          },
-        });
-      }
+      count += active.toolApprovals.size + active.approvals.size;
     }
-    return pending;
+    return count;
   }
 
-  async answerApproval(
-    input: Parameters<CodeOperationTurnPort["answerApproval"]>[0],
-    ownerCurrent?: () => boolean,
-  ) {
-    if (ownerCurrent !== undefined && !ownerCurrent())
-      return turnState("failed", { category: "failed", message: APPROVAL_NOT_WAITING_MESSAGE });
+  async answerApproval(input: Parameters<CodeOperationTurnPort["answerApproval"]>[0]) {
     const active = this.#owned(input.thread, input.checkoutRoot);
     const providerRequestId = active?.approvals.get(input.approvalId);
     const turnPosture =
@@ -8171,7 +8158,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     if (active !== undefined && toolApproval !== undefined) {
       if (input.decision === "approved" && turnPosture === "plan") return refusedInPlan;
-      // A device the hub introduced acts as an agent, so it cannot allow what
+      // An unproved device acts as an agent, so it cannot allow what
       // only the person may; the ask stays open for the person.
       if (
         input.decision === "approved" &&
@@ -8209,8 +8196,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ? "approved"
               : { kind: "remembered-for-project", approver: rememberedBy },
       );
-      if (ownerCurrent === undefined)
-        this.#recordApprovalAnswered(active, input, input.decision, undefined, kept);
+      this.#recordApprovalAnswered(active, input, input.decision, undefined, kept);
       return answeredTurnState(active.state);
     }
     if (active === undefined || providerRequestId === undefined)
@@ -8232,28 +8218,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const kept =
       input.decision === "approved" &&
       input.keepForSession === true &&
-      ownerCurrent === undefined &&
       active.sessionOffers.has(input.approvalId) &&
       !sessionChanged;
-    const once =
-      !kept && (ownerCurrent !== undefined || input.decision === "approved" || sessionChanged);
+    const once = !kept && (input.decision === "approved" || sessionChanged);
     const askedUnder = active.approvalPostures.get(input.approvalId);
     // The person's reason goes with a denial of the runtime's own ask; an
-    // owner's unlock answer and an allow carry none.
-    const reason =
-      input.decision === "denied" && ownerCurrent === undefined ? input.reason : undefined;
-    if (ownerCurrent === undefined) {
-      active.approvals.delete(input.approvalId);
-      active.approvalPostures.delete(input.approvalId);
-    }
+    // allow carries none.
+    const reason = input.decision === "denied" ? input.reason : undefined;
+    active.approvals.delete(input.approvalId);
+    active.approvalPostures.delete(input.approvalId);
     const delivery = Effect.runPromise(
       Effect.suspend(() => {
-        if (ownerCurrent !== undefined && !ownerCurrent())
-          return Effect.die(new Error("Owner approval target changed before delivery."));
-        if (ownerCurrent !== undefined) {
-          active.approvals.delete(input.approvalId);
-          active.approvalPostures.delete(input.approvalId);
-        }
         // The person's wait ends at the accepted answer, not whenever the
         // provider finishes taking it. This tracker note is ephemeral; the
         // `approval-answered` row journaled after delivery is the receipt.
@@ -8289,9 +8264,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     } catch (error) {
       // The approval already left the turn's open asks, so it cannot be
       // answered again; it is settled here rather than left waiting until the
-      // turn ends. An owner's answer journals its own settled row.
-      if (ownerCurrent === undefined)
-        this.#recordInputSettled(active, "approval", input.approvalId, "undelivered");
+      // turn ends.
+      this.#recordInputSettled(active, "approval", input.approvalId, "undelivered");
       throw error;
     }
     const { refused } = delivered;
@@ -8306,10 +8280,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.turnTiming.approvalReopened({ approvalId: input.approvalId });
       return turnState("failed", { category: "failed", message: refused.message });
     }
-    // An owner's answer journals `owner-approval-settled` instead.
     active.sessionOffers.delete(input.approvalId);
-    if (ownerCurrent === undefined)
-      this.#recordApprovalAnswered(active, input, input.decision, undefined, kept);
+    this.#recordApprovalAnswered(active, input, input.decision, undefined, kept);
     if (reason !== undefined && delivered.reasonDelivered)
       this.#recordDeclineReason(active, input, reason);
     // A denial goes back to the model, which adjusts, as on the provider's
@@ -8412,8 +8384,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       (connection === undefined || providerRequestId === undefined)
     )
       return turnState("failed");
-    // Only the host's own person may approve a level change out of Plan; a
-    // device the hub introduced cannot widen the thread's access, so the card
+    // Only the host's own person may approve a level change out of Plan; an
+    // unproved device cannot widen the thread's access, so the card
     // stays open for the person.
     if (
       input.decision === "approved" &&
@@ -8768,6 +8740,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   settleCutOffOperation(
     threadIdInput: string,
     operationIdInput: string,
+    options: { readonly agentGone?: boolean } = {},
   ): CodeCutOffOperationSettlement {
     let threadId: ThreadId;
     let operationId: CodeOperationId;
@@ -8833,10 +8806,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       );
       return { status: "unlaunched" };
     }
-    return this.#interruptOwner(threadId, { operationId, cursor: turn.cursor }, RESTART_FAILURE) ===
-      "interrupted"
-      ? { status: "settled" }
-      : { status: "append-failed" };
+    const owner = { operationId, cursor: turn.cursor };
+    const settled =
+      options.agentGone === true
+        ? this.#interruptOwner(threadId, owner, AGENT_GONE_FAILURE, "failed")
+        : this.#interruptOwner(threadId, owner, RESTART_FAILURE);
+    return settled === "interrupted" ? { status: "settled" } : { status: "append-failed" };
   }
 
   /**
@@ -8917,15 +8892,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
-   * Journals the turn interrupted with the reason and closes its runtime work
-   * record. `unrecorded`: the interruption itself was refused, so nothing
-   * changed. `asks-open`: the turn reads interrupted, but an ask it held could
+   * Journals the turn interrupted (or failed, when its agent had already gone)
+   * with the reason and closes its runtime work record. `unrecorded`: the
+   * interruption itself was refused, so nothing changed. `asks-open`: the turn reads interrupted, but an ask it held could
    * not be settled.
    */
   #interruptOwner(
     threadId: ThreadId,
     owner: { readonly operationId: CodeOperationId; readonly cursor: number },
     failure: { readonly category: "failed"; readonly message: string },
+    state: "interrupted" | "failed" = "interrupted",
   ): "interrupted" | "asks-open" | "unrecorded" {
     const open = this.#operationAsks(threadId, owner.operationId)?.asks ?? [];
     let cursor: number;
@@ -8934,7 +8910,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         threadId,
         operationId: owner.operationId,
         expectedCursor: owner.cursor,
-        event: { kind: "operation-state", state: "interrupted", failure },
+        event: { kind: "operation-state", state, failure },
         // The restart, not the turn's starter, ended it.
         journaledAs: "host",
       }).cursor;
@@ -8947,7 +8923,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         id: owner.operationId,
         threadId,
         kind: "provider-turn",
-        state: "interrupted",
+        state,
       }),
     );
     return settled === undefined ? "asks-open" : "interrupted";
@@ -11834,6 +11810,9 @@ const DEAD_TURN_FAILURE = {
     "The provider session that asked ended when Octant stopped. Send a new message to continue.",
 } as const;
 
+/** The end of an old turn that waited on an agent that had already gone. */
+const AGENT_GONE_FAILURE = { category: "failed", message: agentStoppedEarly() } as const;
+
 /** The end of a turn a restart cut off before it reached its provider. */
 const RESTART_UNLAUNCHED_FAILURE = {
   category: "failed",
@@ -11941,6 +11920,7 @@ function normalizedOperationEvent(
   if (event.category === "question" && event.requestId !== undefined) {
     active.questions.add(event.requestId);
     if (event.secret === true) active.secretQuestions.add(event.requestId);
+    else active.questionPrompts.set(event.requestId, event.text ?? "");
     if (event.questionnaire !== undefined)
       active.providerQuestionnaires.set(event.requestId, event.questionnaire);
     const offered = boundProviderInputOptions(event.options ?? []);

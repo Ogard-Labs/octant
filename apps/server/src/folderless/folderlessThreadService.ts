@@ -275,6 +275,7 @@ import {
   reapsStaleProviderSession,
   SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT,
   THREAD_MENTION_UNREADABLE_CONTEXT,
+  standingAttemptOutcome,
 } from "@octant/domain";
 import { resolveFolderlessMessageParts } from "@octant/domain/folderless-message-parts";
 import { agentResultDeliveryBatchPrompt } from "../agentRun/agentResultDeliveryPrompt";
@@ -5642,11 +5643,12 @@ export class FolderlessThreadService {
             "Only the last message can be retried in this provider session. Send a correction as a new message to keep the same session.",
         });
       }
+      const standing = standingAttemptOutcome(attempt);
       if (
-        attempt.outcome !== "failed" &&
-        attempt.outcome !== "interrupted" &&
-        attempt.outcome !== "completed" &&
-        !(attempt.outcome === "waiting" && attempt.usageLimit !== undefined)
+        standing !== "failed" &&
+        standing !== "interrupted" &&
+        standing !== "completed" &&
+        !(standing === "waiting" && attempt.usageLimit !== undefined)
       ) {
         throw new FolderlessThreadServiceError(
           decodeFolderlessThreadFailure({

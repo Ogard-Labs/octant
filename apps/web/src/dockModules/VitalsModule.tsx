@@ -14,6 +14,7 @@ import {
   historySpanLabel,
   rateCeiling,
   sparklinePoints,
+  VITALS_HISTORY_MS,
 } from "../shell/vitalsModel";
 import { ToolHead } from "../surface/ToolParts";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
@@ -35,6 +36,26 @@ type VitalsState =
   | { readonly status: "refused" }
   | { readonly status: "unsupported" }
   | { readonly status: "unavailable"; readonly history: ReadonlyArray<HostResourceSnapshot> };
+
+/**
+ * What was read of each machine, held for as long as the window is open, so
+ * going to another tool and back does not start the charts again.
+ */
+const recentReadings = new Map<
+  string,
+  { readonly at: number; readonly history: ReadonlyArray<HostResourceSnapshot> }
+>();
+
+export function forgetVitalsReadings(): void {
+  recentReadings.clear();
+}
+
+function startingState(targetKey: string): VitalsState {
+  const kept = recentReadings.get(targetKey);
+  return kept === undefined || Date.now() - kept.at > VITALS_HISTORY_MS
+    ? { status: "waiting", history: [] }
+    : { status: "live", history: kept.history };
+}
 
 export interface VitalsPanelProps {
   /** Reads one load snapshot for the target machine. */
@@ -60,11 +81,11 @@ export function VitalsPanel(props: VitalsPanelProps) {
   const { targetKey } = props;
   const readRef = useRef(props.read);
   readRef.current = props.read;
-  const [state, setState] = useState<VitalsState>({ status: "waiting", history: [] });
+  const [state, setState] = useState<VitalsState>(() => startingState(targetKey));
 
   useEffect(() => {
-    // A new target starts a new history: samples of one machine never join another's.
-    setState({ status: "waiting", history: [] });
+    // Each machine has its own history: samples of one never join another's.
+    setState(startingState(targetKey));
     let stopped = false;
     let inflight: AbortController | undefined;
     const read = async () => {
@@ -85,13 +106,17 @@ export function VitalsPanel(props: VitalsPanelProps) {
       if (stopped) return;
       // A platform the host cannot read will not change by asking again.
       if (result.status === "unsupported") stopRefresh();
+      // Old figures are never brought back after a read that gave none.
+      if (result.status !== "ready") recentReadings.delete(targetKey);
       setState((current) => {
         const history = "history" in current ? current.history : [];
         if (result.status === "refused") return { status: "refused" };
         if (result.status === "unsupported") return { status: "unsupported" };
         // A failed read drops the figures rather than showing old ones as current.
         if (result.status === "unavailable") return { status: "unavailable", history: [] };
-        return { status: "live", history: appendVitalsSample(history, result.snapshot) };
+        const next = appendVitalsSample(history, result.snapshot);
+        recentReadings.set(targetKey, { at: Date.now(), history: next });
+        return { status: "live", history: next };
       });
     };
     const stopRefresh = scheduleVisibleInterval(() => void read(), POLL_MS);

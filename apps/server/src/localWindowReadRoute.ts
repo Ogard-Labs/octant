@@ -45,7 +45,7 @@ export interface LocalWindowReadRouteOptions<T> {
  * A parameterless GET that only the host's own person may make: at a local
  * window, or on a device that person paired (maintainer decision,
  * 2026-11-12). These reads span every Project the caller's own scope can
- * reach, so a hub-introduced device or an agent grant, whose reach is
+ * reach, so an unproved device or an agent grant, whose reach is
  * narrower, is refused here even when its request arrives. A read that
  * narrows its own answer to the caller names who it admits instead.
  */

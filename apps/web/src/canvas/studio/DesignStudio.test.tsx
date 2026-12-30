@@ -314,6 +314,33 @@ describe("DesignStudio", () => {
     expect(current.frames[0]?.html).toContain("border-radius:12px");
   });
 
+  it("draws a box where the person drags with the box tool", () => {
+    let current = studioFixture();
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={(next) => {
+          current = next;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("design-studio-tool-box"));
+    const overlay = screen.getByTestId("design-studio-overlay-hero");
+    // The studio opens at 60%, so 60 by 30 pixels on screen are 100 by 50 in the frame.
+    fireEvent.pointerDown(overlay, { button: 0, clientX: 60, clientY: 30, pointerId: 1 });
+    fireEvent.pointerMove(overlay, { clientX: 120, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(overlay, { clientX: 120, clientY: 60, pointerId: 1 });
+    fireEvent.click(overlay);
+
+    expect(current.frames[0]?.html).toContain(
+      "position:absolute;left:100px;top:50px;width:100px;height:50px",
+    );
+    expect(current.frames[0]?.html).not.toContain("width:240px");
+    expect(screen.getByTestId("design-studio-tool-box")).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("downloads a Google Font through the host runtime, declares it on the design, and applies it to the selected layer", async () => {
     let current = studioFixture();
     const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
@@ -1952,6 +1979,13 @@ describe("computeFitView", () => {
     expect(pan.x).toBeGreaterThanOrEqual(0);
     expect(pan.x + 1200 * zoom).toBeLessThanOrEqual(pane.width);
     expect(pan.y + 900 * zoom).toBeLessThanOrEqual(pane.height);
+  });
+
+  it("shows no strip of the next slide beside the one it fits", () => {
+    const pane = { width: 640, height: 880 };
+    const { zoom, pan } = computeFitView(pane, { width: 1920, height: 1080 }, 0, true);
+    expect(pan.x).toBeGreaterThan(0);
+    expect(pan.x + (1920 + 48) * zoom).toBeGreaterThanOrEqual(pane.width);
   });
 
   it("fits a long page to the width and starts at its top", () => {

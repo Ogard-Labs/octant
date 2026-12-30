@@ -28,6 +28,14 @@ export interface GitHistoryPanelProps {
   readonly checkoutId: CodeCheckoutId;
 }
 
+/**
+ * The branches Octant makes for its own work: an agent's copy, a handover and a
+ * move. Their names are long ids, and a row is for what a person named.
+ */
+function isWorkingBranch(ref: string): boolean {
+  return /^refs\/(heads|remotes\/[^/]+)\/octant\/(agent-run\/|handover\/|move-)/.test(ref);
+}
+
 export function GitHistoryPanel(props: GitHistoryPanelProps) {
   return <BoundHistory key={`${props.threadId}:${props.checkoutId}`} {...props} />;
 }
@@ -325,7 +333,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
                         <span className="git-history__commit-subject">{commit.subject}</span>
                         <span className="git-history__meta">
                           {(page?.refs ?? [])
-                            .filter((ref) => ref.oid === commit.oid)
+                            .filter((ref) => ref.oid === commit.oid && !isWorkingBranch(ref.name))
                             .map((ref) => (
                               <span className="git-history__ref" key={ref.name} title={ref.name}>
                                 {ref.name.replace(/^refs\/(heads|remotes|tags)\//, "")}

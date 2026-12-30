@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ThreadFollowUpSuggestions } from "@octant/contracts";
 import {
-  EnvironmentSuggestedTasks,
   FollowUpSuggestionChips,
   FollowUpSuggestionContext,
   useComposerSuggestion,
@@ -249,42 +248,7 @@ describe("FollowUpSuggestionChips", () => {
     expect(screen.getByRole("button", { name: "New thread" })).toBeVisible();
   });
 
-  it("keeps open suggestions in Environment's Suggested tasks card, and shows no card without them", async () => {
-    const offered = {
-      suggestions: vi.fn(async () => suggestions()),
-      preview: vi.fn(),
-      activate: vi.fn(),
-      dismiss: vi.fn(),
-    };
-    const { unmount } = render(
-      <FollowUpSuggestionContext
-        value={{ client: offered as never, mode: "code", onCreated: vi.fn(), threadId }}
-      >
-        <EnvironmentSuggestedTasks />
-      </FollowUpSuggestionContext>,
-    );
-    const card = await screen.findByRole("group", { name: "Suggested threads" });
-    expect(card).toHaveTextContent("Add tests");
-    unmount();
-
-    const none = {
-      suggestions: vi.fn(async () => null),
-      preview: vi.fn(),
-      activate: vi.fn(),
-      dismiss: vi.fn(),
-    };
-    render(
-      <FollowUpSuggestionContext
-        value={{ client: none as never, mode: "code", onCreated: vi.fn(), threadId }}
-      >
-        <EnvironmentSuggestedTasks />
-      </FollowUpSuggestionContext>,
-    );
-    await waitFor(() => expect(none.suggestions).toHaveBeenCalled());
-    expect(screen.queryByRole("group", { name: "Suggested threads" })).toBeNull();
-  });
-
-  it("hides only the skipped suggestion in both the thread and Environment when multiple are offered", async () => {
+  it("hides only the skipped suggestion when multiple are offered", async () => {
     const otherThread = "00000000-0000-4000-8000-000000000021";
     const secondId = "00000000-0000-4000-8000-000000000042";
     const skipped: string[] = [];
@@ -322,15 +286,13 @@ describe("FollowUpSuggestionChips", () => {
     render(
       <FollowUpSuggestionContext value={value}>
         <FollowUpSuggestionChips {...value} />
-        <EnvironmentSuggestedTasks />
       </FollowUpSuggestionContext>,
     );
-    expect(await screen.findByRole("group", { name: "Suggested threads" })).toBeVisible();
     const firstCard = (await screen.findAllByRole("article", { name: "Add tests" }))[0]!;
     await userEvent.click(within(firstCard).getByRole("button", { name: "Skip" }));
 
     expect(screen.queryByRole("article", { name: "Add tests" })).toBeNull();
-    expect(screen.getAllByRole("article", { name: "Update docs" })).toHaveLength(2);
+    expect(screen.getByRole("article", { name: "Update docs" })).toBeVisible();
     expect(client.dismiss).toHaveBeenCalledExactlyOnceWith(otherThread, { turnId, suggestionId });
   });
 

@@ -14,25 +14,52 @@ export interface ThreadListActions extends ThreadRowActions {
 const NONE: ThreadRowActions = {};
 
 /**
+ * Actions permitted on a permanent Project conversation row: pinning/unpinning
+ * in Activity (independently of the icon rail), opening beside, read state,
+ * and sharing/export. A permanent Project conversation cannot be archived,
+ * settled, snoozed, renamed, moved, or stripped of its coordinator role.
+ */
+function projectConversationRowActions(actions: ThreadRowActions): ThreadRowActions {
+  return {
+    ...(actions.onPinThread === undefined ? {} : { onPinThread: actions.onPinThread }),
+    ...(actions.onPinInPane === undefined ? {} : { onPinInPane: actions.onPinInPane }),
+    ...(actions.onMarkThreadRead === undefined
+      ? {}
+      : { onMarkThreadRead: actions.onMarkThreadRead }),
+    ...(actions.onMarkThreadUnread === undefined
+      ? {}
+      : { onMarkThreadUnread: actions.onMarkThreadUnread }),
+    ...(actions.onShareThread === undefined ? {} : { onShareThread: actions.onShareThread }),
+    ...(actions.onExportThread === undefined ? {} : { onExportThread: actions.onExportThread }),
+    ...(actions.onHandOffThread === undefined ? {} : { onHandOffThread: actions.onHandOffThread }),
+  };
+}
+
+/**
  * Resolve before drawing the row, including its inline actions, hover card and
  * selection menu. Only the group picker and the rename field belong to the
- * list. A Tools off conversation opens without ordinary row commands.
+ * list. A Tools off conversation or read-only Project conversation shortcut
+ * opens without ordinary row commands.
  */
 export function mergeThreadRowActions(
   thread: ThreadNavigationItem,
   list: ThreadListActions,
 ): ThreadRowActions {
-  if (thread.toolsOff === true) return NONE;
+  if (thread.toolsOff === true || thread.projectConversationShortcut === true) return NONE;
   const { mode, threadId } = thread;
-  const actions = list.byMode === undefined ? list : mode === undefined ? NONE : list.byMode[mode];
+  const rawActions =
+    list.byMode === undefined ? list : mode === undefined ? NONE : list.byMode[mode];
+  if (thread.projectConversation === true) {
+    return projectConversationRowActions(rawActions);
+  }
   const rename =
     list.byMode !== undefined && mode === THREAD_ROUTE.checkout
       ? list.onStartRenameThread
       : undefined;
   const { groups } = list;
-  if ((groups === undefined || mode === undefined) && rename === undefined) return actions;
+  if ((groups === undefined || mode === undefined) && rename === undefined) return rawActions;
   return {
-    ...actions,
+    ...rawActions,
     ...(groups === undefined || mode === undefined
       ? {}
       : { grouping: { thread: { mode, threadId }, groups } }),

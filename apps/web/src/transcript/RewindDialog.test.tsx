@@ -89,14 +89,24 @@ describe("Rewind file selection", () => {
         />,
       );
       const dialog = within(await screen.findByRole("dialog"));
+      // With no file to put back on its own, the choice that works comes first.
+      if (!matches) {
+        expect(dialog.getByRole("button", { name: "Rewind" })).toBeEnabled();
+        await user.click(dialog.getByText("Conversation and files"));
+      }
       const checkbox = dialog.getByRole("checkbox", { name: "Restore the whole folder" });
       expect(checkbox).not.toBeChecked();
-      expect(dialog.getByText("Other edits · Keep")).toBeVisible();
+      expect(dialog.getByText("Other edits").parentElement).toHaveTextContent("Stays");
       expect(dialog.getByText("and 1 more")).toBeVisible();
       const confirm = dialog.getByRole("button", { name: "Rewind and restore files" });
-      if (!matches) expect(confirm).toBeDisabled();
+      if (!matches) {
+        expect(confirm).toBeDisabled();
+        expect(confirm).toHaveAccessibleDescription(
+          "Tick Restore the whole folder, or choose Conversation only.",
+        );
+      }
       await user.click(checkbox);
-      expect(dialog.getByText("Other edits · Restore")).toBeVisible();
+      expect(dialog.getByText("Other edits").parentElement).toHaveTextContent("Goes back");
       expect(dialog.getByText(/also overwrites/)).toBeVisible();
       await user.click(confirm);
       expect(onRewind).toHaveBeenCalledWith("both", "folder");

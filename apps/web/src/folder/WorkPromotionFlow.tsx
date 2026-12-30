@@ -4,6 +4,7 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { useState } from "react";
 import type { WorkPromotionController } from "./useWorkPromotionController";
+import { ProjectOverviewInspector } from "../projects/ProjectOverviewInspector";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -61,106 +62,8 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
           {errorMessage}
         </OctantAlert>
       ) : null}
-      <SurfaceSection
-        className="work-promotion__propose"
-        label="Continue in another Project"
-        note="You can approve or dismiss the proposed thread. It starts with Ask first access and cannot access this Project's files."
-      >
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (
-              selectedTarget === undefined ||
-              selectedArtifact === undefined ||
-              selectedArtifact.trim() === "" ||
-              props.controller.proposing
-            )
-              return;
-            setLocalError(undefined);
-            void props.controller
-              .propose({
-                targetCodeProjectId: selectedTarget.id,
-                summary,
-                artifactRefs: [selectedArtifact],
-              })
-              .then((proposal) => {
-                if (proposal !== undefined) setSummary("");
-              });
-          }}
-        >
-          <label className="work-promotion__field">
-            <span className="oct-row-detail">Selected context summary</span>
-            <OctantTextarea
-              rows={2}
-              value={summary}
-              onChange={(event) => setSummary(event.currentTarget.value)}
-            />
-          </label>
-          <div className="work-promotion__selection-fields">
-            <label className="work-promotion__field">
-              <span className="oct-row-detail">Selected artifact</span>
-              {noArtifacts ? (
-                <OctantEmpty
-                  layout="line"
-                  detail="Create a starter note below, then propose."
-                  title="No artifact to hand over yet"
-                  tone="lane"
-                />
-              ) : (
-                <OctantSelectField
-                  aria-label="Selected artifact"
-                  onValueChange={setArtifactIndex}
-                  options={props.controller.availableArtifactRefs.map((ref, index) => ({
-                    id: String(index),
-                    label: ref,
-                  }))}
-                  value={artifactIndex}
-                />
-              )}
-            </label>
-            <label className="work-promotion__field">
-              <span className="oct-row-detail">Destination Project</span>
-              {noTargets ? (
-                <OctantEmpty
-                  layout="line"
-                  detail="Add a destination Project from the sidebar, then propose."
-                  title="No active destination Project"
-                  tone="lane"
-                />
-              ) : (
-                <OctantSelectField
-                  aria-label="Destination Project"
-                  onValueChange={setTargetIndex}
-                  options={props.targetCodeProjectLabels.map((project, index) => ({
-                    id: String(index),
-                    label: project.name,
-                  }))}
-                  value={targetIndex}
-                />
-              )}
-            </label>
-          </div>
-          {noArtifacts || noTargets ? null : (
-            <OctantButton
-              className="project-button"
-              disabled={props.controller.proposing || (selectedArtifact ?? "").trim() === ""}
-              type="submit"
-              variant="secondary"
-            >
-              Propose a linked thread
-            </OctantButton>
-          )}
-        </form>
-      </SurfaceSection>
-      <SurfaceSection className="work-promotion__pending" label="Waiting for your decision">
-        {props.controller.pendingProposals.length === 0 ? (
-          <OctantEmpty
-            layout="line"
-            detail="A proposed thread stays here until you accept or decline it."
-            title={`Nothing waiting in ${props.originProjectName}`}
-          />
-        ) : (
+      {props.controller.pendingProposals.length === 0 ? null : (
+        <SurfaceSection className="work-promotion__pending" label="Waiting for your decision">
           <ul className="surface-list">
             {props.controller.pendingProposals.map((proposal) => (
               <li className="surface-row" key={String(proposal.proposalId)}>
@@ -254,8 +157,8 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
               </li>
             ))}
           </ul>
-        )}
-      </SurfaceSection>
+        </SurfaceSection>
+      )}
       {approvedLinks.length > 0 ? (
         <SurfaceSection className="work-promotion__approved" label="Approved threads">
           <ul className="surface-list">
@@ -283,6 +186,102 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
           </ul>
         </SurfaceSection>
       ) : null}
+      <ProjectOverviewInspector
+        label="Continue in another Project"
+        summary="Propose a thread there that starts from an artifact made here"
+      >
+        <p className="project-overview-inspector__note">
+          You can approve or dismiss the proposed thread. It starts with Ask first access and cannot
+          access this Project's files.
+        </p>
+        <form
+          className="work-promotion__propose"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (
+              selectedTarget === undefined ||
+              selectedArtifact === undefined ||
+              selectedArtifact.trim() === "" ||
+              props.controller.proposing
+            )
+              return;
+            setLocalError(undefined);
+            void props.controller
+              .propose({
+                targetCodeProjectId: selectedTarget.id,
+                summary,
+                artifactRefs: [selectedArtifact],
+              })
+              .then((proposal) => {
+                if (proposal !== undefined) setSummary("");
+              });
+          }}
+        >
+          <label className="work-promotion__field">
+            <span className="oct-row-detail">Selected context summary</span>
+            <OctantTextarea
+              rows={2}
+              value={summary}
+              onChange={(event) => setSummary(event.currentTarget.value)}
+            />
+          </label>
+          <div className="work-promotion__selection-fields">
+            <label className="work-promotion__field">
+              <span className="oct-row-detail">Selected artifact</span>
+              {noArtifacts ? (
+                <OctantEmpty
+                  layout="line"
+                  detail="Ask a thread in this Project to write one, then propose."
+                  title="No artifact to hand over yet"
+                  tone="lane"
+                />
+              ) : (
+                <OctantSelectField
+                  aria-label="Selected artifact"
+                  onValueChange={setArtifactIndex}
+                  options={props.controller.availableArtifactRefs.map((ref, index) => ({
+                    id: String(index),
+                    label: ref,
+                  }))}
+                  value={artifactIndex}
+                />
+              )}
+            </label>
+            <label className="work-promotion__field">
+              <span className="oct-row-detail">Destination Project</span>
+              {noTargets ? (
+                <OctantEmpty
+                  layout="line"
+                  detail="Add a destination Project from the sidebar, then propose."
+                  title="No active destination Project"
+                  tone="lane"
+                />
+              ) : (
+                <OctantSelectField
+                  aria-label="Destination Project"
+                  onValueChange={setTargetIndex}
+                  options={props.targetCodeProjectLabels.map((project, index) => ({
+                    id: String(index),
+                    label: project.name,
+                  }))}
+                  value={targetIndex}
+                />
+              )}
+            </label>
+          </div>
+          {noArtifacts || noTargets ? null : (
+            <OctantButton
+              className="project-button"
+              disabled={props.controller.proposing || (selectedArtifact ?? "").trim() === ""}
+              type="submit"
+              variant="secondary"
+            >
+              Propose a linked thread
+            </OctantButton>
+          )}
+        </form>
+      </ProjectOverviewInspector>
     </div>
   );
 }

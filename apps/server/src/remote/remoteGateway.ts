@@ -39,6 +39,7 @@ import {
   readDeviceAccessLevel,
   readDeviceApprovedByPerson,
   readDeviceRegistrations,
+  readStoredDeviceRegistrations,
   readRemoteAccessPaused,
 } from "../persistence/remoteAccessProjection";
 import { readShellSettings } from "../persistence/shellProjection";
@@ -147,7 +148,7 @@ export type RemoteProductDispatch = (
 ) => Promise<Response | undefined>;
 
 export interface RemoteGatewayServices {
-  /** What this host tells one of its paired devices about reaching it through the hub. */
+  /** What this host tells one of its paired devices about reaching it through the relay. */
   readonly relayAddressFor?: (
     deviceId: string,
   ) => import("@octant/contracts").RemoteRelayAddressAnswer;
@@ -158,10 +159,10 @@ export interface RemoteGatewayServices {
   readonly connection: SqliteConnection;
   readonly journal: Journal;
   /**
-   * Whether a device the pairing record does not prove is an owner device this
-   * host honors as its person. Asked at each request; absent, none is.
+   * Whether a device is turned away although it is still registered: one an
+   * ended group let in, whose revoke could not be written yet.
    */
-  readonly ownerDeviceActsAsPerson?: (deviceId: string) => boolean;
+  readonly refusesDevice?: (deviceId: string) => boolean;
   /** How long a device paired now stays paired; the host setting, 30 days when absent. */
   readonly registrationLifetime?: () => PairedDeviceLifetime;
   /** Told once when a person approves a device pairing directly, so every connected device hears of it. */
@@ -200,7 +201,7 @@ export interface RemoteGatewayServices {
    */
   readonly designPage?: (request: Request) => Promise<Response | undefined>;
   /**
-   * Member-to-member requests of a hub and its spokes. Each is signed with the
+   * Requests from linked computers. Each is signed with the
    * sender's identity key and judged by the handler; undefined answers not found.
    */
   readonly hubLink?: (request: Request, facts?: RemoteRouteFacts) => Promise<Response | undefined>;
@@ -219,10 +220,6 @@ export interface RemoteGatewayServices {
    * it serves, so a new address is served by the time the answer names it.
    */
   readonly refreshRoutes?: () => Promise<void>;
-  /** The origin of the hub's web app, when this host holds a roster naming one; see the route policy. */
-  readonly hubWebOrigin?: () => string | undefined;
-  /** The web origins of the roster members the page this hub serves may connect to; see the route policy. */
-  readonly spokeWebOrigins?: () => readonly string[];
   readonly serve: Serve;
   readonly now?: () => number;
   readonly monotonicSource?: () => number;
@@ -329,25 +326,11 @@ export interface RemoteGateway {
   /** Local packaged-host administration over the loopback desktop bridge. */
   readonly localDeviceAdministration: () => LocalDeviceAdministrationPort | undefined;
   /**
-   * The device a pairing ticket made once the person approved it, for a ticket
-   * whose proof matches. A hub reads it to tie a joining member to that approval.
-   */
-  readonly approvedPairingDevice: (ticket: {
-    readonly ticketId: string;
-    readonly ticketProof: string;
-  }) => string | undefined;
-  /** The key fingerprint of a paired device the host holds, for a hub to tie a member to it. */
-  readonly pairedDeviceKeyFingerprint: (deviceId: string) => string | undefined;
-  /**
-   * Registers a guest the hub vouched for as an ordinary paired device. The
-   * caller has checked the roster, Introduce, and the key's proof.
+   * Registers a device the person accepted on another of their computers as an
+   * ordinary paired device. The caller has checked who accepted it, and the
+   * key's proof.
    */
   readonly admitIntroducedDevice: PairingDeviceLifecycleService["admitIntroducedDevice"];
-  /**
-   * Ends the open sessions of these devices and keeps their registrations, with
-   * the reason journaled on each ended session. A device with none is skipped.
-   */
-  readonly endDeviceSessions: (deviceIds: ReadonlyArray<string>, reasonCode: string) => void;
 }
 
 /**
@@ -425,10 +408,7 @@ interface GatewayServices {
     readonly ticketId: string;
     readonly ticketProof: string;
   }) => boolean;
-  readonly approvedPairingDevice: RemoteGateway["approvedPairingDevice"];
-  readonly pairedDeviceKeyFingerprint: RemoteGateway["pairedDeviceKeyFingerprint"];
   readonly admitIntroducedDevice: RemoteGateway["admitIntroducedDevice"];
-  readonly endDeviceSessions: RemoteGateway["endDeviceSessions"];
 }
 
 interface RemoteCredentialInvalidationResult {
@@ -665,12 +645,7 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     stopWaiting: async () => await listener?.stopWaiting(),
     listener: () => listener,
     localDeviceAdministration: () => generation.services.localDeviceAdministration,
-    approvedPairingDevice: (ticket) => generation.services.approvedPairingDevice(ticket),
-    pairedDeviceKeyFingerprint: (deviceId) =>
-      generation.services.pairedDeviceKeyFingerprint(deviceId),
     admitIntroducedDevice: (input) => generation.services.admitIntroducedDevice(input),
-    endDeviceSessions: (deviceIds, reasonCode) =>
-      generation.services.endDeviceSessions(deviceIds, reasonCode),
   };
 }
 
@@ -779,6 +754,7 @@ function assembleServices(
   const proof = new RemoteRequestProofService(options.connection, {
     now,
     resolveNegotiation: (input) => protocol.resolveNegotiation(input),
+    ...(options.refusesDevice === undefined ? {} : { refusesDevice: options.refusesDevice }),
     // A device registered on the primary signs in and makes requests on any
     // address the host serves now.
     servedOrigins: () => ({ primary: identity.origin, origins: servedRef.origins() }),
@@ -814,7 +790,7 @@ function assembleServices(
   // again.
   const pushTokenStore = options.pushTokenStore;
   if (pushTokenStore !== undefined) {
-    const standing = readDeviceRegistrations(options.connection).filter(
+    const standing = readStoredDeviceRegistrations(options.connection).filter(
       (device) => device.state === "active",
     );
     try {
@@ -921,13 +897,8 @@ function assembleServices(
     approvals.set(deviceId, approved);
     return approved;
   };
-  // An owner device this host honors is its person too. That standing is the
-  // host's answer now, never a kept one: removing the owner, unticking Owners
-  // or requiring an unlock of it ends it at the next request.
   const deviceAdmittedBy = (deviceId: string): "host-person" | "hub-roster" =>
-    approvedByPerson(deviceId) || options.ownerDeviceActsAsPerson?.(deviceId) === true
-      ? "host-person"
-      : "hub-roster";
+    approvedByPerson(deviceId) ? "host-person" : "hub-roster";
   // A device's level and the pause are read on every request too, and change
   // only through this generation's administration port below, which writes
   // the journal first and then this answer, so the next request sees it.
@@ -973,8 +944,7 @@ function assembleServices(
   const localDeviceAdministration: LocalDeviceAdministrationPort = {
     createPairingTicket: (input) => lifecycle.createTicket(input),
     listPendingPairings: () => lifecycle.listPendingClaims(),
-    // A level belongs to a device the person paired here. An owner device has
-    // none to show or set: it acts as the person or under the hub's rules.
+    // A level belongs to a device the person paired here.
     deviceAccessLevel: (deviceId) =>
       approvedByPerson(deviceId) ? deviceAccessLevel(deviceId) : undefined,
     setDeviceAccessLevel: (input) => {
@@ -1186,10 +1156,6 @@ function assembleServices(
     createRemoteRouteHandler({
       policy: createRemoteRoutePolicy({
         origin,
-        ...(options.hubWebOrigin === undefined ? {} : { hubWebOrigin: options.hubWebOrigin }),
-        ...(options.spokeWebOrigins === undefined
-          ? {}
-          : { spokeWebOrigins: options.spokeWebOrigins }),
       }),
       webAssets: options.webAssets,
       preAuth: async (request, route, facts) =>
@@ -1199,7 +1165,7 @@ function assembleServices(
             ? options.hubLink?.(request, facts)
             : AGENT_ACCESS_ROUTE_IDS.has(route.id)
               ? // A pause leaves nothing remote but the person's own computers'
-                // hub links, so an outside agent's claim and calls are refused
+                // links, so an outside agent's claim and calls are refused
                 // too; its grant is kept for when access resumes.
                 remoteAccessPaused() || facts?.agentAccessPauseSignal?.aborted === true
                 ? remoteAccessPausedResponse()
@@ -1339,7 +1305,7 @@ function assembleServices(
     // an idle tick journals no receipt.
     sweepExpiredRegistrations: () => {
       const nowMs = Date.parse(clock());
-      const due = readDeviceRegistrations(options.connection).some(
+      const due = readStoredDeviceRegistrations(options.connection).some(
         (device) =>
           String(device.host_id) === String(identity.hostId) &&
           device.state === "active" &&
@@ -1348,29 +1314,7 @@ function assembleServices(
       if (due) localDeviceAdministration.reconcileExpired();
     },
     pairingTicketIsLive: (ticket) => lifecycle.isLiveTicket(ticket),
-    approvedPairingDevice: (ticket) => {
-      const status = lifecycle.ticketStatus(ticket);
-      return status.status === "approved" ? String(status.deviceId) : undefined;
-    },
-    pairedDeviceKeyFingerprint: (deviceId) =>
-      lifecycle.listDevices().find((device) => device.deviceId === deviceId)?.deviceKeyFingerprint,
     admitIntroducedDevice: (input) => lifecycle.admitIntroducedDevice(input),
-    endDeviceSessions: (deviceIds, reasonCode) => {
-      for (const deviceId of deviceIds) {
-        const ended = credentialLifecycle.endDeviceSessions({
-          commandId: uuid(),
-          hostId: identity.hostId,
-          deviceId,
-          reasonCode,
-        });
-        // A device with no product session open is skipped there, so the
-        // invalidation hook never ran for it; a server proxy session it holds
-        // without one must end too, or its grants outlive the change.
-        if (ended === undefined) {
-          proxySessions?.endDevice(deviceId, proxySessionEndReasonForCredentialChange(reasonCode));
-        }
-      }
-    },
   };
 }
 

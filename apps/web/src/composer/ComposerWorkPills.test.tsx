@@ -282,6 +282,24 @@ describe("the agents pill", () => {
     expect(view.container.querySelector(".work-pill")).toHaveAttribute("data-tone", "warning");
   });
 
+  it("is calm about an agent that starts by itself", () => {
+    const read = agents({ Audit: "running", Migrate: "waiting" });
+    const view = render(
+      pills({
+        agents: {
+          ...read,
+          entries: read.entries.map((entry) =>
+            entry.lifecycleStatus === "waiting"
+              ? { ...entry, heldBeforeStart: true as const, startsByItself: true as const }
+              : entry,
+          ),
+        },
+      }),
+    );
+    expect(screen.getByText("1 waiting")).toBeVisible();
+    expect(view.container.querySelector(".work-pill")).not.toHaveAttribute("data-tone", "warning");
+  });
+
   it("stands only while a turn runs and an agent is at work", () => {
     const view = render(pills({ working: false, agents: agents({ Audit: "running" }) }));
     expect(buttons()).toEqual([]);

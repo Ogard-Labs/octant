@@ -1189,7 +1189,7 @@ describe("RemoteShellView", () => {
     expect(within(localOnly).queryByText("Provider credentials")).toBeNull();
     expect(within(localOnly).queryByText("Host controls")).toBeNull();
     expect(within(localOnly).queryByText("Paired devices")).toBeNull();
-    expect(within(localOnly).getByText("Remote listener")).toBeInTheDocument();
+    expect(within(localOnly).getByText("Remote access")).toBeInTheDocument();
     expect(within(localOnly).queryByText(/cannot bind folders, approve tool use/)).toBeNull();
 
     const defaults = await screen.findByRole("region", { name: "Default access" });
@@ -1498,7 +1498,7 @@ describe("RemoteShellView", () => {
     await waitFor(() =>
       expect(seen.map((request) => request.path)).toContain("/api/providers/credentials/status"),
     );
-    await user.click(within(settings).getByRole("button", { name: "MCP & Connectors" }));
+    await user.click(within(settings).getByRole("button", { name: "Connectors" }));
     await waitFor(() =>
       expect(seen.map((request) => request.path)).toContain("/api/extensions/snapshot"),
     );
@@ -1548,7 +1548,7 @@ describe("RemoteShellView", () => {
       "an approve-and-steer",
       { actsAsHostPerson: false, accessLevel: "approve-and-steer" as const },
     ],
-    ["a hub-introduced", { actsAsHostPerson: false, accessLevel: undefined }],
+    ["an unproved", { actsAsHostPerson: false, accessLevel: undefined }],
   ])(
     "offers %s session no diagnostics and never asks the host for one",
     async (_name, standing) => {
@@ -1569,14 +1569,13 @@ describe("RemoteShellView", () => {
     },
   );
 
-  it("offers a browser the host's own person paired the Claude and Codex tool setup in Extensions", async () => {
+  it("offers a browser the host's own person paired the Claude and Codex tool setup", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
     const settings = await screen.findByRole("region", { name: "Computer settings" });
-    await user.click(await within(settings).findByRole("button", { name: "MCP & Connectors" }));
     await user.click(await within(settings).findByRole("button", { name: "Claude and Codex" }));
     await act(async () => {
       await import("../shell/SettingsView");
@@ -1586,6 +1585,19 @@ describe("RemoteShellView", () => {
       timeout: 4000,
     });
     expect(screen.queryByText(/Open Octant on this computer/)).toBeNull();
+  });
+
+  it("shows the computer's MCP servers over the session", async () => {
+    const user = userEvent.setup();
+    const seen: ProductRequest[] = [];
+    const { bridge } = await readyBridge(seen, false, true);
+    render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
+
+    const settings = await screen.findByRole("region", { name: "Computer settings" });
+    await user.click(await within(settings).findByRole("button", { name: "MCP servers" }));
+    await waitFor(() =>
+      expect(seen.map((request) => request.path)).toContain("/api/extensions/connections"),
+    );
   });
 
   it("loads updates over the paired session on demand and removes them when access changes to read-only", async () => {

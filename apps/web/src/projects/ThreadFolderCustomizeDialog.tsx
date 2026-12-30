@@ -77,7 +77,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
       open={props.open}
     >
       <OctantDialogHeader
-        description="A name, a colour, and an icon, an emoji or up to three letters."
+        description="A name, a color, and an icon, an emoji or up to three letters."
         title="Customize group"
         titleId={titleId}
       />
@@ -100,8 +100,8 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
         </div>
 
         <div className="thread-folder-dialog__field">
-          <span className="thread-folder-dialog__label">Colour</span>
-          <div aria-label="Group colour" className="thread-folder-dialog__swatches" role="group">
+          <span className="thread-folder-dialog__label">Color</span>
+          <div aria-label="Group color" className="thread-folder-dialog__swatches" role="group">
             {THREAD_FOLDER_COLOURS.map((candidate) => (
               <OctantButton
                 aria-label={THREAD_FOLDER_COLOUR_LABELS[candidate]}

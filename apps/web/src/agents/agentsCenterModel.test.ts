@@ -4,6 +4,9 @@ import {
   agentRunCenterThreadTarget,
   agentRunCommandFailureMessage,
   agentRunAuthoritySummary,
+  agentRunRecoveryLabel,
+  agentRunWaitingLine,
+  agentRunWaitTakesResume,
   agentRunWorkspaceLabel,
   filterAgentsCenterRows,
 } from "./agentsCenterModel";
@@ -44,6 +47,36 @@ const summary = decodeAgentRunCenterSummary({
 });
 
 describe("agentsCenterModel", () => {
+  it("says what a waiting run waits for and that it starts by itself", () => {
+    const held = {
+      lifecycleStatus: "waiting",
+      recoveryReason: "provider-capacity-saturated",
+      heldBeforeStart: true,
+    } as const;
+    expect(agentRunWaitingLine({ ...held, startsByItself: true })).toBe(
+      "Waiting for a free place. It starts by itself.",
+    );
+    expect(agentRunWaitTakesResume({ ...held, startsByItself: true })).toBe(false);
+    // Held until a person releases it, as after a restart.
+    expect(agentRunWaitingLine(held)).toBe(
+      "Waiting for a free place. It is on hold until you resume it.",
+    );
+    expect(agentRunWaitTakesResume(held)).toBe(true);
+    expect(agentRunWaitingLine({ lifecycleStatus: "running" })).toBeUndefined();
+  });
+
+  it("puts the host's codes in words and leaves ids out", () => {
+    expect(agentRunRecoveryLabel("tools-unsupported")).toMatch(/^Its provider could not run/);
+    expect(agentRunRecoveryLabel("provider-process-death: The provider closed.")).toBe(
+      "The provider closed.",
+    );
+    expect(agentRunRecoveryLabel("dependency-failed: 11111111-1111-4111-8111-111111111111")).toBe(
+      "An agent it came after failed, so it did not run.",
+    );
+    expect(agentRunRecoveryLabel("some-new-code")).toBe("Some new code.");
+    expect(agentRunRecoveryLabel("The provider said no.")).toBe("The provider said no.");
+  });
+
   it("names Octant Shield as the reviewer of a helper started at Auto, and only there", () => {
     const reviewed = { ...summary.authority, reviewer: "octant-shield" as const };
     expect(agentRunAuthoritySummary({ ...reviewed, executionPolicy: "approval-gated" })).toMatch(

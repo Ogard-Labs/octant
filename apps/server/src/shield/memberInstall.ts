@@ -48,7 +48,7 @@ export type MemberInstallRequester =
    * the route resolved from that principal: the local person, or the device.
    */
   | { readonly kind: "person"; readonly actor: EventActor }
-  /** A device the hub's roster introduced, or one whose pairing the journal does not prove. */
+  /** A device whose pairing by this computer's person the journal does not prove. */
   | { readonly kind: "restricted-device" }
   | { readonly kind: "agent-grant" }
   /** A routine or another turn the host started on its own. */
@@ -1001,9 +1001,6 @@ const MESSAGES: Readonly<Record<MemberInstallRefusalReason, string>> = {
   "no-private-address": "The server has no Tailscale or private network address.",
   "no-build": "No signed Octant build for that server is on this computer.",
   "build-unverified": "The Octant build on this computer did not pass its signature check.",
-  "no-hub": "This computer is not a hub.",
-  "not-the-hub": "This computer is not the hub.",
-  "hub-unavailable": "This computer's hub cannot make a join code right now.",
   "plan-expired": "The sheet is out of date. Open it again.",
   "address-not-offered": "Choose one of the private addresses the server reported.",
   "install-not-found": "That install is not running on this computer.",

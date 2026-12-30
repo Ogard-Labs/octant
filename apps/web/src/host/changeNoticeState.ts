@@ -1,5 +1,10 @@
 import type { AccessActivityClient } from "@octant/client-runtime/access-activity-client";
-import type { ChangeNotice, ChangeNoticeList } from "@octant/contracts/access-activity";
+import type {
+  ActorChangeNotice,
+  ChangeNotice,
+  ChangeNoticeList,
+  GroupEndedNotice,
+} from "@octant/contracts/access-activity";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { useCallback, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -70,7 +75,7 @@ export function useChangeNotices(
 
 /** One line naming who changed what. */
 export function describeNotice(
-  notice: ChangeNotice,
+  notice: ActorChangeNotice,
   who = notice.actor.kind === "agent" ? `The agent ${notice.actor.name}` : notice.actor.label,
 ): string {
   if (notice.kind === "thread-level-raised") {
@@ -83,8 +88,33 @@ export function describeNotice(
     : `${who} replaced the key for ${provider}`;
 }
 
+/** What a window says once when this computer ended the group it was in. */
+export const GROUP_ENDED_TITLE = "This computer’s group has ended";
+
+/** Which devices went with the group, and what the person can do about it. */
+export function describeGroupEnded(notice: GroupEndedNotice, masked = false): string {
+  const count = notice.deviceCount;
+  const counted = count === 1 ? "1 device" : `${count} devices`;
+  const more = count - notice.devices.length;
+  const named =
+    masked || notice.devices.length === 0
+      ? counted
+      : more > 0
+        ? `${notice.devices.join(", ")} and ${more} more`
+        : notice.devices.join(", ");
+  return [
+    "Octant no longer has groups of computers.",
+    count === 0
+      ? "No device lost its access here."
+      : `The group had let in ${named}. ${count === 1 ? "It" : "They"} can no longer open this computer. Pair ${count === 1 ? "it" : "a device"} again to give it access.`,
+    ...(notice.entranceClosed ? ["The public entrance is now off."] : []),
+    "Computers you linked directly keep their access.",
+  ].join(" ");
+}
+
 /** Only Review assigns numbers. The toast can receive notices in a different order. */
 export function describeNoticeToast(notice: ChangeNotice, masked: boolean): string {
+  if (notice.kind === "group-ended") return GROUP_ENDED_TITLE;
   if (!masked) return describeNotice(notice);
   return describeNotice(
     notice.kind === "thread-level-raised"

@@ -883,7 +883,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub });
     expect(await screen.findByText(/older than this app/)).toBeVisible();
     expect(screen.queryByText(/Not accepted yet/)).toBeNull();
-    expect(screen.getByText(/Turn it on under Remote listener/)).toBeVisible();
+    expect(screen.getByText(/Turn it on under Remote access/)).toBeVisible();
     expect(screen.getByRole("switch", { name: "Sync thread settings" })).toHaveAttribute(
       "aria-disabled",
       "true",

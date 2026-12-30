@@ -1,11 +1,11 @@
 import type { WindowsAuthorityStateFile } from "@octant/host-runtime";
 import { nativeAuthorityState } from "./nativeAuthorityState";
-// What a host remembers about hub membership: the hub's roster and members
-// when it acts as hub, and the hub link, grant, and roster when it is a
-// spoke. The journal records every change with its principal; this file holds
-// the current state, in the Octant data folder where only the person's account
-// reads it, beside the roster signing key. A file that cannot be read back
-// exactly is treated as no state, so the host is neither hub nor spoke.
+// What this computer remembers about its public entrance, its links' services,
+// and the sign-in and setup requests it holds. Groups of computers ended: the
+// fields a group left behind are still read, so groupWithdrawal.ts can end a
+// leftover one, and nothing writes them again. The file sits in the Octant data
+// folder, where only the person's account reads it. A file that cannot be read
+// back exactly is treated as no state.
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -895,15 +895,60 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Whether a group of computers is still in the state. The person's own push
+ * choice is all a computer that was never a hub keeps in the hub's block.
+ */
+export function holdsGroup(state: HubState): boolean {
+  if (state.link !== undefined) return true;
+  if (state.hub === undefined) return false;
+  const { enabled, members, joinTickets, directPush: _ownChoice, ...rest } = state.hub;
+  return (
+    enabled ||
+    members.length > 0 ||
+    joinTickets.length > 0 ||
+    Object.values(rest).some((value) => value !== undefined)
+  );
+}
+
 export interface HubStatePort {
   readonly load: () => HubState;
   readonly save: (state: HubState) => void;
 }
 
+export interface HubStateStore extends HubStatePort {
+  /** The stored state, or `unreadable` when one exists that cannot be read back exactly. */
+  readonly read: () => HubState | "unreadable";
+  /**
+   * Leaves the stored file as it is until the next start: from here on this
+   * run reads and saves only the state given, in memory.
+   */
+  readonly holdFile: (meanwhile: HubState) => void;
+}
+
 export function createHubStateStore(
   dataDirectory: string,
   nativeFile?: WindowsAuthorityStateFile,
-): HubStatePort {
+): HubStateStore {
+  const file = hubStateFile(dataDirectory, nativeFile);
+  let held: HubState | undefined;
+  return {
+    read: file.read,
+    load: () => held ?? file.load(),
+    save: (state) => {
+      if (held === undefined) file.save(state);
+      else held = state;
+    },
+    holdFile: (meanwhile) => {
+      held = meanwhile;
+    },
+  };
+}
+
+function hubStateFile(
+  dataDirectory: string,
+  nativeFile: WindowsAuthorityStateFile | undefined,
+): Omit<HubStateStore, "holdFile"> {
   const native = nativeAuthorityState(
     dataDirectory,
     nativeFile,
@@ -911,16 +956,34 @@ export function createHubStateStore(
     Schema.encodeSync(HubState),
     () => ({}),
   );
-  if (native !== undefined) return native;
+  if (native !== undefined) {
+    return {
+      ...native,
+      read: () => {
+        try {
+          return native.load();
+        } catch {
+          return "unreadable";
+        }
+      },
+    };
+  }
   const directory = join(dataDirectory, SUBDIR);
   const path = join(directory, FILE);
+  const read = (): HubState | "unreadable" => {
+    try {
+      return decodeStoredHubState(JSON.parse(readFileSync(path, "utf8")));
+    } catch (error) {
+      return error instanceof Error && "code" in error && error.code === "ENOENT"
+        ? {}
+        : "unreadable";
+    }
+  };
   return {
+    read,
     load: () => {
-      try {
-        return decodeStoredHubState(JSON.parse(readFileSync(path, "utf8")));
-      } catch {
-        return {};
-      }
+      const state = read();
+      return state === "unreadable" ? {} : state;
     },
     save: (state) => {
       mkdirSync(directory, { recursive: true, mode: 0o700 });

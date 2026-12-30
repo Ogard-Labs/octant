@@ -197,7 +197,7 @@ function setInputValue(input: HTMLInputElement, value: string) {
 }
 
 describe("DesktopSettingsPanel", () => {
-  it("hides desktop spend cap and recipe controls for restricted or hub-introduced devices", async () => {
+  it("hides desktop spend cap and recipe controls for restricted or unproved devices", async () => {
     const { transport, requests } = createTransport({ actsAsHostPerson: false });
     const container = await mount({ transport, actsAsHostPerson: false });
     expect(container.querySelector('[data-testid="mobile-desktop-settings"]')).toBeNull();

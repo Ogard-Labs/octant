@@ -35,8 +35,8 @@ vi.mock("../ui/base/OctantSelect", () => ({
 }));
 
 // The picker has its own tests; here it stands in as one button that picks a second model.
-vi.mock("../providers/ModelPicker", () => ({
-  ModelPicker: (props: {
+vi.mock("../providers/ComposerModelPicker", () => ({
+  ComposerModelPicker: (props: {
     readonly ariaLabel?: string;
     readonly selectedModelId?: string;
     readonly onSelect: (selection: { providerInstanceId: string; modelId: string }) => void;
@@ -100,6 +100,34 @@ describe("CanvasGeneratorDialog", () => {
     });
     expect(screen.queryByLabelText("Where")).toBeNull();
     expect(screen.queryByText("References")).toBeNull();
+  });
+
+  it("keeps the description when Escape closes it, apart for a look and a template", async () => {
+    const onClose = vi.fn();
+    const dialog = (initialKind: "look" | "deck") => (
+      <CanvasGeneratorDialog
+        groups={groups}
+        initialKind={initialKind}
+        onClose={onClose}
+        onStart={vi.fn(async () => undefined)}
+      />
+    );
+    const first = render(dialog("look"));
+    await userEvent.type(screen.getByLabelText("Describe it"), "Warm, with a serif");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+    first.unmount();
+
+    const template = render(dialog("deck"));
+    expect(screen.getByLabelText("Describe it")).toHaveValue("");
+    template.unmount();
+
+    const again = render(dialog("look"));
+    expect(screen.getByLabelText("Describe it")).toHaveValue("Warm, with a serif");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    again.unmount();
+    render(dialog("look"));
+    expect(screen.getByLabelText("Describe it")).toHaveValue("");
   });
 
   it("says why the thread could not start, and stays open", async () => {
@@ -178,6 +206,35 @@ describe("CanvasGeneratorDialog", () => {
           pictures: [],
         }),
       );
+    });
+
+    it("keeps the pictures named in a Project for that Project alone", async () => {
+      const other = {
+        ...project,
+        projectId: "90000000-0000-4000-8000-000000000002" as ProjectId,
+        name: "Harbor",
+      };
+      const dialog = (shown: CanvasGeneratorProject) => (
+        <CanvasGeneratorDialog
+          groups={groups}
+          initialKind="look"
+          onClose={vi.fn()}
+          onStart={vi.fn(async () => undefined)}
+          project={shown}
+        />
+      );
+      const first = render(dialog(project));
+      await userEvent.type(
+        screen.getByRole("textbox", { name: "Picture in this Project" }),
+        "assets/logo.png{Enter}",
+      );
+      first.unmount();
+      const second = render(dialog(other));
+      expect(screen.queryByText("assets/logo.png")).toBeNull();
+      second.unmount();
+      render(dialog(project));
+      expect(screen.getByText("assets/logo.png")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     });
 
     it("can start in Chat instead, with Chat's models, and leaves the Project's pictures out", async () => {

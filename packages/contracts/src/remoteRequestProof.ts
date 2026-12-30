@@ -193,7 +193,7 @@ export const RemoteOwnDeviceMetadataV1 = Schema.Struct({
   /**
    * The level the host's person chose for this device, so a client can say
    * why a control is missing. Present only for a device that person paired;
-   * absent for a device the hub introduced, an agent grant, and an older host.
+   * absent for an unproved device, an agent grant, and an older host.
    * Like `actsAsHostPerson` it grants nothing.
    */
   accessLevel: Schema.optional(DeviceAccessLevel),

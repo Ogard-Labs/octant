@@ -80,7 +80,7 @@ export interface SecretStoresSettingsSectionProps {
 }
 
 /**
- * Settings › Secret stores: link a password manager you already use, then
+ * Settings › Password manager: link a password manager you already use, then
  * point a provider's API key at an item in it from the provider's own page.
  * Octant keeps the item's address and fetches the key when it is used. This
  * page never asks for, receives, or shows a key.
@@ -156,7 +156,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
       accept(result);
       return result;
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Secret stores are unavailable.");
+      setProblem(
+        error instanceof Error ? error.message : "The password manager cannot be reached.",
+      );
       return undefined;
     } finally {
       setBusy(false);
@@ -168,7 +170,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
       <div className="settings-section-stack" id="settings-secret-stores">
         <SettingsSection
           description="Link a password manager in the Octant app on the computer running Octant."
-          title="Linked secret stores"
+          title="Linked password manager"
         />
       </div>
     );
@@ -248,21 +250,21 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
   return (
     <div className="settings-section-stack" id="settings-secret-stores">
       {view === undefined ? (
-        <SettingsSection title="Linked secret stores">
+        <SettingsSection title="Linked password manager">
           {loadFailed ? (
             <OctantAlert layout="row" onRetry={askAgain} retryDisabled={busy} tone="danger">
               {!display.enabled && problem !== undefined
                 ? problem
-                : "Secret stores could not be read from this computer."}
+                : "Octant could not read the password manager link on this computer."}
             </OctantAlert>
           ) : (
-            <SettingsState kind="loading">Reading secret stores…</SettingsState>
+            <SettingsState kind="loading">Reading the password manager link…</SettingsState>
           )}
         </SettingsSection>
       ) : linked ? (
         <SettingsSection
           description="Octant keeps only an item's address and asks the password manager for the key each time. Octant never stores, logs, or shows the key."
-          title="Linked secret stores"
+          title="Linked password manager"
         >
           <div className="setgroup">
             {view.stores.map((store) => (
@@ -374,7 +376,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             >
               {view.brokerAvailable
                 ? "Octant asks it for a key each time one is needed, and never stores, logs or shows the key."
-                : "You can link 1Password in the Octant app on a Mac, or on a Linux computer with a keyring."}
+                : "You can link 1Password in the Octant app on a Mac, or on a Linux desktop that saves passwords."}
             </SettingsEmptyPage>
           </SettingAnchor>
           {notReady}

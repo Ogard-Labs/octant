@@ -580,6 +580,23 @@ export const GLASS_TINT_DEFAULTS = {
  */
 export const GLASS_TINT_FLOOR = { light: 45, dark: 45 } as const;
 
+/**
+ * The coat a light window paints for the thinnest Tint; thicker ones spread
+ * evenly from it up to 90%, so the slider moves the window over its whole
+ * range. Dark paints the Tint as it is. At 45% a light page over a dark desktop
+ * was grey and a search field's hint read 3.1:1 on it.
+ */
+export const LIGHT_GLASS_COAT_FLOOR = GLASS_TINT_DEFAULTS.light.strong;
+
+/**
+ * Where the Opacity slider stands until a person moves it: the Tint that paints
+ * the ground each level paints by itself.
+ */
+export const GLASS_TINT_RESTS = {
+  light: { subtle: 65, strong: 45 },
+  dark: GLASS_TINT_DEFAULTS.dark,
+} as const;
+
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   mode: "system",
   fontSmoothing: "on",

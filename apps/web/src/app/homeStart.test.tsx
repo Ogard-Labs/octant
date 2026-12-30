@@ -88,6 +88,7 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     workingNowProjectNames: emptyMap,
     workingNowProviders: emptyMap,
     workingNowThreads: none,
+    failedThreads: none,
     finishedThreads: none,
     workRequestClient: undefined as never,
     folderTurnClient: stubClient,

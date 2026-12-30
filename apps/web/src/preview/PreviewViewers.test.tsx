@@ -130,6 +130,35 @@ describe("TableViewer", () => {
     expect(screen.getByRole("cell", { name: "X" })).toHaveAttribute("tabindex", "0");
   });
 
+  it("counts the rows under the header and lines numbers up on the right", () => {
+    const rows = [
+      ["Month", "Revenue"],
+      ["July", "1,320,000"],
+      ["August", "990"],
+    ];
+    render(
+      <TableViewer
+        manifest={buildManifest({ kind: "table", displayName: "months.csv" })}
+        chunks={[
+          buildChunk({
+            kind: "table",
+            sequence: 0,
+            isFinal: true,
+            descriptor: { kind: "table", startRow: 1, endRow: rows.length },
+            payload: { kind: "table", delimiter: ",", rows },
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("2 rows")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Revenue" })).toHaveClass(
+      "preview-table__number",
+    );
+    expect(screen.getByRole("cell", { name: "990" })).toHaveClass("preview-table__number");
+    expect(screen.getByRole("cell", { name: "July" })).not.toHaveClass("preview-table__number");
+  });
+
   it("renders the row grid with sticky-header column labels", () => {
     const manifest = buildManifest({
       kind: "table",

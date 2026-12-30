@@ -4253,7 +4253,38 @@ describe("thread actions for every running turn", () => {
     });
     expect(commands[0]).toMatchObject({ kind: THREAD_COMMAND.checkout.complete });
     expect(commands[0]).not.toHaveProperty("settledBy");
-    expect(contexts).toEqual([{ settledBy: "agent" }]);
+    // Strict is off, so nobody was asked, and the host says so.
+    expect(contexts).toEqual([{ settledBy: "agent", agentUnasked: true }]);
+  });
+
+  it("marks an agent's settle or archive as unasked only when Strict asked nobody", async () => {
+    const sibling = makeThread({ id: siblingThreadId, title: "Sibling" });
+    const caller = makeThread({ executionPolicy: "approval-gated" });
+    const run = async (action: "settle" | "archive", strict: boolean) => {
+      const contexts: Array<unknown> = [];
+      const { port } = codePort(caller, {
+        readThread: (id) => (String(id) === String(siblingThreadId) ? sibling : caller),
+        executeCheckoutThreadCommand: async (_w, _command, _signal, context) => {
+          contexts.push(context);
+          return { kind: "thread-updated", thread: sibling } as never;
+        },
+        askApproval: async () => "approved",
+      });
+      await port.organize({
+        windowId,
+        callerThreadId: String(threadId),
+        strict,
+        reference: `${String(siblingThreadId)}@${String(projectId)}`,
+        action,
+      });
+      return contexts;
+    };
+
+    // Archiving cancels a thread's queue as settling does, so it is marked too.
+    expect(await run("archive", false)).toEqual([{ agentUnasked: true }]);
+    // Under Strict the person approved this very action, so it is theirs.
+    expect(await run("archive", true)).toEqual([undefined]);
+    expect(await run("settle", true)).toEqual([{ settledBy: "agent" }]);
   });
 
   it("a checkout turn's settle and archive run with no card below Full access", async () => {

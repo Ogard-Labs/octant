@@ -40,7 +40,7 @@ const IDLE_CHOICES: ReadonlyArray<number> = [15, 30, 60, 120, 240];
 const LIMIT_CHOICES: ReadonlyArray<number> = [75, 80, 85, 90, 95];
 
 const RUNTIME_COMPACTION_MORE =
-  "Claude Code, Codex and the other providers compact by themselves. A share you pick here is used instead, except that Claude Code keeps its own point near a full window and on a small one.";
+  "A point you pick here is used instead, except that Claude Code keeps its own near a full window and on a small one.";
 
 interface Choice {
   readonly id: string;
@@ -247,8 +247,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="When a thread that runs on Octant's own agent is compacted."
-            more="These are threads on a provider listed under Model endpoints, whether it uses a key, a plan or a cloud sign-in, or runs on your own computer."
+            description="Octant's own agent runs the providers listed under Model endpoints."
+            more="That covers providers that use a key, a plan or a cloud sign-in, or run on your own computer."
             focused={focusedSetting === settingId("auto-compact-octant")}
             label="Compact threads on Octant's agent"
             scope="host"
@@ -263,7 +263,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="When threads in Claude Code, Codex and similar are compacted."
+            description="Claude Code, Codex and the like compact by themselves unless you pick a point."
             more={
               runtimeDefaults === undefined
                 ? RUNTIME_COMPACTION_MORE
@@ -287,8 +287,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="When a thread goes quiet">
         <div className="setgroup">
           <SettingRow
-            description="How long a thread is quiet before it is compacted."
-            more="It happens once each time a thread goes quiet. Short threads are left alone."
+            description="Happens once each time a thread goes quiet, and leaves short threads alone."
             focused={focusedSetting === settingId("auto-compact-idle")}
             label="Compact quiet threads"
             scope="host"

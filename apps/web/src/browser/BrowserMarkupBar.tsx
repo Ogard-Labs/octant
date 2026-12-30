@@ -50,7 +50,7 @@ export interface BrowserMarkupBarProps {
 }
 
 /**
- * The drawing tools, floating over the bottom of the picture. Ink colours are
+ * The drawing tools, floating over the bottom of the picture. Ink colors are
  * drawn into the picture, so each swatch shows the ink's own colour from the
  * ink table rather than an interface token. The six inks sit behind one control
  * and the two widths behind another, so the bar stays one row at an ordinary
@@ -84,14 +84,14 @@ export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
           onOpenChange={setInkOpen}
           open={inkOpen}
           side="top"
-          title="Ink colour"
+          title="Ink color"
           trigger={<InkDot value={chosen.value} />}
           triggerClassName="browser-markup__button"
-          triggerLabel={`Ink colour: ${chosen.label}`}
+          triggerLabel={`Ink color: ${chosen.label}`}
           triggerVariant="ghost-icon"
         >
           <OctantRadioGroup
-            aria-label="Ink colour"
+            aria-label="Ink color"
             className="browser-markup__inks"
             onValueChange={(next) => {
               const ink = MARKUP_INKS.find((candidate) => candidate.id === next);

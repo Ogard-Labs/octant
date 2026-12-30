@@ -95,14 +95,14 @@ export interface ProjectConnectorOverridesListProps {
 
 /**
  * Shared Project override list rendered under "Use in a Project" on both
- * InstalledServerCard and installed Connector detail (directly below
- * "Offer in every new thread").
+ * MCP server details (Settings › MCP servers) and installed Connector detail
+ * (Settings › Connectors, directly below "Offer in every new thread").
  */
 export function ProjectConnectorOverridesList(props: ProjectConnectorOverridesListProps) {
   const supportsSuppress = props.projectPins.overrides !== undefined;
   return (
     <div className="extensions-settings__project-overrides">
-      <p className="extensions-settings__effective">
+      <p className="mcp-servers__note">
         Default uses each thread&apos;s original offer. Always offer includes this connector in
         every turn without @. Only with @ hides inherited offers unless you type @. Each tool call
         still asks for approval.

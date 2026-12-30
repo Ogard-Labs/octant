@@ -10,37 +10,31 @@ export function latestResultPacket(
   );
 }
 
-/** A short parent-thread preview; attribution always comes from this packet. */
+/** What one compared agent left, in a line or two: only what there is. */
 export function AgentResultPreview(props: { readonly packet: AgentRunResultPacket }) {
-  const packet = props.packet;
-  const summary = packet.reportedSummary;
+  const { files, checks, reportedSummary: summary } = props.packet;
+  const counts = [
+    counted(files, "file reported", "files reported"),
+    counted(checks, "check", "checks"),
+  ].filter((part): part is string => part !== undefined);
+  const text = summary.status === "available" ? summary.text : undefined;
+  if (text === undefined && counts.length === 0) return null;
   return (
     <span className="agent-result-preview">
-      <span>
-        Generation {packet.generation} · {packet.modelId}
-      </span>
-      <span>
-        {summary.status === "available" && summary.text !== undefined
-          ? `Summary preview: ${summary.text.slice(0, 160)}${summary.text.length > 160 || summary.truncated ? "…" : ""}`
-          : "Summary unavailable"}
-      </span>
-      <span>
-        {packet.files.status === "unavailable"
-          ? "Files unavailable"
-          : `${packet.files.items.length} ${packet.files.items.length === 1 ? "file" : "files"} reported · unverified${packet.files.status === "truncated" ? " · list truncated" : ""}`}
-      </span>
-      <span>
-        {evidenceCount("Checks", packet.checks)} · {evidenceCount("Blockers", packet.blockers)}
-      </span>
+      {text === undefined ? null : (
+        <span>{`${text.slice(0, 160)}${text.length > 160 || summary.truncated ? "…" : ""}`}</span>
+      )}
+      {counts.length === 0 ? null : <span>{counts.join(" · ")}</span>}
     </span>
   );
 }
 
-export function evidenceCount(
-  label: string,
+function counted(
   evidence: { readonly status: string; readonly items: ReadonlyArray<unknown> },
-): string {
-  return evidence.status === "unavailable"
-    ? `${label} unavailable`
-    : `${label}: ${evidence.items.length} recorded${evidence.status === "truncated" ? " · list truncated" : ""}`;
+  one: string,
+  many: string,
+): string | undefined {
+  const { length } = evidence.items;
+  if (length === 0) return undefined;
+  return `${String(length)}${evidence.status === "truncated" ? " or more" : ""} ${length === 1 ? one : many}`;
 }

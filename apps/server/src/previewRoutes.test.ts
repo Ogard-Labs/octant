@@ -666,7 +666,7 @@ describe("Preview routes", () => {
     expect(JSON.stringify(body)).not.toContain(root);
   });
 
-  it("admits a person-paired device to text editing while refusing hub-introduced devices and keeping Finder handoff local-only", async () => {
+  it("admits a person-paired device to text editing while refusing unproved devices and keeping Finder handoff local-only", async () => {
     const bindAs = (req: Request, admittedBy: "host-person" | "hub-roster") => {
       bindPrincipalRouteContext(req, {
         principal: createRemoteDevicePrincipal({
@@ -728,7 +728,7 @@ describe("Preview routes", () => {
     expect(await (await route(pairedHandoff))?.json()).toMatchObject({ kind: "unauthorized" });
   });
 
-  it("resolves Preview open, chunks, and text editing for a person-paired deviceId with no desktop workspace while refusing hub-introduced devices and Plan writes", async () => {
+  it("resolves Preview open, chunks, and text editing for a person-paired deviceId with no desktop workspace while refusing unproved devices and Plan writes", async () => {
     const remoteDeviceId = decodeWindowId("90000000-0000-4000-8000-000000000899");
     let projectType: "work" | "code" = "work";
     let threadPolicy: "approval-gated" | "plan" = "approval-gated";
@@ -867,7 +867,7 @@ describe("Preview routes", () => {
       )?.json(),
     ).toMatchObject({ kind: "unauthorized" });
 
-    // Hub-introduced and restricted devices remain refused on both open and text.
+    // Unproved and restricted devices remain refused on both open and text.
     projectType = "work";
     for (const admittedBy of [undefined, "hub-roster"] as const) {
       expect(

@@ -344,7 +344,7 @@ describe("authenticated product route dispatch", () => {
     expect(paired.kind).toBe("remote-device");
   });
 
-  it("holds a hub-introduced device to the catalogue on the routes a person-paired device reaches", async () => {
+  it("holds an unproved device to the catalogue on the routes a person-paired device reaches", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
     const introduced = createRemoteDevicePrincipal({
@@ -1483,7 +1483,7 @@ it("keeps Project memory confirmation cards, one-use credential cards, and saved
   }
 });
 
-it("refuses restricted, hub-introduced, and agent callers with 403 on Canvas mutations, tags, public links, design network, Project actions, and scratch commands while dispatching host-person devices", async () => {
+it("refuses restricted, unproved, and agent callers with 403 on Canvas mutations, tags, public links, design network, Project actions, and scratch commands while dispatching host-person devices", async () => {
   const routes: ReadonlyArray<readonly [string, string]> = [
     ["POST", "/api/projects/commands"],
     ["POST", "/api/artifacts/tag"],

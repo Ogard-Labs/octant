@@ -1,7 +1,6 @@
 import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
 import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
-import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type {
   CodeBoardQuery,
@@ -30,11 +29,7 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import type {
-  ProviderInstanceId,
-  ProviderModelId,
-  ProviderModelOptionValues,
-} from "@octant/contracts/providers";
+import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { PaneId } from "@octant/contracts/shell";
 import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { ZenSourceContext } from "@octant/contracts/zen";
@@ -164,13 +159,6 @@ export type ShellActions = {
   readonly handleCreateMemoryProjectThread: NonNullable<
     WorkspaceViewProps["onCreateMemoryProjectThread"]
   >;
-  readonly handleCreateFolderThread: (
-    projectId: ProjectId,
-    prompt: string,
-    images?: ReadonlyArray<File>,
-    threadMentionIds?: ReadonlyArray<import("@octant/contracts").MentionableThreadId>,
-    modelOptionValues?: ProviderModelOptionValues,
-  ) => Promise<boolean>;
   readonly handleDraftCreateCheckoutThread: NonNullable<
     WorkspaceViewProps["onDraftCreateCheckoutThread"]
   >;
@@ -190,7 +178,7 @@ export type ShellActions = {
   readonly mergeProjectPullRequest: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestMergeOutcome>;
   readonly moveCheckoutThread: CheckoutThreadController["moveThread"];
   readonly moveProject: ProjectController["move"];
   /**
@@ -288,6 +276,7 @@ export type ShellActions = {
   ) => Promise<void>;
   readonly openCodeWorkerBeside: ShellController["openCodeWorkerBeside"];
   /** A Draft row's kept draft, opened in New thread in the Project it was kept from. */
+  readonly moveDraftToProject: (mode: ThreadRoute, projectId: ProjectId) => Promise<void>;
   readonly openSavedNewThreadDraft: (entry: SavedComposerDraft) => void;
   readonly startBlankDraft: (mode: ThreadRoute) => void;
   readonly openSelectedProject: (
@@ -420,6 +409,8 @@ export type ShellActions = {
   readonly setPreviewContextWidth: Dispatch<SetStateAction<number | undefined>>;
   readonly setDockWidthChosen: Dispatch<SetStateAction<boolean>>;
   readonly setProjectArchived: ProjectController["setArchived"];
+  /** Asks first, then archives the Project and offers Undo. */
+  readonly askToArchiveProject: (projectId: ProjectId) => void;
   readonly setProjectColor: ProjectController["setColor"];
   readonly setProjectProviderPolicy: ProjectController["setProviderPolicy"];
   readonly setProjectCrossProjectThreadReads: ProjectController["setCrossProjectThreadReads"];

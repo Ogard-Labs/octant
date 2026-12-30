@@ -33,7 +33,7 @@ export class SecretStoresClientFailure extends Error {
 }
 
 /**
- * Client for Settings › Secret stores on this host.
+ * Client for Settings › Password manager on this host.
  *
  * Linking a store and pointing a key at it are host authority, so the client
  * refuses any base URL that is not loopback: a remote client never gets one.

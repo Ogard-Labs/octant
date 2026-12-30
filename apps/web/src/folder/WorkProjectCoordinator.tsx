@@ -10,10 +10,13 @@ import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-cl
 import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import { accessLevelName, type PickerGroup } from "@octant/domain";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { CoordinatorWorkerCards } from "../checkout/CoordinatorWorkersPanel";
 import { modelDisplayName } from "../providers/providerModelLabel";
-import { ProjectOverviewInspector } from "../projects/ProjectOverviewInspector";
+import {
+  ProjectDecisionsWaitingContext,
+  ProjectOverviewInspector,
+} from "../projects/ProjectOverviewInspector";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -27,10 +30,7 @@ import {
   approveWorkCoordinatorProposal,
   chosenApprovalLevel,
 } from "./workCoordinatorApproval";
-import {
-  readWorkCoordinatorAttempt,
-  type WorkCoordinatorProposalEntry,
-} from "./workCoordinatorProposalAttempt";
+import { readWorkCoordinatorAttempt } from "./workCoordinatorProposalAttempt";
 import { workCoordinatorWorkerRows } from "./workCoordinatorWorkerPanel";
 
 const COORDINATOR_RULE =
@@ -78,6 +78,12 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
   useEffect(() => {
     if (anyPending) setOpen(true);
   }, [anyPending]);
+
+  const sayWaiting = useContext(ProjectDecisionsWaitingContext);
+  useEffect(() => {
+    sayWaiting(pendingCount);
+    return () => sayWaiting(0);
+  }, [pendingCount, sayWaiting]);
 
   if (!state.supported) return null;
 

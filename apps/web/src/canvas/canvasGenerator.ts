@@ -64,7 +64,7 @@ function referencesParagraph(
   if (pictures === 0 && files.length === 0) return undefined;
   const use =
     kind === "look"
-      ? "Take the look's colours, type, and character from them"
+      ? "Take the look's colors, type, and character from them"
       : "Take the template's layout and look from them";
   const attached =
     pictures === 0

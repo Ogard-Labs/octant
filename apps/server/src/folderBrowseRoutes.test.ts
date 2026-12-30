@@ -169,7 +169,7 @@ describe("folder browse routes", () => {
     expect(issued.at(-1)?.windowId).toBe(deviceScope);
   });
 
-  it("refuses a hub-introduced device and an agent grant", async () => {
+  it("refuses an unproved device and an agent grant", async () => {
     const { handle } = await liveHarness();
     for (const principal of [
       { admittedBy: "hub-roster" as const },

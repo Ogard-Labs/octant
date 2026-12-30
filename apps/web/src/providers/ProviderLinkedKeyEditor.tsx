@@ -82,7 +82,9 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
       if (result.kind === "secret-stores-refused") setMessage(result.message);
       else onDone(result);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Secret stores are unavailable.");
+      setMessage(
+        error instanceof Error ? error.message : "The password manager cannot be reached.",
+      );
     } finally {
       setBusy(false);
     }

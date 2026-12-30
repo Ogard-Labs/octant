@@ -21,6 +21,8 @@ export function RoutineCalendar(props: {
   readonly timeZone: string;
   readonly onMonthChange: (month: string) => void;
   readonly onSelect: (automationId: string) => void;
+  /** The automation whose details are open beside the calendar. */
+  readonly selectedId?: string;
 }) {
   const month = useMemo(
     () =>
@@ -81,7 +83,12 @@ export function RoutineCalendar(props: {
               {day.entries.map((entry) => (
                 <li key={`${entry.automationId}-${entry.at ?? day.date}`}>
                   <OctantButton
+                    // In a narrow column a day shows times alone, so the
+                    // name is said here whatever is drawn.
+                    aria-label={`${entry.label} ${entry.displayName}`}
                     className="routine-calendar__entry"
+                    data-open={entry.automationId === props.selectedId ? "true" : undefined}
+                    title={`${entry.label} ${entry.displayName}`}
                     onClick={() => props.onSelect(entry.automationId)}
                     type="button"
                     variant="bare"

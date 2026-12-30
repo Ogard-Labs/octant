@@ -33,7 +33,6 @@ on:
       - packages/host-runtime/src/desktopIdentity.ts
       - packages/host-runtime/src/windowsServerIdentity*
       - packages/host-runtime/src/windowsListenerTls*
-      - packages/host-runtime/src/windowsRosterSigningKey*
       - packages/host-runtime/src/windowsAuthorityState*
       - apps/server/src/defaultFolder.ts
       - apps/server/src/persistence/dataLifecycleErrors.ts
@@ -46,7 +45,6 @@ on:
       - apps/server/src/hub/tailscaleCertificate*
       - apps/server/src/remote/privateListenerHostIdentity*
       - apps/server/src/remote/selfMadeListenerCertificate*
-      - apps/server/src/hub/rosterSigningKey*
       - apps/server/src/threadSecrets/threadSecretFiles*
       - packages/host-runtime/src/ownerControlProtocol.ts
       - packages/host-runtime/src/owner.ts
@@ -310,7 +308,6 @@ jobs:
             @{ In = 'scripts/windows-host-owner/publication-reader.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/publication-reader.mjs" },
             @{ In = 'scripts/windows-host-owner/server-identity.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/server-identity-smoke.mjs" },
             @{ In = 'scripts/windows-host-owner/listener-tls.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/listener-tls-smoke.mjs" },
-            @{ In = 'scripts/windows-host-owner/roster-key.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/roster-key-smoke.mjs" },
             @{ In = 'scripts/windows-host-owner/authority-state.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/authority-state-smoke.mjs" },
             @{ In = 'scripts/windows-host-owner/sqlite-store.ts'; Target = 'bun'; Out = "$env:RUNNER_TEMP/sqlite-store-smoke.mjs" }
           )
@@ -405,10 +402,6 @@ jobs:
       - name: Prove native listener TLS persistence and renewal in all three runtimes
         run: |
           bun scripts/windows-host-owner/profile-run.ts --listener-tls "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/listener-tls-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Prove immutable native roster signing in all three runtimes
-        run: |
-          bun scripts/windows-host-owner/profile-run.ts --roster-key "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/roster-key-smoke.mjs" (Get-Command bun).Source (Get-Command node).Source "$pwd/node_modules/electron/dist/electron.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prove private authority-state commits in all three runtimes
         run: |

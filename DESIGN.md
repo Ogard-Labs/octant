@@ -18,16 +18,16 @@ What one screen shows and does lives in the topic file that owns it. This
 document is the system those files build with; they never define a second
 palette, type scale, radius or control.
 
-| Screen or tool                                                                                                                            | Owner                                                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)        |
-| Turn header, transcript, composer behaviour, model picker, access picker, context meter, message queue                                    | [Thread view](docs/design/thread-view.md)                               |
-| Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
-| Settings navigation, groups and pages, Appearance, Permissions, Usage                                                                     | [Settings](docs/design/settings.md)                                     |
-| The picture or drawn field behind pages                                                                                                   | [Application ground](docs/design/application-ground.md)                 |
-| Canvas charts, tables, mockups and designs                                                                                                | [Canvas visuals](docs/design/canvas-visuals.md)                         |
-| Moving a thread, Prepare to shut down                                                                                                     | [Hub and spokes](docs/design/hub-and-spokes.md#moving-a-thread-screens) |
-| Browser captures strip and Draw on page                                                                                                   | [Browser captures](docs/design/browser-captures.md)                     |
+| Screen or tool                                                                                                                            | Owner                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)                 |
+| Turn header, transcript, composer behaviour, model picker, access picker, context meter, message queue                                    | [Thread view](docs/design/thread-view.md)                                        |
+| Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                                      |
+| Settings navigation, groups and pages, Appearance, Permissions, Usage                                                                     | [Settings](docs/design/settings.md)                                              |
+| The picture or drawn field behind pages                                                                                                   | [Application ground](docs/design/application-ground.md)                          |
+| Canvas charts, tables, mockups and designs                                                                                                | [Canvas visuals](docs/design/canvas-visuals.md)                                  |
+| Moving a thread, Prepare to shut down                                                                                                     | [Linked computers](docs/design/hub-and-spokes.md#moving-a-personal-conversation) |
+| Browser captures strip and Draw on page                                                                                                   | [Browser captures](docs/design/browser-captures.md)                              |
 
 [Workspace behavior](docs/design/workspace.md) owns navigation and pane
 interaction; [architecture](docs/architecture.md) owns system and authority
@@ -460,7 +460,7 @@ While Transparency is chosen and the window is opaque, the row says why in one
 sentence that starts "Transparency is off because", in place of the sentence on
 what shows through and never as a line of its own (2026-12-28), naming the host's reason
 (Reduce transparency, Increase contrast, thermal pressure, an unsupported
-system) or, in a browser, that it has no translucent material. The desktop app
+system) or, in a browser, that a browser window cannot be see-through. The desktop app
 logs the gate's inputs, and each change of them, to its log.
 
 **The native material, by platform.** Glass is the platform's own material
@@ -516,7 +516,18 @@ sidebar held the same step darker.
 The density is the coat with a second coat over it at 55%, written as one fill, and
 never more than 90% in dark or 92% in light, so the window never reads nearly
 opaque; a coat at or over that takes no second one. For a coat `c` it is
-`1 - 0.45(1 - c)` up to that ceiling.
+`1 - 0.45(1 - c)` up to that ceiling. An Opacity the person set in light may pass
+it, up to 95.5%.
+
+**Light lets less through than dark** (maintainer decision, 2026-12-29). The
+slider is the coat itself in dark. In light its 45% to 90% spread evenly over a
+coat of 76% to 90% (`LIGHT_GLASS_COAT_FLOOR`), so the thinnest light window is as
+dense as light Strong and each step still changes it. Until a person moves it, the
+slider stands where it paints the ground the window has (light 65% in Subtle, 45%
+in Strong; `GLASS_TINT_RESTS`). _Why:_ with one floor for both, a light page at 45%
+was `#c0c0c0` over a black desktop and a field's hint read 2.8:1 on it; the page is now
+`#e3e3e3` there. The share of a dark desktop a dark theme takes in deepens it, while the
+same share greys a white page.
 
 | Level   | Token                                                                                                      | Dark  | Light |
 | ------- | ---------------------------------------------------------------------------------------------------------- | ----- | ----- |
@@ -525,7 +536,8 @@ opaque; a coat at or over that takes no second one. For a coat `c` it is
 | Strong  | Coat (`--octant-{workspace,sidebar}-translucent-strong`)                                                   | 58%   | 76%   |
 |         | Both grounds (`--octant-{workspace,sidebar}-ground-strong`)                                                | 81.1% | 89.2% |
 | Opacity | The person's Opacity slider (45% to 90%, stored in `glassTint`; saved values under 45 clamp at paint time) |       |       |
-|         | At that floor (a coat of 45%) both grounds are 75.3% in both modes                                         |       |       |
+|         | Both grounds at 45%                                                                                        | 75.3% | 89.2% |
+|         | Both grounds at 90%                                                                                        | 90.0% | 95.5% |
 
 The coat alone is still what a Tint sets, and what a start screen lays half of
 over its picture ([Application ground](docs/design/application-ground.md)). A
@@ -552,8 +564,8 @@ colours and rounded up:
 The dimmer an ink, the thicker the coat it needs over a bare bright desktop. So
 under Glass the two quiet inks lift as far as the density asks, and no further.
 
-- The coat is clamped at paint time to 45% in both modes, where both grounds are
-  75.3%. The strong and reading inks hold 4.5:1 there on either ground, the reading
+- The coat is clamped at paint time to 45% in dark and 76% in light, where the
+  grounds are 75.3% and 89.2%. The strong and reading inks hold 4.5:1 there on either ground, the reading
   ink at 5.8:1 or more. At a floor of 62% the
   dark coat matched a dark desktop's grey and the glass read as a solid fill. The
   native material's own tint, which already darkens (or, in light, lightens) what
@@ -570,6 +582,9 @@ under Glass the two quiet inks lift as far as the density asks, and no further.
   and the meta line under it a step apart at every density, which folding the two
   into one ink did not (maintainer decision, 2026-12-10). The list and the stage
   wear one pair.
+- In light a field's hint lifts with them, three tenths of the way from the muted to
+  the secondary ink, and holds 4.5:1 on a field's wash over a black desktop. In dark
+  it keeps the page's own hint ink.
 - A card that asks, and the one-line pill at a thread's foot, keep an opaque
   decision surface with readable labels.
 
@@ -935,7 +950,7 @@ interface size.
   Canvas documents use `--oct-canvas-measure` (62ch). A Canvas wearing a look
   sets its typed text on the frame kit's article ladder at 72ch instead
   ([Canvas visuals](docs/design/canvas-visuals.md#design-frame-kit)). A
-  Canvas tab's **Reading view** sets typed text at `--oct-text-base` on
+  Canvas tab's **Reading view** sets typed text at `--oct-text-lg` on
   `--oct-leading-reading` and widens prose to 54rem; it is view state.
 - **A finished document's header** is its title, then a subtitle in secondary
   ink at the base size, then the byline and date in meta ink at the extra-small
@@ -954,7 +969,8 @@ interface size.
   Canvas or a thread named in text is an inline reference
   ([Canvas](docs/design/canvas.md#the-document-editor-and-inline-references)).
 - **A sheet** reads like the Canvas's tables: the header row on the Canvas
-  ground over a rule, each column's letter in meta ink before its name, row
+  ground over a rule, each column's letter in meta ink before its name (once, where the name is
+  only the letter), row
   numbers in meta mono, and figures on the right edge in tabular numerals. The
   selection is the accent at 12% over the ground and the active cell an accent
   frame, with the shared focus edge over it under the keyboard. A band is the
@@ -1116,7 +1132,8 @@ exports register the same drawing, but for the globe:
   access; a tablet or phone glyph is a kind of device or a viewport. A local
   server that is listening draws the live mark (`Radio`), not the screen.
 - The Environment button and the Environment tab: the letter i in a ring
-  (`Info`), what the panel is, facts about the thread.
+  (`Info`), what the panel is, facts about the thread. **Thread info** in the
+  composer is the thread itself, so it draws the hash a thread mention has (`Hash`).
 - Navigator wears the avatar chosen in [Settings](docs/design/settings.md).
   The default is a solid robot head with a ball on its antenna (`BotSparkle`).
   The 40 designs in `botAvatarDrawings.tsx` render inline in each window,
@@ -1149,9 +1166,12 @@ exports register the same drawing, but for the globe:
   upload arrow (`Upload`).
 - To-dos: ticked rows (`SquareCheck`), apart from the tick in a circle that
   says Finished and that settles a thread (`CircleCheck`).
-- Saved drafts: a bookmark (`Bookmark`). Decisions: a signpost (`Signpost`).
+- Saved drafts: a bookmark (`Bookmark`), and **Save draft**, which puts one
+  there, a disk (`Save`); a box is what Archive draws. Decisions: a signpost (`Signpost`).
 - A tree of files or Projects: branching rows (`ListTree`), apart from the
   panel glyphs beside it.
+- Compact session: a page of lines (`CompactLog`). The arrows that fold and
+  unfold mean only that, for the sidebar and for **Show as card**.
 - A side panel tab's moves (Open to the side, Move to bottom panel) have no
   icon: they are the tab's context menu.
 - Goal: a target (`Target`), apart from the open issue's dot in a ring.
@@ -1373,7 +1393,7 @@ copy are in [Settings](docs/design/settings.md).
 **A theme from a few seeds.** Every surface, wash and line in this document is
 a mix of three things: the ground (the workspace role), the ink (the primary
 text role) and the accent. The bundled tinted presets are built from one OKLCH
-hue each (`tintedPreset`, `packages/theme/src/presets.ts`); System, Light, Dark
+hue each (`tintedPreset`, `packages/theme/src/presets.ts`); Standard, Light, Dark
 and the warm Octant preset are written out. A **Custom** preset per mode takes
 three seeds (Ground, Ink, Accent) and a **Contrast** step (Soft, Standard,
 Firm). The step moves the control fills, the edges, the selection and the
@@ -2152,7 +2172,7 @@ is costly to render mounts only while open.
   GitHub's sign-out, which keeps a second word of its own
   ([Settings](docs/design/settings.md)). The way out is Cancel, or **Keep
   changes** beside **Discard changes**. The same act asks in the same words
-  wherever it can be started: turning the remote listener off and rotating a
+  wherever it can be started: turning remote access off and rotating a
   device's key share one component between Settings and the thread's overview
   (`host/deviceConfirms.tsx`).
 - **Tokens.** Title in the dialog title role (18/600 at the 14px default,
@@ -2208,7 +2228,9 @@ is costly to render mounts only while open.
   palette and the narrow window's drawer share it. Zen's dimmer is the person's own
   setting and keeps its strength.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
-- **Accessibility.** Modal; Escape and an outside press call `onClose`; a
+- **Accessibility.** Modal; Escape and an outside press call `onClose`, and a dialog
+  that asks for written text keeps it for the next time (`useKeptDraft`), as only
+  Cancel throws it away; a
   visually hidden title from `label` when there is no visible heading; focus
   returns as the exit starts (`useLeavingFocus`).
 - **Parts.** `OctantDialogHeader` (`title`, `titleId`, `description`,
@@ -2448,7 +2470,7 @@ is costly to render mounts only while open.
 ### OctantSelectField
 
 - **Purpose.** A select for forms and filters.
-- **Anatomy.** `options` (id, label, disabled, disabledReason, group), `value` or
+- **Anatomy.** `options` (id, label, choiceDetail, disabled, disabledReason, group), `value` or
   `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`, `aria-describedby`,
   `aria-invalid`, `triggerRef`, `className`, `triggerClassName`; parts Root,
   Group, GroupLabel, Item, Popup, Portal, Positioner, Trigger, Value. The empty
@@ -2461,8 +2483,11 @@ is costly to render mounts only while open.
   hidden input. `OctantSelectField` is this Base UI select in the desktop app,
   a browser and on the phone alike; no platform draws it as a menu. A disabled
   option says why on a second line in the option (`oct-menu-detail`), never in
-  a native title alone. **Do** use `OctantToggleGroup` for 2 to 7 visible
-  choices.
+  a native title alone. Where the names alone do not say what each choice does,
+  as Default access's levels do not, every option carries a `choiceDetail` on that
+  second line and the list is as wide as the composer's Access list, 332px, and
+  at most 24rem tall.
+  **Do** use `OctantToggleGroup` for 2 to 7 visible choices.
 
 ### OctantSeparator
 
@@ -2855,12 +2880,17 @@ on the person's own work, in four groups: **Needs you** (what waits for an
 answer), **Recent threads** (the five last worked in, each the Project's mark,
 the title, and Project, state word and age in the meta ink), **This thread**
 (the acts on the one in front) and **Go to** (places by their plain names, Pull
-requests and To-dos included). A search covers every command and every listed
-thread. Where a finger presses the rows (a coarse pointer) no key is drawn, on
+requests and To-dos included). What waits wears the sidebar's own mark, the amber
+shield for a permission and the question mark for an answer. The first row is
+the chosen one, also when the waiting rows arrive a moment after the palette
+opened; a row the person has moved to stays chosen. A search covers every
+command and every listed thread, and a thread that waits is listed once, under
+Needs you. Where a finger presses the rows (a coarse pointer) no key is drawn, on
 a row or in the footer, and each row is a control's height. A search with no match draws "Nothing matches." (in the
 New thread list "No Projects match.") with a link **Clear search** where the
 rows were, starting at the rows' words, and the footer drops the keys that
-would act on a row. The New thread Project list's rows are the palette's
+would act on a row. Where the palette can still search the messages, that one row
+stands under the line and keeps its keys. The New thread Project list's rows are the palette's
 described rows, the Project's 16px mark in the icon column, each 48px: padded
 on their own they stood 51px and 52px and their words 12px right of that line. The palette's
 footer shows the keys that move (↑ ↓) and close
@@ -2878,7 +2908,8 @@ it, its keys at the row's end, with no "/" glyph and no group tag repeated on
 every row. The whole list is one grid, so names, descriptions and keys each
 share an edge from the first row to the last: a name takes what it needs up to
 half the row and the description has the rest. The `@` list and the subagents'
-model list stand on the same columns.
+model list stand on the same columns. A list that runs on past its float, here
+and in the palette, fades over its last 24px (`scroll-fade`).
 
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox
@@ -3040,9 +3071,10 @@ open tool keeps its name, and the idle tabs that do not fit beside it fold into
 a **…** menu; a tool chosen from that menu takes a slot of its own after the
 tabs that stay, which never move. A strip of icons alone had to be hovered to
 tell Tasks, Agents and Artifacts apart, and a chosen tool that replaced the last
-icon changed the strip under the pointer. In the narrow window's sheet the open
-tool keeps its name beside as few as one icon, and a sheet that holds one tool
-draws no × on its tab, since the sheet's Close is the one way out; the sheet's
+icon changed the strip under the pointer. The open tool keeps its name even when
+only the **…** menu fits beside it. Where not even those two fit, at the panel's
+narrowest, the strip is icons alone. In the narrow window's sheet a sheet that
+holds one tool draws no × on its tab, since the sheet's Close is the one way out; the sheet's
 body runs to its edge on the panel's own ground, one frame. Why: at 900 the
 sheet showed icons alone, two closes in one row and a float rim around a
 page-coloured body. Pane content tabs use the same height, maximum
@@ -3175,8 +3207,8 @@ meant to be blank opened on a row of settings).
   placeholder's ink, faded to 4.5:1 with its mark and its hint so it cannot be taken for
   a draft (maintainer request, 2026-12-27: in the secondary ink, 8.6:1, it
   read as words already written; increased contrast shows it unfaded). The
-  placeholder is every field's hint (`--oct-field-hint`, 5.4:1), which Glass does not
-  lift, and the secondary ink over a picture, which greys the box. It is led
+  placeholder is every field's hint (`--oct-field-hint`, 5.4:1), which Glass lifts
+  in light alone, and the secondary ink over a picture, which greys the box. It is led
   by the 16px suggestion mark (sparkles) and cut at its end; 8px after its last word the hint says what the key does,
   "1/3" when there are several, the `Tab` cap and "to accept" in the detail
   role, and a click on the hint takes the suggestion as Tab does. Below 320px
@@ -3464,7 +3496,7 @@ The kit is `settings/primitives.tsx`; contents are in
 - **Header**: the `h1` in the page title role; at most one line of 12px
   secondary description at full width, which wraps in a narrow window and is
   never cut. The header is the same on every sub-tab and in every
-  load state: a page with sub-tabs (MCP & Connectors) draws its switch in
+  load state: a page with sub-tabs (Skills & connectors) draws its tabs in
   one strip under the header, and the views below take no actions of their
   own. Content that loads reserves its space (`SettingsSkeletonRows`, rows at a
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
@@ -3499,7 +3531,8 @@ The kit is `settings/primitives.tsx`; contents are in
   section's badge ("Experimental") follows its title, as a row's badge
   follows the row's label.
 - **Empty and held back**: an empty list or
-  state is one line (`SettingsEmptyRow`) as the first row of its own section, in
+  state is one line (`SettingsEmptyRow`) as the first row of its own section, under
+  the section's hairline like any row, in
   the secondary ink at the row label's size, with the action that changes it at
   the row's end. It is never a sentence floating under the section's note, a
   title over a hint or a box; in a fold that holds no rows it stands on the
@@ -3528,7 +3561,9 @@ The kit is `settings/primitives.tsx`; contents are in
   frame starts at the chooser's left edge. Every button in a row stands at
   28px, whatever size it asks for. A field's problem is said under that field
   (`OctantFieldError`, the field `aria-invalid`), never under the section's
-  last row. A row that matters only while the row above it is on
+  last row (`SettingRow`'s `problem` sits under the control, ending on its
+  edge), and it goes as soon as the value is valid. A change a row could not
+  save is said in the same place, under the row that made it. A row that matters only while the row above it is on
   (`dependent`) stands one step in and reads in the secondary ink while that
   row is off, a switch of it that is on drawn as the off switch with its knob
   kept at the on side (only dimmed, it looked like an on switch in a window
@@ -3712,12 +3747,18 @@ it, a search field leads, a picture fills it):
   composer's pill says it is archived and offers **Restore**. An act that cannot
   be taken back asks first: something erased, a run or a process ended, a device
   or an account cut off, or anything sent to another service. A confirm that says
-  the act can be undone is the wrong one of the two.
+  the act can be undone is the wrong one of the two, with one exception:
+  **Archive Project** takes every thread of the Project along, so it asks with
+  their number and offers Undo as well.
 - **Host notices** (a failed host restart, a thread that could not be opened
   from the menu bar) stay in that stack until the person dismisses them: they
   are kept apart from the window's single notice slot, so the next notice never
   replaces one before it is read, at most three are held, and a newer one
   pushes the oldest out.
+- **Notices about the computer** (it restarted, it is short of memory) wait out
+  of sight while a dialog or a sheet is open and stand again once it closes. Over
+  a dialog they covered the question the person was answering. A notice that
+  answers what the person just did stays where it is.
 - **Thread notices** go with their thread (maintainer request, 2026-12-10): what
   happened in the thread the person is looking at (a link that opened outside
   Octant, a terminal that could not be stopped, a failed command, the Reply
@@ -3762,7 +3803,9 @@ it, a search field leads, a picture fills it):
   the panel's 12px inset; no centred text block; a section heading is the
   section-label role; buttons are the standard secondary or ghost recipes.
   A tool's empty state is the shared state centred across the panel: a 16px
-  mark, the title and a meta-ink sentence, with at most one button under them,
+  mark, the title and a meta-ink sentence, with at most one button under them
+  (Run and debug's state with no debugger also offers **Check again**, see
+  [Debugger](docs/design/debugger.md)),
   the title on the panel's middle line whatever header the tool draws above it,
   so moving between tools never moves the line. Why: centred in what each
   header left, the titles stood at a different height in every tool. Side
@@ -3877,7 +3920,12 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   parts on its own surface without request navigation.
 - **Head.** The first line is the question itself, 16px from the card's
   edges: the kind's 16px glyph, 8px, then the question at 16px in the
-  strong ink. The glyph is the card's only colour, the held amber on a
+  strong ink. Where the well under it holds the call, the question is words
+  alone ("Run this command?", "Change this file?", "Run this command outside
+  the sandbox?") and never the call again (maintainer decision, 2026-12-30: the
+  same command stood on the card twice). An agent's own title for the call
+  stays, since it says more. The folded line has no well, so it still names the
+  call. The glyph is the card's only colour, the held amber on a
   Permission (shield) and the accent on a Question (question mark), Input (speech
   bubble), Sign-in (key) and Proposal (sparkles); the kind's name is read by a screen
   reader and is not drawn, since the question says it. When several requests wait, put **Previous request**
@@ -3903,7 +3951,9 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
 - **Tail.** In a thread, the composer lends the shown card its note field
   (a running lead's notes) and the message queue's folded line: they are the
   card's last rows under the answers, 16px apart from them and 8px apart from
-  each other, and leave with the card (maintainer decision, 2026-12-18: card,
+  each other, and leave with the card. A row with nothing to say takes no room,
+  and with none there is no tail (maintainer decision, 2026-12-30: a lead with
+  no notes left an empty strip under the answers) (maintainer decision, 2026-12-18: card,
   note field, queue line and composer were four blocks at the foot of a
   thread; now there are two). The queue with no card is
   [a pill above the composer](#the-composers-pill). In the card its line opens and folds the messages with one quiet (ghost)
@@ -3942,7 +3992,10 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
 - **Question card** (maintainer request, 2026-11-29). Compact, so a set of
   questions does not fill the window. The title names the set; beside it, a
   set shown one at a time reads "Question 2 of 3" (so it is not read as the
-  card's place) and a set shown all at once how many are answered. A
+  card's place) and a set shown all at once how many are answered. Shown all
+  at once, every question also starts with its own place ("1 of 2"), before its
+  short header, since the next one can lie below the edge the list scrolls at
+  (maintainer decision, 2026-12-30). A
   question's short header and a limit on its choices are the UI face at the
   detail size in the secondary ink, never the code face; its prompt is the
   primary ink at 500. Each option is one row with a 10px corner and 8px inside it: the number key that picks it on a 20px tile, the words at the row label size,
@@ -4614,7 +4667,7 @@ at 760 wide with no picture taken, and the approval card is measured above a
 transcript many windows long at 1440, 1000 and 760 wide and in a 600px tall
 window. The first three were found by eye on 2026-12-17 on screens whose pictures all
 passed: Permissions scrolled about 2,000px sideways, the permission card was
-squeezed to its heading, and the Secret stores groups' text sat on their
+squeezed to its heading, and the Password manager groups' text sat on their
 borders.
 
 **A visible change.** A picture that differs from the base fails the pull request

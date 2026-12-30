@@ -44,6 +44,11 @@ export interface ThreadReadOutbox {
    * person just opened would keep reading unread until the next list read.
    */
   readSinceHostMark(mode: Mode, threadId: string): boolean;
+  /**
+   * Tells when a bridge above ran out on its own. The host's rows may have
+   * answered while it still stood, and nothing else would draw the row again.
+   */
+  subscribe(listener: () => void): () => void;
   flush(): Promise<void>;
 }
 
@@ -70,6 +75,24 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
   const pendingMarks = new Map<string, number>();
   const readSinceMarks = new Map<string, number>();
   let failures = 0;
+  const listeners = new Set<() => void>();
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  const watchExpiry = (): void => {
+    if (listeners.size === 0 || expiryTimer !== undefined) return;
+    const ends = [...pendingMarks.values(), ...readSinceMarks.values()].filter(Number.isFinite);
+    if (ends.length === 0) return;
+    expiryTimer = setTimeout(
+      () => {
+        expiryTimer = undefined;
+        for (const marks of [pendingMarks, readSinceMarks]) {
+          for (const [id, end] of marks) if (end <= now()) marks.delete(id);
+        }
+        for (const listener of listeners) listener();
+        watchExpiry();
+      },
+      Math.max(0, Math.min(...ends) - now()),
+    );
+  };
 
   const cancelTimer = (): void => {
     if (timer === undefined) return;
@@ -115,7 +138,10 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
         });
         if (outcome.kind === "recorded") {
           failures = 0;
-          pendingMarks.set(markKey, now() + pendingMarkTtlMs);
+          if (pendingMarks.has(markKey)) {
+            pendingMarks.set(markKey, now() + pendingMarkTtlMs);
+            watchExpiry();
+          }
         } else if (outcome.kind === "failed") {
           unsentMarks.set(markKey, value);
           retryLater();
@@ -166,6 +192,7 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
       // Reading the thread again clears a Mark unread on the host.
       pendingMarks.delete(key(mode, threadId));
       readSinceMarks.set(key(mode, threadId), now() + pendingMarkTtlMs);
+      watchExpiry();
       const held = moves.get(key(mode, threadId));
       if (held === undefined || held.sequence < sequence) {
         moves.set(key(mode, threadId), { mode, threadId, sequence });
@@ -195,6 +222,16 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
       if (expiry > now()) return true;
       readSinceMarks.delete(key(mode, threadId));
       return false;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      watchExpiry();
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0 || expiryTimer === undefined) return;
+        clearTimeout(expiryTimer);
+        expiryTimer = undefined;
+      };
     },
     flush,
   };

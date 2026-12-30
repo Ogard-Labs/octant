@@ -20,7 +20,6 @@ import {
   THREAD_MOVE_ASKED_EVENT,
 } from "../shell/environmentCardHost";
 import { OutsideContentRow } from "../composer/OutsideContentNotice";
-import { EnvironmentSuggestedTasks } from "../followUps/FollowUpSuggestionChips";
 import type { EnvironmentCompactIdentity, MovedThreadReference } from "@octant/contracts";
 import {
   useEffect,
@@ -294,7 +293,6 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
         </EnvironmentPart>
         <EnvironmentPart label="Running" group="running">
           {props.running}
-          <EnvironmentSuggestedTasks />
         </EnvironmentPart>
         <EnvironmentPart label="Usage" group="usage">
           {props.usage === undefined ? null : (

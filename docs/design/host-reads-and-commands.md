@@ -758,9 +758,12 @@ retain their exact canonical provenance. A symlink outside the admitted root is
 refused. The scan is bounded to 400 candidate files per provider and at most
 64 additional managed scopes; it never accepts a client-supplied source path.
 Codex titles come from its `session_index.jsonl` when it names the session.
+A session an Octant thread runs on, by the host's own record of the sessions it
+holds, is left out, and so is one whose file says Octant ran it: a first message
+that opens with an `<octant-context>` block, or Octant as its Codex originator.
 
 A create command's `terminalSession` is refused when it comes from a restricted,
-read-only, or hub-introduced device session (any principal that does not act as
+read-only, or unproved device session (any principal that does not act as
 the host's person) or arrives together with an issue context (one outside source per
 thread), and is otherwise read by
 `apps/server/src/terminalSessions/terminalSessionImports.ts`: the thread is

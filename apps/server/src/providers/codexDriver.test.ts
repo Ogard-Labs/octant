@@ -2501,6 +2501,41 @@ describe("Codex thread and turn lifecycle", () => {
     await acquired.close();
   });
 
+  it("starts a thread without the person's own servers they turned off for Octant, and leaves the rest alone", async () => {
+    const f = fixture({
+      configRead: async () => ({
+        config: { mcp_servers: { docs: { command: "docs" }, tracker: { command: "tracker" } } },
+      }),
+    });
+    const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+    // `ghost` is no longer in the person's config, so nothing is written for it;
+    // a tool blocked on a server that is off needs no entry of its own.
+    const switches = { ownServersOff: ["docs", "ghost"], blockedTools: ["docs__search"] };
+    await Effect.runPromise(
+      acquired.connection.start({
+        sessionId,
+        modelId: "gpt-5.4" as never,
+        executionPolicy: "full-access",
+        ...switches,
+      }),
+    );
+    await Effect.runPromise(
+      acquired.connection.resume({
+        sessionId: "session-resumed" as never,
+        resumeCursor: { driverKind: "codex", value: "thread-existing" },
+        executionPolicy: "full-access",
+        ...switches,
+      }),
+    );
+    for (const method of ["thread/start", "thread/resume"]) {
+      const input = f.calls.find((call) => call.method === method)?.input as {
+        readonly config?: { readonly mcp_servers?: unknown };
+      };
+      expect(input.config?.mcp_servers).toEqual({ docs: { enabled: false } });
+    }
+    await acquired.close();
+  });
+
   it("refuses to start a session with a blocked Codex tool its config cannot switch off", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
@@ -3437,7 +3472,10 @@ describe("Codex thread and turn lifecycle", () => {
     const interrupted = takeEvents(dyingConnection.connection, 1);
     dying.exit();
     await expect(interrupted).resolves.toMatchObject([
-      { kind: "interrupted", message: expect.stringMatching(/runtime exited/i) },
+      {
+        kind: "failed",
+        failure: { message: expect.stringMatching(/Codex stopped before it finished/) },
+      },
     ]);
     await dyingConnection.close();
   });
@@ -3465,14 +3503,14 @@ describe("Codex thread and turn lifecycle", () => {
     await first.close();
   });
 
-  it("fails closed to Waiting when process death leaves session recovery ambiguous", async () => {
+  it("reports a process that died between turns in words a person can act on", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()));
     await startSession(acquired.connection);
     const waiting = takeEvents(acquired.connection, 1);
     f.exit();
     await expect(waiting).resolves.toMatchObject([
-      { kind: "waiting", message: expect.stringMatching(/resume must be verified/i) },
+      { kind: "waiting", message: expect.stringMatching(/Codex stopped before it finished/) },
     ]);
     await acquired.close();
   });
@@ -3542,7 +3580,10 @@ describe("Codex thread and turn lifecycle", () => {
       const terminalEvents = await terminal;
       expect(terminalEvents).toHaveLength(1);
       expect(terminalEvents).toMatchObject([
-        { kind: "interrupted", message: expect.stringMatching(/runtime exited/i) },
+        {
+          kind: "failed",
+          failure: { message: expect.stringMatching(/Codex stopped before it finished/) },
+        },
       ]);
       expect(activeListeners).toBe(0);
       await vi.waitFor(() => expect(registry.hasRuntime(instanceId)).toBe(false));
@@ -6050,7 +6091,7 @@ describe("Codex execution authority and approvals", () => {
     expect(terminalEvents).toMatchObject([
       {
         kind: "waiting",
-        message: expect.stringMatching(/approval response failed.*resume/i),
+        message: expect.stringMatching(/did not get your answer/i),
       },
     ]);
     expect(terminalEvents).toHaveLength(1);

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionPackageManifest } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { Journal } from "../persistence/journal";
@@ -1068,6 +1068,126 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
     expect(record).toMatchObject({ lifecycleState: "broken", broken: true });
     expect(JSON.stringify(record)).not.toContain("/private");
     expect(JSON.stringify(record)).not.toContain("secret-token");
+  });
+
+  /** An installed, trusted and switched-on server, and one runtime fact about it. */
+  async function running() {
+    const forgetFailedStarts = vi.fn();
+    const context = await setup({
+      supervisor: { ...NOOP_EXTENSION_SUPERVISOR, forgetFailedStarts },
+    });
+    const service = context.makeService();
+    await service.install(inspection(), { trust: true, enable: true });
+    const observe = (
+      state: ExtensionRuntimeEvidence["state"],
+      reason?: ExtensionRuntimeEvidence["reason"],
+    ) =>
+      service.recordRuntimeEvidence({
+        kind: "extension-runtime",
+        extensionId,
+        packageId,
+        componentId: "server",
+        version: "1.0.0",
+        digest: inspection().manifest.digest,
+        state,
+        observedAt: now,
+        ...(reason === undefined ? {} : { reason }),
+      });
+    const state = () => service.snapshot().packages[0]!;
+    const blocked = () => state().components[0]!.effectiveState;
+    const rebuild = () =>
+      rebuildProjection({
+        connection: context.connection,
+        journal: context.journal,
+        projection: context.runtime.projections.get("extensions")!,
+        clock: () => now,
+      });
+    return { context, service, observe, state, blocked, rebuild, forgetFailedStarts };
+  }
+
+  it.each([
+    ["quarantined", "process-start-failed", "did-not-start"],
+    ["quarantined", "startup-timeout", "timed-out"],
+    ["crashed", "process-crashed", "ended"],
+  ] as const)(
+    "a person lifts the hold of a server that was %s by %s",
+    async (seen, reason, why) => {
+      const { context, service, observe, state, blocked, rebuild, forgetFailedStarts } =
+        await running();
+      observe("starting");
+      observe(seen, reason);
+      expect(state().failedStart).toBe(why);
+      expect(blocked()).toMatchObject({ kind: "blocked" });
+
+      const deviceId = "00000000-0000-4000-8000-0000000000d1";
+      const device = { kind: "remote-device", actorId: deviceId, deviceId } as never;
+      await service.retryFailedStart(extensionId, device);
+      expect(forgetFailedStarts).toHaveBeenCalledWith(extensionId);
+      expect(state().failedStart).toBeUndefined();
+      expect(state().activation).toMatchObject({
+        quarantined: false,
+        broken: false,
+        trusted: true,
+      });
+      expect(lifecycleKinds(context).at(-1)).toBe("failed-start-cleared");
+      expect(
+        context.journal.replay({ afterSequence: 0 as never, limit: 100 } as never).at(-1)?.actor,
+      ).toEqual(device);
+
+      const lifted = service.snapshot();
+      rebuild();
+      expect(service.snapshot()).toEqual(lifted);
+      // With nothing to lift, trying again records nothing.
+      await service.retryFailedStart(extensionId);
+      expect(service.snapshot().sequence).toBe(lifted.sequence);
+    },
+  );
+
+  it("switching a server off and on again tries a failed start once more", async () => {
+    const { service, observe, state } = await running();
+    observe("crashed", "process-crashed");
+    observe("quarantined", "process-start-failed");
+    const change = async (desired: boolean) =>
+      await service.setPluginDesired({
+        kind: "set-plugin-desired",
+        extensionId,
+        expectedStateVersion: state().stateVersion,
+        desired,
+      } as never);
+    await change(false);
+    expect(state().failedStart).toBe("did-not-start");
+    await change(true);
+    expect(state().failedStart).toBeUndefined();
+    expect(state().activation).toMatchObject({ quarantined: false, broken: false });
+  });
+
+  it.each([
+    ["a refused launch", ["quarantined", "startup-failed"]],
+    ["a launch that was not admitted", ["quarantined", "admission-blocked"]],
+    ["a process left from before a restart", ["quarantined", "restart-reconciled"]],
+    ["a loop of crashes", ["quarantined", "crash-loop"]],
+  ] as const)("never lifts the hold of %s, before or after a failed start", async (_name, hold) => {
+    for (const order of ["before", "after"] as const) {
+      const { context, service, observe, state } = await running();
+      if (order === "after") observe("crashed", "process-crashed");
+      observe(hold[0], hold[1]);
+      if (order === "before") observe("crashed", "process-crashed");
+      expect(state().failedStart).toBeUndefined();
+      await service.retryFailedStart(extensionId);
+      expect(state().activation.quarantined).toBe(true);
+      expect(lifecycleKinds(context)).not.toContain("failed-start-cleared");
+    }
+  });
+
+  it("never lifts the hold of a package whose files changed after a failed start", async () => {
+    const { context, service, observe, state } = await running();
+    observe("crashed", "process-crashed");
+    expect(state().failedStart).toBe("ended");
+    vi.spyOn(context.store, "verifyVersion").mockResolvedValue(false);
+    await service.reconcileStartup();
+    expect(state().failedStart).toBeUndefined();
+    await service.retryFailedStart(extensionId);
+    expect(state().activation).toMatchObject({ quarantined: true, broken: true });
   });
 
   it("quarantines unreadable staging residue without creating a visible package", async () => {

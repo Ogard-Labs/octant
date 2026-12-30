@@ -11,8 +11,10 @@ import type { ToolKind } from "@octant/domain/tool-kinds";
 import "./provider-level-change.css";
 
 export interface ProviderApprovalPromptProps {
-  /** The question the agent asks, as the host worded it. */
+  /** What the agent asks, as the host worded it, on one line. */
   readonly summary: string;
+  /** The question in words, where `command` holds the call `summary` also names. */
+  readonly question?: string;
   /** Why the thread asks, from its mode, on one quiet line under the question. */
   readonly reason?: string;
   /** The call the ask gates (a command's line, a checkout-relative path), shown in a well. */
@@ -190,8 +192,11 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         asked={props.summary}
         // The heading says what this step does, so the question moves whole to
         // the line under it: the well holds the call, but not a fact only the
-        // question carries, such as that it would run outside the sandbox.
-        detail={props.summary}
+        // question carries, such as that it would run outside the sandbox. The
+        // bare question says nothing "Decline this command" does not.
+        {...(props.question === "Run this command?" && props.kind === "command"
+          ? {}
+          : { detail: props.question ?? props.summary })}
         {...(error === undefined ? {} : { error })}
         kind="permission"
         label="Provider approval"
@@ -260,9 +265,11 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       }
       {...(props.reason === undefined ? {} : { detail: props.reason })}
       {...(error === undefined ? {} : { error })}
+      // Folded, the card is one line with no well, so the line names the call.
+      asked={props.summary}
       kind="permission"
       label="Provider approval"
-      summary={props.summary}
+      summary={props.question ?? props.summary}
     />
   );
 }
@@ -384,8 +391,8 @@ function LevelChangePrompt(props: {
       context={planView ?? undefined}
       detail={
         entering
-          ? "This turn ends; the next one runs in Plan, read-only."
-          : `This turn ends; the next one runs at ${level}.`
+          ? "If you switch, the agent stops here. From your next message it plans and changes nothing."
+          : `If you approve, the agent stops here. It can start on the plan from your next message, at ${level}.`
       }
       {...(error === undefined ? {} : { error })}
       kind="permission"

@@ -1,3 +1,4 @@
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useMemo } from "react";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
@@ -8,6 +9,7 @@ import { OctantButton } from "../../../ui/base/OctantButton";
 import { homeRowProject } from "../../homeListModel";
 import { threadListId } from "../../homeListRows";
 import type { HomeRow, HomeWidgetReading } from "../reading";
+import type { WorkingNowThread } from "../../workingNow";
 import type { HomeReadSources } from "./sources";
 import { boardEntryRowId } from "./threads";
 
@@ -16,14 +18,23 @@ import { boardEntryRowId } from "./threads";
  * person has not opened since, latest first, of every kind. The window knows
  * them without asking, so the list is full on Home's first frame; the host's
  * board adds what came out of a folder or checkout thread once it has answered.
+ * A thread whose latest turn failed stands before them, marked as the sidebar
+ * marks it, so work that stopped is never missing from what ended.
  */
 export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetReading {
   const { board, finished: source } = sources;
   const now = useMinuteNow(sources.now);
   return useMemo((): HomeWidgetReading => {
     const entries = new Map(board.entries.map((entry) => [boardEntryRowId(entry), entry]));
-    const { glyph, label, tone } = WORK_GROUP_PRESENTATION.finished;
-    const rows = source.threads.map((listed): HomeRow => {
+    const row = (
+      listed: WorkingNowThread,
+      state: {
+        readonly glyph: HomeRow["glyph"];
+        readonly label: string;
+        readonly tone: HomeRow["tone"];
+      },
+    ): HomeRow => {
+      const { glyph, label, tone } = state;
       const { mode, thread } = listed;
       const { threadId, title, updatedAt } = thread;
       const id = threadListId(threadId, mode);
@@ -45,6 +56,7 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
         project,
         meta: [
           place,
+          ...(state === THREAD_STATUS_PRESENTATION.failed ? [label] : []),
           ...(entry === undefined ? [] : finishedOutcome(entry.card)),
           threadRowShortAge(updatedAt, now) ?? "",
         ],
@@ -64,10 +76,22 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
           </OctantButton>
         ),
       };
-    });
+    };
+    const latestFirst = (left: HomeRow, right: HomeRow) =>
+      (right.at ?? "").localeCompare(left.at ?? "");
+    const failed = source.failed ?? [];
     return {
       status: "ready",
-      rows: rows.toSorted((left, right) => (right.at ?? "").localeCompare(left.at ?? "")),
+      // The number beside the name is the sidebar's Finished count.
+      ...(failed.length === 0 ? {} : { countedAfter: failed.length }),
+      rows: [
+        ...failed
+          .map((listed) => row(listed, THREAD_STATUS_PRESENTATION.failed))
+          .toSorted(latestFirst),
+        ...source.threads
+          .map((listed) => row(listed, WORK_GROUP_PRESENTATION.finished))
+          .toSorted(latestFirst),
+      ],
     };
   }, [board, now, source]);
 }

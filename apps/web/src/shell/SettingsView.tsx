@@ -42,8 +42,8 @@ import {
 } from "@octant/contracts";
 import {
   DEFAULT_APP_BACKGROUND,
-  GLASS_TINT_DEFAULTS,
   GLASS_TINT_FLOOR,
+  GLASS_TINT_RESTS,
   decodeSidebarBackgroundPresetId,
   decodeThemeHexColor,
   type SidebarBackground,
@@ -78,7 +78,6 @@ import { HideAccountIdentitiesSettings } from "../settings/HideAccountIdentities
 import { ComposerSendKeySettings } from "../settings/ComposerSendKeySettings";
 import { MarkdownAsYouTypeSettings } from "../settings/MarkdownAsYouTypeSettings";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   isSettingsSectionAvailable,
@@ -237,12 +236,15 @@ import {
   AppBackgroundSettings,
   type BackgroundImageLibrary,
 } from "../settings/AppBackgroundSettings";
+import { SettingsLinkNotShown } from "../settings/SettingsLinkNotShown";
 import { SettingsSearchResults, searchResultLink } from "../settings/SettingsSearchResults";
 import { isApplePlatform, thisComputerName, useHostPlatform } from "../platform";
 import { settingsPageScope } from "../settings/pageScope";
 import { useSettingsRoute } from "../settings/useSettingsRoute";
 import { CloudDocumentSettings } from "../settings/CloudDocumentSettings";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
+import { McpServersSettings } from "../extensions/McpServersSettings";
+import { providersRunningAsThemselves } from "../extensions/mcpServerList";
 import { ProviderToolingPanel } from "../extensions/ProviderToolingPanel";
 import type { ThemeController } from "../theme/useThemeController";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
@@ -258,14 +260,11 @@ import {
 } from "../harness/NativeHarnessRoutingPanel";
 import { modelRolePickerGroups, modelRoleProviderOptions } from "../harness/modelRoleOptions";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import {
-  DEFAULT_BROWSER_CAPTURES_PER_THREAD,
-  LOCAL_HOST_ID,
-  MAX_BROWSER_CAPTURES_PER_THREAD,
-} from "@octant/contracts";
+import { LOCAL_HOST_ID } from "@octant/contracts";
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import { ThemeAppearanceEditor } from "../theme/ThemeAppearanceEditor";
 import { AppUpdateSettings } from "../settings/AppUpdateSettings";
+import { BrowserCapturesSetting } from "../settings/BrowserCapturesSetting";
 import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
 import {
@@ -353,7 +352,10 @@ export interface SettingsViewProps {
   readonly visit?: number;
   /** The page last shown in this window, kept by the window; none while the index shows. */
   readonly lastPage?: RefObject<SettingsSectionId | undefined>;
-  readonly onResetLayout: () => void;
+  /** Resolves false when the layout could not be reset. */
+  readonly onResetLayout: () => void | Promise<boolean>;
+  /** Puts back the panes the last reset replaced; `false` when not all of them came back. */
+  readonly onUndoLayoutReset?: () => Promise<boolean>;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   /** May resolve to whether the host accepted the patch; a void result is read as accepted. */
@@ -418,7 +420,7 @@ export interface SettingsViewProps {
   readonly secretStoresClient?: SecretStoresClient;
   /** Settings › Computers & devices › Your servers; absent off this computer. */
   readonly shieldServersClient?: ShieldServersClient;
-  /** Settings › MCP & Connectors › Claude and Codex; absent off this computer. */
+  /** Settings › Claude and Codex; absent off this computer. */
   readonly providerToolingClient?: ProviderToolingClient;
   /** Checkout Projects on a registered server; absent off this computer. */
   readonly serverProjectsClient?: ServerProjectsClient;
@@ -457,8 +459,6 @@ export interface SettingsViewProps {
   readonly extensionClient?: ExtensionClient;
   /** Project names by Project id, to head the remembered tool approvals. */
   readonly projectNames?: ReadonlyMap<string, string>;
-  /** The checkout and folder Projects by id, which the hub grant's Act item can name. */
-  readonly actProjectNames?: ReadonlyMap<string, string>;
   readonly pickLocalPluginFolder?: () => Promise<
     Readonly<{ receiptId: string; displayName: string }> | undefined
   >;
@@ -513,7 +513,9 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   compaction: "How and when a long thread is compacted to make room.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   editor: "Where files open, how changes are drawn, and what terminals keep.",
-  connectors: "Connect services and MCP servers, and choose which tools agents can use.",
+  connectors: "Connect services, and choose which of their tools agents can use.",
+  "mcp-servers": "Every MCP server agents can use here, and a switch for each.",
+  "claude-codex": "Tools you add to Claude Code and Codex themselves, not to Octant.",
   skills: "Skills are instructions that teach agents a job. Choose which ones agents may use.",
   integrations: "The services Octant connects to on this computer.",
   browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
@@ -544,6 +546,19 @@ const ESCAPE_OWNERS =
  */
 function isDrawn(column: HTMLElement | null): boolean {
   return column !== null && getComputedStyle(column).display !== "none";
+}
+
+/** The name a setting has in search, on whichever page holds it. */
+function settingLabel(
+  sections: ReadonlyArray<SettingsSectionEntry>,
+  settingId: string | undefined,
+): string | undefined {
+  if (settingId === undefined) return undefined;
+  for (const section of sections) {
+    const found = section.settings.find((setting) => String(setting.id) === settingId);
+    if (found !== undefined) return found.label;
+  }
+  return undefined;
 }
 
 export function SettingsView(props: SettingsViewProps) {
@@ -1074,9 +1089,18 @@ export function SettingsView(props: SettingsViewProps) {
                   />
                 )}
               </div>
+              {hasQuery ? null : (
+                <SettingsLinkNotShown
+                  inBrowser={props.hostBridge === undefined}
+                  label={settingLabel(availableSections, route.focusedSetting)}
+                  page={contentRef}
+                  settingId={route.focusedSetting}
+                />
+              )}
               <SettingsPages page={hasQuery ? "search" : route.activeSection}>
                 {hasQuery ? (
                   <SettingsSearchResults
+                    inBrowser={props.hostBridge === undefined}
                     query={props.search}
                     results={searchResults}
                     sectionLabels={SECTION_PATHS}
@@ -1353,6 +1377,7 @@ function ActiveSectionContent({
           <BuiltInIntegrationsSection
             client={props.extensionClient}
             focusedSetting={focusedSetting}
+            onOpenConnectors={() => onApplyDeepLink({ section: "connectors" })}
           />
           {integrationEntryPoints.map((entryPoint) => (
             <PluginSettingsSection
@@ -1401,14 +1426,10 @@ function ActiveSectionContent({
           className="settings-section-stack"
           id="settings-instructions"
         >
-          <SettingsSection title="For every thread">
-            <div className="setgroup">
-              <OctantInstructionsSettings
-                client={props.octantInstructionsClient}
-                focusedSetting={focusedSetting}
-              />
-            </div>
-          </SettingsSection>
+          <OctantInstructionsSettings
+            client={props.octantInstructionsClient}
+            focusedSetting={focusedSetting}
+          />
         </section>
       );
     case "threads":
@@ -2155,6 +2176,7 @@ function ActiveSectionContent({
               client={hostControlClient}
               dataFolder={rows}
               dataFolderNotice={notice}
+              restoreBridge={props.hostBridge}
               threads={privacyThreadsFromSettings(props, { conversations: false })}
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             >
@@ -2190,26 +2212,11 @@ function ActiveSectionContent({
           />
           <SettingsSection title="Captures">
             <div className="setgroup">
-              <SettingRow
-                atDefault={
-                  props.settings.browserCapturesPerThread === DEFAULT_BROWSER_CAPTURES_PER_THREAD
-                }
-                defaultValue={String(DEFAULT_BROWSER_CAPTURES_PER_THREAD)}
-                description="Choosing fewer deletes the oldest screenshots and recordings for good."
+              <BrowserCapturesSetting
                 focused={focusedSetting === settingId("browser-captures-per-thread")}
-                label="Captures kept per thread"
-                scope="host"
-                settingId="browser-captures-per-thread"
-              >
-                <OctantNumberStepper
-                  field
-                  label="Captures kept per thread"
-                  max={MAX_BROWSER_CAPTURES_PER_THREAD}
-                  min={1}
-                  onChange={(value) => props.onSettingsChange({ browserCapturesPerThread: value })}
-                  value={props.settings.browserCapturesPerThread}
-                />
-              </SettingRow>
+                kept={props.settings.browserCapturesPerThread}
+                onSettingsChange={props.onSettingsChange}
+              />
             </div>
           </SettingsSection>
           <BrowserCaptureLimitSettings
@@ -2255,6 +2262,10 @@ function ActiveSectionContent({
           props={props}
         />
       );
+    case "mcp-servers":
+      return <McpServersSection onApplyDeepLink={onApplyDeepLink} props={props} />;
+    case "claude-codex":
+      return <ClaudeAndCodexSection onApplyDeepLink={onApplyDeepLink} props={props} />;
     case "skills":
       return <SkillsSection focusedSetting={focusedSetting} props={props} />;
     default:
@@ -2925,7 +2936,7 @@ function NotificationsSection({
   );
 }
 
-/** Settings › MCP & Connectors: curated connectors, MCP servers, package downloads, and Claude/Codex own tools. */
+/** Settings › Connectors: the services agents can use, cloud documents and package downloads. */
 function ConnectorsSection({
   focusedSetting,
   onApplyDeepLink,
@@ -2935,23 +2946,18 @@ function ConnectorsSection({
   return (
     <div className="settings-section-stack" id="settings-connectors">
       {props.extensionClient === undefined ? (
-        <SettingsSection title="MCP & Connectors">
-          <SettingsEmptyRow>
-            MCP &amp; Connectors are set up on the computer running Octant.
-          </SettingsEmptyRow>
+        <SettingsSection title="Connectors">
+          <SettingsEmptyRow>Connectors are set up on the computer running Octant.</SettingsEmptyRow>
         </SettingsSection>
       ) : (
         <ExtensionsSettingsView
           client={props.extensionClient}
-          {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
-          onOpenToolApprovals={() =>
-            onApplyDeepLink({ section: "permissions", setting: settingId("tool-approvals") })
-          }
+          onOpenIntegrations={() => onApplyDeepLink({ section: "integrations" })}
+          onOpenServers={() => onApplyDeepLink({ section: "mcp-servers" })}
           {...(props.cloudDocumentSetupClient === undefined ||
           props.hostBridge?.openBrowserExternal === undefined
             ? {}
             : {
-                focusCloudDocuments: focusedSetting === "cloud-documents",
                 cloudDocuments: (
                   <CloudDocumentSettings
                     client={props.cloudDocumentSetupClient}
@@ -2963,34 +2969,6 @@ function ConnectorsSection({
           {...(otherComputers === undefined ? {} : { otherComputers })}
           showHeading={false}
           surface="connectors"
-          {...(props.providerToolingClient === undefined || props.providerController === undefined
-            ? {}
-            : {
-                accountTools: (
-                  <ProviderToolingPanel
-                    accounts={props.providerController.instances.flatMap((instance) =>
-                      instance.driverKind === "claude" || instance.driverKind === "codex"
-                        ? [
-                            {
-                              id: String(instance.id),
-                              displayName: instance.displayName,
-                              driverKind: instance.driverKind,
-                              nativeSetup: instance.nativeSetup !== false,
-                            },
-                          ]
-                        : [],
-                    )}
-                    client={props.providerToolingClient}
-                    localHost
-                    onOpenRunAsItself={(accountId) =>
-                      onApplyDeepLink({
-                        section: "providers",
-                        setting: `provider-${accountId}-native-setup`,
-                      })
-                    }
-                  />
-                ),
-              })}
         />
       )}
       <SettingsSection title="Downloads">
@@ -3012,6 +2990,93 @@ function ConnectorsSection({
           <PackageDownloadDisclosure />
         </div>
       </SettingsSection>
+    </div>
+  );
+}
+
+/** The Claude Code and Codex accounts on this host, as the tooling page lists them. */
+function toolingAccounts(controller: SettingsViewProps["providerController"]) {
+  return (controller?.instances ?? []).flatMap((instance) =>
+    instance.driverKind === "claude" || instance.driverKind === "codex"
+      ? [
+          {
+            id: String(instance.id),
+            displayName: instance.displayName,
+            driverKind: instance.driverKind,
+            nativeSetup: instance.nativeSetup !== false,
+          },
+        ]
+      : [],
+  );
+}
+
+/** Settings › MCP servers: every server agents can use here, with a switch each. */
+function McpServersSection({
+  onApplyDeepLink,
+  props,
+}: Pick<SectionProps, "props"> & {
+  readonly onApplyDeepLink: (link: SettingsDeepLink) => void;
+}) {
+  const otherComputers = useHostFederationStack()?.transports;
+  const instances = props.providerController?.instances;
+  const ownProviders = useMemo(() => providersRunningAsThemselves(instances ?? []), [instances]);
+  return (
+    <div className="settings-section-stack" id="settings-mcp-servers">
+      {props.extensionClient === undefined ? (
+        <SettingsSection title="MCP servers">
+          <SettingsEmptyRow>
+            MCP servers are set up on the computer running Octant.
+          </SettingsEmptyRow>
+        </SettingsSection>
+      ) : (
+        <McpServersSettings
+          blockedTools={props.blockedToolsClient}
+          client={props.extensionClient}
+          onOpenClaudeAndCodex={() => onApplyDeepLink({ section: "claude-codex" })}
+          onOpenIntegrations={() => onApplyDeepLink({ section: "integrations" })}
+          onOpenToolApprovals={() =>
+            onApplyDeepLink({ section: "permissions", setting: settingId("tool-approvals") })
+          }
+          {...(otherComputers === undefined ? {} : { otherComputers })}
+          ownProviders={ownProviders}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Settings › Claude and Codex: what a person adds to those programs
+ * themselves. It is a page of its own because opening it asks each program for
+ * its list, and Claude Code starts its servers to answer.
+ */
+function ClaudeAndCodexSection({
+  onApplyDeepLink,
+  props,
+}: Pick<SectionProps, "props"> & {
+  readonly onApplyDeepLink: (link: SettingsDeepLink) => void;
+}) {
+  return (
+    <div className="settings-section-stack" id="settings-claude-codex">
+      {props.providerToolingClient === undefined || props.providerController === undefined ? (
+        <SettingsSection title="Claude and Codex">
+          <SettingsEmptyRow>
+            Tools for Claude Code and Codex are added on the computer running Octant.
+          </SettingsEmptyRow>
+        </SettingsSection>
+      ) : (
+        <ProviderToolingPanel
+          accounts={toolingAccounts(props.providerController)}
+          client={props.providerToolingClient}
+          localHost
+          onOpenRunAsItself={(accountId) =>
+            onApplyDeepLink({
+              section: "providers",
+              setting: `provider-${accountId}-native-setup`,
+            })
+          }
+        />
+      )}
     </div>
   );
 }
@@ -3171,7 +3236,7 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
   const opacity = Math.max(
     minOpacity,
     themeDraft?.glassTint ??
-      GLASS_TINT_DEFAULTS[resolvedMode][
+      GLASS_TINT_RESTS[resolvedMode][
         sidebarBackground.vibrancyMode === "strong" ? "strong" : "subtle"
       ],
   );
@@ -3318,6 +3383,11 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
       <div className="setgroup">
         {isAvailable("transcript-text-size") ? (
           <SettingRow
+            description={
+              <span className="settings-font-sample settings-font-sample--transcript">
+                Replies in a thread are set this large.
+              </span>
+            }
             focused={focusedSetting === settingId("transcript-text-size")}
             label="Transcript text size"
             scope="app"
@@ -3827,12 +3897,36 @@ const USAGE_PREFERENCE_IDS: ReadonlySet<string> = new Set([
   "usage-limit-snooze-by-default",
 ]);
 
+type LayoutAnswer = "reset" | "undone" | "partly-undone";
+
+const LAYOUT_ANSWERS: Readonly<Record<LayoutAnswer, string>> = {
+  reset: "Layout reset.",
+  undone: "Your panes are back.",
+  "partly-undone": "Not every pane could be put back.",
+};
+
 /** The layout resets, at the end of This computer. */
 function MaintenanceSection({ focusedSetting, props, capabilities }: MaintenanceSectionProps) {
   const resetBoundsAvailable = isSettingAvailable(
     findSetting(HOST_SECTION(), settingId("reset-window-bounds"))!,
     capabilities,
   );
+  // The panes are behind Settings, so the row is where a reset can be seen.
+  const [layout, setLayout] = useState<LayoutAnswer>();
+  const [layoutBusy, setLayoutBusy] = useState(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const undo = props.onUndoLayoutReset;
+  async function resetLayout() {
+    setLayout(undefined);
+    if ((await props.onResetLayout()) !== false) setLayout("reset");
+  }
+  async function undoReset(putBack: () => Promise<boolean>) {
+    setLayoutBusy(true);
+    // Undo leaves with its answer, so the keyboard goes back to the button beside it.
+    resetButton.current?.focus();
+    setLayout((await putBack()) ? "undone" : "partly-undone");
+    setLayoutBusy(false);
+  }
   return (
     <SettingsSection id="settings-maintenance" title="Maintenance">
       <div className="setgroup">
@@ -3842,18 +3936,34 @@ function MaintenanceSection({ focusedSetting, props, capabilities }: Maintenance
           more="Your threads and other layouts are kept. Sidebar and dock settings stay the same."
           focused={focusedSetting === settingId("reset-layout")}
           label="Pane layout"
+          result={layout === undefined ? undefined : LAYOUT_ANSWERS[layout]}
           scope="app"
           settingId="reset-layout"
         >
-          <OctantButton
-            aria-label="Reset pane layout"
-            className="settings-view__action"
-            onClick={props.onResetLayout}
-            type="button"
-            variant="secondary"
-          >
-            Reset
-          </OctantButton>
+          <div className="host-settings__controls">
+            {layout === "reset" && undo !== undefined ? (
+              <OctantButton
+                aria-label="Undo pane layout reset"
+                className="settings-view__action"
+                disabled={layoutBusy}
+                onClick={() => void undoReset(undo)}
+                type="button"
+                variant="ghost"
+              >
+                Undo
+              </OctantButton>
+            ) : null}
+            <OctantButton
+              aria-label="Reset pane layout"
+              className="settings-view__action"
+              ref={resetButton}
+              onClick={() => void resetLayout()}
+              type="button"
+              variant="secondary"
+            >
+              Reset
+            </OctantButton>
+          </div>
         </SettingRow>
         {resetBoundsAvailable ? (
           <SettingRow

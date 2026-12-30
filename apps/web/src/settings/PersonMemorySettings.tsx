@@ -391,7 +391,6 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             </SettingRow>
           ))}
           <SettingRow
-            description="Nothing is learned from threads in the Project you choose."
             focused={props.focusedSetting === "person-memory-exclude"}
             label="Keep a Project out"
             scope="host"
@@ -555,7 +554,7 @@ function PersonMemorySyncSettings({
     ? `Off here; reconnect to ${sync.unconfirmedComputers.join(", ")} to deliver a pending erasure.`
     : !configurable
       ? "Off here; turn it on in a window on the computer itself."
-      : "Off here; choose one of your computers to keep the redacted notes they share.";
+      : "Off here. Choose one of your computers to keep the shared notes.";
 
   // Enable sync leaves the row as sync turns on, so focus goes to the button
   // that takes its place.
@@ -638,7 +637,8 @@ function PersonMemorySyncSettings({
               ? undefined
               : configurable
                 ? [
-                    "Only your own computers take part, and the notes go between them over a direct private connection.",
+                    "Only your own computers take part.",
+                    "Secrets are left out of the notes, which go over a direct private connection.",
                     ...(howToLink === undefined ? [] : [howToLink]),
                   ].join(" ")
                 : sync.pendingErasure
@@ -694,7 +694,7 @@ function PersonMemorySyncSettings({
           : null}
         {primary && configurable ? (
           <SettingRow
-            description="Only your own computers, sharing redacted notes over a direct private connection."
+            description="Only your own computers, over a direct private connection, with secrets left out."
             focused={focusedSetting === "person-memory-sync-enroll"}
             label="Allow another computer"
             more={howToLink}

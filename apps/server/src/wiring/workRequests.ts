@@ -2,7 +2,6 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
 import { decisionKeyFor } from "../turnDecisions/decisionHistory";
 import { FolderlessDecisionSuggestions } from "../turnDecisions/folderlessDecisionSuggestions";
-import type { HubActScopeSlot } from "../hub/hubActScope";
 import { randomUUID } from "node:crypto";
 import {
   decodeAgentRunParentThreadId,
@@ -109,8 +108,6 @@ import type { WorkFilesWiring } from "./workFiles";
 
 export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
   readonly threadSecrets: Pick<ThreadSecretService, "waiting">;
-  /** The member's Act item for its hub, bound by the hub side after this is built. */
-  readonly hubActScopeSlot: HubActScopeSlot;
   /** The model side of a decision's second opinion, built where the configured drivers are. */
   readonly decisionReviewModelPort: Pick<
     DecisionReviewDependencies,
@@ -190,7 +187,6 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
 export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const {
     readWindowReach,
-    hubActScopeSlot,
     agentRunInteractions,
     agentRunOrchestration,
     agentRunPersistence,
@@ -294,11 +290,6 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     service: workRequestApplication,
     windowAuthorityStore,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
-    hubActScope: hubActScopeSlot.current,
-    requestProjectId: (requestId) => {
-      const projectId = workRequestService.lookup(requestId)?.projectId;
-      return projectId === undefined ? undefined : String(projectId);
-    },
   });
   // Whether a window may open a Work or Code parent: the project binding, not
   // the harness session route, which also requires the thread to be the open
@@ -800,7 +791,6 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           }));
       },
       routineThreadIds,
-      hubActScope: hubActScopeSlot.current,
     }),
     windowAuthorityStore,
   });
@@ -812,7 +802,6 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   );
   const folderThreadRoutes = createFolderThreadRouteHandler({
     readPositions: (mode) => deps.threadReadPositionService.positions(mode),
-    hubActScope: hubActScopeSlot.current,
     service: {
       bootstrap: (windowId) => folderThreadServiceWithWorkflows.bootstrap(windowId),
       navigation: (windowId) => folderThreadServiceWithWorkflows.navigation(windowId),

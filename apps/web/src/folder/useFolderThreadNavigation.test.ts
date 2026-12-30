@@ -5,6 +5,7 @@ import {
 } from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { sidebarThreadsWithWorkers } from "../checkout/coordinatorWorkerListing";
 import { buildReviewEntries } from "../review/reviewModel";
 import { createThreadReadSync } from "../threads/threadReadSync";
 import {
@@ -747,6 +748,107 @@ describe("Folder threads' read state", () => {
     // Read cursor at 5 (caught up to the notable reply) + routine turn at 6 -> stays read.
     act(() => store.mark(String(threadId), 5));
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+    unmount();
+  });
+
+  it("preserves cross-mode coordinatorMode through useFolderThreadNavigation and defaults same-mode Work workers to work", async () => {
+    const codeCoordId = decodeThreadId("10000000-0000-4000-8000-000000000501");
+    const workCoordId = decodeThreadId("10000000-0000-4000-8000-000000000502");
+    const crossModeWorkerId = decodeThreadId("10000000-0000-4000-8000-000000000503");
+    const sameModeWorkerId = decodeThreadId("10000000-0000-4000-8000-000000000504");
+
+    const collidingWorkCoordinator = decodeThreadWithFolderGrant({
+      ...folderThread(),
+      id: codeCoordId,
+      title: "Colliding Work coordinator",
+    });
+    const workCoordinator = decodeThreadWithFolderGrant({
+      ...folderThread(),
+      id: workCoordId,
+      title: "Work docs lead",
+    });
+    const crossModeWorker = decodeThreadWithFolderGrant({
+      ...folderThread(),
+      id: crossModeWorkerId,
+      title: "Code-owned Work worker",
+      coordinatorThreadId: codeCoordId,
+      coordinatorMode: "code",
+    });
+    const sameModeWorker = decodeThreadWithFolderGrant({
+      ...folderThread(),
+      id: sameModeWorkerId,
+      title: "Work-owned Work worker",
+      coordinatorThreadId: workCoordId,
+    });
+
+    const bootstrap = vi.fn(async () =>
+      decodeFolderThreadBootstrap({
+        threads: [collidingWorkCoordinator, workCoordinator, crossModeWorker, sameModeWorker],
+        runtime: [
+          { threadId: crossModeWorkerId, executing: true },
+          { threadId: sameModeWorkerId, executing: true },
+        ],
+        coordinatorThreadIds: [codeCoordId, workCoordId],
+      }),
+    );
+
+    const { result, unmount } = renderHook(() =>
+      useFolderThreadNavigation({ bootstrap, navigation: bootstrap }, { navigationRefreshMs: 0 }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const builtCrossMode = result.current.navigation.find(
+      (row) => row.threadId === String(crossModeWorkerId),
+    );
+    const builtSameMode = result.current.navigation.find(
+      (row) => row.threadId === String(sameModeWorkerId),
+    );
+    expect(builtCrossMode).toMatchObject({
+      coordinatorThreadId: String(codeCoordId),
+      coordinatorMode: "code",
+      activity: "working",
+    });
+    // Cross-mode worker must not borrow a same-ID Work coordinator's title.
+    expect(builtCrossMode?.coordinatorTitle).toBeUndefined();
+    expect(builtSameMode).toMatchObject({
+      coordinatorThreadId: String(workCoordId),
+      coordinatorMode: "work",
+      coordinatorTitle: "Work docs lead",
+      activity: "working",
+    });
+
+    const listing = sidebarThreadsWithWorkers(
+      [
+        {
+          threadId: String(codeCoordId),
+          title: "Code release coordinator",
+          projectId: "code-project",
+          coordinator: true,
+          mode: "code",
+        },
+        ...result.current.navigation.map((row) => ({ ...row, mode: "work" as const })),
+      ],
+      { coordinatorWorkerListing: { sidebar: false, board: false } },
+    );
+
+    // Both workers stay hidden when Show workers is off, and each counts on its true mode owner.
+    expect(listing.threads.map((row) => `${row.mode}:${row.threadId}`)).toEqual([
+      `code:${String(codeCoordId)}`,
+      `work:${String(codeCoordId)}`,
+      `work:${String(workCoordId)}`,
+    ]);
+    expect(
+      listing.threads.find((row) => row.mode === "code" && row.threadId === String(codeCoordId))
+        ?.hiddenWorkers,
+    ).toEqual({ working: 1, attention: 0 });
+    expect(
+      listing.threads.find((row) => row.mode === "work" && row.threadId === String(codeCoordId))
+        ?.hiddenWorkers,
+    ).toBeUndefined();
+    expect(
+      listing.threads.find((row) => row.mode === "work" && row.threadId === String(workCoordId))
+        ?.hiddenWorkers,
+    ).toEqual({ working: 1, attention: 0 });
     unmount();
   });
 });

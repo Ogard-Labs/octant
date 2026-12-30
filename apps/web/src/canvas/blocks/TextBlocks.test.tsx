@@ -6,6 +6,7 @@ import {
   decodeCanvasBlockId,
   type CanvasBlock,
 } from "@octant/contracts/canvas";
+import { CANVAS_DOCUMENT_STARTER_TEXT } from "@octant/domain/canvas-quick-starts";
 import { installProseMirrorDom } from "../editor/proseMirrorDom.test-support";
 import { TextBlocks, toggleMarkdownTaskCheckbox } from "./TextBlocks";
 
@@ -27,6 +28,32 @@ describe("TextBlocks", () => {
       .map((link) => link.getAttribute("href"))
       .filter((href): href is string => href !== null);
     expect(hrefs).toEqual(["https://example.com/"]);
+  });
+
+  it("draws a new document's line as a hint and opens an empty editor over it", async () => {
+    const block: Extract<CanvasBlock, { readonly kind: "rich-text" }> = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      blockId: decodeCanvasBlockId("text-1"),
+      text: CANVAS_DOCUMENT_STARTER_TEXT,
+    };
+    const onUpdateBlock = vi.fn();
+    render(<TextBlocks block={block} editRuntime={{ onUpdateBlock }} />);
+    const hint = screen.getByText(CANVAS_DOCUMENT_STARTER_TEXT);
+    expect(hint.closest("[data-unwritten]")).not.toBeNull();
+    fireEvent.click(hint);
+    await waitFor(() =>
+      expect(screen.getByRole("textbox")).toHaveAttribute(
+        "data-placeholder",
+        CANVAS_DOCUMENT_STARTER_TEXT,
+      ),
+    );
+    expect(screen.getByRole("textbox")).toHaveTextContent("");
+    // Leaving without a word written changes nothing and refuses nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+    expect(screen.getByText(CANVAS_DOCUMENT_STARTER_TEXT)).toBeInTheDocument();
   });
 
   it("draws each speaker of a saved conversation as a label above the message", () => {

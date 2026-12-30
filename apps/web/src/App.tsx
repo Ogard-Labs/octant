@@ -1,3 +1,4 @@
+import type { AutomationCatalogSource } from "./app/ReaderPagesContainer";
 import {
   defaultDraftScope,
   TEXT_WELCOME_KEY,
@@ -151,7 +152,6 @@ import {
   type AgentProfileClient,
   type RemoteSessionBridge,
   type AutomationClient,
-  type OwnerUnlockNotGiven,
 } from "@octant/client-runtime";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import { useCloudDocuments } from "./cloudDocuments/useCloudDocuments";
@@ -328,6 +328,7 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
+import { promptTitle } from "@octant/domain/thread-title-policy";
 import { lastTurnTimes } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import {
@@ -363,7 +364,8 @@ import "./styles/panels.css";
 // The shared component/material layer loads last so its assignments win.
 import "./styles/components.css";
 import { countRunningThreads } from "./shell/runningThreadCount";
-import { sidebarFinishedThreads } from "./shell/runningNow";
+import { sidebarFailedThreads, sidebarFinishedThreads } from "./shell/runningNow";
+import { FailedThreadsContext } from "./threadBoard/failedThreads";
 import { createFocusedDockTool } from "./shell/dockBarControls";
 import { THREAD_MOVE_ASKED_EVENT } from "./shell/environmentCardHost";
 import { SettingsLoading } from "./shell/SettingsLoading";
@@ -797,6 +799,7 @@ import {
   workerListingFor,
   WORKERS_UNLISTED,
 } from "./checkout/coordinatorWorkerListing";
+import { sidebarThreadKey } from "./projects/projectThreadGrouping";
 import { CoordinatorProgressPrivacyContext } from "./projects/useWorkingRowLine";
 import {
   readCoordinatorFilter,
@@ -1048,6 +1051,11 @@ const PrepareShutdown = lazy(() =>
 const MoveThreadToProjectDialog = lazy(() =>
   import("./projects/MoveThreadToProjectDialog").then(({ MoveThreadToProjectDialog }) => ({
     default: MoveThreadToProjectDialog,
+  })),
+);
+const ArchiveProjectDialog = lazy(() =>
+  import("./projects/ArchiveProjectDialog").then(({ ArchiveProjectDialog }) => ({
+    default: ArchiveProjectDialog,
   })),
 );
 const PromoteScratchProjectDialog = lazy(() =>
@@ -1672,6 +1680,8 @@ function LaunchedShell(
   // The Move to Project request the sidebar's dialog answers; the Code
   // Environment asks through the same action rather than a second surface.
   const [moveRequest, setMoveRequest] = useState<ThreadMoveRequest | undefined>(undefined);
+  // The Project a person asked to archive, while the question about it stands.
+  const [archiveProjectId, setArchiveProjectId] = useState<ProjectId | undefined>(undefined);
   // The Turn into Project request for a thread living in a scratch folder.
   const [promoteScratchRequest, setPromoteScratchRequest] = useState<
     PromoteScratchProjectRequest | undefined
@@ -3388,9 +3398,6 @@ function LaunchedShell(
       hostName: slot.displayName,
       origin: slot.origin,
       bridge: slot.bridge,
-      throughHub:
-        hostFederationLifecycle?.list().find((snapshot) => snapshot.hostId === hostId)?.through ===
-        "hub",
     };
     // The transport slot changes in place; the revision says when to look again.
   }, [
@@ -3504,11 +3511,7 @@ function LaunchedShell(
             ? {}
             : { fetch: pairedComputerFetch }),
         },
-        // A computer that admitted this device through the hub forwards only a
-        // thread's running server, and takes the port from its own listing.
-        host.throughHub
-          ? { surface: "running-services", listenerId: service.listenerId }
-          : Number(service.port),
+        Number(service.port),
       );
     };
   }, [runningServicesRemoteHost, remoteServerLiveOpener, federation, pairedComputerFetch]);
@@ -4001,6 +4004,25 @@ function LaunchedShell(
     if (activeCheckoutThreadId === undefined || readsWait) return;
     markCheckoutThreadRead(activeCheckoutThreadId);
   }, [activeCheckoutThreadId, markCheckoutThreadRead, readsWait]);
+  // The same for a Work and a Chat thread: one marked unread while a page
+  // covered it was still open behind the page, so nothing loaded again to read
+  // it. Their marks change with every list read, so the newest is held here.
+  const markOthersRead = useRef({
+    folder: folderThreadNavigation.markThreadRead,
+    folderless: folderlessThreadController.markThreadRead,
+  });
+  markOthersRead.current = {
+    folder: folderThreadNavigation.markThreadRead,
+    folderless: folderlessThreadController.markThreadRead,
+  };
+  useEffect(() => {
+    if (activeFolderThreadId === undefined || readsWait) return;
+    markOthersRead.current.folder(String(activeFolderThreadId));
+  }, [activeFolderThreadId, readsWait]);
+  useEffect(() => {
+    if (activeFolderlessThreadId === undefined || readsWait) return;
+    markOthersRead.current.folderless(activeFolderlessThreadId);
+  }, [activeFolderlessThreadId, readsWait]);
   const openCheckoutThreadIds = useMemo(
     () =>
       controller.workspace === undefined
@@ -5532,6 +5554,11 @@ function LaunchedShell(
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
   });
+  // Any Project can be archived from the sidebar, not only one of the kind the
+  // thread in front belongs to.
+  const archiveProject = projectController.allProjects.find(
+    (project) => String(project.id) === String(archiveProjectId),
+  );
   // The Project controller makes a new setter each render; the thread's trust
   // prompt reads the latest through this ref so the services stay stable.
   const setProjectNativeProvidersRef = useRef(projectController.setNativeProviders);
@@ -6250,6 +6277,20 @@ function LaunchedShell(
     ],
   );
   const agentProfiles = useAgentProfiles(agentProfileClient);
+  // A new automation starts on the model a new thread of its kind starts on.
+  const checkoutDefaultModel = checkoutThreadController.bootstrap?.settings.defaultModel;
+  const automationDefaultModels = useMemo<AutomationCatalogSource["defaultModels"]>(
+    () => ({
+      ...(firstRunFolderlessDefault === undefined
+        ? {}
+        : { [THREAD_ROUTE.text]: firstRunFolderlessDefault }),
+      ...(firstRunWorkModel === undefined ? {} : { [THREAD_ROUTE.folder]: firstRunWorkModel }),
+      ...(checkoutDefaultModel === undefined
+        ? {}
+        : { [THREAD_ROUTE.checkout]: checkoutDefaultModel }),
+    }),
+    [checkoutDefaultModel, firstRunFolderlessDefault, firstRunWorkModel],
+  );
   const automationCatalogSource = useMemo(
     () =>
       !automationCenterOpen
@@ -6263,6 +6304,7 @@ function LaunchedShell(
             folderlessProviderChoices,
             workProviderChoices,
             codeProviderChoices,
+            defaultModels: automationDefaultModels,
             ...(checkoutThreadController.bootstrap === undefined
               ? {}
               : { checkoutThreadBootstrap: checkoutThreadController.bootstrap }),
@@ -6278,6 +6320,7 @@ function LaunchedShell(
       folderlessProviderChoices,
       workProviderChoices,
       codeProviderChoices,
+      automationDefaultModels,
       checkoutThreadController.bootstrap,
       serverCheckoutProjects.projects,
       serverCheckoutProjects.folderProjects,
@@ -6374,7 +6417,6 @@ function LaunchedShell(
       sessionCompaction,
     ],
   );
-  const canCreateFolderThread = workProviderChoice !== undefined;
   const enabledProjectTypes = new Set(
     enabledModes(controller.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true }),
   );
@@ -7728,15 +7770,27 @@ function LaunchedShell(
     const codeCoordinatorTitles = new Map(
       checkoutThreadController.navigation
         .filter((thread) => thread.coordinator === true || thread.projectConversation === true)
-        .map((thread) => [String(thread.threadId), thread.title]),
+        .map((thread) => [
+          String(thread.threadId),
+          thread.projectConversation === true ? "Project conversation" : thread.title,
+        ]),
     );
     const workerLineage = (
       coordinatorThreadId: ThreadId | undefined,
-    ): Pick<ThreadNavigationItem, "coordinatorThreadId" | "coordinatorTitle"> => {
+      coordinatorMode: ThreadRoute | undefined,
+    ): Pick<
+      ThreadNavigationItem,
+      "coordinatorThreadId" | "coordinatorMode" | "coordinatorTitle"
+    > => {
       if (coordinatorThreadId === undefined) return {};
-      const coordinatorTitle = codeCoordinatorTitles.get(String(coordinatorThreadId));
+      const resolvedMode = coordinatorMode ?? THREAD_ROUTE.checkout;
+      const coordinatorTitle =
+        resolvedMode === THREAD_ROUTE.checkout
+          ? codeCoordinatorTitles.get(String(coordinatorThreadId))
+          : undefined;
       return {
         coordinatorThreadId: String(coordinatorThreadId),
+        coordinatorMode: resolvedMode,
         ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
       };
     };
@@ -7789,12 +7843,19 @@ function LaunchedShell(
             ...(thread.coordinator === true || thread.projectConversation === true
               ? { coordinator: true }
               : {}),
-            ...(thread.projectConversation === true ? { projectConversation: true } : {}),
+            ...(thread.projectConversation === true
+              ? {
+                  projectConversation: true,
+                  ...(thread.projectConversationUsed === undefined
+                    ? {}
+                    : { projectConversationUsed: thread.projectConversationUsed }),
+                }
+              : {}),
             ...(thread.planner === true ? { planner: true } : {}),
             ...(thread.coordinatorProgress === undefined
               ? {}
               : { coordinatorProgress: thread.coordinatorProgress }),
-            ...workerLineage(thread.coordinatorThreadId),
+            ...workerLineage(thread.coordinatorThreadId, thread.coordinatorMode),
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),
@@ -7824,45 +7885,50 @@ function LaunchedShell(
     });
     const folderProjectThreads = listedFolderThreads.map(restingFolderThread);
     const folderPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
-    // Workers the person has not asked to see in the sidebar stay out of the
-    // list but still count on their coordinator's row, consistently across
-    // Code and Work. Permanent Project conversations remain outside thread lists
-    // per the workspace specification (their Project row represents them until a
-    // dedicated shortcut layout lists them), while the independent Project
-    // conversations visibility toggle hides both any listed Project conversation
-    // rows and the Project-row progress summary. Everything else that reads
-    // threads (Needs you, search, Inbox, the Agents dock) keeps the full lists.
-    const { threads: checkoutSidebarThreads, hiddenProjectWorkers: checkoutHiddenWorkers } =
-      sidebarThreadsWithWorkers(
-        checkoutProjectThreads,
-        checkoutThreadController.bootstrap?.settings,
-        checkoutThreadController.bootstrap?.projectConversationIds,
-      );
-    const folderProjectConversationIds = folderThreadNavigation.navigation
-      .filter((thread) => thread.projectConversation === true)
-      .map((thread) => thread.threadId);
-    const { threads: folderSidebarThreads, hiddenProjectWorkers: folderHiddenWorkers } =
-      sidebarThreadsWithWorkers(
-        folderProjectThreads,
-        checkoutThreadController.bootstrap?.settings,
-        folderProjectConversationIds,
-      );
-    const hiddenProjectWorkers = new Map<
-      string,
-      NonNullable<ThreadNavigationItem["hiddenWorkers"]>
-    >(checkoutHiddenWorkers);
-    for (const [projectId, counts] of folderHiddenWorkers) {
-      const existing = hiddenProjectWorkers.get(projectId);
-      hiddenProjectWorkers.set(
-        projectId,
-        existing === undefined
-          ? counts
-          : {
-              working: existing.working + counts.working,
-              attention: existing.attention + counts.attention,
-            },
-      );
-    }
+    // Workers the person has not asked to see in the sidebar stay out of
+    // routine rows but still count on their coordinator's row, consistently
+    // across Code and Work. Bound permanent Project conversations flow into
+    // the sidebar lists (controlled independently by the Project conversations
+    // filter; untouched Projects never populate Activity), while
+    // `checkoutProjectThreads` and `folderProjectThreads` stay ordinary-only
+    // for Project Overview, Board, Search, Palette, and thread counts.
+    // Hidden workers that currently need a decision are kept in
+    // `hiddenAttentionWorkers` so Activity Needs you and hidden-owner views
+    // retain one actionable route.
+    const checkoutModeThreads: ReadonlyArray<ThreadNavigationItem> =
+      allCheckoutNavigationThreads.map((thread) => ({
+        ...thread,
+        mode: THREAD_ROUTE.checkout,
+      }));
+    const folderModeThreads: ReadonlyArray<ThreadNavigationItem> = folderPaneThreads.map(
+      (thread) => ({
+        ...thread,
+        mode: THREAD_ROUTE.folder,
+      }),
+    );
+    const combinedProjectConversationKeys = [
+      ...(checkoutThreadController.bootstrap?.projectConversationIds ?? []).map((id) =>
+        sidebarThreadKey(THREAD_ROUTE.checkout, String(id)),
+      ),
+      ...folderModeThreads
+        .filter((thread) => thread.projectConversation === true)
+        .map((thread) => sidebarThreadKey(THREAD_ROUTE.folder, thread.threadId)),
+    ];
+    const {
+      threads: combinedSidebarThreads,
+      hiddenProjectWorkers,
+      hiddenAttentionWorkers,
+    } = sidebarThreadsWithWorkers(
+      [...checkoutModeThreads, ...folderModeThreads],
+      checkoutThreadController.bootstrap?.settings,
+      combinedProjectConversationKeys,
+    );
+    const checkoutSidebarThreads = combinedSidebarThreads.filter(
+      (thread) => thread.mode === THREAD_ROUTE.checkout,
+    );
+    const folderSidebarThreads = combinedSidebarThreads.filter(
+      (thread) => thread.mode === THREAD_ROUTE.folder,
+    );
     const sidebarFilterOptions = {
       onlyCoordinators: coordinatorFilter,
       showProjectConversations: coordinatorVisibility.projectConversations,
@@ -7966,8 +8032,10 @@ function LaunchedShell(
           .map((t) => String(t.projectId)),
       ]),
       checkoutProjectThreads,
+      checkoutPaneThreads: allCheckoutNavigationThreads,
       checkoutSidebarThreads,
       hiddenProjectWorkers,
+      hiddenAttentionWorkers,
       projectCoordinatorProgress: new Map([
         ...checkoutThreadController.navigation
           .filter(
@@ -8126,6 +8194,14 @@ function LaunchedShell(
     () => sidebarFinishedThreads(workingNowThreads, navigationModel.checkoutSidebarThreads),
     [navigationModel, workingNowThreads],
   );
+  const failedThreads = useMemo(
+    () => sidebarFailedThreads(workingNowThreads, navigationModel.checkoutSidebarThreads),
+    [navigationModel, workingNowThreads],
+  );
+  const failedThreadIds = useMemo(
+    () => new Set(failedThreads.map(({ thread }) => thread.threadId)),
+    [failedThreads],
+  );
   // Pinned Code rows have their own checkout details on Home.
   const pinnableThreads = useMemo(
     () =>
@@ -8151,17 +8227,6 @@ function LaunchedShell(
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
     () => projectNamesWithNoProject(projectController.allProjects),
-    [projectController.allProjects],
-  );
-  // Only checkout and folder Projects: Act governs thread starts there, and a Chat
-  // Project offered under Act would be a setting nothing reads.
-  const actProjectNamesById = useMemo(
-    () =>
-      new Map(
-        projectController.allProjects
-          .filter((project) => project.type !== THREAD_ROUTE.text && !isScratchProject(project))
-          .map((project) => [String(project.id), project.name]),
-      ),
     [projectController.allProjects],
   );
   const workingNowProjectNames = useMemo(
@@ -8233,6 +8298,20 @@ function LaunchedShell(
           void checkoutThreadController.wakeThread(decodeThreadId(threadId));
       },
       [THREAD_ROUTE.folder]: wakeFolderThreadIfDue,
+    },
+    readIfInFront: {
+      [THREAD_ROUTE.text](threadId) {
+        if (activeFolderlessThreadId !== undefined && String(activeFolderlessThreadId) === threadId)
+          folderlessThreadController.markThreadRead(activeFolderlessThreadId);
+      },
+      [THREAD_ROUTE.checkout](threadId) {
+        if (activeCheckoutThreadId !== undefined && String(activeCheckoutThreadId) === threadId)
+          markCheckoutThreadRead(activeCheckoutThreadId);
+      },
+      [THREAD_ROUTE.folder](threadId) {
+        if (activeFolderThreadId !== undefined && String(activeFolderThreadId) === threadId)
+          folderThreadNavigation.markThreadRead(threadId);
+      },
     },
   });
   function expandMenuBarNavigator() {
@@ -8316,7 +8395,7 @@ function LaunchedShell(
   function mergeProjectPullRequest(
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ): Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven> {
+  ): Promise<CodeProjectPullRequestMergeOutcome> {
     const selected = selectedProjectPullRequest;
     const merge = checkoutThreadClient.mergeProjectPullRequest;
     if (selected === undefined || merge === undefined || headSha === "") {
@@ -8417,7 +8496,6 @@ function LaunchedShell(
     enterZen: zen.enterZen,
     focusPane: controller.focusPane,
     handleCreateMemoryProjectThread,
-    handleCreateFolderThread,
     handleDraftCreateCheckoutThread,
     handleDraftCreateThread,
     handleSelectCreateHost: chooseDraftComputer,
@@ -8545,6 +8623,7 @@ function LaunchedShell(
     openReviewForThread,
     openCitedFileForThread,
     openRunningService,
+    moveDraftToProject,
     openSavedNewThreadDraft,
     startBlankDraft,
     openSelectedProject,
@@ -8637,6 +8716,7 @@ function LaunchedShell(
     setPreviewContextWidth,
     setDockWidthChosen,
     setProjectArchived: projectController.setArchived,
+    askToArchiveProject: setArchiveProjectId,
     setProjectColor: projectController.setColor,
     setProjectProviderPolicy: projectController.setProviderPolicy,
     setProjectCrossProjectThreadReads: projectController.setCrossProjectThreadReads,
@@ -8837,9 +8917,10 @@ function LaunchedShell(
       needYou: inboxCount,
       includesNonThreads: nonThreadInboxCount > 0,
       working: runningThreadCount,
+      failed: failedThreads.length,
       finished: finishedThreads.length,
     }),
-    [finishedThreads, runningThreadCount, inboxCount, nonThreadInboxCount],
+    [failedThreads, finishedThreads, runningThreadCount, inboxCount, nonThreadInboxCount],
   );
   const homeActiveCodeProjects = useMemo(
     () =>
@@ -8857,6 +8938,7 @@ function LaunchedShell(
     actions,
     activeMode,
     allProjectNames: projectNamesById,
+    allProjects,
     threadBoardAvailable,
     activePaneId,
     agentRunClient,
@@ -8909,6 +8991,7 @@ function LaunchedShell(
     workingNowProjectNames,
     workingNowProviders,
     workingNowThreads,
+    failedThreads,
     finishedThreads,
     pinnableThreads,
     workRequestClient,
@@ -9819,7 +9902,7 @@ function LaunchedShell(
   function threadRestRow(mode: ThreadRoute, threadId: string): ThreadNavigationItem | undefined {
     const rows =
       mode === THREAD_ROUTE.checkout
-        ? navigationModel.checkoutProjectThreads
+        ? (navigationModel.checkoutPaneThreads ?? navigationModel.checkoutProjectThreads)
         : mode === THREAD_ROUTE.folder
           ? navigationModel.folderPaneThreads
           : folderlessThreadController.status === "ready"
@@ -10440,6 +10523,24 @@ function LaunchedShell(
   }
 
   /**
+   * Takes the open draft to a Project of the other kind. Each kind has a draft
+   * of its own, so the words and files are kept first and taken in there. What
+   * the other kind cannot take stays under Drafts.
+   */
+  async function moveDraftToProject(mode: ThreadRoute, projectId: ProjectId): Promise<void> {
+    const type = projectController.allProjects.find((project) => project.id === projectId)?.type;
+    if (type === undefined) return;
+    const kept = await resetNewTaskDraft(mode);
+    if (kept.status === "nothing") {
+      await openDraftInProject(projectId);
+    } else if (kept.status === "kept") {
+      const { entry } = kept;
+      const takeIn = { ...entry, source: { ...entry.source, mode: type } };
+      await openDraftInProject(projectId, { takeIn });
+    }
+  }
+
+  /**
    * A Draft row opens its draft in New thread, in the Project it was kept
    * from. What the composer held is kept first, then the draft is taken in.
    */
@@ -10570,6 +10671,10 @@ function LaunchedShell(
             openPairedComputerThread: openPairedComputerThreadLatest,
           }}
           pairedRefreshTicks={pairedRefreshTicks}
+          waiting={unlistedWaiting}
+          {...(answeredRead.read.status === "ready"
+            ? { requests: answeredRead.read.requests }
+            : {})}
         />
       </Suspense>
     );
@@ -11114,30 +11219,6 @@ function LaunchedShell(
     }
   }
 
-  async function handleCreateFolderThread(
-    projectId: ProjectId,
-    prompt: string,
-    images?: ReadonlyArray<File>,
-    threadMentionIds?: ReadonlyArray<import("@octant/contracts").MentionableThreadId>,
-    modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
-  ): Promise<boolean> {
-    const project = projectController.allProjects.find(
-      (candidate) =>
-        candidate.type === THREAD_ROUTE.folder &&
-        candidate.lifecycle === "active" &&
-        candidate.id === projectId,
-    );
-    if (!project || projectController.availabilityByProject.get(project.id)?.status !== "available")
-      return false;
-    return handleDraftCreateThread(
-      { fromProject: THREAD_ROUTE.folder, modelOptionValues },
-      prompt,
-      projectId,
-      images,
-      threadMentionIds,
-    );
-  }
-
   async function stageWorkImages(
     threadId: ThreadId,
     images: ReadonlyArray<File>,
@@ -11201,7 +11282,7 @@ function LaunchedShell(
     }
     return createToolsOffConversation(prompt, selection, {
       mode: THREAD_ROUTE.checkout,
-      title: prompt.length > 60 ? prompt.slice(0, 57) + "…" : prompt,
+      title: promptTitle(prompt),
       onRefuse: (message, owner) => setDraftError(message, owner ?? THREAD_ROUTE.checkout),
       onCreated: () => {
         if (generation === newTaskDrafts.generation(scope))
@@ -11475,9 +11556,7 @@ function LaunchedShell(
         return false;
       }
       const timestamp = new Date().toISOString();
-      const title =
-        plannerReview?.proposal.title ??
-        (input.prompt.length > 60 ? `${input.prompt.slice(0, 57)}…` : input.prompt);
+      const title = plannerReview?.proposal.title ?? promptTitle(input.prompt);
       if (input.scratch === true) {
         // No Project is explicit. Never fall back to the last bound folder, or
         // create a private folder for an unsupported start.
@@ -11796,7 +11875,7 @@ function LaunchedShell(
       | ThreadRoute
       | typeof TEXT_WELCOME_KEY
       | {
-          readonly fromProject: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
+          readonly fromProject: typeof THREAD_ROUTE.text;
           readonly modelOptionValues:
             | import("@octant/contracts/providers").ProviderModelOptionValues
             | undefined;
@@ -11914,7 +11993,7 @@ function LaunchedShell(
           );
           return false;
         }
-        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const title = promptTitle(prompt);
         const folderlessThreadDraftProjectId =
           draftProjectId ??
           (controller.workspace === undefined || activePaneId === undefined
@@ -12151,7 +12230,7 @@ function LaunchedShell(
           return false;
         }
         const timestamp = new Date().toISOString();
-        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const title = promptTitle(prompt);
         const operationId = decodeCodeOperationId(crypto.randomUUID());
         attempt = await reserveFirstSend(
           source,
@@ -12249,13 +12328,13 @@ function LaunchedShell(
         if (destinationHostId === undefined) return false;
         // Sent before the composer could name an access level. What it falls back
         // on may have arrived since, but the person has not seen it.
-        if (!overview && folderThreadAccess === undefined && folderSettings.status === "loading") {
+        if (folderThreadAccess === undefined && folderSettings.status === "loading") {
           showDraftError(codeUnavailableMessage({ status: "loading" }));
           return false;
         }
         const providerInstanceId = workProviderChoice?.instanceId;
         const modelId = workProviderChoice?.modelId;
-        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const title = promptTitle(prompt);
         const useScratchFolder =
           draftProjectId === undefined &&
           String(destinationHostId) === String(LOCAL_HOST_ID) &&
@@ -12716,7 +12795,12 @@ function LaunchedShell(
     read: () =>
       (
         [
-          [THREAD_ROUTE.checkout, navigationModel.checkoutSidebarThreads],
+          [
+            THREAD_ROUTE.checkout,
+            navigationModel.checkoutSidebarThreads.filter(
+              (row) => row.projectConversation !== true,
+            ),
+          ],
           [THREAD_ROUTE.text, navigationModel.markedFolderlessThreadNavigation],
           [THREAD_ROUTE.folder, navigationModel.folderProjectThreads],
         ] as const
@@ -13022,7 +13106,6 @@ function LaunchedShell(
           navigation={navigationModel}
           {...(pendingUsageFilter === undefined ? {} : { pendingUsageFilter })}
           projectNamesById={projectNamesById}
-          actProjectNamesById={actProjectNamesById}
           providerController={providerController}
           settings={loadedSettings}
           settingsVisit={visit}
@@ -13490,6 +13573,10 @@ function LaunchedShell(
                           {...(draftError === undefined ? {} : { draftError })}
                           {...(draftPendingMessage === undefined ? {} : { draftPendingMessage })}
                           bindDraftProject={bindDraftProject}
+                          {...(enabledProjectTypes.has(THREAD_ROUTE.checkout) &&
+                          enabledProjectTypes.has(THREAD_ROUTE.folder)
+                            ? { moveDraftToProject: actions.moveDraftToProject }
+                            : {})}
                           draftProjectSelection={draftProjectSelection}
                           draftProviderGroups={draftProviderGroups}
                           draftResetRevisions={draftResetRevisions}
@@ -13558,7 +13645,6 @@ function LaunchedShell(
                           threadStatsSummary={threadStatsSummary}
                           {...(welcomeBackdrop === undefined ? {} : { welcomeGround: true })}
                           windowCapability={props.projectWindowCapability}
-                          canCreateFolderThread={canCreateFolderThread}
                           folderThreadNavigation={folderThreadNavigation}
                           workPromotionController={workPromotionController}
                           folderProviderGroups={folderProviderGroups}
@@ -14054,6 +14140,20 @@ function LaunchedShell(
             />
           </Suspense>
         ) : null}
+        {archiveProject === undefined ? null : (
+          <Suspense fallback={null}>
+            <ArchiveProjectDialog
+              onClose={() => setArchiveProjectId(undefined)}
+              project={archiveProject}
+              setArchived={actions.setProjectArchived}
+              threads={[
+                ...navigationModel.markedFolderlessThreadNavigation,
+                ...navigationModel.folderProjectThreads,
+                ...navigationModel.checkoutProjectThreads,
+              ]}
+            />
+          </Suspense>
+        )}
         {moveRequest === undefined ? null : (
           // The one Move to Project dialog lives above the shell frame so it
           // stays mounted and reachable wherever the asking surface is —
@@ -14890,9 +14990,15 @@ function LaunchedShell(
                                                                                                             listedThreadActivity
                                                                                                           }
                                                                                                         >
-                                                                                                          {
-                                                                                                            shellWithAgentsModel
-                                                                                                          }
+                                                                                                          <FailedThreadsContext
+                                                                                                            value={
+                                                                                                              failedThreadIds
+                                                                                                            }
+                                                                                                          >
+                                                                                                            {
+                                                                                                              shellWithAgentsModel
+                                                                                                            }
+                                                                                                          </FailedThreadsContext>
                                                                                                         </ListedThreadActivityContext>
                                                                                                       </CheckoutDraftComputerContext.Provider>
                                                                                                     </PrepareShutdownContext.Provider>

@@ -152,7 +152,7 @@ the Browser pane
 - No new route. The export route already requires that the caller can open the
   thread, and a local window's or a paired device's export carries captures
   (maintainer decision, 2026-11-12; server policy admits a person-paired device
-  and refuses hub-introduced devices; paired UI follow-up remains).
+  and refuses unproved devices; paired UI follow-up remains).
 - Implemented by `browserCaptureExportAttachments` in the domain package and the
   `browserCaptures` option of the server's thread export service.
 
@@ -161,7 +161,7 @@ the Browser pane
 - `POST /api/browser/captures` lists the retained captures, newest first.
   `POST /api/browser/captures/image` returns one as an image data URL.
 - Both answer a local window or a device the host's own person paired that
-  can open the thread (403 otherwise, a hub-introduced device included;
+  can open the thread (403 otherwise, an unproved device included;
   maintainer decision, 2026-11-12), under the same rule that lets a window read the thread's generated images.
   The thread need not be live: an archived thread, a thread in an archived
   Project, and a thread whose provider is switched off still show what they
@@ -296,7 +296,7 @@ The marked-up picture is an attachment of that message, not a capture.
   it would no longer mark what the person saw.
 - **Tools.** A bar floats at the bottom centre of the page area
   (`role="toolbar"`, "Drawing tools"): **Select** (move a mark), **Pen**,
-  **Box**, **Arrow**, **Text**, one ink control ("Ink colour: Red") that opens
+  **Box**, **Arrow**, **Text**, one ink control ("Ink color: Red") that opens
   the six inks (red by default, then yellow, green, blue, white, black), one
   stroke toggle ("Thick stroke"), **Undo**, **Redo**, **Delete** (the selected
   mark; disabled with none), and, as the trailing pair, **Add to thread** and
@@ -367,7 +367,7 @@ canvas colour, and one floating bar sits at the bottom centre
 shadow of a menu, with no outline and no blur. Its controls are 28px icon
 buttons with a 16px glyph and a tooltip, one row down to a 500px dock: Select,
 Pen, Box, Arrow, Text (the chosen one pressed, `aria-pressed`); one ink control
-named for its colour ("Ink colour: Red") that opens a small popover of six named
+named for its colour ("Ink color: Red") that opens a small popover of six named
 swatches (Red, Yellow, Green, Blue, White, Black; arrows move, Enter picks,
 Escape closes and returns focus); one width toggle ("Thick stroke", pressed when
 thick); Undo, Redo and Delete; then **Add to thread**, the bar's one labelled
@@ -620,7 +620,7 @@ request, and only by choosing to.
   there.
 - **Signed-in pages.** A capture or step of a page in a Project or Personal
   profile follows the capture rules: it is kept, names its profile, and is read
-  by a local window or a person-paired device (hub-introduced devices stay
+  by a local window or a person-paired device (unproved devices stay
   refused; paired UI follow-up remains). Attaching it to a pull
   request is the person's
   choice like any other proof.
@@ -905,7 +905,7 @@ attached the same way.
   window does.
 - **Privacy.** A recording follows every capture rule: it stays on this
   computer, under the data directory; a local window or a person-paired device
-  that can open the thread reads it (hub-introduced devices stay refused); it is in no telemetry, Canvas share,
+  that can open the thread reads it (unproved devices stay refused); it is in no telemetry, Canvas share,
   replica sync, or diagnostics export; and it leaves the host only in the local
   owner's thread or data export and in the folder the person saves it to.
 

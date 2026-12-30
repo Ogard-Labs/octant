@@ -12,7 +12,6 @@ import {
   authenticateRouteWindowId,
   boundMessageSender,
   boundPrincipalIsAgent,
-  boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
   readPrincipalRouteContext,
 } from "../principalRouteContext";
@@ -48,7 +47,6 @@ export interface ThreadMessageQueueRouteDependencies {
 export interface ThreadMessageSentNow {
   readonly scope: ThreadMessageQueueScope;
   readonly windowId: WindowId;
-  readonly hubIntroduced: boolean;
 }
 
 export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRouteDependencies) {
@@ -146,7 +144,6 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
         deps.onMessageSent?.({
           scope: decoded.scope,
           windowId,
-          hubIntroduced: boundPrincipalIsHubIntroduced(request),
         });
       } catch {
         // What a sent message closes never decides whether it was sent.

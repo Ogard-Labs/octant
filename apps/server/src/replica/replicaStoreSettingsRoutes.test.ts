@@ -124,7 +124,7 @@ describe("replica store settings routes", () => {
     expect(calls).toEqual([]);
   });
 
-  it("admits a person-paired device for replica store settings while refusing hub-introduced and restricted devices", async () => {
+  it("admits a person-paired device for replica store settings while refusing unproved and restricted devices", async () => {
     const { route, calls } = handler();
     for (const admittedBy of [undefined, "hub-roster"] as const) {
       const request = command({

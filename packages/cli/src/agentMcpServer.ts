@@ -496,7 +496,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
     name: "add_project",
     title: "Add an Octant Project",
     description:
-      "Add a folder as a Project only when the person asked to work there. Use type `code` for a repository or `work` for a folder.",
+      "Add a folder as a Project only when the person asked to work there. Use type `code` for a repository or `work` for a folder. A folder that already is a Project of that type is answered with that Project.",
     inputSchema: {
       type: "object",
       properties: {

@@ -65,6 +65,10 @@ export function sidebarRowDropAction(input: {
   readonly groups?: Groups | undefined;
 }): SidebarRowDropAction | null {
   const { row, zone } = input;
+  if (row.pinOnly === true) {
+    if (zone === "pinned") return row.pinned !== true ? "pin" : null;
+    return zone === "list" && row.fromPinned === true && row.pinned === true ? "unpin" : null;
+  }
   switch (zone) {
     case "pinned":
       return row.pinned !== true ? "pin" : null;

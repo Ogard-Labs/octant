@@ -348,7 +348,11 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
       </OctantButton>
     </>
   );
-  const zoneWords = `Days and times in ${timeZone}, hours in UTC`;
+  // Only the hour-by-hour view counts in another zone, so only it says so.
+  const zoneWords =
+    bucket === "hour"
+      ? `Days and times in ${timeZone}, hourly figures in UTC`
+      : `Days and times in ${timeZone}`;
   const emptyLine = props.embedded ? (
     <EmptyLine>No turns in this range. Widen it or clear a filter.</EmptyLine>
   ) : (
@@ -455,8 +459,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
                 : copied === "failed"
                   ? "The report could not be copied."
                   : props.embedded === true
-                    ? `Read at ${readAt(state.report.generatedAt, timeZone)} · ${zoneWords}.`
-                    : `Read at ${readAt(state.report.generatedAt, timeZone)}.`}
+                    ? `How Octant's turns ended. Read at ${readAt(state.report.generatedAt, timeZone)} · ${zoneWords}.`
+                    : `How Octant's turns ended. Read at ${readAt(state.report.generatedAt, timeZone)}.`}
       </p>
 
       {state.status === "failure" ? (
@@ -606,8 +610,9 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
   return (
     <SurfaceSection label="Turn health by model">
       <p className="usage-workspace__note">
-        Each pair shows the median (p50) and 95th percentile (p95). Higher speed means faster
-        output, excluding time in tools. Input cache hit is the share of input served from cache.
+        Each pair shows a typical turn, then one that only 1 in 20 goes beyond. Higher speed means
+        faster output, not counting time in tools. Input cache hit is the share of input served from
+        cache.
       </p>
       {/* Six columns fit the group at every width; the rarer five figures
           follow on a line under each model, the table's whole width, as
@@ -618,9 +623,9 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
           <thead>
             <tr>
               <th scope="col">Model</th>
-              <th scope="col">Speed p50 / p95</th>
-              <th scope="col">First token p50 / p95</th>
-              <th scope="col">Turn p50 / p95</th>
+              <th scope="col">Speed, typical / fast</th>
+              <th scope="col">First token, typical / slow</th>
+              <th scope="col">Turn, typical / slow</th>
               <th scope="col">Turns</th>
               <th scope="col">Failed</th>
             </tr>

@@ -865,7 +865,7 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
     scrollTo: '[data-setting-id="web-search-policy"]',
     measureAt: [NARROW],
   },
-  // Secret stores on a computer with nowhere safe to keep a link.
+  // Password manager on a computer with nowhere safe to keep a link.
   {
     id: "settings-secret-stores-unavailable",
     waitFor: ".setpage-empty",

@@ -1,5 +1,5 @@
 /**
- * Host-only routes for Settings › Secret stores: read which stores are linked,
+ * Host-only routes for Settings › Password manager: read which stores are linked,
  * link and unlink one, check an item reference, and point a provider's key at
  * an item.
  *

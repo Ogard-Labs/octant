@@ -28,13 +28,15 @@ import {
 } from "@octant/host-runtime";
 import { hostNotRunningMessage, resolveCliHostTarget, type CliHostTarget } from "./cliHostTarget";
 import { homedir, networkInterfaces, tmpdir, userInfo } from "node:os";
-import { readDiskEncryption } from "./diskEncryption";
 import {
   connectSignInUsage,
   resolveConnectCliCommand,
   runConnectCliCommand,
 } from "./connectCommand";
 import {
+  groupsEndedNotice,
+  isLeaveGroupCommand,
+  isRetiredHubAction,
   resolveHubCliCommand,
   resolveSetupCliCommand,
   resolvePublicCliCommand,
@@ -42,12 +44,8 @@ import {
   type HubCliCommand,
 } from "./hubCommand";
 import {
-  createHubBootService,
   createUserServiceManager,
   installedUserServiceIsDesktop,
-  nodeServiceCommandRunner,
-  type HubBootService,
-  type ServiceCommandRunner,
   type UserServiceManager,
 } from "./serviceManager";
 import { createInterface } from "node:readline/promises";
@@ -310,7 +308,7 @@ export async function runCli(
       Object.keys(args.flags).length === 1) ||
     (args.command === "help" && args.positional[0] === "hub")
   ) {
-    printUsage(identity, args.command === "hub" || args.command === "help");
+    printUsage(identity);
     return 0;
   }
   if (args.command === "--help" || args.command === "help") {
@@ -782,6 +780,13 @@ export async function runCli(
     );
   }
   if (args.command === "hub" || args.command === "public" || args.command === "setup") {
+    if (args.command === "hub" && isLeaveGroupCommand(args.positional, args.flags)) {
+      return await runHubFlow(context, { action: "leave" });
+    }
+    if (args.command === "hub" && isRetiredHubAction(args.positional)) {
+      process.stderr.write(groupsEndedNotice(context.identity.commandName, args.positional));
+      return 1;
+    }
     const command =
       args.command === "setup"
         ? resolveSetupCliCommand(args.positional, args.flags)
@@ -789,24 +794,7 @@ export async function runCli(
           ? resolvePublicCliCommand(args.positional, args.flags)
           : resolveHubCliCommand(args.positional, args.flags);
     if (command === undefined) {
-      printUsage(context.identity, args.command === "hub");
-      return 1;
-    }
-    if (
-      command.action === "enable" ||
-      command.action === "join-code" ||
-      command.action === "read-threads" ||
-      command.action === "join" ||
-      command.action === "promote" ||
-      command.action === "accept-hub" ||
-      (command.action === "standby" && !command.clear) ||
-      (command.action === "stand-in" && command.step === "join-code")
-    ) {
-      process.stderr.write(
-        "Pair each computer directly with `" +
-          context.identity.commandName +
-          " pair`, then review the link in Settings → Computers & devices → Connections. Existing pairings stay in place.\n",
-      );
+      printUsage(context.identity);
       return 1;
     }
     return await runHubFlow(context, command);
@@ -1261,30 +1249,8 @@ async function runPairFlow(context: CliContext, options: ServerPairingOptions): 
   }
 }
 
-/** `octant hub`: questions need a terminal; the administrator step runs only when asked for. */
 async function runHubFlow(context: CliContext, command: HubCliCommand): Promise<number> {
-  const paths = resolveCliHostRuntimePaths(context);
-  const uid = process.getuid?.() ?? 0;
-  const serviceOptions = { paths, uid };
-  const prompt =
-    process.stdin.isTTY === true
-      ? createInterface({ input: process.stdin, output: process.stdout })
-      : undefined;
-  const closed =
-    prompt === undefined
-      ? undefined
-      : new Promise<undefined>((resolve) => prompt.once("close", () => resolve(undefined)));
   try {
-    let bootService: HubBootService | undefined;
-    let loginService: UserServiceManager | undefined;
-    // A boot or login service records the command that writes it as the host
-    // to run, so only `octant`, which owns its host, ever plans one.
-    if (context.mayStartHost && process.platform === "linux") {
-      bootService = createHubBootService({ ...serviceOptions, userName: userInfo().username });
-      loginService = createUserServiceManager(serviceOptions);
-    } else if (context.mayStartHost && process.platform === "darwin") {
-      loginService = createUserServiceManager(serviceOptions);
-    }
     return await withLocalControlSession(context, (session) =>
       runHubCliCommand({
         command,
@@ -1292,43 +1258,13 @@ async function runHubFlow(context: CliContext, command: HubCliCommand): Promise<
         stdin: process.stdin,
         stdout: process.stdout,
         stderr: process.stderr,
-        platform: process.platform,
-        ...(bootService === undefined ? {} : { bootService }),
-        loginService: {
-          install: async () => await loginService?.install(),
-          enable: async () => await loginService?.enable(),
-        },
-        administrator: administratorRunner,
-        diskEncryption: () =>
-          readDiskEncryption({
-            platform: process.platform,
-            dataDirectory: paths.dataDirectory,
-            runner: nodeServiceCommandRunner,
-          }),
-        ...(prompt === undefined || closed === undefined
-          ? {}
-          : { ask: (question: string) => Promise.race([prompt.question(question), closed]) }),
       }),
     );
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
-  } finally {
-    prompt?.close();
   }
 }
-
-/** Runs an administrator command with the terminal attached, so the password prompt works. */
-const administratorRunner: ServiceCommandRunner = {
-  run: (command, args) =>
-    new Promise((resolve, reject) => {
-      const child = spawn(command, [...args], { stdio: "inherit" });
-      child.once("error", reject);
-      child.once("exit", (code) =>
-        code === 0 ? resolve({ stdout: "", stderr: "" }) : reject(new Error(`exit ${code}`)),
-      );
-    }),
-};
 
 /**
  * Asks one question on the terminal; undefined when no terminal can answer.
@@ -1667,45 +1603,11 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "public visitor on|off|list | stop <link-id>" },
   { octant: "public visitor share checkout|text|folder <thread-id> [--hours <1-168>]" },
   { octant: "public relay on|off|list | allow|forget <device-id>" },
-  { octant: "hub --help  (manage an existing group)" },
-];
-
-const HUB_USAGE: typeof USAGE = [
-  { octant: "hub status" },
-  { octant: "hub disable [--remove-service]", nightly: "hub disable" },
   { octant: "hub certificate [--enable --acknowledge-transparency | --disable | --status]" },
-  { octant: "hub grant [--items <list>|none]" },
-  { octant: "hub leave" },
-  { octant: "hub remove <member-id-or-name>" },
-  { octant: "hub standby --clear" },
-  { octant: "hub stand-in remove <member-id-or-name>" },
-  { octant: "hub wake on|off" },
-  { octant: "hub push on|off" },
-  {
-    octant:
-      "hub public on [--port 443|10000] [--own-front] | off | status | standby on|off | address <https-url>|clear",
-  },
-  { octant: "hub public fronts <tailscale-address>... | fronts --clear" },
-  {
-    octant:
-      "hub webhook create [--scheme standard-webhooks|github|stripe|hmac-sha256] [--label <name>] [--signature-header <name> [--signature-encoding hex|base64] [--signature-prefix <text>]] | list",
-  },
-  { octant: "hub webhook rotate|remove|secret <endpoint-id>" },
-  { octant: "hub visitor on|off|list" },
-  { octant: "hub visitor share checkout|text|folder <thread-id> [--hours <1-168>]" },
-  { octant: "hub visitor stop <link-id>" },
-  { octant: "hub relay on|off|list | allow|forget <device-id>" },
-  { octant: "hub provision on|off" },
-  { octant: "hub offer update-channel stable|preview|candidate [--mirror <signed-feed.json>]" },
-  { octant: "hub offer agent-profile|model-endpoint|routine <fields.json>" },
-  { octant: "hub offer-withdraw <offer-id>" },
-  { octant: "hub apply <offer-id> [--project <project-id>]" },
-  { octant: "hub dismiss <offer-id>" },
-  { octant: "hub auto-apply update-channel|agent-profile on|off" },
 ];
 
-function printUsage(identity: DesktopIdentity, existingGroup = false): void {
-  const lines = (existingGroup ? HUB_USAGE : USAGE).flatMap((entry) => {
+function printUsage(identity: DesktopIdentity): void {
+  const lines = USAGE.flatMap((entry) => {
     const line =
       identity.mayStartHost || entry.nightly === undefined ? entry.octant : entry.nightly;
     return line === null ? [] : [`  ${identity.commandName} ${line}`];
@@ -1716,12 +1618,8 @@ function printUsage(identity: DesktopIdentity, existingGroup = false): void {
       "",
       `Run \`${identity.commandName} pair\` on each computer you want to connect to directly.`,
       "",
-      ...(existingGroup
-        ? ["Existing group commands"]
-        : [
-            "Usage:",
-            `  ${identity.commandName} [<prompt>] [agent flags]  (at a terminal: the agent in this folder)`,
-          ]),
+      "Usage:",
+      `  ${identity.commandName} [<prompt>] [agent flags]  (at a terminal: the agent in this folder)`,
       ...lines,
       `  ${identity.commandName} --version`,
       "",
@@ -1797,10 +1695,7 @@ function refusesHostAdministration(context: CliContext, args: ParsedArgs): strin
     args.command === "restart" ||
     args.command === "uninstall" ||
     (args.command === "doctor" && args.flags.fix === true) ||
-    (args.command === "web" && args.flags.dev === true) ||
-    (args.command === "hub" &&
-      ((args.positional[0] === "enable" && "install-service" in args.flags) ||
-        (args.positional[0] === "disable" && "remove-service" in args.flags)));
+    (args.command === "web" && args.flags.dev === true);
   const { commandName, productName } = context.identity;
   // Octant's login service is the only service these read, and it is not the
   // own host's: that host runs inside Nightly with no service of its own.

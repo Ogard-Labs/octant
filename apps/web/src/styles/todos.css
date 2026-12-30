@@ -316,14 +316,15 @@
   text-decoration: underline;
 }
 
-/* Start and the more menu arrive with the pointer or the keyboard and take
-   their room only then, so at rest the row ends on what it says. */
+/* Start and the more menu arrive with the pointer or the keyboard in room the
+   row always keeps for them, as wide in every row of a part, so the Projects
+   before them hold their column. */
 .todo-row__actions {
-  position: absolute;
-  inset-inline-end: 0;
   display: inline-flex;
+  min-width: 104px;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--oct-space-1);
   opacity: 0;
   pointer-events: none;
@@ -332,14 +333,17 @@
 .todo-row:hover .todo-row__actions,
 .todo-row:focus-within .todo-row__actions,
 .todo-row[data-selected="true"] .todo-row__actions {
-  position: static;
   opacity: 1;
   pointer-events: auto;
 }
 
+/* Start again and Tick off are wider than Start. */
+.todo-row__state + .todo-row__actions {
+  min-width: 144px;
+}
+
 @media (hover: none) {
   .todo-row__actions {
-    position: static;
     opacity: 1;
     pointer-events: auto;
   }
@@ -357,6 +361,14 @@
   .todo-row__title {
     flex-basis: 100%;
     padding-block: 0;
+  }
+
+  /* With the Projects under the title nothing stands before the buttons. */
+  @media (hover: hover) {
+    .todo-row:not(:hover, :focus-within, [data-selected="true"]) .todo-row__actions {
+      position: absolute;
+      inset-inline-end: 0;
+    }
   }
 
   .todo-row__open > .todo-row__meta {

@@ -77,6 +77,8 @@ export interface OutlivingSessionsOptions {
   readonly taskEndGraceMs?: number;
   /** How long an opened runtime turn may take to take up the session. */
   readonly leaseDeadlineMs?: number;
+  /** How long a turn may take to read how its ended session ended. */
+  readonly endedReadMs?: number;
   /** Clock for recording when a live task was first observed, when the driver gave no start time. */
   readonly clock?: () => string;
 }
@@ -101,6 +103,8 @@ const TASK_END_GRACE_MS = 5_000;
  * the session would otherwise wait for the idle limit, or forever with none.
  */
 const LEASE_DEADLINE_MS = 60_000;
+/** How long a turn may take to read how its session ended before the connection closes under it. */
+const ENDED_READ_MS = 10_000;
 
 interface Kept {
   readonly key: string;
@@ -120,6 +124,8 @@ interface Kept {
         readonly handle: ProviderSessionHandle;
         /** How the session was started; a turn needing anything else starts another. */
         readonly startedAs: string;
+        /** The same without the tools it was offered, for a turn that only attaches. */
+        readonly startedAsBesidesTools: string;
         readonly nativePromptPrediction: boolean;
         unwatch?: () => void;
       }
@@ -134,6 +140,8 @@ interface Kept {
   graceTimer?: ReturnType<typeof setTimeout> | undefined;
   /** Stops the session if the runtime turn the host opened never takes it up. */
   leaseTimer?: ReturnType<typeof setTimeout> | undefined;
+  /** Closes the connection of a session that ended while a turn holds it and never settles. */
+  endTimer?: ReturnType<typeof setTimeout> | undefined;
   runtimeTurnRequested: boolean;
   disposed?: Promise<void>;
 }
@@ -407,16 +415,20 @@ export class OutlivingSessions {
         const startedAs = sessionShape(input);
         const nativePromptPrediction = input.nativePromptPrediction === true;
         const live = kept.session;
+        // An attachment sends no prompt. Reopening to drop the optional
+        // prediction, or for a tool only a person's own turn is offered,
+        // would destroy the very turn we need to attach to. A call to a tool
+        // this turn is not offered is refused by the turn itself.
+        const attaches = runtimeTurn === true && kept.work?.runtimeTurnWaiting === true;
         if (
           live !== undefined &&
           String(live.sessionId) === String(input.sessionId) &&
-          live.startedAs === startedAs &&
+          (live.startedAs === startedAs ||
+            (attaches && live.startedAsBesidesTools === sessionShape(input, true))) &&
           kept.work !== undefined &&
           !kept.work.ended &&
-          // An attachment sends no prompt. Reopening to drop the optional
-          // prediction would destroy the very turn we need to attach to.
           (live.nativePromptPrediction === nativePromptPrediction ||
-            (runtimeTurn === true && kept.work.runtimeTurnWaiting && !nativePromptPrediction))
+            (attaches && !nativePromptPrediction))
         ) {
           return live.handle;
         }
@@ -425,8 +437,18 @@ export class OutlivingSessions {
         // the next session, never inside a running one.
         if (live !== undefined) yield* Effect.promise(() => this.#stopSession(kept));
         const handle = yield* opened({ ...input, outlivesTurn: true });
+        // The wait was for the session this one replaces; run out, it would
+        // close the connection under the new one.
+        if (kept.endTimer !== undefined) clearTimeout(kept.endTimer);
+        kept.endTimer = undefined;
         const watched = connection.backgroundWork?.(handle.sessionId);
-        kept.session = { sessionId: handle.sessionId, handle, startedAs, nativePromptPrediction };
+        kept.session = {
+          sessionId: handle.sessionId,
+          handle,
+          startedAs,
+          startedAsBesidesTools: sessionShape(input, true),
+          nativePromptPrediction,
+        };
         if (watched !== undefined) {
           kept.work = watched.current();
           this.#recordTaskStartTimes(kept, kept.work);
@@ -493,7 +515,20 @@ export class OutlivingSessions {
     this.#recordTaskStartTimes(kept, work);
     this.#options.onChanged?.(kept.key);
     if (work.ended) {
-      void this.#dispose(kept);
+      // Closing the connection drops every event nobody has read yet, and a
+      // session reports its end in the same step as the event that says how
+      // it ended. A turn holding the connection therefore reads on and stops
+      // the session itself; one whose session ended without saying so is
+      // closed out after a bounded wait, so it never waits for ever.
+      if (!kept.leased) void this.#dispose(kept);
+      else {
+        kept.endTimer ??= unref(
+          setTimeout(() => {
+            kept.endTimer = undefined;
+            if (this.#kept.get(kept.key) === kept) void this.#dispose(kept);
+          }, this.#options.endedReadMs ?? ENDED_READ_MS),
+        );
+      }
       return;
     }
     if (kept.leased) return;
@@ -628,12 +663,13 @@ export class OutlivingSessions {
 }
 
 function clearTimers(kept: Kept): void {
-  for (const timer of [kept.idleTimer, kept.graceTimer, kept.leaseTimer]) {
+  for (const timer of [kept.idleTimer, kept.graceTimer, kept.leaseTimer, kept.endTimer]) {
     if (timer !== undefined) clearTimeout(timer);
   }
   kept.idleTimer = undefined;
   kept.graceTimer = undefined;
   kept.leaseTimer = undefined;
+  kept.endTimer = undefined;
 }
 
 function unref(timer: ReturnType<typeof setTimeout>): ReturnType<typeof setTimeout> {
@@ -645,7 +681,10 @@ function unref(timer: ReturnType<typeof setTimeout>): ReturnType<typeof setTimeo
  * What a session was started with, beyond its id and cursor. Functions (the
  * wake-up schedule) are the host's own and do not change the session.
  */
-function sessionShape(input: ProviderSessionStart | ProviderSessionResume): string {
+function sessionShape(
+  input: ProviderSessionStart | ProviderSessionResume,
+  besidesTools = false,
+): string {
   const {
     sessionId: _sessionId,
     nativePromptPrediction: _nativePromptPrediction,
@@ -653,8 +692,8 @@ function sessionShape(input: ProviderSessionStart | ProviderSessionResume): stri
     outlivesTurn: _outlivesTurn,
     ...rest
   } = input as ProviderSessionStart & Partial<ProviderSessionResume>;
-  const { resumeCursor: _cursor, current: _current, ...shape } = rest;
-  return JSON.stringify(shape, (_key, value: unknown) =>
+  const { resumeCursor: _cursor, current: _current, tools, ...shape } = rest;
+  return JSON.stringify(besidesTools ? shape : { ...shape, tools }, (_key, value: unknown) =>
     typeof value === "function" ? undefined : value,
   );
 }

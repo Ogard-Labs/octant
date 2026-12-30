@@ -1,5 +1,5 @@
 import type { AccessActivityClient } from "@octant/client-runtime/access-activity-client";
-import type { ChangeNotice } from "@octant/contracts/access-activity";
+import type { ActorChangeNotice } from "@octant/contracts/access-activity";
 import { useCallback, useRef, useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -7,7 +7,13 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { useChangeNoticeDisplay } from "./changeNoticeDisplay";
-import { useChangeNotices, type ChangeNoticeAction } from "./changeNoticeState";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import {
+  describeGroupEnded,
+  GROUP_ENDED_TITLE,
+  useChangeNotices,
+  type ChangeNoticeAction,
+} from "./changeNoticeState";
 
 /**
  * A local window's own controls for the changes the host takes from a window
@@ -55,9 +61,12 @@ export function ChangeNotices(props: ChangeNoticesProps) {
   );
   // Revoking a device or ending a grant is destructive, so it asks first, as
   // the same controls in Settings do.
-  const [selected, setSelected] = useState<ChangeNotice>();
+  const [selected, setSelected] = useState<ActorChangeNotice>();
   const revokeOpener = useRef<HTMLButtonElement | null>(null);
-  const display = useChangeNoticeDisplay(notices, selected);
+  const changes = notices.flatMap((notice) => (notice.kind === "group-ended" ? [] : [notice]));
+  const endings = notices.flatMap((notice) => (notice.kind === "group-ended" ? [notice] : []));
+  const display = useChangeNoticeDisplay(changes, selected);
+  const masked = useSettingsDisplay().enabled;
   const confirmingRevoke = selected === undefined ? undefined : display.project(selected);
   if (notices.length === 0) return null;
 
@@ -69,7 +78,28 @@ export function ChangeNotices(props: ChangeNoticesProps) {
         </OctantAlert>
       )}
       <ul className="setgroup">
-        {notices.map(display.project).map((notice) => (
+        {endings.map((notice) => (
+          <li className="setrow" key={notice.noticeId}>
+            <span className="setrow-label">{GROUP_ENDED_TITLE}</span>
+            <p className="setrow-hint">
+              <time dateTime={notice.at}>{relativeTimeLabel(notice.at)}</time>
+              {` · ${describeGroupEnded(notice, masked)}`}
+            </p>
+            <div className="setrow-control">
+              <OctantButton
+                aria-label={`Dismiss: ${GROUP_ENDED_TITLE}`}
+                disabled={busy}
+                onClick={() => void act("dismiss", notice.noticeId)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Dismiss
+              </OctantButton>
+            </div>
+          </li>
+        ))}
+        {changes.map(display.project).map((notice) => (
           <li className="setrow" key={notice.noticeId}>
             <span className="setrow-label">{notice.description}</span>
             <p className="setrow-hint">
@@ -165,6 +195,7 @@ async function actLocally(
     (candidate) => candidate.noticeId === noticeId,
   );
   if (notice === undefined) return "That notice is gone or was already handled.";
+  if (notice.kind === "group-ended") return "That the group ended cannot be undone.";
   if (action === "undo" && notice.kind === "thread-level-raised") return "not-local";
   try {
     if (action === "undo") {

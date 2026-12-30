@@ -307,7 +307,7 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
         // maker's installer on this computer as the person.
         // Remote forwarding admits provider commands only for a device the
         // host's own person paired at Full (journaled under that device actor);
-        // narrower paired devices, hub-introduced devices, agent grants, and
+        // narrower paired devices, unproved devices, agent grants, and
         // unproved pairings are refused both at authenticated dispatch and here.
         const principal = readPrincipalRouteContext(request)?.principal;
         if (

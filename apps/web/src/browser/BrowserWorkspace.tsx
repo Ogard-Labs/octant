@@ -88,7 +88,16 @@ import {
   Video,
   X,
 } from "../ui/icons";
-import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { moveFocusOut } from "../lib/moveFocusOut";
@@ -155,7 +164,7 @@ import {
   webHostnameOf,
   writeRememberedProfileChoice,
 } from "./browserProfileCopy";
-import { makeBrowserToolAction, normalizeBrowserUrl } from "./browserNavigation";
+import { makeBrowserToolAction, normalizeBrowserUrl, openingViewport } from "./browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import { useHeadlessPageWatch } from "./useHeadlessPageWatch";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -432,6 +441,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const reopenKeyNow = useRef(reopenKey);
   reopenKeyNow.current = reopenKey;
   const addressInput = useRef<HTMLInputElement>(null);
+  // Whichever box the page is, or will be, drawn in; a page opens at its size.
+  const pageArea = useRef<HTMLElement | null>(null);
+  const holdPageArea = useCallback((element: HTMLElement | null) => {
+    if (element !== null) pageArea.current = element;
+  }, []);
   const [focusAddress, setFocusAddress] = useState(0);
   useEffect(() => {
     if (focusAddress > 0) addressInput.current?.focus();
@@ -605,6 +619,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const liveFrame = useHeadlessPageWatch(
     props.client.pairedControl,
     props.tab.threadId,
+    snapshot?.context?.contextId === undefined ? undefined : String(snapshot.context.contextId),
     activeContext &&
       snapshot?.context?.presentation === "headless" &&
       pairedLease === undefined &&
@@ -876,7 +891,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // already loaded.
 
   const committedAddress = activeContext
-    ? ((nativeContext ? nativeState?.url : undefined) ?? snapshot?.observation?.url)
+    ? writtenAddress((nativeContext ? nativeState?.url : undefined) ?? snapshot?.observation?.url)
     : undefined;
   // The dock names this tab for the page shown here. A page the person drives
   // natively is known only to the pane, not to the server's last read; title
@@ -996,13 +1011,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }, [props.hostBridge]);
 
   useEffect(() => {
-    if (nativeState?.url) setUrl(nativeState.url);
+    const shown = writtenAddress(nativeState?.url);
+    if (shown) setUrl(shown);
   }, [nativeState?.url]);
 
   useEffect(() => {
-    if (nativeState?.url === undefined && snapshot?.observation?.url) {
-      setUrl(snapshot.observation.url);
-    }
+    const shown = writtenAddress(snapshot?.observation?.url);
+    if (nativeState?.url === undefined && shown) setUrl(shown);
   }, [nativeState?.url, snapshot?.observation?.url]);
 
   useEffect(() => {
@@ -1227,10 +1242,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         return;
       }
       reservedAttempted = true;
+      const viewport = nativeSupported
+        ? undefined
+        : openingViewport(pageArea.current, toolRowHeight(pageArea.current, feedback.available));
       const next = await props.client.create({
         threadId: activeThreadId,
         action,
         ...(reserved === undefined ? {} : { reopenPageId: reserved.pageId }),
+        ...(viewport === undefined ? {} : { viewport }),
         policy: {
           profileMode: "isolated",
           ...(profile === undefined ? {} : { profile }),
@@ -1619,6 +1638,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           });
       if (!sameActionScope(generation)) return;
       update(next);
+      // The address belonged to the page that has ended.
+      if (next.context?.state !== "active") setUrl("");
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
@@ -3228,7 +3249,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         </OctantAlert>
       ) : null}
       {!activeContext ? (
-        <div className="browser-workspace__start">
+        <div className="browser-workspace__start" ref={holdPageArea}>
           {serverSuggestions.length > 0 || recentSuggestions.length > 0 ? (
             <div className="browser-workspace__start-column">
               {recentSuggestions.length > 0 ? (
@@ -3437,6 +3458,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           aria-describedby={remoteHintId}
           aria-label="Interactive headless Browser preview"
           className={`browser-workspace__remote${remoteFocused ? " browser-workspace__remote--focused" : ""}${elementPicking.pointing ? " browser-workspace__remote--picking" : ""}`}
+          ref={holdPageArea}
           onBlur={() => setRemoteFocused(false)}
           onFocus={() => setRemoteFocused(true)}
           onKeyDown={(event) => {
@@ -3468,7 +3490,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           role="application"
           tabIndex={0}
         >
-          {shownPicture === undefined ? (
+          {loadFailed ? (
+            // Nothing answered here, so the page before it is not drawn as if
+            // it had.
+            <div className="browser-workspace__remote-empty" />
+          ) : shownPicture === undefined ? (
             <div className="browser-workspace__remote-empty">
               <p>Waiting for this computer to capture this page.</p>
               <OctantButton
@@ -3803,6 +3829,22 @@ function failedLoadOf(snapshot: BrowserAutomationSnapshot | undefined): string |
   if (snapshot?.failure?.category !== "failed" || snapshot.context === undefined) return undefined;
   const failed = failedLoads.get(String(snapshot.context.contextId));
   return failed?.page === failedPageOf(snapshot) ? failed.address : undefined;
+}
+
+// The row of page tools appears under the page once it is open, so a page sized
+// from the empty pane leaves room for it.
+function toolRowHeight(area: HTMLElement | null, toolsFollow: boolean): number {
+  if (!toolsFollow || area === null || !area.classList.contains("browser-workspace__start"))
+    return 0;
+  return Number.parseFloat(getComputedStyle(area).getPropertyValue("--oct-pane-header-h")) || 0;
+}
+
+/**
+ * The address to show for a page. A Browser that could not load draws its own
+ * error page, whose internal address would replace the one the person wrote.
+ */
+function writtenAddress(url: string | undefined): string | undefined {
+  return url?.startsWith("chrome-error:") === true ? undefined : url;
 }
 
 /** Whether a read of the thread shows its shared page open or opening. */

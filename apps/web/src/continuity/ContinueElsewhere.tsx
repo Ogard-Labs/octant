@@ -4,6 +4,7 @@ import type { ConversationInputPolicy } from "@octant/contracts/conversation-inp
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
+import { ChevronRight } from "../ui/icons";
 import { PhoneContinuationContext } from "./PhoneContinuation";
 
 const ContinueElsewhereDialog = lazy(() => import("./ContinueElsewhereDialog"));
@@ -54,6 +55,7 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
             Text only
           </span>
         ) : null}
+        <ChevronRight aria-hidden="true" size={16} />
       </OctantButton>
       {continueOnPhone && (
         <OctantButton
@@ -61,7 +63,8 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
           size="sm"
           onClick={() => continueOnPhone({ mode: props.mode, threadId: props.threadId })}
         >
-          Continue on phone…
+          <span>Continue on phone…</span>
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
       )}
       {source !== undefined && (

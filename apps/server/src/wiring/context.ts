@@ -8,7 +8,6 @@ import { threadRouteForStream } from "../persistence/threadIdentity";
 import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { accessLevelName, browserAgentAvailability, browserToolTransport } from "@octant/domain";
 import {
@@ -129,8 +128,6 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
     | "threadWakeups"
   > &
   Pick<FoundationsWiring, "browserAuthority" | "resolveThreadStrict"> & {
-    /** The member's Act item for its hub, bound by the hub side after this is built. */
-    readonly hubActScopeSlot: HubActScopeSlot;
     /** Marks a thread's running turn as answered from outside a local window. */
     readonly answeredElsewhere: (threadId: string) => void;
   };
@@ -139,7 +136,6 @@ export function wireContext(deps: ContextDependencies) {
   const {
     readWindowReach,
     answeredElsewhere,
-    hubActScopeSlot,
     agentMessageProjection,
     onWindowRevoked,
     browserAuthority,
@@ -1188,11 +1184,6 @@ export function wireContext(deps: ContextDependencies) {
     approvals: browserToolApprovalService,
     windowAuthorityStore,
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
-    hubActScope: hubActScopeSlot.current,
-    workspaceThreadProjectId: workspaceThreadProjectId({
-      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
-      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
-    }),
     answeredElsewhere,
   });
   const agentMessageRoutes = createAgentMessageRouteHandler({

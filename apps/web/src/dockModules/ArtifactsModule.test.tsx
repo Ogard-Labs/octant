@@ -86,7 +86,9 @@ it("lists the Project's artifacts in the library's table and thins its columns f
     />,
   );
   await screen.findByRole("button", { name: /Launch plan/ });
-  expect(screen.getByRole("region", { name: "In this Project" })).toBeVisible();
+  // The first line has counted them, so the list takes no heading of its own.
+  expect(screen.getByRole("list", { name: "In this Project" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "In this Project" })).toBeNull();
   expect(container.querySelectorAll(".artifact-table-row")).toHaveLength(1);
 
   // jsdom draws no layout, so the columns are pinned in the stylesheet: the

@@ -30,9 +30,25 @@
 .rewind-dialog__section {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   padding-top: var(--oct-space-3);
   border-top: 1px solid var(--oct-border);
+}
+
+.rewind-dialog__group {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+/* The group's name and what happens to its files, read as one row. */
+.rewind-dialog__group-name {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+}
+
+.rewind-dialog__group-name > :last-child {
+  color: var(--oct-fg);
 }
 
 .rewind-dialog__paths {

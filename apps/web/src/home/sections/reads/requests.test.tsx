@@ -1079,7 +1079,7 @@ describe("Needs you on Home with threads its list does not hold", () => {
     expect(mark("Plan the trip")).toHaveAttribute("data-glyph", "question");
     expect(within(card).getByText("Due 2026-10-06 — Ask for a proof")).toBeInTheDocument();
     expect(within(card).getByText("Use the short name?")).toBeInTheDocument();
-    await user.click(within(card).getByRole("button", { name: "Open Retry failed webhooks" }));
+    await user.click(within(card).getByRole("button", { name: "Answer Retry failed webhooks" }));
     expect(onOpenAsk).toHaveBeenLastCalledWith({ mode: "code", threadId: "elsewhere" });
     await user.click(within(card).getByText("Plan the trip"));
     expect(onOpenAsk).toHaveBeenLastCalledWith({ mode: "work", threadId: "asking" });
@@ -1135,7 +1135,7 @@ describe("Needs you on Home with threads its list does not hold", () => {
       }),
     );
     expect(
-      await screen.findByRole("button", { name: "Open Retry failed webhooks" }),
+      await screen.findByRole("button", { name: "Answer Retry failed webhooks" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open Fix the flaky build" })).toBeNull();
   });
@@ -1175,7 +1175,7 @@ describe("Needs you on Home with other computers", () => {
     await user.click(row);
     expect(onOpenOtherComputerAsk).toHaveBeenCalledWith("studio-host", "delivery-1");
     await user.click(
-      within(card).getByRole("button", { name: "Open Fix the flaky build on Studio" }),
+      within(card).getByRole("button", { name: "Answer Fix the flaky build on Studio" }),
     );
     expect(onOpenOtherComputerAsk).toHaveBeenCalledTimes(2);
   });

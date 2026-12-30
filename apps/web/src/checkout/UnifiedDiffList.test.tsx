@@ -273,6 +273,29 @@ describe("UnifiedDiffList", () => {
     expect(screen.getByText("threadId").closest("tr")).toHaveTextContent("1+");
   });
 
+  it("holds a comment open right under its line and keeps what was typed there", () => {
+    const files = parseUnifiedDiff(
+      ["diff --git a/a.ts b/a.ts", "@@ -1,2 +1,2 @@", " one", "-two", "+three"].join("\n"),
+    );
+    const host = document.createElement("div");
+    const typed = document.createElement("textarea");
+    host.append(typed);
+    const view = render(
+      <UnifiedDiffList comment={{ path: "a.ts", side: "original", line: 2, host }} files={files} />,
+    );
+    expect(host.closest("tr")?.previousElementSibling).toHaveTextContent("two");
+    typed.value = "Why?";
+
+    view.rerender(
+      <UnifiedDiffList comment={{ path: "a.ts", side: "modified", line: 1, host }} files={files} />,
+    );
+    expect(host.closest("tr")?.previousElementSibling).toHaveTextContent("one");
+    expect(host.querySelector("textarea")).toHaveValue("Why?");
+
+    view.rerender(<UnifiedDiffList files={files} />);
+    expect(view.container).not.toContainElement(host);
+  });
+
   it("keeps a line number's button from setting the row's height", () => {
     const files = parseUnifiedDiff(
       [

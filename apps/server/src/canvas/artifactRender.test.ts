@@ -153,6 +153,31 @@ describe("drawing a preview of an artifact", () => {
     expect(unsafe).toBe(neutral);
   });
 
+  it("draws what each design shows, so two designs do not look alike", () => {
+    const design = (html: string) =>
+      definition([
+        decodeCanvasBlock({
+          blockId: "page",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "design",
+          title: "Launch plan",
+          size: "desktop",
+          frames: [{ frameId: "home", title: "Home", html }],
+        }),
+      ]);
+    const cart = renderArtifactThumbnail(
+      design("<h1>Launch plan</h1><h2>Your cart</h2><p>Two items</p><button>Pay</button>"),
+    );
+    const search = renderArtifactThumbnail(
+      design("<h2>Find a &lt;b&gt; room</h2><input /><p hidden>x</p><p>Results</p>"),
+    );
+    expect(cart).toContain("Your cart");
+    // The card names the artifact, so its picture leaves the title out.
+    expect(cart).not.toContain("Launch plan");
+    expect(search).toContain("Find a &lt;b&gt;");
+    expect(search).not.toBe(cart);
+  });
+
   it("draws the chart's own values rather than a stock shape", () => {
     const tall = renderArtifactThumbnail(definition([chart]));
     const flat = renderArtifactThumbnail(

@@ -122,7 +122,9 @@ describe("CodeTestPane", () => {
       concerns: [],
     } as unknown as CodeOperationResult);
 
-    expect(await screen.findByText(/All tests passed/)).toBeVisible();
+    // The head says it once; no second sentence repeats it.
+    expect(await screen.findByText("Passed")).toBeVisible();
+    expect(screen.queryByText(/All tests passed/)).not.toBeInTheDocument();
   });
 
   it("refuses a second submission while the first run is pending", async () => {

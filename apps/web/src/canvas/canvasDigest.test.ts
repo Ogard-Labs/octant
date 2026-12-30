@@ -39,6 +39,16 @@ describe("a one-line read of a Canvas", () => {
     ).toEqual(["2 series"]);
   });
 
+  it("calls a written page with one chart in it a document", () => {
+    const chart = { kind: "chart", series: [{ label: "Revenue" }, { label: "Costs" }] };
+    const text = { kind: "rich-text", text: "The quarter was better than planned." };
+    expect(
+      canvasDigest(withBlocks([text, { kind: "heading" }, chart, { kind: "heading" }, text, text])),
+    ).toMatchObject({ kind: "document", label: "Document", facts: ["2 sections"] });
+    // A caption beside the chart leaves it the chart it is.
+    expect(canvasDigest(withBlocks([{ kind: "heading" }, chart, text])).label).toBe("Chart");
+  });
+
   it("calls a deck slides and counts them, whatever its slides show", () => {
     expect(
       canvasDigest(

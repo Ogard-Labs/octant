@@ -59,4 +59,16 @@ describe("AutomationNotificationSettings", () => {
       expect.objectContaining({ enabled: true, expectedVersion: 0 }),
     );
   });
+
+  it("says how to set a phone up instead of showing Off and zero when none is", async () => {
+    render(
+      <AutomationNotificationSettings
+        client={makeClient(status({ providerDelivery: "available" }))}
+      />,
+    );
+
+    expect(await screen.findByText(/No phone gets them yet\. Pair your phone/)).toBeVisible();
+    expect(screen.queryByText("Delivery")).toBeNull();
+    expect(screen.queryByText("Devices set up to receive them")).toBeNull();
+  });
 });

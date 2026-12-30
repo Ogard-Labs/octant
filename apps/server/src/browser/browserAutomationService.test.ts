@@ -836,6 +836,25 @@ describe("BrowserAutomationService", () => {
       return f;
     }
 
+    it("shows a pane only the page it names", async () => {
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async () => ({
+        status: "frame",
+        frame: watchedFrame,
+      }));
+      const f = watchedHarness(watchFrame);
+      try {
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const signal = new AbortController().signal;
+        const watch = (contextId: BrowserContextId) =>
+          f.service.watchHeadlessPage(threadOne, () => true, signal, undefined, contextId).status;
+        expect(watch(contextOne)).toBe("watching");
+        // Another tab's page is never answered with this one.
+        expect(watch("30000000-0000-4000-8000-000000000999" as BrowserContextId)).toBe("refused");
+      } finally {
+        await f.service.close();
+      }
+    });
+
     it("streams a headless page to a window and a paired device while the agent keeps acting", async () => {
       const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async () => ({
         status: "frame",
@@ -5171,6 +5190,7 @@ describe("BrowserAutomationService", () => {
       expect.objectContaining({ acceptsLocalCertificate: true }),
       expect.anything(),
       expect.anything(),
+      expect.anything(),
     );
 
     const refused = await service.create({
@@ -5500,7 +5520,7 @@ describe("BrowserAutomationService", () => {
       startedBy: "person",
     });
     expect(byAgent.failure).toMatchObject({ reason: "origin-not-approved" });
-    // A restricted or hub-introduced device: the route names no person.
+    // A restricted or unproved device: the route names no person.
     const unmarked = await f.service.act({ windowId, threadId: threadOne, request: elsewhere });
     expect(unmarked.failure).toMatchObject({ reason: "origin-not-approved" });
     const custody = f.service.claimFlowRun({

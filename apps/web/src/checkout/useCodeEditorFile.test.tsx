@@ -71,8 +71,8 @@ describe("useCodeEditorFile when the open is refused or fails", () => {
       ["hardlink", "The file is a link. Only real files inside the checkout can be opened."],
       ["not-regular", "That is not a regular file, so it cannot be opened."],
       ["escaped", "That path leaves the checkout."],
-      ["device-mismatch", "The file changed while it was being opened. Try again."],
-      ["oversized", "This computer's answer was too large to read. Reconnect and retry."],
+      ["device-mismatch", "The file changed while it was being opened."],
+      ["oversized", "This computer's answer was too large to read."],
     ];
     for (const [code, expected] of named) {
       const { result, unmount } = opening(vi.fn(async () => refused(code)));
@@ -105,7 +105,7 @@ describe("useCodeEditorFile when the open is refused or fails", () => {
       }),
     );
     await waitFor(() => expect(result.current.openError).toBeDefined());
-    expect(result.current.openError).toBe("The file is unavailable. Reconnect and retry.");
+    expect(result.current.openError).toBe("The file could not be opened.");
   });
 
   it("keeps the mounted file when a refresh is refused, and reports the refusal", async () => {
@@ -119,7 +119,7 @@ describe("useCodeEditorFile when the open is refused or fails", () => {
     act(() => result.current.refresh());
     await waitFor(() => expect(result.current.openError).toBeDefined());
     expect(result.current.file).toBe(mounted);
-    expect(result.current.openError).toBe("The file could not be opened. Reconnect and retry.");
+    expect(result.current.openError).toBe("The file could not be opened.");
     expect(result.current.openError).not.toContain("helper-failed");
   });
 

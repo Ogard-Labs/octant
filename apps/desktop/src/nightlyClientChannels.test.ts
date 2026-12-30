@@ -16,13 +16,12 @@ it("classifies every desktop channel, and nothing that is not one", () => {
     expect(["local", "brokered", "octant-only", "replaced"]).toContain(channelClass);
 });
 
-it("keeps remote access, pairing, hubs, owner unlock and host identity in Octant", () => {
+it("keeps remote access, pairing and host identity in Octant", () => {
   for (const channel of [
     DESKTOP_IPC_CHANNELS.privateListenerEnable,
     DESKTOP_IPC_CHANNELS.remotePairingTicket,
     DESKTOP_IPC_CHANNELS.remoteDeviceRevokeAll,
     DESKTOP_IPC_CHANNELS.hubAdministrationRequest,
-    DESKTOP_IPC_CHANNELS.ownerUnlockSign,
     DESKTOP_IPC_CHANNELS.remoteHostIdentityRotate,
     DESKTOP_IPC_CHANNELS.pairedComputerPair,
     DESKTOP_IPC_CHANNELS.remoteServerPageOpen,

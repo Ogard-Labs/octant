@@ -71,11 +71,6 @@
   margin-top: var(--oct-space-1);
 }
 
-.follow-up-cards__error {
-  margin: 0;
-  font-size: var(--oct-text-xs);
-}
-
 /*
  * A side-task offer sits in the transcript right after the reply that made it,
  * as a card the person answers; once answered it shrinks to a one-line receipt.

@@ -54,7 +54,7 @@ describe("file input status and person review", () => {
     expect(
       screen.queryByRole("button", { name: "Review and turn on again" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Check input status" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Refresh file input status" })).toBeEnabled();
   });
   it("says that a resumed automation's folder still cannot be read", () => {
     render(
@@ -66,8 +66,12 @@ describe("file input status and person review", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Input unavailable");
-    expect(screen.getByRole("region", { name: "File input" })).toHaveTextContent(
-      "Choose a smaller folder or narrower filters",
+    // What is wrong stands above the facts, not among them.
+    expect(
+      screen.getByText(/too large to watch\. Choose a smaller one or fewer file types/),
+    ).toBeVisible();
+    expect(screen.getByRole("region", { name: "File input" })).not.toHaveTextContent(
+      "Choose a smaller",
     );
   });
   it("raises or clears the routine's activity history with the exact version it shows", async () => {
@@ -90,7 +94,7 @@ describe("file input status and person review", () => {
         refresh={() => undefined}
       />,
     );
-    expect(screen.getByText(/64 of 64 runs held/)).toBeVisible();
+    expect(screen.getByText(/Holds 64 of 64 runs/)).toBeVisible();
     const raise = screen.getByRole("button", { name: "Raise limit" });
     expect(raise).toBeDisabled();
     const limit = screen.getByLabelText(/Runs to hold/);
@@ -135,17 +139,17 @@ describe("file input status and person review", () => {
     );
     // Work that went on when it was paused is nothing to finish now.
     view.rerender(page(paused, { ...held, phase: "paused", reason: "known-activity" }));
-    expect(view.container).not.toHaveTextContent("Finish or stop the Project's work");
+    expect(view.container).not.toHaveTextContent("Finish or stop it");
     view.rerender(page(definition, { ...held, reason: "input-changed-while-running" }));
     expect(screen.getByRole("status")).toHaveTextContent("Input held for review");
     expect(screen.getByRole("button", { name: "Review and turn on again" })).toBeEnabled();
     // Work that still goes on once it is on does have to finish.
     view.rerender(page(definition, { ...held, reason: "known-activity" }));
     expect(view.container).toHaveTextContent(
-      "Finish or stop the Project's work and its cleanup, then check this input again. A thread may still be writing after its first answer.",
+      "Work in the Project may still be writing files. Finish or stop it, then refresh.",
     );
     expect(view.container).toHaveTextContent(
-      "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy are held for review.",
+      "Files that changed while the automation or its Project was busy. Run now starts a separate thread, and they still wait.",
     );
   });
   it.each([

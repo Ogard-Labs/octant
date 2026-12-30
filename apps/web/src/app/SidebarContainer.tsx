@@ -210,6 +210,7 @@ export interface SidebarContainerProps {
     | "setCheckoutThreadMessageWake"
     | "setCheckoutThreadRestartContinuation"
     | "setProjectArchived"
+    | "askToArchiveProject"
     | "setProjectColor"
     | "setCheckoutThreadPin"
     | "setFolderlessThreadPin"
@@ -1232,17 +1233,21 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       ? {}
                       : { openThreadIds: openThreadKeys })}
                     hiddenProjectWorkers={navigation.hiddenProjectWorkers}
+                    {...(rows.hiddenAttentionWorkers.length === 0
+                      ? {}
+                      : { hiddenAttentionWorkers: rows.hiddenAttentionWorkers })}
                     {...(navigation.projectCoordinatorProgress === undefined ||
                     props.coordinatorVisibility?.projectConversations === false
                       ? {}
                       : { projectCoordinatorProgress: navigation.projectCoordinatorProgress })}
                     archivedProjects={projects.archived}
+                    authorizedScratchProjectIds={projects.authorizedScratchProjectIds}
                     availabilityByProject={availabilityByProject}
                     contextHealthByProject={contextHealthByProject}
                     onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}
                     onAddProject={() => openProjectCreate(THREAD_ROUTE.checkout)}
                     unfiledLabel="No Project"
-                    onArchive={(projectId) => void actions.setProjectArchived(projectId, true)}
+                    onArchive={actions.askToArchiveProject}
                     onColorChange={(projectId, color) => {
                       void actions.setProjectColor(projectId, color);
                     }}
@@ -1256,6 +1261,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     }
                     onRestore={(projectId) => void actions.setProjectArchived(projectId, false)}
                     onProjectOpen={openSelectedProject}
+                    onOpenProjectConversation={(project) =>
+                      void openSelectedProject(project, "conversation")
+                    }
                     onSelectThread={selectThread}
                     threadActions={rowActions}
                     onRenameThread={renameCheckoutThread}

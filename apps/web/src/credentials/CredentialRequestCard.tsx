@@ -23,7 +23,7 @@ const statusText = {
 const failureText: Readonly<Record<CredentialRequestFailure, string>> = {
   locked: "Unlock 1Password yourself, then request a new card.",
   missing: "The selected field was not found. Check its reference, then request a new card.",
-  "not-linked": "Link 1Password in Settings > Secret stores, then request a new card.",
+  "not-linked": "Link 1Password in Settings > Password manager, then request a new card.",
   changed: "The linked password manager changed during lookup. Review it, then request a new card.",
   unavailable:
     "1Password could not be reached. Check its CLI and connection, then request a new card.",

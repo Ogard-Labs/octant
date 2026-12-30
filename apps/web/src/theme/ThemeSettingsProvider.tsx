@@ -2,6 +2,7 @@ import {
   CUSTOM_THEME_PRESET_ID,
   GLASS_TINT_DEFAULTS,
   GLASS_TINT_FLOOR,
+  LIGHT_GLASS_COAT_FLOOR,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { enforceSidebarBackgroundAccessibility } from "@octant/domain/theme-policy";
@@ -66,7 +67,8 @@ const HIGH_CONTRAST_TEXT_ROLES: ReadonlySet<string> = new Set([
 /**
  * The coat each glass level paints, in percent. A Tint a person chose replaces
  * both levels and is clamped at paint time to the mode's floor; the saved value
- * is untouched.
+ * is untouched. Light spreads the slider's range over the thicker coats it
+ * needs, so a light page stays near white over a dark desktop.
  */
 export function glassCoat(
   mode: "light" | "dark",
@@ -74,7 +76,12 @@ export function glassCoat(
 ): { readonly subtle: number; readonly strong: number } {
   if (tint === undefined) return GLASS_TINT_DEFAULTS[mode];
   const clamped = Math.max(tint, GLASS_TINT_FLOOR[mode]);
-  return { subtle: clamped, strong: clamped };
+  if (mode === "dark") return { subtle: clamped, strong: clamped };
+  const share = (clamped - GLASS_TINT_FLOOR.light) / (GLASS_TINT_CEILING - GLASS_TINT_FLOOR.light);
+  const coat =
+    LIGHT_GLASS_COAT_FLOOR + Math.min(1, share) * (GLASS_TINT_CEILING - LIGHT_GLASS_COAT_FLOOR);
+  const laid = Math.round(coat * 100) / 100;
+  return { subtle: laid, strong: laid };
 }
 
 /**
@@ -84,13 +91,16 @@ export function glassCoat(
  * theme's and shows over any desktop. One colour at two densities measured
  * 1.02:1 over a bright desktop and nothing over a dark one, and the window had
  * no structure. Kept under 90% in dark and 92% in light: over that the window
- * reads nearly opaque, which one coat exists to prevent.
+ * reads nearly opaque, which one coat exists to prevent. A light window whose
+ * Tint a person chose may go past it, so the thick end of the slider still
+ * does something.
  */
 const GROUND_VEIL_SHARE = 55;
 const GROUND_CEILING = { light: 92, dark: 90 } as const;
+const GLASS_TINT_CEILING = 90;
 
-export function glassGround(mode: "light" | "dark", coat: number): number {
-  const ceiling = GROUND_CEILING[mode];
+export function glassGround(mode: "light" | "dark", coat: number, chosen = false): number {
+  const ceiling = chosen && mode === "light" ? 100 : GROUND_CEILING[mode];
   if (coat >= ceiling) return coat;
   const veil = Math.min(GROUND_VEIL_SHARE, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
   return Math.round((100 - ((100 - coat) * (100 - veil)) / 100) * 100) / 100;
@@ -297,6 +307,9 @@ export function ThemeSettingsProvider(props: {
         root.style.setProperty(`--octant-ask-theme-${role}`, color);
       }
       const coat = glassCoat(resolved.mode, accessible.glassTint);
+      const chosen = accessible.glassTint !== undefined;
+      const ground = (level: "subtle" | "strong") =>
+        glassGround(resolved.mode, coat[level], chosen);
       for (const role of ["sidebar", "workspace"] as const) {
         const color = resolved.painted[role] ?? resolved.surfaces.base;
         for (const level of ["subtle", "strong"] as const) {
@@ -306,18 +319,14 @@ export function ThemeSettingsProvider(props: {
           );
           root.style.setProperty(
             `--octant-${role}-ground-${level}`,
-            `color-mix(in srgb, ${color} ${glassGround(resolved.mode, coat[level])}%, transparent)`,
+            `color-mix(in srgb, ${color} ${ground(level)}%, transparent)`,
           );
         }
       }
       // The quiet inks lift only as far as each level's density asks, so a
       // dense window reads as calm as an opaque one.
       for (const level of ["subtle", "strong"] as const) {
-        const inks = inksOverGlass(
-          resolved.painted,
-          resolved.mode,
-          glassGround(resolved.mode, coat[level]),
-        );
+        const inks = inksOverGlass(resolved.painted, resolved.mode, ground(level));
         root.style.setProperty(`--octant-text-secondary-glass-${level}`, inks.secondary);
         root.style.setProperty(`--octant-text-muted-glass-${level}`, inks.muted);
       }
@@ -330,7 +339,7 @@ export function ThemeSettingsProvider(props: {
       // at the bare coat a caption over a bright desktop could not be read.
       root.style.setProperty(
         "--octant-sidebar-translucent",
-        `color-mix(in srgb, var(--octant-sidebar) ${glassGround(resolved.mode, coat.subtle)}%, transparent)`,
+        `color-mix(in srgb, var(--octant-sidebar) ${ground("subtle")}%, transparent)`,
       );
       root.dataset.octantThemeMode = resolved.mode;
       // Density, smoothing, and timestamp clock format are plain attributes the

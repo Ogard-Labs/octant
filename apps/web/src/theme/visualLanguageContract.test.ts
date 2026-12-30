@@ -990,6 +990,11 @@ describe("the public-block visual language", () => {
     const tail = block(cards, ".ask-card__tail");
     expect(tail).toContain("padding: 0 var(--oct-space-4) var(--oct-space-4);");
     expect(tail).not.toMatch(/border|background/);
+    // A slot whose section has nothing to say takes no room either (maintainer
+    // decision, 2026-12-30): it left an empty strip under the answers.
+    expect(cards.replace(/\/\*[^]*?\*\//g, "").replace(/\s+/g, " ")).toContain(
+      ".ask-card__tail > :not(:has(> * > *)), .ask-card__tail:not(:has(> * > * > *)) { display: none; }",
+    );
     expect(readFileSync(join(webRoot, "composer/cardFoot.tsx"), "utf8")).toContain(
       'element.className = "ask-card__tail";',
     );
@@ -1922,15 +1927,25 @@ describe("the public-block visual language", () => {
       (match) => match[1],
     );
     expect(heights.length).toBeGreaterThan(0);
-    expect(new Set(heights)).toEqual(new Set(["28px"]));
+    expect(new Set(heights)).toEqual(new Set(["var(--oct-field-height)"]));
+    // 28px at the default interface size, and taller as the type grows.
+    expect(readFileSync(join(webRoot, "styles/octant.css"), "utf8")).toContain(
+      "--oct-field-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));",
+    );
     // The stepper is a primitive, so its rules load with the app.
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
     expect(components).toMatch(
-      /\.octant-number-stepper__input \{[^}]*height: calc\(var\(--oct-settings-control-height, 28px\) - 2px\);/,
+      /\.octant-number-stepper__input \{[^}]*height: calc\(var\(--oct-settings-control-height, var\(--oct-field-height\)\) - 2px\);/,
     );
     expect(runtime).toMatch(
-      /\.settings-view__text-input\[type="color"\] \{[^}]*height: var\(--oct-settings-control-height, 28px\);/,
+      /\.settings-view__text-input\[type="color"\] \{[^}]*height: var\(--oct-settings-control-height, var\(--oct-field-height\)\);/,
     );
+    // A dialog stands outside the page that names the height, so a field in it
+    // falls back to the same growing one: at a fixed 28px the letters of the
+    // largest size were taller than their field.
+    for (const sheet of [settings, runtime, components]) {
+      expect(sheet).not.toMatch(/var\(--oct-settings-control-height, *[0-9]/);
+    }
   });
 
   describe("categorical colour in the context window", () => {

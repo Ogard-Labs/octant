@@ -28,6 +28,8 @@ export interface ThreadReadSync {
   observe(shared: boolean): void;
   pendingMarkedUnread(mode: Mode, threadId: string): boolean;
   readSinceHostMark(mode: Mode, threadId: string): boolean;
+  /** Tells when either answer above changed because its time ran out. */
+  subscribe(listener: () => void): () => void;
   flush(): Promise<void>;
 }
 
@@ -44,6 +46,7 @@ export function createThreadReadSync(options: {
     observe: (shared) => outbox.setShared(shared),
     pendingMarkedUnread: (mode, threadId) => outbox.pendingMarkedUnread(mode, threadId),
     readSinceHostMark: (mode, threadId) => outbox.readSinceHostMark(mode, threadId),
+    subscribe: (listener) => outbox.subscribe(listener),
     flush: () => outbox.flush(),
   };
 }

@@ -25,6 +25,12 @@ export {
 };
 
 export interface OctantSelectOption {
+  /**
+   * What choosing it does, on a second line under its name. Named apart from
+   * the `detail` some option lists carry for their own menus, so passing one
+   * of those to a select does not change what it draws.
+   */
+  readonly choiceDetail?: string;
   readonly disabled?: boolean;
   readonly disabledReason?: string;
   readonly id: string;
@@ -165,18 +171,32 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
             className="z-[var(--oct-z-popup)] outline-none window-no-drag"
             sideOffset={4}
           >
-            <SelectPopup>
+            {/* A list whose choices say what they do is as wide as the
+              composer's Access list, or a sentence wrapped to three lines in a
+              list as narrow as its button. */}
+            <SelectPopup
+              {...(props.options.some((option) => option.choiceDetail !== undefined)
+                ? {
+                    "data-choice-detail": true,
+                    // Taller too: at 18rem the fifth two-line choice was cut.
+                    className:
+                      "w-[332px] max-w-(--available-width) max-h-[min(24rem,var(--available-height,24rem))]",
+                  }
+                : {})}
+            >
               {segmentOptions(props.options).map((segment, index) => {
                 const items = segment.options.map((option, optionIndex) => {
                   const reasonId = `${reasonIdPrefix}-${String(index)}-${String(optionIndex)}`;
+                  // A disabled option's reason stands where its detail would.
+                  const secondLine = option.disabledReason ?? option.choiceDetail;
                   return (
                     <SelectItem
                       disabled={option.disabled}
                       key={encodeSelectValue(option.id)}
                       value={encodeSelectValue(option.id)}
-                      // The option is still named by its label alone; the reason
-                      // is its description, not part of its name.
-                      {...(option.disabledReason === undefined
+                      // The option is still named by its label alone; the second
+                      // line is its description, not part of its name.
+                      {...(secondLine === undefined
                         ? {}
                         : {
                             "aria-label": option.label,
@@ -186,11 +206,11 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
                       {/* A disabled option says why on a second line, where a
                         pointer-less reader sees it too; a native title showed
                         only on hover. */}
-                      {option.disabledReason !== undefined ? (
+                      {secondLine !== undefined ? (
                         <>
                           <span className="block truncate">{option.label}</span>
                           <span className="block whitespace-normal oct-menu-detail" id={reasonId}>
-                            {option.disabledReason}
+                            {secondLine}
                           </span>
                         </>
                       ) : (

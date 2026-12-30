@@ -52,6 +52,11 @@ import {
  * mounts within the press, so this only has to outlast a slow commit.
  */
 const NEW_PAGE_KEYBOARD_MS = 500;
+/** A tool's field a person types into; a box or a choice is not one. */
+const FIRST_TOOL_FIELD =
+  "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([disabled]), textarea:not([disabled])";
+/** A tool's field may arrive after the tool: a Terminal attaches first. */
+const TOOL_FIELD_WAITS_MS = [0, 100, 400, 1200] as const;
 
 /** What the side panel does with its tabs beyond choosing and closing one. */
 export interface DockPanelControls {
@@ -208,12 +213,15 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const keyboardInPageAddress = useRef(false);
   const addressRequest = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(addressRequest.current), []);
-  function newPage() {
+  function askForAddressKeyboard() {
     keyboardInPageAddress.current = true;
     clearTimeout(addressRequest.current);
     addressRequest.current = setTimeout(() => {
       keyboardInPageAddress.current = false;
     }, NEW_PAGE_KEYBOARD_MS);
+  }
+  function newPage() {
+    askForAddressKeyboard();
     chooseTool("browser");
   }
   const displayed = environmentApart(state);
@@ -262,6 +270,32 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       for (const timer of timers) clearTimeout(timer);
     };
   }, [refocus]);
+
+  // A tool chosen from the list or the + menu takes the keyboard: the Browser
+  // in its address, any other in its first field, else the tool itself. The
+  // list leaves with the keyboard, and the menu hands it back to the +.
+  const [entered, setEntered] = useState(0);
+  useEffect(() => {
+    if (entered === 0) return;
+    const take = () => {
+      const current = document.activeElement;
+      const tool = toolPanel.current;
+      // Anywhere else, the person has moved on.
+      const add = root.current?.querySelector(".side-panel-bar__add");
+      if (current !== null && current !== document.body && current !== tool && current !== add)
+        return;
+      (tool?.querySelector<HTMLElement>(FIRST_TOOL_FIELD) ?? tool)?.focus();
+    };
+    const timers = TOOL_FIELD_WAITS_MS.map((delay) => setTimeout(take, delay));
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [entered]);
+  function chooseAndEnter(surface: RightUtilityDockSurfaceId) {
+    if (surface === "browser") askForAddressKeyboard();
+    else setEntered((n) => n + 1);
+    chooseTool(surface);
+  }
 
   function closeTab(tabId: string) {
     if (root.current?.contains(document.activeElement) === true) setRefocus((n) => n + 1);
@@ -498,7 +532,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       <SidePanelTabBar
         activeTabId={inspecting ? undefined : front}
         shownTabIds={inspecting ? [] : shown}
-        add={{ ...panel.add, states: live.states, onChoose: chooseTool }}
+        add={{ ...panel.add, states: live.states, onChoose: chooseAndEnter }}
         menuFor={menuFor}
         onClose={closeEntry}
         onMenu={runMenu}
@@ -529,7 +563,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         {shown.length === 0 ? (
           <SidePanelEmptyPicker
             {...panel.add}
-            onChoose={chooseTool}
+            onChoose={chooseAndEnter}
             references={live.pullRequests}
             states={live.states}
           />

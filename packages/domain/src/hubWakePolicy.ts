@@ -1,7 +1,5 @@
-// Pure rules of the wake service: how a hardware address becomes a Wake-on-LAN
-// magic packet, and when a spoke believes a nudge. The spoke decides; the hub's
-// message is never a command, so the checks here are the whole of what a nudge
-// can cause.
+// Pure rules of waking a linked computer: how a hardware address becomes a
+// Wake-on-LAN magic packet, and when an occurrence is due a wake.
 
 /** The UDP port a Wake-on-LAN magic packet is sent to by convention. */
 export const WAKE_ON_LAN_PORT = 9;
@@ -33,35 +31,10 @@ export function buildWakeOnLanPacket(address: string): Uint8Array | undefined {
   return packet;
 }
 
-export type WakeNudgeDecision =
-  | { readonly status: "accept" }
-  | { readonly status: "ignore"; readonly kind: "time-mismatch" | "too-early" };
-
 /**
- * A spoke acts on a nudge only for an occurrence that is its own next one,
- * within a small window, and only when that occurrence is close enough that
- * waking early is plausible. Anything else is ignored and starts nothing.
- */
-export function decideWakeNudge(input: {
-  readonly ownNextDueAtMs: number;
-  readonly occurrenceAtMs: number;
-  readonly nowMs: number;
-  readonly matchWindowMs: number;
-  readonly maxLeadMs: number;
-}): WakeNudgeDecision {
-  if (Math.abs(input.ownNextDueAtMs - input.occurrenceAtMs) > input.matchWindowMs) {
-    return { status: "ignore", kind: "time-mismatch" };
-  }
-  if (input.nowMs < input.ownNextDueAtMs - input.maxLeadMs) {
-    return { status: "ignore", kind: "too-early" };
-  }
-  return { status: "accept" };
-}
-
-/**
- * Whether the hub should be waking a spoke for an occurrence now: from the
- * lead time before it until it has passed. A later occurrence is the spoke's
- * own missed-run policy to settle, not the hub's.
+ * Whether to wake a computer for an occurrence now: from the lead time before
+ * it until it has passed. After that, the sleeping computer's own missed-run
+ * policy settles it.
  */
 export function wakeIsDue(input: {
   readonly occurrenceAtMs: number;

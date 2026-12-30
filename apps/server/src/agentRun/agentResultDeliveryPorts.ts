@@ -16,8 +16,8 @@ import {
   type ThreadWithFolderGrant,
   type FolderTurnLookupResult,
 } from "@octant/contracts";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { Effect } from "effect";
+import { folderTurnAuthorityFor, staleFolderTurnDeferral } from "../folder/folderTurnAuthority";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
@@ -70,6 +70,8 @@ export function createFolderAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
     readonly isEnabled: () => boolean;
     readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+    /** Whether a turn, or anything else that ends by itself, holds the thread now. */
+    readonly busy: (threadId: ThreadId) => boolean;
     readonly startFirstTurn: (
       windowId: WindowId,
       input: unknown,
@@ -105,15 +107,7 @@ export function createFolderAgentResultDeliveryPort(
           threadId: thread.id,
           turnId: decodeFolderTurnId(input.uuid()),
           prompt: agentResultDeliveryBatchPrompt(runs, input.resultText, input.startedFromSideTask),
-          authority: {
-            hostId: LOCAL_HOST_ID,
-            projectId: thread.projectId,
-            bindingRevisionId: thread.bindingRevisionId,
-            workingDirectory: ".",
-            confinementPosture: "project-root-confined",
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          },
+          authority: folderTurnAuthorityFor(thread),
           delivery,
         });
         return result.kind === "accepted"
@@ -130,7 +124,12 @@ export function createFolderAgentResultDeliveryPort(
             };
       } catch (error) {
         if (error instanceof FolderTurnServiceError && error.failure.category === "stale") {
-          return { kind: "deferred", detail: "The parent thread is mid-turn." };
+          return staleFolderTurnDeferral({
+            refusal: error.failure.message,
+            offeredTo: thread,
+            now: input.readThread(thread.id),
+            busy: input.busy(thread.id),
+          });
         }
         // Marked Done while the turn was prepared: a refusal here would settle
         // the result as failed, and reopening could no longer deliver it.
@@ -184,7 +183,11 @@ export function createCheckoutAgentResultDeliveryPort(
       // The result waits the compaction out rather than being spent on a
       // refused turn; it is offered again when the compaction ends.
       if (input.compacting?.(thread.id) === true) {
-        return { kind: "deferred", detail: "The parent thread's session is being compacted." };
+        return {
+          kind: "deferred",
+          detail: "The parent thread's session is being compacted.",
+          parentRunning: true,
+        };
       }
       try {
         const prompt = await input.stageEvidence(
@@ -219,7 +222,7 @@ export function createCheckoutAgentResultDeliveryPort(
         // the turn as `waiting`, and the result waits it out. The refusal
         // says so itself: by now the compaction may already have ended.
         if (error instanceof CheckoutThreadServiceError && error.failure.category === "waiting") {
-          return { kind: "deferred", detail: error.failure.message };
+          return { kind: "deferred", detail: error.failure.message, parentRunning: true };
         }
         return { kind: "refused", detail: refusalDetail(error) };
       }

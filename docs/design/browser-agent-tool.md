@@ -331,11 +331,11 @@ the page, the workspace, or the person is reached.
   - The server marks the navigation, and only its action route does, for a
     local window or a device the host's own person paired at Full, which is
     that person (maintainer decision, 2026-11-26). A restricted or
-    hub-introduced device is left out and keeps the approved-origin rule. The
+    unproved device is left out and keeps the approved-origin rule. The
     service drops the mark for an agent's call or a flow's, and the desktop
     host accepts it on `navigate` alone.
   - Unchanged: a navigation the agent, a flow, a terminal grant, or a
-    restricted or hub-introduced device asks for refuses the redirect as before; a page under remote owner
+    restricted or unproved device asks for refuses the redirect as before; a page under remote owner
     control keeps to its approved origins; an extension's load and a held page
     script grant nothing; a page's popup is still refused; profile site
     approvals, Plan, and sign-in are as they were. The headless Browser has no
@@ -359,7 +359,7 @@ the page, the workspace, or the person is reached.
   upgrades to, so a typed `http://bank.example` admits
   `https://www.bank.example`.
   - A redirect's final site is never added. An agent's, a flow's, a terminal
-    grant's, or a restricted or hub-introduced device's navigation adds
+    grant's, or a restricted or unproved device's navigation adds
     nothing.
   - On the headless Browser, a page that accepts a local server's own
     certificate gains no site, this computer's other HTTPS sites included: that
@@ -527,7 +527,7 @@ the page, the workspace, or the person is reached.
   front the agent can still list tabs and switch to another. On the headless
   Browser, a tab that followed a redirect off the allowed origins after its own
   action is sent to a blank page before it is listed.
-- A device the host's own person paired does all of this as a local window does: hover, list tabs, choose an option, drag, upload, save a download, open, switch, and close a tab, navigate and type (maintainer decision, 2026-11-12; built for every page action the route takes). A device the host knows only through the hub's roster may hover and list tabs only
+- A device the host's own person paired does all of this as a local window does: hover, list tabs, choose an option, drag, upload, save a download, open, switch, and close a tab, navigate and type (maintainer decision, 2026-11-12; built for every page action the route takes). An unproved device may hover and list tabs only
   ([Architecture: remote access](remote-client-authority.md#remote-client-authority-and-pairing)).
 
 ### Upload
@@ -580,7 +580,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
   Settings › Browser › Uploads and downloads. It grows through
   the approval answer of a window of this computer or of a device the host's
   own person paired at Full, whose shell-settings change names that device; a
-  device below Full, a restricted device and a hub-introduced device answer for
+  device below Full, a restricted device and an unproved device answer for
   one transfer only, and a read-only device is refused the Browser prompts.
   An answer given on a Private page is stored as one and covers Private pages alone. An answer remembered before the page was recorded names neither a profile nor a Private page: it was given for the site and the folder on any page, so it keeps covering every profile and Private pages, shown as "on any page" in Settings, until the person forgets it (maintainer decision, 2026-11-13). It was not narrowed because that would ask again for what the person already answered, and it cannot be confused with a newer answer, which always names its page. An unanswered ask waits in Needs
   you. At Full access nothing is asked. Work and Code both ask in the
@@ -708,7 +708,7 @@ window.
   size cap and the type sniff need the bytes before they reach the workspace;
   a file over the cap is still stopped; a symbolic link on the path is still
   refused; and the save is still journaled. A turn on a restricted, below-Full,
-  or hub-introduced device, and a routine's manifest, which names its own
+  or unproved device, and a routine's manifest, which names its own
   destination, save nothing this way; a Full person-paired device saves as a
   local window does. Below Full access
   nothing changes: the file is held, and `download-save` asks under Strict and
@@ -792,14 +792,14 @@ window.
   Plan access refuse (`download-needs-a-person`, `plan-mode-read-only`), and
   such a turn holds no download. A Full person-paired device's turn holds and
   saves downloads as a local window's does (maintainer decision, 2026-11-12),
-  while restricted, below-Full, and hub-introduced devices remain refused with
+  while restricted, below-Full, and unproved devices remain refused with
   `download-needs-this-computer`. In a Full person-paired browser, the thread's
   Browser panel shows the direct "Let agents download files" switch (over
   `/api/shell/settings`) and the thread's journaled download receipts (over
   `POST /api/browser/downloads`, admitted only for a local window or Full
   person-paired device that can open the thread), and Computer settings ›
   Permissions exposes the full Browser uploads and downloads settings and
-  Recurring downloads manifests; restricted, read-only, and hub-introduced
+  Recurring downloads manifests; restricted, read-only, and unproved
   sessions see none of these controls and are refused on the routes. A routine's or a subagent's turn follows upload: the question goes
   to a window that can see the thread, and an unanswered question waits in Needs you and saves nothing until it is answered. A batch cannot hold `download-save`.
 - Rationale: an agent's download is a file written by a page into a folder the
@@ -940,7 +940,7 @@ runs, not when it was recorded.
   paired device's turn saves and runs as a local window's does (maintainer
   decision, 2026-11-12; built for person-paired devices under
   [A paired device holds the page](#a-paired-device-holds-the-page); restricted
-  roster devices remain refused), and Plan access lists but refuses to save or run
+  and unproved devices remain refused), and Plan access lists but refuses to save or run
   ([Plan access](#plan-access)). A routine or a subagent may run a flow, on a Private page only,
   because the profile rules apply to each replayed step as to any call; it may
   not save one. A terminal grant has no flows. Chat has no Browser.
@@ -1065,6 +1065,11 @@ runs, not when it was recorded.
     `textWithheld: "credential-protected"`. Declining such a prompt is allowed.
   - **Flows.** A saved flow keeps no dialog answer, so a replay's dialogs take
     the rule and a flow never stores prompt text.
+- **A headless page's size.** A headless page reaches the person as a picture,
+  so one they open from a Browser pane takes the pane's size at the moment it
+  opens, within the plain sizes `resize` allows, and is read at full size. It
+  keeps that size when the pane is resized afterwards. A page an agent opens
+  is 1280 by 720, and the desktop app sizes its own view.
 - **Viewport and device.** `resize` makes the agent's page look like another
   device. Each field changes only what it names, and `resize` with none of them
   restores the page's own size, touch, and color scheme together.
@@ -1249,7 +1254,7 @@ needed.
   in. A person-paired device's turn is offered the sign-in, and the person
   signs in from that device or at the computer (maintainer decision, 2026-11-12;
   built under [A paired device holds the page](#a-paired-device-holds-the-page);
-  a roster-only or restricted device's turn keeps `sign-in-needs-this-computer`).
+  an unproved or restricted device's turn keeps `sign-in-needs-this-computer`).
 - While a native page is held for sign-in or take-over, **Login permission**
   lists the saved logins 1Password keeps for the page's exact HTTPS origin
   and port, by title, vault and account, and lets the person review one. The
@@ -1396,7 +1401,7 @@ packaged, personal-account or cross-platform acceptance evidence.
   takes the page back there. The tool takes it back before it checks the call,
   so a call it then refuses still ends the hold. What follows is the same as
   after Hand back (below).
-- Not taken back: the agent's own sign-in ask, a page a paired owner device
+- Not taken back: the agent's own sign-in ask, a page a paired device
   controls, and a caller that is not the agent tool (a terminal CLI under a
   grant, a saved flow's steps, whether the agent replays it with `flow-run`
   or the person runs it after review). A call from one of these while the page is held is refused with
@@ -1426,7 +1431,7 @@ packaged, personal-account or cross-platform acceptance evidence.
   `/api/browser/contexts/take-over` and `/api/browser/contexts/hand-back`. The
   route checks the window's capability or the device's `person-paired-device`
   standing and its authority over the thread; the service refuses a routine's
-  window, a roster-only or restricted device (`remote-control-not-person`), and
+  window, an unproved or restricted device (`remote-control-not-person`), and
   a page that is not there, in another window, or whose authority ended. A
   routine, a subagent, and a terminal CLI never reach it: it is not an
   operation of the agent tool. See
@@ -1446,8 +1451,7 @@ control path was removed with this build.
 
 - **Who.** Only a principal the gateway marks `person-paired-device` (the
   device's registration says `user-approved`; `GET /api/remote/auth/device`
-  answers `actsAsHostPerson`). A device the hub's roster introduced, an owner
-  device on a roster-only host, an agent grant's session (a grant never
+  answers `actsAsHostPerson`). An unproved device, an agent grant's session (a grant never
   carries the host Browser; [Agent access](agent-access.md)), a routine, a
   subagent, a terminal CLI and a caller with no session are refused
   `remote-control-not-person` (403) before any page is touched. The route,
@@ -1481,7 +1485,7 @@ control path was removed with this build.
   devices took over the page", and the action runs (maintainer decision,
   2026-12-09). Both devices are the person, so no hard line is involved and
   nothing is refused. Any other device's relayed action (one paired below
-  Full, or a hub-introduced device) is refused while the hold lasts, and the
+  Full, or an unproved device) is refused while the hold lasts, and the
   holder keeps the page: the route tells the service whether the device is
   the host's person. That refusal holds with Strict off, since a phone or web
   client never exceeds what the person allowed on the host. The toolbar there
@@ -1489,7 +1493,8 @@ control path was removed with this build.
 - **The agent stays paused while the lease is live.** The agent tool's next
   call does not take the page back from a live lease, unlike a window's
   take-over (2026-11-17 rule); it is refused `browser-person-took-over`, as
-  for a page a paired owner device controls. When the lease ends without
+  for a page a paired device
+  controls. When the lease ends without
   Hand back (the device went away, below), the hold becomes an ordinary
   take-over, which the agent's next call takes back as it would from a
   window. Hand back from the device answers the agent's next acting call with
@@ -1549,7 +1554,10 @@ control path was removed with this build.
   over the page, and while the tab shows a page outside the lease's document.
 - **Watching a headless page.** The Browser pane of a window that may see the
   thread, and a device the person paired, show the thread's headless page live
-  while the pane is visible, without taking it over. A watch holds nothing: it
+  while the pane is visible, without taking it over. A pane's watch is of the
+  page it shows and never another of the thread's pages; a page a tab opened
+  for itself is not watched, and its pane shows the still picture, read again
+  as the pane reads the page. A watch holds nothing: it
   is not an agent action, the agent keeps acting, and any number of windows and
   devices watch the one shared picture alongside a lease. It reads the same
   frames as a hold under the same frame rules, withheld while a page script
@@ -1559,7 +1567,7 @@ control path was removed with this build.
   outside Strict a watcher sees what the window shows. When the watch is
   refused or drops, the pane shows its still picture and tries again shortly.
   A native page is on screen at the window already and is not watched. A
-  device below Full, a hub-roster device, an agent grant and a caller with no
+  device below Full, an unproved device, an agent grant and a caller with no
   session are refused `remote-control-not-person`, with Strict off too: a
   phone or web client never exceeds what the person allowed on the host.
 - **Clipboard.** The host's clipboard is the person's at this computer and
@@ -1586,8 +1594,8 @@ control path was removed with this build.
   typed; that residual is the same as at a window.
 - **Credentials.** Octant's Browser offers no saved-password autofill of its
   own, so nothing autofills into a frame. Brokered 1Password fill is the
-  person's act, and a device that acts as the person (paired at Full, or an
-  owner device the host honors) starts it on the native page it holds as a
+  person's act, and a device that acts as the person (paired at Full)
+  starts it on the native page it holds as a
   window does (maintainer decision, 2026-12-01); a headless page has no
   brokered fill, held or not: `/api/browser/credential-use`
   answers it for the list of saved logins, **Login permission**, revoke,
@@ -1595,7 +1603,7 @@ control path was removed with this build.
   form**. The paired browser shows the window's dialog with the list in place
   of typed ids; the phone shows **Sign in with a saved login** on the held
   page. The route checks that this device's session holds the lease on that
-  page; a device paired below Full, any other hub member, an agent grant and
+  page; a device paired below Full, an unproved device, an agent grant and
   a device that does not hold the page are refused before anything runs.
   - A device's review and fill plan are bound to its device id, session and
     credential generation, as a flow review is: a review made in one session
@@ -1620,7 +1628,7 @@ control path was removed with this build.
   **Sign in here** on the device opens a lease on the held page. **Continue**
   and **Cancel** answer the card from the device as from a window. The
   `sign-in-needs-this-computer` refusal is retired for a person-paired device;
-  a roster device's turn keeps it.
+  an unproved device's turn keeps it.
 - **Flows.** Saving, reviewing, running and deleting a flow work from a
   device through `/api/browser/flows`: the host-issued review id binds the
   device's id, session and credential generation in place of the window, and
@@ -1911,7 +1919,7 @@ Several threads of one Project may each drive their own page at the same time.
   and no picture; a selected page's picture is read through its own thread's
   route, under that thread's authority, as the dock's Browser card reads it. A
   person-paired device reads the same list (maintainer decision, 2026-11-12;
-  built); a roster-only or restricted device still gets a page in a stored
+  built); an unproved or restricted device still gets a page in a stored
   profile named by its existence alone.
 - An agent counts as driving a page while an agent action is queued or running
   on it and for 15 seconds after the last one ends; a CLI in a terminal grant
@@ -2316,10 +2324,7 @@ it is offered) are owned by
 ## Paired Browser control
 
 - **Browser control belongs to the person's own device.** A device the
-  host's own person paired, or an owner device the host honors as its person,
-  navigates and types in the Browser as a local window does. There is no
-  separate owner unlock for a Browser page: the former 60-second owner control
-  path was removed when the paired-device hold shipped, and a device held to
-  the hub grant is refused. Not built yet: no paired device takes the page
+  host's own person paired navigates and types in the Browser as a local window does. A
+  Browser page asks no separate unlock, and an unproved device is refused. Not built yet: no paired device takes the page
   over from the agent or hands it back. The owning rules are
   [A paired device holds the page](#a-paired-device-holds-the-page).

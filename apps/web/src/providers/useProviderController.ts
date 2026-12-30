@@ -890,7 +890,7 @@ export function useProviderController(options: ProviderControllerOptions) {
       credential: TransientProviderCredential,
     ) =>
       createKeyedImageProfile(
-        "Enter an OpenAI API key before creating this image profile.",
+        "Enter an OpenAI API key before adding this image provider.",
         (instanceId, expectedVersion) => ({
           kind: "create-openai-image-provider",
           instanceId,
@@ -909,7 +909,7 @@ export function useProviderController(options: ProviderControllerOptions) {
       credential: TransientProviderCredential,
     ) =>
       createKeyedImageProfile(
-        "Enter a Gemini API key before creating this image profile.",
+        "Enter a Gemini API key before adding this image provider.",
         (instanceId, expectedVersion) => ({
           kind: "create-gemini-native-image-provider",
           instanceId,
@@ -938,7 +938,7 @@ export function useProviderController(options: ProviderControllerOptions) {
           }
           if (credentialValue.length === 0) {
             if (mounted.current) {
-              setMessage("Enter an API key before creating this video profile.");
+              setMessage("Enter an API key before adding this video provider.");
             }
             return false;
           }
@@ -987,7 +987,7 @@ export function useProviderController(options: ProviderControllerOptions) {
       credential: TransientProviderCredential,
     ) =>
       createKeyedImageProfile(
-        "Enter a BFL API key before creating this image profile.",
+        "Enter a BFL API key before adding this image provider.",
         (instanceId, expectedVersion) => ({
           kind: "create-bfl-image-provider",
           instanceId,
@@ -1006,7 +1006,7 @@ export function useProviderController(options: ProviderControllerOptions) {
       credential: TransientProviderCredential,
     ) =>
       createKeyedImageProfile(
-        "Enter an Ideogram API key before creating this image profile.",
+        "Enter an Ideogram API key before adding this image provider.",
         (instanceId, expectedVersion) => ({
           kind: "create-ideogram-image-provider",
           instanceId,
@@ -2830,7 +2830,10 @@ function applyResult(
         (value) => value.instanceId !== result.instanceId,
       ),
     });
-  } else if (result.kind === "provider-model-updated") {
+  } else if (
+    result.kind === "provider-model-updated" ||
+    result.kind === "provider-model-tags-updated"
+  ) {
     install({
       ...current,
       catalogs: [

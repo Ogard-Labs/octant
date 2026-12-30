@@ -470,6 +470,9 @@ export function folderTurnFailed(turn: FolderTurnState): boolean {
   );
 }
 
+// Activity pinning is permitted on permanent Project conversations independently
+// of the icon rail; all lifecycle, placement, and naming mutations remain owned
+// by the Project.
 const PROJECT_OWNED_ACTIONS: ReadonlySet<FolderThreadCommand["kind"]> = new Set<
   FolderThreadCommand["kind"]
 >([
@@ -478,7 +481,6 @@ const PROJECT_OWNED_ACTIONS: ReadonlySet<FolderThreadCommand["kind"]> = new Set<
   THREAD_COMMAND.folder.confirmCompletion,
   THREAD_COMMAND.folder.setAutoSettle,
   THREAD_COMMAND.folder.rename,
-  THREAD_COMMAND.folder.pin,
   THREAD_COMMAND.folder.snooze,
   THREAD_COMMAND.folder.snoozeAtUsageReset,
   THREAD_COMMAND.folder.move,
@@ -569,70 +571,6 @@ export class FolderThreadService {
     if (dependencies.linearIssueContext !== undefined) {
       this.#linearIssueContext = dependencies.linearIssueContext;
     }
-  }
-
-  /** Called only after the owner route verifies its host/target-bound unlock. */
-  changeOwnerAccess(input: {
-    readonly threadId: ThreadId;
-    readonly expectedVersion: number;
-    readonly access: FolderThreadAccess;
-    readonly ownerMemberId: string;
-    readonly freshFull: boolean;
-  }): ThreadWithFolderGrant {
-    this.#assertReady();
-    const current = this.#projection.read(input.threadId);
-    if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
-    if (current.version !== input.expectedVersion)
-      throw this.#failure("stale", "State changed. Reload and unlock again.");
-    if (input.access === "full-access" && !input.freshFull)
-      throw this.#failure(
-        "unauthorized",
-        "Full access needs a fresh owner unlock for this change.",
-      );
-    const project = this.#persistence.readProject(current.projectId);
-    if (
-      project?.type !== THREAD_ROUTE.folder ||
-      project.lifecycle !== "active" ||
-      current.lifecycle !== "active"
-    )
-      throw this.#failure("unauthorized", "The thread or Project is unavailable.");
-    this.#requireWithinProjectLimit(project, input.access);
-    if (
-      current.bindingRevisionId !== undefined &&
-      String(current.bindingRevisionId) !== String(project.bindingHistory.at(-1)?.revisionId)
-    )
-      throw this.#failure("stale", "Project binding changed. Reload and unlock again.");
-    const updated = decodeThreadWithFolderGrant({
-      ...threadAtAccess(current, input.access),
-      version: current.version + 1,
-      updatedAt: decodeTimestamp(this.#clock()),
-    });
-    const actor: EventActor = {
-      kind: "owner-unlock",
-      actorId: decodeActorId(input.ownerMemberId),
-      memberId: input.ownerMemberId,
-    };
-    this.#inUnit(() => {
-      this.#append(
-        current.id,
-        current.version,
-        "thread.updated@1",
-        { kind: "thread-updated", thread: updated },
-        actor,
-      );
-      this.#journalLevelChange(
-        {
-          scope: "thread",
-          from: workModeOfAccess(current.access),
-          to: workModeOfAccess(updated.access),
-          projectId: current.projectId,
-          threadId: String(current.id),
-        },
-        actor,
-      );
-    });
-    this.#projection.apply({ kind: "thread-updated", thread: updated });
-    return updated;
   }
 
   /**
@@ -2569,7 +2507,7 @@ export class FolderThreadService {
           updated = edit({ kind: command.lifecycle === "archived" ? "archive" : "restore" });
           break;
         case THREAD_COMMAND.folder.complete: {
-          const restSignals = await this.#restSignals(current.id);
+          const restSignals = await this.#personRestSignals(current.id);
           const decision = decideCompleteThread({
             lifecycle: current.lifecycle,
             ...restSignals,
@@ -2594,7 +2532,7 @@ export class FolderThreadService {
           break;
         case THREAD_COMMAND.folder.snooze:
         case THREAD_COMMAND.folder.snoozeAtUsageReset: {
-          const restSignals = await this.#restSignals(current.id);
+          const restSignals = await this.#personRestSignals(current.id);
           const updatedAt = decodeTimestamp(this.#clock());
           // Only the journaled stop can supply a limit wake time. Its wait
           // belongs to the provider, so there is no question for the person.
@@ -2602,7 +2540,7 @@ export class FolderThreadService {
           const until = limited ? this.#usageResetUntil(command) : command.until;
           const decision = decideSnoozeThread({
             lifecycle: current.lifecycle,
-            awaitingInput: limited ? false : restSignals.awaitingInput,
+            awaitingInput: restSignals.awaitingInput && !limited,
             until,
             now: updatedAt,
           });
@@ -3492,19 +3430,45 @@ export class FolderThreadService {
   }
 
   /**
+   * The same signals for the person's own Settle and Snooze. A turn a usage
+   * limit stopped waits for the provider and asks nothing, so "answer it
+   * first" would send the person to a question that is not there. The host's
+   * own settling still leaves such a thread in view.
+   */
+  async #personRestSignals(threadId: ThreadId) {
+    const signals = await this.#restSignals(threadId);
+    const turn = this.#latestTurn(threadId);
+    const providersWait =
+      signals.waitsOnTurnAlone &&
+      turn?.status === "waiting" &&
+      turn.failure?.usageLimit !== undefined;
+    return {
+      executing: signals.executing,
+      awaitingInput: signals.awaitingInput && !providersWait,
+    };
+  }
+
+  /**
    * What the runtime says about the thread's live work. A runtime that cannot
    * be observed leaves the thread eligible to rest, the same reading the
    * board takes when it keeps such a thread visible.
    */
-  async #restSignals(
-    threadId: ThreadId,
-  ): Promise<{ readonly executing: boolean; readonly awaitingInput: boolean }> {
-    if (this.#observeRuntime === undefined) return { executing: false, awaitingInput: false };
+  async #restSignals(threadId: ThreadId): Promise<{
+    readonly executing: boolean;
+    readonly awaitingInput: boolean;
+    readonly waitsOnTurnAlone: boolean;
+  }> {
+    const none = { executing: false, awaitingInput: false, waitsOnTurnAlone: false };
+    if (this.#observeRuntime === undefined) return none;
     try {
       const activity = await this.#observeRuntime(threadId);
-      return { executing: activity.executing, awaitingInput: activity.awaitingInput === true };
+      return {
+        executing: activity.executing,
+        awaitingInput: activity.awaitingInput === true,
+        waitsOnTurnAlone: activity.waitsOnTurnAlone === true,
+      };
     } catch {
-      return { executing: false, awaitingInput: false };
+      return none;
     }
   }
 
