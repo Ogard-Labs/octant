@@ -82,7 +82,7 @@ function lineForJournal(text: string, maxCharacters: number): string {
   return todoTextForJournal(text, maxCharacters).trimEnd();
 }
 
-function todoTitleForJournal(title: string): string {
+export function todoTitleForJournal(title: string): string {
   return lineForJournal(title, TODO_TITLE_MAX_CHARACTERS);
 }
 
@@ -116,7 +116,10 @@ export function uniqueTodoProjects(
     }));
 }
 
-function sameProjects(a: ReadonlyArray<TodoProjectLink>, b: ReadonlyArray<TodoProjectLink>) {
+export function sameTodoProjects(
+  a: ReadonlyArray<TodoProjectLink>,
+  b: ReadonlyArray<TodoProjectLink>,
+) {
   return (
     a.length === b.length &&
     a.every(
@@ -128,7 +131,7 @@ function sameProjects(a: ReadonlyArray<TodoProjectLink>, b: ReadonlyArray<TodoPr
   );
 }
 
-function sameTags(a: ReadonlyArray<TodoTag>, b: ReadonlyArray<TodoTag>) {
+export function sameTodoTags(a: ReadonlyArray<TodoTag>, b: ReadonlyArray<TodoTag>) {
   return a.length === b.length && a.every((tag, index) => tag === b[index]);
 }
 
@@ -275,7 +278,7 @@ export function decideTodoCommand(state: TodoListState, command: TodoCommand): T
       });
     case "set-todo-projects": {
       const projects = uniqueTodoProjects(command.projects);
-      if (sameProjects(projects, todo.projects)) return unchanged;
+      if (sameTodoProjects(projects, todo.projects)) return unchanged;
       return single(record, {
         eventName: TODO_PROJECTS_SET,
         payload: { todoId: todo.id, projects },
@@ -283,7 +286,7 @@ export function decideTodoCommand(state: TodoListState, command: TodoCommand): T
     }
     case "set-todo-tags": {
       const tags = uniqueTodoTags(command.tags);
-      if (sameTags(tags, todo.tags)) return unchanged;
+      if (sameTodoTags(tags, todo.tags)) return unchanged;
       return single(record, { eventName: TODO_TAGS_SET, payload: { todoId: todo.id, tags } });
     }
     case "move-todo":

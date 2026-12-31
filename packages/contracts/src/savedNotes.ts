@@ -30,8 +30,12 @@ export type SavedNoteKind = typeof SavedNoteKind.Type;
 export const SAVED_NOTE_TEXT_MAX_CHARACTERS = 20_000;
 /** Notes and prompts one list holds together. */
 export const SAVED_NOTE_LIST_MAX = 1_000;
-/** Their text together: the whole list is one answer, over a paired connection too. */
-export const SAVED_NOTE_LIST_MAX_CHARACTERS = 4_000_000;
+/**
+ * Their text together. The whole list is one answer, and a paired computer takes
+ * at most 16 MiB: this much text at three bytes a character fits beside every
+ * title, tag and Project name at its bound.
+ */
+export const SAVED_NOTE_LIST_MAX_CHARACTERS = 2_500_000;
 
 /** Empty for a note that is only its title. A prompt always has words. */
 export const SavedNoteText = Schema.String.check(
