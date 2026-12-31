@@ -698,9 +698,11 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
         </SettingsSection>
       )}
       {message === undefined ? null : (
-        <SettingsSection title="Connections">
+        <SettingsSection title="Result">
           {shown?.outcome === "waiting" ? (
-            <OctantAlert layout="row">{message}</OctantAlert>
+            <div className="setgroup">
+              <OctantAlert layout="row">{message}</OctantAlert>
+            </div>
           ) : (
             <SettingsState kind={shown?.outcome === "failed" ? "error" : "success"}>
               {message}

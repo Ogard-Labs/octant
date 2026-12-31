@@ -2133,7 +2133,11 @@ function ActiveSectionContent({
       ) : (
         <section aria-label="This computer" className="settings-section-stack" id="settings-host">
           {resources}
-          <p>Background service controls are available on the computer running Octant only.</p>
+          <SettingsSection title="Background service">
+            <SettingsState kind="empty">
+              Background service controls are available on the computer running Octant only.
+            </SettingsState>
+          </SettingsSection>
           {maintenance}
         </section>
       );

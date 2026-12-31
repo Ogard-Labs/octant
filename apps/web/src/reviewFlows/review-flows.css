@@ -34,6 +34,17 @@
   min-height: var(--oct-settings-control-height);
 }
 
+/* A plain word in the name's line, parted from the sentence after it. */
+.review-flow__default {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+.review-flow__default::after {
+  content: " ·" / "";
+}
+
 .review-flow__when,
 .review-flows__check-when {
   flex: 1 1 12rem;
