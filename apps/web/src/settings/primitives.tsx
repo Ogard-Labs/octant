@@ -246,6 +246,8 @@ export interface SettingRowProps {
    */
   readonly accessibleLabel?: string;
   readonly badge?: ReactNode;
+  /** The face or picture of whom or what the row is about, before its words. */
+  readonly lead?: ReactNode;
   readonly htmlFor?: string;
   readonly description?: ReactNode;
   readonly scope: SettingsScope;
@@ -317,6 +319,7 @@ export function SettingRow({
   label,
   accessibleLabel,
   badge,
+  lead,
   htmlFor,
   description,
   scope,
@@ -344,18 +347,21 @@ export function SettingRow({
   // The scope label after it is out of the flow, so it neither breaks the tie
   // nor needs one of its own.
   const tie = more === undefined ? " " : "\u00a0";
+  const scopeKnown =
+    pageScope === scope || (pageScope === "remote" && (scope === "host" || scope === "app"));
   const hint = (
-    <p className="setrow-hint" id={`${settingId}-description`}>
+    <p
+      className="setrow-hint"
+      data-holds={description !== undefined ? "something" : scopeKnown ? "nothing" : "scope"}
+      id={`${settingId}-description`}
+    >
       {description === undefined ? null : (
         <span>
           {description}
           {tie}
         </span>
       )}
-      {pageScope === scope ||
-      (pageScope === "remote" && (scope === "host" || scope === "app")) ? null : (
-        <ScopeIndicator scope={scope} />
-      )}
+      {scopeKnown ? null : <ScopeIndicator scope={scope} />}
     </p>
   );
 
@@ -372,12 +378,14 @@ export function SettingRow({
       className="setrow"
       data-dependent={dependent}
       data-focused={focused ? "true" : "false"}
+      data-lead={lead === undefined ? undefined : "true"}
       data-setting-id={settingId}
       data-testid="setting-row"
       ref={rowRef}
       role="group"
       tabIndex={-1}
     >
+      {lead === undefined ? null : <div className="setrow-lead">{lead}</div>}
       {/* The label always exists — Settings search and deep links resolve
           against it, and a screen reader still needs it to say which setting
           the control belongs to. When the section heading is the same phrase,
@@ -447,6 +455,66 @@ export function SettingRow({
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * One field of a form that stands on a page, drawn as the setting rows it stands
+ * among: its name, what to write in it, and the field where a row's control is.
+ * The fields of one form are the rows of a `<form className="setgroup">`, which
+ * a {@link SettingsFormFoot} ends. A form of one field is a
+ * {@link SettingsAddField}, and one that opens in a dialog a `SettingsFormDialog`.
+ */
+export function SettingField(props: {
+  readonly label: ReactNode;
+  /** The field the label names. */
+  readonly htmlFor?: string;
+  /** The label's own id, for a choice of several buttons that is named by it. */
+  readonly labelId?: string;
+  readonly hint?: ReactNode;
+  readonly hintId?: string;
+  /** Says the hint aloud when it changes: a refused value, an answer. */
+  readonly hintRole?: "alert" | "status";
+  readonly children: ReactNode;
+}) {
+  const said = props.hint !== undefined && props.hint !== null;
+  return (
+    <div className="setrow" data-field="true">
+      {props.htmlFor === undefined ? (
+        <span className="setrow-label" id={props.labelId}>
+          {props.label}
+        </span>
+      ) : (
+        <label className="setrow-label" htmlFor={props.htmlFor} id={props.labelId}>
+          {props.label}
+        </label>
+      )}
+      {/* ui-boundary-exception: inline-field-error */}
+      <p
+        className="setrow-hint"
+        data-holds={said ? "something" : "nothing"}
+        id={props.hintId}
+        role={said ? props.hintRole : undefined}
+      >
+        {props.hint}
+      </p>
+      <div className="setrow-control">{props.children}</div>
+    </div>
+  );
+}
+
+/** The last row of a form on a page: what is wrong with what was written, and the button that goes on. */
+export function SettingsFormFoot(props: {
+  readonly problem?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="setform-foot">
+      {props.problem === undefined ? null : (
+        <OctantAlert tone="warning">{props.problem}</OctantAlert>
+      )}
+      {props.children}
     </div>
   );
 }
@@ -569,6 +637,12 @@ export const SettingsOutlineRegistration = createContext<
 
 export interface SettingsSectionProps {
   readonly title: string;
+  /**
+   * Reads the title out and lists it under "On this page" without drawing it,
+   * where what the section holds says it by itself: three pictures of a window,
+   * each with its theme's name.
+   */
+  readonly titleHidden?: boolean;
   readonly description?: ReactNode;
   /** A section may be only its label and description, as when a feature is unavailable. */
   readonly children?: ReactNode;
@@ -576,16 +650,15 @@ export interface SettingsSectionProps {
   readonly id?: string;
   readonly className?: string;
   /**
-   * A destructive section. It sits last on its page and its box holds the
-   * destructive row; the heading keeps its ink, so danger is carried by the
-   * placement and the confirm control, not by a coloured label.
+   * A destructive section. It sits last on its page and its rows look like any
+   * others: the danger is in the confirm control, whose ink stays red at rest
+   * here, and not in a coloured label or a frame round the row.
    */
   readonly tone?: "danger";
   /**
    * Draws the section's group as a box. A section is a heading, a hairline and
-   * its rows on the page's ground; a box is for what is an object of its own: a
-   * live preview, the Thread rows editor, a set-up card. A `danger` section is
-   * always boxed.
+   * its rows on the page's ground; a box is for what is an object of its own, a
+   * set-up card.
    */
   readonly boxed?: boolean;
   /** Ghost actions that act on the whole section, on the label's own line. */
@@ -627,12 +700,13 @@ export interface SettingsCollapse {
  */
 export function SettingsSection({
   title,
+  titleHidden = false,
   description,
   children,
   id,
   className,
   tone,
-  boxed = tone === "danger",
+  boxed = false,
   actions,
   badge,
   mark,
@@ -695,7 +769,7 @@ export function SettingsSection({
           )}
         </div>
       ) : actions === undefined && badge === undefined ? (
-        <h2 id={titleId}>
+        <h2 className={titleHidden ? "sr-only" : undefined} id={titleId}>
           {mark === undefined ? null : (
             <span aria-hidden="true" className="settings-section-mark">
               {mark}
@@ -839,7 +913,8 @@ export function SettingsEmptyPage(props: {
 
 /**
  * How something is doing, in the mark and the word every list uses: `ok`
- * works, `attention` needs the person, `failed` did not work. What is off, or
+ * works, `attention` needs the person, `failed` did not work, and `running` is
+ * being looked at now. What is off, or
  * not known yet, is a word alone: a mark on every row that does nothing would
  * outweigh the rows that do. It is never a chip, which beside a row's button
  * read as a second, dimmed button.
@@ -860,12 +935,13 @@ export function SettingsStateWord(props: {
   );
 }
 
-export type SettingsStateTone = "ok" | "attention" | "failed" | "off";
+export type SettingsStateTone = "ok" | "attention" | "failed" | "running" | "off";
 
 const STATE_WORD_MARK = {
   ok: { glyph: "check-circle", tone: "positive" },
   attention: { glyph: "alert", tone: "held" },
   failed: { glyph: "x-circle", tone: "negative" },
+  running: { glyph: "spinner", tone: "progress" },
   off: undefined,
 } as const satisfies Readonly<
   Record<SettingsStateTone, Pick<StatusPresentation, "glyph" | "tone"> | undefined>
@@ -946,8 +1022,6 @@ export function SettingsOutputWell(props: {
 export function SettingsAddField(props: {
   /** The field, then the select if there is one, then a second button if it has one. */
   readonly children: ReactNode;
-  /** The field's name, over it, where the row's own title does not name it. */
-  readonly label?: ReactNode;
   /** Adds the entry; the form then draws its own button after the fields. */
   readonly onAdd?: () => void;
   /** What the button says; "Add" unless the list has a truer word (Block). */
@@ -962,7 +1036,6 @@ export function SettingsAddField(props: {
   const { onAdd } = props;
   return (
     <div className="setadd">
-      {props.label}
       <div className="setadd__line">
         {props.children}
         {onAdd === undefined ? null : (

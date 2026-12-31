@@ -21,6 +21,7 @@ import { failureMessage } from "../lib/failureMessage";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantEnterKey } from "../ui/base/OctantKbd";
 import {
   OctantListbox,
   OctantListboxInput,
@@ -368,7 +369,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                     className="command-palette__result-hint"
                     data-visible={index === active}
                   >
-                    <span>Enter</span>
+                    <OctantEnterKey />
                   </span>
                 </OctantListboxOption>
               ))}

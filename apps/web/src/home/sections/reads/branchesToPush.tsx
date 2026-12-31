@@ -53,7 +53,7 @@ export function useBranchesToPushReading(
           onClick={() => onPush(branch)}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Push
         </OctantButton>

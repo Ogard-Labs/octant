@@ -319,12 +319,12 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         },
         input: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
-          backgroundColor: colors.canvas,
+          backgroundColor: colors.instrumentWell,
         },
         actions: {
           flexDirection: "row",
@@ -347,7 +347,8 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         },
         secondaryButton: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.xs,
           borderRadius: radii.sm,

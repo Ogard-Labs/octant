@@ -1,6 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { askOf, type AskSummary } from "../ui/base/OctantApprovalCard";
+import { AskMark, askOf, type AskSummary } from "../ui/base/OctantApprovalCard";
 import { OctantButton, type OctantButtonProps } from "../ui/base/OctantButton";
 import { scrollFadeRef } from "../ui/scrollFade";
 import type { ZenRequestRoom } from "./zenGeometry";
@@ -68,10 +68,10 @@ export function useZenRequest(
   useLayoutEffect(() => () => tell(undefined), []);
 
   if (waiting === undefined || onOpenThread === undefined) return null;
-  const { icon: Icon, kind, question, spoken } = waiting;
+  const { question, spoken } = waiting;
   return (
     <ZenRequestLine
-      mark={<Icon aria-hidden="true" className="ask-card__glyph" data-kind={kind} size={16} />}
+      mark={<AskMark />}
       onOpenThread={onOpenThread}
       spoken={spoken}
       title={question}
@@ -144,10 +144,10 @@ function keepCaret(surface: HTMLElement, atComposer: boolean): void {
     if (composer?.contains(caret) === true) surface.focus({ preventScroll: true });
   } else if (surface.hasAttribute("tabindex")) {
     surface.removeAttribute("tabindex");
-    // On nothing once the answer that was pressed is gone, and on the request's
-    // own line once it is folded.
+    // On nothing or where the last card stood once the answer that was pressed is
+    // gone, and on the request's own line once it is folded.
     const free = caret === null || caret === document.body || caret === surface;
-    if (free || caret.matches("[data-folded] .ask-fold"))
+    if (free || caret.matches("[data-ask-settled], [data-folded] .ask-fold"))
       composer?.querySelector<HTMLElement>(".composer-input")?.focus({ preventScroll: true });
   }
 }

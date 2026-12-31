@@ -352,11 +352,11 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
         </OctantAlert>
       )}
       <OctantDialogFooter reason={reason} reasonId={reasonId}>
-        <OctantButton variant="outline" onClick={props.onClose}>
+        <OctantButton variant="secondary" onClick={props.onClose}>
           Close
         </OctantButton>
         <OctantButton
-          variant={canSendPlan ? "outline" : "default"}
+          variant={canSendPlan ? "secondary" : "default"}
           disabled={busy || !!reason}
           aria-describedby={reason ? reasonId : undefined}
           onClick={() => void check()}

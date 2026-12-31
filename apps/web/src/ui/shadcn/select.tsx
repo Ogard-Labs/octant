@@ -26,7 +26,7 @@ export function SelectTrigger({
           ? "inline-flex min-h-[round(1.714rem,2px)] items-center gap-1 rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)"
           : [
               fieldPaint,
-              "flex h-[round(2rem,2px)] w-full items-center justify-between gap-2 px-2 py-1 text-sm text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) [&_svg:not([class*='text-'])]:text-muted-foreground",
+              "flex h-(--octant-field-h,round(2rem,2px)) w-full items-center justify-between gap-2 px-2 py-1 text-[length:var(--oct-text-detail)] text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) [&_svg:not([class*='text-'])]:text-muted-foreground",
             ],
         className,
       )}

@@ -24,6 +24,8 @@ export function RemoteCodeFiles(props: {
   readonly requestedFile?: { readonly file: CitedFile };
   /** The host's own person, on a thread this session may change. */
   readonly editable: boolean;
+  /** Shows a changed file's changes in Review. Absent where the host shares no Git. */
+  readonly onReviewFile?: (path: string) => void;
   readonly attributionReveal: ContextType<typeof CheckoutTurnAttributionRevealContext>;
   readonly onClose: () => void;
 }) {
@@ -55,6 +57,7 @@ export function RemoteCodeFiles(props: {
               }}
               {...(closeScope === undefined ? {} : { filesCloseScope: closeScope })}
               {...(props.editable ? {} : { readOnly: true })}
+              {...(props.onReviewFile === undefined ? {} : { onReviewFile: props.onReviewFile })}
               {...(props.requestedFile === undefined ? {} : { requestedFile: props.requestedFile })}
               view={view}
             />

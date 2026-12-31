@@ -57,9 +57,10 @@ export interface OctantSelectFieldProps {
   readonly options: ReadonlyArray<OctantSelectOption>;
   readonly placeholder?: ReactNode;
   /**
-   * Which edge of the trigger a list wider than it lines up with. A select at
-   * a Settings row's end passes "end", so its list keeps the controls' edge
-   * instead of standing out past it on both sides.
+   * Which edge of the trigger a list wider than it lines up with. In Settings
+   * it is "end" unless this says otherwise: a select stands at its row's end,
+   * so its list keeps the controls' edge instead of standing out past it on
+   * both sides.
    */
   readonly popupAlign?: "start" | "center" | "end";
   readonly triggerClassName?: string;
@@ -109,10 +110,12 @@ function segmentOptions(options: ReadonlyArray<OctantSelectOption>): ReadonlyArr
 export function OctantSelectField(props: OctantSelectFieldProps) {
   const initialValue = props.defaultValue ?? props.value ?? props.options[0]?.id ?? "";
   const [uncontrolledValue, setUncontrolledValue] = useState(initialValue);
+  const [inSettings, setInSettings] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   const reasonIdPrefix = useId();
   const selectedId = props.value ?? uncontrolledValue;
   const selectedOption = props.options.find((option) => option.id === selectedId);
+  const popupAlign = props.popupAlign ?? (inSettings ? "end" : "start");
 
   useEffect(() => {
     if (props.value !== undefined) return undefined;
@@ -133,6 +136,9 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
     <span className="contents" ref={rootRef}>
       <AuthoredSelect
         disabled={props.disabled}
+        onOpenChange={(open) => {
+          if (open) setInSettings(rootRef.current?.closest(".settings-view") != null);
+        }}
         onValueChange={(value) => {
           if (typeof value !== "string") return;
           const next = decodeSelectValue(value);
@@ -167,7 +173,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
               Add endpoint's dialog opened its list underneath, out of reach. */}
           <SelectPositioner
             alignItemWithTrigger={false}
-            {...(props.popupAlign === undefined ? {} : { align: props.popupAlign })}
+            align={popupAlign}
             className="z-[var(--oct-z-popup)] outline-none window-no-drag"
             sideOffset={4}
           >
@@ -182,7 +188,9 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
                     className:
                       "w-[332px] max-w-(--available-width) max-h-[min(24rem,var(--available-height,24rem))]",
                   }
-                : {})}
+                : inSettings
+                  ? { "data-fits-select": true }
+                  : {})}
             >
               {segmentOptions(props.options).map((segment, index) => {
                 const items = segment.options.map((option, optionIndex) => {

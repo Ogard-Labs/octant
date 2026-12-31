@@ -5,6 +5,7 @@ import {
   type SidebarBackground,
   type AppBackground,
 } from "@octant/contracts";
+import { currentAppBackground as groundNow } from "@octant/domain/theme-policy";
 import { isLoopbackHostname, isAllowedRendererOrigin } from "../shellRoutes";
 import {
   SidebarBackgroundInvalidFormat,
@@ -204,7 +205,8 @@ async function handleDelete(
       origin,
     );
   }
-  const ground = currentAppBackground();
+  const saved = currentAppBackground();
+  const ground = saved === null ? null : groundNow(saved);
   // The pixel ground prints a photo in one of its scenes; in the others it only remembers it.
   const showsPhoto =
     ground?.kind === "photo" || (ground?.kind === "pixels" && ground.scene === "picture");

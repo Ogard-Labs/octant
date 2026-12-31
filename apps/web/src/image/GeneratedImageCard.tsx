@@ -1,9 +1,9 @@
 import type { ImageArtifactRecord, ImageGenerationProfileView, ImageJob } from "@octant/contracts";
 import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import { useEffect, useState } from "react";
+import "../styles/image-generator.css";
 import { selectPreviewViewer } from "../preview/previewViewers";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCard } from "../ui/base/OctantCard";
 
 export interface GeneratedImageCardProps {
   readonly job: ImageJob;
@@ -68,47 +68,51 @@ export function GeneratedImageCard(props: GeneratedImageCardProps) {
   }
 
   return (
-    <OctantCard className="p-3" data-testid="generated-image-card">
-      <p className="meta" data-testid="generated-image-attribution">
-        {attribution}
-      </p>
-      {viewer === undefined
-        ? null
-        : viewer.render({
-            chunks: chunks as never,
-            ...(message === undefined ? {} : { message }),
-          })}
-      <div className="row row-wrap">
-        {props.onAttach === undefined ? null : (
-          <OctantButton onClick={() => void attach()} size="sm" type="button" variant="secondary">
-            Attach
-          </OctantButton>
-        )}
-        {props.onRevise === undefined ? null : (
-          <OctantButton
-            onClick={() => props.onRevise?.(props.job, props.artifact)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Revise
-          </OctantButton>
-        )}
-        <OctantButton onClick={() => void download()} size="sm" type="button" variant="secondary">
-          Download
-        </OctantButton>
-        {props.canSaveToProject === true ? (
-          <OctantButton
-            onClick={() => props.onSaveToProject?.(props.job, props.artifact)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Save to Project
-          </OctantButton>
-        ) : null}
+    <figure className="generated-image" data-testid="generated-image-card">
+      <div className="generated-image__picture">
+        {viewer === undefined
+          ? null
+          : viewer.render({
+              chunks: chunks as never,
+              ...(message === undefined ? {} : { message }),
+            })}
       </div>
-    </OctantCard>
+      <figcaption className="generated-image__line">
+        <span className="generated-image__made" data-testid="generated-image-attribution">
+          {attribution}
+        </span>
+        <span className="generated-image__actions">
+          {props.onAttach === undefined ? null : (
+            <OctantButton onClick={() => void attach()} size="sm" type="button" variant="ghost">
+              Attach
+            </OctantButton>
+          )}
+          {props.onRevise === undefined ? null : (
+            <OctantButton
+              onClick={() => props.onRevise?.(props.job, props.artifact)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Revise
+            </OctantButton>
+          )}
+          <OctantButton onClick={() => void download()} size="sm" type="button" variant="ghost">
+            Download
+          </OctantButton>
+          {props.canSaveToProject === true ? (
+            <OctantButton
+              onClick={() => props.onSaveToProject?.(props.job, props.artifact)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Save to Project
+            </OctantButton>
+          ) : null}
+        </span>
+      </figcaption>
+    </figure>
   );
 }
 

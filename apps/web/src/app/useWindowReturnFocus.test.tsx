@@ -54,6 +54,9 @@ function FocusHarness(props: {
       >
         Open Settings
       </button>
+      <button onClick={() => setSettingsOpen(false)} type="button">
+        Leave by a shortcut
+      </button>
       <button onClick={() => setShowControl(false)} type="button">
         Remove control
       </button>
@@ -68,6 +71,11 @@ function FocusHarness(props: {
             {showControl ? <textarea aria-label="Composer" /> : null}
           </div>
         </main>
+      </div>
+      <div className="sidebar__settings" hidden={!settingsOpen}>
+        <div className="sidebar__settings-list">
+          <button type="button">A page of Settings</button>
+        </div>
       </div>
       {settingsOpen ? (
         <div className="settings-layer">
@@ -153,6 +161,21 @@ describe("useWindowReturnFocus", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Back" }));
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(composer).toHaveFocus();
+  });
+
+  it("takes a control in Settings' list as one focus only passes through, wherever the list stands", () => {
+    render(<FocusHarness />);
+    const opener = screen.getByRole("button", { name: "Open Settings" });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    act(() => screen.getByRole("button", { name: "A page of Settings" }).focus());
+    // A shortcut goes somewhere else and gives focus back to nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Leave by a shortcut" }));
+
+    fireEvent.click(opener);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Close Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close Settings" }));
+    expect(opener).toHaveFocus();
   });
 
   it("returns to Zen or Usage overlays when Settings was opened over them", () => {

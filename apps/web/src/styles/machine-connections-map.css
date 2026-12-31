@@ -38,10 +38,10 @@
   min-width: 0;
   overflow-x: auto;
   padding: var(--oct-space-3);
-  /* The map is a Settings group: the group ground and hairline, not a white
-     card among the grey groups. */
+  /* The map is a Settings group: the group's ground, not a white card among
+     the grey groups. */
   background: var(--oct-settings-card-fill, var(--oct-surface));
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
   container-type: inline-size;
 }
@@ -180,7 +180,7 @@
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-1);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .connections-map__ways {
@@ -308,7 +308,7 @@
   gap: var(--oct-space-2);
   padding: var(--oct-space-3);
   background: var(--oct-settings-card-fill, var(--oct-surface));
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
 }
 
@@ -333,8 +333,8 @@
   display: grid;
   gap: var(--oct-space-3);
   padding: var(--oct-space-4);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
 }
 
@@ -345,7 +345,7 @@
   justify-content: space-between;
   gap: var(--oct-space-2);
   padding: var(--oct-space-2);
-  border-top: 1px solid var(--oct-border-soft);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .connections-map__plan-pair {

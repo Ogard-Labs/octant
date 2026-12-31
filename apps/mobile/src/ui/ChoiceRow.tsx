@@ -18,7 +18,7 @@ export function ChoiceRow<Id extends string>(
       <View
         style={[
           styles.main,
-          divider === true ? [styles.divider, { borderBottomColor: colors.hairline }] : null,
+          divider === true ? [styles.divider, { borderBottomColor: colors.edge }] : null,
         ]}
       >
         <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>

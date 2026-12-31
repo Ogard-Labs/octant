@@ -27,7 +27,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { decodeProjectExtraFolder } from "@octant/contracts/projects";
 import { describe, expect, it, vi } from "vitest";
-import { CodeCheckoutBar } from "../checkout/CodeCheckoutBar";
+import { useCodeCheckoutObservation } from "./CodeCheckoutContext";
 import { worktreeMoveRefusalMessage } from "../shell/WorkspaceView";
 import { CheckoutEnvironment } from "./CheckoutEnvironment";
 import { setProjectDeveloperControls } from "../projects/projectDeveloperControls";
@@ -238,7 +238,13 @@ describe("CheckoutEnvironment", () => {
     await waitFor(() => expect(client.environmentForThread).toHaveBeenCalledOnce());
   });
 
-  it("reads the checkout once the host has reconnected it, so the branch under the composer appears", async () => {
+  it("reads the checkout once the host has reconnected it, so the thread's own parts know its branch", async () => {
+    function Branch() {
+      const checkout = useCodeCheckoutObservation()?.observation;
+      return checkout?.status === "ready" && checkout.branch.kind === "named" ? (
+        <output>{checkout.branch.name}</output>
+      ) : null;
+    }
     const client = projectClient(readyObservation());
     const view = (checkoutAvailability: "waiting" | "available") => (
       <CheckoutEnvironment
@@ -248,7 +254,7 @@ describe("CheckoutEnvironment", () => {
         projectClient={client}
         tab={codeTab()}
       >
-        <CodeCheckoutBar />
+        <Branch />
       </CheckoutEnvironment>
     );
     const { rerender } = render(view("waiting"));
@@ -261,7 +267,7 @@ describe("CheckoutEnvironment", () => {
     expect(client.environmentForThread).not.toHaveBeenCalled();
     rerender(view("available"));
 
-    expect(await screen.findByRole("img", { name: /feature\/issue-204$/ })).toBeVisible();
+    expect(await screen.findByText("feature/issue-204")).toBeVisible();
   });
 
   it("says the repository is connecting while the host reconnects the checkout, not that it is unavailable", async () => {
@@ -522,7 +528,7 @@ describe("CheckoutEnvironment", () => {
     await waitFor(() => expect(queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 }));
     // Other open pull requests in the Project stay in the Pull requests place.
     expect(screen.queryByText(/Keep the environment useful/)).toBeNull();
-    await user.click(await screen.findByRole("button", { name: "More Git actions" }));
+    await user.click(await screen.findByRole("button", { name: /More Git actions$/ }));
     await user.click(
       await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
     );
@@ -668,7 +674,7 @@ describe("CheckoutEnvironment", () => {
     expect(screen.getByTestId("code-workspace-content")).toBeVisible();
   });
 
-  it("says what is left to commit before what is left to push once the changes count the whole branch", async () => {
+  it("counts what the button beside the branch takes: files to commit, then commits to push", async () => {
     const branchChanges = {
       baseRef: "origin/main",
       changedFileCount: 14,
@@ -689,15 +695,17 @@ describe("CheckoutEnvironment", () => {
       environment({ ...readyObservation(), branchChanges, changedFileCount: 3, commitsAhead: 2 }),
     );
     await openEnvironment();
-    expect(await screen.findByText("3 to commit")).toBeVisible();
-    expect(screen.queryByText("2 to push")).toBeNull();
-    expect(screen.getByTitle(/, 3 to commit, 2 to push$/)).toBeVisible();
+    expect(await screen.findByText("3 files")).toBeVisible();
+    expect(screen.queryByText("2 commits")).toBeNull();
+    expect(
+      screen.getByTitle("feature/issue-204, 3 files to commit, 2 commits to push"),
+    ).toBeVisible();
     first.unmount();
     render(
       environment({ ...readyObservation(), changes: "clean", branchChanges, commitsAhead: 2 }),
     );
     await openEnvironment();
-    expect(await screen.findByText("2 to push")).toBeVisible();
+    expect(await screen.findByText("2 commits")).toBeVisible();
   });
 
   it.each([
@@ -744,11 +752,12 @@ describe("CheckoutEnvironment", () => {
       </CheckoutEnvironment>,
     );
     await openEnvironment();
-    expect(screen.getByRole("group", { name: "Computer" })).toHaveTextContent("Build host");
-    const header = screen.getByRole("group", { name: "Folder and Git" });
+    const header = screen.getByRole("group", { name: "Computer and folder" });
+    expect(header).toHaveTextContent("Build host");
     expect(header).toHaveTextContent(
-      /Octant.*packages\/app.*Worktree.*Working folder.*packages\/app.*feature\/issue-204/,
+      /Octant.*packages\/app.*Worktree.*Working folder.*packages\/app/,
     );
+    expect(screen.getByRole("group", { name: "Git" })).toHaveTextContent("feature/issue-204");
     expect(within(header).queryByRole("button", { name: /^Working folder/ })).toBeNull();
     expect(screen.queryByText(observation.worktreeRoot)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Paths" }));
@@ -1369,7 +1378,7 @@ describe("CheckoutEnvironment", () => {
         </CheckoutEnvironment>,
       );
       await openEnvironment();
-      await screen.findByRole("button", { name: "More Git actions" });
+      await screen.findByRole("button", { name: /More Git actions$/ });
     }
 
     it("offers Commit or push and Create pull request on a checkout with changes on a branch", async () => {
@@ -1568,7 +1577,7 @@ describe("CheckoutEnvironment", () => {
       expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
       const row = screen.getByText("Repository unavailable").closest(".environment-item");
       await user.click(
-        within(row as HTMLElement).getByRole("button", { name: "More Git actions" }),
+        within(row as HTMLElement).getByRole("button", { name: /More Git actions$/ }),
       );
       expect(await screen.findByRole("menuitem", { name: "Worktrees" })).toBeVisible();
       await user.keyboard("{Escape}");
@@ -1677,7 +1686,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
     extra: Partial<Parameters<typeof CheckoutEnvironment>[0]> = {},
   ) {
     const rendered = await openBranchMenu(extra);
-    await rendered.user.click(screen.getByRole("button", { name: "More Git actions" }));
+    await rendered.user.click(screen.getByRole("button", { name: /More Git actions$/ }));
     return rendered;
   }
 
@@ -1743,10 +1752,45 @@ describe("CheckoutEnvironment branch and move actions", () => {
     });
     expect(await screen.findByTestId("goal-objective")).toHaveTextContent("Ship the parser");
     expect(screen.queryByText("feature/issue-204")).toBeNull();
-    expect(screen.queryByRole("button", { name: "More Git actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More Git actions$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Pull requests" })).toBeNull();
   });
+
+  it.each(["plain-folder", "remote-root"] as const)(
+    "shows the pull requests the host joined to a thread on a %s, where this computer reads no Git",
+    async (checkoutKind) => {
+      const onOpenThreadPullRequest = vi.fn();
+      const { user } = await openBranchMenu({
+        checkoutKind,
+        onOpenThreadPullRequest,
+        threadPullRequests: decodeThreadBoardPullRequestSummaries({
+          items: [
+            {
+              identity: {
+                projectId: codeProject().id,
+                repositoryOwner: "acme",
+                repositoryName: "octant",
+                number: 3102,
+              },
+              title: "Keep the queue across a restart",
+              state: "open",
+              checks: "unknown",
+              review: "none",
+              mergeability: "unknown",
+              readyToMerge: false,
+              freshness: "fresh",
+            },
+          ],
+          hiddenCount: 0,
+        }),
+      });
+      await user.click(await screen.findByRole("button", { name: /^Pull request 3102/ }));
+      expect(onOpenThreadPullRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ number: 3102 }),
+      );
+    },
+  );
 
   it("opens thread folders and repositories from Environment on a plain folder", async () => {
     const execute = vi.fn().mockResolvedValue(
@@ -2078,7 +2122,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
     );
     await openEnvironment();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "More Git actions" }));
+    await user.click(await screen.findByRole("button", { name: /More Git actions$/ }));
     await user.click(
       await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
     );
@@ -2096,7 +2140,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
         <div />
       </CheckoutEnvironment>,
     );
-    expect(screen.queryByRole("button", { name: "More Git actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More Git actions$/ })).toBeNull();
   });
 
   it.each([
@@ -2239,14 +2283,15 @@ describe("CheckoutEnvironment branch and move actions", () => {
     const parts = [...container.querySelectorAll(".environment-part")];
     expect(parts.map((part) => part.getAttribute("data-environment-group"))).toEqual([
       "place",
-      "folder",
+      "git",
       "running",
       "usage",
     ]);
-    const git = screen.getByRole("group", { name: "Folder and Git" });
-    expect(git).toHaveTextContent(
-      /Octant.*Worktree.*feature\/issue-204.*2 to push.*Changes.*3 files.*\+84.*−61.*3101/,
+    expect(screen.getByRole("group", { name: "Computer and folder" })).toHaveTextContent(
+      /Octant.*Worktree/,
     );
+    const git = screen.getByRole("group", { name: "Git" });
+    expect(git).toHaveTextContent(/feature\/issue-204.*3 files.*3101.*Changes.*\+84.*−61/);
     // Rows with nothing to say are absent: no agent runs, so no Agents row.
     expect(screen.queryByText("Agents")).toBeNull();
     expect(screen.queryByText("None")).toBeNull();
@@ -2283,13 +2328,15 @@ describe("CheckoutEnvironment branch and move actions", () => {
         </CheckoutEnvironment>,
       );
       await openEnvironment({ folder: "closed" });
-      const computer = screen.getByRole("group", { name: "Computer" });
+      const computer = screen.getByRole("group", { name: "Computer and folder" });
       expect(
         await within(computer).findByRole("button", {
           name: offered ? "Open in Finder" : "Copy path",
         }),
       ).toBeVisible();
-      expect(within(computer).getAllByRole("button")).toHaveLength(1);
+      expect(
+        within(computer).queryByRole("button", { name: offered ? "Copy path" : /^Open in/ }),
+      ).toBeNull();
       // Not listed at all, so nothing can open a folder here with the same path.
       expect(hostBridge.listOpenInApplications).toHaveBeenCalledTimes(offered ? 1 : 0);
     });
@@ -2509,23 +2556,24 @@ describe("CheckoutEnvironment branch and move actions", () => {
     expect(screen.queryByRole("button", { name: /^Delivers/ })).toBeNull();
 
     // Git: the changes open Review, one button opens Git to commit or push, and
-    // one menu holds the branch, the Project's pull requests and new threads.
+    // the branch's name holds Git, the Project's pull requests and new threads.
     await user.click(
       screen.getByRole("button", {
         name: "Changes, 2 files, 12 lines added, 4 lines removed. Open Review",
       }),
     );
     expect(onOpenChanges).toHaveBeenCalledOnce();
-    expect(screen.getByText("2 to push")).toBeVisible();
+    expect(screen.getByTitle(/, 2 files to commit, 2 commits to push$/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Commit or push" }));
     expect(onOpenGit).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Create pull request" }));
     expect(onCreatePullRequest).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "More Git actions" }));
+    await user.click(screen.getByRole("button", { name: /More Git actions$/ }));
     expect(
       (await screen.findAllByRole("menuitem")).map((item) => item.getAttribute("aria-label") ?? ""),
-    ).toHaveLength(8);
+    ).toHaveLength(9);
     for (const name of [
+      "Open Git",
       "Switch branch…",
       "Move to a new worktree…",
       "New thread on another branch…",
@@ -2554,5 +2602,49 @@ describe("CheckoutEnvironment branch and move actions", () => {
     // Context opens to its tokens.
     await user.click(screen.getByRole("button", { name: /^Context, 21 percent used/ }));
     expect(screen.getByText("54.2K of 258K tokens")).toBeVisible();
+  });
+
+  it("offers to link a pull request only where this window may, also for a plain folder and a server", async () => {
+    const user = userEvent.setup();
+    const linking = {
+      projectId: checkoutProjectId,
+      repository: "acme/app",
+      client: {
+        queryProjectPullRequests: vi.fn(async () => ({ rows: [] }) as never),
+        refreshProjectPullRequestDetail: vi.fn(),
+      },
+      onLink: vi.fn(async (): Promise<string | undefined> => undefined),
+      onUnlink: vi.fn(async (): Promise<string | undefined> => undefined),
+    };
+    for (const checkoutKind of ["existing-worktree", "plain-folder", "remote-root"] as const) {
+      for (const offered of [true, false]) {
+        const { unmount } = render(
+          <CheckoutEnvironment
+            active
+            checkoutKind={checkoutKind}
+            environmentOpen
+            onLinkIssue={async () => undefined}
+            onUnlinkIssue={async () => undefined}
+            project={codeProject()}
+            projectClient={projectClient(readyObservation())}
+            tab={codeTab()}
+            {...(offered ? { pullRequestLinking: linking } : {})}
+          >
+            <div />
+          </CheckoutEnvironment>,
+        );
+        await openEnvironment();
+        await user.click(await screen.findByRole("button", { name: "Add to this thread" }));
+        expect(await screen.findByRole("menuitem", { name: "Link an issue…" })).toBeVisible();
+        const item = screen.queryByRole("menuitem", { name: "Link a pull request…" });
+        if (offered) {
+          await user.click(item as HTMLElement);
+          expect(await screen.findByRole("dialog", { name: "Linked pull requests" })).toBeVisible();
+        } else {
+          expect(item).toBeNull();
+        }
+        unmount();
+      }
+    }
   });
 });

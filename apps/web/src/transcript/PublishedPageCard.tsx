@@ -1,5 +1,5 @@
 import type { ThreadPublishedPage } from "@octant/contracts";
-import { ExternalLink } from "../ui/icons";
+import { ExternalLink, Globe } from "../ui/icons";
 import { useContext } from "react";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 
@@ -15,7 +15,7 @@ export function PublishedPageCard(props: { readonly page: ThreadPublishedPage })
   const title = props.page.title ?? "Published page";
   return (
     <a
-      className="published-page-card window-no-drag"
+      className="made-row"
       href={props.page.url}
       onClick={(event) => {
         event.preventDefault();
@@ -28,13 +28,12 @@ export function PublishedPageCard(props: { readonly page: ThreadPublishedPage })
       rel="noreferrer"
       target="_blank"
     >
-      <span className="published-page-card__text">
-        <span className="published-page-card__title">{title}</span>
-        <span className="published-page-card__detail">
-          Published to {host} · opens in your browser
-        </span>
+      <Globe aria-hidden="true" size={16} />
+      <span className="made-row__text">
+        <span className="made-row__name">{title}</span>
+        <span className="made-row__about">Published to {host} · opens in your browser</span>
       </span>
-      <ExternalLink aria-hidden="true" className="published-page-card__icon" size={16} />
+      <ExternalLink aria-hidden="true" size={16} />
     </a>
   );
 }

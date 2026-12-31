@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { HostHealthHistory, HostHealthSample } from "@octant/contracts";
@@ -33,6 +33,10 @@ function history(samples: ReadonlyArray<HostHealthSample>): HostHealthHistory {
 
 const when = (timestamp: string) => timestamp.slice(11, 16);
 
+/** One measure's chart. The table beside the charts has a column of the same name. */
+const chartOf = (section: HTMLElement, label: string) =>
+  within(section).getByText(label, { selector: "figcaption *" }).closest("figure") as HTMLElement;
+
 describe("host health on the Diagnostics page", () => {
   it("shows each measure's peak and when, notes restarts, and has the same readings as a table", async () => {
     const client = {
@@ -60,6 +64,35 @@ describe("host health on the Diagnostics page", () => {
 
     await userEvent.click(within(section).getByText("Show as a table"));
     expect(within(section).getAllByRole("row")).toHaveLength(4);
+  });
+
+  it("reads out the point under the pointer in the peak's place, and the peak again after it", async () => {
+    const client = {
+      hostHealth: vi.fn(async () =>
+        history([sample(1), sample(2, { rssBytes: 900 * 1_048_576 }), sample(3)]),
+      ),
+    };
+    render(<HostHealthSection client={client} from={undefined} readKey={1} when={when} />);
+    const section = await screen.findByRole("region", { name: "Octant health" });
+    await userEvent.click(within(section).getByText("Show as charts"));
+
+    const memory = chartOf(section, "Memory in use");
+    const chart = memory.querySelector(".usage-strip__chart") as HTMLElement;
+    expect(memory).toHaveTextContent("Peak 900 MB · 10:02");
+    fireEvent.pointerMove(chart, { clientX: 0 });
+    expect(memory).toHaveTextContent("200 MB · 10:01");
+    expect(memory).not.toHaveTextContent("Peak");
+    fireEvent.pointerLeave(chart);
+    expect(memory).toHaveTextContent("Peak 900 MB · 10:02");
+  });
+
+  it("gives a measure that never left zero no moment of its own", async () => {
+    const client = { hostHealth: vi.fn(async () => history([sample(1), sample(2)])) };
+    render(<HostHealthSection client={client} from={undefined} readKey={1} when={when} />);
+    const section = await screen.findByRole("region", { name: "Octant health" });
+    const peakOf = (label: string) => chartOf(section, label).querySelector(".usage-strip__peak");
+    expect(peakOf("Event-loop stalls")).toHaveTextContent(/^0$/);
+    expect(peakOf("Longest stall")).toHaveTextContent(/^0 ms$/);
   });
 
   it("lists restarts by their short date, each unbroken with the full date in its tooltip, joined in words", async () => {

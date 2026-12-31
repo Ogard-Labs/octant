@@ -273,7 +273,7 @@ import {
 import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import type { ThreadGroupsController } from "./projects/threadGroupStore";
-import { useThreadGroups } from "./projects/useThreadGroups";
+import { useNewThreadGroup, useThreadGroups } from "./projects/useThreadGroups";
 import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
 import { samePollingData } from "./polling/samePollingData";
@@ -521,6 +521,8 @@ import {
 import type { ActiveWorkWaiting } from "./activeWork/activeWorkRows";
 import { SubagentProvidersProvider } from "./agents/subagentProviders";
 import { AppBackdrop } from "./theme/AppBackdrop";
+import type { Scenery } from "./theme/Scenery";
+import { useAskedContrast } from "./theme/ThemeSettingsProvider";
 import { useThreadUtilityPresentation } from "./shell/useThreadUtilityPresentation";
 import {
   checkoutThreadActivity,
@@ -847,6 +849,7 @@ import {
   type ThreadNavigationItem,
   type ThreadProviderIdentity,
 } from "./shell/navigationModel";
+import { paneThreadStates } from "./shell/paneThreadStates";
 import {
   disconnectedRunningServicesClient,
   useRemoteServerLiveOpener,
@@ -1499,24 +1502,44 @@ function LaunchedShell(
     sidebarVibrancySupported,
   );
   const prefersReducedMotion = usePrefersReducedMotion();
+  const askedTheme = useAskedContrast(accessibleThemeDraft);
   const resolvedAppBackground = useMemo(
     () =>
-      accessibleThemeDraft === undefined
-        ? undefined
-        : resolveAppBackground(accessibleThemeDraft, prefersReducedMotion),
-    [accessibleThemeDraft, prefersReducedMotion],
+      askedTheme === undefined ? undefined : resolveAppBackground(askedTheme, prefersReducedMotion),
+    [askedTheme, prefersReducedMotion],
   );
   const backgroundImageLibrary = useBackgroundImageLibrary(
     props.launch.serverUrl,
     props.projectWindowCapability,
     sidebarBackgroundFetcher,
   );
-  // One ground, drawn in one place: under each start screen when its scope
-  // is the welcome, or once under the whole shell when it is everywhere.
+  // A landscape is part of the stage its threads stand on (theme/Scenery.tsx).
+  const scenery = useMemo<Scenery | undefined>(
+    () =>
+      resolvedAppBackground?.landscape === undefined || resolvedAppBackground.scope !== "welcome"
+        ? undefined
+        : {
+            landscape: resolvedAppBackground.landscape,
+            effect: resolvedAppBackground.effect,
+            moves: resolvedAppBackground.backgroundAnimated,
+          },
+    [resolvedAppBackground],
+  );
+  // The first start's picture is the person's own landscape, wherever it stands.
+  const firstRunScenery = useMemo(
+    () =>
+      resolvedAppBackground?.landscape === undefined
+        ? undefined
+        : { landscape: resolvedAppBackground.landscape, effect: resolvedAppBackground.effect },
+    [resolvedAppBackground],
+  );
+  // Any other ground is drawn in one place: under each start screen when its
+  // scope is the welcome, or once under the whole shell when it is everywhere.
   const welcomeBackdrop = useMemo(
     () =>
       resolvedAppBackground === undefined ||
       resolvedAppBackground.kind === "none" ||
+      resolvedAppBackground.landscape !== undefined ||
       resolvedAppBackground.scope !== "welcome" ? undefined : (
         <AppBackdrop
           fetcher={sidebarBackgroundFetcher}
@@ -2342,6 +2365,7 @@ function LaunchedShell(
   // carry it.
   const sidebarRowDropRules = useRef<typeof import("./projects/sidebarRowDropRules")>(undefined);
   const threadGroupsRef = useRef<ThreadGroupsController | undefined>(undefined);
+  const newThreadGroup = useRef<ReturnType<typeof useNewThreadGroup>>(undefined);
   // The Chat list's thread ids, read when a drag starts; filled in below once
   // the Chat controller exists.
   const folderlessThreadIdsForDrag = useRef<ReadonlySet<string>>(new Set());
@@ -2368,6 +2392,7 @@ function LaunchedShell(
           row,
           threadRestRowActions(actions)[row.mode],
           threadGroupsRef.current,
+          newThreadGroup.current,
         );
         return;
       }
@@ -2737,7 +2762,10 @@ function LaunchedShell(
   );
   const [threadSearchFocusRequest, setThreadSearchFocusRequest] = useState(0);
   useThreadSearchShortcut(() => {
-    if (!presentedSidebarCollapsed && !zen.active && !usageOpen)
+    // Under Settings the sidebar lists its pages, and the field finds those.
+    const threadsListed =
+      !presentedSidebarCollapsed && (sidebarIsDrawer || !controller.settingsOpen);
+    if (threadsListed && !zen.active && !usageOpen)
       setThreadSearchFocusRequest((request) => request + 1);
     else openThreadSearch();
   });
@@ -4274,9 +4302,14 @@ function LaunchedShell(
     fetchPort: globalThis.fetch,
     refreshToken: machineChanges.toolApprovals,
   });
+  const makeThreadGroup = useNewThreadGroup({
+    groups: threadGroups,
+    turnOn: () => controller.updateSettings({ threadFoldersEnabled: true }),
+  });
   useLayoutEffect(() => {
     threadGroupsRef.current = threadGroups;
-  }, [threadGroups]);
+    newThreadGroup.current = makeThreadGroup;
+  }, [makeThreadGroup, threadGroups]);
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
@@ -7369,10 +7402,9 @@ function LaunchedShell(
   /**
    * Shows one page of a thread's Browser in the side panel, as the page's
    * picture-in-picture card asks. The panel describes the focused pane's
-   * thread, so a card in another pane of a split focuses its pane first, as
-   * that pane's own buttons do, and its page shows once the panel is that
-   * thread's. A thread the panel cannot describe brings up its Browser the
-   * way its pane always has.
+   * thread, so a card in another pane of a split focuses its pane first, and
+   * its page shows once the panel is that thread's. A thread the panel cannot
+   * describe brings up its Browser the way its pane always has.
    */
   function openThreadBrowserPage(input: {
     readonly paneId: PaneId;
@@ -7380,7 +7412,7 @@ function LaunchedShell(
     readonly tabId: string;
   }) {
     if (String(activePaneId) !== String(input.paneId)) {
-      focusPaneThenShow(input.paneId, { kind: "page", page: input });
+      focusPaneThenShowPage(input);
       return;
     }
     if (
@@ -8022,28 +8054,12 @@ function LaunchedShell(
         }),
       }),
     );
-    // The pane header says "Working" for exactly the threads the sidebar's
-    // status mark calls working, so the two never disagree.
-    const runningThreadIds = new Set<string>();
-    // A thread parked on its agent's own ask is not running: its pane says Input
-    // or Permission, as its sidebar row does.
-    const needsPersonByThreadId = new Map<
-      string,
-      NonNullable<ThreadNavigationItem["awaitingKind"]>
-    >();
-    for (const rows of [
-      checkoutProjectThreads,
-      folderPaneThreads,
-      markedFolderlessThreadNavigation,
-    ]) {
-      for (const thread of rows) {
-        if (thread.activity === "working") runningThreadIds.add(thread.threadId);
-        else if (thread.activity === "attention" && thread.awaitingKind !== undefined) {
-          needsPersonByThreadId.set(thread.threadId, thread.awaitingKind);
-        }
-      }
-    }
     return {
+      ...paneThreadStates([
+        ...checkoutProjectThreads,
+        ...folderPaneThreads,
+        ...markedFolderlessThreadNavigation,
+      ]),
       unreadProjects: new Set([
         ...checkoutThreadController.navigation
           .filter((t) => t.projectConversation === true && (t.unread || t.unreadProjectReports))
@@ -8084,8 +8100,6 @@ function LaunchedShell(
       markedFolderlessThreadNavigation,
       markedThreadGroups,
       providerByThreadId,
-      runningThreadIds,
-      needsPersonByThreadId,
       withProviderMark,
       folderPaneThreads,
       folderProjectThreads,
@@ -8782,10 +8796,7 @@ function LaunchedShell(
     startNewThreadDraft,
     toggleDock,
     toggleDockTool,
-    pressPaneDockTool,
-    showDockToolFromRest,
-    togglePanelFromPane,
-    showPanelFromRest,
+    toggleBottomPanel,
     runDockToolMenu,
     moveBottomToolToSide,
     minimizeBrowserToPictureInPicture,
@@ -8807,8 +8818,9 @@ function LaunchedShell(
       agentProposalsEnabled: agentsProposeGroups,
       ...(navigatorAvailable ? { onAskAgentToOrganize: () => actions.openNavigator() } : {}),
       onTurnOn: () => void actions.updateSettings({ threadFoldersEnabled: true }),
+      onNewGroup: makeThreadGroup,
     }),
-    [actions, agentsProposeGroups, navigatorAvailable, threadGroups],
+    [actions, agentsProposeGroups, makeThreadGroup, navigatorAvailable, threadGroups],
   );
 
   // The sidebar is memoized, so its Drafts keep one identity while the shell
@@ -9201,48 +9213,16 @@ function LaunchedShell(
     () => JSON.parse(dockToolButtonsKey) as DockToolButtonsModel,
     [dockToolButtonsKey],
   );
-  // A control in a pane's header: Environment's button, or a panel's toggle.
-  // In the focused pane it acts at once. From another pane of a split the press
-  // first focuses that pane and then shows Environment or the panel for its
-  // thread; it never hides one, because nothing of that thread's was on screen
-  // to hide. Focusing a pane is a host command, so the press waits for the pane
-  // to become the active one. A Browser page's card over such a pane waits the
-  // same way for its page.
-  const pendingPaneTool = useRef<{
-    readonly paneId: string;
+  // A Browser page's card in a pane that is not the focused one. Focusing a
+  // pane is a host command, so the page waits for the pane to become the active
+  // one.
+  const pendingPanePage = useRef<{
     readonly expectedOwnerKey?: string;
     readonly committed: boolean;
-    readonly show:
-      | {
-          readonly kind: "tool";
-          readonly surface: RightUtilityDockSurfaceId;
-          readonly opener: HTMLElement;
-        }
-      | { readonly kind: "panel"; readonly panel: ThreadPanel; readonly opener: HTMLElement }
-      | { readonly kind: "page"; readonly page: Parameters<typeof openThreadBrowserPage>[0] };
+    readonly page: Parameters<typeof openThreadBrowserPage>[0];
     readonly at: number;
   }>(undefined);
-  const [pendingPaneToolRevision, setPendingPaneToolRevision] = useState(0);
-  function showDockToolFromRest(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
-    const button = allDockToolButtons(dockToolButtons).find(
-      (candidate) => candidate.id === surface,
-    );
-    if (button === undefined || button.pressed) return;
-    toggleDockTool(surface, opener);
-  }
-  function pressPaneDockTool(
-    paneId: PaneId,
-    surface: RightUtilityDockSurfaceId,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) {
-    if (String(activePaneId) === String(paneId)) {
-      if (fromRest) showDockToolFromRest(surface, opener);
-      else toggleDockTool(surface, opener);
-      return;
-    }
-    focusPaneThenShow(paneId, { kind: "tool", surface, opener });
-  }
+  const [pendingPanePageRevision, setPendingPanePageRevision] = useState(0);
   /**
    * Shows the bottom panel with the tabs this thread keeps there (an empty
    * panel draws a Terminal, so it is never blank), or hides it as the panel's
@@ -9277,87 +9257,59 @@ function LaunchedShell(
     }
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
-  /** Shows a panel that is not on screen, and leaves one that is. */
-  function showPanelFromRest(panel: ThreadPanel, opener: HTMLElement) {
-    if (panel === "side") {
-      if (!dockColumnOpen) toggleDock(opener);
-    } else if (!bottomPanelPresentedOpen) {
-      toggleBottomPanel();
-    }
-  }
-  function togglePanelFromPane(
-    paneId: PaneId,
-    panel: ThreadPanel,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) {
-    if (String(activePaneId) === String(paneId)) {
-      if (fromRest) showPanelFromRest(panel, opener);
-      else if (panel === "side") toggleDock(opener);
-      else toggleBottomPanel();
-      return;
-    }
-    focusPaneThenShow(paneId, { kind: "panel", panel, opener });
-  }
-  function focusPaneThenShow(
-    paneId: PaneId,
-    show: NonNullable<typeof pendingPaneTool.current>["show"],
-  ) {
+  function focusPaneThenShowPage(page: Parameters<typeof openThreadBrowserPage>[0]) {
     const surface =
       controller.workspace === undefined
         ? undefined
-        : findWorkspacePane(controller.workspace.layouts[activeMode], paneId)?.surface;
+        : findWorkspacePane(controller.workspace.layouts[activeMode], page.paneId)?.surface;
     const expectedOwnerKey = resolvePaneDockOwner({
       mode: activeMode,
       surface,
       baseConnectionState: baseDockConnectionState,
     }).subjectKey;
     const pending = {
-      paneId: String(paneId),
       ...(expectedOwnerKey === undefined ? {} : { expectedOwnerKey }),
       committed: false,
-      show,
+      page,
       at: performance.now(),
     };
-    pendingPaneTool.current = pending;
-    // Wait for host commitment before launching: an optimistic activePaneId
-    // must not open a tool when the host refuses activation, and a refusal
-    // clears the pending launch so focusing that pane later stays quiet.
-    void Promise.resolve(controller.activatePane(paneId)).then(
+    pendingPanePage.current = pending;
+    // Wait for host commitment before showing it: an optimistic activePaneId
+    // must not open a page when the host refuses activation, and a refusal
+    // clears the pending page so focusing that pane later stays quiet.
+    void Promise.resolve(controller.activatePane(page.paneId)).then(
       (activated) => {
-        if (pendingPaneTool.current !== pending) return;
+        if (pendingPanePage.current !== pending) return;
         if (activated === false) {
-          pendingPaneTool.current = undefined;
+          pendingPanePage.current = undefined;
           return;
         }
-        pendingPaneTool.current = { ...pending, committed: true };
-        setPendingPaneToolRevision((revision) => revision + 1);
+        pendingPanePage.current = { ...pending, committed: true };
+        setPendingPanePageRevision((revision) => revision + 1);
       },
       () => {
-        if (pendingPaneTool.current === pending) pendingPaneTool.current = undefined;
+        if (pendingPanePage.current === pending) pendingPanePage.current = undefined;
       },
     );
   }
   useEffect(() => {
-    const pending = pendingPaneTool.current;
-    if (pending === undefined || !pending.committed || String(activePaneId) !== pending.paneId) {
+    const pending = pendingPanePage.current;
+    if (
+      pending === undefined ||
+      !pending.committed ||
+      String(activePaneId) !== String(pending.page.paneId)
+    ) {
       return;
     }
-    pendingPaneTool.current = undefined;
+    pendingPanePage.current = undefined;
     // A pane that took seconds to focus, or whose owning host/mode/thread
-    // changed in the meantime, must not attach the queued tool to a different owner.
+    // changed in the meantime, must not attach the queued page to a different owner.
     if (performance.now() - pending.at > 2000) return;
     if (!matchesQueuedPaneDockOwner(pending.expectedOwnerKey, dockOwnerRef.current)) {
       return;
     }
-    if (pending.show.kind === "tool") {
-      actions.showDockToolFromRest(pending.show.surface, pending.show.opener);
-    } else if (pending.show.kind === "panel") {
-      actions.showPanelFromRest(pending.show.panel, pending.show.opener);
-    } else {
-      actions.openThreadBrowserPage(pending.show.page);
-    }
-  }, [actions, activePaneId, dockToolButtonsKey, pendingPaneToolRevision]);
+    actions.openThreadBrowserPage(pending.page);
+  }, [actions, activePaneId, dockToolButtonsKey, pendingPanePageRevision]);
   // Use the window's existing read. The live thread can signal a new request
   // before the next list arrives, or on a host without the list.
   const pendingCount = useMemo(() => {
@@ -9385,19 +9337,21 @@ function LaunchedShell(
     subagentWaitRead,
   ]);
   const bottomPanelToggled = bottomPanelAvailable && !isNarrow;
-  const { count: decisionsWaiting, asks: decisionsAsk } =
-    decisionSubject === undefined
-      ? { count: 0, asks: undefined }
-      : waitingDecisions(
-          answeredRead.read,
-          snoozeClockNow.getTime(),
-          decisionSubject,
-          otherComputerAsks,
-        );
+  const {
+    count: decisionsWaiting,
+    asks: decisionsAsk,
+    suggested: decisionsSuggested,
+  } = decisionSubject === undefined
+    ? { count: 0, asks: undefined, suggested: undefined }
+    : waitingDecisions(
+        answeredRead.read,
+        snoozeClockNow.getTime(),
+        decisionSubject,
+        otherComputerAsks,
+      );
   const paneDockTools = useMemo<PaneDockTools>(
     () => ({
       model: dockToolButtons,
-      ...(activePaneId === undefined ? {} : { activePaneId }),
       narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
       pendingSidePanelFocus: dockToggleHeldFocus,
@@ -9408,6 +9362,7 @@ function LaunchedShell(
             decisions: {
               count: decisionsWaiting,
               asks: decisionsAsk,
+              suggested: decisionsSuggested,
               onOpen: actions.openDecisions,
             },
           }),
@@ -9415,22 +9370,21 @@ function LaunchedShell(
       ...(bottomPanelToggled
         ? { bottomPanelShown: bottomPanelPresentedOpen && !sidePanelMaximized }
         : {}),
-      onPress: actions.pressPaneDockTool,
+      onPress: actions.toggleDockTool,
       onMenuAction: actions.runDockToolMenu,
-      onTogglePanel: (
-        paneId: PaneId,
-        panel: ThreadPanel,
-        opener: HTMLElement,
-        fromRest: boolean,
-      ) => {
+      onTogglePanel: (panel: ThreadPanel, opener: HTMLElement) => {
+        if (panel === "side") {
+          actions.toggleDock(opener);
+          return;
+        }
         // Showing the bottom panel while the side panel covers it restores the
         // side panel; a panel already open then simply stands in view, so the
         // press never looks like it did nothing.
-        if (panel === "bottom" && sidePanelMaximized) {
+        if (sidePanelMaximized) {
           setSidePanelMaximizedFor(undefined);
           if (bottomPanelPresentedOpen) return;
         }
-        actions.togglePanelFromPane(paneId, panel, opener, fromRest);
+        actions.toggleBottomPanel();
       },
       ...(sidePanelMaximizable
         ? {
@@ -9442,7 +9396,6 @@ function LaunchedShell(
     }),
     [
       actions,
-      activePaneId,
       bottomPanelPresentedOpen,
       bottomPanelToggled,
       dockColumnOpen,
@@ -10515,7 +10468,12 @@ function LaunchedShell(
   function openNewThreadIn(
     mode: ThreadRoute,
     projectId: ProjectId | undefined,
-    start?: { readonly takeIn?: SavedComposerDraft; readonly coordinator?: boolean },
+    start?: {
+      readonly takeIn?: SavedComposerDraft;
+      readonly coordinator?: boolean;
+      /** Words written before the draft opened, for a draft with no Project. */
+      readonly prompt?: string | undefined;
+    },
   ) {
     const takeIn = start?.takeIn;
     setNewThreadProjectList(undefined);
@@ -10535,6 +10493,7 @@ function LaunchedShell(
       setDraftError(undefined, mode);
       setDraftPendingMessage(undefined, mode);
       setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      if (start?.prompt !== undefined) newTaskDrafts.write(newThreadDraftScope(mode), start.prompt);
       void controller.openDraftThread(
         mode,
         undefined,
@@ -13183,10 +13142,16 @@ function LaunchedShell(
           <ShellFrame
             onReady={props.hostBridge?.worktreeFrontendReady}
             standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
-            {...(shellBackdrop === undefined
-              ? {}
-              : { backdrop: shellBackdrop, backdropCoversSidebar: shellBackdropCoversSidebar })}
+            {...(shellBackdrop === undefined ? {} : { backdrop: shellBackdrop })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
+            {...(scenery === undefined ? {} : { scenery })}
+            somethingWaits={inboxCount > 0}
+            {...(readerOpen
+              ? {
+                  stage:
+                    navigatorWorkspaceOpen && !controller.settingsOpen ? "conversation" : "page",
+                }
+              : {})}
             {...(props.availableFonts === undefined
               ? {}
               : { availableFonts: props.availableFonts })}
@@ -13224,6 +13189,7 @@ function LaunchedShell(
                   onSidebarCollapsedChange: (collapsed: boolean) =>
                     setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
                 })}
+            settingsBeside={controller.settingsOpen}
             sidebarCollapsed={presentedSidebarCollapsed}
             sidebarRail={sidebarRail}
             sidebarRailBeside={sidebarRailBeside}
@@ -13316,6 +13282,7 @@ function LaunchedShell(
                     sidebarBackgroundFetcher={sidebarBackgroundFetcher}
                     sidebarFilterQuery={sidebarFilterQuery}
                     {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
+                    settingsBeside={sidebarIsDrawer ? undefined : controller.settingsOpen}
                     sidebarRail={sidebarRail}
                     sidebarRailBeside={sidebarRailBeside}
                     whatsNew={whatsNew}
@@ -13954,6 +13921,7 @@ function LaunchedShell(
                 ? {}
                 : { windowCapability: props.projectWindowCapability })}
               firstRun={{
+                scenery: firstRunScenery,
                 appearance: {
                   theme: themeController,
                   onImport: () =>
@@ -14041,7 +14009,7 @@ function LaunchedShell(
                 onCreateProject: (mode) => openProjectCreate(mode),
                 onStartThread: ({ mode, projectId, prompt }) => {
                   if (projectId === undefined) {
-                    openNewThreadIn(mode, undefined);
+                    openNewThreadIn(mode, undefined, { prompt });
                     return;
                   }
                   const project = firstRunProjects.find(

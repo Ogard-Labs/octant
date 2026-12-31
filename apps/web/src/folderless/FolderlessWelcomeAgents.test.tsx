@@ -60,6 +60,7 @@ function groups(): ReadonlyArray<PickerGroup> {
                 verification: "verified",
                 reasoning: "unsupported",
                 inputModalities: ["text"],
+                options: [],
               },
             },
           ],

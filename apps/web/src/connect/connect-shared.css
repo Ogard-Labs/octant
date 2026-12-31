@@ -36,7 +36,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .connect-shared__row {
@@ -46,7 +46,7 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) 0;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .connect-shared__row-main {
@@ -96,19 +96,14 @@
   line-height: var(--oct-line-meta);
 }
 
+/* What is said about a row, in plain words after its name. */
 .connect-shared__badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.45rem;
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-2);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
 }
 
 .connect-shared__badge--held {
-  background: var(--oct-held-wash);
   color: var(--octant-warning-text);
 }
 
@@ -117,33 +112,26 @@
   --octant-dialog-width: var(--oct-dialog-md);
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-4);
-  max-height: calc(100dvh - 3rem);
-  overflow-y: auto;
+  gap: var(--oct-space-3);
 }
 
 .connect-shared__section {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-3);
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  gap: var(--oct-space-2);
+  padding-top: var(--oct-space-1);
 }
 
 .connect-shared__section-title {
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
 }
 
 .connect-shared__numbers {
   display: grid;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
 }
 
 .connect-shared__number-row {
@@ -169,10 +157,9 @@
 
 .connect-shared__code-box {
   margin: 0;
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
+  padding: var(--oct-space-2) var(--oct-space-3);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--oct-fill-4);
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -191,15 +178,6 @@
 .connect-shared__form-row > * {
   flex: 1 1 12rem;
   min-width: 0;
-}
-
-.connect-shared__dialog-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-  padding-top: var(--oct-space-2);
 }
 
 /* Dedicated shared artifact page (outside any Project or thread). */
@@ -308,35 +286,4 @@
 .shared-artifact-page__history-item[data-selected="true"] {
   border-color: var(--octant-border-strong);
   background: var(--oct-fill-1);
-}
-
-/* Inline section inside the artifact Share dialog. */
-.canvas-share-person-entry {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  padding-bottom: var(--oct-space-3);
-  margin-bottom: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.canvas-share-person-entry__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.canvas-share-person-entry__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-}
-
-.canvas-share-person-entry__detail {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
 }

@@ -3180,7 +3180,7 @@ describe("useCheckoutThreadController", () => {
     await waitFor(() =>
       expect(result.current.conversation.map((message) => message.text)).toEqual([
         "Start this first turn",
-        "Working…",
+        "",
       ]),
     );
     unmount();
@@ -6520,6 +6520,60 @@ describe("useCheckoutThreadController", () => {
     }
   });
 
+  it("links and unlinks a pull request, reads the list again at once, and says a refusal", async () => {
+    const pullRequest = {
+      projectId: ids.project,
+      repositoryOwner: "acme",
+      repositoryName: "octant",
+      number: 31,
+    };
+    const execute = vi.fn(async (_command: { kind: string }) => {
+      const current = bootstrap().threads[0]!;
+      return { kind: "thread-updated", thread: { ...current, version: 2 } } as never;
+    });
+    let linked = false;
+    const read = vi.fn(async () => ({
+      ...bootstrap(),
+      ...(linked && { pullRequestLinkSupported: true as const }),
+    }));
+    const client = fakeClient({ execute, bootstrap: read });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    // An older host says nothing, and then nothing is offered.
+    expect(result.current.bootstrap?.pullRequestLinkSupported).toBeUndefined();
+
+    linked = true;
+    await act(async () => {
+      expect(await result.current.linkPullRequest(ids.thread, pullRequest)).toEqual({
+        status: "ok",
+      });
+    });
+    const sent = { owner: "acme", repository: "octant", number: 31, threadId: ids.thread };
+    expect(execute).toHaveBeenLastCalledWith({
+      ...sent,
+      kind: THREAD_COMMAND.checkout.linkPullRequest,
+      expectedVersion: 1,
+    });
+    expect(result.current.bootstrap?.pullRequestLinkSupported).toBe(true);
+
+    await act(async () => {
+      await result.current.unlinkPullRequest(ids.thread, pullRequest);
+    });
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ...sent, kind: THREAD_COMMAND.checkout.unlinkPullRequest }),
+    );
+
+    execute.mockRejectedValueOnce({ category: "invalid", message: "Not that repository." });
+    await act(async () => {
+      expect(await result.current.linkPullRequest(ids.thread, pullRequest)).toEqual({
+        status: "refused",
+        message: "Not that repository.",
+      });
+    });
+    // The dialog says it, so the composer keeps quiet.
+    expect(result.current.errorMessage).toBeUndefined();
+  });
+
   it("completes, reopens, snoozes, and wakes a thread with the version it last saw", async () => {
     const execute = vi.fn(async (_command: { kind: string }) => {
       const current = bootstrap().threads[0]!;
@@ -7433,6 +7487,7 @@ function fakeClient(overrides: Partial<CheckoutThreadClient> = {}): CheckoutThre
         threads: next.threads,
         activity: next.activity ?? [],
         runtime: next.runtime ?? [],
+        ...(next.pullRequestLinkSupported === true && { pullRequestLinkSupported: true as const }),
       };
     }),
     queryBoard: vi.fn(),

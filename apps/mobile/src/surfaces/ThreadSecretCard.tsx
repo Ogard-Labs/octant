@@ -265,7 +265,7 @@ function SecretCard(
               </View>
             )}
             {chosen === undefined ? (
-              <View style={[styles.row, { borderColor: colors.border }]}>
+              <View style={[styles.row, { backgroundColor: colors.instrumentWell }]}>
                 <TextInput
                   accessibilityLabel={field.label}
                   autoCapitalize="none"
@@ -355,12 +355,16 @@ function Choice(props: {
       disabled={props.disabled}
       hitSlop={4}
       onPress={props.onPress}
-      style={[styles.chip, { borderColor: props.selected ? colors.textPrimary : colors.border }]}
+      style={[
+        styles.chip,
+        { backgroundColor: props.selected ? colors.controlPressed : colors.control },
+      ]}
     >
       <Text
         style={[
           mobileTypography.caption,
-          { color: props.selected ? colors.textPrimary : colors.textSecondary },
+          props.selected ? styles.chosen : null,
+          { color: props.selected ? colors.textStrong : colors.textSecondary },
         ]}
       >
         {props.label}
@@ -416,7 +420,6 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
   },
   input: { flex: 1, minHeight: 44, paddingHorizontal: mobileSpacing.sm },
@@ -432,7 +435,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: "center",
     paddingHorizontal: mobileSpacing.sm,
-    borderWidth: 1,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
   },
+  chosen: { fontWeight: "600" },
 });

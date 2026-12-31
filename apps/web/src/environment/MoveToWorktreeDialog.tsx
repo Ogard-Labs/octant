@@ -131,7 +131,7 @@ export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
         }
         reasonId={reasonId}
       >
-        <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
+        <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="secondary">
           {moved === undefined ? "Cancel" : "Close"}
         </OctantButton>
         {moved === undefined ? (

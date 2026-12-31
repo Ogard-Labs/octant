@@ -40,6 +40,8 @@ export interface OctantTooltipProps {
   readonly shortcut?: string | undefined;
   /** Suppress opening the tooltip (for example while its trigger's popover is open). */
   readonly disabled?: boolean;
+  /** Asked as it would open: false when the control already shows all the label says. */
+  readonly when?: (() => boolean) | undefined;
 }
 
 /**
@@ -156,7 +158,7 @@ export function OctantTooltip(props: OctantTooltipProps) {
     <Tooltip
       disableHoverablePopup={inTheWay}
       onOpenChange={(next, details) => {
-        if (next && props.disabled === true) return;
+        if (next && (props.disabled === true || props.when?.() === false)) return;
         if (next && details.reason === "trigger-focus" && lastInput !== "navigation") return;
         if (next) setBeside(hasRoomBeside(props.outsideOf?.current, props.side));
         setOpen(next);

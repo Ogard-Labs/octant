@@ -112,7 +112,7 @@ export function MoveToFolderSheet(props: {
                       ? null
                       : {
                           borderBottomWidth: StyleSheet.hairlineWidth,
-                          borderBottomColor: colors.hairline,
+                          borderBottomColor: colors.edge,
                         },
                   ]}
                   testID={`mobile-move-to-${folder.key}`}

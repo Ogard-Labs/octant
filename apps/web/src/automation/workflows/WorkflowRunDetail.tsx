@@ -18,6 +18,7 @@ import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { StatusMark } from "../../ui/StatusMark";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { PageSection } from "../../surface/PageSection";
 import { Age, StateCell } from "../../surface/SurfaceTableCells";
 import { ChevronRight, Shield } from "../../ui/icons";
 import { formatAutomationInstant } from "@octant/domain/automation-center-model";
@@ -189,8 +190,8 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const canStop = answers.length < admits.length;
   const onlyStop = canStop && answers.length === 0;
   // One button on the page is filled: a question's first choice or a signal's
-  // Send, else the way to the setting the run needs first (the switch, or the
-  // limit its own pause says to raise), else the first answer the host lists.
+  // Send, else the switch a suspended run needs first, else the first answer the
+  // host lists. At a limit none is: the way to raise it is a link in its sentence.
   const settingFirst = suspended || (overlay === undefined && pause?.limit !== undefined);
   const primaryButton = asks || settingFirst ? undefined : answers[0];
   // A run that only goes on, or waits for its question below, has Stop run at
@@ -210,7 +211,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
     <article aria-label={title} className="workflow-detail">
       <header className="workflow-detail__header">
         <div className="workflow-detail__title">
-          <h2>{title}</h2>
+          <h2 className="oct-subject-title">{title}</h2>
           <StateCell note={explained ? undefined : stateNote} state={state} />
           {stopInHead ? (
             <OctantButton
@@ -219,7 +220,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
               onClick={() => setConfirming("cancel")}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               {workflowButtonLabel("cancel", pause)}
             </OctantButton>
@@ -279,7 +280,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                 <OctantButton
                   onClick={props.onOpenSwitch}
                   type="button"
-                  variant={answersBelow ? "outline" : "default"}
+                  variant={answersBelow ? "secondary" : "default"}
                 >
                   Open Settings
                 </OctantButton>
@@ -295,7 +296,11 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                   }}
                   type="button"
                   variant={
-                    button === "cancel" ? "ghost" : button === primaryButton ? "default" : "outline"
+                    button === "cancel"
+                      ? "ghost"
+                      : button === primaryButton
+                        ? "default"
+                        : "secondary"
                   }
                 >
                   {workflowButtonLabel(button, pause)}
@@ -395,12 +400,22 @@ function WorkflowPause(props: {
   return (
     <section aria-label={words.heading} className="workflow-detail__pause">
       <h3>{words.heading}</h3>
-      <p>{workflowPauseExplanation(pause, props.onlyStop)}</p>
-      {pause.limit === undefined || props.onlyStop ? null : (
-        <OctantButton onClick={props.onOpenLimits} type="button">
-          Open Limits in Settings
-        </OctantButton>
-      )}
+      <p>
+        {workflowPauseExplanation(pause, props.onlyStop)}
+        {pause.limit === undefined || props.onlyStop ? null : (
+          <>
+            {" "}
+            <OctantButton
+              className="workflow-detail__link"
+              onClick={props.onOpenLimits}
+              type="button"
+              variant="link"
+            >
+              Open Limits in Settings
+            </OctantButton>
+          </>
+        )}
+      </p>
       {message === undefined ? null : <p className="oct-meta">{message}</p>}
       {pause.scheduledAt === undefined ? null : (
         <p>Continues at {formatAutomationInstant(pause.scheduledAt)}.</p>
@@ -418,8 +433,7 @@ function WorkflowConsole({
   readonly log: ReadonlyArray<string>;
 }) {
   return (
-    <section aria-label="Console" className="workflow-detail__log">
-      <h3 className="workflow-detail__part">Console</h3>
+    <PageSection label="Console" level={3}>
       {log.length === 0 ? (
         <p className="oct-meta">Nothing printed since Octant last started.</p>
       ) : (
@@ -434,7 +448,7 @@ function WorkflowConsole({
           <pre className="workflow-detail__log-lines">{failure}</pre>
         </>
       )}
-    </section>
+    </PageSection>
   );
 }
 
@@ -461,8 +475,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
     });
   };
   return (
-    <section aria-label="Steps" className="workflow-detail__steps">
-      <h3 className="workflow-detail__part">Steps</h3>
+    <PageSection label="Steps" level={3}>
       {props.answer.run.status === "ended" && props.answer.run.steps === 0 ? (
         <p className="oct-meta">The run ended before its first step.</p>
       ) : null}
@@ -503,7 +516,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
                     }
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Open thread
                   </OctantButton>
@@ -539,12 +552,12 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
           disabled={props.loadingMoreSteps === true}
           onClick={props.onLoadMoreSteps}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.loadingMoreSteps === true ? "Loading more…" : "Show more steps"}
         </OctantButton>
       ) : null}
-    </section>
+    </PageSection>
   );
 }
 
@@ -749,7 +762,7 @@ function WorkflowQuestionForm(props: {
               }
               title={choice.description}
               type="button"
-              variant={index === 0 ? "default" : "outline"}
+              variant={index === 0 ? "ask" : "secondary"}
             >
               {choice.label ?? choice.value}
             </OctantButton>
@@ -757,7 +770,7 @@ function WorkflowQuestionForm(props: {
         })}
       </div>
       {lost === undefined ? null : (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           Your answer may not have arrived.{" "}
           <OctantButton
             disabled={sending}

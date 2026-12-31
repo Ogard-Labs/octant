@@ -1876,7 +1876,10 @@ is granted in place of what was taken away.
   The stack shows one complete card at a time. Changing cards keeps drafts
   mounted and never answers a request. Each answer goes through its own
   route, which checks the window or device and the request before anything
-  runs. New arrivals leave focus and the current decision alone.
+  runs. New arrivals leave focus and the current decision alone. When the card
+  the person is in settles, focus goes to the next request's head and never to
+  an answer. With none left it stays where the card stood, one Tab from the
+  message box.
   A tool approval starts with Deny in reading and keyboard order. Any
   further choices follow in their original order, including Remember for
   this Project, Allow for this session or Always allow. The one-call answer
@@ -1913,7 +1916,9 @@ is granted in place of what was taken away.
   (maintainer decision, 2026-12-30): **Deny…** opens one field, as long as an
   ordinary message may be, and hides the approving answers; Deny is then the
   only submit, empty text is a plain denial, Enter adds a line, and Back closes
-  the field and keeps nothing. Focus then returns to the button that opened the
+  the field and keeps nothing. The plan's **Request changes** step has the same
+  two answers: Back is the way out, Request changes the quiet one that answers.
+  Focus then returns to the button that opened the
   field, on the plan's card too: in a card whose answers change under the
   person, no button takes the place of the one they pressed, so a key held down
   or pressed twice answers nothing. In the window and a paired browser neither

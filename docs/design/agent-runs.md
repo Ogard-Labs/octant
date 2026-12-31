@@ -178,8 +178,10 @@ frame, and a parent purge removes all generations' text and evidence. Nested
 observations retain the authorized root thread and identify their managed parent
 separately. Result reads do not consume or acknowledge delivery.
 
-When linked threads have Code outcomes, **Outcomes** compares the attempts
-without ranking them. The host reads each branch against its confirmed
+A parallel review stands in the conversation that started it, as one card named
+**Parallel review** that says how many of its threads have started. Each thread
+has one row, and its name opens it. When linked threads have Code outcomes,
+**Outcomes** compares the attempts without ranking them. The host reads each branch against its confirmed
 delivery base, remote-tracking ref first. Label each path as committed,
 uncommitted or both. Count it once per attempt, including when the worktree
 has further edits to a committed file. Mark paths shared across attempts

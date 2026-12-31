@@ -78,7 +78,7 @@ describe("SidebarRowLayoutDialog", () => {
     expect(pageControls).toEqual(dialogControls);
     expect(screen.queryByRole("button", { name: /Customize fields/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
-    expect(screen.getByText("Layout · drag items to move them")).toBeVisible();
+    expect(screen.getByText("Drag items to move them.")).toBeVisible();
 
     // A layout no preset matches presses none of them, and nothing calls it Custom.
     await user.click(screen.getByRole("button", { name: "Hide Linked issues" }));
@@ -136,7 +136,7 @@ describe("SidebarRowLayoutDialog", () => {
     expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
   });
 
-  it("draws each sample Project's letters in its own colour, and asks for an icon only for real threads", async () => {
+  it("draws each sample Project's mark in its own colour, and asks for an icon only for real threads", async () => {
     const user = userEvent.setup();
     const load = vi.fn(async () => null);
     render(
@@ -152,9 +152,14 @@ describe("SidebarRowLayoutDialog", () => {
           .getByRole("region", { name: "Row preview" })
           .querySelectorAll<HTMLElement>(".project-mark"),
       );
-    expect(marks().map((mark) => mark.textContent)).toEqual(["OC", "WE", "OC", "WE", "DO"]);
-    const hues = marks().map((mark) => mark.style.getPropertyValue("--project-mark-hue"));
-    expect(new Set(hues).size).toBe(3);
+    const looks = marks().map(
+      (mark) => `${mark.style.getPropertyValue("--project-mark-hue")} ${mark.dataset["scene"]}`,
+    );
+    // The first and third threads are in one Project, the second and fourth in another.
+    expect(looks[2]).toBe(looks[0]);
+    expect(looks[3]).toBe(looks[1]);
+    expect(new Set(looks.map((look) => look.split(" ")[0])).size).toBe(3);
+    expect(looks).toHaveLength(5);
     expect(load).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Your threads" }));

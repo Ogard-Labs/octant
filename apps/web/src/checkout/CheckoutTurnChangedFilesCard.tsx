@@ -235,7 +235,7 @@ export function CheckoutTurnChangedFilesCard(props: {
               </OctantButton>
             )}
             {props.onReviewAll === undefined ? null : (
-              <OctantButton onClick={props.onReviewAll} size="sm" type="button" variant="outline">
+              <OctantButton onClick={props.onReviewAll} size="sm" type="button" variant="secondary">
                 Review
               </OctantButton>
             )}

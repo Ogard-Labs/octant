@@ -105,8 +105,10 @@ export function SideChatPanel(props: SideChatPanelProps) {
           <p className="side-chat__title">
             {hosted ? null : <MessagesSquare aria-hidden="true" size={16} />}
             <span>
-              {/* Beside the tab bar too: a crowded bar draws this tab as its icon alone. */}
-              {`Side Chat about ${props.sourceTitle ?? "this thread"}`}
+              {/* Its tab says it is a Side Chat, so the bar says only what about. */}
+              {hosted
+                ? `About ${props.sourceTitle ?? "this thread"}`
+                : `Side Chat about ${props.sourceTitle ?? "this thread"}`}
             </span>
           </p>
         </header>
@@ -138,7 +140,6 @@ function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () =
       <ToolUnavailable
         reason="Side Chat is not available on this computer."
         title={toolCannotOpen("side-chat")}
-        tool="side-chat"
       />
     );
   }
@@ -147,7 +148,6 @@ function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () =
       <ToolUnavailable
         reason="Open a thread to ask about it here."
         title="Side Chat needs a thread"
-        tool="side-chat"
       />
     );
   }
@@ -161,7 +161,6 @@ function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () =
         reason="This computer did not open a Side Chat for this thread."
         failed
         title={toolCannotOpen("side-chat")}
-        tool="side-chat"
       />
     );
   }

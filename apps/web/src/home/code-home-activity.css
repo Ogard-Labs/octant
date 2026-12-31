@@ -64,7 +64,7 @@
 }
 
 .code-home-activity-record + .code-home-activity-record {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .code-home-activity-record__head {

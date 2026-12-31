@@ -55,7 +55,7 @@ import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
-import { ComposerPlace, ComposerServerPlace } from "../composer/ComposerPlace";
+import { ComposerServerPlace } from "../composer/ComposerPlace";
 import {
   decodeFolderAttachmentId,
   decodeWorkQuestionnaireResponse,
@@ -138,7 +138,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { FileText, Folder, Layers, X } from "../ui/icons";
+import { FileText, Layers, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -353,6 +353,7 @@ import {
 } from "../finishedReceipts/FinishedReceiptCard";
 import { useThreadFinishedReceipts } from "../finishedReceipts/FinishedReceiptProvider";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
 import { TurnActions } from "../transcript/TurnActions";
@@ -738,8 +739,10 @@ function FolderTurnHeader(props: {
   readonly onOpenProviders?: (() => void) | undefined;
   /** The thread's resume record, when it names this turn's stop. */
   readonly usageResume?: UsageResumeThreadState;
-  /** What the card above the composer asks, which holds the running turn. */
+  /** What the thread asks the person, which holds the running turn. */
   readonly heldOn?: AskPresentationState | undefined;
+  /** A card above the composer says so already. */
+  readonly askedByCard: boolean;
 }) {
   const outcome = turnHeaderOutcome(props.turn);
   const usageLimit = props.turn.failure?.usageLimit;
@@ -756,6 +759,7 @@ function FolderTurnHeader(props: {
         startedAt={props.turn.acceptedAt}
         step={runningStepTitle(activity)}
         held={folderTurnHeld(props.turn, props.heldOn)}
+        askedByCard={props.askedByCard && props.heldOn !== undefined && outcome === "running"}
         {...(props.turn.failure === undefined ? {} : { reason: props.turn.failure.message })}
       />
       {props.turn.inputReceipt === undefined ? null : (
@@ -823,8 +827,8 @@ function FolderTurnHeader(props: {
 
 /**
  * The turn's tool calls as the compact group Code uses. Open while the turn
- * runs; a settled turn folds behind "N tool calls" and shows a tool it never
- * saw end as unfinished.
+ * runs; a settled turn folds behind a sentence and shows a tool it never saw
+ * end as unfinished.
  */
 /** The next turn's start, as an optional prop: the latest turn owns everything after it. */
 function subagentsUntil(at: string | undefined): { readonly subagentsUntil?: string } {
@@ -916,7 +920,7 @@ function folderTurnHeld(
     return THREAD_STATUS_PRESENTATION.limited;
   }
   return heldOn !== undefined && turnHeaderOutcome(turn) === "running"
-    ? NEEDS_YOU_PRESENTATION[heldOn]
+    ? NEEDS_YOU_PRESENTATION
     : undefined;
 }
 
@@ -1480,6 +1484,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // several, the stack shows the first and a later one waits behind it.
   const heldOn =
     pendingRequests.find((request) => request.status === "pending")?.detail.kind ?? harnessAsk;
+  // A thread that is only read shows a provider's request, and no card of a lead's.
+  const askedByCard = !readOnly || pendingRequests.some((request) => request.status === "pending");
   const [providerChanging, setProviderChanging] = useState(false);
   const [completing, setCompleting] = useState(false);
   const changeDriven = props.changeRevision !== undefined;
@@ -3554,46 +3560,20 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const project = props.projects?.find(
     (entry) => entry.type === THREAD_ROUTE.folder && String(entry.id) === String(thread?.projectId),
   );
-  const chosenFolder =
-    project?.type === THREAD_ROUTE.folder
-      ? project.workingFolders?.find((folder) => folder.id === thread?.workingFolderId)
-      : undefined;
-  const folderUnavailable = thread?.workingFolderId !== undefined && chosenFolder === undefined;
-  const folder = thread?.workingDirectory;
+  const folderUnavailable =
+    project?.type === THREAD_ROUTE.folder &&
+    thread?.workingFolderId !== undefined &&
+    !(project.workingFolders ?? []).some((folder) => folder.id === thread.workingFolderId);
   // A server thread's folder is named where it is: `alias:folder` on its server.
-  const root =
-    serverFolderProject !== undefined
-      ? serverFolderProject.location
-      : project?.type === THREAD_ROUTE.folder &&
-          project.bindingRevisionId === thread?.bindingRevisionId
-        ? chosenFolder?.kind === "extra"
-          ? chosenFolder.label
-          : folderUnavailable
-            ? undefined
-            : project.binding.canonicalRoot
-        : undefined;
-  const path = folderUnavailable
-    ? "Working folder unavailable"
-    : root === undefined
-      ? folder
-      : folder === undefined || folder === "."
-        ? root
-        : `${root.replace(/[/\\]+$/, "")}/${folder}`;
-  const folderLabel = folderUnavailable
-    ? "Working folder unavailable"
-    : folder === undefined || folder === "."
-      ? (root?.split(/[/\\]/).filter(Boolean).at(-1) ?? "Project folder")
-      : folder;
-  const placeControl =
-    thread === undefined ? null : serverFolderProject !== undefined ? (
-      <ComposerServerPlace location={path ?? serverFolderProject.location} />
-    ) : (
-      <ComposerPlace
-        group="folder"
-        icon={<Folder aria-hidden="true" size={16} />}
-        kind="Folder"
-        name={folderLabel}
-        title={path}
+  const folder = thread?.workingDirectory;
+  const serverPlace =
+    thread === undefined || serverFolderProject === undefined ? undefined : (
+      <ComposerServerPlace
+        location={
+          folder === undefined || folder === "."
+            ? serverFolderProject.location
+            : `${serverFolderProject.location.replace(/[/\\]+$/, "")}/${folder}`
+        }
       />
     );
   // The transcript draws the inline Canvases and the card list the rest.
@@ -4414,6 +4394,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                   providerGroups={props.providerGroups ?? []}
                                   turn={row.head}
                                   heldOn={heldOn}
+                                  askedByCard={askedByCard}
                                   previousStrictKept={previousStrictKeptOf(row.head)}
                                   {...(readOnly ||
                                   props.turnClient === undefined ||
@@ -4511,6 +4492,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                             providerGroups={props.providerGroups ?? []}
                             turn={row.turn}
                             heldOn={heldOn}
+                            askedByCard={askedByCard}
                             previousStrictKept={previousStrictKeptOf(row.turn)}
                             {...(readOnly ||
                             props.turnClient === undefined ||
@@ -4765,7 +4747,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined ? null : (
-            <div className="thread-column thread-foot">
+            <ThreadFoot>
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -4773,7 +4755,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 error={threadCanvases.error}
                 {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
               />
-            </div>
+            </ThreadFoot>
           )}
 
           {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
@@ -4785,12 +4767,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             <ThreadVideoClips
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               threadKind="thread.folder"
             />
-          </div>
+          </ThreadFoot>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}
@@ -5118,7 +5100,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                     </ThreadInfo>
                   ),
                 })}
-            context={placeControl}
+            {...(serverPlace === undefined || props.pairedDevice !== true
+              ? {}
+              : { context: serverPlace })}
             className="thread-composer thread-column"
             chips={
               <>
@@ -5447,6 +5431,15 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             }
             notices={[
               ...paneNotices,
+              ...(folderUnavailable && serverPlace === undefined
+                ? [
+                    {
+                      key: "working-folder",
+                      tone: "warning" as const,
+                      text: "This thread's working folder is unavailable. Start a new thread in a folder its Project has now.",
+                    },
+                  ]
+                : []),
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
               ...(images.message === undefined

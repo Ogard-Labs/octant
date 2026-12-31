@@ -1,6 +1,6 @@
 import { isPrivateListenerOrigin } from "@octant/client-runtime/host-routes";
 import { useId, useState } from "react";
-import { SettingRow, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsAddField, SettingsSection } from "../settings/primitives";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 
@@ -25,7 +25,15 @@ export function BrowserPairingSection() {
           scope="app"
           settingId="browser-computer-address"
         >
-          <div className="settings-panel__stack">
+          <SettingsAddField
+            error={
+              problem ? (
+                <OctantFieldError id={problemId}>
+                  Use a private HTTPS address without a path, pairing link or code.
+                </OctantFieldError>
+              ) : undefined
+            }
+          >
             <OctantInput
               aria-describedby={problem ? problemId : undefined}
               aria-invalid={problem ? true : undefined}
@@ -45,16 +53,12 @@ export function BrowserPairingSection() {
               type="url"
               value={address}
             />
-            {pairingHost !== undefined ? (
+            {pairingHost === undefined ? null : (
               <a href={`https://${pairingHost}`} rel="noopener noreferrer" target="_blank">
                 Open pairing page
               </a>
-            ) : problem ? (
-              <OctantFieldError id={problemId}>
-                Use a private HTTPS address without a path, pairing link or code.
-              </OctantFieldError>
-            ) : null}
-          </div>
+            )}
+          </SettingsAddField>
         </SettingRow>
       </div>
     </SettingsSection>

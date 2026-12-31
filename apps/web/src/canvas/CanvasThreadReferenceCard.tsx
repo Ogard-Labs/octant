@@ -5,25 +5,26 @@ import type {
   CanvasCardStatus,
   CanvasThreadReferenceCard as Card,
 } from "@octant/contracts/canvas-cards";
-import { PanelsTopLeft, Maximize2, RotateCcw } from "../ui/icons";
-import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { artifactKindForBlocks } from "@octant/domain/artifact-library-policy";
+import type { RefObject } from "react";
+import { relativeTimeLabel } from "../lib/relativeTime";
+import type { OctantMenuAction } from "../ui/base/OctantMenu";
 import { CanvasView } from "./CanvasView";
+import { ThreadArtifactLine } from "./ThreadArtifactLine";
 import { DeckPresent } from "./blocks/DeckPresent";
-import { canvasDigest } from "./canvasDigest";
+import { type CanvasDigest, canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
 
 export interface CanvasThreadReferenceCardProps {
   readonly card: Card;
   /**
-   * Reads the Canvas for a live preview and a digest of what it holds.
-   * Without it the row shows the document's mark and its card facts only.
+   * Reads the Canvas for its kind, a digest of what it holds and a preview.
+   * Without it the line shows the document's mark and its card facts only.
    */
   readonly client?: CanvasClient;
-  /** Opens the Canvas; without it the row only names the document. */
+  /** Opens the Canvas; without it the line only names the document. */
   readonly onOpen?: (card: Card) => void;
-  /** Draws the whole Canvas in place of the row; offered only inside a thread. */
+  /** Draws the whole Canvas in place of the line; offered only inside a thread. */
   readonly onExpand?: () => void;
   /**
    * Restores the Canvas to the version immediately before this turn's version,
@@ -43,10 +44,11 @@ export interface CanvasThreadReferenceCardProps {
   /**
    * Inside a thread, a Canvas whose author asked for it inline but which holds
    * a block worked on in the sidebar (a plan, a mockup, or a device-size
-   * design) is shown as a preview card: the same read-only miniature, drawn
-   * across the column instead of in a tile, and still the control that opens it.
+   * design) shows a read-only picture of itself under its line.
    */
   readonly previewWhenAskedInline?: boolean;
+  /** The frame, for a caller that moves focus back here. */
+  readonly frameRef?: RefObject<HTMLElement | null>;
 }
 
 /** What a person reads for a card that is not simply ready to open. */
@@ -63,11 +65,29 @@ const STATUS_WORDS: Record<Exclude<CanvasCardStatus, "ready">, string> = {
   failed: "Failed",
 };
 
+/** What the line over an artifact says beside its name: what it holds, and when it changed. */
+export function threadArtifactFacts(
+  card: Card,
+  digest: CanvasDigest | undefined,
+): ReadonlyArray<string> {
+  const progress = digest?.progress;
+  return [
+    card.status === "ready" ? (digest?.label ?? "Artifact") : STATUS_WORDS[card.status],
+    ...(progress === undefined || progress.total === 0
+      ? []
+      : [`${String(progress.done)} of ${String(progress.total)} done`]),
+    ...(digest?.facts ?? []),
+    ...(card.actionCount > 0
+      ? [`${String(card.actionCount)} ${card.actionCount === 1 ? "action" : "actions"}`]
+      : []),
+    `Updated ${relativeTimeLabel(card.createdAt)}`,
+  ];
+}
+
 /**
- * A Canvas the thread wrote, as one row: a live miniature of the document,
- * its title, and one line read off its content (a plan's next task, a
- * chart's series), with a plan's progress under it. The whole row opens it,
- * the way a sidebar row or a board card opens what it names.
+ * A Canvas the thread wrote and does not draw: the line that names it, and
+ * says one thing read off its content (a plan's next task, a chart's series).
+ * The whole line opens it, the way a sidebar row opens what it names.
  */
 export function CanvasThreadReferenceCard({
   card,
@@ -79,158 +99,78 @@ export function CanvasThreadReferenceCard({
   restoreNotice,
   restoreConflict,
   previewWhenAskedInline,
+  frameRef,
 }: CanvasThreadReferenceCardProps) {
   const loaded = useCanvasDefinition(client, card, client !== undefined);
-  const digest = loaded.kind === "ready" ? canvasDigest(loaded.definition) : undefined;
-  const shownAs =
-    previewWhenAskedInline === true &&
-    loaded.kind === "ready" &&
-    loaded.definition.presentation === "inline"
-      ? "preview"
-      : "row";
-  const facts = [
-    card.status === "ready" ? (digest?.label ?? "Artifact") : STATUS_WORDS[card.status],
-    ...(digest?.facts ?? []),
-    card.actionCount > 0
-      ? `${String(card.actionCount)} ${card.actionCount === 1 ? "action" : "actions"}`
-      : undefined,
-    `Updated ${relativeTimeLabel(card.createdAt)}`,
-  ].filter((fact): fact is string => fact !== undefined);
-  const progress = digest?.progress;
-  const deck =
-    loaded.kind === "ready"
-      ? loaded.definition.blocks.find(
-          (block): block is Extract<typeof block, { readonly kind: "deck" }> =>
-            block.kind === "deck",
-        )
+  const definition = loaded.kind === "ready" ? loaded.definition : undefined;
+  const digest = definition === undefined ? undefined : canvasDigest(definition);
+  const pictured =
+    previewWhenAskedInline === true && definition?.presentation === "inline"
+      ? definition
       : undefined;
-  const face = (
-    <>
-      {loaded.kind === "ready" ? (
-        // A miniature of the real renderer, not a picture of it. It is
-        // decorative and inert, so nothing inside it can take focus or a click.
-        <span aria-hidden="true" className="canvas-ref__preview" inert>
-          <span className="canvas-ref__preview-page">
-            <CanvasView input={loaded.definition} placement="thread" />
-          </span>
-        </span>
-      ) : (
-        <span aria-hidden="true" className="canvas-ref__icon">
-          <PanelsTopLeft size={16} />
-        </span>
-      )}
-      <span className="canvas-ref__text">
-        <span className="canvas-ref__title" data-testid="canvas-card-title">
-          {card.title}
-        </span>
-        {card.summary ? (
-          <span className="canvas-ref__summary" data-testid="canvas-card-summary">
-            {card.summary}
-          </span>
-        ) : null}
-        <span
-          className="canvas-ref__meta"
-          data-testid="canvas-card-meta"
-          title={absoluteTimeFormatter.format(Date.parse(card.createdAt))}
-        >
-          {facts.join(" · ")}
-        </span>
-        {progress === undefined || progress.total === 0 ? null : (
-          <span className="canvas-ref__progress">
-            <span className="canvas-ref__progress-track" aria-hidden="true">
-              <span
-                className="canvas-ref__progress-fill"
-                style={{ width: `${String(Math.round((progress.done / progress.total) * 100))}%` }}
-              />
-            </span>
-            <span className="canvas-ref__progress-label">
-              {`${String(progress.done)} of ${String(progress.total)} done`}
-            </span>
-          </span>
-        )}
-      </span>
-      {deck === undefined || loaded.kind !== "ready" ? null : (
-        // A deck's card says what it is for: Present, in words, beside the
-        // icons, rather than only as a picture of the button in the miniature.
-        <DeckPresent
-          block={deck}
-          blocks={loaded.definition.blocks}
-          className="canvas-ref__present"
-          presentTitle={card.title}
-        />
-      )}
-      {onRestoreBeforeTurn === undefined || card.status !== "ready" ? null : (
-        <OctantTooltip label="Restore before this turn" side="top">
-          <OctantButton
-            aria-label="Restore before this turn"
-            className="canvas-ref__expand"
-            data-testid="canvas-card-restore"
-            disabled={restoreBusy}
-            onClick={() => onRestoreBeforeTurn(card)}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <RotateCcw aria-hidden="true" size={16} />
-          </OctantButton>
-        </OctantTooltip>
-      )}
-      {onExpand === undefined ? null : (
-        // Above the row's open control, so this one press expands rather than opens.
-        <OctantTooltip label="Expand in thread" side="top">
-          <OctantButton
-            aria-label="Expand in thread"
-            className="canvas-ref__expand"
-            onClick={onExpand}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <Maximize2 aria-hidden="true" size={16} />
-          </OctantButton>
-        </OctantTooltip>
-      )}
-    </>
+  const deck = definition?.blocks.find(
+    (block): block is Extract<typeof block, { readonly kind: "deck" }> => block.kind === "deck",
   );
-  // The open control lies over the whole row rather than wrapping it: the
-  // miniature is a real document with its own controls, and a button may not
-  // hold other interactive content.
-  const cardNode = (
-    <div
-      className="canvas-ref"
-      data-kind={digest?.kind}
-      data-shown-as={shownAs}
-      data-testid="canvas-card"
-    >
-      {onOpen === undefined ? null : (
-        <OctantButton
-          aria-label={`Open ${card.title}`}
-          className="canvas-ref__hit"
-          onClick={() => onOpen(card)}
-          type="button"
-          variant="bare"
-        />
-      )}
-      {face}
-    </div>
-  );
+  const more: ReadonlyArray<OctantMenuAction> = [
+    ...(onExpand === undefined ? [] : [{ label: "Expand in thread", onSelect: onExpand }]),
+    ...(onRestoreBeforeTurn === undefined || card.status !== "ready"
+      ? []
+      : [
+          {
+            label: "Restore before this turn",
+            disabled: restoreBusy,
+            onSelect: () => onRestoreBeforeTurn(card),
+          },
+        ]),
+  ];
   return (
     <>
-      {restoreNotice === undefined ? (
-        cardNode
-      ) : (
-        <div className="canvas-ref-wrap">
-          {cardNode}
+      <section
+        aria-label={`Artifact: ${card.title}`}
+        className="thread-canvas"
+        data-kind={digest?.kind}
+        data-shown-as={pictured === undefined ? "row" : "preview"}
+        data-testid="canvas-card"
+        ref={frameRef}
+      >
+        <ThreadArtifactLine
+          card={card}
+          facts={threadArtifactFacts(card, digest)}
+          kind={definition === undefined ? undefined : artifactKindForBlocks(definition.blocks)}
+          more={more}
+          onOpen={onOpen}
+          openLabel={`Open ${card.title}`}
+        >
+          {deck === undefined || definition === undefined ? null : (
+            // A deck's line says what it is for: Present, in words.
+            <DeckPresent
+              block={deck}
+              blocks={definition.blocks}
+              className="thread-canvas__present"
+              presentTitle={card.title}
+            />
+          )}
+        </ThreadArtifactLine>
+        {pictured === undefined ? null : (
+          // The real renderer at half size, not a picture of it. It is
+          // decorative and inert, so nothing inside it can take focus or a click.
+          <div aria-hidden="true" className="thread-canvas__picture" inert>
+            <div className="thread-canvas__picture-page">
+              <CanvasView input={pictured} placement="thread" />
+            </div>
+          </div>
+        )}
+        {restoreNotice === undefined ? null : (
           <p
-            className="canvas-ref__restore-note"
+            className="thread-canvas__restore-note"
             data-testid="canvas-card-restore-status"
             role="status"
           >
             {restoreNotice}
           </p>
-        </div>
-      )}
-      <CanvasRestoreQuestion busy={restoreBusy === true} conflict={restoreConflict} />
+        )}
+      </section>
+      <CanvasRestoreQuestion busy={restoreBusy} conflict={restoreConflict} />
     </>
   );
 }

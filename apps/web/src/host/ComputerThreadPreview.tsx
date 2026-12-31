@@ -12,6 +12,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 interface PreviewProps {
   readonly hub: HubAdministrationBridge;
@@ -179,7 +180,7 @@ function Preview({ hub: { hubAdministrationRequest }, peer, version }: PreviewPr
               <div key={entry.occurredAt + entry.role}>
                 <span className="connections-map__node-meta">
                   {entry.role === "user" ? "Prompt" : "Assistant"} ·{" "}
-                  {new Date(entry.occurredAt).toLocaleString()}
+                  {absoluteTimeFormatter.format(entry.occurredAt)}
                 </span>
                 <p dir="auto">{entry.text}</p>
               </div>

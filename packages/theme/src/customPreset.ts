@@ -1,10 +1,17 @@
 import type { ThemeCustomContrast, ThemeCustomSeeds } from "@octant/contracts/theme";
 import { contrastRatio } from "./color";
-import { labelSurfaces, mixHex as mix, readableText, workspaceSurfaces } from "./contrast";
+import {
+  labelSurfaces,
+  mixHex as mix,
+  readableAccent,
+  readableText,
+  workspaceSurfaces,
+} from "./contrast";
 import { validateThemePreset } from "./presets";
 import {
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,
+  getDefaultToken,
   getRoleDefinition,
   isKnownThemeTokenRole,
 } from "./tokens";
@@ -86,6 +93,13 @@ export function customThemeTokens(
     workspace,
     ...labelSurfaces(paint),
   ]);
+  // Work under way has one blue in every theme; on the person's own grounds it is
+  // lifted until it reads, so a theme that was built stays built.
+  tokens["progress-text"] = readableAccent(
+    tokens["progress-text"] ?? getDefaultToken("progress-text", mode),
+    mode,
+    [workspace, floating],
+  );
   const validation = validateThemePreset({
     id: "custom",
     displayName: "Custom",

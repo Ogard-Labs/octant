@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import type { CanvasDeckBlock, CanvasVersion, CanvasVersionId } from "@octant/contracts/canvas";
 import {
   CANVAS_HTML_FILE_MAX_BYTES,
@@ -77,12 +78,12 @@ export function CanvasPowerPointDownloadDialog(props: {
         });
       }}
       details={
-        <div className="canvas-export__form">
+        <div className="artifact-fields canvas-save-file">
           {/* One deck is no choice: the file's own line names it. */}
           {decks.length > 1 ? (
-            <label className="canvas-export__field">
-              <span>Deck</span>
+            <ArtifactField htmlFor="canvas-save-deck" label="Deck">
               <OctantSelectField
+                id="canvas-save-deck"
                 aria-label="Deck"
                 value={String(index)}
                 options={decks.map((item, position) => ({
@@ -91,7 +92,7 @@ export function CanvasPowerPointDownloadDialog(props: {
                 }))}
                 onValueChange={(value) => setIndex(Number(value))}
               />
-            </label>
+            </ArtifactField>
           ) : null}
           {preview.kind === "ready" ? (
             <>
@@ -125,7 +126,7 @@ export function CanvasPowerPointDownloadDialog(props: {
                   <strong>{blocked}</strong>
                 </p>
               )}
-              <p className="canvas-export__note">
+              <p className="artifact-panel__note">
                 An editable PowerPoint file holds simple text, big numbers and small tables.
                 {blocked === undefined ? null : " A PDF keeps every slide as it looks here."}
               </p>

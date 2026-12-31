@@ -21,7 +21,7 @@ export function MissingDraftFiles({ names, onReattach, onForget }: MissingDraftF
     return (
       <View
         key={index}
-        style={[styles.file, { backgroundColor: colors.surfaceSolid, borderColor: colors.border }]}
+        style={[styles.file, { backgroundColor: colors.surfaceSolid, borderColor: colors.edge }]}
       >
         <Icon name="alert-circle-outline" color={colors.danger} size={16} />
         <Text

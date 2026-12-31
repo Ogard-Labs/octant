@@ -198,6 +198,7 @@ export function TodosScreen(props: TodosScreenProps) {
           maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
+        filter: { paddingHorizontal: mobileSpacing.md },
         addRow: {
           marginHorizontal: mobileSpacing.md,
           marginBottom: mobileSpacing.md,
@@ -209,7 +210,7 @@ export function TodosScreen(props: TodosScreenProps) {
           gap: 10,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: glass ? colors.glassStroke : colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: glass ? colors.glassFillRegular : colors.surfaceElevatedSolid,
         },
         add: {
@@ -318,23 +319,25 @@ export function TodosScreen(props: TodosScreenProps) {
       <PageScroll contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           {canSelectHost ? (
-            <ChoicePill
-              look="filter"
-              title={t("Computer")}
-              options={hosts.map((host) => ({
-                id: host.hostId,
-                label: formatScreenshotSafeLabel(host.label),
-              }))}
-              selected={selectedHostId ?? ""}
-              selectedLabel={
-                hostName ? formatScreenshotSafeLabel(hostName) : t("Computer unavailable")
-              }
-              onSelect={(id) => {
-                if (!sending.current && hosts.some((host) => host.hostId === id))
-                  setInboxHostFilter(id);
-              }}
-              testID="mobile-todos-computer"
-            />
+            <View style={styles.filter}>
+              <ChoicePill
+                look="filter"
+                title={t("Computer")}
+                options={hosts.map((host) => ({
+                  id: host.hostId,
+                  label: formatScreenshotSafeLabel(host.label),
+                }))}
+                selected={selectedHostId ?? ""}
+                selectedLabel={
+                  hostName ? formatScreenshotSafeLabel(hostName) : t("Computer unavailable")
+                }
+                onSelect={(id) => {
+                  if (!sending.current && hosts.some((host) => host.hostId === id))
+                    setInboxHostFilter(id);
+                }}
+                testID="mobile-todos-computer"
+              />
+            </View>
           ) : null}
           <View style={styles.addRow}>
             <Icon color={colors.textTertiary} name="add-circle-outline" size={20} />
@@ -388,12 +391,12 @@ export function TodosScreen(props: TodosScreenProps) {
         sections.open.length + sections.done.length > 0 ? (
           <>
             {sections.open.length === 0 ? null : (
-              <ListSection testID="mobile-todos-open" title={MOBILE_COPY.todosOpen}>
+              <ListSection flat testID="mobile-todos-open" title={MOBILE_COPY.todosOpen}>
                 {sections.open.map((todo, index) => row(todo, index === sections.open.length - 1))}
               </ListSection>
             )}
             {sections.done.length === 0 ? null : (
-              <ListSection testID="mobile-todos-done" title={MOBILE_COPY.todosDone}>
+              <ListSection flat testID="mobile-todos-done" title={MOBILE_COPY.todosDone}>
                 {sections.done.map((todo, index) => row(todo, index === sections.done.length - 1))}
               </ListSection>
             )}

@@ -184,7 +184,7 @@ describe("FolderComposerAdapter", () => {
   it("carries the computer and the folder on the line under the composer's box", () => {
     const { container } = render(<FolderComposerAdapter {...baseProps} hosts={twoHosts} />);
     const surface = container.querySelector<HTMLElement>(".thread-composer__surface");
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const strip = screen.getByRole("group", { name: "Where the thread runs" });
     expect(surface?.nextElementSibling).toBe(strip);
     expect(
       screen.getByRole("textbox", { name: "First message" }).compareDocumentPosition(strip),

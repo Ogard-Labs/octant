@@ -1,7 +1,5 @@
-/* A Canvas drawn in the conversation that wrote it. It is the work the turn
-   produced, so it wears the reply's one card: the changed-files card's fill,
-   hairline and radius, with a code block's 32px header strip naming it and
-   ghost icon controls at its end. At rest the body is capped instead of
+/* An artifact in the conversation that wrote it: the document itself in a
+   quiet frame, under one line. At rest the body is capped instead of
    scrolled, so the wheel belongs to the thread; what runs past the cap fades
    into an offer to expand it. Expanded, it grows with its content up to
    about the thread viewport, and scrolls only after the person focuses it. */
@@ -18,22 +16,21 @@
 }
 
 .thread-canvas {
-  /* What a table's sticky header paints, so it reads as the rows' ground. */
-  --canvas-ground: var(--octant-card, var(--octant-workspace));
+  /* A page of its own, solid as paper: a table's sticky header paints it too,
+     so it reads as the rows' ground. */
+  --octant-card: var(--octant-card-surface);
+  --canvas-ground: var(--octant-card);
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--canvas-ground);
 }
 
-/* Inline HTML visuals sit directly on the conversation surface without an outer
-   card border, header strip, or 2,000px clip. Host actions rest in a quiet
-   footer bar strictly outside the frame. */
+/* A visual drawn as HTML sits on the conversation's own ground, with no frame
+   and no cap. Its line stands over it, outside the page it draws. */
 
 .thread-canvas--visual {
   overflow: visible;
-  border: 0;
   border-radius: 0;
   background: transparent;
 }
@@ -48,6 +45,10 @@
   outline-color: var(--oct-accent);
 }
 
+.thread-canvas--visual .thread-canvas__header {
+  padding-inline: 0;
+}
+
 .thread-canvas--visual .canvas-view--thread {
   padding: 0;
 }
@@ -57,63 +58,99 @@
   overflow: visible;
 }
 
-.thread-canvas__visual-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  padding: 2px 8px 0;
-}
-
-.thread-canvas__visual-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* The one line over an artifact: mark, name, what changed, then Open and "⋯".
+   Where the column is narrow, what changed goes under the name. */
 
 .thread-canvas__header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  min-height: 32px;
-  padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-soft);
-}
-
-.thread-canvas[data-shown-as="card"] .thread-canvas__header {
-  border-bottom: 0;
+  min-height: 40px;
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
+  container: thread-artifact-line / inline-size;
 }
 
 .thread-canvas__icon {
+  display: inline-flex;
   flex: none;
-  color: var(--oct-meta);
+  color: var(--oct-muted);
 }
 
-.thread-canvas__title {
+.thread-canvas__words {
+  display: flex;
   flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.thread-canvas__title,
+.thread-canvas__summary,
+.thread-canvas__facts {
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.thread-canvas__title {
+  flex: 0 1 auto;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* The name keeps its room: the words after it give way first. */
+.thread-canvas__summary,
+.thread-canvas__facts {
+  flex: 0 1000 auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+
+@container thread-artifact-line (max-width: 600px) {
+  .thread-canvas__words {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
 }
 
 .thread-canvas__actions {
   display: flex;
   flex: none;
+  align-items: center;
   gap: 2px;
 }
 
-/* A header's icon control: the 28px face with the 16px drawing, as every
-   header control is; the ghost recipe paints it. */
+/* An artifact that is only named here opens from anywhere on it: Open's
+   own box reaches over the frame, under the other controls. */
+.thread-canvas:is([data-shown-as="row"], [data-shown-as="preview"]) {
+  position: relative;
+  container: thread-artifact-line / inline-size;
+}
+
+.thread-canvas:is([data-shown-as="row"], [data-shown-as="preview"]) .thread-canvas__header {
+  position: static;
+  container: none;
+}
+
+.thread-canvas:is([data-shown-as="row"], [data-shown-as="preview"]) .thread-canvas__open {
+  position: static;
+}
+
+.thread-canvas:is([data-shown-as="row"], [data-shown-as="preview"]) .thread-canvas__open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.thread-canvas__actions > :not(.thread-canvas__open) {
+  position: relative;
+  z-index: 1;
+}
 
 .thread-canvas__action {
   width: var(--oct-rail-button-h);
@@ -121,7 +158,6 @@
   min-height: var(--oct-rail-button-h);
 }
 
-/* The header's "…" holds the rarer actions; it is one more quiet icon button. */
 .thread-canvas__overflow {
   display: inline-flex;
   align-items: center;
@@ -205,13 +241,7 @@
   font-size: var(--oct-text-detail);
 }
 
-/* A Canvas the thread wrote and does not draw inline: one row on the reply's
-   card face, the document's mark in an inset tile, its title, and one line
-   of facts. The row is the open control, so its face is drawn here over the
-   button recipe's bare variant. */
-
-/* One shrinkable column: an auto track grew to the card's uncut title, so a
-   card stood 666px wide in a 520px thread column. */
+/* One shrinkable column: an auto track grew to the longest uncut name. */
 .canvas-ref-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -224,107 +254,46 @@
   font-size: var(--oct-text-detail);
 }
 
-.canvas-ref {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  box-sizing: border-box;
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-2);
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card, var(--octant-workspace));
-  color: var(--oct-fg);
-  text-align: start;
-}
+/* An artifact the author asked to show inline that is worked on at its own
+   size (a plan, a mockup, a device-size design): the page itself under its
+   line, laid out at twice the column's width and drawn at half size, so it
+   fits at any width without a measured scale. It fades where it is cut. */
 
-/* The open control lies over the whole row; the row's content sits beneath
-   it and the hover wash is drawn on the row. */
-
-.canvas-ref {
+.thread-canvas__picture {
   position: relative;
-}
-
-.canvas-ref__hit {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-  border-radius: inherit;
-}
-
-.canvas-ref:has(.canvas-ref__hit:hover) {
-  background: color-mix(in oklab, var(--oct-fg) 3%, var(--octant-card, var(--octant-workspace)));
-}
-
-/* A live miniature of the document: the real renderer laid out at a narrow
-   page width and scaled down into a 104 × 72 tile, faded at its foot. */
-
-.canvas-ref__preview {
-  position: relative;
-  flex: none;
-  width: 104px;
-  height: 72px;
+  max-height: 280px;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
-  border-radius: var(--oct-radius-inset);
-  background: var(--octant-workspace, var(--oct-surface));
-  mask-image: linear-gradient(to bottom, var(--oct-fg) 70%, transparent);
+  mask-image: linear-gradient(to bottom, var(--oct-fg) 80%, transparent);
   pointer-events: none;
 }
 
-.canvas-ref__preview-page {
+.thread-canvas__picture-page {
   position: absolute;
   top: 0;
   left: 0;
-  width: 320px;
-  transform: scale(0.325);
+  width: 200%;
+  transform: scale(0.5);
   transform-origin: top left;
 }
 
-/* A miniature is a picture and takes no pointer, so nothing in it scrolls
-   sideways: a table's wrap in a Chat reply's card scrolled 284px of table in
-   272. Clipped rather than hidden, a box that only overflowed stays visible
-   up and down. */
-.canvas-ref .canvas-ref__preview .canvas-ref__preview-page *,
+/* A picture takes no pointer, so nothing in it scrolls sideways. Clipped
+   rather than hidden, a box that only overflowed stays visible up and down. */
+.thread-canvas .thread-canvas__picture .thread-canvas__picture-page *,
 figure.canvas-preview-shot .canvas-preview-shot__page * {
   overflow-x: clip;
 }
 
-/* A Canvas the author asked to show inline that holds a plan, a mockup, or a
-   device-size design: the row becomes a card whose miniature spans the
-   column above its title. The page is laid out at twice the card's width and
-   drawn at half size, so it fits the column at any width without a measured
-   scale; the card's height is bounded and its foot fades like the tile's. */
-
-.canvas-ref[data-shown-as="preview"] {
-  flex-wrap: wrap;
+/* The line carries Present in words, so the picture's own copy goes. */
+.thread-canvas__picture .canvas-deck__header > button {
+  display: none;
 }
 
-.canvas-ref[data-shown-as="preview"] .canvas-ref__preview {
-  flex: 1 0 100%;
-  width: 100%;
-  height: auto;
-  max-height: 280px;
-  aspect-ratio: 16 / 9;
-  mask-image: linear-gradient(to bottom, var(--oct-fg) 80%, transparent);
-}
-
-/* The title shares the line under the miniature with the expand control and
-   the chevron, however long its facts run, rather than wrapping them below. */
-
-.canvas-ref[data-shown-as="preview"] .canvas-ref__text {
-  flex-basis: 0;
-}
-
-.canvas-ref[data-shown-as="preview"] .canvas-ref__preview-page {
-  width: 200%;
-  transform: scale(0.5);
+.thread-canvas__restore-note {
+  margin: 0;
+  padding: 0 var(--oct-space-3) var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
 }
 
 /* The version an agent's preview drew, inside that preview's opened tool row.
@@ -370,135 +339,20 @@ figure.canvas-preview-shot .canvas-preview-shot__page * {
   display: block;
 }
 
-.canvas-ref__progress {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-1);
-}
-
-.canvas-ref__progress-track {
-  flex: 1 1 auto;
-  max-width: 12rem;
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
-}
-
-.canvas-ref__progress-fill {
-  display: block;
-  min-width: 4px;
-  height: 100%;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fg);
-}
-
-.canvas-ref__progress-label {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.canvas-ref__icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
-  border-radius: var(--oct-radius-inset);
-  background: color-mix(in oklab, var(--oct-wash-ink) 4%, transparent);
-  color: var(--oct-muted);
-}
-
-.canvas-ref__text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.canvas-ref__title,
-.canvas-ref__summary,
-.canvas-ref__meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.canvas-ref__title {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  line-height: 1.35;
-}
-
-.canvas-ref__summary {
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-}
-
-.canvas-ref__meta {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-/* Above the row's open control, which covers the whole row. */
-
-.canvas-ref__expand {
-  position: relative;
-  z-index: 2;
-  flex: none;
-}
-
-/* A deck's card carries Present in words above the row's open control; the
-   miniature's own copy of the button goes, so there is one Present. */
-.canvas-ref__present {
-  position: relative;
-  z-index: 2;
-  flex: none;
-}
-
-.canvas-ref__preview .canvas-deck__header > button {
-  display: none;
-}
-
-/* The column is bounded so a card's unwrapped title cannot set its width:
-   an auto track grew to the title's full length, 666px in a 520px column
-   beside the side panel, and the card's buttons ran under the panel. */
-
-.canvas-ref-wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-1);
-}
-
-.canvas-ref__restore-note {
-  margin: 0;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
-}
-
 /* Forced colours: the measured chart keeps its rules, labels and points in
-   system ink, and the faint tile and row fills give way to plain borders. */
+   system ink, and the faint fills give way to plain borders. */
 
 @media (forced-colors: active) {
-  .canvas-block__metric,
-  .canvas-ref,
-  .canvas-ref__icon,
-  .thread-canvas {
+  .canvas-block__metric {
     border-color: CanvasText;
     background: Canvas;
   }
-}
 
-@media (forced-colors: active) {
-  .canvas-ref__progress-fill {
-    background: CanvasText;
+  .thread-canvas {
+    border: 1px solid CanvasText;
+    background: Canvas;
   }
 
-  .canvas-ref__progress-track,
   .canvas-chart__headline-change {
     border: 1px solid CanvasText;
     background: Canvas;

@@ -10,7 +10,9 @@ import {
 } from "../preview/RenderedFilePreview";
 import { previewableTextFileKind } from "../preview/renderedFileKind";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { FileHead } from "./FileHead";
 import { MonacoEditorAdapter } from "./MonacoEditorAdapter";
+import { editorAddress } from "./editorAddress";
 import { editorLanguageFor } from "./useCodeEditorFile";
 
 export type HostFileAnswer = Extract<
@@ -33,7 +35,7 @@ export function HostFileView(props: {
   readonly file: HostFileAnswer;
   readonly client?: Pick<CheckoutThreadClient, "content">;
   readonly readContent?: (contentId: string) => Promise<Uint8Array>;
-  /** Quiet note at the end of the breadcrumb row. */
+  /** What may be done with the file here, beside the folder it is in. */
   readonly locationNote?: string;
   readonly revealAt?: { readonly line: number; readonly column?: number };
 }) {
@@ -99,32 +101,21 @@ export function HostFileView(props: {
     };
   }, [revealAt]);
 
-  const crumbs = (
-    <nav aria-label="File location" className="code-editor-pane__crumbs">
-      <span className="code-editor-pane__path">
-        {path
-          .split("/")
-          .filter((part) => part !== "")
-          .map((part, index) => (
-            <span key={index}>
-              {index > 0 ? <span aria-hidden="true"> / </span> : null}
-              {part}
-            </span>
-          ))}
-      </span>
-      <span className="code-editor-pane__crumb-note">
-        {display.text(props.locationNote ?? "Outside this checkout · read only")}
-      </span>
-      {previewKind === undefined ? null : (
+  const head = (
+    <FileHead
+      notes={[display.text(props.locationNote ?? "Outside this checkout · read only")]}
+      path={path}
+    >
+      {previewKind === undefined ? undefined : (
         <RenderedFileModeToggle mode={viewMode} onChange={setViewMode} />
       )}
-    </nav>
+    </FileHead>
   );
 
   if (file.status === "host-read-only") {
     return (
       <section aria-label={`Read-only file ${path}`} className="code-editor-pane">
-        {crumbs}
+        {head}
         <div className="code-editor-pane__readonly">
           <p>
             {file.reason === "binary"
@@ -139,7 +130,7 @@ export function HostFileView(props: {
   if (file.status === "host-image") {
     return (
       <section aria-label={`Image ${path}`} className="code-editor-pane">
-        {crumbs}
+        {head}
         {load.kind === "loading" ? <p role="status">Loading image…</p> : null}
         {load.kind === "unavailable" ? (
           <OctantAlert tone="warning">
@@ -159,7 +150,7 @@ export function HostFileView(props: {
   }
   return (
     <section aria-label={`File ${path}`} className="code-editor-pane">
-      {crumbs}
+      {head}
       {load.kind === "loading" ? <p role="status">Loading file…</p> : null}
       {load.kind === "unavailable" ? (
         <OctantAlert tone="warning">
@@ -179,7 +170,7 @@ export function HostFileView(props: {
             key={display.enabled ? "masked" : "original"}
             modelUri={
               display.enabled
-                ? `octant-text:/masked/${previewId}`
+                ? editorAddress(`octant-text:/masked/${previewId}`, file.path)
                 : `octant-text:/host-file${encodeURI(file.path)}`
             }
             onChange={ignoreEdit}

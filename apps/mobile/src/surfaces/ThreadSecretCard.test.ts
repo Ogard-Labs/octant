@@ -134,7 +134,6 @@ describe("a secret's card on the phone", () => {
     const view = await show();
     expect(view.container.textContent).toContain("Deploy token");
     expect(view.container.textContent).toContain("Publish the preview build.");
-    expect(view.container.querySelector('[data-icon="key-outline"]')).not.toBeNull();
     expect(view.input()?.type).toBe("password");
     await view.type(" private value ");
     await view.press("This turn");

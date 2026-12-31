@@ -85,6 +85,11 @@ describe("Git history panel", () => {
     const { container, rerender } = render(history(false));
     await user.click(await screen.findByRole("button", { name: /Save the first note/ }));
     expect(await screen.findByText("Hello")).toBeVisible();
+    // The list stays beside the commit, and says which one is open.
+    expect(screen.getByRole("button", { name: /Save the first note/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
     expect(read).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "commit", oid: commit.oid, parent: 0 }),
       expect.any(AbortSignal),
@@ -101,7 +106,9 @@ describe("Git history panel", () => {
       "Hello",
     );
     await user.click(screen.getByRole("button", { name: "Back to history" }));
-    expect(screen.getByRole("button", { name: /Save the first note/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Save the first note/ })).not.toHaveAttribute(
+      "aria-current",
+    );
     expect(read).toHaveBeenCalledTimes(2);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Save the first note/ })).toHaveFocus(),

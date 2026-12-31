@@ -90,8 +90,10 @@ it("measures a thread of a few words under Environment's card, a desk where four
   expect(measured.map((shot) => [shot.scene, shot.measureAt])).toEqual([
     ["shell-environment-browser-brief", [FULL]],
     ["shell-environment-margin", [FULL]],
+    ["shell-environment-server", [FULL]],
     ["zen-requests", SMALL_DESKS],
     ["settings-usage-unpriced", [NARROW]],
+    ["settings-usage-health", [NARROW]],
     ["settings-threads-access", [NARROW]],
     ["settings-web-search", [NARROW]],
     ["settings-secret-stores-unavailable", [NARROW]],

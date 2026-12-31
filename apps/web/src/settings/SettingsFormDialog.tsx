@@ -90,7 +90,7 @@ export function SettingsFormDialog(props: SettingsFormDialogProps) {
             disabled={props.pending}
             onClick={props.onClose}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>

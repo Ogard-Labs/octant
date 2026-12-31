@@ -100,8 +100,8 @@
 }
 
 .code-git-pane__changes-head {
-  min-height: 36px;
-  border-bottom: 1px solid var(--oct-hairline);
+  min-height: 32px;
+  background: var(--oct-fill-4);
 }
 
 /* The list's head reads like the page's other heads (Commit message): the
@@ -168,8 +168,8 @@ button.code-git-pane__path {
   min-height: 0;
   flex: 1 1 0;
   flex-direction: column;
+  margin-top: var(--oct-space-3);
   overflow: auto;
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .code-git-pane__diff > .surface-empty {
@@ -252,7 +252,6 @@ button.code-git-pane__path {
   flex: none;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-git-pane__message-head {

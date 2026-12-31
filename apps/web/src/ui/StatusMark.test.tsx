@@ -14,14 +14,14 @@ describe("StatusMark", () => {
     const mark = container.querySelector(".status-mark");
     expect(mark).toHaveAttribute("data-tone", "held");
     expect(mark).toHaveAttribute("aria-hidden", "true");
-    expect(mark?.querySelector("svg.octant-icon-circle-help")).not.toBeNull();
+    expect(mark?.querySelector("svg.octant-icon-state-needs-you")).not.toBeNull();
   });
 
   it("turns the Working mark, and holds it still over a group where nothing runs", () => {
     const { container, rerender } = render(<StatusMark state={WORK_GROUP_PRESENTATION.working} />);
-    expect(container.querySelector("svg.octant-spinner")).not.toBeNull();
+    expect(container.querySelector(".octant-spinner")).not.toBeNull();
     rerender(<StatusMark state={WORK_GROUP_PRESENTATION.working} still />);
-    expect(container.querySelector("svg.octant-spinner")).toBeNull();
+    expect(container.querySelector(".octant-spinner")).toBeNull();
     expect(container.querySelector("svg")).not.toBeNull();
   });
 

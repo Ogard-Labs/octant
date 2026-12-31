@@ -37,6 +37,8 @@ moved the reference app into this repository for one-command deploys. On
   can be tried on one computer.
 - While the switch is off, or no address is set, the Public link destination is
   not offered, no request reaches any service, and nothing is prepared for it.
+  Where the destination would stand, one line says that public links are off and
+  names their place in Settings, as a link where that window can open it.
   Turning the switch on sends nothing either: the first request is the person's
   first publish.
 - Turning the switch off does not delete links that exist. They live at the
@@ -520,6 +522,9 @@ proofs answer 403. Other authenticated owner routes answer 410 for gone links.
   frame-ancestors 'none'`. The page loads its first-party stylesheets and
   nothing from any third party: no script, font service, analytics, or
   tracker.
+- **Default theme.** Without a look, the page and every design that follows
+  the workspace theme are drawn in the app's default theme, light or dark as
+  the reader's system is set. The colours are read from the app's own table.
 - **Looks.** A share that carries a look links a second stylesheet,
   `/s/<id>/look.css`, which the service writes from the look's tokens with
   the brand rule designs are drawn with, leaving out any token it refuses. It

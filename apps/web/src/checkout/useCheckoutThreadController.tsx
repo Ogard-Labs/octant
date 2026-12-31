@@ -173,6 +173,7 @@ import {
   pinCheckoutThread,
   renameCheckoutThread,
   restoreCheckoutThreadDoneMark,
+  linkThreadPullRequest,
   unlinkThreadPullRequest,
   reopenCheckoutThread,
   restRefusalWords,
@@ -473,14 +474,20 @@ function withKeptArchived(
   return threads === read.threads ? read : { ...read, threads };
 }
 
-/** A navigation read's planner list replaces the bootstrap's; an older host's absent list clears it. */
-function withNavigationPlanners(
+/** What a navigation read says of the whole list replaces the bootstrap's; what an older host leaves out is cleared. */
+function withNavigationFacts(
   current: CheckoutThreadBootstrap,
   next: CheckoutThreadNavigation,
 ): CheckoutThreadBootstrap {
-  const { plannerThreadIds: _previous, projectConversationIds: _conversations, ...rest } = current;
+  const {
+    plannerThreadIds: _planners,
+    projectConversationIds: _conversations,
+    pullRequestLinkSupported: _links,
+    ...rest
+  } = current;
   return {
     ...rest,
+    ...(next.pullRequestLinkSupported === true && { pullRequestLinkSupported: true }),
     ...(next.plannerThreadIds === undefined ? {} : { plannerThreadIds: next.plannerThreadIds }),
     ...(next.projectConversationIds === undefined
       ? {}
@@ -1429,10 +1436,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(currentBootstrap.activity, next.activity) &&
           samePollingData(currentBootstrap.runtime, next.runtime) &&
           samePollingData(currentBootstrap.projectConversationIds, next.projectConversationIds) &&
-          samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds)
+          samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds) &&
+          currentBootstrap.pullRequestLinkSupported === next.pullRequestLinkSupported
         )) {
           bootstrapRef.current = {
-            ...withNavigationPlanners(currentBootstrap, next),
+            ...withNavigationFacts(currentBootstrap, next),
             threads: keepArchivedThreads(currentBootstrap.threads, next.threads),
             activity: next.activity,
             runtime: next.runtime,
@@ -1446,12 +1454,13 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(current.activity, next.activity) &&
           samePollingData(current.runtime, next.runtime) &&
           samePollingData(current.projectConversationIds, next.projectConversationIds) &&
-          samePollingData(current.plannerThreadIds, next.plannerThreadIds)
+          samePollingData(current.plannerThreadIds, next.plannerThreadIds) &&
+          current.pullRequestLinkSupported === next.pullRequestLinkSupported
         ) {
           return current;
         }
         return {
-          ...withNavigationPlanners(current, next),
+          ...withNavigationFacts(current, next),
           threads: keepArchivedThreads(current.threads, next.threads),
           activity: next.activity,
           runtime: next.runtime,
@@ -3412,7 +3421,12 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           if (loaded && currentThreadId !== undefined) void activateThread(currentThreadId);
           return undefined;
         }
-        failCommand(error);
+        // The dialog that links a pull request says why it was refused, so the
+        // composer does not say it too. A lost connection is still the window's.
+        const saidByItsDialog =
+          command.kind === THREAD_COMMAND.checkout.linkPullRequest &&
+          failure.category !== "disconnected";
+        if (!saidByItsDialog) failCommand(error);
         return undefined;
       }
     },
@@ -3873,6 +3887,24 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       restCommand(threadId, (thread) => restoreCheckoutThreadDoneMark(thread, expectedVersion)),
     [restCommand],
   );
+  // Both read the list again at once: the row a person linked or unlinked is
+  // the host's to add or take away, and the next tick would show it late.
+  const changePullRequestLink = useCallback(
+    async (
+      threadId: ThreadId,
+      build: (thread: ThreadWithCheckout) => CheckoutThreadCommand,
+    ): Promise<CheckoutThreadRestOutcome> => {
+      const outcome = await restCommand(threadId, build);
+      if (outcome.status === "ok") await refreshNavigation();
+      return outcome;
+    },
+    [refreshNavigation, restCommand],
+  );
+  const linkPullRequest = useCallback(
+    (threadId: ThreadId, pullRequest: ThreadBoardPullRequestIdentity) =>
+      changePullRequestLink(threadId, (thread) => linkThreadPullRequest(thread, pullRequest)),
+    [changePullRequestLink],
+  );
   const unlinkPullRequest = useCallback(
     (
       threadId: ThreadId,
@@ -3880,8 +3912,8 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ThreadBoardPullRequestIdentity,
         "repositoryOwner" | "repositoryName" | "number"
       >,
-    ) => restCommand(threadId, (thread) => unlinkThreadPullRequest(thread, pullRequest)),
-    [restCommand],
+    ) => changePullRequestLink(threadId, (thread) => unlinkThreadPullRequest(thread, pullRequest)),
+    [changePullRequestLink],
   );
   // Read only for an open chooser. The Board summary can omit GitLab, the
   // current revision and requests beyond the first three.
@@ -5189,6 +5221,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     completeThread,
     reopenThread,
     restoreThreadDoneMark,
+    linkPullRequest,
     unlinkPullRequest,
     snoozeThread,
     loadPendingChecks,

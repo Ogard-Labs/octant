@@ -505,36 +505,64 @@ describe("ComposerContextMeter", () => {
     expect(screen.queryByRole("button", { name: /context usage/i })).not.toBeInTheDocument();
   });
 
-  it("keeps the ring's place in a pane that rests, so choosing the pane moves nothing in its strip", () => {
-    const place = () => document.querySelector(".composer-context-meter");
-    const { rerender } = render(<Harness />);
-    expect(place()).not.toBeNull();
-    rerender(<Harness visible={false} />);
-    expect(place()).toHaveClass("composer-context-meter--place");
-    rerender(<Harness />);
-    expect(screen.getByRole("button", { name: /context usage/i })).toBeVisible();
-  });
-
-  it("goes on keeping the place of a ring that has nothing to show yet once its pane is chosen", () => {
-    const pane = (enabled: boolean | undefined) => (
-      <ComposerContextMeterProvider status="not-planned" subjectKey="thread.text:a">
-        <ComposerContextMeterGate enabled={enabled}>
-          <ComposerContextMeter />
+  describe("in a message box", () => {
+    const box = (fallback: ComposerContextUsageFallback) => (
+      <ComposerContextMeterProvider fallback={fallback} status="ready" subjectKey="thread.text:a">
+        <ComposerContextMeterGate enabled>
+          <ThreadComposer
+            input={<textarea aria-label="Message" className="composer-input" />}
+            presentation="follow-up"
+            row={{
+              access: <button type="button">Access: Ask first</button>,
+              actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
+            }}
+          />
+          <ShortcutTrigger />
         </ComposerContextMeterGate>
       </ComposerContextMeterProvider>
     );
-    const place = () => document.querySelector(".composer-context-meter--place");
-    const beside = render(pane(false));
-    expect(place()).not.toBeNull();
-    beside.rerender(pane(true));
-    expect(place()).not.toBeNull();
-    beside.unmount();
-    // Alone, or with no ring of its own, a composer has no empty place.
-    const alone = render(pane(true));
-    expect(place()).toBeNull();
-    alone.unmount();
-    render(pane(undefined));
-    expect(place()).toBeNull();
+    const holding = (contextTokens: number): ComposerContextUsageFallback => ({
+      limits: [],
+      contextTokens,
+      contextWindow: 200_000,
+    });
+    const ring = () => screen.queryByRole("button", { name: /context usage/i });
+
+    it("stands from 60% used, and before that waits in the plus menu with its figure", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(box(holding(64_000)));
+      await user.click(await screen.findByRole("button", { name: "Thread actions" }));
+      expect(await screen.findByRole("menuitem", { name: /^Context and usage/ })).toHaveTextContent(
+        "32% used, 64K of 200K",
+      );
+      expect(ring()).toBeNull();
+      await user.keyboard("{Escape}");
+
+      rerender(box(holding(120_000)));
+      expect(await screen.findByRole("button", { name: /Show context usage/i })).toBeVisible();
+      // One way to it at a time.
+      expect(screen.queryByRole("button", { name: "Thread actions" })).toBeNull();
+    });
+
+    it("opens the same panel from the menu, and gives the keyboard back to the plus as the ring leaves", async () => {
+      const user = userEvent.setup();
+      render(box(holding(64_000)));
+      await user.click(await screen.findByRole("button", { name: "Thread actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: /^Context and usage/ }));
+      expect(await screen.findByRole("dialog", { name: "Context window" })).toBeVisible();
+      expect(ring()).not.toBeNull();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(ring()).toBeNull());
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Thread actions" })).toHaveFocus(),
+      );
+    });
+
+    it("stands at a limit, whatever the window holds", async () => {
+      const limits = [{ window: "five_hour", status: "warning", utilization: 0.9 }] as const;
+      render(box({ ...holding(2_000), limits }));
+      expect(await screen.findByRole("button", { name: /Show context usage/i })).toBeVisible();
+    });
   });
 
   it("opens the context inspector from the usage popover so pin, exclude, and rebuild stay reachable", async () => {
@@ -1004,9 +1032,7 @@ describe("ComposerContextMeter", () => {
       );
       const reading = contextWindow === undefined ? /Provider reported usage/ : /50K of 200K/;
       expect(trigger).toHaveAccessibleName(reading);
-      expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
-        reading,
-      );
+      expect(document.querySelector(".composer-context-said")).toHaveTextContent(reading);
 
       rerender(meter(false));
       expect(popover).toHaveTextContent("Cost$12.3456");
@@ -1098,7 +1124,7 @@ describe("ComposerContextMeter", () => {
     await user.click(screen.getByRole("button", { name: /Provider reported usage/i }));
     const meter = screen.getByRole("meter", { name: "5-hour limit left" });
     expect(meter).toHaveAttribute("aria-valuetext", "9% left, running low");
-    expect((meter.firstElementChild as HTMLElement).style.transform).toBe("scaleX(0.09)");
+    expect(meter.style.getPropertyValue("--dot-meter-share")).toBe("0.09");
     // Near its cap is a fact on the row, not only the warning ink on the bar.
     expect(meter.closest(".context-window-popover__limit")).toHaveAttribute("data-level", "near");
   });
@@ -1696,7 +1722,7 @@ describe("Compact session", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     expect(await screen.findByText("Compacting session")).toBeVisible();
     await waitFor(() =>
-      expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
+      expect(document.querySelector(".composer-context-said")).toHaveTextContent(
         "Compacting session.",
       ),
     );
@@ -1743,9 +1769,7 @@ describe("Compact session", () => {
     expect(screen.getByRole("dialog", { name: "Context window" })).toHaveTextContent("Plan $54.32");
     rerender(view(true));
     expect(document.body.innerHTML).not.toContain("54.32");
-    expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
-      "41.2K freed",
-    );
+    expect(document.querySelector(".composer-context-said")).toHaveTextContent("41.2K freed");
     await user.click(screen.getByRole("button", { name: /^Compact session/ }));
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).not.toHaveTextContent("42.50");
@@ -1774,7 +1798,7 @@ describe("Compact session", () => {
       "Compacted · 41.2K freed · summary by Codex",
     );
     // This window watched it end, so the result is announced.
-    expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
+    expect(document.querySelector(".composer-context-said")).toHaveTextContent(
       "Compacted · 41.2K freed · summary by Codex",
     );
   });
@@ -1842,7 +1866,7 @@ describe("Compact session", () => {
       "Couldn't compact: Codex reported a failure. The session may have changed; the next reply shows what it holds.",
     );
     // An outcome that was already there when the thread opened is shown, not announced.
-    expect(document.querySelector(".composer-context-meter [aria-live]")).not.toHaveTextContent(
+    expect(document.querySelector(".composer-context-said")).not.toHaveTextContent(
       "Couldn't compact",
     );
   });
@@ -2064,13 +2088,14 @@ describe("Compact session", () => {
     await user.click(screen.getByRole("button", { name: "Inspect context" }));
 
     const inspector = screen.getByRole("complementary", { name: "Context inspector" });
-    const header = inspector.querySelector(".context-inspector__header-actions");
-    const [beside, remedy] = within(inspector).getAllByRole("button", { name: /^Compact session/ });
+    const foot = inspector.querySelector(".octant-dialog__actions");
+    const [remedy, beside] = within(inspector).getAllByRole("button", { name: /^Compact session/ });
     if (beside === undefined || remedy === undefined) throw new Error("Both controls are offered");
-    expect(header).toContainElement(beside);
-    expect(header).toContainElement(
-      within(inspector).getByRole("button", { name: "Rebuild context plan" }),
-    );
+    expect(foot).toContainElement(beside);
+    const rebuild = within(inspector).getByRole("button", { name: "Rebuild context plan" });
+    expect(foot).toContainElement(rebuild);
+    // The keyboard starts at what the dialog offers, not at the first part of the list.
+    await waitFor(() => expect(rebuild).toHaveFocus());
     expect(inspector.querySelector(".context-inspector__section ul")).toContainElement(remedy);
     await user.click(remedy);
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });

@@ -101,7 +101,7 @@ describe("FolderEnvironment", () => {
     );
     expect(screen.getByText(/Knowledge Base · work-root/)).toBeVisible();
     // A Work folder is no checkout: no branch, no changes, and no application buttons.
-    expect(screen.getByRole("group", { name: "Folder" })).toHaveTextContent(
+    expect(screen.getByRole("group", { name: "Computer and folder" })).toHaveTextContent(
       /Knowledge Base\s*work-root/,
     );
     expect(screen.queryByText("Changes")).toBeNull();

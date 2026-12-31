@@ -9,6 +9,7 @@ import { parseUnifiedDiff } from "../checkout/unifiedDiff";
 import { useDiffDisplay } from "../checkout/diffDisplayMask";
 import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { OctantButton } from "../ui/base/OctantButton";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export interface AgentResultReviewRequest {
   readonly packet: AgentRunResultPacket;
@@ -86,7 +87,7 @@ export function SavedAgentReview(props: {
       </div>
       <div className="git-history__detail">
         <header className="git-history__commit-header">
-          <h2>Attempt {packet.generation} changes</h2>
+          <h2 className="oct-subject-title">Attempt {packet.generation} changes</h2>
           <p>{packet.modelId}</p>
           <OctantCollapsible className="git-history__message" summary="Attribution">
             <div role="group" aria-label="Review attribution">
@@ -102,7 +103,7 @@ export function SavedAgentReview(props: {
                   <p>
                     Captured:{" "}
                     <time dateTime={snapshot.capturedAt}>
-                      {new Date(snapshot.capturedAt).toLocaleString()}
+                      {absoluteTimeFormatter.format(snapshot.capturedAt)}
                     </time>
                   </p>
                   <p>

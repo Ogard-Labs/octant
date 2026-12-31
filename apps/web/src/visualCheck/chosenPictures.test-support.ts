@@ -1,6 +1,6 @@
 /**
- * The pictures every pull request is compared by, each named by its scene, its
- * theme and its width: one or two for each surface, not every scene there is.
+ * The pictures every pull request draws, each named by its scene, its theme and
+ * its width: one or two for each surface, not every scene there is.
  *
  * - Light at 1280 (1600 for the whole window) for each main page and part.
  * - Dark where dark has rules of its own: fills, code colours, charts, floats.
@@ -25,17 +25,21 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "shell-reader-dark-1280",
   "shell-project-page-light-1280",
   "shell-panel-tabs-light-1280",
-  "shell-panel-menu-light-1280",
   "shell-panel-split-light-1600",
-  "shell-environment-pinned-light-1280",
+  "shell-environment-full-pinned-light-1280",
+  "shell-environment-full-dark-1280",
   "shell-browser-cards-light-1280",
   "shell-notices-stack-light-1280",
+  "threads-side-by-side-light-1600",
   "rail-dark-1280",
   "rail-beside-light-1280",
   "tooltip-rail-light-1280",
   // Starting: first run, New thread, Home.
   "first-run-light-1280",
   "first-run-dark-1280",
+  "first-run-project-light-1280",
+  "first-run-no-provider-light-1280",
+  "first-run-installing-light-1280",
   "new-thread-light-1280",
   "new-thread-light-760",
   "new-thread-dark-1280",
@@ -114,7 +118,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   // Pull requests and issues.
   "pull-request-side-panel-light-1280",
   "pull-request-side-panel-dark-1280",
-  "pull-request-redraft-light-1280",
   "pull-requests-gitlab-light-1280",
   "issues-page-light-1280",
   "issues-page-light-760",
@@ -136,7 +139,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   // Workflows.
   "automation-center-workflows-light-1280",
   "workflows-empty-light-1280",
-  "workflow-definitions-light-1280",
   "workflow-run-running-light-1280",
   "workflow-run-needs-you-light-1280",
   "workflow-review-sheet-light-1280",
@@ -149,7 +151,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "settings-advisor-light-1280",
   "settings-usage-light-1280",
   "settings-usage-dark-1280",
-  "settings-usage-history-light-1280",
   "settings-octant-connect-light-1280",
   "settings-sync-connect-light-1280",
   "octant-connect-accept-light-1280",
@@ -167,7 +168,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "canvas-tab-light-1600",
   "canvas-create-starts-light-1280",
   "canvas-deck-present-light-1280",
-  "canvas-whiteboard-light-1280",
   "canvas-whiteboard-dark-1280",
   "design-studio-ask-light-1280",
   "design-studio-agent-menu-light-1280",
@@ -179,9 +179,9 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "ground-photo-light-1280",
   "ground-photo-dark-1280",
   "ground-flowing-light-1280",
-  "ground-characters-dark-1280",
+  "ground-pixels-start-dark-1280",
   "ground-increased-contrast-dark-1280",
   "thread-ground-everywhere-light-1280",
   "float-ground-none-glass-model-picker-dark-1280",
-  "cards-ground-characters-strong-light-1280",
+  "cards-ground-pixels-strong-light-1280",
 ];

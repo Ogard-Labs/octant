@@ -551,6 +551,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                 ) : undefined
               }
               className="extensions-settings__section"
+              description="A skill is a set of instructions that teaches agents a job. Choose which ones agents may use."
               title="Discovered skills"
             >
               <div className="extensions-settings__body">
@@ -573,15 +574,22 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                       className="extensions-settings__summary"
                       role="status"
                     >
-                      <span>{standaloneSkillSummary.available} available</span>
-                      <span>{standaloneSkillSummary.needsReview} need review</span>
+                      {/* With every skill available and on the page the list says it itself. */}
+                      {standaloneSkillSummary.available ===
+                      visibleStandaloneSkills.length ? null : (
+                        <span>{standaloneSkillSummary.available} available</span>
+                      )}
+                      {standaloneSkillSummary.needsReview === 0 ? null : (
+                        <span>{standaloneSkillSummary.needsReview} need review</span>
+                      )}
                       {standaloneSkillSummary.other === 0 ? null : (
                         <span>{standaloneSkillSummary.other} need attention</span>
                       )}
-                      <span className="extensions-settings__summary-count">
-                        Showing {visibleStandaloneSkills.length} of{" "}
-                        {filteredStandaloneSkills.length}
-                      </span>
+                      {visibleStandaloneSkills.length === standaloneSkills.length ? null : (
+                        <span className="extensions-settings__summary-count">
+                          Showing {visibleStandaloneSkills.length} of {standaloneSkills.length}
+                        </span>
+                      )}
                     </div>
                     {visibleStandaloneSkills.length === 0 ? (
                       <SettingsEmptyRow>No skills match this filter.</SettingsEmptyRow>
@@ -777,7 +785,12 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
       <span aria-hidden="true" className="icon-mark">
         <Box aria-hidden="true" size={16} />
       </span>
-      <span className="extcard-name">{skill.displayName}</span>
+      <span className="extcard-head">
+        <span className="extcard-name">{skill.displayName}</span>
+        <span className="extcard-src">
+          {needsReview ? `${sourceLine} · Needs review` : sourceLine}
+        </span>
+      </span>
       <span className="extcard-right">
         {!skill.reviewed ? (
           <OctantButton
@@ -814,15 +827,6 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
             Use this source
           </OctantButton>
         ) : null}
-        <OctantSwitch
-          checked={skill.desiredEnabled}
-          disabled={enableDisabled}
-          {...(enableDisabled && !props.busy
-            ? { disabledReason: "This skill cannot load, so it cannot be turned on." }
-            : {})}
-          label={`Enable ${skill.displayName}`}
-          onCheckedChange={(checked) => void props.onDesired(checked)}
-        />
         <OctantIconButton
           aria-expanded={detailsOpen}
           label={`${detailsOpen ? "Hide" : "Show"} details for ${skill.displayName}`}
@@ -835,9 +839,15 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
             <ChevronDown aria-hidden="true" size={16} />
           )}
         </OctantIconButton>
-      </span>
-      <span className="extcard-src">
-        {needsReview ? `${sourceLine} · Needs review` : sourceLine}
+        <OctantSwitch
+          checked={skill.desiredEnabled}
+          disabled={enableDisabled}
+          {...(enableDisabled && !props.busy
+            ? { disabledReason: "This skill cannot load, so it cannot be turned on." }
+            : {})}
+          label={`Enable ${skill.displayName}`}
+          onCheckedChange={(checked) => void props.onDesired(checked)}
+        />
       </span>
       {skill.description === undefined ? null : <p className="extcard-desc">{skill.description}</p>}
       {detailsOpen ? (

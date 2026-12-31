@@ -40,14 +40,14 @@ describe("a sidebar row stopped on a usage limit", () => {
     expect(threadRowState(unread).label).toBe("Finished");
   });
 
-  it("says Needs you for a waiting thread, with the kind in its glyph and tooltip", () => {
+  it("says Needs you for a waiting thread with one mark, and the kind in its tooltip", () => {
     const input = threadRowState({ ...row, activity: "attention", awaitingKind: "user-input" });
     expect(input.state).toMatchObject({
       status: "attention",
       text: "Needs you: input",
       word: "Needs you",
       tone: "held",
-      glyph: "question",
+      glyph: "needs-you",
     });
     expect(
       threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state,
@@ -55,7 +55,7 @@ describe("a sidebar row stopped on a usage limit", () => {
       text: "Needs you: permission",
       word: "Needs you",
       tone: "held",
-      glyph: "shield",
+      glyph: "needs-you",
     });
   });
 
@@ -87,7 +87,7 @@ describe("a sidebar row's short age beside its status mark", () => {
       updatedAt: "2026-07-19T10:55:00.000Z",
     });
     expect(state).toMatchObject({ status: "attention", text: "Needs you: permission", age: "5m" });
-    expect(state?.glyph).toBe("shield");
+    expect(state?.glyph).toBe("needs-you");
   });
 
   it("keeps the wake label while a snoozed thread is still running", () => {
@@ -110,6 +110,16 @@ describe("a sidebar row's short age beside its status mark", () => {
       threadRowState({ ...row, activity: "working", startedAt: "2026-07-19T10:59:40.000Z" }).state
         ?.age,
     ).toBeUndefined();
+  });
+
+  it("says the minutes past the hour of a long turn, in words for a screen reader", () => {
+    const running = (startedAt: string) => {
+      const { state, label } = threadRowState({ ...row, activity: "working", startedAt });
+      return [state?.age, label];
+    };
+    expect(running("2026-07-19T09:33:00.000Z")).toEqual(["1h 27m", "Working, 1 hour 27 minutes"]);
+    expect(running("2026-07-19T09:00:00.000Z")).toEqual(["2h", "Working, 2 hours"]);
+    expect(running("2026-07-17T09:33:00.000Z")).toEqual(["2d", "Working, 2 days"]);
   });
 
   it("counts a limited row down to its reset and keeps the alert mark", () => {

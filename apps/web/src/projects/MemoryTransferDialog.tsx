@@ -71,7 +71,7 @@ export function MemoryTransferDialog(props: MemoryTransferDialogProps) {
             disabled={props.busy}
             onClick={requestClose}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>

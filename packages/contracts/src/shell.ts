@@ -2474,7 +2474,8 @@ export const WorkspaceOperation = Schema.Union([
     newPaneId: PaneId,
     orientation: Schema.Literals(["horizontal", "vertical"]),
     placement: Schema.Literals(["before", "after"]),
-    ratio: SplitRatio,
+    /** Left out, the new pane shares its row or column equally with the others in it. */
+    ratio: Schema.optionalKey(SplitRatio),
   }),
   Schema.Struct({
     kind: Schema.Literal("close-pane"),

@@ -24,10 +24,11 @@
   text-overflow: ellipsis;
 }
 
-/* The Terminal's folder line is its foot, set off from the output by a hairline. */
-.right-utility-dock .terminal-status {
+/* The Terminal's folder line is its foot, set off from the output by a hairline.
+   With no folder to name there is no foot, and no line over an empty strip. */
+.right-utility-dock .terminal-status:has(> .terminal-status__folder) {
   padding-top: var(--oct-space-1);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
 }
 
 .right-utility-dock[data-maximized="true"] {
@@ -114,33 +115,20 @@
   pointer-events: auto;
 }
 
-/* Inspecting the workspace keeps its own uninterrupted reading surface,
-   even over a picture or a live tool. */
+/* Environment stands in five places and has two looks. As a card it is a
+   floating surface like any other (components.css). Everywhere else it is a
+   page of what it stands in: the side panel's column, the narrow window's
+   sheet, or a column of the thread's own pane. */
 .floating-environment {
   /* What a 28px button at the card's edge leaves after it, so its 16px glyph
      ends 16px from that edge, as the rows' values do. */
   --floating-environment-action-inset: calc(
     var(--oct-space-4) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
+}
+
+.floating-environment:not(.floating-environment--card) {
   background: var(--workspace-tool-surface);
-  border: 0;
-  border-radius: var(--oct-radius-lg);
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-/* The edge is drawn only where the card floats: pinned on a wide window it is
-   a column of the pane, and is given no edge rather than having one taken
-   away, which would read as a suppressed focus edge. */
-.floating-environment:not([data-pinned="true"], [data-placement="tools"]) {
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
-/* In the side panel's column it is one of the panel's own pages: square, under
-   the panel's bar, between lines the panel already draws. */
-.floating-environment[data-placement="tools"] {
-  border-radius: 0;
 }
 
 @media (max-width: 680px) {
@@ -150,61 +138,55 @@
   }
 }
 
-/* Unpinned beside the thread it is a card on the pane: clear of the pane's
-   top, trailing edge and foot, and only as tall as what it holds. Pinned,
-   below, it is a column of the pane. Both keep the pane's own track, so
-   nothing arrives behind either. Drawn full height in that track whatever the
-   pin said, the two differed by one hairline and read as the same panel. The
-   trailing inset comes out of the card's width (FloatingEnvironment), not out
-   of the thread's. In the margin it stands at the same edges. */
+/* The card stands under the thread's header, whose buttons stay where they
+   are, clear of the pane's trailing edge and foot, and is only as tall as what
+   it holds. In a track of its own nothing arrives behind it; in the margin
+   beside the conversation it stands at the same edges. */
 .floating-environment:is(
   [data-placement="column"]:not([data-pinned="true"]),
   [data-placement="margin"]
 ) {
   align-self: start;
-  max-height: calc(100% - var(--oct-space-2) - var(--oct-space-3));
-  margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
+  max-height: calc(100% - var(--oct-space-1) - var(--oct-space-3));
+  margin: var(--oct-space-1) var(--oct-space-3) var(--oct-space-3) 0;
 }
 
-/* Beside a tool the unpinned card floats over the thread, which keeps its
-   width: at the pane's trailing edge, under its header, and no lower than what
-   stands at the thread's foot. */
+/* Beside a tool the card floats over the thread, which keeps its width, and
+   ends no lower than what stands at the thread's foot. */
 .workspace-pane__environment > .floating-environment[data-placement="over"] {
-  --workspace-tool-chrome: transparent;
-
   position: absolute;
   z-index: var(--oct-z-overlay);
-  top: calc(var(--oct-pane-header-h) + var(--oct-space-2));
-  right: var(--oct-space-2);
-  max-width: calc(100% - 2 * var(--oct-space-2));
+  top: calc(var(--oct-pane-header-h) + var(--oct-space-1));
+  right: var(--oct-space-3);
+  max-width: calc(100% - 2 * var(--oct-space-3));
   max-height: max(
     240px,
     calc(
-      100% - var(--oct-pane-header-h) - var(--oct-space-2) - var(--octant-side-sheet-clearance, 0px)
+      100% - var(--oct-pane-header-h) - var(--oct-space-1) - var(--octant-side-sheet-clearance, 0px)
     )
   );
   /* The pane is its containing block, not a track of the pane's grid. */
   grid-area: auto;
-  background: var(--octant-float);
-  box-shadow: var(--oct-shadow-float);
 }
 
-html[data-octant-increased-contrast="true"] .floating-environment {
-  outline-color: var(--octant-border-strong);
-}
-
-/* Pinned inside the thread pane's trailing edge on wide windows: flat on the
-   canvas with no floating shadow, radius, or glass tint. */
+/* Pinned on a wide window it is a column of the thread's pane, on the pane's
+   own ground from the window's top row to its foot. */
 @media (min-width: 681px) {
   .shell-frame
     .workspace-pane__environment
     > .floating-environment[data-pinned="true"]:not([data-placement="thread"]) {
     height: 100%;
     min-height: 0;
-    border-radius: 0;
-    background: var(--workspace-tool-surface);
-    box-shadow: none;
-    backdrop-filter: none;
+    background: transparent;
+  }
+
+  /* The landscape at the thread's foot runs on under the column, and no row
+     stands on it: the list ends over the picture and scrolls there. */
+  .workspace[data-octant-scenery]
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"]
+    > .floating-environment__body {
+    margin-bottom: var(--oct-scenery-foot-h);
   }
 }
 
@@ -217,13 +199,18 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden auto;
 }
 
+/* With nothing to add at its foot, a card ends as far under its last row as the
+   first stands under its head. */
+.floating-environment--card > .floating-environment__body {
+  padding-bottom: var(--oct-space-1);
+}
+
 /* A fact is read from its label to its value. In a wide column the two ended
-   up half a screen apart, so the list stops at a phone's whole width (it
-   grows with the interface size) and the rest of the column stays empty.
-   Narrower than a phone, it left a strip that put every value off the
-   header's edge there. */
+   up half a screen apart, so the list stops there and the rest of the column
+   stays empty. It holds a phone's whole width and the tool column's own, where
+   a narrower list put every value off the header's edge. */
 .floating-environment__body > * {
-  max-width: 31rem;
+  max-width: 40rem;
 }
 
 .floating-environment__controls {
@@ -232,55 +219,47 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   align-items: center;
   height: var(--oct-pane-header-h);
   gap: 2px;
-  /* The title's glyph starts and the X ends on the rows' own edges. */
+  /* The title starts and the X ends on the rows' own edges. */
   padding-inline: var(--oct-space-4) var(--floating-environment-action-inset);
-  background: var(--workspace-tool-chrome);
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 /* A pinned column stands against the thread on a line, as the side panel
-   does, and its header's line is the same one: a border, so forced colours
-   keeps it. After the header's own rule, which stays the first of its name. */
+   does: a border, so forced colours keeps it. */
 @media (min-width: 681px) {
   .shell-frame
     .workspace-pane__environment
     > .floating-environment[data-pinned="true"][data-placement="column"] {
     border-inline-start: 1px solid var(--octant-pane-line, var(--oct-hairline));
   }
-
-  .shell-frame
-    .workspace-pane__environment
-    > .floating-environment[data-pinned="true"][data-placement="column"]
-    > .floating-environment__controls {
-    border-bottom-color: var(--octant-pane-line, var(--oct-hairline));
-  }
 }
 
 .floating-environment__title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
   margin-inline-end: auto;
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
-  color: var(--oct-fg);
+  font-weight: var(--oct-weight-strong);
+  color: var(--oct-fg-strong);
 }
 
 .floating-environment__control {
   flex: none;
 }
 
+/* Pinned: the pin keeps the fill of a control that is on. */
+.floating-environment__controls > [aria-pressed="true"] {
+  background: var(--oct-fill-2);
+  color: var(--oct-fg);
+}
+
 /* The unpinned card's last row: what a person can add, or a draft's note.
    With neither there is no row, and the body keeps its own room below. */
 .floating-environment__body:has(
-  + .floating-environment__foot
-    > :is([data-octant-environment-foot]:not(:empty), .floating-environment__note)
+  + .floating-environment__foot > :is([data-holds="something"], .floating-environment__note)
 ) {
   padding-bottom: 0;
 }
 
 .floating-environment__foot:not(
-  :has(> :is([data-octant-environment-foot]:not(:empty), .floating-environment__note))
+  :has(> :is([data-holds="something"], .floating-environment__note))
 ) {
   display: none;
 }
@@ -322,8 +301,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding-inline: var(--oct-space-4);
 }
 
-.floating-environment__foot
-  > [data-octant-environment-foot]:empty:has(+ .floating-environment__note) {
+.floating-environment__foot > [data-holds="nothing"]:has(+ .floating-environment__note) {
   display: none;
 }
 
@@ -354,9 +332,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   max-width: min(12rem, calc(100% - 42px));
 }
 
-/* The shared tab recipe does not shrink, so a long label ("Android emulator")
-   beside the overflow count pushed its close button under the count. In the
-   dock the tab gives way and its label ellipsizes instead. */
+/* The shared tab does not shrink, so a long name ("Android emulator") beside
+   the overflow count ran under it. In the bottom panel the tab gives way and
+   its name ends in an ellipsis instead. Every open tool names itself there:
+   icons alone left two terminals to be told apart by hovering. */
 .dock-tool-strip .dock-tool-strip__tab {
   flex: 0 1 auto;
 }
@@ -365,32 +344,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex-shrink: 0.25;
 }
 
-.dock-tool-strip .dock-tool-strip__tab > .content-tab__select {
-  flex: 0 1 auto;
-}
-
-.side-panel-tab[data-side-panel-tab="terminal"] [aria-selected="false"] .content-tab__label,
-.dock-tool-strip__select[data-dock-tab="terminal"][aria-selected="false"] > span {
-  color: color-mix(in srgb, var(--oct-fg-2) 60%, var(--oct-fg));
-}
-
 /* A tool shown in a tile reads in the full ink without being the selected tab. */
 .dock-tool-strip__tab:has([data-shown="true"]) {
   color: var(--oct-fg);
-}
-
-.dock-tool-strip__select > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Every open tool names itself, as a browser's tabs do. Icon-only tabs beside
-   the one open tool left two tools of the same kind (two terminals) and a
-   Browser beside a Terminal to be told apart by hovering; a long name gives
-   way to an ellipsis instead, and the dock now opens wide enough for names. */
-.dock-tool-strip .dock-tool-strip__tab > .dock-tool-strip__select {
-  max-width: 14rem;
 }
 
 .dock-tool-strip__select > svg {
@@ -546,57 +502,32 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /* Every tool's state, the dock's own included, stands on one line: its title
-   on the panel's middle, whatever header the tool draws above it (the 40px
-   are the mark, its gap and half the title). Centred in what each header
-   left, the titles stood from y=417 to y=506 from one tool to the next. A
-   tool under its tile's bar starts a bar lower, so its state rises half a bar:
-   Review's stood 21px under Files'. Only a bar that is drawn counts: the
-   selector is the bar's hiding rule below, turned round. */
+   on the panel's middle, whatever header the tool draws above it (the 10px are
+   half the title). A tool under its tile's bar starts a bar lower, so its state
+   rises half a bar. Only a bar that is drawn counts: the selector is the bar's
+   hiding rule below, turned round. */
 .right-utility-dock__tool
   :is(.surface-empty, .shell-state:not(.shell-state--page, [data-state="loading"])) {
   position: absolute;
-  inset: max(0px, calc(50% - 40px - var(--dock-bar-lift, 0px))) 0 auto;
+  inset: max(0px, calc(50% - 10px - var(--dock-bar-lift, 0px))) 0 auto;
   padding-block: 0;
 }
 
-.dock-tile__bar:not(:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty))
+.dock-tile__bar:not(:not([data-has-controls]):has(.dock-tile__lead-slot[data-holds="nothing"]))
   + .right-utility-dock__tool {
-  --dock-bar-lift: calc(var(--oct-pane-header-h) / 2);
-}
-
-/* The shared card state holds its title 24px further down. */
-.right-utility-dock__tool .shell-state:not(.shell-state--page, [data-state="loading"]) {
-  top: max(0px, calc(50% - 64px - var(--dock-bar-lift, 0px)));
+  --dock-bar-lift: calc(var(--oct-tool-bar-h) / 2);
 }
 
 /* Browser has its own address and page rows below the tool selection. */
-.right-utility-dock__tool
-  :is(.code-file-explorer__head, .code-delivery-pane__toolbar, .side-chat__header) {
+.right-utility-dock__tool :is(.code-delivery-pane__toolbar, .side-chat__header) {
   display: flex;
-  min-height: var(--oct-pane-header-h);
+  min-height: var(--oct-tool-bar-h);
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
+  padding: 0 var(--oct-space-2) 0 var(--oct-surface-gutter);
   background: transparent;
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border));
-}
-
-/* A tool whose controls stand in the tile's bar keeps no header of its own. A
-   field that is content (Files' filter) keeps one row under the bar: the bar's
-   height, insets and hairline, so the two read as one header. */
-/* The tree's first glyph stands on the bar's 12px: the row box keeps its 8px
-   inset from the tile and the glyph sits 4px into it. */
-.right-utility-dock__tool .code-file-explorer[data-bar-hosted="true"] {
-  --oct-file-inset: 4px;
-}
-
-.right-utility-dock__tool [data-bar-hosted="true"] > .code-file-explorer__head {
-  height: var(--oct-pane-header-h);
-  min-height: var(--oct-pane-header-h);
-  padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
-  border-bottom: 0;
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 
 /* A rail holds one line: the title yields before the count and the layout
@@ -723,10 +654,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
    control, the 28px face with the 16px drawing, at the bar's 8px end inset.
    The title stops a 4px step before it. */
 .right-utility-dock__tool .side-chat[data-bar-hosted="true"] .side-chat__header {
-  height: var(--oct-pane-header-h);
-  min-height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
+  min-height: var(--oct-tool-bar-h);
   padding: 0 calc(var(--oct-space-2) + var(--oct-rail-button-h) + var(--oct-space-1)) 0
-    var(--oct-space-3);
+    var(--oct-surface-gutter);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
@@ -752,7 +683,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 .right-utility-dock__tool .side-chat .conversation-workspace__thread-actions > .shell-icon-button {
   position: absolute;
   z-index: 1;
-  top: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2);
+  top: calc((var(--oct-tool-bar-h) - var(--oct-rail-button-h)) / 2);
   right: var(--oct-space-2);
 }
 
@@ -798,6 +729,21 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   color: var(--oct-fg);
   background: var(--octant-workspace);
   border-top: 0;
+}
+
+/* Beside an open side panel the two are tools on one tone, so one quiet line
+   stands between them. Over a thread the panel's own tone says it. */
+.workspace-layer:has(> .right-utility-dock:not([hidden])) > .bottom-utility-panel::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 1px;
+  background: var(--oct-hairline);
+  content: "";
+  pointer-events: none;
+}
+html[data-octant-increased-contrast="true"] .bottom-utility-panel::after {
+  background: var(--octant-border-strong);
 }
 
 .bottom-utility-panel__resize {
@@ -926,7 +872,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
    context menu or the keyboard. */
 .side-panel-bar__tabs .content-tab[data-face="icon"] {
   flex: none;
-  width: var(--oct-workspace-tab-h);
+  width: 28px;
   min-width: 0;
 }
 
@@ -996,10 +942,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: var(--oct-space-1);
 }
 
-/* The side panel with no tool open: the tools that fit the thread as tiles,
-   the thread's pull requests, and the other tools behind one row. The column
-   hangs from a fixed distance under the bar, so nothing in it moves when a
-   late count arrives or the other tools unfold below. */
+/* The side panel with no tool open: the tools that fit the thread, one line
+   each with its key at the end, the thread's pull requests, and the other tools
+   behind one row. The column hangs from a fixed distance under the bar, so
+   nothing in it moves when a late count arrives or the other tools unfold
+   below. */
 .right-utility-dock__content:has(> .side-panel-empty) {
   overflow-y: auto;
 }
@@ -1009,49 +956,26 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   align-items: flex-start;
   justify-content: center;
   padding: clamp(var(--oct-space-5), 12vh, 128px) var(--oct-space-5) var(--oct-space-5);
-  container: side-panel-empty / inline-size;
 }
 
 .side-panel-empty__menu {
   display: flex;
-  width: min(100%, 440px);
+  width: min(100%, 320px);
   flex-direction: column;
-  gap: var(--oct-space-5);
+  gap: var(--oct-space-2);
 }
 
 .side-panel-empty__title {
   margin: 0;
+  padding-inline: var(--oct-space-2);
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--octant-ui-font-size);
+  font-weight: var(--oct-weight-strong);
 }
 
 .side-panel-empty__tiles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--oct-space-2);
-}
-
-@container side-panel-empty (max-width: 359px) {
-  .side-panel-empty__tiles {
-    grid-template-columns: 1fr;
-  }
-}
-
-.side-panel-empty__tile {
-  width: 100%;
-  height: auto;
-  min-height: 56px;
-  justify-content: flex-start;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-}
-
-.side-panel-empty__tile:hover:not(:disabled) {
-  background: var(--oct-wash-hover);
+  display: flex;
+  flex-direction: column;
 }
 
 .side-panel-empty__icon {
@@ -1059,13 +983,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: none;
   place-items: center;
   color: var(--oct-muted);
-}
-
-.side-panel-empty__tile .side-panel-empty__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-control);
 }
 
 .side-panel-empty__tile:hover:not(:disabled) .side-panel-empty__icon,
@@ -1083,15 +1000,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: var(--oct-space-2);
 }
 
-.side-panel-empty__tile .side-panel-empty__words {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-  text-align: start;
-  line-height: var(--oct-leading-body);
-}
-
-/* The reason a tool is dimmed stands under its name, in a tile or a row. */
+/* The reason a tool is dimmed stands under its name. */
 .side-panel-empty__words[data-reason] {
   flex-direction: column;
   align-items: stretch;
@@ -1099,14 +1008,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   text-align: start;
 }
 
-.side-panel-empty__item:has([data-reason]) {
+:is(.side-panel-empty__tile, .side-panel-empty__item):has([data-reason]) {
   height: auto;
   align-items: flex-start;
   padding-block: calc((var(--oct-nav-row-h) - 1lh) / 2);
 }
 
 /* The icon stands on the name's line, level with the tool beside it. */
-.side-panel-empty__item:has([data-reason]) .side-panel-empty__icon {
+:is(.side-panel-empty__tile, .side-panel-empty__item):has([data-reason]) .side-panel-empty__icon {
   height: 1lh;
 }
 
@@ -1127,7 +1036,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   white-space: nowrap;
 }
 
-/* What is going on in the tool now: under a tile's name, at a row's end. */
+/* What is going on in the tool now, at the row's end. */
 .side-panel-empty__state {
   flex: none;
   color: var(--oct-meta);
@@ -1136,16 +1045,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   font-variant-numeric: tabular-nums;
 }
 
-/* On its own line the state starts one: "Running", where a row's end reads "running". */
-.side-panel-empty__tile .side-panel-empty__state::first-letter {
-  text-transform: uppercase;
-}
-
 .side-panel-empty__group,
 .side-panel-empty__rest {
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
 .side-panel-empty__rest[hidden] {
@@ -1153,17 +1056,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 .side-panel-empty__rows {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px var(--oct-space-2);
+  display: flex;
+  flex-direction: column;
 }
 
-@container side-panel-empty (max-width: 359px) {
-  .side-panel-empty__rows {
-    grid-template-columns: 1fr;
-  }
-}
-
+.side-panel-empty__tile,
 .side-panel-empty__item {
   width: 100%;
   height: var(--oct-nav-row-h);
@@ -1250,10 +1147,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: var(--octant-pane-fill);
 }
 
-/* The line is drawn above the tool, on the tile's top and left edges: the
-   edge it shares with the tile above or beside it is that tile's bottom or
-   right, which draws nothing, so two tiles never show two lines. A border, so
-   forced colours keeps it. */
+/* Two tools stand on one tone, so one quiet line parts them. It is drawn above
+   the tool, on the tile's top and left edges: the edge it shares with the tile
+   above or beside it is that tile's bottom or right, which draws nothing, so two
+   tiles never show two lines. A border, so forced colours keeps it. */
 .dock-tile::after {
   position: absolute;
   z-index: 3;
@@ -1265,8 +1162,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 @media (min-width: 681px) {
   .dock-tile::after {
-    border-top: 1px solid var(--octant-pane-line);
-    border-left: 1px solid var(--octant-pane-line);
+    border-top: 1px solid var(--oct-hairline);
+    border-left: 1px solid var(--oct-hairline);
+  }
+
+  html[data-octant-increased-contrast="true"] .dock-tile::after {
+    border-color: var(--octant-border-strong);
   }
 
   /* On the sheet the panel draws its own leading line from the top edge (see
@@ -1314,19 +1215,17 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 /* One bar per pane, under the tabs: the tool's own tabs (Files' open files)
    and its controls, the same for a tool alone and for one side of a split.
-   The sheet's header height, on the pane's own ground with the hairline
-   inside it: a pane's header has no tint of its own (a step off the pane read
-   as a second, darker header beside the thread's). The tabs lead from the
-   12px inset, and the last control ends 8px from the edge. A tool with
+   On the pane's own ground with the hairline inside it. The tabs lead and the
+   last control ends 8px from the edges, as in the panel's own row. A tool with
    nothing to put there has no bar at all, and neither has one whose bar would
    hold its More menu alone (SidePanelPanes). */
 .dock-tile__bar {
   display: flex;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
+  padding: 0 var(--oct-space-2);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
   background: transparent;
@@ -1368,11 +1267,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
 }
 
-.dock-tile__lead-slot:empty {
+.dock-tile__lead-slot[data-holds="nothing"] {
   display: none;
 }
 
-.dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty) {
+.dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot[data-holds="nothing"]) {
   display: none;
 }
 
@@ -1582,13 +1481,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   right: 0;
   left: 0;
   flex-wrap: wrap;
-  min-height: var(--oct-pane-header-h);
+  min-height: var(--oct-tool-bar-h);
   padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 
 .dock-tile__bar[data-fold="row"] .dock-tile__tool-cues > * {
-  min-height: var(--oct-pane-header-h);
+  min-height: var(--oct-tool-bar-h);
   max-width: 100%;
   align-items: center;
   flex: none;
@@ -1671,33 +1570,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: var(--oct-accent);
 }
 
-/* In a narrow bar a tab's label shrinks and ellipsizes, and its close mark
-   stays whole and clear of the next tab and the New page button. The select
-   was shrink-0, so the tab's box shrank around it and the close mark ran under
-   the button beside it. */
+/* In a narrow bar a tab gives way, and its name ends in an ellipsis before the
+   room its close keeps. */
 .dock-tile__lead .panel-tabs {
   gap: var(--oct-space-1);
 }
 
 .dock-tile__lead .panel-tabs > .content-tab {
   flex: 0 1 auto;
-}
-
-.dock-tile__lead .panel-tabs > .content-tab > .content-tab__select {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.dock-tile__lead .panel-tabs > .content-tab > .content-tab__select > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dock-tile__lead .panel-tabs > .content-tab > .content-tab__close {
-  flex: none;
 }
 
 /* A header's icon control: the 28px ghost face with the 16px drawing, as
@@ -1751,7 +1631,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 /* At rest the divider draws nothing: the tile below or beside it draws the
    line. The line takes the quiet strong-divider role while hovered or held,
    and nothing stays after a click. Keyboard focus is marked by the
-   app's own outline recipe, not by a line drawn here. */
+   app's own focus edge, not by a line drawn here. */
 .dock-tiles__divider:hover::before,
 .dock-tiles__divider:active::before {
   background: var(--octant-border-strong);
@@ -1814,9 +1694,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /*
- * The small width suits a confirm or a short form, and nothing else. A dialog
- * that needs more says so by setting `--octant-dialog-width` to the medium or
- * large width; the viewport clamp still applies, so a wider dialog is only
+ * The small width suits a question or a short form, and nothing else. A dialog
+ * that needs more says so by setting `--octant-dialog-width` to one of the
+ * other three; the viewport clamp still applies, so a wider dialog is only
  * wider where there is room.
  */
 .octant-dialog__popup {
@@ -1826,10 +1706,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
      reintroduce (the old Tailwind `max-w-lg` did exactly that). */
   max-width: min(var(--octant-dialog-width, var(--oct-dialog-sm)), calc(100vw - 48px));
   height: auto;
-  max-height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
+  /* As tall as what it holds until the window ends; then the content scrolls
+     between the title and the answers. */
+  max-height: min(var(--octant-dialog-height, 100vh), calc(100vh - 48px));
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  /* A field reached by Tab stands clear of the title and of the answers. */
+  scroll-padding-block: var(--oct-space-12) calc(var(--oct-space-12) + var(--oct-space-2));
   color: var(--oct-fg);
   outline: 0;
   pointer-events: auto;
@@ -1900,6 +1784,16 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   grid-template-columns: max(236px, 16.875rem) minmax(0, 1fr);
 }
 
+/* The list's shape stands in the sidebar, so the page has the frame alone and
+   no width at which the two would take turns. */
+.settings-loading[data-list="sidebar"] {
+  container-name: none;
+}
+
+.settings-loading[data-list="sidebar"] > .settings-loading__columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .settings-loading__rail,
 .settings-loading__page {
   display: flex;
@@ -1912,6 +1806,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 .settings-loading__rail {
   padding: var(--oct-space-4);
   border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+}
+
+.settings-loading__rail[data-place="sidebar"] {
+  padding: var(--oct-space-3) var(--oct-nav-inset);
+  border: 0;
 }
 
 .settings-loading__page {
@@ -1968,12 +1867,17 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   }
 }
 
-/* One inset for every dialog: the corner's own radius, so words never stand
+/* One inset for every dialog, wider than its corner, so words never stand
    closer to an edge than the corner does. `:where()` keeps this at zero
    specificity, so a dialog that draws to its edges (the palette, a player, a
    sheet with its own head and foot) still says so with one class. */
 :where(.octant-dialog__popup) {
   padding: var(--oct-dialog-inset);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+/* Either may be longer than the window, and its bar of answers asks it. */
+:where(.octant-dialog__popup, .octant-sheet__popup) {
   container-type: scroll-state;
 }
 
@@ -1989,26 +1893,37 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 :where(.octant-dialog__popup) h2 {
   margin: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-lg);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  line-height: 1.3;
+  line-height: 1.35;
 }
 :where(.octant-dialog__popup) h3 {
   margin: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
   line-height: 1.35;
 }
 :where(.octant-dialog__popup) dt {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
+}
+/* A form has one rhythm in every dialog: a small label 4px over its field, 12px
+   to the next one, and what is wrong in one red line under the field. */
+:where(.octant-dialog__popup) :is([data-slot="field-label"], legend) {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+:where(.octant-dialog__popup) :is([data-slot="field-error"], [data-slot="field-description"]) {
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
 }
 .octant-dialog__title {
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  line-height: 1.35;
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
@@ -2019,54 +1934,196 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: var(--oct-space-3);
 }
 
-/* The quiet answer first, the answer that acts last, at the trailing edge, one
-   step taller than a control in a page's row: these are what a dialog is for. */
+/* A dialog that lays its parts out with a gap of its own sets
+   `--octant-dialog-part-margin: 0px`, so the room is not counted twice. */
+.octant-dialog__header {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+  margin-bottom: var(--octant-dialog-part-margin, var(--oct-space-2));
+}
+
+/* The body's first paragraph starts at the block's own 8px, not 8px more. */
+.octant-dialog__popup .octant-dialog__header + p {
+  margin-top: 0;
+}
+
+.octant-dialog__description {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+/* A question over its one field, where a dialog asks a single thing. */
+.octant-dialog__field {
+  display: grid;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+/* The title keeps its place while a long dialog scrolls under it, and takes a
+   ground and a hairline only then. In a low window it scrolls with the rest, so
+   a long sentence under it cannot leave the content without room. */
+@media (min-height: 600px) {
+  .octant-dialog__header:where(
+    .octant-dialog__popup > :first-child,
+    .octant-dialog__popup > :last-child > :first-child
+  ) {
+    position: sticky;
+    z-index: 2;
+    top: calc(-1 * var(--oct-dialog-inset));
+    margin: calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset))
+      calc(var(--octant-dialog-part-margin, var(--oct-space-2)) - var(--oct-space-2));
+    padding: calc(var(--oct-dialog-inset) - 1px) calc(var(--oct-dialog-inset) - 1px)
+      calc(var(--oct-space-2) - 1px);
+    border: 1px solid transparent;
+    border-start-start-radius: var(--oct-radius-xl);
+    border-start-end-radius: var(--oct-radius-xl);
+    background-clip: padding-box;
+  }
+  @container scroll-state(scrollable: top) {
+    .octant-dialog__header:where(
+      .octant-dialog__popup > :first-child,
+      .octant-dialog__popup > :last-child > :first-child
+    ) {
+      border-block-end-color: var(--oct-hairline);
+      background-color: var(--octant-float);
+    }
+  }
+}
+
+/* What a dialog lets a person choose between stands as rows, each with its own
+   radio mark: the name, and under it what the choice means. No box round an
+   option; the pointer and the choice each have the wash every row has. */
+.octant-options {
+  display: grid;
+  margin-inline: calc(-1 * var(--oct-space-2));
+}
+.octant-option.octant-option {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+}
+.octant-option::before {
+  flex: none;
+  width: var(--oct-icon-sm);
+  height: var(--oct-icon-sm);
+  margin-block-start: calc((1lh - var(--oct-icon-sm)) / 2);
+  border: 1px solid var(--octant-border-strong);
+  border-radius: 50%;
+  content: "";
+}
+.octant-option:hover:not(:disabled, [aria-disabled="true"], [data-disabled]) {
+  background: var(--oct-wash-hover);
+}
+.octant-option[aria-checked="true"] {
+  background: var(--oct-wash-selected);
+}
+.octant-option[aria-checked="true"]::before {
+  border: 5px solid var(--oct-fg);
+}
+.octant-option:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+  color: var(--oct-meta);
+}
+/* A row that acts at once, such as a phone a thread is offered to, has an icon
+   of its own where a choice has the mark. */
+.octant-option[data-acts]::before {
+  content: none;
+}
+.octant-option[data-acts] > svg {
+  flex: none;
+  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
+  color: var(--oct-fg-2);
+}
+.octant-option__text {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.octant-option__detail {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
+}
+
+/* The quiet answer first, the answer that acts last, at the trailing edge. */
 .octant-dialog__actions {
-  --octant-button-h: round(2.286rem, 2px);
   --octant-button-inset: var(--oct-space-3);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-2);
-  margin-top: var(--octant-dialog-part-margin, var(--oct-space-4));
+  /* A dialog that parts its parts with a 12px gap gets the last 4px here, so the
+     answers stand 16px under the content everywhere. */
+  margin-top: max(var(--octant-dialog-part-margin, var(--oct-space-4)), var(--oct-space-1));
 }
 
-/* A dialog longer than the window scrolls behind its answers, which keep the
-   foot of the dialog on its own ground and reach its edges, so Cancel and the
-   answer that acts are in view however far a person has scrolled. The popup is
-   the scroller, so its scroll state says when a hairline and a fade are due; a
-   dialog that fits draws neither. */
+/* What closes a dialog is a bar: the answers on a shade of their own from edge
+   to edge, which the shade alone parts from the rest. A dialog longer than the
+   window scrolls behind it, so Cancel and the answer that acts are in view
+   however far a person has scrolled. The popup is the scroller, so its scroll state says when the bar
+   needs a ground that hides what runs under it, and a fade over it. A panel that
+   stands deeper in the popup says so with `data-dialog-body`. The
+   dialog's own edge is drawn inside it, so the bar stops 1px short and turns the
+   same corner. */
 .octant-dialog__actions:where(
-  .octant-dialog__popup > :last-child,
-  .octant-dialog__popup > form:last-child > :last-child
+  :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+  :is(.octant-dialog__popup, .octant-sheet__popup) [data-dialog-body] > :last-child,
+  :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
 ) {
   position: sticky;
   z-index: 1;
   bottom: calc(-1 * var(--oct-dialog-inset));
-  margin: calc(var(--octant-dialog-part-margin, var(--oct-space-4)) - var(--oct-space-3))
+  flex: none;
+  margin: max(var(--octant-dialog-part-margin, var(--oct-space-4)), var(--oct-space-1))
     calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset));
-  padding: var(--oct-space-3) var(--oct-dialog-inset) var(--oct-dialog-inset);
+  /* The 1px edge is taken off the sides, so its words start where the body's do. */
+  padding: var(--oct-space-2) calc(var(--oct-space-2) - 1px) var(--oct-space-2)
+    calc(var(--oct-dialog-inset) - 1px);
+  border: 1px solid transparent;
+  border-block-start-color: var(--octant-panel-foot-line);
+  border-end-start-radius: var(--oct-radius-xl);
+  border-end-end-radius: var(--oct-radius-xl);
+  background: var(--octant-panel-foot) padding-box;
 }
 @container scroll-state(scrollable: y) {
   .octant-dialog__actions:where(
-    .octant-dialog__popup > :last-child,
-    .octant-dialog__popup > form:last-child > :last-child
+    :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+    :is(.octant-dialog__popup, .octant-sheet__popup) [data-dialog-body] > :last-child,
+    :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
   ) {
-    /* The dialog's own edge is drawn inside it, so the ground stops 1px short
-       and turns the same corner. */
-    border: 1px solid transparent;
-    border-block-start: 0;
-    border-end-start-radius: var(--oct-radius-lg);
-    border-end-end-radius: var(--oct-radius-lg);
-    background: var(--octant-float) padding-box;
-    box-shadow: 0 -1px var(--oct-hairline);
+    /* Its ground reaches the dialog's edge, so nothing that scrolls shows
+       through the last line, and it draws that edge again on top. */
+    border-inline-color: var(--octant-dialog-edge);
+    border-block-end-color: var(--octant-dialog-edge);
+    background:
+      linear-gradient(var(--octant-panel-foot) 0 0) padding-box,
+      var(--octant-float) border-box;
   }
 }
 @container scroll-state(scrollable: bottom) {
   .octant-dialog__actions:where(
-      .octant-dialog__popup > :last-child,
-      .octant-dialog__popup > form:last-child > :last-child
+      :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+      :is(.octant-dialog__popup, .octant-sheet__popup) [data-dialog-body] > :last-child,
+      :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
     )::before {
     position: absolute;
     inset-inline: 0;
@@ -2077,19 +2134,79 @@ html[data-octant-increased-contrast="true"] .floating-environment {
     pointer-events: none;
   }
 }
+/* A clear border is drawn in forced colours: the title's and the bar's ran a
+   second line inside the dialog's own. */
+@media (forced-colors: active) {
+  :is(.octant-dialog__popup, .octant-sheet__popup) .octant-dialog__header {
+    border-color: Canvas;
+  }
+  :is(.octant-dialog__popup, .octant-sheet__popup) .octant-dialog__actions {
+    border-inline-color: Canvas;
+    border-block-end-color: Canvas;
+  }
+}
+
+/* The close mark keeps the title's line at the title's height and its glyph
+   on the content's trailing edge, so a dialog with one has its title where
+   every other dialog has it. */
+.octant-dialog__close {
+  flex: none;
+  margin-block: -2px;
+  margin-inline-end: -6px;
+}
+
+/* The reason a held answer waits, and anything else the footer leads with,
+   take the room before the answers and push them to the trailing edge. */
+.octant-dialog__reason,
+.octant-dialog__lead {
+  flex: 1 1 12rem;
+  min-width: 0;
+  align-self: center;
+  margin: 0 auto 0 0;
+}
+
+/* On a phone's width they take a row of their own, so the answers stay
+   together: beside a lead, Cancel stood on one row and the acting answer on
+   the next. */
+@media (width < 480px) {
+  .octant-dialog__reason,
+  .octant-dialog__lead {
+    flex-basis: 100%;
+  }
+}
+
+.octant-dialog__reason {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.octant-dialog__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* A filled answer's focus ring stands just outside it in the focus edge, as
+   on the other controls. Drawn inside the fill in the page colour, the
+   Download ring was a thin pale line the eye lost against the dialog. */
+.octant-dialog__popup .octant-button-ink:focus-visible {
+  outline-color: var(--oct-focus-edge);
+  outline-offset: 2px;
+}
 
 .octant-confirmation__description {
-  margin: var(--oct-space-2) 0 var(--oct-space-3);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  line-height: 1.5;
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 /* Details carry unbroken words: an SSH host key's SHA256 fingerprint ran
    past the popup's edge at 390 px and was cut off mid-key. */
 .octant-confirmation__details {
-  margin-bottom: var(--oct-space-3);
+  margin-top: var(--oct-space-3);
   overflow-wrap: anywhere;
 }
 
@@ -2153,7 +2270,7 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
 }
 /* A panel is one card wide, so a full picture would push the next one out of
    sight. */
-.dock-artifacts__grid .artifact-card__preview {
+.dock-artifacts__grid .artifact-card__picture {
   aspect-ratio: 2 / 1;
 }
 

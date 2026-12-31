@@ -9,19 +9,15 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { markHolds } from "../holds";
 import {
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  CircleHelp,
   Copy,
-  KeyRound,
-  MessageSquare,
-  Shield,
-  Sparkles,
-  type IconComponent,
+  StateNeedsYou,
 } from "../icons";
 import { cn } from "../shadcn/utils";
 import { OctantButton, OctantIconButton } from "./OctantButton";
@@ -30,21 +26,24 @@ import "../../styles/ask-cards.css";
 export { AskAnswer } from "./AskAnswer";
 
 /**
- * What a card asks for. Its glyph leads the question, amber for a permission
- * and the accent for the rest; its word is spoken before the question, and
- * drawn only on the folded line's name.
+ * What a card asks for. The word is spoken before the question. The eye reads
+ * the question itself, after the one mark of everything that waits for the
+ * person.
  */
 export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
 
-const ASK_KIND: Readonly<
-  Record<AskKind, { readonly label: string; readonly icon: IconComponent<16> }>
-> = {
-  permission: { label: "Permission", icon: Shield },
-  question: { label: "Question", icon: CircleHelp },
-  input: { label: "Input", icon: MessageSquare },
-  "sign-in": { label: "Sign-in", icon: KeyRound },
-  proposal: { label: "Proposal", icon: Sparkles },
+const ASK_KIND: Readonly<Record<AskKind, string>> = {
+  permission: "Permission",
+  question: "Question",
+  input: "Input",
+  "sign-in": "Sign-in",
+  proposal: "Proposal",
 };
+
+/** What leads every request, on its card and on the line that stands in its place. */
+export function AskMark() {
+  return <StateNeedsYou aria-hidden="true" className="ask-card__glyph" size={16} />;
+}
 
 export interface OctantApprovalCardProps {
   /** The card's accessible name; the head shows the question, not this. */
@@ -69,15 +68,15 @@ export interface OctantApprovalCardProps {
    */
   readonly context?: ReactNode;
   /**
-   * Where the ask applies, at the start of the foot: a working folder the
-   * request itself carries, or a sign-in's privacy line. Never a place the
+   * Where the ask applies, on its own line over the answers: a working folder
+   * the request itself carries, or a sign-in's privacy line. Never a place the
    * request does not name.
    */
   readonly where?: ReactNode;
   /**
    * Absent on a card this window may read but not answer. Given in the order
-   * a dialog reads: the way out first, the answer that proceeds last, at the
-   * foot's trailing edge. Each is an `AskAnswer`.
+   * a dialog reads: the way out first, at the question's edge, and the answer
+   * that proceeds last, at the trailing one. Each is an `AskAnswer`.
    */
   readonly actions?: ReactNode;
   readonly error?: string | undefined;
@@ -88,8 +87,8 @@ export interface OctantApprovalCardProps {
 
 /**
  * The one card every ask is drawn on: a head that asks the question (and says
- * "1 of N" when several wait), what it is about, and a foot with where it
- * applies at its start and the answers at its end. A new request never takes
+ * "1 of N" when several wait), what it is about, and a foot with the answers.
+ * Everything under the question stands at its edge. A new request never takes
  * focus away from the composer.
  */
 export function OctantApprovalCard(props: OctantApprovalCardProps) {
@@ -130,9 +129,9 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
 }
 
 /**
- * The card's head: the kind's glyph, the question in the strong ink with why
- * it is asked under it, and at the trailing edge this card's place in the
- * stack when more than one waits and the way to fold the stack to one line. A
+ * The card's head: the mark, the question in the strong ink with why it is
+ * asked under it, and at the trailing edge this card's place in the stack when
+ * more than one waits and the way to fold the stack to one line. A
  * card whose root is its own form or section (a question set) draws the same
  * head through this part, with the place `useAskPlace` reads for its root.
  */
@@ -148,8 +147,6 @@ export function AskCardHead(props: {
   /** A control of the question's own, before the card's place in the stack. */
   readonly aside?: ReactNode;
 }) {
-  const kind = ASK_KIND[props.kind];
-  const Icon = kind.icon;
   const place = props.place;
   const head = useRef<HTMLDivElement>(null);
   // Only an explicit step moves focus. Landing on an answer could let a
@@ -159,9 +156,9 @@ export function AskCardHead(props: {
   }, [place?.focus]);
   return (
     <div className="ask-card__head" ref={head} tabIndex={-1}>
-      <Icon aria-hidden="true" className="ask-card__glyph" data-kind={props.kind} size={16} />
+      <AskMark />
       <div className="ask-card__question">
-        <span className="ask-card__kind visually-hidden">{kind.label}</span>
+        <span className="ask-card__kind visually-hidden">{ASK_KIND[props.kind]}</span>
         <span className="ask-card__title" id={props.questionId}>
           {props.question}
         </span>
@@ -231,38 +228,10 @@ export function AskCardError(props: {
   );
 }
 
-/**
- * What an ask is about, word for word, in the card's quiet well: the call an
- * approval gates, the script a page would run, the entry a proposal would
- * write. A long one shows its first three lines and offers the rest, so the
- * answers stay in reach; what the person says yes to is always one press from
- * being read whole. Command and script wells set `copyable` to offer a quiet
- * Copy control that copies the full text even while clamped.
- */
-export function AskWell(props: {
-  readonly label: string;
-  readonly text: string;
-  readonly copyable?: boolean | undefined;
-}) {
-  const code = useRef<HTMLElement>(null);
-  const [cut, setCut] = useState(false);
-  const [open, setOpen] = useState(false);
+/** The quiet Copy control of a well: it gives the whole text, whatever the well shows of it. */
+export function AskCopy(props: { readonly label: string; readonly text: string }) {
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useLayoutEffect(() => {
-    const element = code.current;
-    if (element === null || open) return;
-    // Folded away with its card a well has no size, which says nothing about its
-    // text. Show all stays, or the card would take less room than once it is drawn.
-    const measure = () => {
-      if (element.scrollHeight > 0) setCut(element.scrollHeight > element.clientHeight + 1);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [props.text, open]);
   useEffect(
     () => () => {
       if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
@@ -280,6 +249,49 @@ export function AskWell(props: {
     }
   }
   return (
+    <OctantIconButton
+      label={copied ? "Copied" : `Copy ${props.label.toLowerCase()}`}
+      className="approval-row__well-copy"
+      onClick={() => void copyFullText()}
+      size="icon-sm"
+      type="button"
+    >
+      {copied ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}
+    </OctantIconButton>
+  );
+}
+
+/**
+ * What an ask is about, word for word, in the card's quiet well: the call an
+ * approval gates, the script a page would run, the entry a proposal would
+ * write. A long one shows its first three lines and offers the rest, so the
+ * answers stay in reach; what the person says yes to is always one press from
+ * being read whole. Command and script wells set `copyable` to offer a quiet
+ * Copy control that copies the full text even while clamped.
+ */
+export function AskWell(props: {
+  readonly label: string;
+  readonly text: string;
+  readonly copyable?: boolean | undefined;
+}) {
+  const code = useRef<HTMLElement>(null);
+  const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const element = code.current;
+    if (element === null || open) return;
+    // Folded away with its card a well has no size, which says nothing about its
+    // text. Show all stays, or the card would take less room than once it is drawn.
+    const measure = () => {
+      if (element.scrollHeight > 0) setCut(element.scrollHeight > element.clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [props.text, open]);
+  return (
     // A group carries the name: a name on the code element itself is not one
     // assistive technology has to read.
     <div
@@ -290,15 +302,7 @@ export function AskWell(props: {
     >
       <code ref={code}>{props.text}</code>
       {props.copyable === true ? (
-        <OctantIconButton
-          label={copied ? "Copied" : `Copy ${props.label.toLowerCase()}`}
-          className="approval-row__well-copy"
-          onClick={() => void copyFullText()}
-          size="icon-sm"
-          type="button"
-        >
-          {copied ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}
-        </OctantIconButton>
+        <AskCopy label={props.label.toLowerCase()} text={props.text} />
       ) : null}
       {cut || open ? (
         <OctantButton
@@ -327,10 +331,17 @@ interface AskStackStore {
   readonly subscribe: (listener: () => void) => () => void;
   readonly place: (element: HTMLElement) => AskPlace;
   readonly reorder: () => void;
+  /** Whether anything asks, shown or folded. */
+  readonly asks: () => boolean;
   /** The request standing on the folded line; undefined while the cards show. */
   readonly folded: () => FoldedAsk | undefined;
   /** Shows the cards again. The person's own press moves focus to the card. */
   readonly open: (focus: boolean) => void;
+  /** Where the person last pressed or put the focus on the page. */
+  readonly attend: (target: Node | null) => void;
+  /** The last request settled with the person in its card, so its place holds the focus. */
+  readonly holdsFocus: () => boolean;
+  readonly releaseFocus: () => void;
 }
 
 interface FoldedAsk {
@@ -351,6 +362,8 @@ function createAskStackStore(): AskStackStore {
   // in one is there when it opens. Only the person folds the stack.
   let folded: FoldedAsk | undefined;
   let isFolded = false;
+  let attended: HTMLElement | undefined;
+  let held = false;
   const show = (index: number) => {
     const element = ordered[index - 1];
     if (element !== undefined && element !== selected) publish(element, true);
@@ -400,10 +413,21 @@ function createAskStackStore(): AskStackStore {
   return {
     register(element) {
       elements.add(element);
+      held = false;
       reorder();
       return () => {
+        // Read before the card is gone. A card that sends holds its buttons,
+        // and a held button has already given the focus to the page.
+        const active = document.activeElement;
+        const leftHere =
+          attended === element &&
+          (active === null || active === document.body || element.contains(active));
         elements.delete(element);
+        if (!leftHere) return reorder();
+        attended = undefined;
+        held = elements.size === 0;
         reorder();
+        if (selected !== undefined) publish(selected, true);
       };
     },
     subscribe(listener) {
@@ -413,12 +437,22 @@ function createAskStackStore(): AskStackStore {
       };
     },
     place: (element) => places.get(element),
+    asks: () => ordered.length > 0,
     reorder,
     folded: () => folded,
     open(focus) {
       if (!isFolded) return;
       isFolded = false;
       publish(selected, focus);
+    },
+    attend(target) {
+      attended = [...elements].find((element) => element.contains(target));
+    },
+    holdsFocus: () => held,
+    releaseFocus() {
+      if (!held) return;
+      held = false;
+      for (const listener of listeners) listener();
     },
   };
 }
@@ -464,6 +498,8 @@ export function useAskPlace(root: RefObject<HTMLElement | null>): AskPlace {
  */
 export function AskStack(props: {
   readonly children: ReactNode;
+  /** What stands behind the cards while something asks. */
+  readonly behind?: ReactNode;
   readonly className?: string;
   readonly label?: string;
   /**
@@ -477,8 +513,21 @@ export function AskStack(props: {
   store.current ??= createAskStackStore();
   const root = useRef<HTMLDivElement>(null);
   const current = store.current;
+  const asks = useSyncExternalStore(current.subscribe, current.asks, NOTHING_ASKS);
   const folded = useSyncExternalStore(current.subscribe, current.folded, NOT_FOLDED);
+  const holdsFocus = useSyncExternalStore(current.subscribe, current.holdsFocus, NOTHING_ASKS);
   useLayoutEffect(() => current.open(false), [current, props.opening]);
+  useEffect(() => {
+    const attend = (event: Event) =>
+      current.attend(event.target instanceof Node ? event.target : null);
+    document.addEventListener("focusin", attend);
+    document.addEventListener("pointerdown", attend);
+    return () => {
+      document.removeEventListener("focusin", attend);
+      document.removeEventListener("pointerdown", attend);
+    };
+  }, [current]);
+  useLayoutEffect(() => markHolds(root.current), []);
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null || typeof MutationObserver === "undefined") return;
@@ -490,6 +539,7 @@ export function AskStack(props: {
   }, [current]);
   return (
     <AskStackContext.Provider value={current}>
+      {holdsFocus ? <SettledPlace onLeave={current.releaseFocus} /> : null}
       {/* A group, not a region: a split view shows a stack per pane, and
           landmarks that share one name cannot be told apart. A name on a div
           with no role is one assistive technology does not have to read. */}
@@ -498,8 +548,10 @@ export function AskStack(props: {
         className={cn("ask-stack", props.className)}
         ref={root}
         role="group"
+        {...(asks ? { "data-asks": "true" } : {})}
         {...(folded === undefined ? {} : { "data-folded": "true" })}
       >
+        {asks ? props.behind : null}
         {props.children}
         {folded === undefined ? null : (
           <FoldedRequest ask={folded} onOpen={() => current.open(true)} />
@@ -509,11 +561,31 @@ export function AskStack(props: {
   );
 }
 
+const NOTHING_ASKS = () => false;
 const NOT_FOLDED = () => undefined;
 
 /**
- * The request the person folded away, as one line in the card's place: its
- * kind's glyph, the question cut at its end, and that it still waits. It has no
+ * Stands where the last card stood while the focus that was in it has nowhere
+ * else to be. Tab goes on from here to the message box. It is no control, so
+ * the key that answered, held down or pressed twice, does nothing more.
+ */
+function SettledPlace(props: { readonly onLeave: () => void }) {
+  const place = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => place.current?.focus({ preventScroll: true }), []);
+  // Going to another window blurs it too, and the focus is still here after.
+  const leave = () => {
+    if (document.activeElement !== place.current) props.onLeave();
+  };
+  return (
+    <span className="visually-hidden" data-ask-settled="" onBlur={leave} ref={place} tabIndex={-1}>
+      Nothing more is waiting on you here
+    </span>
+  );
+}
+
+/**
+ * The request the person folded away, as one line in the card's place: the
+ * mark, the question cut at its end, and that it still waits. It has no
  * answers and cannot be dismissed; the whole line opens the card. A request
  * that comes or settles meanwhile changes the count, which is said aloud.
  */
@@ -522,7 +594,7 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
   const line = useRef<HTMLButtonElement>(null);
   // The press that folded the card was on a control the fold hides.
   useLayoutEffect(() => line.current?.focus(), []);
-  const { icon: Icon, kind, question, spoken } = askOf(card);
+  const { question, spoken } = askOf(card);
   const count = total < 2 ? undefined : `${String(index)} of ${String(total)}`;
   return (
     <>
@@ -536,7 +608,7 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
         type="button"
         variant="bare"
       >
-        <Icon aria-hidden="true" className="ask-card__glyph" data-kind={kind} size={16} />
+        <AskMark />
         <span className="thread-pill__words">{question}</span>
         {/* The question has the room first: these words leave the line whole
             where both do not fit, and the button's name goes on saying them. */}
@@ -555,20 +627,16 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
 
 /** What a card asks, for a line that stands in its place. */
 export interface AskSummary {
-  readonly kind: AskKind;
-  readonly icon: IconComponent<16>;
   readonly question: string;
   /** The kind's word and the question, as the card's head is read aloud. */
   readonly spoken: string;
 }
 
 export function askOf(card: HTMLElement): AskSummary {
-  const kind = askKindOf(card);
-  const { icon, label } = ASK_KIND[kind];
   const question =
     card.dataset["asked"] ?? card.querySelector(".ask-card__title")?.textContent?.trim() ?? "";
   const asked = /[.?!]$/.test(question) ? question : `${question}.`;
-  return { kind, icon, question, spoken: `${label}. ${asked}` };
+  return { question, spoken: `${ASK_KIND[askKindOf(card)]}. ${asked}` };
 }
 
 /** The kind a card's root names; a permission, as on the card, when it names none. */

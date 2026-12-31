@@ -1,5 +1,5 @@
-import { ASCII_GLYPH_SIZE, printAsciiCells } from "@octant/domain/ascii-print";
-import { tonesOf, type PictureTones } from "./readingVeil";
+import { frosted, type Frosted } from "./frost";
+import { greyAcross } from "./readingVeil";
 
 /**
  * A person's photo behind the welcome screen is either printed through an
@@ -96,9 +96,9 @@ export function drawDitheredPhoto(
   return drawPhoto(target, image, imageSize, viewport, cell, true);
 }
 
-/** How a picture ground is printed: plain, in square cells, dithered cells, or characters. */
+/** How a picture ground is printed: plain, in square cells, or in dithered cells. */
 export interface PrintEffect {
-  readonly kind: "none" | "pixelate" | "dither" | "ascii";
+  readonly kind: "none" | "pixelate" | "dither";
   /** CSS pixels per cell. */
   readonly cell: number;
   /** Colour steps per channel, for dither. */
@@ -118,7 +118,6 @@ export function drawPrinted(
   effect: PrintEffect,
 ): boolean {
   if (effect.kind === "none") return drawPhoto(target, image, imageSize, viewport);
-  if (effect.kind === "ascii") return drawAscii(target, image, imageSize, viewport, effect.cell);
   return drawPhoto(
     target,
     image,
@@ -181,74 +180,87 @@ export function drawPhoto(
   return true;
 }
 
+/** How many pixels of the window one of the sheet's stands for, where a photo's frost is made. */
+const FROST_DOT = 8;
+/** A picture that is decoded for its frost alone needs no more than this. */
+export const FROST_PHOTO_WIDTH = 480;
+
 /**
- * Draws the photo as characters: one sampled colour per cell, printed as a
- * 5×5 glyph from the shared ramp, so the canvas holds five pixels per cell
- * edge and `image-rendering: pixelated` keeps the strokes crisp.
+ * Makes the frost of a photo that lies behind the window, as strongly as it is
+ * drawn there on this page, and again when the window's size changes. Returns
+ * what stops that.
  */
-export function drawAscii(
-  target: HTMLCanvasElement,
-  image: CanvasImageSource,
-  imageSize: PhotoSize,
-  viewport: PhotoSize,
-  cell: number,
-): boolean {
-  const columns = Math.max(1, Math.ceil(viewport.width / cell));
-  const rows = Math.max(1, Math.ceil(viewport.height / cell));
-  const width = columns * ASCII_GLYPH_SIZE;
-  const height = rows * ASCII_GLYPH_SIZE;
-  if (target.width !== width || target.height !== height) {
-    target.width = width;
-    target.height = height;
-  }
-  const context = target.getContext("2d", { willReadFrequently: true });
-  if (context === null) return false;
-  const scale = Math.max(columns / imageSize.width, rows / imageSize.height);
-  const drawnWidth = imageSize.width * scale;
-  const drawnHeight = imageSize.height * scale;
-  context.clearRect(0, 0, width, height);
-  context.drawImage(
-    image,
-    (columns - drawnWidth) / 2,
-    (rows - drawnHeight) / 2,
-    drawnWidth,
-    drawnHeight,
-  );
-  const cells = context.getImageData(0, 0, columns, rows);
-  const frame = context.createImageData(width, height);
-  frame.data.set(printAsciiCells(cells.data, columns, rows));
-  context.putImageData(frame, 0, 0);
-  return true;
-}
-
-/** The sheet a picture is read on: small, and wide enough for the largest cell. */
-const TONE_SHEET: PhotoSize = { width: 320, height: 200 };
-
-/** How dark and how bright a picture is once printed, or undefined where no canvas draws it. */
-export function pictureTones(
-  image: CanvasImageSource,
-  imageSize: PhotoSize,
-  effect: PrintEffect,
-): PictureTones | undefined {
-  const sheet = document.createElement("canvas");
-  if (!drawPrinted(sheet, image, imageSize, TONE_SHEET, effect)) return undefined;
-  const pixels = sheet.getContext("2d")?.getImageData(0, 0, sheet.width, sheet.height);
-  return pixels === undefined ? undefined : tonesOf(pixels.data);
+export function frostPhoto(
+  photo: Pick<DecodedPhoto, "source" | "size">,
+  on: { readonly strength: number; readonly page: string; readonly mode: "dark" | "light" },
+  onFrost: (frost: Frosted | undefined) => void,
+): () => void {
+  const make = () => {
+    const sheet = document.createElement("canvas");
+    const columns = Math.max(1, Math.ceil(window.innerWidth / FROST_DOT));
+    const rows = Math.max(1, Math.ceil(window.innerHeight / FROST_DOT));
+    sheet.width = columns;
+    sheet.height = rows;
+    const context = sheet.getContext("2d", { willReadFrequently: true });
+    if (context === null) return;
+    context.fillStyle = on.page;
+    context.fillRect(0, 0, columns, rows);
+    context.globalAlpha = on.strength;
+    const scale = Math.max(columns / photo.size.width, rows / photo.size.height);
+    const [width, height] = [photo.size.width * scale, photo.size.height * scale];
+    context.drawImage(photo.source, (columns - width) / 2, (rows - height) / 2, width, height);
+    const { data } = context.getImageData(0, 0, columns, rows);
+    onFrost(frosted({ columns, rows, rgba: data }, FROST_DOT, on));
+  };
+  make();
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const later = () => {
+    clearTimeout(waiting);
+    waiting = setTimeout(make, 120);
+  };
+  window.addEventListener("resize", later);
+  return () => {
+    clearTimeout(waiting);
+    window.removeEventListener("resize", later);
+  };
 }
 
 export interface DecodedPhoto {
   readonly source: CanvasImageSource;
   readonly size: PhotoSize;
+  /** How light it is as a whole, from 0 to 255; undefined where no canvas could read it. */
+  readonly light?: number;
   readonly release: () => void;
 }
 
-/** Decodes a fetched image blob; prefers the off-thread bitmap decoder. */
-export async function decodePhoto(blob: Blob): Promise<DecodedPhoto> {
+/** So few pixels across are enough to say how light a photo is as a whole. */
+const LIGHT_SAMPLE = 32;
+
+function lightness(source: CanvasImageSource): { readonly light?: number } {
+  const sheet = document.createElement("canvas");
+  sheet.width = LIGHT_SAMPLE;
+  sheet.height = LIGHT_SAMPLE;
+  const context = sheet.getContext("2d", { willReadFrequently: true });
+  if (context === null) return {};
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, 0, 0, LIGHT_SAMPLE, LIGHT_SAMPLE);
+  return { light: greyAcross(context.getImageData(0, 0, LIGHT_SAMPLE, LIGHT_SAMPLE).data) };
+}
+
+/**
+ * Decodes a fetched image blob, no wider than asked for; prefers the off-thread
+ * bitmap decoder.
+ */
+export async function decodePhoto(blob: Blob, width?: number): Promise<DecodedPhoto> {
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(blob);
+    const bitmap = await createImageBitmap(
+      blob,
+      width === undefined ? undefined : { resizeWidth: width, resizeQuality: "medium" },
+    );
     return {
       source: bitmap,
       size: { width: bitmap.width, height: bitmap.height },
+      ...lightness(bitmap),
       release: () => bitmap.close(),
     };
   }
@@ -267,6 +279,7 @@ export async function decodePhoto(blob: Blob): Promise<DecodedPhoto> {
   return {
     source: image,
     size: { width: image.naturalWidth, height: image.naturalHeight },
+    ...lightness(image),
     release: () => URL.revokeObjectURL(url),
   };
 }

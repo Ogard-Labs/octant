@@ -1,16 +1,25 @@
 import type {
+  LinearIssuePriority,
   TrackerReference,
   TrackerReferenceResolution,
   TrackerReferenceUnavailableReason,
 } from "@octant/contracts";
 import type { IssueForgeState } from "../ui/forgeState";
 
+/** What the tracker adds about an issue's work, where it says it. */
+export interface TrackerIssueFacts {
+  readonly priority?: LinearIssuePriority;
+  /** Names on Linear, logins on GitHub. */
+  readonly assignees?: ReadonlyArray<string>;
+}
+
 /** Retain a closure reason for colour without changing the two-state reference or its wording. */
-export type TrackerReferenceDisplay = TrackerReferenceResolution & {
-  readonly issueState?: IssueForgeState;
-  /** The state in the tracker's own words, such as a team's "In Review". */
-  readonly stateName?: string;
-};
+export type TrackerReferenceDisplay = TrackerReferenceResolution &
+  TrackerIssueFacts & {
+    readonly issueState?: IssueForgeState;
+    /** The state in the tracker's own words, such as a team's "In Review". */
+    readonly stateName?: string;
+  };
 
 /**
  * Narrow ports the renderer uses to resolve tracker tags. Callers bind these
@@ -34,14 +43,14 @@ export interface TrackerReferenceResolvePorts {
 }
 
 export type TrackerReferenceLookup =
-  | {
+  | (TrackerIssueFacts & {
       readonly kind: "resolved";
       readonly title: string;
       readonly url: string;
       readonly state: "open" | "closed";
       readonly issueState?: IssueForgeState;
       readonly stateName?: string;
-    }
+    })
   | {
       readonly kind: "unavailable";
       readonly reason: TrackerReferenceUnavailableReason;
@@ -128,6 +137,10 @@ function mapLookup(
       state: lookup.state,
       ...(lookup.issueState === undefined ? {} : { issueState: lookup.issueState }),
       ...(lookup.stateName === undefined ? {} : { stateName: lookup.stateName }),
+      ...(lookup.priority === undefined ? {} : { priority: lookup.priority }),
+      ...(lookup.assignees === undefined || lookup.assignees.length === 0
+        ? {}
+        : { assignees: lookup.assignees }),
     };
   }
   if (lookup.kind === "not-found") {

@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   callArgument,
   callDurationLabel,
-  countToolKinds,
+  finishedToolCallsSentence,
   thinkingDurationLabel,
-  toolCallsAccessibleName,
   toolDisplayName,
   toolKind,
   toolPreview,
@@ -89,20 +88,34 @@ describe("tool list summaries", () => {
     "Edit",
   ];
 
-  it("counts what ran by kind, most frequent first", () => {
-    expect(countToolKinds(names)).toEqual([
-      { kind: "read", count: 5 },
-      { kind: "command", count: 4 },
-      { kind: "edit", count: 2 },
-    ]);
+  const said = (...calls: ReadonlyArray<string | readonly [string, string]>) =>
+    finishedToolCallsSentence(
+      calls.map((call) =>
+        typeof call === "string" ? { toolName: call } : { toolName: call[0], file: call[1] },
+      ),
+    );
+
+  it("says what finished calls did, in the order each kind of work began", () => {
+    expect(said(...names)).toBe("Ran 4 commands, read 5 files, edited 2");
+    expect(said("Bash")).toBe("Ran 1 command");
+    expect(said("Task", "Task", "Bash", "Grep")).toBe(
+      "Started 2 agents, ran 1 command, searched 1 time",
+    );
+    expect(said("Edit", "Bash", "Read")).toBe("Edited 1 file, ran 1 command, read 1 file");
   });
 
-  it("puts the total and the breakdown in the group's accessible name", () => {
-    expect(toolCallsAccessibleName(names)).toBe("11 tool calls: 5 reads, 4 commands, 2 edits");
-    expect(toolCallsAccessibleName(["Bash"])).toBe("1 tool call: 1 command");
-    expect(toolCallsAccessibleName(["Task", "Task", "Bash"])).toBe(
-      "3 tool calls: 2 agents, 1 command",
+  it("counts a file once however often it was read or changed", () => {
+    expect(said(["Read", "a.ts"], ["Read", "a.ts"], ["Edit", "a.ts"], ["Edit", "b.ts"])).toBe(
+      "Read 1 file, edited 2",
     );
+    // A call whose record names no file is a file of its own.
+    expect(said(["Read", "a.ts"], "Read")).toBe("Read 2 files");
+  });
+
+  it("keeps plain words for what it cannot sort", () => {
+    expect(said("octant_threads", "octant_past_threads")).toBe("Used 2 tools");
+    expect(said("Read", "octant_threads")).toBe("Read 1 file, used 1 other tool");
+    expect(said("octant_canvas", "octant_canvas")).toBe("Worked on an artifact");
   });
 
   it("previews a call by its command's first line or its file's name", () => {

@@ -252,7 +252,7 @@ export default function VisitorShareDialog(props: {
         }
         reasonId={keepId}
       >
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           {shared === undefined ? "Cancel" : "Close"}
         </OctantButton>
         <OctantButton

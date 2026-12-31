@@ -294,11 +294,9 @@ describe("a tool in the bottom panel", () => {
 });
 
 describe("the bar's sizes", () => {
-  it("holds every pane's bar to the sheet's 36px header on the 12px and 8px insets, with 4px between controls", () => {
-    expect(rule(".dock-tile__bar")).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
-    expect(rule(".dock-tile__bar")).toMatch(
-      /padding:\s*0 var\(--oct-space-2\) 0 var\(--oct-space-3\)/,
-    );
+  it("holds every tool's bar to one 36px height, with 4px between controls", () => {
+    expect(rule(".dock-tile__bar")).toMatch(/height:\s*var\(--oct-tool-bar-h\)/);
+    expect(rule(".dock-tile__bar")).toMatch(/padding:\s*0 var\(--oct-space-2\);/);
     expect(rule(".dock-tile__tool-actions")).toMatch(/gap:\s*var\(--oct-space-1\)/);
   });
 

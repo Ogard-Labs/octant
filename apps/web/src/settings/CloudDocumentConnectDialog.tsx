@@ -121,29 +121,27 @@ export function CloudDocumentConnectDialog(props: {
       }
     >
       {google ? null : (
-        <>
-          <fieldset className="settings-form-dialog__choices">
-            <legend>Account type</legend>
-            <OctantToggleGroup
-              aria-label="Account type"
-              value={[personal ? "personal" : "organization"]}
-              onValueChange={([value]) => {
-                if (!value) return;
-                setPersonal(value === "personal");
-                setTenant("");
-                setLibrary("");
-                setWrite(false);
-                setOffline(false);
-              }}
-            >
-              <OctantToggleGroupItem value="personal">Personal</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="organization">Work or school</OctantToggleGroupItem>
-            </OctantToggleGroup>
-          </fieldset>
-        </>
+        <fieldset className="settings-form-dialog__choices settings-form-dialog__choice-row">
+          <legend>Account type</legend>
+          <OctantToggleGroup
+            aria-label="Account type"
+            value={[personal ? "personal" : "organization"]}
+            onValueChange={([value]) => {
+              if (!value) return;
+              setPersonal(value === "personal");
+              setTenant("");
+              setLibrary("");
+              setWrite(false);
+              setOffline(false);
+            }}
+          >
+            <OctantToggleGroupItem value="personal">Personal</OctantToggleGroupItem>
+            <OctantToggleGroupItem value="organization">Work or school</OctantToggleGroupItem>
+          </OctantToggleGroup>
+        </fieldset>
       )}
       {google && current !== undefined && (
-        <fieldset className="settings-form-dialog__choices">
+        <fieldset className="settings-form-dialog__choices settings-form-dialog__choice-row">
           <legend>Files</legend>
           <OctantToggleGroup
             aria-label="Drive access"

@@ -2,6 +2,7 @@ import { decodeProjectAction } from "@octant/contracts/projects";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
 import { releasePaneActionsHost, setPaneActionsHost } from "../shell/paneActionsHost";
 import { ProjectActionButtons } from "./ProjectActionButtons";
 
@@ -40,6 +41,18 @@ describe("Project action buttons", () => {
     await userEvent.click(within(host).getByRole("button", { name: "Dev" }));
 
     expect(onRun).toHaveBeenCalledWith(dev);
+  });
+
+  it("takes its room in the header before the header is measured", () => {
+    const { container } = render(<PaneActionsPlaces />);
+    render(<ProjectActionButtons actions={[action("Dev")]} onRun={vi.fn()} />);
+
+    // Marked as holding nothing the place is not displayed, so the button
+    // measured 0 wide and the header folded its other parts in the wrong order.
+    expect(container.querySelector(".workspace-pane__actions > span")).toHaveAttribute(
+      "data-holds",
+      "something",
+    );
   });
 
   it("moves actions past the third into a menu", () => {

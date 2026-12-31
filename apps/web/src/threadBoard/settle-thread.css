@@ -17,34 +17,30 @@
   opacity: 1;
 }
 
-/* With no pointer to hover with it stands at the card's foot at all times. */
+/* With no pointer to hover with it stands at the line's end at all times. */
 @media (hover: none) {
   .settle-thread {
     opacity: 1;
   }
-
-  .board-card > .settle-thread {
-    align-self: flex-start;
-  }
 }
 
-/* Otherwise it takes the age's corner of the card, and a long Project name ends
+/* Otherwise it takes the age's end of the card's line, and a long name ends
    before it. */
 @media (hover: hover) {
-  .board-card > .settle-thread {
+  .board-card-meta > .settle-thread {
     position: absolute;
-    inset-block-start: 6px;
-    inset-inline-end: 6px;
+    inset-block-start: 50%;
+    inset-inline-end: 0;
+    translate: 0 -50%;
   }
 
   .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
-    > .board-card:has(> .settle-thread)
-    .board-card-eyebrow {
-    padding-inline-end: 5.6rem;
+    .board-card-meta:has(> .settle-thread) {
+    padding-inline-end: 4.4rem;
   }
 
   .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
-    > .board-card:has(> .settle-thread)
+    .board-card-meta:has(> .settle-thread)
     time {
     display: none;
   }

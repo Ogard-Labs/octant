@@ -59,7 +59,8 @@ it is earlier with its range, coverage and time, and the surface reads again
 at once.
 
 Context usage is a circular used-versus-available meter on
-the active thread's composer; opening it shows an authoritative breakdown
+the active thread's composer once the window fills up, and a row of its plus menu
+before that ([context meter](thread-view.md#context-meter)); opening it shows an authoritative breakdown
 popover without a further provider call, and Inspect context opens the
 composition inspector for pin, exclude, and rebuild. Each of those commands
 (`update-context-overrides` and `rebuild-context-plan` on `/api/context/commands`)

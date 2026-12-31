@@ -11,6 +11,8 @@ on:
         value: ${{ jobs.scope.outputs.macos }}
       draw:
         value: ${{ jobs.scope.outputs.draw }}
+      compare:
+        value: ${{ jobs.scope.outputs.compare }}
       paired:
         value: ${{ jobs.scope.outputs.paired }}
       native:
@@ -32,6 +34,7 @@ jobs:
       filters: ${{ steps.scope.outputs.filters }}
       macos: ${{ steps.scope.outputs.macos }}
       draw: ${{ steps.scope.outputs.draw }}
+      compare: ${{ steps.scope.outputs.compare }}
       paired: ${{ steps.scope.outputs.paired }}
       native: ${{ steps.scope.outputs.native }}
       packaged: ${{ steps.scope.outputs.packaged }}
@@ -67,6 +70,4 @@ jobs:
           bun-version: 1.5.0
       - name: Inspect changed paths
         id: scope
-        env:
-          DESIGN_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'design change') }}
         run: bun scripts/ci-scope.ts

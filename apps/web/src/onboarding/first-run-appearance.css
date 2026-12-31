@@ -17,11 +17,6 @@
   display: none;
 }
 
-.first-run-appearance .octant-number-field__suffix {
-  flex: none;
-  white-space: nowrap;
-}
-
 .first-run-appearance .settings-font-picker {
   max-width: 100%;
 }
@@ -34,7 +29,7 @@
    and the font actually available on this device. */
 .first-run-appearance__preview {
   display: grid;
-  gap: var(--oct-settings-row-pad, var(--oct-space-3));
+  gap: var(--oct-settings-row-pad);
   color: var(--oct-fg-2);
   font-size: var(--oct-type-meta);
 }

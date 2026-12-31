@@ -83,6 +83,7 @@ export const dockModuleInputs = {
     "onOpenFile",
     "onOpenWorkFile",
     "onOpenDocument",
+    "onReviewFile",
     "previewClient",
     "projectExtraFolders",
     "requestedCitedFile",

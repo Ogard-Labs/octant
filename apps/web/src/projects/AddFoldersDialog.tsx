@@ -146,18 +146,6 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
                 </li>
               ))}
             </ul>
-            <OctantDialogFooter>
-              <OctantButton
-                onClick={() => setPhase({ kind: "ready" })}
-                type="button"
-                variant="outline"
-              >
-                Add more folders
-              </OctantButton>
-              <OctantButton onClick={props.onClose} type="button">
-                Done
-              </OctantButton>
-            </OctantDialogFooter>
           </>
         ) : (
           <>
@@ -180,24 +168,35 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
                   : `Adding ${String(phase.names.length)} folders…`}
               </p>
             ) : null}
-            <OctantDialogFooter>
-              <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
-                Cancel
-              </OctantButton>
-              <OctantButton
-                disabled={busy || !canChoose}
-                onClick={() => void choose()}
-                type="button"
-              >
-                <FolderOpen aria-hidden="true" size={16} />
-                {phase.kind === "choosing" ? "Waiting for the folder chooser…" : "Choose folders…"}
-              </OctantButton>
-            </OctantDialogFooter>
           </>
         )}
         <p aria-live="polite" className="project-dialog__status">
           {message}
         </p>
+        {phase.kind === "done" ? (
+          <OctantDialogFooter>
+            <OctantButton
+              onClick={() => setPhase({ kind: "ready" })}
+              type="button"
+              variant="secondary"
+            >
+              Add more folders
+            </OctantButton>
+            <OctantButton onClick={props.onClose} type="button">
+              Done
+            </OctantButton>
+          </OctantDialogFooter>
+        ) : (
+          <OctantDialogFooter>
+            <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="secondary">
+              Cancel
+            </OctantButton>
+            <OctantButton disabled={busy || !canChoose} onClick={() => void choose()} type="button">
+              <FolderOpen aria-hidden="true" size={16} />
+              {phase.kind === "choosing" ? "Waiting for the folder chooser…" : "Choose folders…"}
+            </OctantButton>
+          </OctantDialogFooter>
+        )}
       </OctantDialog>
       {browsing && props.folderBrowse !== undefined ? (
         <FolderPicker

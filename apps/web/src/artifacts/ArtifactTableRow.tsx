@@ -1,119 +1,93 @@
-import "../styles/surface-table.css";
-import { artifactEditedAgo } from "@octant/domain";
+import "../styles/page-list.css";
 import { useId } from "react";
-import { Link, Lock } from "../ui/icons";
-import { AgeCell, EmptyCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
-import { KIND_LABEL } from "./ArtifactCard";
+import { ArtifactEdited, ArtifactShared, KIND_LABEL } from "./ArtifactCard";
 import { ArtifactKindMark } from "./ArtifactKindMark";
+import { ArtifactMenu, useAddingTag, type ArtifactActions } from "./ArtifactMenu";
 import { ArtifactProject } from "./ArtifactProject";
+import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { ArtifactTags } from "./ArtifactTags";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 
-export interface ArtifactTableRowProps {
+/**
+ * Which columns a list has. One that no artifact on the page fills is left out
+ * for every row alike, so the rest still stand under each other.
+ */
+export interface ArtifactColumns {
+  readonly tags: boolean;
+  readonly shared: boolean;
+}
+
+export function artifactColumns(entries: ReadonlyArray<ArtifactLibraryEntry>): ArtifactColumns {
+  return {
+    tags: entries.some((entry) => (entry.tags ?? []).length > 0),
+    shared: entries.some((entry) => entry.shared),
+  };
+}
+
+export interface ArtifactTableRowProps extends ArtifactActions {
   readonly entry: ArtifactLibraryEntry;
   readonly observedAt: string;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
-  readonly onExport?: (entry: ArtifactLibraryEntry) => void;
-  readonly onSync?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
-  readonly onRestore?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
-  /** The row stands where every artifact is of one Project, and says when it changed instead. */
+  readonly columns: ArtifactColumns;
+  /** The row stands where every artifact is of one Project. */
   readonly withoutProject?: boolean;
-  readonly onTagAdd?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
-  readonly onTagRemove?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
-}
-
-/** The column names, drawn once over each list; every row says the same in its own words. */
-export function ArtifactTableHead() {
-  return (
-    <div aria-hidden="true" className="surface-table__head artifact-table__head">
-      <span>Name</span>
-      <span>Tags</span>
-      <span>Shared</span>
-      <span>Edited</span>
-      <span />
-    </div>
-  );
 }
 
 /**
- * One artifact as a row of the library's List view. The open button is the
- * name column alone: the tags, the sync state and the export controls are real
- * buttons of their own, and a button cannot hold a button, so they sit beside
- * it in the row's grid and the open button's description carries the facts.
+ * One artifact as a row of the library's List view, on the shared list row: its
+ * kind's mark, its name, then its facts in columns. The open button is named for
+ * the artifact alone, and its description carries the facts.
  */
 export function ArtifactTableRow(props: ArtifactTableRowProps) {
-  const { entry } = props;
+  const { columns, entry } = props;
   const rowId = useId();
+  const tagging = useAddingTag();
+  const tags = entry.tags ?? [];
   return (
-    <li className="surface-table__row artifact-table-row">
-      <OctantButton
-        // Named for the artifact alone; where it lives, whether it is shared
-        // and when it changed are its description.
-        aria-describedby={`${rowId}-meta ${rowId}-share ${rowId}-edited`}
-        aria-label={entry.title}
-        className="surface-table__open artifact-table-row__open"
-        onClick={() => props.onOpen(entry)}
-        type="button"
-        variant="bare"
-      >
-        <ArtifactKindMark kind={entry.kind} />
-        <span className="artifact-table-row__name">
-          <span className="oct-row-label surface-table__label">{entry.title}</span>
-          <span className="oct-meta surface-table__meta" id={`${rowId}-meta`}>
-            {props.withoutProject === true ? (
-              `${KIND_LABEL[entry.kind]} · ${artifactEditedAgo(String(entry.updatedAt), props.observedAt)}`
-            ) : (
-              <>
-                <ArtifactProject entry={entry} /> · {KIND_LABEL[entry.kind]}
-              </>
-            )}
+    <li className="artifact-row">
+      <div className="page-row">
+        <OctantButton
+          aria-describedby={`${rowId}-place ${rowId}-share ${rowId}-edited`}
+          aria-label={entry.title}
+          className="page-row__open"
+          onClick={() => props.onOpen(entry)}
+          type="button"
+          variant="bare"
+        >
+          <ArtifactKindMark kind={entry.kind} />
+          <span className="page-row__title artifact-row__name" title={entry.title}>
+            {entry.title}
           </span>
-        </span>
-      </OctantButton>
-      {/* Always drawn, so a row with no tags and no tag editing keeps its
-          cells under their heads instead of sliding one column left. */}
-      <span className="artifact-table-row__tags">
-        {(entry.tags ?? []).length > 0 ? null : (
-          <span className="artifact-table-row__no-tags">
-            <EmptyCell spoken="No tags" />
+          <span className="artifact-row__place" id={`${rowId}-place`}>
+            {props.withoutProject === true ? null : (
+              <span className="page-row__meta page-row__meta--project">
+                <span>
+                  <ArtifactProject entry={entry} />
+                </span>
+              </span>
+            )}{" "}
+            <span className="page-row__meta artifact-row__kind">
+              <span>{KIND_LABEL[entry.kind]}</span>
+            </span>
           </span>
-        )}
-        <ArtifactTags
-          tags={entry.tags ?? []}
-          variant="row"
-          {...(props.onTagAdd === undefined
-            ? {}
-            : { onAdd: (tag) => props.onTagAdd?.(entry.canvasId, tag) })}
-          {...(props.onTagRemove === undefined
-            ? {}
-            : { onRemove: (tag) => props.onTagRemove?.(entry.canvasId, tag) })}
-        />
-      </span>
-      <span className="artifact-table-row__share" id={`${rowId}-share`}>
-        {entry.shared ? (
-          <>
-            <Link aria-hidden="true" size={12} />
-            Shared
-          </>
-        ) : (
-          <>
-            <Lock aria-hidden="true" size={12} />
-            Private
-          </>
-        )}
-      </span>
-      <AgeCell
-        at={String(entry.updatedAt)}
-        className="artifact-table-row__edited"
-        id={`${rowId}-edited`}
-        now={Date.parse(props.observedAt)}
-        // The column head says Edited; a screen reader hears the cell as the
-        // row's description, so it hears the word there.
-        spoken="Edited"
-      />
-      <span className="artifact-table-row__aside">
+        </OctantButton>
+        {columns.tags || tagging.adding ? (
+          <span className="artifact-row__tags">
+            <ArtifactTags
+              adding={tagging.adding}
+              onAddingChange={tagging.setAdding}
+              tags={tags}
+              variant="row"
+              {...(props.onTagAdd === undefined
+                ? {}
+                : { onAdd: (tag) => props.onTagAdd?.(entry.canvasId, tag) })}
+              {...(props.onTagRemove === undefined
+                ? {}
+                : { onRemove: (tag) => props.onTagRemove?.(entry.canvasId, tag) })}
+            />
+          </span>
+        ) : null}
         <ArtifactSyncStatus
           {...(entry.syncStatus === undefined ? {} : { status: entry.syncStatus })}
           {...(entry.deletedOn === undefined ? {} : { deletedOn: entry.deletedOn })}
@@ -123,28 +97,18 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
           }
           title={entry.title}
         />
-        {props.onExport === undefined ? null : (
-          <OctantButton
-            className="artifact-table-row__action"
-            onClick={() => props.onExport?.(entry)}
-            type="button"
-            variant="ghost"
-          >
-            Export…
-          </OctantButton>
-        )}
-        {props.onSync === undefined || entry.writtenOn === undefined ? null : (
-          <OctantButton
-            aria-label={`Versions of ${entry.title}`}
-            className="artifact-table-row__action"
-            onClick={() => props.onSync?.(entry.canvasId)}
-            type="button"
-            variant="ghost"
-          >
-            Versions…
-          </OctantButton>
-        )}
-      </span>
+        {columns.shared ? (
+          <span className="artifact-row__share">
+            {entry.shared ? <ArtifactShared id={`${rowId}-share`} /> : null}
+          </span>
+        ) : null}
+        <span className="page-row__age" id={`${rowId}-edited`}>
+          <ArtifactEdited at={String(entry.updatedAt)} observedAt={props.observedAt} />
+        </span>
+        <span className="page-row__actions page-row__actions--quiet">
+          <ArtifactMenu {...props} className="artifact-row__menu" tagging={tagging} />
+        </span>
+      </div>
     </li>
   );
 }

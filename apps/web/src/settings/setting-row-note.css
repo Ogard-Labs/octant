@@ -7,11 +7,10 @@
 .setrow-note {
   grid-column: 1;
   min-width: 0;
-  margin-top: 2px;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-detail);
+  line-height: var(--oct-line-meta);
 }
 
 .setrow-note > .setrow-hint {
@@ -25,18 +24,20 @@
 }
 
 /* A pointer target of 24px, 44px on touch, without growing the line: the
-   summary's own padding makes the height and the margin gives it back. 24px is
-   the least it takes: some carry words, which a fixed width broke over three
-   lines on top of the sentence beside them. */
+   margin gives back what stands over and under the sentence's own line, so the
+   glyph is centred on it, on whole pixels. 24px is the least it takes: some
+   carry words, which a fixed width broke over three lines on top of the
+   sentence beside them. */
 .setrow-more__summary {
+  --setrow-more-target: 24px;
   display: inline-flex;
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--setrow-more-target);
   justify-content: center;
-  margin-block: -5px;
+  margin-block: round(calc((var(--oct-line-meta) - var(--setrow-more-target)) / 2), 1px);
   margin-inline: -4px 0;
   border-radius: var(--oct-radius-sm);
-  vertical-align: middle;
+  vertical-align: top;
 }
 
 .setrow-more__summary:hover,
@@ -61,7 +62,6 @@
 /* Touch keeps the 16px dot but widens the hit area to the 44px target. */
 @media (pointer: coarse) {
   .setrow-more__summary {
-    min-height: 44px;
-    margin-block: -14px;
+    --setrow-more-target: 44px;
   }
 }

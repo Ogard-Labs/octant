@@ -1,10 +1,9 @@
 import "../styles/thread-plan.css";
-import { Check, ChevronDown, Circle, CircleX, Clock } from "../ui/icons";
+import { ChevronDown, Circle } from "../ui/icons";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { StatusMark } from "../ui/StatusMark";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { ReplyDetailContext, useReplyDisclosures } from "./replyDetail";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 
@@ -39,7 +38,7 @@ const TASK_MARKS: Readonly<
   failed: { glyph: "x-circle", tone: "negative" },
 };
 
-/** One task's mark in the Tasks panel: an empty ring until the task is taken up. */
+/** One task's mark wherever tasks are listed: an empty ring until the task is taken up. */
 export function TaskMark(props: { readonly state: ThreadTaskRow["state"] }) {
   return props.state === "pending" ? (
     <span aria-hidden="true" className="status-mark" data-tone="neutral">
@@ -48,25 +47,6 @@ export function TaskMark(props: { readonly state: ThreadTaskRow["state"] }) {
   ) : (
     <StatusMark state={TASK_MARKS[props.state]} />
   );
-}
-
-/**
- * The mark for one task's state: the same vocabulary the transcript's own rows
- * use, so a running task spins the way a running tool does.
- */
-function taskIcon(state: ThreadTaskRow["state"]): ReactNode {
-  switch (state) {
-    case "running":
-      return <OctantSpinner size={16} />;
-    case "waiting":
-      return <Clock aria-hidden="true" size={16} />;
-    case "completed":
-      return <Check aria-hidden="true" size={16} />;
-    case "failed":
-      return <CircleX aria-hidden="true" size={16} />;
-    case "pending":
-      return <Circle aria-hidden="true" size={16} />;
-  }
 }
 
 const TASK_STATE_WORDS: Readonly<Record<ThreadTaskRow["state"], string>> = {
@@ -109,7 +89,9 @@ function taskItem(task: ThreadTaskRow, index: number, running: boolean): ReactNo
       <span aria-hidden="true" className="thread-tasks__index">
         {index + 1}.
       </span>
-      <span className="thread-tasks__mark">{taskIcon(drawnTaskState(task, running))}</span>
+      <span className="thread-tasks__mark">
+        <TaskMark state={drawnTaskState(task, running)} />
+      </span>
       <span className="thread-tasks__summary">{taskWording(task, running)}</span>
       {/* The mark is drawn for the eye only, so the state is said in words. */}
       <span className="sr-only">, {taskStateWords(task, running)}</span>
@@ -244,7 +226,9 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
         type="button"
         variant="ghost"
       >
-        <span className="thread-tasks__header-icon">{taskIcon(state)}</span>
+        <span className="thread-tasks__header-icon">
+          <TaskMark state={state} />
+        </span>
         <span>
           {completed} of {tasks.length} tasks completed
         </span>

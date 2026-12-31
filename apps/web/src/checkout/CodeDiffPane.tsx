@@ -266,7 +266,6 @@ function ChangesUnreadable(props: {
     <CheckoutUnreadable
       {...(props.onRetry === undefined ? {} : { onRetry: props.onRetry })}
       reason={props.message}
-      tool="review"
     />
   );
 }
@@ -790,7 +789,8 @@ function AvailableDiff(
                 })}
           >
             <strong>
-              {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
+              {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"}
+              <span className="code-diff-pane__changed"> changed</span>
             </strong>
             {totals === undefined ? null : (
               <>
@@ -812,19 +812,17 @@ function AvailableDiff(
               ? null
               : ` · ${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} not shown`}
           </span>
-          <span className="code-diff-pane__trail">
-            {props.statusTrail}
-            {props.info === undefined ? null : (
-              <OctantIconButton className="code-diff-pane__info" label={props.info}>
-                <Info aria-hidden="true" size={16} />
-              </OctantIconButton>
-            )}
-          </span>
+          <span className="code-diff-pane__trail">{props.statusTrail}</span>
         </div>
         <span className="code-diff-pane__end">
+          {props.info === undefined ? null : (
+            <OctantIconButton label={props.info}>
+              <Info aria-hidden="true" size={16} />
+            </OctantIconButton>
+          )}
           {toolbarSlot === undefined && !barHosted ? controls : null}
           {props.onCommit === undefined || files.length === 0 ? null : (
-            <OctantButton onClick={props.onCommit} size="sm" type="button">
+            <OctantButton onClick={props.onCommit} type="button" variant="secondary">
               Commit
             </OctantButton>
           )}
@@ -851,7 +849,7 @@ function AvailableDiff(
           <strong>{props.staleNotice.message}</strong>
           <OctantButton
             size="sm"
-            variant="outline"
+            variant="secondary"
             onClick={props.staleNotice.onRefresh}
             type="button"
           >
@@ -1051,7 +1049,7 @@ function AvailableDiff(
               selected.nonUtf8Path !== true ? (
                 <OctantButton
                   size="default"
-                  variant="outline"
+                  variant="secondary"
                   type="button"
                   onClick={() => readProviderFile(selected.path)}
                 >
@@ -1068,7 +1066,7 @@ function AvailableDiff(
               selected.nonUtf8Path === true ? null : (
                 <OctantButton
                   size="default"
-                  variant="outline"
+                  variant="secondary"
                   onClick={() => props.onOpenFile?.(selected.path)}
                   type="button"
                 >

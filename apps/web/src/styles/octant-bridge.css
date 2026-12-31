@@ -124,6 +124,12 @@
     transparent
   );
 
+  /* A line between the parts of a page. At rest room and tone part them, so it
+     is clear, and it comes back with more contrast (below). It is always drawn
+     as a real border, which forced colours show by themselves. It is the line
+     meant where a page's or Settings' styles speak of one. */
+  --oct-part-line: transparent;
+
   /* ─── motion ────────────────────────────────────────────────────────
      Colour settles faster than geometry, so hover feels immediate while
      a lift or a disclosure still reads as movement. */
@@ -170,12 +176,13 @@
      design system uses. */
   --oct-success-fg: var(--octant-success-text);
   --oct-danger-fg: var(--octant-danger-text);
-  /* In progress reads the palette's blue and never the accent, so choosing
-     an accent swatch leaves a working thread's colour alone. */
-  --oct-in-progress: var(--octant-palette-blue);
+  /* Work under way has a blue of its own, on its mark. What waits, what is
+     done and what went wrong have theirs, and an accent swatch leaves all four
+     alone. */
+  --oct-in-progress: var(--octant-progress-text);
   /* Held until the person acts (an ask, an approval, a reached limit) is the
-     warning role's ink, read from the theme directly. Where it needs a ground,
-     this is the whole of it: a tint of at most 10% and no amber border. */
+     warning role's ember, read from the theme directly. Where it needs a
+     ground, this is the whole of it: a tint of at most 10% and no border. */
   --oct-held-mark: oklch(from var(--octant-warning-text) max(l, 0.6) calc(c * 1.25) h);
   --oct-held-wash: color-mix(in oklab, var(--octant-warning-text) 10%, transparent);
 
@@ -233,8 +240,12 @@
   --oct-focus-ring:
     0 0 0 1px var(--octant-workspace), 0 0 0 2px color-mix(in srgb, var(--oct-fg) 62%, transparent);
   /* The theme role is an opaque hex by contract, so the wash is mixed here:
-     applying it directly painted a solid black sheet behind every dialog. */
-  --oct-scrim: color-mix(in srgb, var(--octant-scrim) 62%, transparent);
+     applying it directly painted a solid black sheet behind every dialog. A
+     light page is set back by far less than a dark one. */
+  --oct-scrim: light-dark(
+    color-mix(in srgb, var(--octant-scrim) 24%, transparent),
+    color-mix(in srgb, var(--octant-scrim) 46%, transparent)
+  );
 
   /* Chart chrome, derived so it tracks the theme. The grid stays
      fainter than border-soft: a gridline is a reading aid and must
@@ -250,6 +261,10 @@
   --oct-font-body: var(--octant-ui-font-family);
   --oct-font-transcript: var(--octant-ui-font-family);
   --oct-font-mono: var(--octant-editor-font-family);
+}
+
+html[data-octant-increased-contrast="true"] {
+  --oct-part-line: var(--octant-border-strong);
 }
 
 html[data-octant-theme-mode="light"] {
@@ -310,7 +325,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --octant-control: color-mix(in srgb, var(--oct-wash-ink) 7%, transparent);
   --octant-control-hover: color-mix(in srgb, var(--oct-wash-ink) 11%, transparent);
   --octant-control-pressed: color-mix(in srgb, var(--oct-wash-ink) 15%, transparent);
-  --secondary: var(--octant-control);
   --muted: var(--octant-control);
   --accent: var(--octant-control-hover);
   --oct-surface-warm: var(--octant-control);
@@ -322,7 +336,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      theme's page. Keep `--input` on `--octant-border-strong` so form fields
      keep their contrast edge on translucent glass. */
   --oct-success-soft: color-mix(in oklab, var(--oct-success-fg) 14%, transparent);
-  --oct-accent-soft: color-mix(in oklab, var(--oct-accent-fg) 14%, transparent);
 
   /* The composer and the person's messages: a light veil of the page colour
      for legibility over the ground, then a tint of the foreground, so the
@@ -332,20 +345,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --oct-glass-chrome: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
 }
 
-/* A switch's track at rest on translucent glass uses the pressed tint directly
-   instead of lowering `--input` for every text field. */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .octant-switch[data-slot="switch"][data-unchecked] {
-  background: var(--octant-control-pressed);
-}
-
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
-   navigation and menu rows from 32px to 28px, the Settings section row from 52px to
+   navigation and menu rows from 32px to 28px, the Settings section row from 58px to
    44px (and a row's padding with it), a list page's row by the same 8px, and
-   the thread's gutter from 40px to 32px. Controls stay 28px: density changes room,
-   never what is pressed. The values hang on properties so a feature stylesheet
+   the thread's gutter from 40px to 32px. Controls keep their height: density changes
+   room, never what is pressed. The values hang on properties so a feature stylesheet
    reads one name and never a density. */
 html[data-octant-density="compact"] {
   --oct-nav-row-h: 28px;
@@ -361,7 +366,7 @@ html[data-octant-density="compact"] {
 html[data-octant-density="spacious"] {
   --oct-nav-row-h: 36px;
   --oct-thread-gutter: 48px;
-  --oct-settings-section-row-h: 60px;
+  --oct-settings-section-row-h: 64px;
   --oct-settings-row-pad: 16px;
   --oct-list-row-step: 8px;
   --oct-list-row-pad: 12px;
@@ -372,6 +377,14 @@ html[data-octant-density="spacious"] {
   html[data-octant-density="compact"] {
     --oct-list-row-step: 0px;
     --oct-list-row-pad: 8px;
+  }
+}
+/* Rows that touch each other cannot share a target, so they are as tall as one. */
+@media (pointer: coarse) {
+  :root {
+    --oct-row-h: 44px;
+    --oct-menu-row-h: 44px;
+    --oct-menu-row-two-h: 52px;
   }
 }
 

@@ -62,7 +62,7 @@ export function OctantDialogHeader(props: OctantDialogHeaderProps) {
 }
 
 export interface OctantDialogFooterProps {
-  /** The answers: the dismissing one outlined first, the acting one last. */
+  /** The answers: the dismissing one first, the acting one last and solid. */
   readonly children: ReactNode;
   /**
    * Why the acting answer is held back, in one line at the footer's leading

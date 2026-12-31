@@ -12,7 +12,7 @@ export function CanvasDownloadNotes(props: {
 }) {
   return (
     <div className="canvas-export__notes">
-      <p className="canvas-export__note">{props.children}</p>
+      <p className="artifact-panel__note">{props.children}</p>
       <OctantCollapsible
         chevronSize={12}
         summary="What the file holds"

@@ -5,9 +5,11 @@ import {
   OctantMenu,
   type OctantMenuAction,
   type OctantMenuActionChoices,
+  type OctantMenuProps,
 } from "../ui/base/OctantMenu";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { useComposerMenuActions } from "./ComposerMenuActions";
+import { composerPopupOffset } from "./composerPopupOffset";
 import { WindowCaptureDialog, windowCaptureBridge } from "./WindowCaptureDialog";
 
 export interface ComposerAttachButtonProps {
@@ -101,6 +103,7 @@ function menuRows(actions: ReadonlyArray<ComposerThreadAction>): ReadonlyArray<O
  */
 export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   const input = useRef<HTMLInputElement>(null);
+  const plus = useRef<HTMLButtonElement>(null);
   const inputId = useId();
   const [capturing, setCapturing] = useState(false);
   const capture = windowCaptureBridge(window.octantHost);
@@ -110,7 +113,12 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   const threadActions = [...(props.threadActions ?? []), ...registered];
   const showing = threadActions.some((action) => action.showing === true);
   const ghost = octantButtonClassName({ variant: "ghost", size: "icon" });
-  const plusClassName = showing ? `${ghost} composer-plus--showing` : ghost;
+  const plusMenu: Pick<OctantMenuProps, "sideOffset" | "triggerClassName" | "triggerRef"> = {
+    sideOffset: ({ positioner, side }) =>
+      side === "top" ? composerPopupOffset(plus.current, positioner.height) : 4,
+    triggerClassName: showing ? `${ghost} composer-plus--showing` : ghost,
+    triggerRef: plus,
+  };
   function canChoose(): boolean {
     if (props.busy === true) return false;
     if (props.refusedReason === undefined) return true;
@@ -129,6 +137,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
         : "Thread actions";
     return (
       <OctantMenu
+        {...plusMenu}
         // The draft's actions alone need no row to stand behind.
         actions={
           draftAlone
@@ -140,7 +149,6 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
         onValueChange={() => {}}
         selectionMode="action"
         trigger={<Plus aria-hidden="true" size={16} />}
-        triggerClassName={plusClassName}
         triggerDisabled={props.busy === true}
         triggerLabel={name}
         triggerTitle={name}
@@ -186,6 +194,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
       ) : (
         <>
           <OctantMenu
+            {...plusMenu}
             actions={menuRows(threadActions)}
             actionsContinueItems
             items={[
@@ -211,7 +220,6 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             }}
             selectionMode="action"
             trigger={<Plus aria-hidden="true" size={16} />}
-            triggerClassName={plusClassName}
             triggerDisabled={props.busy === true}
             triggerLabel={
               threadActions.length === 0 ? "Add attachment" : "Add attachment or thread action"

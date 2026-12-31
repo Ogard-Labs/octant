@@ -27,6 +27,8 @@ export interface BrowserProfileControlProps {
    * name, Private included (a bare eye-off glyph said nothing until hovered).
    */
   readonly iconOnly?: boolean;
+  /** False where the toolbar has no room for the whole name: the icon stands alone. */
+  readonly named?: boolean;
   /** A sentence added to the icon's tooltip, such as what the agent may do with the page. */
   readonly description?: string;
   /**
@@ -175,7 +177,9 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
             props.iconOnly === true ? (
               <>
                 {iconOf(props.profile)}
-                <span className="browser-workspace__profile-name">{label(props.profile)}</span>
+                {props.named === false ? null : (
+                  <span className="browser-workspace__profile-name">{label(props.profile)}</span>
+                )}
               </>
             ) : (
               <>
@@ -189,7 +193,7 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
           }
           triggerClassName={
             props.iconOnly === true
-              ? `${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button browser-workspace__profile--named`
+              ? `${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button${props.named === false ? "" : " browser-workspace__profile--named"}`
               : "browser-profile-control"
           }
           triggerDisabled={props.disabled === true}

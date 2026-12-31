@@ -444,7 +444,7 @@ export function PullRequestsScreen(props: {
           flexGrow: 1,
         },
         // A computer out of reach is a failure, not a wait on the person: it
-        // takes the negative ink, as its row does on Home, never amber.
+        // takes the negative ink, as its row does on Home, never ember.
         warning: {
           minHeight: FILTER_WORD.height,
           flexDirection: "row",
@@ -469,8 +469,8 @@ export function PullRequestsScreen(props: {
           paddingHorizontal: space.sm,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.surfaceElevatedSolid,
+          borderColor: colors.edge,
+          backgroundColor: colors.instrumentWell,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },
@@ -743,7 +743,6 @@ export function PullRequestsScreen(props: {
         ))}
         {firstRead || groups.length > 0 ? null : (
           <EmptyPlace
-            icon="git-pull-request-outline"
             text={
               transports.length === 0
                 ? MOBILE_COPY.pullRequestsNoHosts

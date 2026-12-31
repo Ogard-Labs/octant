@@ -158,7 +158,13 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
                   ? preview.reason
                   : undefined;
               return (
-                <OctantField key={label}>
+                <OctantField
+                  className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-4"
+                  key={label}
+                >
+                  <span aria-hidden="true" className="text-[length:var(--oct-text-detail)]">
+                    {label}
+                  </span>
                   <OctantSelectField
                     aria-label={label}
                     {...(wrong === undefined
@@ -178,7 +184,7 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
                     }}
                   />
                   {choice === undefined || wrong === undefined ? null : (
-                    <OctantFieldError id={problemId}>
+                    <OctantFieldError className="col-start-2" id={problemId}>
                       {wrong === "duplicate"
                         ? `${labelFor(choice)} is selected twice. Choose a different pair.`
                         : wrong === "stale"

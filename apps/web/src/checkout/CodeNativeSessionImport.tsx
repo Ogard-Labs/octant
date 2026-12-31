@@ -200,7 +200,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
           <OctantButton
             type="button"
             size="sm"
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               stopping.current = true;
             }}
@@ -212,7 +212,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
             <OctantButton
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={() => void importAll()}
             >
               Import all

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -128,17 +126,64 @@ describe("OctantNumberStepper as a field", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps a Settings field's unit level with the field while the range's note stands under it", () => {
-    // The note joins the field's box as a second row, so the unit's slot is as
-    // tall as the field and not as the box.
-    const sheet = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-    const slot =
-      /\.settings-view \.octant-number-field > \.octant-number-field__suffix \{([^}]*)\}/u.exec(
-        sheet,
-      )?.[1];
-    expect(slot).toContain("inset-block-start: 0;");
-    expect(slot).toContain("height: var(--oct-settings-control-height, var(--oct-field-height));");
-    expect(slot).not.toMatch(/inset-block:/u);
+  it("stands a number and its unit in one box, with the range's note under it", async () => {
+    const user = userEvent.setup();
+    render(
+      <OctantNumberStepper
+        field
+        label="Threads"
+        max={99}
+        min={1}
+        onChange={vi.fn()}
+        suffix="threads"
+        value={4}
+      />,
+    );
+    const input = screen.getByRole("spinbutton", { name: "Threads" });
+    const unit = screen.getByText("threads");
+    const box = input.closest(".octant-number-field__box");
+    expect(box).toContainElement(unit);
+
+    await user.clear(input);
+    await user.type(input, "999");
+    expect(box).toHaveAttribute("data-invalid", "true");
+    expect(box).not.toContainElement(screen.getByRole("alert"));
+  });
+
+  it("puts the caret in the number when its unit is pressed", async () => {
+    const user = userEvent.setup();
+    render(
+      <OctantNumberStepper
+        field
+        label="Threads"
+        max={99}
+        min={1}
+        onChange={vi.fn()}
+        suffix="threads"
+        value={4}
+      />,
+    );
+
+    await user.click(screen.getByText("threads"));
+
+    expect(screen.getByRole("spinbutton", { name: "Threads" })).toHaveFocus();
+  });
+
+  it("keeps a read-only value in the same box", () => {
+    render(
+      <OctantNumberStepper
+        field
+        label="Threads"
+        max={99}
+        min={1}
+        onChange={vi.fn()}
+        readOnlyText="No limit"
+        value={4}
+      />,
+    );
+    const input = screen.getByRole("textbox", { name: "Threads" });
+    expect(input).toHaveValue("No limit");
+    expect(input.closest(".octant-number-field__box")).not.toBeNull();
   });
 
   it("names the bottom of the range only once a low number is committed", async () => {

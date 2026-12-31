@@ -58,20 +58,20 @@
   .workspace-layer > .right-utility-dock[data-sheet="true"],
   .workspace-pane__environment > .floating-environment[data-placement="thread"] {
     width: 100%;
+    border-bottom-color: var(--oct-part-line);
     border-left: 0;
     border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* Environment's rows run to the edge its header runs to: short of it they
+     read as cut off. */
+  .floating-environment .floating-environment__body > * {
+    max-width: none;
   }
 
   .side-panel-bar > .side-panel-bar__close {
     margin-left: 0;
-  }
-}
-
-/* A phone is hardly wider than the width Environment's rows keep, so they run
-   to the edge its header runs to: short of it they read as cut off. */
-@media (max-width: 480px) {
-  .floating-environment .floating-environment__body > * {
-    max-width: none;
   }
 }
 

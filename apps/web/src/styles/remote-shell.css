@@ -292,10 +292,7 @@
 .remote-shell__device-panel {
   display: grid;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-4);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
+  padding-block: var(--oct-space-4);
 }
 
 /* A paired computer's Settings sections are the ones Settings draws, without
@@ -305,68 +302,19 @@
 .remote-shell__device-panel .settings-section-stack {
   --oct-settings-control: var(--oct-control-column);
   --oct-settings-control-height: var(--oct-field-height);
-  --oct-settings-row-inset: var(--oct-space-5);
+  --oct-settings-row-inset: 0px;
   --oct-settings-row-bleed: 0px;
 }
 
-.remote-shell__device-copy,
-.remote-shell__device-muted {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-leading-body);
-}
-
-/* The facts are rows: the name in the meta ink on the left, the value in the
-   primary ink beside it, a hairline between, as a fact list is in Settings. */
-.remote-shell__device-facts {
-  display: grid;
-  margin: 0;
-}
-
-.remote-shell__device-fact {
-  display: grid;
-  grid-template-columns: minmax(7rem, 0.5fr) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--oct-space-4);
-  padding: var(--oct-space-2) 0;
-}
-
-.remote-shell__device-fact + .remote-shell__device-fact {
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.remote-shell__device-fact dt {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  text-transform: none;
-}
-
-.remote-shell__device-fact dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-}
-
+/* What a person can do is parted from what they read. */
 .remote-shell__device-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
+  margin-block-start: var(--oct-space-4);
 }
 
 @media (max-width: 680px) {
   .remote-shell {
     width: 100%;
     padding: var(--oct-space-4);
-  }
-
-  .remote-shell__device-actions {
-    flex-direction: column;
-  }
-
-  .remote-shell__device-actions .window-no-drag {
-    width: 100%;
   }
 }
 
@@ -382,8 +330,7 @@ html[data-octant-increased-contrast="true"] .remote-shell__stale-banner {
   border-color: var(--oct-fg);
 }
 
-html[data-octant-increased-contrast="true"] .remote-shell__mode-panel,
-html[data-octant-increased-contrast="true"] .remote-shell__device-panel {
+html[data-octant-increased-contrast="true"] .remote-shell__mode-panel {
   border-color: var(--oct-fg-2);
 }
 

@@ -188,6 +188,18 @@ describe("the window's decisions", () => {
     expect(kinds()).toEqual({ count: 0 });
   });
 
+  it("tells what a finished reply suggests from what a turn waits for", () => {
+    const thread = { mode: "code", threadId: pendingIds.checkoutThread } as const;
+    const of = (...requests: ReturnType<typeof codeQuestion>[]) => {
+      const { decisions } = decisionsFixture({ requests, suggestions: [suggestion] });
+      const read = decisions.shared?.read;
+      if (!read) throw new Error("Expected a loaded read.");
+      return waitingDecisions(read, decisions.now, thread);
+    };
+    expect(of()).toEqual({ count: 1, suggested: true });
+    expect(of(codeQuestion())).toEqual({ count: 2, asks: "user-input" });
+  });
+
   it("counts cards in the active thread and distinct waiting threads across Inbox", () => {
     const earlier = decodeThreadPendingRequest({
       ...decision,

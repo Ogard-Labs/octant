@@ -27,6 +27,7 @@ import {
 } from "./coordinatorWorkersPanelStore";
 import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
+import "../styles/tool-parts.css";
 
 const BoardBranchDialog = lazy(() => import("./BoardBranchDialog"));
 
@@ -196,10 +197,13 @@ function Section(props: {
   const presentation = WORKER_STATE_PRESENTATION[props.state];
   return (
     <section aria-label={presentation.label} className="coordinator-workers-panel__section">
-      <h3 id={headingId}>
+      <div className="tool-part__head">
         <StatusMark state={presentation} />
-        {`${presentation.label} · ${String(props.rows.length)}`}
-      </h3>
+        <h3 className="tool-part__name" id={headingId}>
+          {presentation.label}
+        </h3>
+        <span className="tool-part__count">{props.rows.length}</span>
+      </div>
       {shown ? (
         <ul>
           {props.rows.map((row) => (

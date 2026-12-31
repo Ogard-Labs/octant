@@ -73,7 +73,7 @@ export function ProjectGithubLogin(props: {
       ) : (
         <>
           {choices.status === "ready" ? null : (
-            <OctantAlert tone="warning">
+            <OctantAlert layout="row" tone="warning">
               {choices.status === "signed-out"
                 ? "The saved login is signed out. Sign in again with gh or choose another login."
                 : choices.status === "unavailable"
@@ -138,7 +138,7 @@ export function ProjectGithubLogin(props: {
         </>
       )}
       {failed ? (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           Could not save the GitHub login. Check access again.
         </OctantAlert>
       ) : null}

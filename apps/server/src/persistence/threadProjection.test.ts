@@ -79,6 +79,7 @@ const checkout = {
   coordinatorBounds: { rounds: 2 },
   coordinatorDoneWhen: { items: [{ kind: "thread-done", threadId: otherId }] },
   unlinkedPullRequests: [{ owner: "team", repository: "project", number: 7, unlinkedAt: now }],
+  linkedPullRequests: [{ owner: "team", repository: "project", number: 8, linkedAt: now }],
   executionPolicy: "approval-gated",
   permissionPersistence: "current-session",
   deliveryTarget: {

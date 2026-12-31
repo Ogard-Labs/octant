@@ -16,6 +16,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import type { AutomationPermissionsPart } from "./BrowserAutomationPermissionsSection";
+import { absoluteTimeFormatter, exactTime } from "../lib/relativeTime";
 
 type Targets = Extract<
   BrowserUploadPermissionsResult,
@@ -200,7 +201,7 @@ export function BrowserUploadPermissionsSection(props: {
       settingId="browser-upload-permissions"
       label={`${permission.target.label} · ${permission.folder.label}`}
       scope="host"
-      description={`${permission.origin} · ${remainingFiles} file uses and ${mebibytes(remainingBytes)} remaining · Expires ${new Date(permission.expiresAt).toLocaleString()}`}
+      description={`${permission.origin} · ${remainingFiles} file uses and ${mebibytes(remainingBytes)} remaining · Expires ${absoluteTimeFormatter.format(permission.expiresAt)}`}
     >
       <div className="flex min-w-0 flex-col gap-2">
         <p className="break-all">{permission.files.map((file) => String(file.path)).join(", ")}</p>
@@ -393,7 +394,7 @@ export function BrowserUploadPermissionsSection(props: {
                     {review.permission.maxFiles} file uses · {mebibytes(review.permission.maxBytes)}
                   </dd>
                   <dt>Expires</dt>
-                  <dd>{new Date(review.permission.expiresAt).toLocaleString()}</dd>
+                  <dd>{exactTime(review.permission.expiresAt)}</dd>
                 </dl>
               )}
               <p>

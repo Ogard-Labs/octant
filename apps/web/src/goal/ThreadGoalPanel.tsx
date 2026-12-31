@@ -11,7 +11,7 @@ import {
   goalBudgetReading,
   type GoalBudgetDraft,
 } from "@octant/domain";
-import { TriangleAlert, ChevronRight, CloudOff, LoaderCircle, Shield, Target } from "../ui/icons";
+import { TriangleAlert, ChevronRight, CloudOff, StateWorking, Shield, Target } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -281,7 +281,7 @@ const STATUS_COPY: Record<Exclude<GoalStatus, "ready">, string> = {
 function StatusNote(props: { readonly status: Exclude<GoalStatus, "ready"> }) {
   const Icon =
     props.status === "loading"
-      ? LoaderCircle
+      ? StateWorking
       : props.status === "unauthorized"
         ? Shield
         : props.status === "unavailable"

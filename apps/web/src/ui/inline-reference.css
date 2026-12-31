@@ -86,13 +86,7 @@
 /* A family glyph carries its own size and is never scaled; only a project's
    own mark, which is not a drawing of the family, follows the text. */
 .inline-reference__glyph > :is(.project-mark, .project-icon) {
-  width: 1em;
-  height: 1em;
-}
-
-/* The share of the tile the letters fill in every 12px mark. */
-.inline-reference__glyph .project-mark__letters {
-  scale: calc(0.6 * var(--project-mark-fit));
+  --project-mark-box: round(1em, 1px);
 }
 
 .inline-reference__label {

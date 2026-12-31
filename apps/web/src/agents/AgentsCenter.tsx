@@ -17,7 +17,7 @@ import {
 } from "@octant/client-runtime/agent-run-client";
 import type { AgentMessageClient } from "@octant/client-runtime/agent-message-client";
 import { ActiveWorkView, type ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
-import { Bot, Ellipsis, Search } from "../ui/icons";
+import { Ellipsis, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { modelNameIn, SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
@@ -25,10 +25,10 @@ import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { ProjectNamed } from "../projects/ProjectMark";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { PageSection } from "../surface/PageSection";
-import { StateWord } from "../ui/StatusMark";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { StatusMark } from "../ui/StatusMark";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { StateCell } from "../surface/SurfaceTableCells";
-import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import {
   OctantMenuItem,
@@ -149,7 +149,9 @@ export function AgentsCenter(props: AgentsCenterProps) {
     const list = body.current;
     if (!(target instanceof HTMLElement) || list === null || list.closest("[hidden]") !== null)
       return;
-    if (target !== document.body && !list.contains(target)) return;
+    // The page's search and Filter stand in its bar, outside this list.
+    const page = list.closest(".surface") ?? list;
+    if (target !== document.body && !page.contains(target)) return;
     if (isBeingWrittenIn(target)) return;
     event.preventDefault();
     closeDetails();
@@ -206,7 +208,11 @@ export function AgentsCenter(props: AgentsCenterProps) {
   return (
     <Surface
       ariaLabel="Agents"
-      className="agents-center"
+      className={
+        view !== "active" && detailOpen && props.narrow !== true
+          ? "agents-center agents-center--split"
+          : "agents-center"
+      }
       // The graph and a run beside the list take the page's full width; the
       // list alone ends where every list does.
       measure={showGraph || (view !== "active" && detailOpen) ? "wide" : "list"}
@@ -227,6 +233,11 @@ export function AgentsCenter(props: AgentsCenterProps) {
               })}
         />
       }
+      {...(view === "active" ||
+      controller.list.status === "loading" ||
+      controller.list.status === "unavailable"
+        ? {}
+        : { foot: "Agents of the threads open in this window." })}
     >
       {props.activeWork !== undefined && view === "active" ? (
         <ActiveWorkView {...props.activeWork} />
@@ -239,10 +250,6 @@ export function AgentsCenter(props: AgentsCenterProps) {
   function renderRuns() {
     return (
       <>
-        {props.messagingClient === undefined ? null : (
-          <AgentMessagingFactsRow client={props.messagingClient} />
-        )}
-
         {controller.notice === undefined ? null : (
           <div className="agents-center__notice" role="status">
             <span>{controller.notice}</span>
@@ -274,14 +281,6 @@ export function AgentsCenter(props: AgentsCenterProps) {
                     : {})}
                 />
               )}
-              {controller.list.status === "loading" ||
-              controller.list.status === "unavailable" ? null : (
-                <p className="oct-meta agents-center__scope">
-                  {props.activeWork === undefined
-                    ? "Agents of the threads open in this window."
-                    : "Agents of the threads open in this window. Active work shows every thread."}
-                </p>
-              )}
               {showGraph &&
               controller.list.status !== "loading" &&
               controller.list.status !== "unavailable" &&
@@ -308,6 +307,9 @@ export function AgentsCenter(props: AgentsCenterProps) {
                   providerLabels={props.providerLabels ?? new Map()}
                   onSelect={(runId) => controller.select(runId)}
                 />
+              )}
+              {props.messagingClient === undefined ? null : (
+                <AgentMessagingFactsRow client={props.messagingClient} />
               )}
             </div>
           )}
@@ -368,11 +370,7 @@ function AgentsCenterToolbar(props: {
     controller.setModeFilter("all");
   };
   return (
-    <div
-      aria-label="Agents controls"
-      className="surface-toolbar surface-toolbar--table"
-      role="group"
-    >
+    <SurfaceTools label="Agents controls">
       <label className="surface-toolbar__search agents-center__search">
         <span className="sr-only">Search agent runs</span>
         <Search aria-hidden="true" size={16} />
@@ -424,7 +422,7 @@ function AgentsCenterToolbar(props: {
           </OctantMenuPortal>
         </OctantMenuRoot>
       )}
-    </div>
+    </SurfaceTools>
   );
 }
 
@@ -437,7 +435,6 @@ function AgentsCenterViewToggle(props: {
   return (
     <OctantToggleGroup<AgentsCenterView>
       aria-label="View"
-      className="agents-center__filters segmented"
       onValueChange={(value) => {
         const selected = value[0];
         if (selected !== undefined) props.onViewChange(selected);
@@ -449,7 +446,6 @@ function AgentsCenterViewToggle(props: {
           {...(props.narrow === true && filter.shortLabel !== undefined
             ? { "aria-label": filter.label }
             : {})}
-          className="agents-center__filter segment"
           key={filter.value}
           value={filter.value}
         >
@@ -541,12 +537,6 @@ function AgentsCenterListBody(props: {
       <div className="surface-page-empty">
         <OctantEmpty
           layout="line"
-          detail={
-            props.graph === true
-              ? "The graph draws each agent under the thread that started it."
-              : "Agents appear here when a thread hands off part of its work."
-          }
-          icon={<Bot size={24} />}
           title={props.graph === true ? "No agents to draw yet" : "No agent runs yet"}
         />
       </div>
@@ -620,6 +610,7 @@ function AgentRunRow(props: {
   const usage = usageCell(summary);
   const runTime = runTimeCell(summary, now);
   const selected = controller.selectedId === String(summary.runId);
+  const state = RUN_STATUS_PRESENTATION[summary.lifecycleStatus];
   return (
     <li data-selected={selected ? "true" : undefined}>
       <div className="page-row">
@@ -635,9 +626,12 @@ function AgentRunRow(props: {
           type="button"
           variant="bare"
         >
+          <StatusMark state={state} />
           <span className="page-row__title">
-            {summary.task}
-            <span className="oct-meta" id={`${rowId}-where`}>
+            <span className="page-row__name" title={summary.task}>
+              {summary.task}
+            </span>
+            <span className="page-row__line oct-meta" id={`${rowId}-where`}>
               {`${summary.parentThreadTitle} · `}
               <span className="agents-center-row__provider">
                 <RanOn providerLabels={props.providerLabels} route={summary.route} />
@@ -652,7 +646,9 @@ function AgentRunRow(props: {
             </span>
           )}
           <span className="page-row__meta page-row__meta--state" id={`${rowId}-state`}>
-            <StateWord state={RUN_STATUS_PRESENTATION[summary.lifecycleStatus]} />
+            <span className="state-word" data-tone={state.tone}>
+              {state.label}
+            </span>
           </span>
           <time
             className="page-row__age"
@@ -674,7 +670,7 @@ function AgentRunRow(props: {
               }
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Open thread
             </OctantButton>
@@ -761,14 +757,16 @@ function AgentsCenterDetail(props: {
   return (
     <section aria-label="Agent run details" className="agents-center-detail">
       <header className="agents-center-detail__header">
-        <h3 className="agents-center-detail__title">{props.summary.task}</h3>
-        <OctantButton
-          onClick={props.onBack}
-          type="button"
-          variant={props.narrow ? "secondary" : "ghost"}
-        >
-          {props.narrow ? "Back to list" : "Close details"}
-        </OctantButton>
+        <h2 className="agents-center-detail__title oct-subject-title">{props.summary.task}</h2>
+        {props.narrow ? (
+          <OctantButton onClick={props.onBack} type="button" variant="secondary">
+            Back to list
+          </OctantButton>
+        ) : (
+          <OctantIconButton label="Close details" onClick={props.onBack} variant="ghost">
+            <X aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
       </header>
 
       <p className="agents-center-detail__state">
@@ -792,7 +790,7 @@ function AgentsCenterDetail(props: {
               })
             }
             type="button"
-            variant="default"
+            variant="secondary"
           >
             Open thread
           </OctantButton>
@@ -908,21 +906,23 @@ function AgentsCenterDetail(props: {
           <p className="oct-meta" id={`${steerId}-hint`}>
             It reads the note at its next step.
           </p>
-          <OctantInput
-            aria-describedby={`${steerId}-hint`}
-            id={steerId}
-            onChange={(event) => setSteerMessage(event.target.value)}
-            value={steerMessage}
-          />
-          <OctantButton disabled={steerMessage.trim() === ""} type="submit" variant="secondary">
-            Send note
-          </OctantButton>
+          <div className="agents-center-detail__note">
+            <OctantInput
+              aria-describedby={`${steerId}-hint`}
+              id={steerId}
+              onChange={(event) => setSteerMessage(event.target.value)}
+              value={steerMessage}
+            />
+            <OctantButton disabled={steerMessage.trim() === ""} type="submit" variant="secondary">
+              Send note
+            </OctantButton>
+          </div>
         </form>
       ) : null}
 
       <dl className="agents-center-detail__facts">
         <div>
-          <dt>Parent thread</dt>
+          <dt>Thread</dt>
           <dd>{props.summary.parentThreadTitle}</dd>
         </div>
         <div>
@@ -932,7 +932,7 @@ function AgentsCenterDetail(props: {
           </dd>
         </div>
         <div>
-          <dt>Provider / model</dt>
+          <dt>Model</dt>
           <dd>
             {props.providerLabels.get(String(props.summary.route.requestedProviderInstanceId)) ??
               String(props.summary.route.requestedProviderInstanceId)}{" "}

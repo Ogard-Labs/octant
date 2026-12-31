@@ -109,7 +109,7 @@ export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
         ))}
       </ul>
       <OctantDialogFooter>
-        <OctantButton disabled={busy} onClick={requestClose} type="button" variant="outline">
+        <OctantButton disabled={busy} onClick={requestClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
       </OctantDialogFooter>

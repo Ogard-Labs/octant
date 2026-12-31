@@ -360,7 +360,7 @@ function MailAttachments(props: ReaderProps) {
     />
   ) : (
     <div>
-      <OctantButton variant="outline" onClick={() => setShow(true)}>
+      <OctantButton variant="secondary" onClick={() => setShow(true)}>
         Show attachments
       </OctantButton>
     </div>
@@ -694,7 +694,7 @@ function Selection(
                   {canCopy && (
                     <div>
                       <OctantButton
-                        variant="outline"
+                        variant="secondary"
                         disabled={display.enabled}
                         onClick={() => {
                           setEdit(base.content);
@@ -758,7 +758,7 @@ function Selection(
               )}
               {canCopy && !reviewFile && (
                 <OctantButton
-                  variant="outline"
+                  variant="secondary"
                   disabled={display.enabled || busy || changedAnchor}
                   onClick={() => setCopy(true)}
                 >
@@ -1024,13 +1024,13 @@ function NativeSelection(props: {
     <>
       <form
         noValidate
-        className="flex min-w-0 items-center gap-2"
+        className="flex min-w-0 flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (!disabled && anchor.trim()) props.onSelect(anchor.trim());
         }}
       >
-        <OctantField className="cloud-document-address min-w-0 flex-1">
+        <OctantField className="cloud-document-address min-w-0">
           <OctantFieldLabel htmlFor={id + "-anchor"}>{selectionLabels[edit.kind]}</OctantFieldLabel>
           <OctantInput
             id={id + "-anchor"}
@@ -1045,7 +1045,7 @@ function NativeSelection(props: {
             }
           />
         </OctantField>
-        <OctantButton type="submit" variant="outline" disabled={disabled || !anchor.trim()}>
+        <OctantButton type="submit" variant="secondary" disabled={disabled || !anchor.trim()}>
           Open selection
         </OctantButton>
       </form>

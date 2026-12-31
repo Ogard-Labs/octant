@@ -74,7 +74,7 @@ export function OctantConfirmDialog(props: OctantConfirmDialogProps) {
           disabled={props.pending}
           onClick={props.onCancel}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.cancelLabel ?? "Cancel"}
         </OctantButton>
@@ -83,7 +83,7 @@ export function OctantConfirmDialog(props: OctantConfirmDialogProps) {
             disabled={props.pending}
             onClick={props.onAlternate}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {props.alternateLabel}
           </OctantButton>

@@ -893,7 +893,6 @@ export function ThreadsScreen(props: {
             {nothingShown ? (
               <EmptyPlace
                 actions={transports.length > 0 && narrowed ? waysBack : undefined}
-                icon="chatbubbles-outline"
                 text={
                   transports.length === 0
                     ? MOBILE_COPY.inboxEmpty

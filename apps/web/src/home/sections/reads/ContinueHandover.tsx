@@ -47,7 +47,7 @@ export default function ContinueHandover({
     <>
       <OctantButton
         size="sm"
-        variant="outline"
+        variant="secondary"
         aria-label={"Continue Git handover from " + from}
         onClick={() => {
           setOpen(true);

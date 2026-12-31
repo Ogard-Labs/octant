@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { WindowNoticeContext, type WindowNotice } from "../shell/windowNotice";
-import { OpenInButtons, useOpenIn } from "./OpenInMenu";
+import { OpenInRow, useOpenIn } from "./OpenInMenu";
 
 const threadId = "20000000-0000-4000-8000-000000000001";
 
@@ -51,7 +51,7 @@ function EnvironmentContent(props: {
     threadId,
   });
   return props.shown === false || openIn.choices === undefined ? null : (
-    <OpenInButtons choices={openIn.choices} />
+    <OpenInRow choices={openIn.choices} />
   );
 }
 
@@ -69,16 +69,14 @@ describe("Open in", () => {
     expect(screen.queryByRole("menuitem", { name: "Zed" })).not.toBeInTheDocument();
   });
 
-  it("names both icon buttons and ends the pair with the chevron that opens the list", async () => {
+  it("is a row with the application's name in words, ended by the chevron that opens the list", async () => {
     render(<Environment applications={["finder", "vscode"]} hostBridge={bridge()} />);
 
     const group = await screen.findByRole("group", { name: "Open checkout in an application" });
     const primary = screen.getByRole("button", { name: "Open in Finder" });
     const chevron = screen.getByRole("button", { name: "Choose the application to open in" });
-    // Both stand at the end of the computer's row, not in a row of their own.
-    expect(group).toHaveClass("environment-item__actions");
-    expect(primary).not.toHaveClass("environment-row");
-    expect(chevron.querySelector("svg")).toHaveAttribute("width", "12");
+    expect(primary).toHaveTextContent(/^Open in Finder$/);
+    expect(chevron.closest(".environment-item__actions")).not.toBeNull();
     expect(within(group).getAllByRole("button")).toEqual([primary, chevron]);
   });
 

@@ -142,7 +142,7 @@ describe("AddProviderWizard", () => {
       within(steps)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["1Provider", "2Connect", "3Set up", "4Verify", "5Finish"]);
+    ).toEqual(["Provider", "Connect", "Set up", "Verify", "Finish"]);
     expect(within(steps).getAllByRole("listitem")[0]).toHaveAttribute("aria-current", "step");
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     // The footer says why Next waits.

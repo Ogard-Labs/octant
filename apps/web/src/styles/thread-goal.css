@@ -3,14 +3,14 @@
 .thread-goal {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--oct-space-2);
 }
 
 .thread-goal__create,
 .thread-goal__revise {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--oct-space-2);
   flex-wrap: wrap;
 }
 
@@ -218,8 +218,8 @@
 .goal-loop {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.5rem 0 0;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) 0 0;
   border-top: 1px solid var(--oct-border-soft);
 }
 
@@ -240,7 +240,7 @@
 
 .goal-loop__state {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--oct-space-2);
   align-items: baseline;
   margin: 0;
   font-size: var(--oct-text-sm);
@@ -254,23 +254,8 @@
 .goal-loop__burn {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: var(--oct-space-1);
   margin: 0;
-}
-
-.goal-loop__burn-bar {
-  display: block;
-  block-size: 0.35rem;
-  inline-size: 100%;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-surface-selected);
-  overflow: hidden;
-}
-
-.goal-loop__burn-fill {
-  display: block;
-  block-size: 100%;
-  background: var(--oct-meta);
 }
 
 .goal-loop__state[data-status="awaiting-approval"] .goal-loop__status,
@@ -281,5 +266,5 @@
 .goal-loop__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: var(--oct-space-1);
 }

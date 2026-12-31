@@ -175,7 +175,7 @@ export function OfficeEditorScope(props: {
               )}
             </div>
             <OctantDialogFooter>
-              <OctantButton type="button" variant="outline" onClick={close}>
+              <OctantButton type="button" variant="secondary" onClick={close}>
                 Cancel
               </OctantButton>
             </OctantDialogFooter>
@@ -189,10 +189,10 @@ export function OfficeEditorScope(props: {
 function FileText(props: { readonly label: string; readonly text: string }) {
   return (
     <OctantField>
-      <p className="oct-meta">{props.label}</p>
+      <p className="oct-meta font-medium">{props.label}</p>
       <p
         aria-label={props.label}
-        className="document-text-well max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere"
+        className="document-text-well document-text-well--field max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere"
         role="region"
         tabIndex={0}
       >
@@ -442,7 +442,9 @@ function ReviewOfficeEdit({
             <FileText label="Original" text={field.value} />
             {current !== undefined && <FileText label="Current file" text={current} />}
             <OctantField>
-              <OctantFieldLabel htmlFor={fieldId}>Proposed change</OctantFieldLabel>
+              <OctantFieldLabel className="oct-meta" htmlFor={fieldId}>
+                Proposed change
+              </OctantFieldLabel>
               <OctantTextarea
                 {...(selection.kind === "workbook"
                   ? { "aria-describedby": `${fieldId}-note` }
@@ -488,7 +490,7 @@ function ReviewOfficeEdit({
             Retry preview
           </OctantButton>
         )}
-        <OctantButton type="button" variant="outline" disabled={saving} onClick={close}>
+        <OctantButton type="button" variant="secondary" disabled={saving} onClick={close}>
           Cancel
         </OctantButton>
         {/* Once Save is over, the way on stands in its place. */}

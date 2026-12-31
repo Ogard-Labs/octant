@@ -81,7 +81,7 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
 
   return (
     <form
-      className="canvas-revise-form"
+      className="artifact-panel"
       data-testid="canvas-revise-form"
       noValidate
       onSubmit={(event) => {
@@ -103,7 +103,6 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
         aria-describedby={missing ? "canvas-revise-missing" : undefined}
         aria-invalid={missing ? true : undefined}
         aria-label="Revision prompt"
-        className="textarea"
         data-testid="canvas-revise-prompt"
         value={prompt}
         onChange={(event) => {
@@ -129,7 +128,7 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
             })}
       >
         {props.onCancel === undefined ? null : (
-          <OctantButton onClick={props.onCancel} type="button" variant="outline">
+          <OctantButton onClick={props.onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
         )}

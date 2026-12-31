@@ -94,7 +94,14 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
           onChangeText={setName}
           placeholder={MOBILE_COPY.promoteScratchNamePlaceholder}
           placeholderTextColor={colors.textTertiary}
-          style={[styles.input, { color: colors.textPrimary, borderColor: colors.hairlineStrong }]}
+          style={[
+            styles.input,
+            {
+              color: colors.textPrimary,
+              backgroundColor: colors.instrumentWell,
+              borderColor: colors.edge,
+            },
+          ]}
           testID="mobile-promote-scratch-name"
           value={name}
         />

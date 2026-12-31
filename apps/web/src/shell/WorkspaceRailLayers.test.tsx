@@ -321,13 +321,18 @@ describe("WorkspaceRailLayers", () => {
     );
     await user.click(await screen.findByRole("option", { name: /octant\/octant/ }));
     await screen.findByText("Catalogue search");
-    await user.click(screen.getByRole("button", { name: "Closed" }));
+    await user.click(screen.getByRole("button", { name: /^Filter/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Closed/ }));
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(issueReads).toBe(2));
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("region", { name: "GitHub issues" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Issues" }));
     expect(await screen.findByText("Catalogue search")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Closed", pressed: true })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^Filter/ }));
+    expect(
+      await screen.findByRole("menuitemradio", { name: /^Closed/, checked: true }),
+    ).toBeVisible();
     expect(issueReads).toBe(2);
   });
 

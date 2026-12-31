@@ -3689,6 +3689,30 @@ CREATE INDEX validation_evidence_authority_idx
     // the saved settings.
     sql: "SELECT 1;",
   },
+  {
+    version: 158,
+    name: "accept_landscape_backgrounds",
+    // Changes no table. The theme's application background gains three scenes
+    // and `strength`. An older build refuses both; advancing the version makes
+    // that build refuse the store instead of calling it damaged.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 159,
+    name: "accept_sea_landscapes",
+    // Changes no table. The theme's application background gains two scenes, the
+    // lighthouse and under the sea, that an older build refuses as it did the
+    // three before them.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 160,
+    name: "accept_linked_pull_requests",
+    // Changes no table. A thread's record gains the pull requests a person
+    // linked to it by hand, which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of losing the thread.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

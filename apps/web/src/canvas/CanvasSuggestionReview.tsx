@@ -296,7 +296,11 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
           canvasSuggestionChangeView(change, base, suggestion.definition),
         );
   return (
-    <div className="canvas-suggestion-review" data-testid="canvas-suggestion-review">
+    <div
+      className="canvas-suggestion-review"
+      data-dialog-body="true"
+      data-testid="canvas-suggestion-review"
+    >
       <OctantDialogHeader
         description={
           suggestion.stale
@@ -340,7 +344,8 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
                       {CHANGE_WORDS[view.change.kind]}
                     </span>
                     <span className="canvas-suggestion-review__label">{view.label}</span>
-                    {decision === undefined ? null : (
+                    {/* The answers below say which was given; a stale suggestion has none. */}
+                    {decision === undefined || !suggestion.stale ? null : (
                       <span className="canvas-suggestion-review__decision">
                         {decision === "accepted" ? "Accepted" : "Rejected"}
                       </span>
@@ -365,7 +370,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
                               }
                               size="sm"
                               type="button"
-                              variant={chosen || decision === undefined ? "outline" : "ghost"}
+                              variant={chosen || decision === undefined ? "secondary" : "ghost"}
                             >
                               {chosen ? <Check aria-hidden="true" size={12} /> : null}
                               {answer.word}
@@ -407,7 +412,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
           disabled={props.busy}
           onClick={() => props.onDecide({ kind: "all" }, "rejected")}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Reject all
         </OctantButton>

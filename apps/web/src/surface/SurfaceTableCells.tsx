@@ -16,7 +16,7 @@ function withClass(base: string, className: string | undefined): string {
 
 /**
  * What leads a row: the Project's mark, the provider's logo or the icon of its
- * kind, in one 20px column, so the names under one head start on one edge. It
+ * kind, in one 16px column, so the names under one head start on one edge. It
  * is decoration; the row's words name what it shows.
  */
 export function LeadingMark(props: { readonly children?: ReactNode; readonly className?: string }) {

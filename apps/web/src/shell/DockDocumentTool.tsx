@@ -122,9 +122,7 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
     return <OctantEmpty state="loading" title="Loading document" />;
   }
   if (load.kind === "unavailable") {
-    return (
-      <ToolUnavailable reason={load.message} title={toolCannotOpen("document")} tool="document" />
-    );
+    return <ToolUnavailable reason={load.message} title={toolCannotOpen("document")} />;
   }
   const shownPath = display.text(path);
   return (

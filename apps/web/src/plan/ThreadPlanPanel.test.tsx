@@ -156,7 +156,7 @@ describe("the plan panel", () => {
   it("does not offer a Propose plan form when the dock has no current artifact", () => {
     render(<ThreadPlanPanel artifactOnly controller={controller({ plan: null })} />);
 
-    expect(screen.getByText("This thread has no current plan artifact.")).toBeInTheDocument();
+    expect(screen.getByText("This thread has no plan now")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Propose plan" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Plan title" })).not.toBeInTheDocument();
   });

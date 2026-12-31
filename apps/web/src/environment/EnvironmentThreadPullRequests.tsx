@@ -1,5 +1,5 @@
 import "../styles/environment.css";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type {
   ThreadId,
   ThreadBoardPullRequestIdentity,
@@ -23,11 +23,13 @@ import {
   stackPlaceWords,
   type StackJoin,
 } from "../checkout/stackPlace";
+import type { CheckoutThreadRestOutcome } from "../checkout/useCheckoutThreadController";
+import { couldNot, WindowNoticeContext } from "../shell/windowNotice";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ArrowUpRight, Ellipsis } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { DiffStat } from "../ui/DiffStat";
+import { EnvironmentMore, EnvironmentNotShown } from "./EnvironmentGroup";
 
 type Summary = ThreadBoardPullRequestSummaries["items"][number];
 
@@ -111,29 +113,23 @@ function stateWord(summary: Summary): string | undefined {
   return shownMark(summary).label;
 }
 
-/** "19/26" while a pull request that can still merge has checks not yet passed. */
+/** "19 of 26" while a pull request that can still merge has checks not yet passed. */
 function checkCountWords(
   summary: Summary,
 ): { readonly short: string; readonly long: string } | undefined {
   if (checksWord(summary) === undefined) return undefined;
   const counts = summary.checkCounts;
   if (counts === undefined || counts.passed >= counts.total) return undefined;
-  return {
-    short: `${String(counts.passed)}/${String(counts.total)}`,
-    long: `${String(counts.passed)} of ${String(counts.total)} passed`,
-  };
+  const short = `${String(counts.passed)} of ${String(counts.total)}`;
+  return { short, long: `${short} passed` };
 }
 
-function lineCounts(
-  summary: Summary,
-): { readonly additions: number; readonly deletions: number; readonly spoken: string } | undefined {
+function lineCounts(summary: Summary): { readonly spoken: string } | undefined {
   const { additions, deletions } = summary;
   if (additions === undefined || deletions === undefined) return undefined;
   const added = additions.toLocaleString("en");
   const removed = deletions.toLocaleString("en");
   return {
-    additions,
-    deletions,
     spoken: `${added} ${additions === 1 ? "line" : "lines"} added, ${removed} removed`,
   };
 }
@@ -169,6 +165,15 @@ function staleWord(summary: Summary): string | undefined {
   return undefined;
 }
 
+function hasConflicts(summary: Summary): boolean {
+  return isInFlight(summary) && summary.mergeability === "conflicting";
+}
+
+/** Not merged or closed, or not known to be. */
+function isInFlight(summary: Summary): boolean {
+  return summary.state !== "merged" && summary.state !== "closed";
+}
+
 function rowName(summary: Summary): string {
   const review = reviewWord(summary);
   const state = stateWord(summary)?.toLowerCase() ?? "status unknown";
@@ -181,6 +186,7 @@ function rowName(summary: Summary): string {
     state,
     ...(checks === undefined ? [] : [`checks ${checksSaid(checks)}`]),
     ...(counts === undefined ? [] : [`checks ${counts.long}`]),
+    ...(hasConflicts(summary) ? ["has conflicts"] : []),
     ...(review === undefined ? [] : [review.toLowerCase()]),
     ...(lines === undefined ? [] : [lines.spoken]),
     ...(summary.readyToMerge ? ["ready to merge"] : []),
@@ -195,33 +201,30 @@ function reviewWord(summary: Summary): string | undefined {
 }
 
 /**
- * The words of the second line: the state in its colour, then the place in a
- * stack and the review. "No review" is left to the row's name, one in the merge
- * queue has had its review, and a row whose next step is Merge says it with
- * that button.
+ * The words after the number and the checks, and only those that change what a
+ * person does next. Open is said by the mark, passing checks by theirs, and
+ * "No review" and "Approved" by the row's name; one in the merge queue has had
+ * its review, and a row whose next step is Merge says it with that button.
  */
-function RowMeta(props: { readonly summary: Summary; readonly offersMerge: boolean }) {
-  const summary = props.summary;
-  const words = [
+function metaWords(summary: Summary, offersMerge: boolean): string {
+  const mark = shownMark(summary);
+  const state = stateWord(summary) ?? "Status unknown";
+  const reviewed =
+    offersMerge ||
+    summary.review === "none" ||
+    summary.review === "approved" ||
+    mark.tone === "queued";
+  return [
+    summary.state === "open" && state === mark.label && mark.tone === "open" ? undefined : state,
     summary.stack === undefined ? undefined : stackPlaceWords(summary.stack),
     summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`,
-    props.offersMerge || summary.review === "none" || shownMark(summary).tone === "queued"
-      ? undefined
-      : reviewWord(summary),
-    summary.readyToMerge && !props.offersMerge ? "Ready to merge" : undefined,
+    hasConflicts(summary) ? "Conflicts" : undefined,
+    reviewed ? undefined : reviewWord(summary),
+    summary.readyToMerge && !offersMerge ? "Ready to merge" : undefined,
     staleWord(summary),
   ]
     .filter((part): part is string => part !== undefined)
     .join(" \u00b7 ");
-  return (
-    // The row's name says all of this in one sentence.
-    <span aria-hidden="true" className="environment-thread-pr__meta">
-      <span data-forge-state={shownMark(summary).tone}>
-        {stateWord(summary) ?? "Status unknown"}
-      </span>
-      {words === "" ? null : ` \u00b7 ${words}`}
-    </span>
-  );
 }
 
 async function copyText(text: string): Promise<void> {
@@ -232,66 +235,64 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-/**
- * Rows shown before the list folds. A thread that worked through dozens of
- * pull requests would otherwise push every other Environment row out of view.
- * One row past it stays: folding a single row away saves no room.
- */
-const FOLDED_PULL_REQUESTS = 5;
+/** Open pull requests always in view; the rest stand behind "Show N more". */
+const PULL_REQUESTS_IN_VIEW = 5;
 
 /**
- * The thread's own pull requests over its life (open, draft, merged, closed),
- * with a separate line for the checks and the next action when applicable.
+ * The thread's own pull requests over its life. Those still on their way in
+ * stand in view; the merged and closed ones, and any open past five, stand
+ * behind one quiet row. With none on its way in, the newest one stays.
  */
 export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullRequestsProps) {
   const [showingAll, setShowingAll] = useState(false);
   const summaries = props.summaries;
   if (summaries === undefined || summaries.items.length === 0) return null;
-  const folds = summaries.items.length > FOLDED_PULL_REQUESTS + 1;
-  const shown =
-    folds && !showingAll ? summaries.items.slice(0, FOLDED_PULL_REQUESTS) : summaries.items;
+  const { items, hiddenCount } = summaries;
+  const inFlight = items.filter(isInFlight);
+  const inView = (inFlight.length === 0 ? items.slice(0, 1) : inFlight).slice(
+    0,
+    PULL_REQUESTS_IN_VIEW,
+  );
+  const folded = items.filter((summary) => !inView.includes(summary));
+  const list = (shown: ReadonlyArray<Summary>) =>
+    shown.map((summary, index) => (
+      <ThreadPullRequestRow
+        compact={!isInFlight(summary) && !inView.includes(summary)}
+        key={`${String(summary.identity.projectId)}:${summary.identity.repositoryOwner}/${summary.identity.repositoryName}#${String(summary.identity.number)}`}
+        onOpen={props.onOpen}
+        onOpenExternal={props.onOpenExternal}
+        onOpenOnGithub={props.onOpenOnGithub}
+        repositoryHost={props.repositoryHost}
+        stackJoin={stackJoin(shown, index)}
+        summary={summary}
+        threadId={props.threadId}
+      />
+    ));
   return (
     <div aria-label="Pull requests" className="environment-thread-prs" role="group">
-      <ul className="environment-thread-prs__list">
-        {shown.map((summary, index) => (
-          <ThreadPullRequestRow
-            key={`${String(summary.identity.projectId)}:${summary.identity.repositoryOwner}/${summary.identity.repositoryName}#${String(summary.identity.number)}`}
-            onOpen={props.onOpen}
-            onOpenExternal={props.onOpenExternal}
-            onOpenOnGithub={props.onOpenOnGithub}
-            repositoryHost={props.repositoryHost}
-            stackJoin={stackJoin(shown, index)}
-            summary={summary}
-            threadId={props.threadId}
-          />
-        ))}
-      </ul>
-      {/* As the sidebar folds a long thread list: one quiet row that opens the
-          rest and folds it back. */}
-      {folds ? (
-        <OctantButton
-          aria-expanded={showingAll}
-          className="environment-link environment-thread-prs__fold window-no-drag"
-          onClick={() => setShowingAll((current) => !current)}
-          type="button"
-          variant="bare"
-        >
-          {showingAll
-            ? "Show less"
-            : `Show more (${String(summaries.items.length - FOLDED_PULL_REQUESTS)})`}
-        </OctantButton>
-      ) : null}
-      {(folds && !showingAll) || summaries.hiddenCount === 0 ? null : (
-        <p className="environment-thread-prs__more">
-          {`${String(summaries.hiddenCount)} more not shown`}
-        </p>
+      <ul className="environment-thread-prs__list">{list(inView)}</ul>
+      {folded.length === 0 ? null : (
+        <EnvironmentMore
+          count={folded.length}
+          of={["pull request", "pull requests"]}
+          onToggle={() => setShowingAll((current) => !current)}
+          open={showingAll}
+        />
       )}
+      {folded.length > 0 && showingAll ? (
+        <ul aria-label="More pull requests" className="environment-thread-prs__list">
+          {list(folded)}
+        </ul>
+      ) : null}
+      {folded.length > 0 && !showingAll ? null : <EnvironmentNotShown count={hiddenCount} />}
     </div>
   );
 }
 
 function ThreadPullRequestRow(props: {
   readonly summary: Summary;
+  /** One line, for a merged or closed one in the opened fold. */
+  readonly compact: boolean;
   readonly stackJoin: StackJoin | undefined;
   readonly onOpen: EnvironmentThreadPullRequestsProps["onOpen"];
   readonly onOpenOnGithub: EnvironmentThreadPullRequestsProps["onOpenOnGithub"];
@@ -300,6 +301,7 @@ function ThreadPullRequestRow(props: {
   readonly threadId: ThreadId | undefined;
 }) {
   const pullRequestActions = usePullRequestActions();
+  const notice = useContext(WindowNoticeContext);
   const summary = props.summary;
   const number = String(summary.identity.number);
   const { Icon, tone, statusTone, glyph } = shownMark(summary);
@@ -327,6 +329,10 @@ function ThreadPullRequestRow(props: {
           pullRequestActions.openInSidePanel(identity, summary.title)
       : props.onOpen;
   const step = threadPullRequestNextStep(summary, props.repositoryHost);
+  const sayRefusedUnlink = (outcome: CheckoutThreadRestOutcome) => {
+    if (outcome.status === "ok") return;
+    notice?.(couldNot("unlink the pull request", outcome.message));
+  };
   const menu = [
     ...(openOnGithub === undefined || url === undefined
       ? []
@@ -344,7 +350,6 @@ function ThreadPullRequestRow(props: {
       >
         <Icon size={16} />
       </span>
-      <span className="environment-thread-pr__number">{`#${number}`}</span>
       <span className="environment-thread-pr__title">{summary.title}</span>
     </>
   );
@@ -358,14 +363,14 @@ function ThreadPullRequestRow(props: {
         : checks === "failing"
           ? "failure"
           : "pending";
-  // "1 of 54 running" and "2 failing" where the runs are known and agree with
-  // the rollup; its word and count otherwise. The mark says they are checks.
+  // Passing is the mark alone. "2 failing" where the runs are known and agree
+  // with the rollup, "19 of 26" while they run, and the rollup's word otherwise.
   const countsRuns = checkInfo !== undefined && checkInfo.triggerState === checkState;
   const checksLabel =
-    countsRuns && checkState === "pending"
-      ? checkInfo.summary
-      : checkState === "success"
-        ? "Passing"
+    checkState === "success"
+      ? undefined
+      : checkState === "pending" && counts !== undefined
+        ? counts.short
         : countsRuns || checks === undefined
           ? checkInfo?.pillLabel
           : sentenceWord(checksSaid(checks));
@@ -373,20 +378,55 @@ function ThreadPullRequestRow(props: {
     checkState === undefined ? null : (
       <>
         <PullRequestCheckStatusIcon size={16} state={checkState} />
-        <span>{checksLabel}</span>
-        {countsRuns || counts === undefined ? null : (
-          <span className="environment-thread-pr__check-count">{counts.short}</span>
-        )}
+        {checksLabel === undefined ? null : <span>{checksLabel}</span>}
       </>
     );
   const lines = lineCounts(summary);
   const showStep =
     step !== undefined &&
     (step.kind === "merge" ? onOpen !== undefined : props.onOpenExternal !== undefined);
+  const words = metaWords(summary, showStep && step.kind === "merge");
+  // Beside a next step there is room for a short word. Longer ones take a line of
+  // their own, so the step stands beside the checks it is about.
+  const wordsUnder = showStep && (checksLabel !== undefined || words.length > 8);
+  const title = [summary.title, lines?.spoken]
+    .filter((part) => part !== undefined)
+    .join(" \u00b7 ");
+  const more =
+    pullRequestActions !== undefined ? (
+      <PullRequestMoreMenu
+        linkedToThread={props.threadId !== undefined}
+        pullRequest={summary.identity}
+        {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
+        onUnlinked={sayRefusedUnlink}
+        title={summary.title}
+        trigger={<Ellipsis aria-hidden="true" size={16} />}
+        triggerClassName="environment-menu-trigger"
+        triggerLabel={`More for pull request #${number}`}
+      />
+    ) : menu.length === 0 ? null : (
+      <OctantMenu
+        items={menu}
+        onValueChange={(value) => {
+          if (value === "github") openOnGithub?.(summary.identity);
+          else if (value === "copy" && url !== undefined) void copyText(url);
+        }}
+        selectionMode="action"
+        trigger={<Ellipsis aria-hidden="true" size={16} />}
+        triggerClassName="environment-menu-trigger"
+        triggerLabel={`More for pull request #${number}`}
+        value=""
+      />
+    );
   const rowChildren = (
     <>
       {onOpen === undefined ? (
-        <div aria-label={rowName(summary)} className="environment-thread-pr__open" role="group">
+        <div
+          aria-label={rowName(summary)}
+          className="environment-thread-pr__open"
+          role="group"
+          title={title}
+        >
           {content}
         </div>
       ) : (
@@ -394,19 +434,20 @@ function ThreadPullRequestRow(props: {
           aria-label={rowName(summary)}
           className="environment-link environment-thread-pr__open window-no-drag"
           onClick={() => onOpen(summary.identity)}
-          title={summary.title}
+          title={title}
           type="button"
           variant="bare"
         >
           {content}
         </OctantButton>
       )}
-      {/* Beside the row's button, not in it: the checks and the next step are
-          controls of their own. The button's hit area lies under them, so the
-          whole row opens the pull request. */}
+      {/* Beside the row's button, not in it: the checks, the menu and the next
+          step are controls of their own. The button's hit area lies under them,
+          so the whole row opens the pull request. */}
       <div className="environment-thread-pr__line">
-        <RowMeta offersMerge={showStep && step.kind === "merge"} summary={summary} />
-        {checkRuns !== undefined && checkInfo !== undefined ? (
+        {/* The row's name says the number and the words in one sentence. */}
+        <span aria-hidden="true" className="environment-thread-pr__number">{`#${number}`}</span>
+        {props.compact ? null : checkRuns !== undefined && checkInfo !== undefined ? (
           <PullRequestChecksPopover
             align="start"
             allChecksUrl={checksUrl === undefined ? undefined : `${checksUrl}/checks`}
@@ -430,13 +471,18 @@ function ThreadPullRequestRow(props: {
             {checksContent}
           </span>
         )}
-        {lines === undefined && !showStep ? null : (
+        {props.compact || words === "" ? null : (
+          <span
+            aria-hidden="true"
+            className="environment-thread-pr__meta"
+            data-under={wordsUnder || undefined}
+          >
+            {words}
+          </span>
+        )}
+        {more === null && !showStep ? null : (
           <span className="environment-thread-pr__end">
-            {lines === undefined ? null : (
-              <span aria-hidden="true" className="environment-diffstat">
-                <DiffStat additions={lines.additions} deletions={lines.deletions} />
-              </span>
-            )}
+            {more === null ? null : <span className="environment-thread-pr__more">{more}</span>}
             {!showStep ? null : (
               <OctantButton
                 aria-label={`${NEXT_STEP_LABEL[step.kind]} pull request #${number}${step.kind === "merge" ? "" : " on GitHub"}`}
@@ -455,7 +501,7 @@ function ThreadPullRequestRow(props: {
                       : "Open the pull request to merge it"
                 }
                 type="button"
-                variant="ghost"
+                variant="secondary"
               >
                 {NEXT_STEP_LABEL[step.kind]}
                 {step.kind === "merge" ? null : <ArrowUpRight aria-hidden="true" size={12} />}
@@ -464,38 +510,11 @@ function ThreadPullRequestRow(props: {
           </span>
         )}
       </div>
-      {/* A sibling of the row, never inside it: a control inside a button is
-          not reachable as its own control. It keeps its room at rest. */}
-      <span className="environment-thread-pr__more">
-        {pullRequestActions !== undefined ? (
-          <PullRequestMoreMenu
-            linkedToThread={props.threadId !== undefined}
-            pullRequest={summary.identity}
-            {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
-            title={summary.title}
-            trigger={<Ellipsis aria-hidden="true" size={16} />}
-            triggerClassName="environment-menu-trigger"
-            triggerLabel={`More for pull request #${number}`}
-          />
-        ) : menu.length === 0 ? null : (
-          <OctantMenu
-            items={menu}
-            onValueChange={(value) => {
-              if (value === "github") openOnGithub?.(summary.identity);
-              else if (value === "copy" && url !== undefined) void copyText(url);
-            }}
-            selectionMode="action"
-            trigger={<Ellipsis aria-hidden="true" size={16} />}
-            triggerClassName="environment-menu-trigger"
-            triggerLabel={`More for pull request #${number}`}
-            value=""
-          />
-        )}
-      </span>
     </>
   );
   const liProps = {
     className: "environment-thread-pr",
+    "data-compact": props.compact || undefined,
     "data-stack-join": props.stackJoin,
   };
   if (pullRequestActions === undefined) {
@@ -507,6 +526,7 @@ function ThreadPullRequestRow(props: {
       pullRequest={summary.identity}
       render={<li {...liProps} />}
       {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
+      onUnlinked={sayRefusedUnlink}
       title={summary.title}
     >
       {rowChildren}

@@ -42,7 +42,7 @@ export function ThreadWorkShelf(props: {
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           overflow: "hidden",
         },
         summary: {
@@ -59,7 +59,7 @@ export function ThreadWorkShelf(props: {
           fontWeight: "600",
         },
         row: { paddingHorizontal: 12, paddingVertical: space.sm },
-        nextRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+        nextRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge },
         title: {
           color: colors.textPrimary,
           fontSize: typography.detail.fontSize,

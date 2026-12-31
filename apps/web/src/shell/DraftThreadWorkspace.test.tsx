@@ -281,12 +281,11 @@ describe("DraftThreadWorkspace", () => {
     const { rerender } = render(draft());
     const prompt = screen.getByRole("textbox", { name: "First message" });
     await user.type(prompt, "Plan the release");
-    const line = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const line = screen.getByRole("group", { name: "Where the thread runs" });
     const option = within(line).getByRole("button", { name: "Coordinator" });
     expect(option).toHaveAttribute("aria-pressed", "false");
-    expect(
-      option.compareDocumentPosition(within(line).getByRole("button", { name: /^Access:/ })),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // What the thread may do is the box's to say, as it is in every thread.
+    expect(within(line).queryByRole("button", { name: /^Access:/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Limits" })).toBeNull();
     await user.click(option);
     expect(onCoordinate).toHaveBeenCalledExactlyOnceWith(checkoutProjectId);
@@ -506,7 +505,7 @@ describe("DraftThreadWorkspace", () => {
   it("keeps the model in the box with the message, and the Project on the line under it", () => {
     const { container } = render(<DraftThreadWorkspace {...baseProps} />);
     const surface = container.querySelector<HTMLElement>(".thread-composer__surface");
-    const line = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const line = screen.getByRole("group", { name: "Where the thread runs" });
     const prompt = screen.getByRole("textbox", { name: "First message" });
     expect(prompt).toHaveFocus();
     expect(surface).toContainElement(prompt);
@@ -695,7 +694,7 @@ describe("DraftThreadWorkspace", () => {
       );
       expect(column[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
       expect(column[1]).toContainElement(
-        screen.getByRole("group", { name: "Where and how the thread runs" }),
+        screen.getByRole("group", { name: "Where the thread runs" }),
       );
       // Not even a frame later: no list, no card, no activity, no ideas to choose from.
       await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -1222,7 +1221,7 @@ describe("DraftThreadWorkspace", () => {
       const slot = status.closest(".composer-notices");
       expect(slot).toContainElement(screen.getByRole("button", { name: "Cancel first turn" }));
       expect(slot?.previousElementSibling).toBe(
-        screen.getByRole("group", { name: "Where and how the thread runs" }),
+        screen.getByRole("group", { name: "Where the thread runs" }),
       );
       expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Pending draft");
       await user.click(screen.getByRole("button", { name: "Cancel first turn" }));

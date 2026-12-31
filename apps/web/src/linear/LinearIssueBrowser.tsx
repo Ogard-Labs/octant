@@ -1,4 +1,3 @@
-import { issueForgeState } from "../ui/forgeState";
 // Linear reads on the page Issues draws: the same header, list, filter bar
 // and reading column, so the two trackers are one design.
 import "../checkout/pull-request-page.css";
@@ -17,31 +16,27 @@ import type {
   LinearIssueRow,
 } from "@octant/contracts/linear-issues";
 import { decodeLinearIssueListInput } from "@octant/contracts/linear-issues";
-import {
-  Circle,
-  CircleCheck,
-  CircleDashed,
-  Issue,
-  CircleSlash,
-  Search,
-  SquarePen,
-  X,
-  LinearIssue,
-} from "../ui/icons";
+import { Search, X, LinearIssue } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { failureMessage } from "../lib/failureMessage";
 import { relativeTimeLabel } from "../lib/relativeTime";
-import { Markdown } from "../markdown/Markdown";
+import { linearStateMark } from "./linearStateMark";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
-import { SurfaceHead, SurfaceHeader } from "../surface/SurfaceHeader";
+import {
+  SurfaceHead,
+  SurfaceHeader,
+  SurfaceTools,
+  SurfaceToolsFrame,
+} from "../surface/SurfaceHeader";
+import { IssueArticle } from "../tracker/IssueArticle";
 import { WorkList, WorkListRow, type WorkListState } from "../surface/WorkList";
+import { pageGround } from "../theme/pageGround";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { IssueListNotice } from "../tracker/IssueListNotice";
 
 /** The issue a person chose to start a checkout thread from, and the account it was read with. */
@@ -334,7 +329,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
       className="pr-page github-issue-browser linear-issue-browser"
       data-detail={detail.status === "idle" ? "none" : "open"}
     >
-      <div className="pr-page__frame">
+      <SurfaceToolsFrame>
         <SurfaceHead>
           <SurfaceHeader
             backLabel="Back to issues"
@@ -376,179 +371,172 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                 }
               : {})}
             title="Linear"
+            {...(page === undefined ? {} : { detail: issueCountCopy(page.rows.length) })}
           />
         </SurfaceHead>
-        <div className="pr-page__list">
-          <div aria-label="Issue controls" className="surface-toolbar" role="group">
-            <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
-              <Search aria-hidden="true" size={16} />
-              <span className="sr-only">Search Linear issues</span>
-              <OctantInput
-                aria-label="Search Linear issues"
-                maxLength={128}
-                onChange={(event) => setSearch(event.currentTarget.value)}
-                placeholder="Title or identifier"
-                type="search"
-                value={search}
-              />
-              {search === "" ? null : (
+        <div className="pr-page__frame" ref={pageGround}>
+          <div className="pr-page__list oct-under-bar">
+            <SurfaceTools label="Issue controls">
+              <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
+                <Search aria-hidden="true" size={16} />
+                <span className="sr-only">Search Linear issues</span>
+                <OctantInput
+                  aria-label="Search Linear issues"
+                  maxLength={128}
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  placeholder="Title or identifier"
+                  type="search"
+                  value={search}
+                />
+                {search === "" ? null : (
+                  <OctantButton
+                    aria-label="Clear issue search"
+                    className="linear-issue-browser__search-clear"
+                    onClick={() => setSearch("")}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X aria-hidden="true" size={16} />
+                  </OctantButton>
+                )}
+              </label>
+              <FilterMenu
+                count={[teamId, stateId, assigneeId, projectId].filter((id) => id !== ALL).length}
+                onReset={resetFilters}
+              >
+                <FilterMenuGroup<string>
+                  label="Team"
+                  onChange={setTeamId}
+                  options={withAll("All teams", filters?.teams)}
+                  value={teamId}
+                />
+                <FilterMenuGroup<string>
+                  label="State"
+                  onChange={setStateId}
+                  options={withAll("Any state", filters?.states)}
+                  separated
+                  value={stateId}
+                />
+                <FilterMenuGroup<string>
+                  label="Assignee"
+                  onChange={setAssigneeId}
+                  options={withAll("Anyone", filters?.assignees)}
+                  separated
+                  value={assigneeId}
+                />
+                <FilterMenuGroup<string>
+                  label="Project"
+                  onChange={setProjectId}
+                  options={withAll("All projects", filters?.projects)}
+                  separated
+                  value={projectId}
+                />
+              </FilterMenu>
+            </SurfaceTools>
+            <div className="github-issue-browser__list-body">
+              {list.status === "loading" ? (
+                <OctantEmpty layout="line" title="Loading issues…" />
+              ) : null}
+              {list.status === "error" && !readerFailed ? (
+                <IssueListNotice
+                  loadedAt={listHasRows ? updatedAt : undefined}
+                  message={list.message}
+                  onRetry={retryAll}
+                />
+              ) : null}
+              {page === undefined ? null : page.rows.length === 0 ? (
+                <OctantEmpty
+                  layout="line"
+                  {...(filtered
+                    ? {
+                        // The one no-match line, with the way back as a link.
+                        title: "No issues match.",
+                        action: (
+                          <OctantButton onClick={clearFilters} type="button" variant="link">
+                            {onlySearch ? "Clear search" : "Clear filters"}
+                          </OctantButton>
+                        ),
+                      }
+                    : {
+                        detail: "Issues created in this Linear workspace are listed here.",
+                        icon: <LinearIssue size={24} />,
+                        title: "No issues in this workspace",
+                      })}
+                />
+              ) : (
+                <WorkList ariaLabel="Linear issues">
+                  {page.rows.map((row) => (
+                    <li key={row.id}>
+                      <WorkListRow
+                        author={row.assignee ?? "Unassigned"}
+                        // Linear names its own states, so the row says the name in
+                        // the line's ink; the glyph alone carries its colour.
+                        trailing={row.state.name}
+                        id={row.id}
+                        onSelect={(id) => void openIssue(id)}
+                        reference={row.identifier}
+                        selected={selectedId === row.id}
+                        selection="current"
+                        state={linearStateGlyph(row.state)}
+                        title={row.title}
+                        {...(row.createdAt === undefined ? {} : { openedAt: row.createdAt })}
+                      />
+                    </li>
+                  ))}
+                </WorkList>
+              )}
+
+              {page?.hasNextPage === true ? (
                 <OctantButton
-                  aria-label="Clear issue search"
-                  className="linear-issue-browser__search-clear"
-                  onClick={() => setSearch("")}
-                  size="icon"
+                  className="github-issue-browser__more"
+                  disabled={list.status === "loading-more"}
+                  onClick={() => void loadMore()}
                   type="button"
                   variant="ghost"
                 >
-                  <X aria-hidden="true" size={16} />
+                  {list.status === "loading-more" ? "Loading…" : "Load more"}
                 </OctantButton>
-              )}
-            </label>
-            <FilterMenu
-              count={[teamId, stateId, assigneeId, projectId].filter((id) => id !== ALL).length}
-              onReset={resetFilters}
-            >
-              <FilterMenuGroup<string>
-                label="Team"
-                onChange={setTeamId}
-                options={withAll("All teams", filters?.teams)}
-                value={teamId}
-              />
-              <FilterMenuGroup<string>
-                label="State"
-                onChange={setStateId}
-                options={withAll("Any state", filters?.states)}
-                separated
-                value={stateId}
-              />
-              <FilterMenuGroup<string>
-                label="Assignee"
-                onChange={setAssigneeId}
-                options={withAll("Anyone", filters?.assignees)}
-                separated
-                value={assigneeId}
-              />
-              <FilterMenuGroup<string>
-                label="Project"
-                onChange={setProjectId}
-                options={withAll("All projects", filters?.projects)}
-                separated
-                value={projectId}
-              />
-            </FilterMenu>
+              ) : null}
+            </div>
           </div>
-          <div className="pr-page__list-line">
-            <span className="oct-meta pr-page__list-count">
-              {page === undefined ? "" : issueCountCopy(page.rows.length)}
-            </span>
-          </div>
-          <div className="github-issue-browser__list-body">
-            {list.status === "loading" ? (
-              <OctantEmpty layout="line" title="Loading issues…" />
-            ) : null}
-            {list.status === "error" && !readerFailed ? (
-              <IssueListNotice
-                loadedAt={listHasRows ? updatedAt : undefined}
-                message={list.message}
-                onRetry={retryAll}
-              />
-            ) : null}
-            {page === undefined ? null : page.rows.length === 0 ? (
-              <OctantEmpty
-                layout="line"
-                {...(filtered
-                  ? {
-                      // The one no-match line, with the way back as a link.
-                      title: "No issues match.",
-                      action: (
-                        <OctantButton onClick={clearFilters} type="button" variant="link">
-                          {onlySearch ? "Clear search" : "Clear filters"}
-                        </OctantButton>
-                      ),
-                    }
-                  : {
-                      detail: "Issues created in this Linear workspace are listed here.",
-                      icon: <LinearIssue size={24} />,
-                      title: "No issues in this workspace",
-                    })}
-              />
-            ) : (
-              <WorkList ariaLabel="Linear issues">
-                {page.rows.map((row) => (
-                  <li key={row.id}>
-                    <WorkListRow
-                      author={row.assignee ?? "Unassigned"}
-                      // Linear names its own states, so the row says the name in
-                      // the line's ink; the glyph alone carries its colour.
-                      extras={<span className="work-list__meta-text">{row.state.name}</span>}
-                      id={row.id}
-                      onSelect={(id) => void openIssue(id)}
-                      reference={row.identifier}
-                      selected={selectedId === row.id}
-                      selection="current"
-                      state={linearStateGlyph(row.state)}
-                      title={row.title}
-                      {...(row.createdAt === undefined ? {} : { openedAt: row.createdAt })}
-                    />
-                  </li>
-                ))}
-              </WorkList>
-            )}
-
-            {page?.hasNextPage === true ? (
-              <OctantButton
-                className="github-issue-browser__more"
-                disabled={list.status === "loading-more"}
-                onClick={() => void loadMore()}
-                type="button"
-                variant="ghost"
-              >
-                {list.status === "loading-more" ? "Loading…" : "Load more"}
-              </OctantButton>
-            ) : null}
-          </div>
-        </div>
-        <div className="pr-page__detail">
-          {/* Said only beside rows to select: beside an empty list it was a
-              second empty state about nothing. */}
-          {detail.status === "idle" && listHasRows ? (
-            <OctantEmpty
-              icon={<LinearIssue size={24} />}
-              layout="line"
-              title="Select an issue to read it"
-            />
-          ) : null}
-          {detail.status === "loading" ? (
-            <OctantEmpty layout="line" title="Loading issue…" />
-          ) : null}
-          {/* The notice Issues draws, with its Retry: without one the only
+          {detail.status === "idle" || (detail.status === "error" && !readerFailed) ? null : (
+            <div className="pr-page__detail">
+              {detail.status === "loading" ? (
+                <OctantEmpty layout="line" title="Loading issue…" />
+              ) : null}
+              {/* The notice Issues draws, with its Retry: without one the only
               way to ask again was to choose another row and come back. */}
-          {readerFailed ? (
-            <IssueListNotice
-              message={detail.message}
-              onRetry={retryAll}
-              placement="reader"
-              title="Issue unavailable"
-            />
-          ) : null}
-          {detail.status === "ready" ? (
-            <IssueDetail
-              detail={detail.detail}
-              {...(startThread === undefined
-                ? {}
-                : {
-                    onStartThread: () =>
-                      startThread({
-                        id: detail.detail.id,
-                        identifier: detail.detail.identifier,
-                        title: detail.detail.title,
-                        ...(activeAccountRef === undefined ? {} : { accountRef: activeAccountRef }),
-                      }),
-                  })}
-            />
-          ) : null}
+              {readerFailed ? (
+                <IssueListNotice
+                  message={detail.message}
+                  onRetry={retryAll}
+                  placement="reader"
+                  title="Issue unavailable"
+                />
+              ) : null}
+              {detail.status === "ready" ? (
+                <IssueDetail
+                  detail={detail.detail}
+                  {...(startThread === undefined
+                    ? {}
+                    : {
+                        onStartThread: () =>
+                          startThread({
+                            id: detail.detail.id,
+                            identifier: detail.detail.identifier,
+                            title: detail.detail.title,
+                            ...(activeAccountRef === undefined
+                              ? {}
+                              : { accountRef: activeAccountRef }),
+                          }),
+                      })}
+                />
+              ) : null}
+            </div>
+          )}
         </div>
-      </div>
+      </SurfaceToolsFrame>
     </section>
   );
 }
@@ -593,29 +581,12 @@ function issueCountCopy(count: number): string {
   return count === 1 ? "1 issue" : `${String(count)} issues`;
 }
 
-/**
- * Linear names its own workflow states, so the row keeps their words and
- * takes the glyph of the category each belongs to: work that is done is a
- * check, work that was dropped is not.
- */
+/** Linear names its own workflow states, so the row keeps their words beside the shared mark. */
 function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
-  const forge = issueForgeState(state.type);
-  // The row colours its glyph by tone, so done work takes the merged purple
-  // a completed GitHub issue takes, rather than the red of a closed pull
-  // request. The chip beside it stays quiet, so the state has one colour.
-  if (forge === "completed")
-    return { label: state.name, tone: "merged", forgeState: "completed", Icon: CircleCheck };
-  if (forge === "not-planned")
-    return { label: state.name, tone: "draft", forgeState: "not-planned", Icon: CircleSlash };
-  const Icon =
-    state.type === "started"
-      ? Issue
-      : state.type === "backlog" || state.type === "triage"
-        ? CircleDashed
-        : Circle;
-  // Only what somebody has started is green. Work that waits in a list keeps the
-  // quiet ink, so a backlog is not a column of green marks.
-  return { label: state.name, tone: state.type === "started" ? "open" : "unknown", Icon };
+  const { Icon, forgeState } = linearStateMark(state.type);
+  if (forgeState === "completed") return { label: state.name, tone: "merged", forgeState, Icon };
+  if (forgeState === "not-planned") return { label: state.name, tone: "draft", forgeState, Icon };
+  return { label: state.name, tone: forgeState === "open" ? "open" : "unknown", Icon };
 }
 
 function IssueDetail(props: {
@@ -624,86 +595,28 @@ function IssueDetail(props: {
 }) {
   const { detail } = props;
   return (
-    <article
-      aria-label={detail.identifier}
-      className="pr-detail github-issue-browser__detail"
-      data-layout="issues"
-    >
-      <div className="pr-detail__body" data-tab="summary">
-        <header className="pr-detail__head">
-          <div className="pr-detail__kicker">
-            {/* The list's chip, so a state wears one colour in both places:
-                Done was a green chip in the list and a purple pill here. */}
-            <OctantStatusChip tone="neutral">{detail.state.name}</OctantStatusChip>
-            {/* The identifier keeps the meta ink, as in the list: the state
-                chip before it already says the state. */}
-            <span className="oct-meta">{detail.identifier}</span>
-            {props.onStartThread === undefined ? null : (
-              <OctantButton
-                className="github-issue-browser__start"
-                onClick={props.onStartThread}
-                type="button"
-              >
-                <SquarePen aria-hidden="true" size={16} />
-                Start a thread
-              </OctantButton>
-            )}
-          </div>
-          <h1 className="oct-page-title pr-detail__title">{detail.title}</h1>
-          <div className="github-issue-browser__byline">
-            <p className="pr-detail__meta">
-              <span>{detail.assignee ?? "Unassigned"}</span>
-              <span>
-                <a href={detail.url} rel="noreferrer" target="_blank">
-                  Open in Linear
-                </a>
-              </span>
-            </p>
-          </div>
-        </header>
-        <div className="pr-detail__content">
-          {detail.description === "" ? (
-            <p className="pr-detail__quiet" role="status">
-              No description.
-            </p>
-          ) : (
-            <Markdown body={detail.description} className="pr-detail__prose" skipHtml />
-          )}
-          {detail.descriptionTruncated ? (
-            <p className="pr-detail__quiet" role="status">
-              Description truncated. Open in Linear for the rest.
-            </p>
-          ) : null}
-          <section aria-label="Comments" className="github-issue-browser__comments-section">
-            <h2>
-              Comments <span className="oct-meta">{detail.comments.length}</span>
-            </h2>
-            {detail.comments.length === 0 ? (
-              <p className="pr-detail__quiet" role="status">
-                No comments.
-              </p>
-            ) : (
-              <ol className="pr-detail__timeline">
-                {detail.comments.map((comment, index) => (
-                  <li key={`${comment.author}-${comment.createdAt}-${index}`}>
-                    <p className="pr-detail__who">
-                      <strong>{comment.author}</strong>
-                      <span className="oct-meta">{commentAge(comment.createdAt)}</span>
-                    </p>
-                    <Markdown body={comment.body} className="pr-detail__prose" skipHtml />
-                    {comment.truncated ? (
-                      <p className="pr-detail__quiet" role="status">
-                        Comment truncated.
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        </div>
-      </div>
-    </article>
+    <IssueArticle
+      ariaLabel={detail.identifier}
+      body={detail.description}
+      comments={detail.comments.map((comment) => ({
+        author: comment.author,
+        age: commentAge(comment.createdAt),
+        createdAt: comment.createdAt,
+        body: comment.body,
+        truncated: comment.truncated,
+      }))}
+      facts={<span>{detail.assignee ?? "Unassigned"}</span>}
+      link={{ href: detail.url, label: "Open in Linear" }}
+      onStartThread={props.onStartThread}
+      reference={detail.identifier}
+      state={linearStateGlyph(detail.state)}
+      title={detail.title}
+      truncatedNote={
+        detail.descriptionTruncated
+          ? "Description truncated. Open in Linear for the rest."
+          : undefined
+      }
+    />
   );
 }
 

@@ -29,29 +29,25 @@ describe("the three small marks", () => {
     const keyframes: string[] = [];
     const turning: string[] = [];
     for (const { name, rules } of stylesheets) {
-      for (const match of rules.matchAll(/@keyframes\s+([a-z0-9-]*spin[a-z0-9-]*)/g)) {
+      for (const match of rules.matchAll(/@keyframes\s+([a-z0-9-]*(?:spin|dots)[a-z0-9-]*)/g)) {
         keyframes.push(`${name}: ${match[1] ?? ""}`);
       }
       for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        if (!/animation(?:-name)?:[^;]*\boct-spin\b/.test(block[2] ?? "")) continue;
+        if (!/animation(?:-name)?:[^;]*\boct-dots\b/.test(block[2] ?? "")) continue;
         turning.push(`${name}: ${(block[1] ?? "").trim()}`);
       }
     }
-    expect(keyframes).toEqual(["styles/octant.css: oct-spin"]);
-    expect(turning).toEqual(["styles/octant.css: .octant-spinner"]);
+    expect(keyframes).toEqual(["styles/octant.css: oct-dots"]);
+    expect(turning).toEqual(["styles/octant.css: .octant-spinner > svg"]);
   });
 
-  // A model endpoint's state is a ring that turns while it is checked. It is
-  // a status mark with a turning state, not a spinner glyph, so it keeps a
-  // keyframe of its own, and nothing else may borrow the exemption.
-  it("lets only the endpoint's status ring turn by another keyframe", () => {
+  it("lets nothing turn by another keyframe", () => {
     const other: string[] = [];
     for (const { name, rules } of stylesheets) {
       for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const body = block[2] ?? "";
         if (!/animation:[^;]*var\(--oct-motion-spin\)/.test(body)) continue;
-        if (/\boct-spin\b/.test(body)) continue;
-        if ((block[1] ?? "").includes(".endpoint-state__dot")) continue;
+        if (/\boct-dots\b/.test(body)) continue;
         other.push(`${name}: ${(block[1] ?? "").trim()}`);
       }
     }

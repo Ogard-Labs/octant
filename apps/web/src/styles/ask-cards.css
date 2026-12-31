@@ -1,10 +1,17 @@
 /* The cards that ask, above the composer: their layout and the well that
    shows what an ask is about. Loaded with the card (`OctantApprovalCard`), so
-   a window that opens with nothing asking does not carry it; the decision
-   material and its fallbacks stay in components.css beside the other floats. */
+   a window that opens with nothing asking does not carry it; the material is
+   the message box's (octant.css). */
 
-/* LOCKED (maintainer decision, 2026-12-26). The same head with the question on
-   it, recessed well and unbanded foot for every kind of request. */
+:root {
+  /* Everything under the question stands at the question's own edge: the
+     card's padding, the mark and the room after it. A card too narrow for the
+     step keeps the padding alone, so its content has the width. The percentage
+     is the card's, so no breakpoint is needed. */
+  --oct-ask-indent: clamp(var(--oct-space-4), (100% - 26rem) * 999, 40px);
+}
+/* The same head with the question on it, recessed well and unbanded foot for
+   every kind of request. */
 .ask-card {
   display: grid;
   min-width: 0;
@@ -13,18 +20,24 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
+  /* A field's hint is a step stronger than on the page: on the glass, over a
+     bright picture, the page's own hint fell to 3.2:1. */
+  --oct-field-hint: color-mix(
+    in srgb,
+    var(--octant-text-secondary) 72%,
+    var(--octant-text-primary)
+  );
 }
 /* Author display rules can override the browser's hidden attribute. */
 .ask-card[hidden] {
   display: none;
 }
 /* A card that asks is narrower than the composer at every width: the composer
-   stays the widest thing at a thread's foot, and a question is read at a card's
-   measure (maintainer decisions, 2026-12-23 and 2026-12-27). The one expression
-   is `--oct-foot-width`, which the folded line and the notice pill take as
-   their widest. It follows the stack, never the window, and has no breakpoint:
-   in a narrow pane the card keeps 16px inside the composer at each side. */
-.ask-stack > :not(.thread-pill, .visually-hidden) {
+   stays the widest thing at a thread's foot (maintainer decisions, 2026-12-23
+   and 2026-12-27). The one expression is `--oct-foot-width`, which every row
+   of the drawer over the message box takes. It follows the stack, never the
+   window, and has no breakpoint. */
+.ask-stack > :not(.thread-pill, .visually-hidden, .scenery) {
   width: var(--oct-foot-width);
   margin-inline: auto;
 }
@@ -33,21 +46,17 @@
 .ask-stack[data-folded] {
   container-type: inline-size;
 }
-.ask-stack[data-folded] > :not(.thread-pill, .visually-hidden) {
+.ask-stack[data-folded] > :not(.thread-pill, .visually-hidden, .scenery) {
   display: none;
 }
-/* The line stands 8px above the composer and 24px under the transcript, as
-   every pill there does, where the card keeps 24px and 4px (maintainer
-   decision, 2026-12-25). It casts no shadow, so it has 16px of room under it
-   where the card has 32px; the stack takes back 32px for both and the composer's
-   margin is 24px (pending-requests.css), which leaves 8px. */
+/* The line stands on the message box as the card does, 24px under the
+   transcript. */
 .ask-stack.thread-pending-requests[data-folded]:has(+ .composer.thread-composer) {
-  padding-block: var(--oct-space-6) var(--oct-space-4);
+  padding-block-start: var(--oct-space-6);
 }
-/* Passing progress, which had the card's 24px, stands above the line instead,
-   as above any pill. */
+/* Passing progress stands above the line, as above any row of the drawer. */
 .ask-stack[data-folded] + .composer.thread-composer .composer-progress {
-  bottom: calc(100% + 36px + var(--oct-space-2));
+  bottom: calc(100% + 34px);
 }
 /* The folded request: the pill every one-line thing at a thread's foot wears
    (`.thread-pill`). Quiet ink but for the question, in the strong one. */
@@ -55,15 +64,16 @@
   font-weight: var(--oct-weight-regular);
 }
 .ask-fold:hover {
-  background: color-mix(in oklab, var(--oct-fg) 5%, var(--octant-decision-surface));
+  background-image: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover));
 }
 .ask-fold:active {
-  background: color-mix(in oklab, var(--oct-fg) 9%, var(--octant-decision-surface));
+  background-image: linear-gradient(var(--oct-wash-pressed), var(--oct-wash-pressed));
 }
 .ask-fold > .thread-pill__words {
   color: var(--oct-fg-strong);
 }
 .ask-fold > .thread-pill__words {
+  margin-inline-end: auto;
   font-weight: var(--oct-weight-medium);
 }
 .ask-fold__waiting,
@@ -90,25 +100,35 @@
   height: 100%;
   content: "";
 }
-/* The kind's glyph, the question, and the card's place in the stack, on one
-   line. The glyph is the only colour: amber where work waits for a yes, the
-   accent for everything else a person is asked. */
+/* The mark, the question, and the card's place in the stack, on one line. The
+   mark is the only colour, ember on every card, since every one of them waits
+   for the person. */
 .ask-card__head {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  row-gap: 2px;
   min-width: 0;
-  align-items: flex-start;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-4) var(--oct-space-4) 0;
+  padding: var(--oct-space-3) var(--oct-space-3) 0 var(--oct-space-4);
 }
 .ask-card__glyph {
   flex: none;
-  color: var(--octant-accent-text);
-}
-.ask-card__glyph[data-kind="permission"] {
   color: var(--oct-held-mark);
 }
 .ask-card__head > .ask-card__glyph {
-  margin-top: 4px;
+  margin: 4px var(--oct-space-2) 0 0;
+}
+/* Its lines are the head's own: the question shares the first with the card's
+   place, and what explains it runs the card's whole width under both. */
+.ask-card__question {
+  display: contents;
+}
+.ask-card__head > .ask-card__question ~ * {
+  grid-area: 1 / 3;
+  margin-inline-start: var(--oct-space-2);
+}
+.ask-card__head > .ask-card__place {
+  grid-column: 4;
 }
 /* Who asks, on a line of its own under the question (a child's task,
    connection, model and folder), cut at its end with the whole line in its
@@ -132,7 +152,6 @@
   min-height: 24px;
   align-items: center;
   gap: 2px;
-  margin-inline-start: auto;
   white-space: nowrap;
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
@@ -159,7 +178,7 @@
   grid-auto-rows: max-content;
   gap: var(--oct-space-3);
   min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-4) 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0 var(--oct-ask-indent);
 }
 .ask-card__body:empty {
   display: none;
@@ -167,70 +186,63 @@
 .ask-card:has(> .ask-card__body:last-child) {
   padding-bottom: var(--oct-space-4);
 }
-.ask-card__question {
-  display: grid;
-  flex: 1 1 0;
-  gap: 2px;
-  min-width: 0;
-}
 .ask-card__title {
+  grid-area: 1 / 2;
   min-width: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-reading);
+  line-height: 24px;
   overflow-wrap: anywhere;
+}
+.ask-card__reason,
+.ask-card__meta {
+  grid-column: 2 / -1;
 }
 .ask-card__reason {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
 }
 .ask-card__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
-  /* No rule and no band: a banded footer made the card two surfaces. */
-  margin-top: var(--oct-space-4);
-  padding: 0 var(--oct-space-4) var(--oct-space-4);
+  margin-top: var(--oct-space-3);
 }
+/* Where the answer applies closes what is read, over the bar, so the answers
+   stand in the same places on every card. */
 .ask-card__where {
   display: flex;
-  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-4) var(--oct-space-3) var(--oct-ask-indent);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
-/* The answers: one row at the trailing edge, as a dialog sets them, wrapping
-   onto a second row from that edge when the pane is narrow. */
+/* The answers stand on the card's own bar, edge to edge, each a tile: the way
+   out at the question's edge, and the answers that proceed at the trailing
+   one, wrapping onto a second row from there in a narrow pane. */
 .ask-card__answers {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--oct-space-2);
-  margin-inline-start: auto;
-  max-width: 100%;
+  min-width: 0;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-ask-indent);
+  border-top: 1px solid var(--octant-panel-foot-line);
+  background: var(--octant-panel-foot);
 }
-/* Permission choices keep their reading and keyboard order at every width.
-   The extra space follows Deny. In narrow cards the one-call pair share
-   the first row and each longer choice has a full row below them. */
+.ask-card__answers > [data-ask-answer="way-out"]:first-child {
+  margin-inline-end: auto;
+}
+/* Permission choices keep their reading and keyboard order at every width. In
+   narrow cards the one-call pair share the first row and each longer choice
+   has a full row below them. */
 .approval-card[data-ask-kind="permission"] .ask-card__foot {
   container: decision / inline-size;
-}
-.approval-card[data-ask-kind="permission"] .ask-card__answers:only-child {
-  width: 100%;
-}
-.approval-card[data-ask-kind="permission"]
-  .ask-card__answers
-  > [data-ask-answer="way-out"]:first-child {
-  margin-inline-end: auto;
 }
 .approval-card[data-ask-kind="permission"] .ask-card__answers:has(> [data-ask-answer="proceed"]) {
   flex-wrap: nowrap;
@@ -240,17 +252,33 @@
 }
 .ask-card__answers > .ask-card__answer {
   height: auto;
-  min-height: 32px;
+  min-height: 28px;
   padding-inline: var(--oct-space-3);
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  /* A long choice wraps between words; "Deny" never breaks to make room for it. */
+  overflow-wrap: break-word;
 }
-@container decision (width < 26rem) {
+@container decision (width < 31rem) {
   .ask-card__answers:has(> [data-ask-answer="proceed"]):has(> [data-ask-answer="way-out"]) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+  }
+  .ask-card__answers:has(> [data-ask-answer="proceed"])
+    > .ask-card__answer[data-ask-answer="way-out"]:first-child {
+    margin-inline: 0;
+  }
+  /* A pair shares the row while both have their words on one line, and else
+     each has a row: halves broke "Approve plan" inside a word. */
+  .ask-card__answers:has(> [data-ask-answer="proceed"]):has(> [data-ask-answer="way-out"]):not(
+      :has(> [data-ask-answer="quiet"])
+    ) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .ask-card__answers:not(:has(> [data-ask-answer="quiet"])) > .ask-card__answer {
+    flex: 1 1 auto;
   }
 }
 @container decision (width < 40rem) {
@@ -265,21 +293,21 @@
   .ask-card__answers > [data-ask-answer="proceed"] {
     grid-area: 1 / 2;
   }
-  .ask-card__answers > [data-ask-answer="way-out"]:first-child {
+  .ask-card__answers:has(> :nth-child(4)):has(> [data-ask-answer="proceed"])
+    > .ask-card__answer[data-ask-answer="way-out"]:first-child {
     grid-area: 1 / 1;
     width: 100%;
-    flex-basis: max-content;
+    margin-inline: 0;
   }
 }
-/* The composer's note field and queue line, lent to the card that waits
-   (composer/cardFoot.tsx): the card's last rows, under its answers, so the
-   foot of a thread is the card and the composer (maintainer decision,
-   2026-12-18). Empty, the tail takes no room. */
+/* The composer's note field, lent to the card that waits
+   (composer/cardFoot.tsx): the card's last row, under its answers, so a person
+   meets one field there and not two. Empty, the tail takes no room. */
 .ask-card__tail {
   display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
-  padding: 0 var(--oct-space-4) var(--oct-space-4);
+  padding: 0 var(--oct-space-4) var(--oct-space-4) var(--oct-ask-indent);
 }
 /* A slot can hold a section that has nothing to say (a lead's notes with none
    queued), so a row counts only by what stands inside that section. */
@@ -291,35 +319,14 @@
   padding-bottom: var(--oct-space-4);
 }
 .ask-card > .ask-card__body + .ask-card__tail {
-  padding: var(--oct-space-3) var(--oct-space-4) 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0 var(--oct-ask-indent);
 }
 .ask-card__tail .thread-harness-steering {
   margin-bottom: 0;
 }
-/* One line for the agent, not one of the card's own form fields: the
-   composer's height for it, beside its button. */
-.ask-card .ask-card__tail .oct-field {
-  min-height: round(2rem, 2px);
-}
-/* A placeholder in any of the card's fields is a hint, 4.5:1 to under 6:1 on
-   the card's well, as every field's is on its wash (ui/shadcn/field-paint.ts).
-   The card restates the meta ink as its own, the reading ink in dark, so the
-   page's muted ink is resolved on the root before the card restates it. */
-:root {
-  --oct-ask-field-hint: var(--octant-ask-theme-text-muted, var(--octant-text-muted));
-}
-.ask-card:not(.canvas-choice *) .oct-field::placeholder {
-  color: var(--oct-ask-field-hint);
-}
-.ask-card__tail .thread-message-queue {
-  padding-block-end: 0;
-}
-.ask-card__tail .thread-message-queue__state {
-  justify-content: flex-start;
-}
 .ask-card__error {
   margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3) var(--oct-ask-indent);
   color: var(--oct-danger-fg);
   font-size: var(--oct-text-xs);
 }
@@ -346,8 +353,8 @@
   max-width: 72ch;
   border-radius: var(--oct-radius-md);
 }
-/* The call an approval gates, in a recessed well: its darker fill is the
-   edge, so no line is drawn round it. */
+/* The call an approval gates, in a recessed well with one hairline, which
+   holds its edge over whatever comes through the card's glass. */
 .approval-row__well {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -358,7 +365,9 @@
   padding: var(--oct-space-2) var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
   background: var(--octant-well);
-  color: var(--oct-fg);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
 }
@@ -389,15 +398,35 @@
 }
 .approval-row__well > .approval-row__well-toggle {
   grid-column: 1 / -1;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
+  margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
 }
 
 /* The questions a turn asks, one alone or a set, on the card that asks.
    Loaded here alongside the ask card so an idle window never carries it. */
 .questionnaire {
+  container: questionnaire / inline-size;
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
+}
+/* In a narrow pane the switch between one question and all of them goes under
+   the question, which would else be left a letter's width beside it. */
+@container questionnaire (width < 24rem) {
+  .ask-card__head > .ask-card__question ~ .questionnaire__layout {
+    grid-area: 4 / 2 / auto / -1;
+    justify-self: start;
+    margin: var(--oct-space-1) 0 0;
+  }
+  /* Its words run to several lines here, so the number stands on their first. */
+  .questionnaire__option:not(.questionnaire__field) {
+    align-items: start;
+    column-gap: var(--oct-space-2);
+    padding-inline-end: var(--oct-space-2);
+  }
+}
+/* As tall as the other controls on the question's line. */
+.questionnaire__layout {
+  --octant-field-h: round(1.714rem, 2px);
 }
 .questionnaire__layout [data-slot="toggle-group-item"] {
   inline-size: 28px;
@@ -427,22 +456,21 @@
 }
 .questionnaire__choices {
   display: grid;
-  gap: var(--oct-space-1);
 }
-/* One option: a row with no edge of its own until it is chosen, when it takes
-   the accent as a wash and a rim. */
+/* One option: a row with no edge of its own, chosen a wash. Its wash reaches
+   8px outside the question's edge, so its number stands on it. */
 .questionnaire__option {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   column-gap: var(--oct-space-3);
   box-sizing: border-box;
-  width: 100%;
+  width: calc(100% + var(--oct-space-2));
   min-height: 36px;
-  margin: 0;
-  padding: var(--oct-space-2);
-  border: 1px solid transparent;
-  border-radius: calc(var(--oct-radius-md) - 2px);
+  margin: 0 0 0 calc(-1 * var(--oct-space-2));
+  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-1) var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
   background: transparent;
   color: var(--oct-fg);
   font: inherit;
@@ -459,8 +487,7 @@
   background: var(--oct-wash-pressed);
 }
 .questionnaire__option[data-checked] {
-  border-color: color-mix(in oklab, var(--octant-accent) 60%, transparent);
-  background: color-mix(in oklab, var(--octant-accent) 14%, transparent);
+  background: var(--oct-fill-2);
 }
 .questionnaire__option[data-disabled],
 .questionnaire__option[data-disabled]:hover {
@@ -468,7 +495,6 @@
 }
 .questionnaire__option > .octant-checkbox,
 .questionnaire__mark {
-  margin-top: calc((1lh - var(--oct-icon-sm)) / 2);
   justify-self: center;
 }
 /* The key that picks the option, on a small tile that fills with the accent
@@ -491,7 +517,6 @@
   color: var(--primary-foreground);
 }
 .questionnaire__check {
-  margin-top: 2px;
   color: var(--oct-fg-strong);
   visibility: hidden;
 }
@@ -537,15 +562,14 @@
    rationale reads effortlessly instead of running into the title. */
 .questionnaire__option-text {
   display: grid;
-  gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .questionnaire__option-name {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--oct-space-1);
+  align-items: baseline;
+  gap: 0 var(--oct-space-2);
   min-width: 0;
 }
 .questionnaire__option .provider-question-card__option-label {
@@ -556,6 +580,7 @@
   min-width: 0;
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
+  line-height: 18px;
 }
 /* The number is a quiet key cap at the row's trailing edge. */
 .questionnaire__option > .octant-tooltip__key {
@@ -595,10 +620,6 @@
   line-height: 1.45;
   field-sizing: content;
 }
-.questionnaire__field > .questionnaire__mark {
-  align-self: center;
-  margin-top: 0;
-}
 /* The answers stay in view while the questions scroll: questions taller than
    the space above the composer scroll inside the card, and Send stays its
    last row; the list fades at its foot rather than being cut off. A Canvas
@@ -614,8 +635,13 @@
   margin-inline-end: var(--oct-space-2);
   font-variant-numeric: tabular-nums;
 }
-.questionnaire:not(.canvas-choice .questionnaire) .questionnaire__body {
+/* No heavier than its class: the card in a thread sets the list in from the
+   card's own edge instead (pending-requests.css). */
+.questionnaire__body:where(:not(.canvas-choice *)) {
   max-height: min(45vh, 440px);
+  /* What scrolls is cut at its padding, so the rows' washes keep theirs. */
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  padding-inline-start: var(--oct-space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -633,9 +659,9 @@
     transparent
   );
 }
-/* Where the set stands, "2/3", where the answers' row starts. */
+/* Where the set stands, "2 of 3", beside the buttons that move it. */
 .questionnaire__count {
-  margin-inline-end: auto;
+  margin-inline-end: var(--oct-space-1);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
   font-variant-numeric: tabular-nums;
@@ -643,8 +669,23 @@
 html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked] {
   box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
 }
+html[data-octant-increased-contrast="true"] .questionnaire__body[data-more] {
+  mask-image: none;
+}
 @media (forced-colors: active) {
   .questionnaire__option[data-checked] {
-    outline: 1px solid Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* The dot in a chosen ring is a fill, as the checkbox's box is. */
+  .questionnaire__mark:is([data-checked], [data-checked] > *) {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .questionnaire__mark:is([data-checked], [data-checked] > *):not([data-shape="check"])::after {
+    background: HighlightText;
+  }
+  .questionnaire__body[data-more] {
+    mask-image: none;
   }
 }

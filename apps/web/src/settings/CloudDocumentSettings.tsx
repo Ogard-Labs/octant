@@ -295,30 +295,35 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
                   </>
                 }
               >
-                <OctantButton
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  aria-describedby={"cloud-account-" + connection.connectionId + "-description"}
-                  aria-label={"Manage " + label}
-                  onClick={() =>
-                    setDialog({ kind: "connect", setup: { service, picker, current: connection } })
-                  }
-                >
-                  Manage
-                </OctantButton>
-                <OctantButton
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  aria-describedby={"cloud-account-" + connection.connectionId + "-description"}
-                  aria-label={"Disconnect " + label + "…"}
-                  onClick={() => setDialog({ kind: "disconnect", connection })}
-                >
-                  Disconnect…
-                </OctantButton>
+                <div className="row">
+                  <OctantButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    aria-describedby={"cloud-account-" + connection.connectionId + "-description"}
+                    aria-label={"Manage " + label}
+                    onClick={() =>
+                      setDialog({
+                        kind: "connect",
+                        setup: { service, picker, current: connection },
+                      })
+                    }
+                  >
+                    Manage
+                  </OctantButton>
+                  <OctantButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    aria-describedby={"cloud-account-" + connection.connectionId + "-description"}
+                    aria-label={"Disconnect " + label + "…"}
+                    onClick={() => setDialog({ kind: "disconnect", connection })}
+                  >
+                    Disconnect…
+                  </OctantButton>
+                </div>
               </SettingRow>
             );
           })}

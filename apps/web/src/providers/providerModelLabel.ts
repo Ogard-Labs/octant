@@ -22,9 +22,8 @@ export function modelName(id: unknown, displayName: string | undefined): string 
 
 /**
  * The model behind a provider's default entry, for the composer's button:
- * "Default (Opus 5.5)" is "Opus 5.5". The level's own button beside it says
- * "Default" too, and the pair read as one word said twice. The list still
- * names the entry in full, since there it is a choice of its own.
+ * "Default (Opus 5.5)" is "Opus 5.5", the model a turn will run on. The list
+ * still names the entry in full, since there it is a choice of its own.
  */
 export function resolvedModelName(name: string): string {
   return /^Default \((.+)\)$/.exec(name)?.[1] ?? name;

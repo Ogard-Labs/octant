@@ -161,7 +161,7 @@ describe("the workers pill", () => {
       worker("Resting", "idle"),
     ];
     const view = render(pills({ working: false, workers: workers(rows) }));
-    expect(buttons()).toEqual(["3 workers · 1 needs you"]);
+    expect(buttons()).toEqual(["3 workers 1 needs you"]);
     expect(screen.getByRole("button", { name: "3 workers, 1 needs you. Show them" })).toBeVisible();
     expect(view.container.querySelector(".work-pill")).toHaveAttribute("data-tone", "warning");
 

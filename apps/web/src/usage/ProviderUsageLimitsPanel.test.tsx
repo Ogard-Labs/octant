@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -267,7 +267,7 @@ describe("ProviderUsageLimitsPanel", () => {
     const client = { list: async () => snapshot(), refresh: async () => snapshot() };
     const { unmount } = render(<ProviderUsageLimitsPanel client={client} instances={[provider]} />);
     const meter = await screen.findByRole("meter", { name: "5-hour window remaining" });
-    expect(meter).toHaveAttribute("value", "25");
+    expect(meter).toHaveValue(25);
     expect(screen.getAllByText("25% left", { selector: "span" })).toHaveLength(2);
     expect(screen.getAllByText(/Resets in 1h/)).toHaveLength(2);
     unmount();
@@ -283,10 +283,7 @@ describe("ProviderUsageLimitsPanel", () => {
     render(<ProviderUsageLimitsPanel client={{ list, refresh }} instances={[provider]} />);
 
     expect(await screen.findByText(/25 remaining of 100 requests/)).toBeVisible();
-    expect(screen.getByRole("meter", { name: "5-hour window remaining" })).toHaveAttribute(
-      "value",
-      "25",
-    );
+    expect(screen.getByRole("meter", { name: "5-hour window remaining" })).toHaveValue(25);
     expect(refresh).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Refresh provider limits" }));
     expect(refresh).toHaveBeenCalledOnce();
@@ -485,10 +482,10 @@ describe("ProviderUsageLimitsPanel", () => {
 
     expect(
       await screen.findByRole("meter", { name: "5-hour window (primary) remaining" }),
-    ).toHaveAttribute("value", "60");
-    expect(
-      screen.getByRole("meter", { name: "7-day window (secondary) remaining" }),
-    ).toHaveAttribute("value", "15");
+    ).toHaveValue(60);
+    expect(screen.getByRole("meter", { name: "7-day window (secondary) remaining" })).toHaveValue(
+      15,
+    );
   });
 
   it("shows remaining monthly Vibe Code allowance, reset time, and PAYG as a label", async () => {
@@ -543,10 +540,7 @@ describe("ProviderUsageLimitsPanel", () => {
         );
       });
 
-      expect(screen.getByRole("meter", { name: "Monthly window remaining" })).toHaveAttribute(
-        "value",
-        "88",
-      );
+      expect(screen.getByRole("meter", { name: "Monthly window remaining" })).toHaveValue(88);
       expect(screen.getByText("88% left", { selector: "span" })).toBeVisible();
       expect(screen.getByText("Pay as you go on")).toBeVisible();
       expect(screen.getByText(/Resets in /)).toBeVisible();
@@ -608,10 +602,7 @@ describe("ProviderUsageLimitsPanel", () => {
         );
       });
 
-      expect(screen.getByRole("meter", { name: "Monthly window remaining" })).toHaveAttribute(
-        "value",
-        "0",
-      );
+      expect(screen.getByRole("meter", { name: "Monthly window remaining" })).toHaveValue(0);
       expect(screen.getByText("0% left", { selector: "strong" })).toBeVisible();
       expect(screen.getByText("0% left", { selector: "span" })).toBeVisible();
       expect(screen.getByText("Pay as you go on")).toBeVisible();
@@ -824,12 +815,12 @@ describe("ProviderUsageLimitsPanel", () => {
       });
       expect(
         screen.getByText("Gemini · 5-hour window", {
-          selector: ".provider-limits__window-heading > span",
+          selector: ".limit-row__name",
         }),
       ).toBeVisible();
       expect(
         screen.getByText("Claude & GPT · 7-day window", {
-          selector: ".provider-limits__window-heading > span",
+          selector: ".limit-row__name",
         }),
       ).toBeVisible();
       expect(screen.getByText("96% left", { selector: "span" })).toBeVisible();
@@ -862,7 +853,7 @@ describe("ProviderUsageLimitsPanel", () => {
     }
   });
 
-  it("groups two Claude accounts into one window bar with two segments", async () => {
+  it("groups two Claude accounts into one window with a row each", async () => {
     const secondId = "33333333-3333-4333-8333-333333333333" as ProviderInstanceId;
     const account = (id: ProviderInstanceId, utilization: number, resetsAt: string) => ({
       providerInstanceId: id,
@@ -917,15 +908,15 @@ describe("ProviderUsageLimitsPanel", () => {
     const bars = document.querySelectorAll("[data-pooled-window]");
     expect(bars).toHaveLength(1);
     const bar = bars[0] as HTMLElement;
-    const segments = bar.querySelectorAll("meter");
-    expect(segments).toHaveLength(2);
-    // The account that refills first leads, and the bar names that reset.
-    expect(segments[0]?.getAttribute("aria-label")).toBe("Work Claude, 5-hour window remaining");
-    expect(segments[0]?.getAttribute("value")).toBe("90");
-    expect(segments[1]?.getAttribute("value")).toBe("40");
-    expect(
-      bar.querySelector(".provider-limits__window-heading time")?.getAttribute("dateTime"),
-    ).toBe("2026-08-23T14:00:00.000Z");
+    // The account that refills first leads, each on a row with its own reset.
+    const [first, last, ...others] = within(bar).getAllByRole("meter");
+    expect(others).toEqual([]);
+    expect(first).toHaveAccessibleName("Work Claude, 5-hour window remaining");
+    expect(first).toHaveValue(90);
+    expect(last).toHaveValue(40);
+    expect(first?.closest(".limit-row")?.querySelector("time")?.getAttribute("dateTime")).toBe(
+      "2026-08-23T14:00:00.000Z",
+    );
     expect(screen.getByText(/2 accounts · each account counted on its own/)).toBeVisible();
   });
 
@@ -985,15 +976,14 @@ describe("ProviderUsageLimitsPanel", () => {
       expect(bar.querySelector('[data-state="awaiting"]')).not.toBeNull();
       // The account is spent, and the window keeps the share it reported:
       // Codex's flag does not say which window ran out.
-      const spent = bar.querySelector('meter[data-state="exhausted"]');
-      expect(spent?.getAttribute("value")).toBe("60");
-      expect(spent?.getAttribute("aria-label")).toBe(
-        "Spent account, 5-hour window remaining, limit reached",
-      );
-      const spentLegend = [...bar.querySelectorAll('[data-segment="reading"]')].find((row) =>
-        row.textContent?.startsWith("Spent account"),
-      );
-      expect(spentLegend).toHaveTextContent("Limit reached · 60% of this window left");
+      const spent = within(bar).getByRole("meter", {
+        name: "Spent account, 5-hour window remaining, limit reached",
+      });
+      expect(spent).toHaveValue(60);
+      expect(spent).toHaveAttribute("data-level", "spent");
+      const spentRow = within(spent.closest<HTMLElement>(".limit-row")!);
+      expect(spentRow.getByText("Limit reached")).toBeVisible();
+      expect(spentRow.getByText("60% of this window left")).toBeVisible();
       expect(bar.querySelector('[data-state="missing"]')).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -1023,9 +1013,8 @@ describe("ProviderUsageLimitsPanel", () => {
     );
     await screen.findByText("Each account");
     const bar = document.querySelector('[data-pooled-window="five_hour"]') as HTMLElement;
-    expect(bar.querySelectorAll("meter")).toHaveLength(1);
-    expect(bar.querySelector('[data-state="missing"]')).not.toBeNull();
-    const missing = bar.querySelector('[data-segment="missing"]');
+    expect(within(bar).getAllByRole("meter")).toHaveLength(1);
+    const missing = bar.querySelector('[data-state="missing"]')?.closest(".limit-row");
     expect(missing).toHaveTextContent("Second account");
     expect(missing).toHaveTextContent("No reading");
     expect(missing).not.toHaveTextContent("0%");
@@ -1054,7 +1043,8 @@ describe("ProviderUsageLimitsPanel", () => {
     );
     await screen.findByText("Each account");
     const bar = document.querySelector('[data-pooled-window="five_hour"]') as HTMLElement;
-    expect(bar.querySelector('[data-segment="missing"]')).toHaveTextContent("Quiet account");
+    const missing = bar.querySelector('[data-state="missing"]')?.closest(".limit-row");
+    expect(missing).toHaveTextContent("Quiet account");
     expect(screen.queryByText("Not reporting limits")).not.toBeInTheDocument();
     expect(screen.getByText(/2 accounts · each account counted on its own/)).toBeVisible();
   });
@@ -1488,9 +1478,9 @@ describe("Provider limits pace and forecast", () => {
       name: "Even spending would leave 75% by now: 25% of the window has passed",
     });
     // The bar is what is left, so the elapsed share is measured from its full end.
-    expect(marker.style.insetInlineStart).toBe("75%");
+    expect(marker.style.getPropertyValue("--dot-meter-pace")).toBe("0.75");
     expect(screen.getByText("90% left", { selector: "strong" })).toBeVisible();
-    expect(screen.getByText("+10% back in 3h 45m")).toBeVisible();
+    expect(screen.getByText("Resets in 3h 45m")).toBeVisible();
     expect(screen.getByText("Lasts until the reset")).toBeVisible();
     expect(screen.getByText("Spending slower than an even pace")).toBeInTheDocument();
   });
@@ -1502,14 +1492,14 @@ describe("Provider limits pace and forecast", () => {
     );
     expect(screen.getByText("Runs out in about 38m, before the reset")).toBeVisible();
     expect(screen.getByText("Spending faster than an even pace")).toBeInTheDocument();
-    expect(screen.getByText("+80% back in 2h 30m")).toBeVisible();
+    expect(screen.getByText("Resets in 2h 30m")).toBeVisible();
   });
 
   it("a window with no reset time shows no pace marker or forecast", async () => {
     await renderAt(windows([{ window: "five_hour", utilization: 0.4 }]));
     expect(screen.getByText("60% left", { selector: "strong" })).toBeVisible();
     expect(screen.queryByRole("img", { name: /Even spending/ })).toBeNull();
-    expect(screen.queryByText(/ back in |Runs out|Lasts until|an even pace/)).toBeNull();
+    expect(screen.queryByText(/Runs out|Lasts until|an even pace/)).toBeNull();
   });
 
   it("forecasts no run-out for a window whose length the provider does not name", async () => {
@@ -1523,7 +1513,7 @@ describe("Provider limits pace and forecast", () => {
       />,
     );
     await screen.findByRole("meter", { name: "Monthly window remaining" });
-    expect(screen.getByText(/\+90% back in /)).toBeVisible();
+    expect(screen.getByText(/^Resets in 8d/)).toBeVisible();
     expect(screen.queryByRole("img", { name: /Even spending/ })).toBeNull();
     expect(screen.queryByText(/Runs out|Lasts until/)).toBeNull();
   });
@@ -1535,7 +1525,7 @@ describe("Provider limits pace and forecast", () => {
         "failed",
       ),
     );
-    expect(screen.queryByText(/ back in |Runs out|Lasts until|an even pace/)).toBeNull();
+    expect(screen.queryByText(/Runs out|Lasts until|an even pace/)).toBeNull();
     expect(screen.getByText("5-hour window · last reading, refresh failed")).toBeVisible();
   });
 
@@ -1547,7 +1537,7 @@ describe("Provider limits pace and forecast", () => {
     expect(screen.getByText("0% left", { selector: "strong" })).toBeVisible();
     expect(screen.getByText("Runs out in about 2m, before the reset")).toBeVisible();
     expect(screen.queryByText(/May have run out/)).toBeNull();
-    expect(screen.getByText("+100% back in 1h 0m")).toBeVisible();
+    expect(screen.getByText("Resets in 1h")).toBeVisible();
   });
 
   it("names the full window when the provider flags every window as reached", async () => {
@@ -1588,7 +1578,7 @@ describe("Provider limits pace and forecast", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh provider limits" }));
     await screen.findByText(/could not be refreshed/);
-    expect(screen.queryByText(/ back in |Runs out|Lasts until|an even pace/)).toBeNull();
+    expect(screen.queryByText(/Runs out|Lasts until|an even pace/)).toBeNull();
     expect(screen.getByText("20% left", { selector: "strong" })).toBeVisible();
     expect(screen.getByText("5-hour window · last reading, refresh failed")).toBeVisible();
     expect(screen.getByRole("img", { name: /Even spending/ })).toBeInTheDocument();
@@ -1663,7 +1653,7 @@ describe("Pooled provider limits headline", () => {
     expect(await screen.findByText("0% left", { selector: "strong" })).toBeVisible();
     expect(
       screen.getByRole("meter", { name: "Second account, Monthly window remaining" }),
-    ).toHaveAttribute("data-state", "reading");
+    ).toHaveValue(0);
     expect(screen.queryByText(/Limit reached/)).toBeNull();
   });
 
@@ -1687,7 +1677,7 @@ describe("Pooled provider limits headline", () => {
     await screen.findByText("30% left", { selector: "strong" });
     fireEvent.click(screen.getByRole("button", { name: "Refresh provider limits" }));
     await screen.findByText(/could not be refreshed/);
-    expect(screen.queryByText(/ back in |Runs out|Lasts until|an even pace/)).toBeNull();
+    expect(screen.queryByText(/Runs out|Lasts until|an even pace/)).toBeNull();
     expect(
       screen.getByText("Second account · 5-hour window · last reading, refresh failed"),
     ).toBeVisible();
@@ -1737,8 +1727,8 @@ describe("Pooled provider limits headline", () => {
     expect(screen.getByText("Second account · 5-hour window")).toBeVisible();
     // Each account keeps its own marker and forecast on its own segment.
     expect(screen.getAllByRole("img", { name: /: Even spending would leave/ })).toHaveLength(2);
-    // Once on its pooled segment and once in its own reading under Each account.
-    expect(screen.getAllByText(/\+70% back in /)).toHaveLength(2);
+    // Once on its row in the shared window and once in its own reading under Each account.
+    expect(screen.getAllByText("30% left", { selector: ".limit-row__figure" })).toHaveLength(2);
   });
 
   it("shows connected hub members alongside local usage with honest usage-sharing-off and unavailable states", async () => {

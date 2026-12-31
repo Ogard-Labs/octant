@@ -109,7 +109,7 @@ describe("Local servers on Home", () => {
     renderServers(source(client));
     const card = await findSection("Local servers");
 
-    expect(await within(card).findByText("vite")).toBeInTheDocument();
+    expect(await within(card).findByText("Vite")).toBeInTheDocument();
     expect(within(card).getByText(":5173")).toBeInTheDocument();
     expect(within(card).getByText("Octant · fix/login")).toBeInTheDocument();
     expect(within(card).getByText(/Not responding · node/)).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("Local servers on Home", () => {
     );
     renderServers(source(client, { onOpenTarget }));
     const user = userEvent.setup();
-    const open = await screen.findByRole("button", { name: "Open vite on port 5171" });
+    const open = await screen.findByRole("button", { name: "Open Vite on port 5171" });
 
     await user.click(open);
     await waitFor(() => expect(onOpenTarget).toHaveBeenCalledTimes(1));
@@ -177,9 +177,9 @@ describe("Local servers on Home", () => {
   it("withholds Open where this window has nowhere to place the page", async () => {
     const { client } = fakeClient(() => listed([service(1)]));
     renderServers(source(client, { canOpen: () => false }));
-    await screen.findByText("vite");
+    await screen.findByText("Vite");
     expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
-    expect(screen.getByRole("button", { name: "Stop vite on port 5171" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop Vite on port 5171" })).toBeInTheDocument();
   });
 
   describe("on a window that can open another computer's server live", () => {
@@ -194,18 +194,18 @@ describe("Local servers on Home", () => {
       renderServers(
         source(client, { host: "Studio", canOpen: () => false, openLive, onOpenTarget }),
       );
-      await screen.findByText("vite");
+      await screen.findByText("Vite");
       const user = userEvent.setup();
-      await user.click(screen.getByRole("button", { name: "Open vite on port 5171" }));
+      await user.click(screen.getByRole("button", { name: "Open Vite on port 5171" }));
       await user.click(
-        screen.getByRole("button", { name: "Open vite on port 5171 in your browser" }),
+        screen.getByRole("button", { name: "Open Vite on port 5171 in your browser" }),
       );
       expect(openLive.mock.calls.map((call) => call[1])).toEqual([
         "octant-browser",
         "default-browser",
       ]);
       expect(onOpenTarget).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Open vite on port 5171" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Open Vite on port 5171" })).toHaveAttribute(
         "title",
         REMOTE_OPEN_LIMITS,
       );
@@ -222,7 +222,7 @@ describe("Local servers on Home", () => {
           openLive: vi.fn(async () => ({ kind: "opened" as const })),
         }),
       );
-      await screen.findAllByText("vite");
+      await screen.findAllByText("Vite");
       expect(
         screen.getByText("Octant didn't start this server, so it opens only on Studio."),
       ).toBeInTheDocument();
@@ -242,9 +242,9 @@ describe("Local servers on Home", () => {
         })
         .mockResolvedValueOnce({ kind: "opened" });
       renderServers(source(client, { host: "Studio", openLive }));
-      await screen.findByText("vite");
+      await screen.findByText("Vite");
       const user = userEvent.setup();
-      const open = screen.getByRole("button", { name: "Open vite on port 5171" });
+      const open = screen.getByRole("button", { name: "Open Vite on port 5171" });
       await user.click(open);
       expect(await screen.findByText(/stopped or changed/)).toBeInTheDocument();
       await user.click(open);
@@ -265,10 +265,10 @@ describe("Local servers on Home", () => {
           forwardPort,
         }),
       );
-      await screen.findByText("vite");
+      await screen.findByText("Vite");
       await userEvent
         .setup()
-        .click(screen.getByRole("button", { name: "Forward port 5171 of vite to this computer" }));
+        .click(screen.getByRole("button", { name: "Forward port 5171 of Vite to this computer" }));
       expect(forwardPort).toHaveBeenCalledTimes(1);
       expect(
         await screen.findByText(
@@ -291,7 +291,7 @@ describe("Local servers on Home", () => {
           forwardPort: vi.fn(async () => ({ kind: "refused" as const, message: "" })),
         }),
       );
-      await screen.findByText("next");
+      await screen.findByText("Next.js");
       expect(
         screen.getByRole("button", { name: "Forward port 5171 of node to this computer" }),
       ).toBeInTheDocument();
@@ -313,10 +313,10 @@ describe("Local servers on Home", () => {
           forwardPort: vi.fn(async () => ({ kind: "refused" as const, message })),
         }),
       );
-      await screen.findByText("vite");
+      await screen.findByText("Vite");
       await userEvent
         .setup()
-        .click(screen.getByRole("button", { name: "Forward port 5171 of vite to this computer" }));
+        .click(screen.getByRole("button", { name: "Forward port 5171 of Vite to this computer" }));
       expect(await screen.findByText(message)).toBeInTheDocument();
     });
 
@@ -326,8 +326,8 @@ describe("Local servers on Home", () => {
         "Octant moved its local port, so pages opened before start with empty storage.";
       const openLive = vi.fn(async () => ({ kind: "opened" as const, notice }));
       renderServers(source(client, { host: "Studio", openLive }));
-      await screen.findByText("vite");
-      await userEvent.setup().click(screen.getByRole("button", { name: "Open vite on port 5171" }));
+      await screen.findByText("Vite");
+      await userEvent.setup().click(screen.getByRole("button", { name: "Open Vite on port 5171" }));
       expect(await screen.findByText(notice)).toBeInTheDocument();
     });
 
@@ -347,8 +347,8 @@ describe("Local servers on Home", () => {
     it("keeps the picture of the page where this window cannot open it live", async () => {
       const { client } = fakeClient(() => listed([service(1, threaded)]));
       renderServers(source(client, { host: "Studio", canOpen: () => true }));
-      await screen.findByText("vite");
-      expect(screen.getByRole("button", { name: "Open vite on port 5171" })).toBeInTheDocument();
+      await screen.findByText("Vite");
+      expect(screen.getByRole("button", { name: "Open Vite on port 5171" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /in your browser/ })).toBeNull();
     });
   });
@@ -367,7 +367,7 @@ describe("Local servers on Home", () => {
     renderServers(source(client));
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Stop vite on port 5171" }));
+    await user.click(await screen.findByRole("button", { name: "Stop Vite on port 5171" }));
 
     // Nothing runs any more, so the section goes with its last server.
     await waitFor(() => expect(screen.queryByRole("region", { name: "Local servers" })).toBeNull());
@@ -396,7 +396,7 @@ describe("Local servers on Home", () => {
     renderServers(source(client));
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Stop vite on port 3000" }));
+    await user.click(await screen.findByRole("button", { name: "Stop Vite on port 3000" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Stop node on port 3000?");
     expect(dialog).toHaveTextContent("It runs in /Users/example/octant/apps/web.");
@@ -408,7 +408,7 @@ describe("Local servers on Home", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(commands.some((command) => command.kind === "stop-running-service")).toBe(false);
 
-    await user.click(screen.getByRole("button", { name: "Stop vite on port 3000" }));
+    await user.click(screen.getByRole("button", { name: "Stop Vite on port 3000" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop server" }),
     );
@@ -456,9 +456,9 @@ describe("Local servers on Home", () => {
     );
     renderServers(source(client));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Stop vite on port 5171" }));
+    await user.click(await screen.findByRole("button", { name: "Stop Vite on port 5171" }));
     expect(await screen.findByText(/nothing was signalled/)).toBeInTheDocument();
-    expect(screen.getByText("vite")).toBeInTheDocument();
+    expect(screen.getByText("Vite")).toBeInTheDocument();
   });
 
   it("says it could not look, rather than that nothing is running, when the host cannot scan", async () => {
@@ -492,12 +492,12 @@ describe("Local servers on Home", () => {
       } as unknown as RunningServiceCommandResult;
     });
     renderServers(source(client));
-    await screen.findByText("vite");
+    await screen.findByText("Vite");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
     expect(call).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("vite")).toBeInTheDocument();
+    expect(screen.getByText("Vite")).toBeInTheDocument();
   });
 });
 
@@ -506,7 +506,7 @@ describe("how often Local servers reads", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { client, executeRunningServices } = fakeClient(() => listed([service(1)]));
     renderServers(source(client));
-    await screen.findByText("vite");
+    await screen.findByText("Vite");
     expect(executeRunningServices).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -524,7 +524,7 @@ describe("how often Local servers reads", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { client, executeRunningServices } = fakeClient(() => listed([service(1)]));
     renderServers(source(client));
-    await screen.findByText("vite");
+    await screen.findByText("Vite");
     expect(executeRunningServices).toHaveBeenCalledTimes(1);
 
     act(() => setVisibility("hidden"));
@@ -541,7 +541,7 @@ describe("how often Local servers reads", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { client, executeRunningServices } = fakeClient(() => listed([service(1)]));
     const view = renderServers(source(client));
-    await screen.findByText("vite");
+    await screen.findByText("Vite");
     view.unmount();
     const before = executeRunningServices.mock.calls.length;
     await act(async () => {

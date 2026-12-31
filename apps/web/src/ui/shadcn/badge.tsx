@@ -9,8 +9,8 @@ import { cn } from "./utils";
  *
  * `success` is an Octant status the style has no equivalent for. It follows
  * the same tonal shape as `destructive` so the statuses read as one set.
- * There is no amber variant: a state is the shared status chip
- * (OctantStatusChip), and a chip never carries amber.
+ * There is no ember variant: a state is the shared status chip
+ * (OctantStatusChip), and a chip never carries ember.
  */
 const badgeVariants = cva(
   "inline-flex h-[round(1.143rem,2px)] w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0 text-xs font-medium whitespace-nowrap has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&>svg]:pointer-events-none [&>svg:not([width])]:size-(--oct-icon-xs)",
@@ -26,8 +26,7 @@ const badgeVariants = cva(
         dashed: "border-dashed border-border text-foreground",
         // What Octant or an agent points out among equals, such as a recommended
         // answer: the accent as a wash, never the accent's fill, which is a button's.
-        accent:
-          "bg-[color-mix(in_oklab,var(--octant-accent)_20%,transparent)] text-(--octant-accent-text)",
+        accent: "bg-(--oct-accent-soft) text-(--octant-accent-text)",
         success: "bg-[var(--octant-success-surface)] text-[var(--octant-success-text)]",
       },
     },

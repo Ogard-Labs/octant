@@ -69,7 +69,9 @@ export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: strin
 // Keep row boundaries so the title check can distinguish a wrap from a gap.
 const payloadLines = (rows: ReadonlyArray<{ readonly text: string }>) =>
   rows.map(({ text }) => text.trim()).join("\n");
-const publicShareKind = /"kind"\s*:\s*"canvas-public-share-document"/;
+// Vision has read the key in this small type as "kind® and as "kin. The kind
+// itself has to be whole.
+const publicShareKind = /"kin(?:d["®]?)?\s*:\s*"canvas-public-share-document"/;
 
 export function showsPublicShareKind(rows: ReadonlyArray<{ readonly text: string }>): boolean {
   return publicShareKind.test(payloadLines(rows));
@@ -84,6 +86,21 @@ export function showsCardQuestion(
   return (
     rows.filter(({ text }) => text.trim().replace(/^[^\p{L}\p{N}]+/u, "") === question).length === 1
   );
+}
+
+// Vision has read the colon before the port as a dot. The address and the port
+// have to be the test's own.
+export function showsCardAccount(
+  rows: ReadonlyArray<{ readonly text: string }>,
+  host: string,
+): boolean {
+  const names = [`Posts as ${host}`, `Posts as ${host.replace(/:(?=\d+$)/, ".")}`];
+  return rows.some(({ text }) => {
+    const row = text.trim();
+    return names.some(
+      (name) => row === name || (row.includes("Approve export") && row.endsWith(` ${name}`)),
+    );
+  });
 }
 
 export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: string }>): boolean {
@@ -542,14 +559,8 @@ const timer = setInterval(() => {
     // Vision reads the welcome heading as two consecutive rows on a wide window.
     const hasWelcomeTitle = (snapshot: typeof Snapshot.Type) =>
       /\bWelcome to\s+Octant\b/i.test(snapshot.texts.map((row) => row.text).join(" "));
-    const hasOwnedCardAccount = (snapshot: typeof Snapshot.Type) => {
-      const account = `Posts as ${new URL(ownService.publicUrl).host}`;
-      return snapshot.texts.some(
-        (row) =>
-          row.text.trim() === account ||
-          (row.text.includes("Approve export") && row.text.trim().endsWith(` ${account}`)),
-      );
-    };
+    const hasOwnedCardAccount = (snapshot: typeof Snapshot.Type) =>
+      showsCardAccount(snapshot.texts, new URL(ownService.publicUrl).host);
     const observeUntil = async (
       stage: string,
       accept: (snapshot: typeof Snapshot.Type) => boolean,
@@ -841,7 +852,7 @@ const timer = setInterval(() => {
         (snapshot) =>
           snapshot.windowId === card.windowId &&
           hasOwnedCardAccount(snapshot) &&
-          showsPublicShareKind(snapshot.texts) &&
+          (showsPublicShareKind(card.texts) || showsPublicShareKind(snapshot.texts)) &&
           (stage === "owned-publish-card"
             ? showsOwnedSharePayload(card.texts) || showsOwnedSharePayload(snapshot.texts)
             : hasText(snapshot, "Updates")) &&

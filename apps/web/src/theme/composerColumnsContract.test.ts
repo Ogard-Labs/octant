@@ -42,41 +42,6 @@ describe("the composer's controls", () => {
     }
   });
 
-  it("keeps the thread's place a whole target where only its glyph has room", () => {
-    const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
-    const place =
-      narrow
-        .slice(0, narrow.indexOf("\n}\n"))
-        .split("\n  .composer-row:not([data-start]) .composer-row__where > [data-place] {")[1]
-        ?.split("}")[0] ?? "";
-    // Never under the row's cell, which grows to 44px under a finger.
-    expect(place).toMatch(/--composer-place-cell: max\(\s*var\(--oct-composer-cell\),/);
-    expect(place).toContain("min-width: var(--composer-place-cell);");
-    expect(place).toContain("height: var(--oct-composer-cell);");
-  });
-
-  it("shows the place's focus edge and takes its press where the place is drawn, though its button does neither", () => {
-    const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
-    const one = narrow.slice(0, narrow.indexOf("\n}\n")).replace(/\s+/g, " ");
-    const button = '> button[data-place][data-variant="bare"]';
-    // The button keeps the room its name did not fit in, and hands both to the name.
-    expect(one).toMatch(
-      new RegExp(
-        `${button.replace(/[[\].]/g, "\\$&")} \\{[^}]*outline: none;[^}]*pointer-events: none;`,
-      ),
-    );
-    expect(one).toMatch(/> \.composer-mark__name \{[^}]*pointer-events: auto;/);
-    expect(one).toContain(
-      `${button}:focus-visible { --composer-place-edge: 2px solid var(--oct-focus-edge); }`,
-    );
-    const name = "button[data-place] > .composer-mark__name";
-    expect(one).toMatch(
-      new RegExp(
-        `${name.replace(/[[\].]/g, "\\$&")}::after \\{[^}]*border: var\\(--composer-place-edge\\);`,
-      ),
-    );
-  });
-
   it("keeps the access level's word at every width", () => {
     const word = rule(".composer-row .checkout-composer-choice__trigger");
     expect(word).toContain("flex: none");

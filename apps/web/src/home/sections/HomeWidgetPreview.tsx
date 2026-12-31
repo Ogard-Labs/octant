@@ -1,10 +1,9 @@
 import type { HomeWidgetRead } from "@octant/contracts/home-widgets";
 import { OctantSpinner } from "../../ui/base/OctantSpinner";
+import { DOT_GRID_FINE, dotBar, dotRows } from "../../ui/dotBar";
+import { DotMeter } from "../../ui/DotMeter";
 import {
   CalendarClock,
-  CircleCheck,
-  CircleX,
-  Clock,
   Folder,
   Forward,
   GitBranch,
@@ -13,7 +12,10 @@ import {
   Monitor,
   Pin,
   Radio,
-  Shield,
+  StateFailed,
+  StateFinished,
+  StateLater,
+  StateNeedsYou,
   type IconComponent,
 } from "../../ui/icons";
 
@@ -43,6 +45,9 @@ function rows(...listed: ReadonlyArray<PreviewRow>): Preview {
   return { kind: "rows", rows: listed };
 }
 
+/** How many rows of dots a preview's tallest bar has. */
+const PREVIEW_ROWS = 17;
+
 /**
  * What each widget looks like with something in it. The lines are examples,
  * the same for everybody: a preview reads nothing, since asking every source
@@ -50,16 +55,16 @@ function rows(...listed: ReadonlyArray<PreviewRow>): Preview {
  */
 const PREVIEWS: { readonly [Read in HomeWidgetRead]: Preview } = {
   "waiting-requests": rows(
-    { mark: Shield, tone: "held", title: "Round the order total", end: "Allow once" },
-    { mark: Shield, tone: "held", title: "Publish the guide", end: "Allow once" },
+    { mark: StateNeedsYou, tone: "held", title: "Round the order total", end: "Allow once" },
+    { mark: StateNeedsYou, tone: "held", title: "Publish the guide", end: "Allow once" },
   ),
   "working-threads": rows(
     { mark: "dot", title: "Speed up product search", end: "12m" },
     { mark: "dot", title: "Move the queue to a worker", end: "26m" },
   ),
   "finished-threads": rows(
-    { mark: CircleCheck, tone: "positive", title: "Tidy the settings pages", end: "Review" },
-    { mark: CircleCheck, tone: "positive", title: "Draft the first chapter", end: "Open" },
+    { mark: StateFinished, tone: "positive", title: "Tidy the settings pages", end: "Review" },
+    { mark: StateFinished, tone: "positive", title: "Draft the first chapter", end: "Open" },
   ),
   "plan-usage": {
     kind: "meters",
@@ -69,8 +74,8 @@ const PREVIEWS: { readonly [Read in HomeWidgetRead]: Preview } = {
     ],
   },
   "pull-requests": rows(
-    { mark: CircleCheck, tone: "positive", title: "Onboarding chapter", end: pullRequest(2140) },
-    { mark: Clock, tone: "held", title: "Webhook backoff", end: pullRequest(2096) },
+    { mark: StateFinished, tone: "positive", title: "Onboarding chapter", end: pullRequest(2140) },
+    { mark: StateLater, tone: "held", title: "Webhook backoff", end: pullRequest(2096) },
   ),
   "turns-by-hour": { kind: "bars", bars: [10, 0, 24, 48, 82, 64, 100, 36, 58, 20, 0, 12] },
   "recent-threads": rows(
@@ -109,8 +114,8 @@ const PREVIEWS: { readonly [Read in HomeWidgetRead]: Preview } = {
     { mark: Forward, title: "Offline map tiles", end: "Continue" },
   ),
   "failing-checks": rows(
-    { mark: CircleX, tone: "negative", title: "typecheck", end: pullRequest(2096) },
-    { mark: CircleX, tone: "negative", title: "cart tests", end: "main" },
+    { mark: StateFailed, tone: "negative", title: "typecheck", end: pullRequest(2096) },
+    { mark: StateFailed, tone: "negative", title: "cart tests", end: "main" },
   ),
   "your-repositories": rows(
     { mark: Folder, title: "design-kit", end: "Clone" },
@@ -156,16 +161,18 @@ function PreviewBody(props: { readonly preview: Preview }) {
         <span className="home-preview__meter" key={meter.name}>
           <span className="home-preview__title">{meter.name}</span>
           <span className="home-preview__end">{`${String(meter.left)}% left`}</span>
-          <span className="home-preview__track">
-            <span style={{ width: `${String(meter.left)}%` }} />
-          </span>
+          <DotMeter className="home-preview__track" share={meter.left / 100} />
         </span>
       ));
     case "bars":
       return (
         <span className="home-preview__bars">
           {preview.bars.map((height, hour) => (
-            <span key={hour} style={{ height: `${String(height)}%` }} />
+            <span
+              className="dot-bar"
+              key={hour}
+              style={dotBar(DOT_GRID_FINE, dotRows(height / 100, PREVIEW_ROWS))}
+            />
           ))}
         </span>
       );

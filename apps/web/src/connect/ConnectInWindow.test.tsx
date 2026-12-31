@@ -348,7 +348,7 @@ describe("Octant Connect in a window", () => {
         libraryAnswer: remembers,
       });
       expect(await screen.findByRole("status")).toHaveTextContent(
-        /Little room left on Octant Connect\s*18\.0 MB is left for your artifacts\./,
+        /Little room left\s*18\.0 MB is left on Octant Connect\./,
       );
       await dismiss();
       expect(screen.queryByRole("status")).toBeNull();
@@ -356,7 +356,7 @@ describe("Octant Connect in a window", () => {
       expect(screen.queryByRole("status")).toBeNull();
       changeLibrary(FULL);
       await looksAgain();
-      expect(await screen.findByRole("status")).toHaveTextContent(/No room left on Octant Connect/);
+      expect(await screen.findByRole("status")).toHaveTextContent(/No room left/);
       await dismiss();
       expect(libraryCommands).toEqual([
         { kind: "room-said", level: "low" },

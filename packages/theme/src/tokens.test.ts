@@ -78,6 +78,7 @@ describe("theme semantic token catalog", () => {
       "accent-foreground",
       "success-text",
       "warning-text",
+      "progress-text",
       "danger-text",
       "addition-text",
       "deletion-text",
@@ -86,7 +87,7 @@ describe("theme semantic token catalog", () => {
     }
   });
 
-  it("draws warning in amber by default and keeps a neutral trio for Mono", () => {
+  it("draws warning in ember by default and keeps a neutral trio for Mono", () => {
     const hue = (hex: string) => {
       const { r, g, b } = parseHexColor(hex);
       return Math.max(r, g, b) - Math.min(r, g, b);
@@ -96,7 +97,7 @@ describe("theme semantic token catalog", () => {
         expect(hue(hex)).toBeGreaterThan(25);
       }
       for (const mode of ["light", "dark"] as const) {
-        // The neutrals carry the palette's faint cool lean, never a hue.
+        // The neutrals carry the palette's faint lean, never a hue.
         expect(hue(MONO_STYLE_TOKENS[mode][id]!)).toBeLessThanOrEqual(17);
       }
     }
@@ -126,24 +127,41 @@ describe("theme semantic token catalog", () => {
     expect(getDefaultToken("accent", "dark")).toBe(getRoleDefinition("accent").defaultDark);
   });
 
-  it("uses one cool grey from the sidebar to the control in both modes", () => {
+  it("draws one quiet ladder from the sidebar to the control in both modes", () => {
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
-      sidebar: "#f0f1f4",
-      workspace: "#ffffff",
+      sidebar: "#f1efe9",
+      workspace: "#fdfcf9",
       floating: "#ffffff",
-      control: "#eceef2",
+      control: "#efede6",
     });
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      sidebar: "#0e0f12",
-      workspace: "#141519",
-      floating: "#212228",
-      control: "#26272e",
+      sidebar: "#0d0e11",
+      workspace: "#131417",
+      floating: "#1e1f24",
+      control: "#24252a",
     });
+    // Warm paper by day and a near-black by night: each ladder leans one way.
+    for (const role of ["sidebar", "workspace", "control", "control-hover", "border"]) {
+      const day = parseHexColor(DEFAULT_LIGHT_TOKENS[role]!);
+      const night = parseHexColor(DEFAULT_DARK_TOKENS[role]!);
+      expect(day.r, role).toBeGreaterThan(day.b);
+      expect(night.b, role).toBeGreaterThanOrEqual(night.r);
+    }
+  });
+
+  it("draws controls in ink, so the one colour at rest is what waits for the person", () => {
+    const spread = (hex: string) => {
+      const { r, g, b } = parseHexColor(hex);
+      return Math.max(r, g, b) - Math.min(r, g, b);
+    };
     for (const tokens of [DEFAULT_LIGHT_TOKENS, DEFAULT_DARK_TOKENS]) {
-      for (const role of ["sidebar", "floating", "control", "control-hover", "border"]) {
-        const { r, b } = parseHexColor(tokens[role]!);
-        expect(b, role).toBeGreaterThanOrEqual(r);
+      for (const role of ["accent", "accent-text", "focus-ring"]) {
+        expect(spread(tokens[role]!), role).toBeLessThanOrEqual(5);
       }
+      expect(spread(tokens["warning-text"]!)).toBeGreaterThan(90);
+      expect(meetsContrast(tokens["accent-foreground"]!, tokens["accent"]!, "normal-text")).toBe(
+        true,
+      );
     }
   });
 
@@ -160,8 +178,8 @@ describe("theme semantic token catalog", () => {
     // apply to their fill-to-fill relationship.
     expect(floating.contrastTarget).toBeUndefined();
     expect(floating.contrastLevel).toBeUndefined();
-    // White on white: in light the edge and the shadow part a float from the page.
-    expect(DEFAULT_LIGHT_TOKENS.floating).toBe(DEFAULT_LIGHT_TOKENS.workspace);
+    // White on paper: in light the edge and the shadow part a float from the page.
+    expect(DEFAULT_LIGHT_TOKENS.floating).toBe("#ffffff");
     expect(DEFAULT_DARK_TOKENS.floating).not.toBe(DEFAULT_DARK_TOKENS.workspace);
   });
 
@@ -170,7 +188,7 @@ describe("theme semantic token catalog", () => {
     expect(DEFAULT_LIGHT_TOKENS["focus-ring"]).not.toBe(DEFAULT_LIGHT_TOKENS["text-primary"]);
   });
 
-  it("uses theme-appropriate indigo accent fills with legible accent text", () => {
+  it("keeps the accent's own words legible in each mode", () => {
     expect(DEFAULT_LIGHT_TOKENS["accent"]).not.toBe(DEFAULT_DARK_TOKENS["accent"]);
     expect(
       meetsContrast(
@@ -248,18 +266,18 @@ describe("theme semantic token catalog", () => {
       }
     }
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      "text-strong": "#eceef1",
-      "text-primary": "#d8dadf",
-      "text-secondary": "#a8abb4",
-      "text-muted": "#868a94",
-      "text-faint": "#5b5f69",
+      "text-strong": "#f4f3f0",
+      "text-primary": "#d8d7d3",
+      "text-secondary": "#aaaaae",
+      "text-muted": "#8f8f95",
+      "text-faint": "#63646a",
     });
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
-      "text-strong": "#16181d",
-      "text-primary": "#2a2d35",
-      "text-secondary": "#4a4f5a",
-      "text-muted": "#646a76",
-      "text-faint": "#9a9faa",
+      "text-strong": "#1c1b18",
+      "text-primary": "#37352f",
+      "text-secondary": "#55524a",
+      "text-muted": "#6b685f",
+      "text-faint": "#a39f95",
     });
   });
 

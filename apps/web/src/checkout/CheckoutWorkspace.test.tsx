@@ -1299,7 +1299,11 @@ describe("Code host queue", () => {
       }));
       await user.click(composer);
       await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
-      await screen.findByText(/does not offer Send now yet/);
+      await waitFor(() =>
+        expect(document.querySelector(".thread-message-queue__pill")).toHaveTextContent(
+          "does not offer Send now yet",
+        ),
+      );
       expect(host.snapshot({ mode: "code", threadId }).items).toHaveLength(1);
       expect(declineProviderApproval).not.toHaveBeenCalled();
       expect(answerProviderRequest).not.toHaveBeenCalled();
@@ -1519,7 +1523,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByText("Reviewer")).toBeNull();
   });
 
-  it("reads the model, then the approval control, then the context ring under the box", () => {
+  it("reads the model, then the approval control, then the context ring in the box's one row", () => {
     render(
       <CheckoutWorkspace
         controller={controller()}
@@ -1527,8 +1531,8 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    // Under the pill the row reads the model's name, then the approval control,
-    // then the context ring: attach, the prompt, the microphone and send above.
+    // One row under the prompt: add, the model's name, the approval control and
+    // the context ring when it shows.
     const attach = screen.getByRole("button", { name: /^Add attachment/ });
     const access = screen.getByRole("button", { name: /^Access:/ });
     const model = screen.getByRole("button", { name: "Provider and model" });
@@ -2605,7 +2609,7 @@ describe("CheckoutWorkspace", () => {
     // The mark says warning without reading the colour: an icon stands before
     // the sentence, which keeps the ordinary ink.
     expect(noticePill()).toContainElement(alert);
-    expect(noticePill().firstElementChild).toHaveClass("octant-icon-triangle-alert");
+    expect(noticePill().firstElementChild).toHaveClass("octant-icon-state-failed");
     expect(alert.closest(".callout")).toBeNull();
   });
 
@@ -3280,20 +3284,29 @@ describe("CheckoutWorkspace", () => {
           conversation: [
             {
               id: "reply",
+              operationId: "turn-1" as never,
               role: "assistant",
               text: "Checking the tests.",
               status: "incomplete",
               startedAt: "2026-07-22T10:00:00.000Z",
             },
           ],
+          turnActivity: new Map([
+            [
+              "turn-1",
+              {
+                reasoning: "",
+                rows: [{ kind: "tool", id: "call-7", toolName: "Bash", state: "running" }],
+              },
+            ],
+          ]),
         })}
         threadId={threadId}
       />,
     );
     expect(screen.getByRole("group", { name: "Provider approval" })).toBeVisible();
-    const reply = within(screen.getByRole("article", { name: "Assistant message" }));
-    // The shield of a permission, not the question mark of the one behind it.
-    expect(reply.getByRole("status").querySelector("svg.octant-icon-shield")).not.toBeNull();
+    // The permission on the card, not the question behind it.
+    expect(screen.getByRole("button", { name: "Bash, needs you: permission" })).toBeInTheDocument();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {
@@ -3982,7 +3995,7 @@ describe("CheckoutWorkspace", () => {
       <CheckoutWorkspace controller={controller({ conversation } as never)} threadId={threadId} />,
     );
 
-    const expected = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    const expected = at.toLocaleTimeString(undefined, { timeStyle: "short" });
     const stamps = await screen.findAllByText(expected);
     expect(stamps.length).toBeGreaterThan(0);
     expect(stamps[0]).toHaveAttribute("datetime", at.toISOString());
@@ -4749,7 +4762,7 @@ describe("CheckoutWorkspace", () => {
           ...firstSection,
           models: [
             ...firstSection.models,
-            { model: { id: "model-three", displayName: "Model Three" } },
+            { model: { id: "model-three", displayName: "Model Three", options: [] } },
           ],
         },
       ],
@@ -6410,12 +6423,12 @@ describe("CheckoutWorkspace", () => {
     );
 
     // Settled turns fold the toolchain behind one quiet line.
-    expect(screen.getByRole("button", { name: "1 tool call: 1 command" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ran 1 command" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Bash, done" })).not.toBeVisible();
     expect(screen.queryByText("bun run verify")).not.toBeVisible();
     expect(screen.queryByText("Check the failing suite first.")).not.toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "1 tool call: 1 command" }));
+    await user.click(screen.getByRole("button", { name: "Ran 1 command" }));
     expect(screen.getByRole("button", { name: "Bash, done" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Bash, done" }));
     expect(screen.getByText("bun run verify")).toBeVisible();
@@ -6671,7 +6684,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Complete follow-up" })).not.toBeInTheDocument();
   });
 
-  it("ends the last reply with what a pull request came to, on the tool calls' own ground", () => {
+  it("ends the last reply with what a pull request came to, on the card of an offer in a reply", () => {
     const base = controller({
       conversation: [
         { id: "turn:user", role: "user", text: "Open the pull request." },
@@ -6729,14 +6742,12 @@ describe("CheckoutWorkspace", () => {
       screen.getByText("It is open.").compareDocumentPosition(offers) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0);
-    const styles = readFileSync(
-      resolve(process.cwd(), "src/styles/checkout-workspace.css"),
-      "utf8",
-    );
+    expect(offers).toHaveClass("reply-card");
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
     expect(styles).toMatch(
-      /\n\.pull-request-offers \{[^}]*background: var\(--octant-card,[^}]*border-radius: var\(--oct-radius-md\);/,
+      /\n\.reply-card \{[^}]*background: var\(--octant-card\);[^}]*border-radius: var\(--oct-radius-lg\);/,
     );
-    expect(styles).not.toMatch(/\.pull-request-offers \{[^}]*border:/);
+    expect(styles).not.toMatch(/\n\.reply-card \{[^}]*border:/);
   });
 
   it("folds the workers one turn started into one line under that turn, and leaves a lone one its card", async () => {
@@ -7244,6 +7255,7 @@ function providerGroup(): PickerGroup {
             model: {
               id: modelId,
               displayName: "Model One",
+              options: [],
             },
           },
         ],
@@ -7270,6 +7282,7 @@ function alternateProviderGroup(): PickerGroup {
             model: {
               id: alternateModelId,
               displayName: "Model Two",
+              options: [],
             },
           },
         ],

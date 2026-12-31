@@ -465,6 +465,46 @@ export function restingSidebarRowLayout(
   };
 }
 
+/**
+ * The two lines of a thread under its group's heading: the Project's mark, the
+ * title and the state's mark over the computer, the linked work and the
+ * provider. Like a thread at rest it shows only what the list's own rows show,
+ * each fact in the form the person chose for it.
+ */
+export function groupedSidebarRowLayout(layout: SidebarRowLayout): SidebarRowLayout {
+  const { top, middle, bottom } = layout.lines;
+  const chosen = [...top, ...middle, ...bottom];
+  const kept = (field: SidebarRowFieldId): ReadonlyArray<SidebarRowSlotItem> =>
+    chosen.filter((item) => item.kind === "field" && item.field === field);
+  const mark =
+    kept("project-icon").length > 0 || kept("project-name").length > 0
+      ? [defaultSidebarRowSlotItem("project-icon")]
+      : [];
+  return {
+    lines: {
+      top: [
+        ...mark,
+        defaultSidebarRowSlotItem("title"),
+        { kind: "spacer" },
+        ...(kept("time-and-status").length > 0
+          ? [{ kind: "field", field: "time-and-status", display: "with-label" } as const]
+          : []),
+      ],
+      middle: [
+        ...kept("environment"),
+        ...kept("branch"),
+        { kind: "spacer" },
+        ...kept("running-subagents"),
+        ...kept("pull-request"),
+        ...kept("linked-issues"),
+        ...kept("provider"),
+      ],
+      bottom: [],
+    },
+    rowHeight: "fit",
+  };
+}
+
 export function hiddenSidebarRowFields(
   layout: SidebarRowLayout,
   view: SidebarRowLayoutView,

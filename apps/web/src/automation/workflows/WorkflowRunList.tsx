@@ -114,7 +114,7 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
           disabled={props.loadingMore === true}
           onClick={props.onLoadMore}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.loadingMore === true ? "Loading more…" : "Show more"}
         </OctantButton>

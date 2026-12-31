@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { prefersReducedMotion, REDUCED_MOTION_QUERY } from "../lib/reducedMotion";
 
 // Spread a burst over a few frames. A pause from the provider must never
 // slow down the text already here.
@@ -10,8 +11,6 @@ const LONG_ANSWER_LENGTH = 16_000;
 // copies of a backlog larger than the previous reveal's skip threshold.
 const MAX_PACED_CHARS = 600;
 const WORD_REACH = 12;
-
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 // Share one matchMedia listener and one root MutationObserver across every
 // mounted assistant message instead of attaching two observers per turn.
@@ -51,16 +50,6 @@ function subscribeToReducedMotion(onChange: () => void): () => void {
   };
 }
 
-function readReducedMotion(): boolean {
-  if (
-    typeof document !== "undefined" &&
-    document.documentElement.dataset.octantReducedMotion === "true"
-  ) {
-    return true;
-  }
-  return typeof window.matchMedia === "function" && window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
 function isWhitespace(character: string | undefined): boolean {
   return character === undefined || /\s/u.test(character);
 }
@@ -95,7 +84,7 @@ function settleOnWord(text: string, position: number, available: number): number
 export function useEvenReveal(body: string, streaming: boolean): string {
   const reducedMotion = useSyncExternalStore(
     subscribeToReducedMotion,
-    readReducedMotion,
+    prefersReducedMotion,
     () => false,
   );
   const [shown, setShown] = useState(body);

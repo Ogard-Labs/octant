@@ -70,7 +70,7 @@ export const AUTOMATION_RUN_PRESENTATION: Readonly<
   completed: RUN_STATUS_PRESENTATION.completed,
   failed: RUN_STATUS_PRESENTATION.failed,
   interrupted: RUN_STATUS_PRESENTATION.interrupted,
-  "awaiting-confirmation": NEEDS_YOU_PRESENTATION.approval,
+  "awaiting-confirmation": NEEDS_YOU_PRESENTATION,
   // Its thread asks for something, which only the thread names.
   waiting: WORK_GROUP_PRESENTATION["needs-you"],
   running: RUN_STATUS_PRESENTATION.running,
@@ -238,17 +238,30 @@ export function automationTriggerSummary(
   }
 }
 
+/** The watched thread by its title, or in words where the caller knows none: its id says nothing. */
+function watchedThreadWords(
+  wait: AutomationFinishWaitRecord,
+  threads: ReadonlyArray<Pick<AutomationThreadOption, "threadId" | "title">>,
+  say: Say,
+): string {
+  if (wait.targetMemberId !== undefined) {
+    return wait.targetMemberName === undefined
+      ? say`the chosen thread on another computer`
+      : say`the chosen thread on ${wait.targetMemberName}`;
+  }
+  const title = threads.find((thread) => thread.threadId === String(wait.targetThreadId))?.title;
+  return title === undefined || title === "" ? say`the chosen thread` : `“${title}”`;
+}
+
 /** What an automation's wait on another thread has come to, in one sentence. */
 export function automationFinishWaitSummary(
   wait: AutomationFinishWaitRecord,
   format: AutomationFormatOptions = {},
+  /** The threads the page already lists, which name the watched one. */
+  threads: ReadonlyArray<Pick<AutomationThreadOption, "threadId" | "title">> = [],
 ): string {
   const say = format.say ?? inEnglish;
-  const thread = String(wait.targetThreadId).slice(0, 8);
-  const watched =
-    wait.targetMemberId === undefined
-      ? say`thread ${thread}`
-      : say`thread ${thread} on ${wait.targetMemberName ?? String(wait.targetMemberId).slice(0, 8)}`;
+  const watched = watchedThreadWords(wait, threads, say);
   const condition = threadWaitPhrase(wait.condition, say);
   switch (wait.state) {
     case "armed":

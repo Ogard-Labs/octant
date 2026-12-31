@@ -18,9 +18,10 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { DotMeter } from "../ui/DotMeter";
 import { StatusMark } from "../ui/StatusMark";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
-import { ChevronDown, ChevronRight, FlaskConical, Play } from "../ui/icons";
+import { ChevronDown, ChevronRight, Play } from "../ui/icons";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import {
   readTestOutput,
@@ -338,7 +339,6 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         {selected === undefined ? (
           <OctantEmpty
             detail="This checkout names no test command to run."
-            icon={<FlaskConical aria-hidden="true" size={16} />}
             layout="line"
             title="No tests to run"
           />
@@ -353,14 +353,13 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 className="text-xs"
                 onClick={() => void run()}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 <Play aria-hidden="true" size={16} />
                 Run
               </OctantButton>
             }
             className="shell-state outline-0"
-            icon={<FlaskConical aria-hidden="true" size={16} />}
             message={
               <>
                 Runs <code className="code">{selected.argv.join(" ")}</code> in{" "}
@@ -392,9 +391,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
       <h2 className="visually-hidden">Repository tests</h2>
       <div className="tool-pane code-test-pane__body">
         <ToolHead
-          {...(mark === undefined
-            ? {}
-            : { lead: <StatusMark className="code-test-pane__mark" state={mark} /> })}
+          {...(mark === undefined ? {} : { lead: <StatusMark state={mark} /> })}
           actions={
             selected === undefined ? undefined : (
               <>
@@ -435,7 +432,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 onClick={props.onOpenModeMenu}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Change access
               </OctantButton>
@@ -450,7 +447,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 onClick={props.onOpenResourceSettings}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Open Settings
               </OctantButton>
@@ -503,7 +500,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             <ul className="tool-rows">
               {reading.passedFiles.map((file) => (
                 <li className="tool-row" key={file.file}>
-                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <StatusMark state={{ glyph: "check-circle", tone: "positive" }} />
                   <span className="tool-row__name" title={file.file}>
                     {file.file}
                   </span>
@@ -528,7 +525,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             <ul className="tool-rows">
               {reading.passedTests.map((test, index) => (
                 <li className="tool-row" key={`${String(index)}:${test.name}`}>
-                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <StatusMark state={{ glyph: "check-circle", tone: "positive" }} />
                   <span className="tool-row__name" title={test.name}>
                     {test.name}
                   </span>
@@ -582,7 +579,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
           aria-label={`Run ${definition.name}`}
           onClick={() => void run()}
           type="button"
-          variant="default"
+          variant="secondary"
         >
           <Play aria-hidden="true" size={16} />
           Run
@@ -591,7 +588,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     }
     if (activeRun.state === "approval") {
       return (
-        <OctantButton disabled type="button" variant="outline">
+        <OctantButton disabled type="button" variant="secondary">
           Starting…
         </OctantButton>
       );
@@ -601,7 +598,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         disabled={activeRun.state === "cancelling"}
         onClick={() => void cancel()}
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         {activeRun.state === "cancelling" ? "Cancelling…" : "Cancel test"}
       </OctantButton>
@@ -644,7 +641,7 @@ function outcomeMark(
 ): Pick<StatusPresentation, "glyph" | "tone"> | undefined {
   if (result?.state === "failed") return { glyph: "x-circle", tone: "negative" };
   if (result?.state !== "completed") return undefined;
-  if (result.verdict === "passed") return { glyph: "check", tone: "positive" };
+  if (result.verdict === "passed") return { glyph: "check-circle", tone: "positive" };
   return result.verdict === "failed" ? { glyph: "x-circle", tone: "negative" } : undefined;
 }
 
@@ -691,11 +688,19 @@ function countsSayOutcome(result: TestResult, reading: TestOutputReading | undef
 
 /** The share that passed and failed, drawn; the head says it in numbers. */
 function TestShare(props: { readonly passed: number; readonly failed: number }) {
+  const total = props.passed + props.failed;
+  if (total === 0) return null;
+  // One failure among thousands still has dots to be seen by.
+  const failed = props.failed === 0 ? 0 : Math.max(props.failed / total, 0.02);
   return (
-    <div aria-hidden="true" className="code-test-pane__share">
-      {props.passed === 0 ? null : <span data-tone="positive" style={{ flexGrow: props.passed }} />}
-      {props.failed === 0 ? null : <span data-tone="negative" style={{ flexGrow: props.failed }} />}
-    </div>
+    <DotMeter
+      className="tool-meter code-test-pane__share"
+      parts={[
+        { key: "passed", share: 1 - failed, tone: "positive" },
+        { key: "failed", share: failed, tone: "negative" },
+      ]}
+      share={1}
+    />
   );
 }
 
@@ -787,13 +792,13 @@ function TestOutput(props: {
     <section aria-label="Output" className="tool-part">
       <OctantButton
         aria-expanded={open}
-        className="code-test-pane__output-toggle"
+        className="tool-part__head code-test-pane__output-toggle"
         onClick={() => setOpen(!open)}
         ref={toggle}
         type="button"
         variant="bare"
       >
-        Output
+        <span className="tool-part__name">Output</span>
         <Chevron aria-hidden="true" size={12} />
       </OctantButton>
       {open ? (

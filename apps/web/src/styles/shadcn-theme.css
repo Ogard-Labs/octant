@@ -18,7 +18,7 @@
   --popover-foreground: var(--octant-text-primary);
   --primary: var(--octant-accent);
   --primary-foreground: var(--octant-primary-foreground);
-  --secondary: var(--octant-control);
+  --secondary: var(--oct-fill-2);
   --secondary-foreground: var(--octant-text-primary);
   --muted: var(--octant-control);
   --muted-foreground: var(--octant-text-muted);
@@ -51,7 +51,7 @@ html[data-appearance="light"] :root,
   --popover-foreground: var(--octant-text-primary);
   --primary: var(--octant-accent);
   --primary-foreground: var(--octant-primary-foreground);
-  --secondary: var(--octant-control);
+  --secondary: var(--oct-fill-2);
   --secondary-foreground: var(--octant-text-primary);
   --muted: var(--octant-control);
   --muted-foreground: var(--octant-text-muted);

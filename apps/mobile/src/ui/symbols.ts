@@ -1,7 +1,10 @@
 import type { SymbolViewProps } from "expo-symbols";
 import type { Ionicons } from "@expo/vector-icons";
+import type { StateDotsName } from "./dotMarks";
 
 export type MobileIconName = keyof typeof Ionicons.glyphMap;
+/** What `Icon` draws: a glyph, or the mark of a state in dots. */
+export type DrawnIconName = MobileIconName | StateDotsName;
 export type SystemSymbol = Extract<SymbolViewProps["name"], string>;
 
 /** The system's own symbol for each icon the app draws, by the app's name for it. */

@@ -1,8 +1,8 @@
-/* The Review page: every finished thread the person has not looked at, with
-   the selected one's reply, checks, and changes beside the list. The shell,
-   header, and type roles come from the surface language; this sheet only lays
-   out the two columns and the rows' own faces. Glyphs and words carry state,
-   never hue, and the selected row is raised rather than tinted. */
+/* The To review page: every finished thread the person has not looked at in a
+   list, and beside it the selected one as a document: what it said, how its
+   checks stand and what it changed. The bar and the type roles come from the
+   surface language; this sheet lays out the two panes and the rows' own faces.
+   Glyphs and words carry a check's state, never hue alone. */
 
 .review-page {
   container: review / inline-size;
@@ -10,47 +10,48 @@
 
 .review-legend {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-3);
+  gap: var(--oct-space-1);
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-/* The keys are a hint, and a hint that wraps doubles the page's toolbar. */
-@media (max-width: 1200px) {
-  .review-legend {
-    display: none;
-  }
-}
-
-.review-legend__item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
   white-space: nowrap;
 }
 
 .review-page__body {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--oct-space-6);
   outline: none;
+}
+
+/* With a thread to review the page is two panes that scroll apart, under its
+   one bar and parted by room. */
+.review-page--panes > .surface__body {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.review-page--panes > .surface__body > .surface__inner {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  padding: 0;
+}
+
+.review-page--panes .review-page__body {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  grid-template-columns: clamp(300px, 30%, 420px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 /* ── The list ── */
 
-/* The page's header stands over the scroller, so the list pins a gap under the
-   scroller's own top and has the window's height less the header's room. */
 .review-list {
-  position: sticky;
-  top: var(--oct-space-3);
-  max-height: calc(
-    100vh - var(--oct-surface-head-pad) - var(--oct-surface-header-h) - var(--oct-space-12)
-  );
-  overflow: auto;
+  overflow: hidden auto;
+  min-height: 0;
+  scrollbar-gutter: stable;
+  padding: var(--oct-space-3) var(--oct-surface-row-out) var(--oct-space-8)
+    calc(var(--oct-surface-gutter) - var(--oct-surface-row-out));
 }
 
 .review-list > ul,
@@ -61,56 +62,63 @@
   list-style: none;
 }
 
-.review-list > ul {
-  gap: var(--oct-space-1);
-}
-
 .review-row.review-row,
 .review-file.review-file {
   display: block;
   width: 100%;
   height: auto;
   min-height: 0;
+  padding: 0;
+  border-width: 0;
+  border-radius: var(--oct-radius-sm);
   text-align: start;
   white-space: normal;
 }
 
+/* A thread is a row of two lines: its name and its age, then where it is, how
+   much it changed and how its checks stand. */
 .review-row__face {
   display: grid;
   box-sizing: border-box;
-  gap: var(--oct-space-1);
-  padding: var(--oct-list-row-pad, var(--oct-space-2)) var(--oct-space-3);
+  min-height: calc(52px + var(--oct-list-row-step, 0px));
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0 var(--oct-space-3);
+  padding: var(--oct-list-row-pad, var(--oct-space-2)) var(--oct-surface-row-out);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
 }
 
 .review-row:hover .review-row__face,
 .review-row:focus-visible .review-row__face {
-  background: color-mix(in oklab, var(--oct-wash-ink) 5%, transparent);
+  background: var(--oct-wash-hover);
 }
 
 .review-row[aria-current="true"] .review-row__face {
-  background: var(--oct-surface);
-  box-shadow: var(--oct-elev-subtle);
+  --oct-meta: color-mix(in srgb, var(--oct-muted) 80%, var(--oct-fg));
+  background: var(--oct-selection);
 }
 
 .review-row:active .review-row__face {
   background: var(--oct-wash-pressed);
 }
 
-.review-row__title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-
-.review-row__meta,
-.review-row__state {
+.review-row__title,
+.review-row__meta {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-row__title {
+  font-weight: var(--oct-weight-regular);
+}
+
+.review-row__age,
+.review-row__state {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -124,55 +132,81 @@
   flex: none;
 }
 
+/* What stands in the way is the one check in a colour of its own. */
+.review-check[data-check="failing"] {
+  color: var(--oct-danger-fg);
+}
+
 /* ── The selected thread ── */
 
 .review-detail {
-  display: grid;
+  display: flex;
   min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--oct-part-line);
+}
+
+/* The pane's bar: what a person can do with the thread, each with its key. */
+.review-detail__bar {
+  display: flex;
+  min-height: var(--oct-pane-header-h);
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-surface-row-out);
+  border-bottom: 1px solid var(--oct-part-line);
+}
+
+.review-detail__bar kbd {
+  margin-inline-start: var(--oct-space-1);
+}
+
+.review-detail__body {
+  display: grid;
+  overflow: hidden auto;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--oct-space-5);
+  padding: var(--oct-space-4) 0 var(--oct-space-8);
 }
 
 .review-detail__head {
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
 }
 
-/* The page title above already uses the title role; the thread's own name is a
-   step down from it so the two do not compete. */
-.review-detail__title {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--oct-text-xl);
+.review-detail__head,
+.review-section {
+  min-width: 0;
+  padding-inline: var(--oct-surface-gutter);
 }
 
+.review-detail__title,
 .review-detail__where {
   margin: 0;
-}
-
-.review-detail__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.review-detail__actions kbd {
-  margin-inline-start: var(--oct-space-1);
+  overflow-wrap: anywhere;
 }
 
 .review-detail__follow-up {
   width: 100%;
+  max-width: 760px;
+  margin-block-start: var(--oct-space-2);
 }
 
 .review-detail__notice {
-  margin: 0;
+  margin: var(--oct-space-2) 0 0;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
 }
 
 .review-section {
   display: grid;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
 }
 
@@ -180,12 +214,22 @@
   margin: 0;
 }
 
+.review-section__name {
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+}
+
 /* The Open Project action keeps its own width instead of the grid's full row. */
 .review-section--closed {
   justify-items: start;
 }
 
+/* Words keep a reading measure; code and rows run on. */
 .review-reply {
+  max-width: 760px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -201,60 +245,94 @@
   flex-wrap: wrap;
   gap: var(--oct-space-1) var(--oct-space-4);
   margin: 0;
-  font-size: var(--oct-text-detail);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.review-files {
+  margin-inline: calc(-1 * var(--oct-surface-row-out));
 }
 
 .review-file__face {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  min-height: 28px;
+  align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-1) var(--oct-space-2);
+  padding: 0 var(--oct-surface-row-out);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
 }
 
 .review-file:hover .review-file__face,
 .review-file:focus-visible .review-file__face {
-  background: color-mix(in oklab, var(--oct-wash-ink) 5%, transparent);
+  background: var(--oct-wash-hover);
 }
 
 .review-file[aria-current="true"] .review-file__face {
-  background: var(--oct-surface);
-  box-shadow: var(--oct-elev-subtle);
+  background: var(--oct-selection);
 }
 
 .review-file:active .review-file__face {
   background: var(--oct-wash-pressed);
 }
 
+/* The path cuts itself: its folder first, so the name stays whole. */
 .review-file__path {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1;
 }
 
 .review-file__counts {
   flex: none;
   color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The code runs from the pane's one edge to the other, as in every diff. */
+.review-diff {
+  min-width: 0;
+  margin-inline: calc(-1 * var(--oct-surface-gutter));
+  border-top: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+}
+
+/* Its names and numbers start on the gutter the page's words keep. */
+.review-diff :is(.unified-diff__file-header, .unified-diff__gap td) {
+  padding-inline: var(--oct-surface-gutter);
+}
+
+.review-diff .unified-diff__table col:first-child {
+  width: calc(var(--unified-diff-digits, 4) * 1ch + var(--oct-surface-gutter) + var(--oct-space-1));
 }
 
 .review-snooze {
   min-width: 14rem;
 }
 
-/* List and detail stack on a phone, and the list stops being a rail. */
-@container review (max-width: 640px) {
-  .review-page__body {
+/* One column in a narrow pane: the list, then the thread under it, in one
+   scroller. */
+@container review (max-width: 719px) {
+  .review-page--panes .review-page__body {
+    overflow: hidden auto;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
   }
 
   .review-list {
-    position: static;
-    max-height: none;
+    overflow: visible;
+    padding-block-end: var(--oct-space-3);
+  }
+
+  .review-detail {
+    border-block-start: 1px solid var(--oct-part-line);
+    border-inline-start: 0;
+  }
+
+  .review-detail__body {
+    overflow: visible;
   }
 }

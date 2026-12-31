@@ -1,4 +1,5 @@
 import type { ZenReferenceElementPayload } from "@octant/contracts/zen";
+import { octantButtonClassName } from "../../ui/base/OctantButton";
 import { ExternalLink } from "../../ui/icons";
 
 export interface ZenReferenceProps {
@@ -49,7 +50,7 @@ export function ZenReference({ element }: ZenReferenceProps) {
       )}
       <a
         aria-label={`Open ${url.hostname} in the browser`}
-        className="zen-reference__open"
+        className={octantButtonClassName({ size: "default", variant: "secondary" })}
         href={element.url}
         rel="noreferrer"
         target="_blank"

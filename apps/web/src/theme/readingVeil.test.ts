@@ -1,14 +1,15 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { AppBackgroundScene } from "@octant/contracts/theme";
-import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
+import { AppBackgroundLandscape } from "@octant/contracts/theme";
 import type { ResolvedAppBackground } from "@octant/domain";
 import { contrastRatio } from "@octant/theme/color";
+import { frostOf } from "./frost";
 import { mixHex, paintedRoles, workspaceSurfaces } from "@octant/theme/contrast";
 import { resolveThemePresetTokens, THEME_PRESETS } from "@octant/theme";
 import { describe, expect, it } from "vitest";
+import { printLandscape } from "./landscape";
 import {
-  builtinTones,
+  frostVeil,
+  greyAcross,
+  photoStrength,
   readingVeil,
   tonesOf,
   USUAL_VEIL,
@@ -29,13 +30,13 @@ const GROUND: ResolvedAppBackground = {
   coversSidebar: true,
 };
 
-/** Every page a theme paints, with the ink its quietest words take over a ground. */
+/** Every page a theme paints, with the ink of its quietest words. */
 const PAGES: ReadonlyArray<ReadingPage & { readonly theme: string }> = THEME_PRESETS.flatMap(
   ({ id }) =>
     (["dark", "light"] as const).map((mode) => {
       const tokens = resolveThemePresetTokens(id, mode);
       const surfaces = workspaceSurfaces(tokens, mode);
-      const ink = paintedRoles(tokens, surfaces, mode)["text-secondary"] ?? "";
+      const ink = paintedRoles(tokens, surfaces, mode)["text-muted"] ?? "";
       return { theme: `${id} ${mode}`, mode, page: surfaces.base, ink };
     }),
 );
@@ -46,97 +47,175 @@ const page = (theme: string): ReadingPage => {
 };
 const DARK = page("system dark");
 
-/** The built-in pictures as the app hands them over: each still frame with its light twin. */
-const PICTURES = ZEN_BUILTIN_BACKGROUNDS.map((preset) => ({
-  id: preset.id,
-  still: "stillSrc" in preset ? preset.stillSrc : preset.src,
-  light: "lightSrc" in preset ? preset.lightSrc : null,
-}));
-const builtin = (still: string, light: string | null = null): ResolvedAppBackground => ({
-  ...GROUND,
-  kind: "builtin",
-  backgroundStillUrl: still,
-  backgroundLightUrl: light,
-});
-
 const grey = (tone: number): string => `#${tone.toString(16).padStart(2, "0").repeat(3)}`;
 
 /** The contrast of a page's ink where a picture's `tone` shows through `veil` per cent of it. */
 const reads = ({ page: under, ink }: ReadingPage, tone: number, veil: number): number =>
   contrastRatio(ink, mixHex(under, grey(tone), 1 - veil / 100));
 
+/** The contrast a page's quietest ink has, where a theme gives it less than the 4.5:1 it could have. */
+const enough = ({ page: under, ink }: ReadingPage): number =>
+  Math.min(4.5, contrastRatio(ink, under));
+
 describe("the veil a thread, a page and Settings are read on", () => {
-  it.each(PICTURES)("knows how bright the built-in picture $id is", ({ still, light }) => {
-    expect(builtinTones(still), still).toBeDefined();
-    if (light === null) return;
-    expect(builtinTones(light), light).toBeDefined();
-    expect(existsSync(join(process.cwd(), "public", light)), light).toBe(true);
-  });
-
-  it.each(PICTURES)(
-    "keeps a page's quietest ink at 4.5:1 over all but a fiftieth of $id, in every theme",
-    ({ still, light }) => {
-      for (const { theme, ...read } of PAGES) {
-        const veil = readingVeil(builtin(still, light), read);
-        const tones = builtinTones(read.mode === "light" ? (light ?? still) : still);
-        if (tones === undefined) throw new Error("The picture has no tones.");
-        const [darkest, , , brightest] = tones;
-        expect(veil, theme).toBeGreaterThanOrEqual(40);
+  it("keeps a page's quietest ink at 4.5:1 over the frost of any picture, in every theme", () => {
+    for (const { theme, ...read } of PAGES) {
+      for (let tone = 0; tone <= 255; tone += 5) {
+        const veil = frostVeil([tone, tone, tone, tone], read);
+        expect(veil).toBeLessThanOrEqual(95);
         expect(
-          reads(read, read.mode === "dark" ? brightest : darkest, veil),
-          `${theme} at ${String(veil)}%`,
-        ).toBeGreaterThanOrEqual(4.5);
+          reads(read, tone, veil),
+          `${theme} over ${String(tone)} at ${String(veil)}%`,
+        ).toBeGreaterThanOrEqual(enough(read) - 0.05);
       }
-    },
-  );
-
-  it("is thin over a night sky and thick over bright wood", () => {
-    expect(readingVeil(builtin("zen-backgrounds/spruce-wall-dusk.jpg"), DARK)).toBeLessThan(50);
-    expect(readingVeil(builtin("zen-backgrounds/weathered-ash-planks.jpg"), DARK)).toBe(USUAL_VEIL);
+    }
   });
 
-  it("is thicker where the theme's own ink stops reading sooner", () => {
-    const night = builtin("zen-backgrounds/nordic-fjord-aurora.jpg");
-    expect(readingVeil(night, page("system light"))).toBe(USUAL_VEIL);
-    expect(readingVeil(night, { ...page("octant light"), ink: "#5c5a54" })).toBeGreaterThan(
-      USUAL_VEIL,
-    );
-    // An ink a person set too faint to read anywhere leaves a tenth of the picture.
-    expect(readingVeil(night, { ...DARK, ink: DARK.page })).toBe(90);
+  it("lets most of a picture through that is near the page, and never less than the sheet of a page", () => {
+    expect(frostVeil([18, 19, 24, 26], DARK)).toBe(68);
+    expect(frostVeil([18, 40, 150, 200], DARK)).toBeGreaterThan(80);
+    // An ink a person set too faint to read anywhere leaves a little of the picture.
+    expect(frostVeil([18, 40, 150, 200], { ...DARK, ink: DARK.page })).toBe(95);
   });
 
-  it("is a strong picture's until a photo has been read, and follows the strength a person gave it", () => {
-    const tones: PictureTones = [3, 5, 71, 92];
-    expect(readingVeil(GROUND, DARK)).toBe(USUAL_VEIL);
-    const whole = readingVeil(GROUND, DARK, tones);
-    expect(whole).toBeLessThan(USUAL_VEIL);
-    // Half as much of the photo, so more of it may come through the page.
-    expect(readingVeil({ ...GROUND, photoOpacity: 0.7 }, DARK, tones)).toBeLessThan(whole);
-    // A photo turned all the way down divides by nothing.
-    expect(readingVeil({ ...GROUND, photoOpacity: 0 }, DARK, tones)).toBe(40);
+  it("is thicker over a picture drawn fainter, whose frost is made of the whole of it", () => {
+    const tones: PictureTones = [18, 19, 60, 80];
+    const whole = frostVeil(tones, DARK);
+    expect(frostVeil(tones, DARK, 0.5)).toBeGreaterThan(whole);
+    expect(frostVeil(tones, DARK, 0)).toBe(100);
   });
 
-  it("reads the printed picture when there is one, not the plain one it was made from", () => {
-    const night = builtin("zen-backgrounds/spruce-wall-dusk.jpg");
-    expect(readingVeil(night, DARK, [0, 0, 255, 255])).toBeGreaterThan(readingVeil(night, DARK));
-  });
-
-  it("has a veil for every ground Octant draws, each thinner than a strong picture's", () => {
+  it("is one for a picture nobody has read yet, and one for all that Octant draws in the theme's ink", () => {
+    expect(readingVeil(GROUND, "dark")).toBe(USUAL_VEIL);
     const drawn: ReadonlyArray<ResolvedAppBackground> = [
-      { ...GROUND, kind: "characters" },
       { ...GROUND, kind: "flowing" },
-      ...AppBackgroundScene.literals.map((scene) => ({
+      ...(["burst", "drift", "picture"] as const).map((scene) => ({
         ...GROUND,
         kind: "pixels" as const,
         scene,
       })),
     ];
-    for (const ground of drawn) {
-      for (const read of [DARK, page("system light")]) {
-        expect(readingVeil(ground, read)).toBeGreaterThanOrEqual(40);
-        expect(readingVeil(ground, read)).toBeLessThan(USUAL_VEIL);
+    for (const ground of drawn)
+      expect([readingVeil(ground, "dark"), readingVeil(ground, "light")]).toEqual([90, 80]);
+  });
+
+  it.each(AppBackgroundLandscape.literals)(
+    "keeps a page's quietest ink at 4.5:1 over the frost of %s, in every theme",
+    (kind) => {
+      const tones = (dark: boolean) => {
+        const picture = printLandscape({
+          kind,
+          pose: "whole",
+          dark,
+          grey: false,
+          width: 1200,
+          height: 720,
+          composed: 396,
+          sky: 324,
+          waits: true,
+          cell: 4,
+          levels: 8,
+        });
+        return tonesOf(frostOf(picture, 4, { mode: dark ? "dark" : "light" }).rgba);
+      };
+      const drawn = { dark: tones(true), light: tones(false) };
+      for (const { theme, ...read } of PAGES) {
+        const [darkest, , , brightest] = drawn[read.mode];
+        const veil = frostVeil(drawn[read.mode], read);
+        expect(
+          reads(read, read.mode === "dark" ? brightest : darkest, veil),
+          `${theme} at ${String(veil)}%`,
+        ).toBeGreaterThanOrEqual(enough(read) - 0.05);
       }
+    },
+  );
+});
+
+describe("the words of a start screen", () => {
+  it.each(AppBackgroundLandscape.literals)(
+    "read at 4.5:1 where %s is quiet for them, in every theme",
+    (kind) => {
+      const quiet = { x: 600, y: 300, across: 340, down: 144 };
+      const [width, height, cell] = [1200, 900, 3];
+      for (const mode of ["dark", "light"] as const) {
+        const { columns, rgba } = printLandscape({
+          kind,
+          pose: "whole",
+          dark: mode === "dark",
+          grey: false,
+          width,
+          height,
+          composed: 495,
+          sky: 405,
+          waits: true,
+          quiet,
+          cell,
+          levels: 8,
+        });
+        const dots: Array<ReadonlyArray<number>> = [];
+        for (let row = 72; row < 128; row += 1)
+          for (let column = 110; column < 290; column += 1)
+            dots.push([
+              ...rgba.slice((row * columns + column) * 4, (row * columns + column + 1) * 4),
+            ]);
+        for (const { theme, ...read } of PAGES) {
+          if (read.mode !== mode) continue;
+          // The page itself shows through as much of a dot as is not there.
+          const under = [1, 3, 5].map((at) => Number.parseInt(read.page.slice(at, at + 2), 16));
+          const written = new Uint8ClampedArray(
+            dots.flatMap(([red = 0, green = 0, blue = 0, there = 0]) => [
+              ...[red, green, blue].map(
+                (value, at) => (value * there + (under[at] ?? 0) * (255 - there)) / 255,
+              ),
+              255,
+            ]),
+          );
+          const [darkest, , , brightest] = tonesOf(written);
+          const tone = mode === "dark" ? brightest : darkest;
+          expect(reads(read, tone, 0), `${theme} on ${String(tone)}`).toBeGreaterThanOrEqual(
+            enough(read) - 0.05,
+          );
+        }
+      }
+    },
+  );
+});
+
+describe("a photo behind the window", () => {
+  /** How light the photo stands on the page, in greys, where it is drawn so strongly. */
+  const shown = ({ page: under }: ReadingPage, tone: number, strength: number): number => {
+    const from = Number.parseInt(under.slice(3, 5), 16);
+    return from + (tone - from) * strength;
+  };
+
+  it("never glares: no snow field in a dark window is lighter, and no night sky in a light one darker, than the window can carry", () => {
+    for (const { theme, ...read } of PAGES) {
+      const [worst, chosen] = read.mode === "dark" ? [255, 1] : [0, 1];
+      const strength = photoStrength(chosen, worst, read);
+      const tone = shown(read, worst, strength);
+      if (read.mode === "dark") expect(tone, theme).toBeLessThanOrEqual(100);
+      else expect(tone, theme).toBeGreaterThanOrEqual(146);
+      // It is brought towards the page and never taken away.
+      expect(strength, theme).toBeGreaterThan(0.2);
     }
+  });
+
+  it("is drawn as strongly as the person chose where it does not glare, or where nothing says how light it is", () => {
+    const light = page("system light");
+    expect(photoStrength(0.8, 60, DARK)).toBe(0.8);
+    expect(photoStrength(0.8, 0, DARK)).toBe(0.8);
+    expect(photoStrength(0.8, 200, light)).toBe(0.8);
+    expect(photoStrength(0.8, 255, light)).toBe(0.8);
+    expect(photoStrength(0.8, undefined, DARK)).toBe(0.8);
+    // A person who wants less of a bright one still gets less.
+    expect(photoStrength(0.4, 255, DARK)).toBeCloseTo(photoStrength(1, 255, DARK) * 0.4);
+  });
+
+  it("is as light as its greys are on the whole", () => {
+    const greys = (...tones: ReadonlyArray<number>) =>
+      new Uint8ClampedArray(tones.flatMap((tone) => [tone, tone, tone, 255]));
+    expect(greyAcross(greys(20, 20, 220, 220))).toBe(120);
+    expect(greyAcross(greys())).toBe(0);
   });
 });
 

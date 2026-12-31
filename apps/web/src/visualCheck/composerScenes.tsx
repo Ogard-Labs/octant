@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts/content-provenance";
 import type { CodeComparisonChoice } from "@octant/domain";
 import { useRef, type ReactNode } from "react";
+import type { ComposerPendingHandoff } from "../composer/ThreadComposer";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import CodeComparisonDialog from "../checkout/composer/CodeComparisonDialog";
 import AttachmentFileDialog from "../composer/AttachmentFileDialog";
@@ -15,12 +16,13 @@ import { AttachmentStrip, type StripAttachment } from "../composer/AttachmentStr
 import { OutsideContentProvider } from "../composer/OutsideContentNotice";
 import { ReviewOutsideContentDialog } from "../composer/ReviewOutsideContentDialog";
 import { providerModelLabel } from "../providers/providerModelLabel";
+import { pendingTranscriptHandoff } from "../transcript/TranscriptHandoff";
 import { CODE_PROJECT, modelPickerGroups } from "./fixtures";
 
 /**
  * Scenes for the composer's Outside content mark at rest (in each look it
  * takes: the plain window, Glass and Mono), its review dialog, the suggested
- * next message in an empty prompt, the one
+ * next message in an empty prompt, the provider the next message goes to, the one
  * attachment strip in a composer and on a sent message, a PDF attachment open
  * in its dialog, drawn by the real PDF renderer, whole and damaged, and the
  * setup that compares models before a thread starts.
@@ -256,11 +258,28 @@ const glass = (plain: ThemeSettings): ThemeSettings => ({
   sidebarBackground: { ...plain.sidebarBackground, vibrancyMode: "strong" },
 });
 
+function handoffToAnotherProvider(): ComposerPendingHandoff {
+  const providerGroups = modelPickerGroups();
+  const end = (group: (typeof providerGroups)[number] | undefined) => ({
+    providerInstanceId: group?.instance.id,
+    modelId: group?.sections[0]?.models[0]?.model.id,
+  });
+  return {
+    entry: pendingTranscriptHandoff({
+      kind: "context-handoff",
+      from: end(providerGroups[0]),
+      to: end(providerGroups[1]),
+    }),
+    providerGroups,
+  };
+}
+
 export function composerRenderers(
   thread: (parts: {
     readonly chips?: ReactNode;
     readonly sent?: ReactNode;
     readonly suggestion?: ComposerSuggestionOffer;
+    readonly handoff?: ComposerPendingHandoff;
   }) => ReactNode,
 ) {
   const marked = () => <Marked>{thread({})}</Marked>;
@@ -288,6 +307,7 @@ export function composerRenderers(
           },
         }),
     },
+    { id: "composer-handoff", render: () => thread({ handoff: handoffToAnotherProvider() }) },
     { id: "outside-content-dialog", render: () => <DialogScene /> },
     { id: "code-comparison", render: () => <ComparisonScene models={[0, 1]} /> },
     { id: "code-comparison-twice", render: () => <ComparisonScene models={[0, 0]} /> },

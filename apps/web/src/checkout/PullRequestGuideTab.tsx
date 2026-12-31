@@ -159,7 +159,7 @@ export default function PullRequestGuideTab(props: PullRequestGuideTabProps) {
                     disabled={pending || running || !view.modelPicked}
                     onClick={() => void write()}
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Rewrite
                   </OctantButton>

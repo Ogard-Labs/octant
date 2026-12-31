@@ -1,4 +1,8 @@
-import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import {
+  DEFAULT_THEME_SETTINGS,
+  type AppBackgroundPrint,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
 import {
   createThemeClient,
   ThemeClientFailure,
@@ -9,6 +13,7 @@ import {
   serializeOctantTheme,
   type MissingThemePhoto,
 } from "@octant/theme/import";
+import { currentAppBackground, landscapeOf } from "@octant/domain/theme-policy";
 import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@octant/theme/export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reapplyChange, sameValue, SAVE_ATTEMPTS } from "../lib/reapplyChange";
@@ -170,7 +175,7 @@ export function useThemeController(options: {
       if (write.reading !== readings.current) putOnNewest();
       for (let attempt = 1; ; attempt += 1) {
         try {
-          const result = await sendWithNewField(client, next, withoutRemembered, (settings) =>
+          const result = await sendWithNewField(client, next, WITHOUT_NEWER_FIELDS, (settings) =>
             client.execute({
               kind: "update-theme-settings",
               settings,
@@ -211,10 +216,14 @@ export function useThemeController(options: {
           // carries the whole theme: left in the draft, a refused choice would have
           // every later one refused with it.
           const saved = savedRef.current;
+          const invalid = cause instanceof ThemeClientFailure && cause.category === "invalid";
+          const scenery =
+            invalid &&
+            isLaterScenery(next.appBackground) &&
+            !sameValue(next.appBackground, saved?.appBackground);
           if (
-            cause instanceof ThemeClientFailure &&
-            cause.category === "invalid" &&
-            withoutRemembered(next) !== next &&
+            (scenery ||
+              (invalid && WITHOUT_NEWER_FIELDS.some((without) => without(next) !== next))) &&
             draftRef.current === next &&
             saved !== undefined
           ) {
@@ -223,7 +232,11 @@ export function useThemeController(options: {
           }
           setStatus("unavailable");
           setError(
-            cause instanceof Error ? cause.message : "Appearance settings could not be applied.",
+            scenery
+              ? "The Octant this window is connected to is older and does not have this scenery. Update Octant there, or choose Ridges."
+              : cause instanceof Error
+                ? cause.message
+                : "Appearance settings could not be applied.",
           );
           return false;
         }
@@ -324,10 +337,15 @@ export function useThemeController(options: {
     [applyExact, showDraft],
   );
 
-  const exportJson = useCallback(
-    () => (settings === undefined ? undefined : serializeOctantTheme(draft ?? settings)),
-    [draft, settings],
-  );
+  const exportJson = useCallback(() => {
+    const source = draft ?? settings;
+    if (source === undefined) return undefined;
+    // The ground as it is drawn, not a retired one it was saved as.
+    return serializeOctantTheme({
+      ...source,
+      appBackground: currentAppBackground(source.appBackground),
+    });
+  }, [draft, settings]);
   // Exports the draft when there is one: what the user is looking at is what
   // they mean to hand to the project.
   const exportTokens = useCallback(
@@ -372,6 +390,41 @@ function withoutRemembered(settings: ThemeSettings): ThemeSettings {
   if (settings.appBackground.remembered === undefined) return settings;
   const { remembered: _remembered, ...appBackground } = settings.appBackground;
   return { ...settings, appBackground };
+}
+
+/** The theme as a host from before a landscape's strength was a choice reads it. */
+function withoutStrength(settings: ThemeSettings): ThemeSettings {
+  const { remembered, strength, ...appBackground } = settings.appBackground;
+  const grounds = Object.entries(remembered ?? {}) as ReadonlyArray<
+    [string, { readonly print: AppBackgroundPrint }]
+  >;
+  if (strength === undefined && grounds.every(([, ground]) => ground.print.strength === undefined))
+    return settings;
+  const kept = Object.fromEntries(
+    grounds.map(([kind, ground]) => {
+      const { strength: _strength, ...print } = ground.print;
+      return [kind, { ...ground, print }];
+    }),
+  );
+  return {
+    ...settings,
+    appBackground: {
+      ...appBackground,
+      ...(remembered === undefined ? {} : { remembered: kept as typeof remembered }),
+    },
+  };
+}
+
+/** What an older host may not know of a theme, newest first. */
+const WITHOUT_NEWER_FIELDS = [withoutStrength, withoutRemembered];
+
+/** Whether the theme draws a landscape that a host from before there were several does not know. */
+function isLaterScenery(background: ThemeSettings["appBackground"]): boolean {
+  return (
+    background.kind === "pixels" &&
+    background.scene !== "ridges" &&
+    landscapeOf(background.scene) !== undefined
+  );
 }
 
 /** The change on the newest theme. An accent and Mono are one choice kept in two fields. */

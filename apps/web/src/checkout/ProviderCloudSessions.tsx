@@ -251,7 +251,7 @@ export function ProviderCloudSessions(props: {
               disabled={busy || text.trim().length === 0 || selectedModel === undefined}
               onClick={() => setReviewed(true)}
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               Review cloud task
             </OctantButton>
@@ -295,7 +295,7 @@ export function ProviderCloudSessions(props: {
                 disabled={busy}
                 onClick={() => void send({ kind: "read", jobId: job.id })}
                 size="sm"
-                variant="outline"
+                variant="secondary"
               >
                 Check remote status
               </OctantButton>
@@ -304,7 +304,7 @@ export function ProviderCloudSessions(props: {
                   disabled={busy}
                   onClick={() => void send({ kind: "cancel", jobId: job.id })}
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Request cancellation
                 </OctantButton>

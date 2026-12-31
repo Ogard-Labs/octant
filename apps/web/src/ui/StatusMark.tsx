@@ -40,7 +40,7 @@ export function StateWord(props: {
   return (
     <span className={cn("state-word", props.className)} data-tone={state.tone}>
       <StatusMark state={state} {...(props.still === undefined ? {} : { still: props.still })} />
-      <span>{state.label}</span>
+      <span className="state-word__label">{state.label}</span>
     </span>
   );
 }

@@ -47,8 +47,8 @@
 }
 
 /* The bar is the shared Canvas bar on the page's tone. Where it is narrow
-   Agent keeps its glyph and the zoom its reading and Fit, so a side panel's
-   studio keeps one row. The wheel, + and - still zoom there; a touch screen has
+   Agent keeps its glyph and the zoom its reading and Fit, so the bar keeps one
+   row. The wheel, + and - still zoom there; a touch screen has
    neither, so it keeps the zoom's buttons. */
 .design-studio__topbar {
   container: design-studio-bar / inline-size;
@@ -63,6 +63,23 @@
     .design-studio__topbar .canvas-board__zoom-group > .shell-icon-button {
       display: none;
     }
+  }
+}
+
+/* In a side panel the bar is two rows: what is open and how it is seen, then
+   what acts on it. The zoom's reading made a third for a number, so there it is
+   only spoken. */
+@container design-studio-bar (max-width: 440px) {
+  .design-studio__topbar .canvas-bar__middle {
+    margin-inline: 0;
+  }
+
+  .design-studio__topbar .canvas-board__zoom {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -193,6 +210,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   bottom: 0;
   z-index: 8;
   width: min(268px, 84%);
+  /* The tool bar floats over the panel's foot, so its last line can scroll clear. */
+  padding-block-end: calc(4 * var(--oct-space-4));
   box-shadow: var(--oct-shadow-float);
 }
 
@@ -232,7 +251,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__section-count {
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--oct-muted);
 }
 
@@ -334,7 +353,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   flex: none;
   margin-left: auto;
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--oct-muted);
 }
 
@@ -518,14 +537,14 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__artboard-frame--selected .design-studio__frame-surface {
   box-shadow:
-    0 0 0 2px var(--oct-accent),
+    0 0 0 2px var(--oct-artwork-mark),
     var(--oct-shadow-float);
 }
 
 .design-studio__artboard-frame--agent-editing .design-studio__frame-surface {
   box-shadow:
-    0 0 0 2px var(--oct-accent),
-    0 0 24px color-mix(in srgb, var(--oct-accent) 35%, transparent);
+    0 0 0 2px var(--oct-artwork-mark),
+    0 0 24px color-mix(in srgb, var(--oct-artwork-mark) 35%, transparent);
 }
 
 .design-studio__iframe {
@@ -543,20 +562,20 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__hover-box {
   position: absolute;
   pointer-events: none;
-  border: 1.5px dashed var(--oct-accent);
+  border: 1.5px dashed var(--oct-artwork-mark);
   border-radius: 2px;
 }
 
 .design-studio__selection-box {
   position: absolute;
   pointer-events: none;
-  border: 1.5px solid var(--oct-accent);
+  border: 1.5px solid var(--oct-artwork-mark);
   border-radius: 2px;
 }
 
 .design-studio__selection-box[data-dragging="true"] {
   border-style: dashed;
-  background: color-mix(in srgb, var(--oct-accent) 8%, transparent);
+  background: color-mix(in srgb, var(--oct-artwork-mark) 8%, transparent);
 }
 
 .design-studio__size-pill {
@@ -566,8 +585,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   transform: translateX(-50%);
   padding: 0 var(--oct-space-1);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-accent);
-  color: white;
+  background: var(--oct-artwork-mark);
+  color: var(--oct-artwork-mark-on);
   font-size: var(--oct-text-xs);
   font-family: var(--oct-font-mono);
   white-space: nowrap;
@@ -581,7 +600,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   min-height: 9px;
   padding: 0;
   border-radius: 2px;
-  border: 1.5px solid var(--oct-accent);
+  border: 1.5px solid var(--oct-artwork-mark);
   background: white;
   pointer-events: auto;
   transform: translate(-50%, -50%);
@@ -633,7 +652,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
    app's size whatever the zoom. Beside the layer's middle it covered the
    start of whatever sat next to it, as buttons in a row do. A link being
    drawn runs from it to the pointer, every frame it may reach is ringed, and
-   the one under the pointer takes the accent. */
+   the one under the pointer takes a full ring. */
 .design-studio__connect-handle {
   position: absolute;
   left: calc(100% + 4px);
@@ -646,8 +665,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   display: grid;
   place-items: center;
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-accent);
-  color: var(--oct-accent-on);
+  background: var(--oct-artwork-mark);
+  color: var(--oct-artwork-mark-on);
   pointer-events: auto;
   cursor: crosshair;
   transform: scale(calc(1 / var(--design-studio-zoom, 1)));
@@ -655,7 +674,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__connect-handle[aria-pressed="true"] {
-  box-shadow: 0 0 0 3px var(--oct-accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oct-artwork-mark) 30%, transparent);
 }
 
 .design-studio__viewport[data-connecting="true"] {
@@ -663,13 +682,13 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__artboard-frame[data-connect="candidate"] .design-studio__frame-surface {
-  outline: 2px dashed var(--oct-accent);
+  outline: 2px dashed var(--oct-artwork-mark);
   outline-offset: 4px;
 }
 
 .design-studio__artboard-frame[data-connect="target"] .design-studio__frame-surface {
   box-shadow:
-    0 0 0 3px var(--oct-accent),
+    0 0 0 3px var(--oct-artwork-mark),
     var(--oct-shadow-float);
 }
 
@@ -701,14 +720,13 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__connect-line line {
-  stroke: var(--oct-accent);
+  stroke: var(--oct-artwork-mark);
   stroke-width: 2;
   stroke-dasharray: 6 4;
 }
 
-.design-studio__connect-line circle,
 .design-studio__connect-line path {
-  fill: var(--oct-accent);
+  fill: var(--oct-artwork-mark);
 }
 
 .design-studio__connect-hint {
@@ -716,18 +734,14 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   top: var(--oct-space-3);
   left: 50%;
   z-index: 3;
+  width: max-content;
   max-width: calc(100% - var(--oct-space-8));
   margin: 0;
   padding: var(--oct-space-1) var(--oct-space-3);
-  overflow: hidden;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-float);
-  box-shadow: var(--oct-shadow-float);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -777,11 +791,6 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1) var(--oct-space-2);
-  border-radius: var(--oct-radius-md);
-  border: 1px solid var(--oct-border);
-  background: color-mix(in srgb, var(--octant-float) 94%, transparent);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--oct-shadow-float);
 }
 
 .design-studio__grid-2 {
@@ -826,30 +835,23 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: var(--oct-space-1);
 }
 
-/* Every frame size drawn to the same measure, three to a row. */
+/* Every frame size as a row: its shape, drawn to one measure, and its name. */
 .design-studio__preset-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--oct-space-1);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .design-studio__preset {
-  display: grid;
-  justify-items: center;
-  gap: var(--oct-space-1);
-  height: auto;
-  /* A name on one line keeps to its drawing beside a name on two. */
-  align-content: start;
-  padding: var(--oct-space-2) var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  white-space: normal;
+  justify-content: flex-start;
+  min-width: 0;
 }
 
 .design-studio__preset-art {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 16px;
+  height: 16px;
 }
 
 .design-studio__preset-outline {
@@ -907,10 +909,17 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: var(--oct-space-1);
   width: min(560px, calc(100% - var(--oct-space-8)));
   padding: var(--oct-space-2);
-  border-radius: var(--oct-radius-lg);
-  border: 1px solid var(--oct-border);
-  background: var(--octant-float);
-  box-shadow: var(--oct-shadow-float);
+}
+
+/* Send is the thread composer's own, at its size, a finger's included. */
+.design-studio__ask {
+  --oct-composer-send: 32px;
+}
+
+@media (pointer: coarse) {
+  .design-studio__ask {
+    --oct-composer-send: 44px;
+  }
 }
 
 .design-studio__ask-row,
@@ -935,7 +944,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   min-width: 0;
 }
 
-.design-studio__ask-foot > button:last-child {
+.design-studio__ask-foot > .composer-field__actions {
   margin-inline-start: auto;
 }
 
@@ -999,7 +1008,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   color: var(--oct-muted);
 }
 
-/* Picks are drawn over the frame in the accent: a layer outlined, a region
+/* Picks are drawn over the frame in the artwork mark: a layer outlined, a region
    tinted, and a picked frame ringed through its surface. */
 .design-studio__pick {
   position: absolute;
@@ -1008,18 +1017,18 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__pick--layer {
-  outline: 2px solid var(--oct-accent);
+  outline: 2px solid var(--oct-artwork-mark);
   outline-offset: 1px;
 }
 
 .design-studio__pick--region {
-  border: 1.5px dashed var(--oct-accent);
-  background: color-mix(in srgb, var(--oct-accent) 10%, transparent);
+  border: 1.5px dashed var(--oct-artwork-mark);
+  background: color-mix(in srgb, var(--oct-artwork-mark) 10%, transparent);
 }
 
 .design-studio__artboard-frame[data-picked="true"] .design-studio__frame-surface {
   box-shadow:
-    0 0 0 3px var(--oct-accent),
+    0 0 0 3px var(--oct-artwork-mark),
     var(--oct-shadow-float);
 }
 
@@ -1032,7 +1041,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__mark {
   fill: none;
-  stroke: var(--oct-accent);
+  stroke: var(--oct-artwork-mark);
   stroke-width: 3;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1040,12 +1049,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__mark-head,
 .design-studio__mark-pin {
-  fill: var(--oct-accent);
+  fill: var(--oct-artwork-mark);
 }
 
 .design-studio__lasso {
-  fill: color-mix(in srgb, var(--oct-accent) 10%, transparent);
-  stroke: var(--oct-accent);
+  fill: color-mix(in srgb, var(--oct-artwork-mark) 10%, transparent);
+  stroke: var(--oct-artwork-mark);
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
 }
@@ -1056,8 +1065,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   padding: var(--oct-space-1) var(--oct-space-2);
   transform: translate(var(--oct-space-2), calc(-1 * var(--oct-space-2)));
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-accent);
-  color: var(--oct-accent-on);
+  background: var(--oct-artwork-mark);
+  color: var(--oct-artwork-mark-on);
   font-size: var(--oct-text-xs);
   line-height: 1.35;
   pointer-events: none;
@@ -1070,10 +1079,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   line-height: 1.45;
 }
 
-.design-studio__asset-grid {
+/* What can be placed, one name a line. */
+.design-studio__rows {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-1);
 }
 
 .design-studio__component-make {
@@ -1091,8 +1099,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__link-row {
   width: 100%;
+  min-height: 28px;
   justify-content: flex-start;
-  font-family: var(--oct-font-mono);
+  text-align: start;
 }
 
 .design-studio-agent-dialog__fields {
@@ -1128,9 +1137,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   min-width: 0;
 }
 
+.design-studio-agent-dialog__add {
+  justify-self: start;
+}
+
 .design-studio-agent-dialog__problem {
   margin: 0;
-  min-height: 1lh;
   font-size: var(--oct-text-xs);
   color: var(--oct-danger-fg);
 }

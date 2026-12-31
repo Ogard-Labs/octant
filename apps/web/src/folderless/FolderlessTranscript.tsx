@@ -560,7 +560,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                   }}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {question}
                 </OctantButton>
@@ -1374,7 +1374,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
       ? { ...THREAD_STATUS_PRESENTATION.limited, label: usageLimitLabels[usageLimit.kind] }
       : heldOn === undefined
         ? undefined
-        : NEEDS_YOU_PRESENTATION[heldOn];
+        : NEEDS_YOU_PRESENTATION;
   // A limited attempt parks as waiting with the provider's fact beside it;
   // the composer's usage-limit strip offers Resume now while it is the tail,
   // so the transcript offers retry only on an older parked attempt.
@@ -1428,6 +1428,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         <TurnHeader
           outcome={props.attempt.outcome}
           held={held}
+          askedByCard={!props.readOnly && held === NEEDS_YOU_PRESENTATION}
           startedAt={props.attempt.createdAt}
           step={runningStepTitle(toolActivity)}
         />

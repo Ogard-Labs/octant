@@ -7,6 +7,7 @@ import type { LinearWorkflowState } from "@octant/contracts/linear-issues";
 import type { LinkedIssueMoment, LinkedIssueRef } from "@octant/contracts/thread-linked-issues";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidePullRequestComment } from "./codePullRequestActionPolicy";
+import { parseGithubPullRequestUrl } from "./trackerReferencePolicy";
 
 export type LinearStateChoice =
   | { readonly kind: "set"; readonly state: LinearWorkflowState }
@@ -254,4 +255,26 @@ export function parseLinkedIssueReference(
   const linear = LINEAR_IDENTIFIER.exec(value);
   if (linear !== null) return { forge: "linear", identifier: value.toUpperCase() };
   return undefined;
+}
+
+/**
+ * Reads the reference a person typed to link a pull request: its address on
+ * the Project's host, `owner/repo#12`, or `#12` in the thread's own
+ * repository. The short forms are read as an issue's are.
+ */
+export function parseLinkedPullRequestReference(
+  text: string,
+  own: { readonly repository?: string; readonly host?: string },
+): { readonly owner: string; readonly repository: string; readonly number: number } | undefined {
+  const value = text.trim();
+  if (value.includes("://")) {
+    const address = parseGithubPullRequestUrl(value, own.host);
+    return address === undefined
+      ? undefined
+      : { owner: address.owner, repository: address.name, number: address.number };
+  }
+  const short = parseLinkedIssueReference(value, own.repository);
+  return short?.forge === "github"
+    ? { owner: short.owner, repository: short.repository, number: short.number }
+    : undefined;
 }

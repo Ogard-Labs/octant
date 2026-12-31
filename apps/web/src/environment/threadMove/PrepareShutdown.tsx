@@ -304,7 +304,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
             ? "Allow moves on a linked computer, then check again."
             : "Could not find a destination."}{" "}
           <OctantButton
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => {
               if (missingDestination) void run([{ kind: "inspect", threadId: missingDestination }]);
@@ -334,7 +334,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                   <span role="status">{blocked}</span>
                   {selected.has(threadId) ? (
                     <OctantButton
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled={busy}
                       onClick={() => toggle(threadId)}
@@ -344,7 +344,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                   ) : null}
                   {props.onOpen && live.has(key) ? (
                     <OctantButton
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       aria-label={"Open " + label}
                       disabled={busy || pending}
@@ -467,7 +467,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                     )}
                     <div className="move-thread__title">
                       <OctantButton
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
                         disabled={busy || result.schedulesChanged || result.projectTerminalChanged}
                         onClick={() => void run([{ kind: "retry", threadId }])}
@@ -490,7 +490,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                   <>
                     <span>Lost contact before confirmation.</span>
                     <OctantButton
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled={busy}
                       onClick={() => void run([{ kind: "inspect", threadId }])}
@@ -535,7 +535,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         }
       >
         <OctantButton
-          variant="outline"
+          variant="secondary"
           disabled={busy || (pending && !acknowledged)}
           onClick={close}
           ref={closeRef}
@@ -544,7 +544,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         </OctantButton>
         {(review.length || missingDestination) && computers?.length ? (
           <OctantButton
-            variant="outline"
+            variant="secondary"
             disabled={busy || missingDestination !== undefined}
             onClick={() => void run(review)}
           >

@@ -214,7 +214,7 @@ describe("flattening grouped threads into one virtualized list", () => {
     expect(items[2]).toMatchObject({ kind: "heading", label: "Settled", count: 3, folded: true });
   });
 
-  it("marks the rows under a drawn Finished heading, which says their state for them", () => {
+  it("marks the rows under a drawn Finished or Needs you heading, which says their state for them", () => {
     const said = (id: string, label: string | undefined) =>
       flattenThreadGroups([group(id, label, ["t1"])]).flatMap((item) =>
         item.kind === "row" ? [item.stateSaid] : [],
@@ -224,7 +224,11 @@ describe("flattening grouped threads into one virtualized list", () => {
     expect(said("finished", "Finished")).toEqual([true]);
     // First in the list with no heading, the row is the only one to say it.
     expect(said("ready-for-review", undefined)).toEqual([undefined]);
-    expect(said("needs-input", "Needs you")).toEqual([undefined]);
+    // In Threads, the Inbox and Activity alike, the row says what is asked instead.
+    for (const id of ["needs-input", "needs-attention", "asking"])
+      expect(said(id, "Needs you")).toEqual([true]);
+    expect(said("needs-input", undefined)).toEqual([undefined]);
+    expect(said("working", "Working")).toEqual([undefined]);
   });
 
   it("marks the last row of each group, and the row above the selected one", () => {

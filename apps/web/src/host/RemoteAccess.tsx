@@ -53,7 +53,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRows, PairingRequestRow } from "../remote/DeviceRows";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { relativeTimeLabel, clockTime } from "../lib/relativeTime";
 
 /** What the listener is, under its name wherever the section stands. */
 export const REMOTE_LISTENER_NOTE =
@@ -674,6 +674,14 @@ export function RemoteAccess({
               }}
             />
             <OctantButton
+              onClick={() => setRenameDraft(undefined)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Cancel
+            </OctantButton>
+            <OctantButton
               disabled={renameDraft.label.trim() === ""}
               onClick={() => void rename()}
               size="sm"
@@ -681,14 +689,6 @@ export function RemoteAccess({
               variant="default"
             >
               Save
-            </OctantButton>
-            <OctantButton
-              onClick={() => setRenameDraft(undefined)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Cancel
             </OctantButton>
           </div>
         </SettingRow>
@@ -1213,7 +1213,7 @@ export function RemoteAccess({
                   ),
                 },
                 { label: "Network", value: SOURCE_CLASS_LABELS[mintedCode.sourceClass] },
-                { label: "Expires", value: new Date(mintedCode.expiresAt).toLocaleTimeString() },
+                { label: "Expires", value: clockTime(mintedCode.expiresAt) },
               ]}
             />
             <p className="settings-section-line">
@@ -1240,7 +1240,7 @@ export function RemoteAccess({
                   ),
                 },
                 { label: "Network", value: SOURCE_CLASS_LABELS[ticket.sourceClass] },
-                { label: "Expires", value: new Date(ticket.expiresAt).toLocaleTimeString() },
+                { label: "Expires", value: clockTime(ticket.expiresAt) },
               ]}
             />
           ) : (
@@ -1272,7 +1272,6 @@ export function RemoteAccess({
                   <OctantButton
                     aria-label={`Deny ${requestNameOf(request)}`}
                     onClick={onFirstPress(() => void decide(request, "deny"))}
-                    size="sm"
                     type="button"
                     variant="secondary"
                   >
@@ -1281,7 +1280,6 @@ export function RemoteAccess({
                   <OctantButton
                     aria-label={`Approve ${requestNameOf(request)}`}
                     onClick={onFirstPress(() => void decide(request, "approve"))}
-                    size="sm"
                     type="button"
                     variant="default"
                   >

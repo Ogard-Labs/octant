@@ -23,7 +23,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArtifactCard } from "../artifacts/ArtifactCard";
-import { ArtifactTableRow } from "../artifacts/ArtifactTableRow";
+import { artifactColumns, ArtifactTableRow } from "../artifacts/ArtifactTableRow";
 import { ClaudePageCard } from "../artifacts/ClaudePageCard";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
@@ -33,7 +33,7 @@ import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { getInjectedHostBridge, hubAdministrationOf } from "../shell/hostBridge";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { relativeTimeLabel } from "../lib/relativeTime";
-import { Compass, RotateCw, SquarePen } from "../ui/icons";
+import { ArrowLeft, RotateCw, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -98,20 +98,20 @@ export function ArtifactDockList(props: {
   const fromThread = props.threadCanvasIds ?? NO_CANVASES;
   const own = props.entries.filter((entry) => fromThread.has(String(entry.canvasId)));
   const rest = props.entries.filter((entry) => !fromThread.has(String(entry.canvasId)));
+  const columns = { ...artifactColumns(rest), tags: false };
   const rows = (
-    <div className="artifact-table artifact-table--dock">
-      <ul aria-label="In this Project" className="surface-table__rows">
-        {rest.map((entry) => (
-          <ArtifactTableRow
-            key={String(entry.canvasId)}
-            entry={entry}
-            observedAt={props.observedAt}
-            onOpen={props.onOpen}
-            withoutProject
-          />
-        ))}
-      </ul>
-    </div>
+    <ul aria-label="In this Project" className="page-list artifact-list">
+      {rest.map((entry) => (
+        <ArtifactTableRow
+          columns={columns}
+          key={String(entry.canvasId)}
+          entry={entry}
+          observedAt={props.observedAt}
+          onOpen={props.onOpen}
+          withoutProject
+        />
+      ))}
+    </ul>
   );
   return (
     <>
@@ -371,14 +371,6 @@ export default function ArtifactsModule(props: Props) {
       (openThreadCard !== undefined || String(resolvedOpen.canvasId) === writtenCanvasId);
     const renderArtifactHeader = (title: string, version: ReactNode, tools?: ReactNode) => (
       <div className="canvas-bar" role="group" aria-label="Artifact">
-        {version === null ? (
-          <h3 className="canvas-bar__name">{title}</h3>
-        ) : (
-          <span className="canvas-bar__name" title={title}>
-            {title}
-          </span>
-        )}
-        {version}
         {canSwitchToList ? (
           <OctantButton
             onClick={() => {
@@ -388,9 +380,18 @@ export default function ArtifactsModule(props: Props) {
             type="button"
             variant="ghost"
           >
+            <ArrowLeft aria-hidden="true" size={16} />
             All artifacts
           </OctantButton>
         ) : null}
+        {version === null ? (
+          <h3 className="canvas-bar__name">{title}</h3>
+        ) : (
+          <span className="canvas-bar__name" title={title}>
+            {title}
+          </span>
+        )}
+        {version}
         {tools === undefined ? null : <span className="canvas-bar__tools">{tools}</span>}
       </div>
     );
@@ -442,7 +443,6 @@ export default function ArtifactsModule(props: Props) {
             {opening}
             <OctantEmpty
               detail="This artifact could not be opened in the dock."
-              icon={<Compass size={16} />}
               layout="line"
               title="Artifact is unavailable"
             />
@@ -468,7 +468,7 @@ export default function ArtifactsModule(props: Props) {
                 disabled={creatingDesign}
                 onClick={() => void handleCreateDesign()}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 <SquarePen aria-hidden="true" size={16} />
                 New design
@@ -532,14 +532,13 @@ export default function ArtifactsModule(props: Props) {
               onClick={() => void handleCreateDesign()}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               <SquarePen aria-hidden="true" size={16} />
               {creatingDesign ? "Creating design…" : "New design"}
             </OctantButton>
           }
           detail="Artifacts created in this thread show here."
-          icon={<Compass size={16} />}
           layout="line"
           title="No artifacts yet"
         />
@@ -556,12 +555,7 @@ export default function ArtifactsModule(props: Props) {
             {createError}
           </OctantAlert>
         )}
-        <OctantEmpty
-          detail={state.message}
-          icon={<Compass size={16} />}
-          layout="line"
-          title="Artifacts are unavailable"
-        />
+        <OctantEmpty detail={state.message} layout="line" title="Artifacts are unavailable" />
       </div>
     );
   }
@@ -589,7 +583,7 @@ export default function ArtifactsModule(props: Props) {
           disabled={creatingDesign}
           onClick={() => void handleCreateDesign()}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           <SquarePen aria-hidden="true" size={16} />
           New design

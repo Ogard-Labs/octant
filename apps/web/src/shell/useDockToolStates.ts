@@ -68,7 +68,7 @@ export function useDockToolStates(
       ...(open === 0 ? {} : { tasks: `${String(open)} open` }),
       ...(terminals === 0
         ? {}
-        : { terminal: terminals === 1 ? "running" : `${String(terminals)} running` }),
+        : { terminal: terminals === 1 ? "Running" : `${String(terminals)} running` }),
       ...(agents === 0 ? {} : { agents: `${String(agents)} working` }),
     },
     pullRequests:

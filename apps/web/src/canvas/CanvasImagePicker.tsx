@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import "../styles/canvas-forms.css";
 import type {
   ImageArtifactId,
@@ -82,7 +83,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
   return (
     <form
       aria-label="Insert a picture"
-      className="canvas-revise-form canvas-image-picker"
+      className="artifact-panel"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -132,18 +133,18 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
           ))}
         </OctantRadioGroup>
       )}
-      <label className="canvas-create__label" htmlFor={`${fieldId}-alt`}>
-        What it shows
-      </label>
-      <OctantInput
-        id={`${fieldId}-alt`}
-        maxLength={MAX_ALT_LENGTH}
-        onChange={(event) => setAlt(event.target.value)}
-        placeholder="Read aloud to someone who cannot see it"
-        value={alt}
-      />
+      <div className="artifact-fields">
+        <ArtifactField htmlFor={`${fieldId}-alt`} label="What it shows">
+          <OctantInput
+            id={`${fieldId}-alt`}
+            maxLength={MAX_ALT_LENGTH}
+            onChange={(event) => setAlt(event.target.value)}
+            placeholder="Read aloud by a screen reader"
+            value={alt}
+          />
+        </ArtifactField>
+      </div>
       <OctantDialogFooter
-        className="canvas-create__actions"
         {...(ready
           ? {}
           : {
@@ -151,7 +152,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
               reasonId: `${fieldId}-reason`,
             })}
       >
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton

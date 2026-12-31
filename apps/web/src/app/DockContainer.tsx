@@ -119,6 +119,7 @@ export interface DockContainerProps {
     | "openPreview"
     | "openProject"
     | "openProjectPullRequestThread"
+    | "openReviewForThread"
     | "openSettings"
     | "openSubagentInAgents"
     | "persistBottomPanelPresentation"
@@ -431,6 +432,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     // Each dock module owns its readiness: a terminal or file tool does not
     // wait on the transcript, and gating every utility on it made those panels
     // show "Loading thread" for work they never read.
+    const { checkoutId } = dockThread;
     const sidecarThreadId = dockSidecarsByThread.get(dockThreadKey);
     const writtenDocument = writtenDocumentsByThread.get(dockThreadKey)?.current;
     const writtenDocumentPath = writtenDocument?.kind === "file" ? writtenDocument.path : undefined;
@@ -597,6 +599,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           {...(dockThread.mode !== THREAD_ROUTE.checkout
             ? {}
             : {
+                ...(checkoutId === undefined
+                  ? {}
+                  : {
+                      onReviewFile: (path: string) =>
+                        actions.openReviewForThread(dockThread.threadId, { checkoutId, path }),
+                    }),
                 onOpenGit: () => {
                   void actions.openCodeSurface({
                     kind: "code-git",

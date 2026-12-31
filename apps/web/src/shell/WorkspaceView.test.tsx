@@ -1222,12 +1222,33 @@ describe("WorkspaceView Local servers wiring", () => {
   });
 });
 
+it("opens Review at a file Environment lists, in the thread's own checkout", async () => {
+  const wired = localServersWiring({
+    changedFiles: [{ path: "src/ranking.ts", change: "modified" }],
+  });
+  const onOpenReview = vi.fn();
+  render(<WorkspaceView {...wired.props} onOpenReview={onOpenReview} />);
+  // The list shows once Environment is pinned; a card says how many files there are.
+  fireEvent.click(
+    await screen.findByRole(
+      "button",
+      { name: "src/ranking.ts, changed. Open in Review", hidden: true },
+      { timeout: 5_000 },
+    ),
+  );
+  expect(onOpenReview).toHaveBeenCalledExactlyOnceWith(codeIds.thread, {
+    checkoutId: codeIds.checkout,
+    path: "src/ranking.ts",
+  });
+});
+
 function localServersWiring(
   options: {
     readonly second?: boolean;
     readonly https?: boolean;
     readonly navigationFailure?: Error;
     readonly stopFailure?: Error;
+    readonly changedFiles?: ReadonlyArray<{ readonly path: string; readonly change: "modified" }>;
   } = {},
 ) {
   const base = propsFor(codeTab("thread", "Local servers owner"));
@@ -1239,7 +1260,13 @@ function localServersWiring(
     repositoryRoot: "/Users/example/code/octant",
     worktreeRoot: "/Users/example/code/octant",
     branch: { kind: "named", name: "feature/local-servers" },
-    changes: "clean",
+    ...(options.changedFiles === undefined
+      ? { changes: "clean" }
+      : {
+          changes: "dirty",
+          changedFileCount: options.changedFiles.length,
+          changedFiles: options.changedFiles,
+        }),
     observedAt: now,
   };
   const projectClient = {
@@ -1445,11 +1472,9 @@ describe("WorkspaceView pane title facts", () => {
     const chip = within(header).getByText("#917");
     expect(chip).toHaveAttribute("data-pr-state", "open");
     expect(chip).toHaveAttribute("data-checks", "failing");
-    // The Project and the branch ride in the title row as two chips.
     expect(within(header).getByText("Octant")).toBeVisible();
-    // The branch lives in the composer's strip, not repeated in the header.
+    // The branch is in the thread's Environment, not repeated in the header.
     expect(within(header).queryByText("fix/validation")).not.toBeInTheDocument();
-    expect(within(header).getByText("/")).toHaveClass("workspace-pane__crumb");
 
     // The pane tab's mention is a control, not a mark: it hands the shell the
     // request's full identity so the dock can open it.
@@ -1925,7 +1950,8 @@ describe("WorkspaceView subagent tray", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Release plan" });
     // Subagents live in Environment rather than a composer tray.
-    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
+    const agents = screen.queryByRole("group", { name: "Agents" });
+    expect(agents?.closest(".composer") ?? null).toBeNull();
     expect(onOpenSubagent).not.toHaveBeenCalled();
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });

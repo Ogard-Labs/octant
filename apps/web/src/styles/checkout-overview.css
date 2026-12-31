@@ -249,14 +249,10 @@
   font-weight: var(--oct-weight-strong);
 }
 
-.code-project-overview__count,
-.code-project-overview__note {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-}
-
 .code-project-overview__note {
   margin: 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
 }
 
 /* The list, and the line that stands in for it while loading or empty, sit

@@ -136,7 +136,7 @@ export function WorktreePreparationDialog(props: {
         <OctantTabsPanel value="source">
           <ChildWorktreeSourceSection client={props.client} target={props.target} />
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               Close
             </OctantButton>
           </OctantDialogFooter>
@@ -191,7 +191,7 @@ export function WorktreePreparationDialog(props: {
             </pre>
           )}
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               Close
             </OctantButton>
             {preparation === undefined ? null : running ? (
@@ -199,7 +199,7 @@ export function WorktreePreparationDialog(props: {
                 disabled={busy}
                 onClick={() => void command("cancel")}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Cancel setup
               </OctantButton>
@@ -209,7 +209,7 @@ export function WorktreePreparationDialog(props: {
                   disabled={busy || preparation.state === "cleanup-uncertain"}
                   onClick={() => void command("skip")}
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Skip setup
                 </OctantButton>

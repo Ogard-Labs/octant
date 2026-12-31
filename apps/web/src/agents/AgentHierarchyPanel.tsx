@@ -3,14 +3,13 @@ import {
   WORKER_STATE_PRESENTATION,
   type WorkerPresentationState,
 } from "@octant/theme/work-presentation";
-import { AgentListRow, agentCounts } from "./AgentListRow";
+import { AgentListRow, AgentRowParts, agentCounts } from "./AgentListRow";
 import { useNow } from "./useNow";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { useMemo } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { Bot } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { AgentRunDependencyGraph, type SubagentProviderIdentity } from "./AgentRunDependencyGraph";
@@ -160,11 +159,16 @@ export function AgentHierarchyPanel(props: {
       : [],
   );
   const asking = rows.filter(subagentWaitsOnPerson).length;
+  // The note says who waits on the person, so the count leaves them out.
+  const waitingElsewhere = Math.max(0, itemCount(sections.waiting) - asking);
+  const askingWords =
+    asking === 1 ? "1 is waiting for you" : `${String(asking)} are waiting for you`;
+  const othersToCount =
+    itemCount(sections.working) + waitingElsewhere + itemCount(sections.finished) > 0;
   const viewSwitch =
     hosted !== undefined || onViewChange === undefined || !anythingToArrange ? undefined : (
       <OctantToggleGroup<AgentHierarchyView>
         aria-label="View"
-        className="segmented"
         onValueChange={(value) => {
           const selected = value[0];
           if (selected !== undefined) onViewChange(selected);
@@ -172,7 +176,7 @@ export function AgentHierarchyPanel(props: {
         value={[props.view ?? "list"]}
       >
         {VIEWS.map((view) => (
-          <OctantToggleGroupItem className="segment" key={view.value} value={view.value}>
+          <OctantToggleGroupItem key={view.value} value={view.value}>
             {view.label}
           </OctantToggleGroupItem>
         ))}
@@ -187,18 +191,16 @@ export function AgentHierarchyPanel(props: {
       {rows.length > 0 ? (
         <ToolHead
           actions={viewSwitch}
-          title={agentCounts({
-            working: itemCount(sections.working),
-            waiting: itemCount(sections.waiting),
-            finished: itemCount(sections.finished),
-          })}
-          {...(asking === 0
-            ? {}
-            : {
-                note:
-                  asking === 1 ? "1 is waiting for you" : `${String(asking)} are waiting for you`,
-                noteTone: "held" as const,
-              })}
+          title={
+            asking > 0 && !othersToCount
+              ? askingWords
+              : agentCounts({
+                  working: itemCount(sections.working),
+                  waiting: waitingElsewhere,
+                  finished: itemCount(sections.finished),
+                })
+          }
+          {...(asking > 0 && othersToCount ? { note: askingWords, noteTone: "held" as const } : {})}
         />
       ) : viewSwitch === undefined ? null : (
         <ToolHead actions={viewSwitch} title={workersHeadline(workers)} />
@@ -213,14 +215,9 @@ export function AgentHierarchyPanel(props: {
       {/* A coordinator with workers is not empty: saying "No subagents yet"
           above rows that count their subagents would contradict them. */}
       {model.empty === undefined || rows.length > 0 || workers.length > 0 ? null : (
-        // The shared state every pane with nothing to show uses: the mark, the
-        // line and one muted line, centred in a pane.
-        <OctantEmpty
-          detail={model.empty.detail}
-          icon={<Bot size={16} />}
-          layout="line"
-          title={model.empty.title}
-        />
+        // The shared state every pane with nothing to show uses: the line and
+        // one muted line, centred in a pane.
+        <OctantEmpty detail={model.empty.detail} layout="line" title={model.empty.title} />
       )}
 
       {props.observationsTruncated ? (
@@ -318,20 +315,18 @@ function WorkerRow(props: {
           type="button"
           variant="bare"
         >
-          {worker.provider === undefined ? (
-            <StatusMark state={WORKER_STATE_PRESENTATION[worker.state]} />
-          ) : (
-            <SubagentProviderMark
-              driverKind={worker.provider.driverKind}
-              providerName={worker.provider.displayName}
-              size={16}
-            />
-          )}
-          <span className="agent-list-row__name">{worker.title}</span>
-          <span className="agent-list-row__under">
-            <span className="agent-list-row__latest">{workerFacts(worker)}</span>
-            <span className="agent-list-row__model">{worker.model}</span>
-          </span>
+          <AgentRowParts
+            model={worker.model}
+            name={worker.title}
+            provider={
+              worker.provider && {
+                name: worker.provider.displayName,
+                driverKind: worker.provider.driverKind,
+              }
+            }
+            said={workerFacts(worker)}
+            state={<StatusMark state={WORKER_STATE_PRESENTATION[worker.state]} />}
+          />
         </OctantButton>
       </div>
       {props.graph && worker.runs.length > 0 ? (
@@ -522,7 +517,10 @@ function CompareGroup(props: {
                 </span>
                 <span className="agent-hierarchy__meta">{member.model}</span>
                 <span className="agent-hierarchy__compare-state">
-                  <SubagentStatusIcon lifecycleStatus={member.lifecycleStatus} />
+                  <SubagentStatusIcon
+                    asksPerson={subagentWaitsOnPerson(member)}
+                    lifecycleStatus={member.lifecycleStatus}
+                  />
                   <span>{subagentStatusWord(member.lifecycleStatus)}</span>
                 </span>
                 <span className="agent-hierarchy__meta">{durationFact(member, now)}</span>

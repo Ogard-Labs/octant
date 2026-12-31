@@ -31,6 +31,7 @@ import {
   StudioSidePanel,
 } from "../canvas/studio/StudioSidePanels";
 import { studioExportFrames } from "../canvas/studio/studioExportFrames";
+import { studioLayerCalled } from "../canvas/studio/studioLayerRole";
 import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
 import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
@@ -248,6 +249,13 @@ const DARK_DESIGN = block({
   styles: DARK_STYLES,
 });
 
+/** The open landing page's layers, as Studio reads them. */
+function landingLayers(design: CanvasDesignBlock) {
+  return readDesignFrameLayers(
+    design.frames.find((frame) => String(frame.frameId) === "landing")?.html ?? "",
+  );
+}
+
 const LANDING_SIZE = { width: 1200, height: 760 } as const;
 const ASK_DESIGN = block();
 const ASK_LAYERS = new Map(
@@ -376,6 +384,11 @@ function PrototypeScene(props: { readonly design: CanvasDesignBlock; readonly pa
       props.design.frames.map((frame) => ({ frameId: String(frame.frameId), html: frame.html })),
     ),
     onLink: noop,
+    calledLayer: (layerId) =>
+      studioLayerCalled(
+        landingLayers(props.design).find((layer) => layer.id === layerId),
+        layerId,
+      ),
   }));
   return (
     <div className="visual-check__tool">
@@ -851,6 +864,7 @@ export const DESIGN_STUDIO_RENDERERS = [
             <StudioPrototypePanel
               activeFrameId="landing"
               block={TRANSITION_DESIGN}
+              layers={landingLayers(TRANSITION_DESIGN)}
               onLink={noop}
               onSelectLayer={noop}
               selectedLayerId="cta"

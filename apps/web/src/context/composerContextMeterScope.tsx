@@ -54,8 +54,6 @@ export interface ComposerContextMeterScopeValue {
    */
   readonly usageReporting?: ProviderUsageReporting;
   readonly visible: boolean;
-  /** This composer's pane rests beside the active one, whose thread the figures are for. */
-  readonly resting: boolean;
 }
 
 export interface ComposerContextUsageFallback {
@@ -91,7 +89,7 @@ function ignoredRebuild(): void {}
 function ignoredOverride(_entryId: ContextEntryId, _enabled: boolean): void {}
 
 const ComposerContextMeterDataContext = createContext<
-  Omit<ComposerContextMeterScopeValue, "visible" | "resting">
+  Omit<ComposerContextMeterScopeValue, "visible">
 >({
   busy: false,
   openNonce: 0,
@@ -196,7 +194,7 @@ export function ComposerContextMeterGate(props: {
 export function useComposerContextMeterScope(): ComposerContextMeterScopeValue {
   const data = useContext(ComposerContextMeterDataContext);
   const enabled = useContext(ComposerContextMeterVisibleContext);
-  return { ...data, visible: enabled === true, resting: enabled === false };
+  return { ...data, visible: enabled === true };
 }
 
 /**

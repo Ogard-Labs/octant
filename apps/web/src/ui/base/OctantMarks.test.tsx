@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OctantKbd } from "./OctantKbd";
 import { OctantSpinner } from "./OctantSpinner";
 import { OctantStatusDot } from "./OctantStatusDot";
@@ -11,9 +11,7 @@ describe("OctantSpinner", () => {
         <OctantSpinner size={16} /> Loading issues
       </p>,
     );
-    const glyph = container.querySelector("svg.octant-spinner");
-    expect(glyph).toHaveAttribute("aria-hidden", "true");
-    expect(glyph).toHaveAttribute("width", "16");
+    expect(container.querySelector(".octant-spinner")).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("img")).toBeNull();
   });
 
@@ -22,8 +20,17 @@ describe("OctantSpinner", () => {
     const glyph = screen.getByRole("img", { name: "Saving" });
     expect(glyph).toHaveClass("octant-spinner");
     expect(glyph).not.toHaveAttribute("aria-hidden");
-    // 16 is the default: the size of every other glyph in a control.
-    expect(glyph).toHaveAttribute("width", "16");
+  });
+
+  it("starts where every other spinner already is, so a window with several goes round as one", () => {
+    const now = vi.spyOn(performance, "now");
+    now.mockReturnValue(1_000);
+    const first = render(<OctantSpinner />).container.querySelector("svg");
+    now.mockReturnValue(1_350.4);
+    const second = render(<OctantSpinner />).container.querySelector("svg");
+    now.mockRestore();
+    expect(first?.style.animationDelay).toBe("-1000ms");
+    expect(second?.style.animationDelay).toBe("-1350ms");
   });
 });
 

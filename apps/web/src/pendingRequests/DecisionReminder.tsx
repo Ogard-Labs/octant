@@ -6,6 +6,8 @@ import { Clock } from "../ui/icons";
 /** Choose a reminder in one menu, relative to the instant the preset is picked. */
 export function DecisionReminder(props: {
   readonly label: string;
+  /** At a row's end the clock stands alone; the word is its tooltip. */
+  readonly compact?: boolean;
   readonly disabled: boolean;
   readonly now: number;
   readonly onDefer: (until: string) => void;
@@ -15,13 +17,17 @@ export function DecisionReminder(props: {
       trigger={
         <>
           <Clock aria-hidden="true" size={16} />
-          <span>Snooze</span>
+          {props.compact === true ? null : <span>Snooze</span>}
         </>
       }
       triggerLabel={props.label}
       triggerTitle="Snooze"
       triggerDisabled={props.disabled}
-      triggerClassName={`${octantButtonClassName({ size: "sm", variant: "ghost" })} decision-snooze`}
+      triggerClassName={
+        props.compact === true
+          ? octantButtonClassName({ size: "icon", variant: "ghost" })
+          : `${octantButtonClassName({ size: "sm", variant: "ghost" })} decision-snooze`
+      }
       selectionMode="action"
       value=""
       items={resolveSnoozePresets(new Date(props.now)).map(({ id, label }) => ({

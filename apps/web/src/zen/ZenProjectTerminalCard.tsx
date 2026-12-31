@@ -354,7 +354,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           }}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {restarting ? "Restarting…" : "Restart terminal"}
         </OctantButton>

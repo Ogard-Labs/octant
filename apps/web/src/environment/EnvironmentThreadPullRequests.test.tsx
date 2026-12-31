@@ -1,12 +1,16 @@
 import {
   decodeProjectId,
   decodeThreadBoardPullRequestSummaries,
+  decodeThreadId,
   decodeThreadNavigationPullRequestSummaries,
   type ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PullRequestActionsContext } from "../checkout/PullRequestActionsMenu";
+import { WindowNoticeContext } from "../shell/windowNotice";
 import { EnvironmentThreadPullRequests } from "./EnvironmentThreadPullRequests";
 
 const projectId = String(decodeProjectId("00000000-0000-4000-8000-000000000901"));
@@ -35,7 +39,7 @@ function summaries(
   return decodeThreadBoardPullRequestSummaries({ items, hiddenCount });
 }
 
-/** The state, stack and review read together, apart from the checks and the lines. */
+/** The words after a number: what changes the next step, apart from the checks. */
 function meta(text: string): HTMLElement {
   return screen.getByText(
     (_, element) =>
@@ -52,32 +56,39 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("keeps each pull request's number and title together above its state", () => {
+  it("says a title over its number, and the state in a word only where the mark does not say it", () => {
     const { rerender } = render(
       <EnvironmentThreadPullRequests
-        summaries={summaries([
-          summary(1, { state: "open" }),
-          summary(2, { state: "draft" }),
-          summary(3, { state: "merged" }),
-        ])}
+        summaries={decodeThreadNavigationPullRequestSummaries({
+          hiddenCount: 0,
+          items: [
+            summary(1, { state: "open", review: "approved" }),
+            summary(2, { state: "draft" }),
+            summary(3, { state: "open", mergeability: "conflicting", review: "changes-requested" }),
+            summary(4, { state: "unknown" }),
+          ],
+        })}
       />,
     );
     expect(screen.getByRole("group", { name: "Pull requests" })).toBeVisible();
-    expect(screen.getByText("#1")).toBeVisible();
     expect(screen.getByText("Change 1")).toBeVisible();
-    expect(meta("Open")).toBeVisible();
+    expect(screen.getByText("#1")).toBeVisible();
+    const [first] = screen.getAllByRole("listitem");
+    expect(first?.querySelector(".environment-thread-pr__meta")).toBeNull();
+    expect(first?.querySelector("[data-pr-state='open']")).not.toBeNull();
     expect(meta("Draft")).toBeVisible();
-    expect(meta("Merged")).toBeVisible();
+    expect(meta("Conflicts \u00b7 Changes requested")).toBeVisible();
+    expect(meta("Status unknown")).toBeVisible();
+    // With nothing on its way in, the newest one stays and says how it ended.
     rerender(
-      <EnvironmentThreadPullRequests
-        summaries={summaries([summary(4, { state: "closed" }), summary(5, { state: "unknown" })])}
-      />,
+      <EnvironmentThreadPullRequests summaries={summaries([summary(5, { state: "closed" })])} />,
     );
     expect(meta("Closed")).toBeVisible();
     expect(screen.getByText("#5")).toBeVisible();
   });
 
-  it("names checks in words for open and draft pull requests but not merged or closed ones", () => {
+  it("names checks for open and draft pull requests but not merged or closed ones", async () => {
+    const user = userEvent.setup();
     const { rerender } = render(
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
@@ -93,14 +104,17 @@ describe("EnvironmentThreadPullRequests", () => {
         name: "Pull request 1, Change 1, open, checks passing, ready to merge",
       }),
     ).toBeVisible();
-    expect(screen.getByText("Passing")).toBeVisible();
-    // The Merge button says it is ready; the words do not say it again.
-    expect(meta("Open")).toBeVisible();
+    // Passing is the mark alone, and the Merge button says it is ready.
+    expect(screen.queryByText("Passing")).toBeNull();
+    expect(document.querySelectorAll(".environment-thread-pr__checks")).toHaveLength(2);
+    expect(screen.getByText("Failing")).toBeVisible();
     expect(screen.getByRole("button", { name: "Merge pull request #1" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, draft, checks failing" }),
     ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show 1 more pull request" }));
     expect(screen.getByRole("button", { name: "Pull request 3, Change 3, merged" })).toBeVisible();
+    expect(document.querySelectorAll(".environment-thread-pr__checks")).toHaveLength(2);
     rerender(
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
@@ -112,7 +126,7 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(screen.getByRole("button", { name: "Pull request 4, Change 4, closed" })).toBeVisible();
     // A stale reading is said, not hidden.
-    expect(meta("Open · Stale snapshot")).toBeVisible();
+    expect(meta("Stale snapshot")).toBeVisible();
   });
 
   it("opens the pull request in the app when its row is pressed", async () => {
@@ -159,31 +173,47 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(screen.queryByText(/more not shown/)).not.toBeInTheDocument();
   });
 
-  it("folds a thread's pull requests past five behind Show more and back behind Show less", async () => {
+  it("keeps the ones on their way in in view, and unfolds the rest under the row that keeps the keyboard", async () => {
     const user = userEvent.setup();
     const many = decodeThreadNavigationPullRequestSummaries({
-      items: Array.from({ length: 16 }, (_, index) => summary(index + 1)),
+      items: [
+        ...Array.from({ length: 6 }, (_, index) => summary(index + 1)),
+        ...Array.from({ length: 10 }, (_, index) => summary(index + 11, { state: "merged" })),
+      ],
       hiddenCount: 2,
     });
-    render(<EnvironmentThreadPullRequests summaries={many} />);
+    render(<EnvironmentThreadPullRequests onOpen={vi.fn()} summaries={many} />);
 
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expect(screen.queryByText(/more not shown/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show more (11)" }));
+    // The label promises what a press shows; the host's own remainder is said after it.
+    const more = screen.getByRole("button", { name: "Show 11 more pull requests" });
+    more.focus();
+    await user.keyboard("{Enter}");
     expect(screen.getAllByRole("listitem")).toHaveLength(16);
     expect(screen.getByText("2 more not shown")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Show less" }));
+    expect(more).toHaveFocus();
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const rest = within(screen.getByRole("list", { name: "More pull requests" }));
+    const [sixth, merged] = rest.getAllByRole("listitem");
+    expect(sixth).not.toHaveAttribute("data-compact");
+    expect(merged).toHaveAttribute("data-compact", "true");
+    await user.keyboard("{Enter}");
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(more).toHaveFocus();
+    expect(more).toHaveTextContent("Show 11 more");
   });
 
-  it("shows a sixth pull request rather than fold one row behind one row", () => {
-    const six = decodeThreadNavigationPullRequestSummaries({
-      items: Array.from({ length: 6 }, (_, index) => summary(index + 1)),
-      hiddenCount: 0,
-    });
-    render(<EnvironmentThreadPullRequests summaries={six} />);
-    expect(screen.getAllByRole("listitem")).toHaveLength(6);
-    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+  it("shows only the newest one where none is on its way in", () => {
+    render(
+      <EnvironmentThreadPullRequests
+        summaries={summaries([summary(9, { state: "merged" }), summary(8, { state: "closed" })])}
+      />,
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("Change 9")).toBeVisible();
+    expect(meta("Merged")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show 1 more pull request" })).toBeVisible();
   });
 
   it("offers each pull request's one next step: Resolve before Fix, Merge only when ready, none once merged", async () => {
@@ -258,7 +288,7 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(meta("Open · 2 of 4 · on top of #1")).toBeVisible();
+    expect(meta("2 of 4 · on top of #1")).toBeVisible();
     expect(
       screen.getByRole("button", {
         name: "Pull request 2, Change 2, open, layer 2 of 4 of a stack, on #1",
@@ -332,35 +362,28 @@ describe("EnvironmentThreadPullRequests", () => {
     for (const row of rows) expect(within(row).getAllByRole("button")).toHaveLength(2);
   });
 
-  it("shows added and removed lines after the state, and none when the host has not read them", () => {
+  it("says added and removed lines in the row's name and tooltip, and nothing when the host has not read them", () => {
     render(
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
-        summaries={summaries([
-          summary(1, { additions: 2173, deletions: 296 }),
-          summary(2, { additions: 0, deletions: 0, state: "merged" }),
-          summary(3),
-        ])}
+        summaries={summaries([summary(1, { additions: 2173, deletions: 296 }), summary(3)])}
       />,
     );
-    const rows = screen.getAllByRole("listitem");
-    const lines = rows.map((row) => row.querySelector(".environment-diffstat"));
-    expect(lines[0]).toHaveTextContent("+2,173 \u2212296");
-    expect(lines[1]).toHaveTextContent("+0 \u22120");
-    // A zero side keeps the muted ink; only a count with lines in it is coloured.
-    expect(lines[0]?.querySelector('[data-diff-kind="deletion"]')).not.toBeNull();
-    expect(lines[1]?.querySelector("[data-diff-kind]")).toBeNull();
-    // Absent is not zero: nothing is drawn.
-    expect(lines[2]).toBeNull();
     expect(
       screen.getByRole("button", {
         name: "Pull request 1, Change 1, open, 2,173 lines added, 296 removed",
       }),
-    ).toBeVisible();
+    ).toHaveAttribute("title", "Change 1 \u00b7 2,173 lines added, 296 removed");
+    // Absent is not zero: nothing is said.
+    expect(screen.getByRole("button", { name: "Pull request 3, Change 3, open" })).toHaveAttribute(
+      "title",
+      "Change 3",
+    );
   });
 
-  it("shows passed out of counted only while checks have not all passed", () => {
-    const { container } = render(
+  it("shows passed out of counted only while checks have not all passed", async () => {
+    const user = userEvent.setup();
+    render(
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
         summaries={summaries([
@@ -371,8 +394,8 @@ describe("EnvironmentThreadPullRequests", () => {
       />,
     );
     const rows = screen.getAllByRole("listitem");
-    expect(within(rows[0] as HTMLElement).getByText("19/26")).toBeInTheDocument();
-    expect(container.querySelectorAll(".environment-thread-pr__check-count")).toHaveLength(1);
+    expect(within(rows[0] as HTMLElement).getByText("19 of 26")).toBeInTheDocument();
+    expect(screen.getAllByText(/\d of \d/)).toHaveLength(1);
     expect(
       screen.getByRole("button", {
         name: "Pull request 1, Change 1, open, checks running, checks 19 of 26 passed",
@@ -381,10 +404,13 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, open, checks passing" }),
     ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show 1 more pull request" }));
     expect(screen.getByRole("button", { name: "Pull request 3, Change 3, merged" })).toBeVisible();
+    expect(screen.getAllByText(/\d of \d/)).toHaveLength(1);
   });
 
-  it("says Queued or Merges when ready instead of Open, in the row and its name", () => {
+  it("says Queued or Merges when ready in the row and its name", async () => {
+    const user = userEvent.setup();
     render(
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
@@ -402,7 +428,8 @@ describe("EnvironmentThreadPullRequests", () => {
       screen.getByRole("button", { name: "Pull request 2, Change 2, merges when ready" }),
     ).toBeVisible();
     // A merged pull request is no longer on its way in.
-    expect(meta("Merged")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show 1 more pull request" }));
+    expect(screen.getByRole("button", { name: "Pull request 3, Change 3, merged" })).toBeVisible();
   });
 
   it("gives a queued pull request the merge queue's own mark, and an auto-merging one the open mark", () => {
@@ -448,11 +475,9 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     const failed = screen.getByText("Failing");
     expect(failed.closest("button")).toBeNull();
-    expect(screen.getByText("3/9")).toBeVisible();
-    expect(screen.getAllByText("Passing")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Merge pull request #2" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Pull request 2,/ })).toHaveTextContent(
-      /^#2\s*Change 2$/,
+      /^Change 2$/,
     );
   });
 
@@ -493,7 +518,7 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(container.querySelectorAll("button button")).toHaveLength(0);
 
-    expect(screen.getByText("2 of 25 running")).toBeVisible();
+    expect(screen.getByText("23 of 25")).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Checks for pull request #431: 2 of 25 running" }),
     );
@@ -511,6 +536,46 @@ describe("EnvironmentThreadPullRequests", () => {
     await user.click(within(dialog).getByRole("button", { name: "Details for test (core)" }));
     expect(onOpenExternal).toHaveBeenCalledWith(
       "https://github.com/acme/repo/actions/runs/431/job/1",
+    );
+  });
+
+  it("unlinks from the row's menu, and says a refusal in the window's notices", async () => {
+    const user = userEvent.setup();
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000321");
+    const unlinkFromThread = vi.fn(
+      async () => ({ status: "refused", message: "This thread is busy." }) as const,
+    );
+    const notice = vi.fn();
+    render(
+      <WindowNoticeContext value={notice}>
+        <PullRequestActionsContext
+          value={{
+            activeMode: THREAD_ROUTE.checkout,
+            openInSidePanel: vi.fn(),
+            openAsTab: vi.fn(),
+            openInSystemBrowser: vi.fn(),
+            copyLink: vi.fn(),
+            addressOf: () => undefined,
+            unlinkFromThread,
+          }}
+        >
+          <EnvironmentThreadPullRequests summaries={summaries([summary(12)])} threadId={threadId} />
+        </PullRequestActionsContext>
+      </WindowNoticeContext>,
+    );
+    await user.click(screen.getByRole("button", { name: "More for pull request #12" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Unlink from thread" }));
+    expect(unlinkFromThread).toHaveBeenCalledWith(
+      threadId,
+      expect.objectContaining({ repositoryOwner: "acme", repositoryName: "repo", number: 12 }),
+    );
+    await waitFor(() =>
+      expect(notice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't unlink the pull request",
+          detail: "This thread is busy.",
+        }),
+      ),
     );
   });
 });

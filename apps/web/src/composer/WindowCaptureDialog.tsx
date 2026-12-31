@@ -191,7 +191,7 @@ export function WindowCaptureDialog(props: WindowCaptureDialogProps) {
           onClick={close}
           ref={cancel}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {phase.kind === "settings" ? "Close" : "Cancel"}
         </OctantButton>

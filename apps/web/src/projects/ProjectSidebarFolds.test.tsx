@@ -55,7 +55,6 @@ const everyGroup: ReadonlyArray<ThreadNavigationItem> = [
 
 /** Each heading's words, its count, and a thread that stands under it. */
 const headings = [
-  ["Pinned", 2, "Keep the notes"],
   ["Needs you", 2, "Pick a region"],
   ["Finished", 2, "Trim the images"],
   ["Earlier", 2, "Estimate the rebrand"],
@@ -87,6 +86,11 @@ function sidebar(props: Partial<ComponentProps<typeof ProjectSidebarSection>> = 
 
 const heading = (label: string, count: number) =>
   screen.getByRole("button", { name: `${label} ${String(count)}` });
+/** Folds or opens every group from the list's menu, which says which of the two it does. */
+async function foldAll(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(screen.getByRole("button", { name: /^List options/ }));
+  await user.click(await screen.findByRole("menuitem", { name: label }, { timeout: 5_000 }));
+}
 const row = (title: string) => screen.queryByRole("button", { name: new RegExp(title) });
 
 function chooseProjectTree(): void {
@@ -124,6 +128,13 @@ describe("folding the groups of the thread list", () => {
       .map((element) => element.textContent)
       .filter((text) => headings.some(([label]) => text?.startsWith(label)));
     expect(shown).toEqual(headings.map(([label, count]) => `${label} ${String(count)}`));
+    // The pinned rows lead the list with no heading over them, and nothing folds them.
+    expect(screen.queryByRole("heading", { name: /^Pinned/ })).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "Pinned" })).getAllByRole("button", {
+        name: /, Pinned/,
+      }),
+    ).toHaveLength(2);
     for (const [label, count] of headings) {
       const button = heading(label, count);
       const region = document.getElementById(button.getAttribute("aria-controls") ?? "");
@@ -164,7 +175,6 @@ describe("folding the groups of the thread list", () => {
     const tones = () => headings.map(([label, count]) => [label, tone(label, count)]);
     const open = tones();
     expect(Object.fromEntries(open)).toMatchObject({
-      Pinned: null,
       Earlier: null,
       // Its rows carry the moving dot, and nothing but running work is under it.
       Working: null,
@@ -173,31 +183,24 @@ describe("folding the groups of the thread list", () => {
     });
     expect(tone("Needs you", 2)).not.toBeNull();
     expect(tone("Finished", 2)).not.toBeNull();
-    await user.click(screen.getByRole("button", { name: "Collapse all" }));
+    await foldAll(user, "Collapse all");
     expect(tones()).toEqual(open);
   });
 
-  it("says on a folded Pinned and Earlier what the threads in it are doing, and nothing while they show", async () => {
+  it("says on a folded Earlier what the threads in it are doing, and nothing while they show", async () => {
     const user = userEvent.setup();
     render(
       sidebar({
         threads: [
-          inA("pinned-1", "Keep the plan", { pinned: true, activity: "attention" }),
-          inA("pinned-2", "Keep the notes", { pinned: true, activity: "working" }),
           inA("finished-1", "Fix the footer", { unread: true }),
           inA("rest-1", "Draft the changelog", { latestTurnFailed: true }),
         ],
       }),
     );
     expect(screen.queryByRole("img", { name: /Needs you|Working|Failed/ })).toBeNull();
-    const pinned = heading("Pinned", 2);
-    await user.click(pinned);
     await user.click(heading("Earlier", 1));
-    expect(pinned).toHaveAccessibleName("Pinned Needs you Working 2");
-    expect(
-      [...pinned.querySelectorAll(".status-mark")].map((mark) => mark.getAttribute("data-tone")),
-    ).toEqual(["held", "progress"]);
-    expect(screen.getByRole("button", { name: "Earlier Failed 1" })).toBeVisible();
+    const earlier = screen.getByRole("button", { name: "Earlier Failed 1" });
+    expect(earlier.querySelector(".status-mark")).toHaveAttribute("data-tone", "negative");
     // A state heading already says its state.
     await user.click(heading("Finished", 1));
     expect(heading("Finished", 1)).toHaveAttribute("aria-expanded", "false");
@@ -259,20 +262,20 @@ describe("folding the groups of the thread list", () => {
   it("collapses every group from the list's tools and says which it will do next", async () => {
     const user = userEvent.setup();
     render(sidebar({ activeThreadId: "rest-1" }));
-    await user.click(screen.getByRole("button", { name: "Collapse all" }));
+    await foldAll(user, "Collapse all");
     for (const [label, count] of headings) {
       expect(heading(label, count), label).toHaveAttribute("aria-expanded", "false");
     }
     // The thread the window has open keeps its row.
     expect(row("Draft the changelog")).toBeVisible();
     expect(row("Estimate the rebrand")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Collapse all" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    await foldAll(user, "Expand all");
     for (const [label, count] of headings) {
       expect(heading(label, count), label).toHaveAttribute("aria-expanded", "true");
     }
-    expect(screen.getByRole("button", { name: "Collapse all" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^List options/ }));
+    expect(await screen.findByRole("menuitem", { name: "Collapse all" })).toBeVisible();
   });
 
   it("shows every match of a filter whatever is folded, and puts the folds back when it goes", async () => {
@@ -296,7 +299,7 @@ describe("folding the groups of the thread list", () => {
   it("opens every heading when the kept folds cannot be read", () => {
     window.localStorage.setItem("octant.sidebar.folds.v1.code.status", "{broken");
     render(sidebar());
-    for (const [label, count] of headings.slice(0, 5)) {
+    for (const [label, count] of headings.slice(0, 4)) {
       expect(heading(label, count), label).toHaveAttribute("aria-expanded", "true");
     }
     expect(heading("Snoozed", 1)).toHaveAttribute("aria-expanded", "false");
@@ -315,11 +318,14 @@ describe("folding the groups of the thread list", () => {
     expect(heading("Settled", 1)).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("draws no caption over a list with nothing pinned or in any state", () => {
+  it("draws no caption over a list with nothing pinned or in any state", async () => {
+    const user = userEvent.setup();
     render(sidebar({ threads: [inA("rest-1", "Draft the changelog")] }));
     expect(row("Draft the changelog")).toBeVisible();
     expect(screen.queryByRole("heading", { name: /Earlier|Pinned|Working/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Collapse all" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^List options/ }));
+    await screen.findByRole("group", { name: "Show threads as" }, { timeout: 5_000 });
+    expect(screen.queryByRole("menuitem", { name: "Collapse all" })).toBeNull();
   });
 });
 
@@ -422,11 +428,11 @@ describe("folding the groups of the Project tree", () => {
   it("collapses and expands the Projects, No Project and the shelves together", async () => {
     const user = userEvent.setup();
     render(sidebar({ threads }));
-    await user.click(screen.getByRole("button", { name: "Collapse all" }));
+    await foldAll(user, "Collapse all");
     for (const title of ["Round the prices", "Reconcile the ledger", "Compare the vendors"]) {
       expect(row(title), title).toBeNull();
     }
-    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    await foldAll(user, "Expand all");
     for (const title of [
       "Round the prices",
       "Reconcile the ledger",

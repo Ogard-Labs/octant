@@ -1,89 +1,89 @@
-/* Agents Center: the shell, header, toolbar, and empty state come from the
-   surface language; this sheet keeps the list/detail split, the run rows,
-   and the detail pane. */
+/* Agents: the shell, header, toolbar and empty state come from the surface
+   language and the rows from page-list.css; this sheet keeps the split beside a
+   run, the graph and a run's details. */
 
 .agents-center__notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface-warm);
+  gap: var(--oct-space-3);
+  margin-block-end: var(--oct-space-3);
 }
 
-/* The messaging bounds line: a quiet status row under the header, reading as
-   one fact rather than a card, since it governs the list below it. */
+/* What one agent said to another, under the runs: counts, then a line each. */
 .agents-center__messaging {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-  margin: 0 0 0.75rem;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  display: grid;
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-3);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
   font-variant-numeric: tabular-nums;
 }
 
-.agents-center__messaging > span:first-child {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-}
-
-/* Refused messages under the bounds line: one quiet row each, sender then the
-   thread it named, the reason, and its age. */
-.agents-center__refusals,
-.agents-center__receipts {
-  display: grid;
-  gap: 0.25rem;
-  margin: 0 0 0.75rem;
+.agents-center__messaging > :is(p, ul) {
+  margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
 }
 
-.agents-center__refusals li,
-.agents-center__receipts li {
+.agents-center__messaging > ul {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.agents-center__messaging li {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-}
-
-.agents-center__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  min-height: 0;
-}
-
-.agents-center__body[data-detail-open="true"] {
-  grid-template-columns: minmax(18rem, 1.2fr) minmax(0, 1fr);
-  column-gap: var(--oct-space-8);
-}
-
-.agents-center__body[data-narrow="true"] {
-  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-2);
 }
 
 .agents-center__list-pane,
 .agents-center__detail-pane {
   min-width: 0;
-  min-height: 0;
 }
 
-.agents-center__search {
+.agents-runs > .page-section + .page-section,
+.agents-center__list-pane > * + .page-section {
+  margin-block-start: var(--oct-space-4);
+}
+
+/* A run beside the list: two panes parted by room from the page's bar to its
+   foot, each scrolling inside itself. A page too short for that scrolls whole. */
+.agents-center--split > .surface__body > .surface__inner {
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--oct-muted);
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding: 0;
 }
 
-.agents-center__search input {
-  flex: 1;
-  min-width: 0;
+.agents-center--split .agents-center__notice {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  border-block-end: 1px solid var(--oct-part-line);
+}
+
+.agents-center--split .agents-center__body {
+  display: grid;
+  min-height: 320px;
+  flex: 1 1 0px;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(18rem, 1.2fr) minmax(0, 1fr);
+}
+
+.agents-center--split :is(.agents-center__list-pane, .agents-center__detail-pane) {
+  overflow: auto;
+  padding: var(--oct-space-3) var(--oct-surface-gutter) var(--oct-space-8);
+  scrollbar-width: thin;
+}
+
+.agents-center--split .agents-center__detail-pane {
+  border-inline-start: 1px solid var(--oct-part-line);
+}
+
+/* One height in the whole list, whether or not a row has a line under its name. */
+.agents-center .page-list > li .page-row__open {
+  min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
+  padding-block: calc(var(--oct-list-row-pad, var(--oct-space-2)) - 1px);
 }
 
 /* Acknowledge's column, held on every row when any row offers it. */
@@ -108,22 +108,6 @@
       inset-inline-end: calc(8.5rem + var(--oct-space-3));
     }
   }
-}
-
-/* A narrow list stacks the row, and its middle is words: Open thread takes the
-   free end of the last line instead. */
-@media (hover: hover) {
-  @container page-list (width < 560px) {
-    .agents-center__rows.page-list > li .page-row > .page-row__actions--quiet {
-      inset-block: auto var(--oct-space-1);
-      inset-inline-end: 0;
-      transform: none;
-    }
-  }
-}
-
-.agents-center__scope {
-  margin: 0 0 var(--oct-space-4);
 }
 
 .agents-center-row__provider {
@@ -151,29 +135,29 @@
   gap: var(--oct-space-1);
 }
 
-/* The lines take the border's colour here, not on the graph: the cards' words
-   would inherit it. */
+/* The lines take their colour here, not on the graph: the cards' words would
+   inherit it. */
 .agents-center-graph__edges {
   position: absolute;
   inset: 0;
-  color: var(--oct-border);
+  color: var(--oct-hairline-strong);
   pointer-events: none;
 }
 
+/* A quiet fill, as a Board card is; the thread the agents work for is quieter still. */
 .agents-center-graph__card {
   position: absolute;
   display: flex;
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--oct-fill-3);
 }
 
 .agents-center-graph__card[data-kind="thread"] {
-  background: var(--oct-surface-warm);
+  background: var(--oct-fill-4);
 }
 
 .agents-center-graph__card[data-selected="true"] {
-  border-color: var(--oct-fg);
+  background: var(--oct-wash-selected);
 }
 
 .agents-center-graph__hit {
@@ -186,8 +170,8 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 0.25rem;
-  padding: 0.7rem 0.8rem;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-3);
   text-align: left;
   white-space: normal;
 }
@@ -196,9 +180,9 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.35rem;
+  gap: var(--oct-space-1);
   width: 100%;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -216,39 +200,21 @@
   -webkit-line-clamp: 1;
 }
 
-.agents-center-graph__meta {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
+.agents-center-graph__meta,
 .agents-center-graph__usage {
-  color: var(--oct-fg);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 720px) {
-  .agents-center__body[data-detail-open="true"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .agents-center-detail {
   display: grid;
   align-content: start;
-  gap: var(--oct-space-5);
+  gap: var(--oct-space-4);
 }
 
 .agents-center-detail > p {
   margin: 0;
-}
-
-/* Beside the list, a line and room set it off; alone in a narrow window it
-   needs neither. */
-.agents-center__body[data-detail-open="true"]:not([data-narrow="true"])
-  > .agents-center__detail-pane {
-  padding-inline-start: var(--oct-space-6);
-  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 /* The state and why belong to the title above them. */
@@ -260,68 +226,68 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--oct-space-3);
 }
 
 .agents-center-detail__title {
   min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--oct-text-lg);
 }
 
 .agents-center-detail__state,
 .agents-center-detail__recovery {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  color: var(--oct-muted);
+  gap: var(--oct-space-3);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
 }
 
 .agents-center-detail__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: var(--oct-space-2);
 }
 
 .agents-center-detail__steer {
   display: grid;
-  justify-items: start;
-  gap: 0.35rem;
+  gap: var(--oct-space-1);
 }
 
-.agents-center-detail__steer > :is(p, input) {
-  width: 100%;
+.agents-center-detail__steer > p {
   margin: 0;
 }
 
+.agents-center-detail__note {
+  display: flex;
+  gap: var(--oct-space-2);
+}
+
+.agents-center-detail__note > input {
+  min-width: 0;
+  flex: 1;
+}
+
+/* Facts are a column of names and a column of values, so they read down. */
 .agents-center-detail__facts {
   display: grid;
-  gap: 0.65rem;
+  gap: var(--oct-space-2);
   margin: 0;
-  padding-block-start: var(--oct-space-5);
-  border-block-start: 1px solid var(--oct-hairline);
-}
-
-.agents-center-detail__facts p {
-  margin: 0;
-}
-
-.agents-center-detail__facts dt {
-  color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
 
-.agents-center-detail__facts dd {
-  margin: 0.15rem 0 0;
+.agents-center-detail__facts > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--oct-space-4);
 }
 
-@media (max-width: 720px) {
-  .agents-center__body[data-detail-open="true"]:not([data-narrow="true"])
-    > .agents-center__detail-pane {
-    padding-inline-start: 0;
-    border-inline-start: 0;
-  }
+.agents-center-detail__facts :is(p, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agents-center-detail__facts dt {
+  color: var(--oct-meta);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -317,7 +317,7 @@ function Entries(props: ConnectPanelProps) {
                 accessory={opens === undefined ? "none" : "chevron"}
                 detail={hereWords(computer)}
                 icon="desktop-outline"
-                iconTone={computer.here === "on" ? colors.paletteBlue : colors.textTertiary}
+                iconColor={computer.here === "on" ? colors.textPrimary : colors.textTertiary}
                 key={computer.hostId}
                 label={name}
                 last={index === here.length + strangers.length - 1}
@@ -337,7 +337,7 @@ function Entries(props: ConnectPanelProps) {
                   : t`Offline · Not accepted yet`
               }
               icon="desktop-outline"
-              iconTone={colors.textTertiary}
+              iconColor={colors.textTertiary}
               key={entry.entryId}
               label={entry.name}
               last={index === strangers.length - 1}

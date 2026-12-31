@@ -321,7 +321,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
   it("keeps the full check count when the host names just one run", async () => {
     await press("mobile-pr-row-809");
     expect(seen("mobile-pr-checks")?.textContent).toContain("2 of 6 passed");
-    expect(seen("mobile-pr-checks-open-sheet")?.textContent).toBe("Checks");
+    expect(seen("mobile-pr-checks-open-sheet")?.textContent).toBe("2 of 6 passed");
     await press("mobile-pr-checks-open-sheet");
     const sheet = seen("mobile-pr-checks-sheet")?.textContent;
     expect(sheet).toContain("More checks exist");

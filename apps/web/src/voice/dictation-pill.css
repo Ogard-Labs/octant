@@ -1,9 +1,6 @@
-/* A dictation in the pill's place: `.thread-pill` is its shape and
-   `.composer-notice` its controls. One width from start to end, so the cross
-   stays under the pointer while the words and the time change beside it. */
-.dictation-pill {
-  width: 22rem;
-}
+/* A dictation in the message's place: `.thread-pill` is its shape and
+   `.composer-notice` its controls. As wide as the drawer from start to end, so
+   the cross stays under the pointer while the words and the time change. */
 /* The newest reading stands at the end, beside the time; where there is less
    room the oldest give way. */
 .dictation-pill__level {

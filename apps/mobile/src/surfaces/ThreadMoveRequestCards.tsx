@@ -14,7 +14,7 @@ import { decodeMovePhoneCards, MOVE_PHONE_PATH } from "@octant/contracts/thread-
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
-import { AskCard, AskCardHead } from "./AskCard";
+import { AskAnswers, AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { spokenLocale, t, tShared } from "../language/translate";
 
@@ -66,6 +66,21 @@ export function ThreadMoveRequestCards(props: {
   if (link === undefined) return null;
   const text = [mobileTypography.body, { color: colors.textSecondary }];
   const title = [mobileTypography.body, { color: colors.textPrimary }];
+  const linkAnswer = (said: "declined" | "failed", label: string) => (
+    <ToolButton
+      busy={busy}
+      label={label}
+      onPress={() =>
+        void answer({
+          kind: "link-answer",
+          thread: props.thread,
+          requestId: link.requestId,
+          answer: said,
+        })
+      }
+      quiet={said === "declined"}
+    />
+  );
   return (
     <AskSlot>
       <AskCard testID="mobile-computer-link-request">
@@ -85,24 +100,11 @@ export function ThreadMoveRequestCards(props: {
         </Text>
         {note === undefined ? null : <Text style={text}>{tShared(note)}</Text>}
         {props.watchingOnly === true ? null : (
-          <View style={[styles.answers, link.joined.length === 0 ? styles.pair : null]}>
-            {(["declined", "failed"] as const).map((answerKind) => (
-              <ToolButton
-                busy={busy}
-                key={answerKind}
-                label={answerKind === "declined" ? t("Decline") : t("It did not link")}
-                onPress={() =>
-                  void answer({
-                    kind: "link-answer",
-                    thread: props.thread,
-                    requestId: link.requestId,
-                    answer: answerKind,
-                  })
-                }
-              />
-            ))}
+          <AskAnswers wayOut={linkAnswer("declined", t("Decline"))}>
+            {linkAnswer("failed", t("It did not link"))}
             {link.joined.map((computer) => (
               <ToolButton
+                ask
                 busy={busy}
                 key={computer.memberId}
                 label={t`Linked ${computer.name}`}
@@ -115,10 +117,9 @@ export function ThreadMoveRequestCards(props: {
                     memberId: computer.memberId,
                   })
                 }
-                primary
               />
             ))}
-          </View>
+          </AskAnswers>
         )}
       </AskCard>
     </AskSlot>
@@ -221,6 +222,4 @@ function refusalNote(reason: string): string {
 
 const styles = StyleSheet.create({
   place: { paddingHorizontal: mobileSpacing.md },
-  answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
-  pair: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" },
 });

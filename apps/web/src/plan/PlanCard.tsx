@@ -1,8 +1,9 @@
 import "../styles/thread-plan.css";
 import type { ThreadPlan, ThreadPlanStepId, ThreadPlanStepStatus } from "@octant/contracts";
-import { CircleCheck, Circle, Issue, CircleSlash } from "../ui/icons";
+import { ToolHead } from "../surface/ToolParts";
+import { StatusMark } from "../ui/StatusMark";
+import { Circle, CircleSlash } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCard } from "../ui/base/OctantCard";
 
 export interface PlanCardProps {
   readonly plan: ThreadPlan;
@@ -14,6 +15,7 @@ export interface PlanCardProps {
    */
   readonly onApprove?: () => void;
   readonly onWithdraw?: () => void;
+  readonly onRevise?: () => void;
   readonly onSetStepStatus?: (stepId: ThreadPlanStepId, status: ThreadPlanStepStatus) => void;
 }
 
@@ -33,9 +35,8 @@ const STEP_WORDS: Record<ThreadPlanStepStatus, string> = {
 /**
  * One thread's plan, as its steps.
  *
- * Status is spelled out beside an icon rather than carried by colour, and a
- * proposed plan says so: until it is approved its steps are a proposal, not
- * work, and the host refuses to move them.
+ * The bar names the plan and says in words whether it is approved: until then
+ * its steps are a proposal, not work, and the host refuses to move them.
  */
 export function PlanCard(props: PlanCardProps) {
   const { plan } = props;
@@ -43,14 +44,12 @@ export function PlanCard(props: PlanCardProps) {
   const done = plan.steps.filter((step) => step.status === "done").length;
   const counted = plan.steps.filter((step) => step.status !== "dropped").length;
   return (
-    <OctantCard aria-label={`Plan: ${plan.title}`} className="gap-2 p-2" data-status={plan.status}>
-      <header className="plan-card__header">
-        <strong>{plan.title}</strong>
-        <span className="plan-card__status">{STATUS_WORDS[plan.status]}</span>
-        {!approved ? null : (
-          <span className="plan-card__progress">{`${String(done)} of ${String(counted)} done`}</span>
-        )}
-      </header>
+    <section aria-label={`Plan: ${plan.title}`} className="plan-card" data-status={plan.status}>
+      <ToolHead
+        note={approved ? `${String(done)} of ${String(counted)} done` : STATUS_WORDS[plan.status]}
+        {...(plan.status === "proposed" ? { noteTone: "held" as const } : {})}
+        title={plan.title}
+      />
       <ol className="plan-card__steps">
         {plan.steps.map((step) => (
           <li className="plan-card__step" data-step-status={step.status} key={step.stepId}>
@@ -62,7 +61,16 @@ export function PlanCard(props: PlanCardProps) {
               {step.rationale === undefined ? null : (
                 <span className="plan-card__step-rationale">{step.rationale}</span>
               )}
-              <span className="plan-card__step-state">{STEP_WORDS[step.status]}</span>
+              {/* The mark says these two; the words are there to be read aloud. */}
+              <span
+                className={
+                  step.status === "pending" || step.status === "done"
+                    ? "sr-only"
+                    : "plan-card__step-state"
+                }
+              >
+                {STEP_WORDS[step.status]}
+              </span>
             </span>
             {!approved || props.onSetStepStatus === undefined ? null : (
               <StepActions
@@ -74,16 +82,23 @@ export function PlanCard(props: PlanCardProps) {
           </li>
         ))}
       </ol>
-      {props.onApprove === undefined && props.onWithdraw === undefined ? null : (
+      {props.onApprove === undefined &&
+      props.onWithdraw === undefined &&
+      props.onRevise === undefined ? null : (
         <footer className="plan-card__actions">
           {plan.status === "withdrawn" || props.onWithdraw === undefined ? null : (
             <OctantButton
               disabled={props.busy === true}
               onClick={props.onWithdraw}
               type="button"
-              variant="secondary"
+              variant="ghost"
             >
               Withdraw
+            </OctantButton>
+          )}
+          {props.onRevise === undefined ? null : (
+            <OctantButton onClick={props.onRevise} type="button" variant="secondary">
+              Revise plan
             </OctantButton>
           )}
           {plan.status !== "proposed" || props.onApprove === undefined ? null : (
@@ -98,7 +113,7 @@ export function PlanCard(props: PlanCardProps) {
           )}
         </footer>
       )}
-    </OctantCard>
+    </section>
   );
 }
 
@@ -162,15 +177,14 @@ function StepActions(props: {
 }
 
 function StepIcon(props: { readonly status: ThreadPlanStepStatus }) {
-  const size = 16;
   switch (props.status) {
     case "done":
-      return <CircleCheck aria-hidden="true" size={size} />;
+      return <StatusMark state={{ glyph: "check-circle", tone: "positive" }} />;
     case "in-progress":
-      return <Issue aria-hidden="true" size={size} />;
+      return <StatusMark state={{ glyph: "spinner", tone: "progress" }} />;
     case "dropped":
-      return <CircleSlash aria-hidden="true" size={size} />;
+      return <CircleSlash aria-hidden="true" size={16} />;
     case "pending":
-      return <Circle aria-hidden="true" size={size} />;
+      return <Circle aria-hidden="true" size={16} />;
   }
 }

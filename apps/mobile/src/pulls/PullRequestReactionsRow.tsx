@@ -61,9 +61,9 @@ export function PullRequestReactionsRow(props: {
         pill: {
           paddingHorizontal: 8,
           paddingVertical: 3,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         pillMine: {
@@ -83,7 +83,7 @@ export function PullRequestReactionsRow(props: {
           padding: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.surfaceElevatedSolid,
         },
       }),

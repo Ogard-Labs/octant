@@ -1303,6 +1303,28 @@ export class CodeProjectPullRequestService {
     }
   }
 
+  /** The lists join a person's link or unlink at their next read, not when the memo runs out. */
+  threadLinksChanged(): void {
+    this.#navigationSnapshots.clear();
+  }
+
+  /**
+   * Why a thread of this Project cannot have this pull request linked, in a
+   * sentence for the person, or nothing when it can. A signed-out host is no
+   * reason: the link holds and shows its number until it can be read.
+   */
+  async linkRefusal(
+    windowId: WindowId,
+    target: CodeProjectPullRequestDetailQuery,
+  ): Promise<string | undefined> {
+    const projects = await this.#resolveProjects(windowId, { projectId: target.projectId });
+    if (this.#authorizedConnection(projects, target) !== undefined) return undefined;
+    const project = projects.find((entry) => entry.projectId === target.projectId);
+    return project?.kind === "connected"
+      ? `This thread's Project reads pull requests from ${project.repositoryOwner}/${project.repositoryName} only.`
+      : "This thread's Project has no GitHub repository Octant can read pull requests from.";
+  }
+
   /**
    * Whether this window may act on one pull request, and which checkout threads
    * are linked to it. The pull-request switches ask before every effect, with
@@ -3099,7 +3121,31 @@ export class CodeProjectPullRequestService {
         }
       }
     }
-    return this.#boundRows(this.#mergeRows([], rows));
+    return this.#boundRows(this.#mergeRows([], rows).map((row) => this.#withReadDetail(row)));
+  }
+
+  /**
+   * A row known only from a thread, with what the pull request's own page last
+   * read of it. The list has not read it yet, and the page's answer is here.
+   */
+  #withReadDetail(row: CodeProjectPullRequestRow): CodeProjectPullRequestRow {
+    const detail = (
+      this.#detailCache.get(this.#detailCacheKey(row)) ?? this.#detailCache.get(detailKey(row))
+    )?.detail;
+    if (detail === undefined) return row;
+    return {
+      ...row,
+      title: detail.title === "" ? row.title : detail.title,
+      draft: detail.pullRequestState === "draft",
+      state: detail.pullRequestState === "draft" ? "open" : detail.pullRequestState,
+      mergeability: detail.mergeability ?? "unknown",
+      author: detail.author === "" ? row.author : detail.author,
+      baseBranch: detail.baseBranch,
+      headBranch: detail.headBranch,
+      updatedAt: detail.updatedAt ?? row.updatedAt,
+      checks: summarizeObservedChecks(detail.checks),
+      review: summarizeObservedReviews(detail.reviews),
+    };
   }
 
   #rowFromObserved(
@@ -4214,7 +4260,9 @@ function prioritizeCheckRuns(
 }
 
 function summarizeObservedChecks(
-  checks: Extract<ForgePullRequestReviewResult, { status: "observed" }>["checks"],
+  checks: ReadonlyArray<
+    Pick<Extract<ForgePullRequestReviewResult, { status: "observed" }>["checks"][number], "state">
+  >,
 ): CodeProjectPullRequestRow["checks"] {
   if (checks.some((check) => check.state === "failure")) return "failing";
   if (checks.some((check) => check.state === "pending")) return "pending";
@@ -4228,7 +4276,9 @@ function summarizeObservedChecks(
 }
 
 function summarizeObservedReviews(
-  reviews: Extract<ForgePullRequestReviewResult, { status: "observed" }>["reviews"],
+  reviews: ReadonlyArray<
+    Pick<Extract<ForgePullRequestReviewResult, { status: "observed" }>["reviews"][number], "state">
+  >,
 ): CodeProjectPullRequestRow["review"] {
   if (reviews.some((review) => review.state === "changes-requested")) {
     return "changes-requested";

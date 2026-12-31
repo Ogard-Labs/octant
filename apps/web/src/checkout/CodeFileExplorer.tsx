@@ -7,7 +7,7 @@ import type {
   CodeRelativePath,
 } from "@octant/contracts/checkout-threads";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronRight, RefreshCw, Search, X } from "../ui/icons";
+import { Folder, FolderOpen, RefreshCw, Search, X } from "../ui/icons";
 import {
   useEffect,
   useLayoutEffect,
@@ -17,13 +17,13 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
-import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { FileName, pathBasename, pathParent } from "../lib/fileName";
+import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { FileChangeMark } from "./FileChangeMark";
-import { fileTreeKindOf } from "./fileTreeKinds";
+import { FileGlyph } from "./FileGlyph";
 
 export const MAX_CODE_FILE_EXPLORER_ENTRIES = 1_000;
 const EXPLORER_VIRTUALIZATION_THRESHOLD = 40;
@@ -58,11 +58,6 @@ export type CodeFileExplorerEntry =
 /** How a file differs from the checkout's last commit, for the mark at its row's end. */
 export type CodeFileChange = "modified" | "added";
 
-function FileGlyph(props: { readonly name: string }) {
-  const { kind, glyph: Glyph } = fileTreeKindOf(props.name);
-  return <Glyph aria-hidden="true" data-file-kind={kind} size={16} />;
-}
-
 export interface CodeFileExplorerProps {
   /** Files that differ from the last commit, by path. */
   readonly changes?: ReadonlyMap<string, CodeFileChange>;
@@ -77,8 +72,6 @@ export interface CodeFileExplorerProps {
   /** Absent on a surface that does not offer an explicit relist. */
   readonly onRefresh?: () => void;
   readonly refreshing?: boolean;
-  /** False for a tree that is not the tool's primary one: its Refresh stays in its own row. */
-  readonly barControls?: boolean;
 }
 
 export function CodeFileExplorer(props: CodeFileExplorerProps) {
@@ -86,30 +79,44 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const tree = useRef<HTMLDivElement>(null);
-  const directoryPaths = useMemo(
+  const listedFolders = useMemo(
     () =>
       new Set(
         props.entries.flatMap((entry) => (entry.kind === "directory" ? [String(entry.path)] : [])),
       ),
     [props.entries],
   );
+  // An incomplete listing cannot say what a folder holds.
+  const lone = useMemo(
+    () => (props.truncated === true ? NO_FOLDERS : loneFolders(props.entries)),
+    [props.entries, props.truncated],
+  );
+  /** The folders with a row of their own. */
+  const directoryPaths = useMemo(
+    () => new Set([...listedFolders].filter((path) => !lone.has(path))),
+    [listedFolders, lone],
+  );
   const [expandedTree, setExpanded] = useState<ReadonlySet<string>>(
-    () => new Set(selectedAncestors(props.selectedPath, directoryPaths)),
+    () => new Set(selectedAncestors(props.selectedPath, listedFolders)),
   );
   const [focusedPath, setFocusedPath] = useState<string | undefined>(() =>
     props.selectedPath === undefined ? undefined : String(props.selectedPath),
   );
   useEffect(() => {
-    const ancestors = selectedAncestors(props.selectedPath, directoryPaths);
+    const ancestors = selectedAncestors(props.selectedPath, listedFolders);
     if (ancestors.length === 0) return;
     setExpanded((current) => new Set([...current, ...ancestors]));
-  }, [directoryPaths, props.selectedPath]);
+  }, [listedFolders, props.selectedPath]);
   // A folder opened later lists its children after everything already known,
   // so the rows are put in tree order here: each folder's children directly
   // under it, folders before files, each in the order the listing gave them.
   const ordered = useMemo(
-    () => treeOrderedEntries(props.entries, directoryPaths),
-    [directoryPaths, props.entries],
+    () =>
+      treeOrderedEntries(
+        props.entries.filter((entry) => !lone.has(entry.path)),
+        directoryPaths,
+      ),
+    [directoryPaths, lone, props.entries],
   );
   const normalized = query.trim();
   // A search opens its matching paths without changing the tree the person
@@ -169,7 +176,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   const siblingPositions = useMemo(() => {
     const groups = new Map<string, number[]>();
     visible.forEach((entry, index) => {
-      const parent = pathParent(entry.path);
+      const parent = rowParent(entry.path, lone);
       const bucket = groups.get(parent);
       if (bucket === undefined) groups.set(parent, [index]);
       else bucket.push(index);
@@ -184,7 +191,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
       });
     }
     return positions;
-  }, [visible]);
+  }, [lone, visible]);
   /**
    * One tab stop for the whole tree, moved by the row that last held focus.
    * Every row otherwise stays reachable with Tab first and then the arrow
@@ -244,8 +251,15 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   }, [virtualItems, visibleIndexByPath]);
 
   const toggle = (path: string): void => {
-    const update = normalized === "" ? setExpanded : setCollapsedMatches;
-    update((current) => toggleExpandedDirectory(current, path));
+    if (normalized !== "") {
+      setCollapsedMatches((current) => toggleExpandedDirectory(current, path));
+      return;
+    }
+    setExpanded((current) => {
+      const next = toggleExpandedDirectory(current, path);
+      // Once one of the folders on this row holds more, each has its own row again.
+      return next.has(path) ? new Set([...next, ...selectedAncestors(path, listedFolders)]) : next;
+    });
   };
 
   const focusEntryAt = (targetIndex: number): void => {
@@ -270,7 +284,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     const currentEntry = visible[index];
     if (currentEntry === undefined) return;
     const currentPath = currentEntry.path;
-    const level = entryLevel(currentEntry.path);
+    const level = entryLevel(currentEntry.path, lone);
     switch (event.key) {
       case "ArrowDown": {
         const nextIndex = findFocusableIndex(visible, index + 1, 1);
@@ -303,7 +317,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
         if (
           childIndex !== undefined &&
           childEntry !== undefined &&
-          entryLevel(childEntry.path) > level
+          entryLevel(childEntry.path, lone) > level
         ) {
           focusEntryAt(childIndex);
         }
@@ -321,7 +335,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           if (
             entry !== undefined &&
             canReceiveFocus(entry) &&
-            entryLevel(entry.path) === level - 1
+            entryLevel(entry.path, lone) === level - 1
           ) {
             focusEntryAt(candidate);
             break;
@@ -335,36 +349,10 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     event.preventDefault();
   };
 
-  // Refresh is an action, so in a tile's bar or the bottom panel's it stands in
-  // the bar beside the name and the filter, which is content, keeps the one row
-  // under it. Shown alone there is no bar: filter and Refresh share the one row.
-  const placement = useDockBarPlacement();
-  // A tool lists the checkout and each extra folder as separate trees, each with
-  // its own filter, so only the primary tree (`barControls`) hands its Refresh
-  // to the bar; an extra folder keeps its own beside its own filter.
-  const refreshInBar =
-    props.barControls !== false && (placement === "side" || placement === "bottom");
-  useDockBarControls(
-    props.onRefresh === undefined || !refreshInBar
-      ? []
-      : [
-          {
-            kind: "button",
-            id: "refresh",
-            order: 1,
-            label: "Refresh files",
-            icon: RefreshCw,
-            onSelect: props.onRefresh,
-            disabled: props.refreshing === true,
-          },
-        ],
-  );
-  const hosted = placement !== undefined;
-
   const renderEntry = (entry: CodeFileExplorerEntry, index: number, virtualStart?: number) => {
     const label = String(entry.path);
     const shown = display.text(label);
-    const level = entryLevel(entry.path);
+    const level = entryLevel(entry.path, lone);
     const selected = props.selectedPath === entry.path;
     const siblingPosition = siblingPositions[index];
     const rowProps = {
@@ -398,9 +386,13 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           variant="bare"
         >
           <span aria-hidden="true" className="code-file-explorer__lead">
-            <ChevronRight className="code-file-explorer__chevron" size={12} />
+            {open ? <FolderOpen weight="fill" /> : <Folder weight="fill" />}
           </span>
-          <FileName name={pathBasename(shown)} />
+          <MiddleTruncatedText
+            className="code-file-explorer__folder"
+            title={shown}
+            value={display.text(folderRowName(label, lone))}
+          />
         </OctantButton>
       );
     }
@@ -426,6 +418,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           {...rowProps}
           aria-label={title}
           aria-selected={selected}
+          data-changed={change === undefined ? undefined : "true"}
           className="code-file-explorer__entry code-file-explorer__entry--file"
           disabled={unavailable}
           onClick={() => props.onOpenFile(entry)}
@@ -455,24 +448,21 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   };
 
   return (
-    <section
-      aria-label="File explorer"
-      className="code-file-explorer"
-      data-bar-hosted={hosted ? "true" : undefined}
-    >
+    <section aria-label="File explorer" className="code-file-explorer">
       <div className="code-file-explorer__head">
         <label className="code-file-explorer__search">
           <span className="sr-only">Filter files</span>
           <Search aria-hidden="true" size={16} />
           <OctantInput
             aria-label="Filter files"
+            unstyled
             onChange={(event) => {
               if (display.enabled) return;
               setCollapsedMatches(new Set());
               setQuery(event.currentTarget.value);
             }}
             readOnly={display.enabled}
-            placeholder="Filter"
+            placeholder="Filter files"
             ref={search}
             type="search"
             value={display.text(query)}
@@ -494,8 +484,12 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           )}
         </label>
 
-        {props.onRefresh === undefined || refreshInBar ? null : (
+        {/* The tree relists itself when the folder changes, so this waits for the
+            pointer or the keyboard. */}
+        {props.onRefresh === undefined ? null : (
           <OctantIconButton
+            className="code-file-explorer__refresh"
+            data-busy={props.refreshing === true ? "true" : undefined}
             disabled={props.refreshing === true}
             label="Refresh files"
             onClick={props.onRefresh}
@@ -577,8 +571,42 @@ function quietPath(path: string): boolean {
   return path.split("/").some((segment) => segment.startsWith(".") || QUIET_FOLDERS.has(segment));
 }
 
-function entryLevel(path: CodeRelativePath): number {
-  return String(path).split("/").length;
+const NO_FOLDERS: ReadonlySet<string> = new Set();
+
+/**
+ * Folders that hold one folder and nothing else. The folder inside says their
+ * names on its own row ("apps/web/src"), so a deep path costs one step of
+ * indent and one press.
+ */
+function loneFolders(entries: ReadonlyArray<CodeFileExplorerEntry>): ReadonlySet<string> {
+  const only = new Map<string, CodeFileExplorerEntry | undefined>();
+  for (const entry of entries) {
+    const parent = pathParent(entry.path);
+    only.set(parent, only.has(parent) ? undefined : entry);
+  }
+  return new Set(
+    entries.flatMap((entry) =>
+      entry.kind === "directory" && only.get(entry.path)?.kind === "directory"
+        ? [String(entry.path)]
+        : [],
+    ),
+  );
+}
+
+/** The folder a row stands under, past those it names itself. */
+function rowParent(path: string, lone: ReadonlySet<string>): string {
+  let parent = pathParent(path);
+  while (lone.has(parent)) parent = pathParent(parent);
+  return parent;
+}
+
+function folderRowName(path: string, lone: ReadonlySet<string>): string {
+  const parent = rowParent(path, lone);
+  return parent === "" ? path : path.slice(parent.length + 1);
+}
+
+function entryLevel(path: string, lone: ReadonlySet<string>): number {
+  return path.split("/").length - selectedAncestors(path, lone).length;
 }
 
 function measureExplorerRowElement(element: Element): number {
@@ -689,11 +717,11 @@ function nearestListedAncestor(path: string, directories: ReadonlySet<string>): 
 }
 
 function selectedAncestors(
-  selectedPath: CodeRelativePath | undefined,
+  selectedPath: string | undefined,
   directories: ReadonlySet<string>,
 ): ReadonlyArray<string> {
   if (selectedPath === undefined) return [];
-  const segments = String(selectedPath).split("/");
+  const segments = selectedPath.split("/");
   return segments
     .slice(0, -1)
     .map((_, index) => segments.slice(0, index + 1).join("/"))

@@ -363,14 +363,16 @@ describe("ArtifactLibrarySurface export", () => {
         ],
       });
     });
-    expect(await screen.findByText("Folder unavailable.", { selector: "li > span" })).toBeVisible();
+    expect(
+      await screen.findByText("Folder unavailable.", { selector: ".artifact-line__detail" }),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
     expect(prepareExport).not.toHaveBeenCalled();
   });
 
   it("blocks form submission against stale offers when the folder refresh fails", async () => {
     const { refreshed } = await chooseFolderWithPendingOffers("ready");
-    const form = screen.getByRole("button", { name: "Review export" }).closest("form");
+    const form = screen.getByRole<HTMLButtonElement>("button", { name: "Review export" }).form;
     if (!form) throw new Error("Expected the export form.");
     fireEvent.submit(form);
     await act(async () => refreshed.reject(new Error("Offline")));

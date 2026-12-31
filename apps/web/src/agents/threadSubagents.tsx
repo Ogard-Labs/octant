@@ -16,6 +16,7 @@ import {
   buildSubagentRows,
   subagentRunTime,
   subagentStartedAt,
+  subagentWaitsOnPerson,
   type OctantStartedSubagentRow,
   type SubagentRow,
 } from "./subagentRows";
@@ -214,7 +215,10 @@ export function TurnSubagentRows(props: {
         const content = (
           <>
             <span aria-hidden="true" className="turn-subagents__status">
-              <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
+              <SubagentStatusIcon
+                asksPerson={subagentWaitsOnPerson(row)}
+                lifecycleStatus={row.lifecycleStatus}
+              />
             </span>
             {/* Beside each other once it ended; while it is under way the
                 line stands under the task, where a long task cannot cut it. */}

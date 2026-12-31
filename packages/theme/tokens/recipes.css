@@ -277,22 +277,22 @@
 }
 
 /* ── Menu ──────────────────────────────────────────────────────────────
-   A floating surface, frosted over whatever is behind it: the float fill
-   at partial strength over a blur, the card's one hairline outline, and the
-   pop shadow, which is only the lift (the menu sets no border). Rows are at the shared menu row height, standing in from the
-   edge by the menu inset, at the control radius. A reduced-transparency
+   A floating surface: polished glass, about half fill over a blur of whatever
+   is behind it, one edge of light inside the shape and one soft drop. Rows are
+   at the shared menu row height, standing in from the edge by the menu inset,
+   with a corner concentric to the menu's. A reduced-transparency
    preference puts the opaque float fill back. */
 .oct-menu {
   display: inline-flex;
   min-width: calc(var(--oct-space-12) * 4);
   flex-direction: column;
   padding: var(--oct-menu-inset);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--octant-float-glass);
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
   box-shadow: var(--octant-shadow-pop);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -308,7 +308,7 @@
   gap: var(--oct-space-2);
   min-height: var(--oct-menu-row-h);
   padding: 0 var(--oct-menu-row-inset);
-  border-radius: var(--oct-radius-sm);
+  border-radius: var(--oct-radius-md);
   font-size: var(--oct-text-xs);
   cursor: default;
 }
@@ -323,8 +323,8 @@
 }
 .oct-menu__rule {
   height: 1px;
-  margin: var(--oct-menu-inset) calc(var(--oct-menu-inset) * -1);
-  background: var(--octant-float-line);
+  margin: var(--oct-menu-inset) var(--oct-menu-row-inset);
+  background: var(--octant-float-rule);
 }
 
 /* ── Panes ─────────────────────────────────────────────────────────────

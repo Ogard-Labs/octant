@@ -178,7 +178,6 @@ function CheckoutReview(
             ? "This belongs to an earlier checkout"
             : "This receipt belongs to an earlier checkout"
         }
-        tool="review"
       />
     );
   if (props.requestedCodeReviewFile?.turnCapture !== undefined)

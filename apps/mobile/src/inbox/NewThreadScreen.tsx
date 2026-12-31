@@ -127,9 +127,9 @@ export function NewThreadScreen(props: {
           alignItems: "center",
           gap: 6,
           paddingHorizontal: 10,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         notice: { gap: 4 },
@@ -148,7 +148,7 @@ export function NewThreadScreen(props: {
           padding: space.md,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.surface,
           gap: space.sm,
         },
@@ -177,7 +177,7 @@ export function NewThreadScreen(props: {
           paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         confirmSecondaryLabel: {
@@ -195,7 +195,7 @@ export function NewThreadScreen(props: {
           paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         error: { color: colors.danger, fontSize: typography.caption.fontSize, lineHeight: 18 },
@@ -379,7 +379,6 @@ export function NewThreadScreen(props: {
                     .join(", ")}
                   onPress={() => showOptions(true)}
                   testID="mobile-new-thread-options"
-                  tonal={page.checkout.checked || coordinator}
                 />
               </View>
             )}

@@ -803,7 +803,7 @@ describe("CheckoutBoard", () => {
     render(<CheckoutBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
     await screen.findByRole("button", { name: "Loose thread" });
-    expect(cardFor("Loose thread").querySelector(".board-card-eyebrow")).toHaveTextContent(
+    expect(cardFor("Loose thread").querySelector(".board-card-meta")).toHaveTextContent(
       /^No Project/,
     );
   });
@@ -836,12 +836,12 @@ describe("CheckoutBoard", () => {
       );
 
       await screen.findByRole("button", { name: "Listed thread" });
-      expect(cardFor("Listed thread").querySelector(".board-card-eyebrow time")).toHaveTextContent(
+      expect(cardFor("Listed thread").querySelector(".board-card-meta time")).toHaveTextContent(
         /^3d$/,
       );
-      expect(
-        cardFor("Unlisted thread").querySelector(".board-card-eyebrow time"),
-      ).toHaveTextContent(/^2h$/);
+      expect(cardFor("Unlisted thread").querySelector(".board-card-meta time")).toHaveTextContent(
+        /^2h$/,
+      );
       // The lane orders by the same time, so the newer age stands first.
       expect(
         cardFor("Unlisted thread").compareDocumentPosition(cardFor("Listed thread")) &
@@ -880,8 +880,14 @@ describe("CheckoutBoard", () => {
     );
 
     const user = userEvent.setup();
-    // The page head holds the title and its Refresh; how the lanes are drawn is View's.
-    expect(document.querySelectorAll(".surface-header button")).toHaveLength(1);
+    // The page's bar holds its name, what narrows the board and Refresh, in one
+    // line; how the lanes are drawn is View's.
+    expect(
+      Array.from(
+        document.querySelectorAll(".surface-header button"),
+        (button) => button.getAttribute("aria-label") ?? button.textContent,
+      ),
+    ).toEqual(["Filter", "View", "Refresh board"]);
     await user.click(screen.getByRole("button", { name: "View" }));
     const columns = await screen.findByRole("group", { name: "Columns" });
     expect(within(columns).getByRole("button", { name: "Focus" })).toHaveAttribute(
@@ -1131,6 +1137,8 @@ describe("CheckoutBoard", () => {
     await screen.findByText("Waiting thread");
     const summary = () => document.querySelector(".board-empty-summary")?.textContent;
     expect(summary()).toBe("Empty Working · Finished · Waiting · Paused");
+    // It stands at the page's foot, whatever the lanes scroll to.
+    expect(document.querySelector(".surface__foot .board-empty-summary")).not.toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Paused" }));
@@ -1225,7 +1233,7 @@ describe("CheckoutBoard", () => {
     // the list view and the thread itself.
     expect(screen.queryByText("Delivery target")).toBeNull();
     expect(screen.queryByText("Details")).toBeNull();
-    expect(cardFor("Waiting thread").querySelector(".board-card-eyebrow")).toHaveTextContent(
+    expect(cardFor("Waiting thread").querySelector(".board-card-meta")).toHaveTextContent(
       "Project A",
     );
   });
@@ -1492,20 +1500,20 @@ describe("CheckoutBoard", () => {
 
     const working = await screen.findByRole("region", { name: "Working (1)" });
     expect(mark(working)).toHaveAttribute("data-tone", "progress");
-    expect(working.querySelector(".status-mark svg.octant-spinner")).not.toBeNull();
+    expect(working.querySelector(".status-mark .octant-spinner")).not.toBeNull();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "View" }));
     await user.click(await screen.findByRole("button", { name: "All columns" }));
     const needsYou = screen.getByRole("region", { name: "Needs you (0)" });
     expect(mark(needsYou)).toHaveAttribute("data-tone", "held");
-    expect(needsYou.querySelector("svg.octant-icon-circle-help")).not.toBeNull();
+    expect(needsYou.querySelector("svg.octant-icon-state-needs-you")).not.toBeNull();
     const finished = screen.getByRole("region", { name: "Finished (0)" });
     expect(mark(finished)).toHaveAttribute("data-tone", "positive");
-    expect(finished.querySelector("svg.octant-icon-circle-check")).not.toBeNull();
+    expect(finished.querySelector("svg.octant-icon-state-finished")).not.toBeNull();
     const paused = screen.getByRole("region", { name: "Paused (0)" });
     expect(mark(paused)).toHaveAttribute("data-tone", "neutral");
-    expect(paused.querySelector("svg.octant-icon-circle-pause")).not.toBeNull();
+    expect(paused.querySelector("svg.octant-icon-state-paused")).not.toBeNull();
   });
 
   it("opens a draft only from a ready, unfiltered empty board", async () => {
@@ -1521,10 +1529,8 @@ describe("CheckoutBoard", () => {
       />,
     );
     const start = await screen.findByRole("button", { name: "New thread" });
-    // The words that say what the board lists stand with the button, not instead of it.
-    expect(start.closest("[role='status']")).toHaveTextContent(
-      "Each one shows here until you settle it",
-    );
+    // One line and its button: the empty Board explains nothing.
+    expect(start.closest("[role='status']")).toHaveTextContent(/^No open threads\s*New thread$/);
     expect(start.closest(".surface-page-empty")).not.toBeNull();
     start.focus();
     await user.keyboard("{Enter}");
@@ -1560,10 +1566,7 @@ describe("CheckoutBoard", () => {
     const empty = message.closest("[role='status']");
     expect(empty).not.toBeNull();
     expect(empty).not.toHaveAttribute("data-slot");
-    expect(empty).toHaveTextContent(
-      "Each one shows here until you settle it, and text conversations stay in the sidebar.",
-    );
-    expect(empty).not.toHaveTextContent("adjust the filters");
+    expect(empty).toHaveTextContent(/^No open threads$/);
     expect(screen.queryByRole("region", { name: /\(\d+\)$/ })).toBeNull();
     expect(document.querySelector(".board-empty-summary")).toBeNull();
     expect(screen.queryByText("No threads")).toBeNull();
@@ -1753,7 +1756,7 @@ describe("CheckoutBoard", () => {
     expect(article).toHaveTextContent("Fixing the failing lint rule");
     // Project and age lead the card. Provider, branch and diff close it.
     // The checkout, plan and review facts stay on the list view.
-    expect(article.querySelector(".board-card-eyebrow")).toHaveTextContent("Project A");
+    expect(article.querySelector(".board-card-meta")).toHaveTextContent("Project A");
     const facts = article.querySelector(".board-card-facts");
     if (facts === null) throw new Error("Expected card facts");
     expect(facts).toHaveTextContent(/Project data missing/);
@@ -1766,7 +1769,7 @@ describe("CheckoutBoard", () => {
     expect(meta.querySelector(".board-card-meta__branch")).toHaveTextContent("feature/board");
     expect(meta.querySelector(".board-card-meta__diff")).toHaveTextContent("+12\u22123");
     // One age scale for every thread: days up to a week, then weeks, then years.
-    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/^\d+[dwy]$/);
+    expect(article.querySelector(".board-card-meta time")).toHaveTextContent(/^\d+[dwy]$/);
     expect(article.querySelector(".board-card-blocked")).toBeNull();
     expect(article.querySelector("details")).toBeNull();
     expect(meta.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+12");
@@ -1793,28 +1796,28 @@ describe("CheckoutBoard", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Thread board is unavailable.");
   });
 
-  it("shares the board's width evenly between the lanes it draws, within a readable measure", () => {
+  it("shares the board's width evenly between the lanes it draws", () => {
     expect(boardCss).toMatch(
       /\.code-board \.board\[data-grouping="status"\]\s*\{[^}]*display:\s*flex/s,
     );
     expect(boardCss).toMatch(
-      /\.code-board \.board\[data-grouping="status"\] \.board-col\s*\{[^}]*flex:\s*1 0 0;[^}]*min-width:\s*240px;[^}]*max-width:\s*440px;/s,
+      /\.code-board \.board\[data-grouping="status"\] \.board-col\s*\{[^}]*flex:\s*1 0 0;[^}]*min-width:\s*232px;/s,
+    );
+    // A wide lane sets its cards side by side, so no card is one long line.
+    expect(octantCss).toMatch(
+      /\.board-col-body\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill, minmax\(min\(280px, 100%\), 1fr\)\)/s,
     );
   });
 
-  it("rests the columns in soft wells with the cards inside them", () => {
-    expect(octantCss).toMatch(/\.board\s*\{[^}]*gap:\s*var\(--oct-space-3\)/s);
-    expect(octantCss).toMatch(
-      /\.board-col\s*\{[^}]*padding:\s*var\(--oct-space-2\)[^}]*border:\s*1px solid var\(--oct-border-soft\)[^}]*border-radius:\s*var\(--oct-radius-md\)[^}]*background:\s*var\(--board-well\)/s,
+  it("parts the lanes by room and draws their cards as quiet fills without an edge", () => {
+    expect(boardCss).toMatch(
+      /\.board-col \+ \.board-col\s*\{\s*border-inline-start:\s*1px solid var\(--oct-part-line\)/s,
     );
-    expect(octantCss).toMatch(
-      /--board-well:\s*color-mix\(in oklab, var\(--octant-text-strong\) 3%, var\(--octant-workspace\)\)/,
-    );
-    // The head wears the well's paint so a sticky head is never a patch.
-    expect(octantCss).toMatch(/\.board-col-head\s*\{[^}]*background:\s*var\(--board-well\)/s);
-    expect(octantCss).toMatch(
-      /\.board-card\s*\{[^}]*padding:\s*var\(--oct-space-3\)[^}]*border-radius:\s*var\(--oct-radius-inset\)/s,
-    );
+    expect(octantCss).toMatch(/\.board-col-head\s*\{[^}]*background:\s*var\(--oct-fill-4\)/s);
+    expect(octantCss).toMatch(/\.board-card\s*\{[^}]*background:\s*var\(--oct-fill-3\)/s);
+    for (const css of [octantCss, boardCss]) {
+      expect(css).not.toMatch(/\.board-card\s*\{[^}]*(?:border:|box-shadow)/s);
+    }
   });
 
   it("keeps the board body horizontally scrollable instead of overflowing the page", async () => {
@@ -1850,19 +1853,11 @@ describe("CheckoutBoard", () => {
       rules.indexOf("@keyframes board-lane-fade-bottom"),
     );
     expect(abreast).toMatch(
-      /\.code-board__body\[data-grouping="status"\]\[data-layout="columns"\] \{ display: flex; flex: 1 1 0px;/,
+      /\.code-board__body\[data-grouping="status"\]\[data-layout="columns"\] \{ padding: 0; display: flex; flex: 1 1 0px;/,
     );
     expect(abreast).toMatch(
       /\.board\[data-grouping="status"\] \{ flex: 1 1 0px; min-height: 0; \}/,
     );
-    // Only lanes that end the page run to its edge: the line that names the empty
-    // ones keeps the page's bottom room under it.
-    expect(rules).toMatch(
-      /\.code-board__body \{[^}]*padding: 0 var\(--oct-space-1\) calc\(var\(--oct-space-12\) \+ var\(--oct-space-4\)\);/,
-    );
-    expect(abreast.match(/[^{}]*\{[^{}]*padding-bottom: 0;[^{}]*\}/g)).toEqual([
-      expect.stringMatching(/:not\( ?:has\(> \.board-empty-summary\) ?\) \{/),
-    ]);
     // The lane's foot fades while more cards lie below and is clear at its end.
     expect(abreast).toMatch(
       /\.board-col-body \{[^}]*mask-image: linear-gradient\([^}]*--board-lane-fade-bottom[^}]*animation-timeline: scroll\(self block\);/,
@@ -1876,15 +1871,7 @@ describe("CheckoutBoard", () => {
     );
   });
 
-  it("narrows the search before Refresh drops to a line of its own", () => {
-    expect(boardCss).toMatch(
-      /\.code-board \.code-board__search \{\s*flex: 1 1 0px;\s*min-width: min\(100%, max\(160px, 10em\)\);\s*max-width: 20rem;\s*\}/,
-    );
-  });
-
   it("truncates long card titles and wraps facts instead of letting metadata overlap", async () => {
-    expect(octantCss).toMatch(/\.board-card\s*\{[^}]*border:\s*1px solid var\(--oct-border\)/s);
-    expect(octantCss).not.toMatch(/\.board-card\s*\{[^}]*box-shadow/s);
     expect(octantCss).toMatch(/\.board-card-title\s*\{[^}]*overflow:\s*hidden[^}]*\}/s);
     expect(octantCss).toMatch(/\.board-card-title\s*\{[^}]*-webkit-line-clamp:\s*2[^}]*\}/s);
     expect(octantCss).toMatch(/\.board-card-facts\s*\{[^}]*flex-wrap:\s*wrap[^}]*\}/s);
@@ -1941,13 +1928,13 @@ describe("CheckoutBoard", () => {
     // Each lane's card keeps its lane form; the full facts are the List view's.
     expect(within(listGroup).getByRole("article")).toHaveClass("board-card");
     expect(document.querySelector(".issuerow")).toBeNull();
-    // The stacked cards keep the gap they have in a lane, outside the List layout's one frame.
+    // The stacked cards keep the gap they have in a lane.
     const cards = cardFor("Narrow thread").closest("ul");
     expect(cards).toHaveClass("code-board__list-cards");
     expect(cards).not.toHaveClass("issuelist");
-    expect(boardCss).toMatch(/\.board-col-body\s*\{\s*gap:\s*var\(--oct-space-3\)/);
+    expect(octantCss).toMatch(/\.board-col-body\s*\{[^}]*gap:\s*var\(--oct-space-2\)/);
     expect(boardCss).toMatch(
-      /\.code-board__list-cards\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--oct-space-3\)/,
+      /\.code-board__list-cards\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*gap:\s*var\(--oct-space-2\)/,
     );
   });
 });

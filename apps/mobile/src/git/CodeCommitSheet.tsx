@@ -390,7 +390,7 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
           paddingHorizontal: space.md,
           paddingVertical: space.xs,
         },
-        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge },
         words: { flex: 1, gap: 1 },
         label: {
           color: colors.textPrimary,
@@ -407,7 +407,7 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
           marginBottom: space.md,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.instrumentWell,
         },
         more: { minHeight: TOUCH_TARGET, alignItems: "center", justifyContent: "center" },
@@ -517,7 +517,6 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
           actions={[
             { label: COPY.readAgain, onPress: () => void read(), testID: "mobile-commit-reread" },
           ]}
-          icon="alert-circle-outline"
           text={unread}
         />
       );
@@ -545,7 +544,6 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
             actions={[
               { label: COPY.readAgain, onPress: () => void read(), testID: "mobile-commit-reread" },
             ]}
-            icon="checkmark-circle-outline"
             text={COPY.nothingToCommit}
           />
         </View>
@@ -779,7 +777,7 @@ function CommitFileRow(props: {
     testID: props.testID,
   };
   const line = props.divided
-    ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline }
+    ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge }
     : null;
   // A file with no lines to show is one target: the whole row ticks it.
   if (props.onOpen === undefined) {

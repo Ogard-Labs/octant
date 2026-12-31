@@ -325,7 +325,7 @@ const FlowActionsSlot = createContext<HTMLElement | null>(null);
 function FlowActions(props: { readonly children: ReactNode }) {
   const slot = useContext(FlowActionsSlot);
   if (slot !== null) return createPortal(props.children, slot);
-  return <div className="endpoint-flow__actions">{props.children}</div>;
+  return <div className="octant-dialog__actions">{props.children}</div>;
 }
 
 function FlowSteps(props: {
@@ -342,10 +342,7 @@ function FlowSteps(props: {
           data-state={position < index ? "done" : position === index ? "current" : "next"}
           key={entry.step}
         >
-          <span aria-hidden="true" className="endpoint-flow__step-number">
-            {position + 1}
-          </span>
-          <span className="endpoint-flow__step-name">{entry.name}</span>
+          {entry.name}
         </li>
       ))}
     </ol>
@@ -1050,7 +1047,7 @@ function ConnectStep(props: ConnectStepProps) {
         </SettingsDisclosure>
       ) : null}
       <FlowActions>
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton disabled={props.busy || submitting} form={formId} type="submit">
@@ -1227,7 +1224,7 @@ function BedrockConnectForm(props: ConnectStepProps) {
         sign-in code.
       </p>
       <FlowActions>
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton disabled={props.busy || submitting} form={formId} type="submit">
@@ -1585,7 +1582,7 @@ function CatalogueStep(props: ModelsStepProps) {
       {list}
       {local ? (
         catalogue.length === 0 && !checking ? (
-          <div className="endpoint-flow__actions">
+          <div className="octant-dialog__actions">
             <OctantButton
               onClick={() => void props.onProbe(instance.id, { quiet: true })}
               size="sm"
@@ -1811,20 +1808,11 @@ function VerifyStep(props: VerifyStepProps) {
               <span className="endpoint-verify__name">{name}</span>
               <span aria-live="polite" className="endpoint-verify__state">
                 {check === undefined || check.kind === "waiting" ? (
-                  <span className="endpoint-state" data-tone="unchecked">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Waiting
-                  </span>
+                  <EndpointState status={{ tone: "unchecked", label: "Waiting" }} />
                 ) : check.kind === "running" ? (
-                  <span className="endpoint-state" data-tone="checking">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Checking…
-                  </span>
+                  <EndpointState status={{ tone: "checking", label: "Checking…" }} />
                 ) : check.kind === "verified" ? (
-                  <span className="endpoint-state" data-tone="ready">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Verified
-                  </span>
+                  <EndpointState status={{ tone: "ready", label: "Verified" }} />
                 ) : (
                   <>
                     <span className="verify-model-tools">

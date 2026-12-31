@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeLocalUsageHistoryResponse, type LocalUsageHistoryResponse } from "@octant/contracts";
 import { contrastRatio, getDefaultToken, mixHex, providerHistoryColorForKind } from "@octant/theme";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import { DOT_GRID } from "../ui/dotBar";
 import { ProviderUsageHistoryWorkspace } from "./ProviderUsageHistoryWorkspace";
+import { USAGE_PLOT_HEIGHT } from "./usageChartPlot";
 import { HISTORY_SERIES_ORDER } from "./usageHistoryPresentation";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 
@@ -355,7 +357,7 @@ describe("Local provider usage history", () => {
     );
     await screen.findByRole("heading", { name: /\$|K|—/ });
 
-    for (const name of ["Usage overview", "Token totals", "Usage breakdown"]) {
+    for (const name of ["Usage by day", "Tokens by type", "Usage breakdown"]) {
       expect(screen.getByRole("region", { name })).toHaveClass("settings-card-section--open");
     }
     expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
@@ -399,8 +401,12 @@ describe("Local provider usage history", () => {
       .mockImplementationOnce(() => continuation);
     render(<ProviderUsageHistoryWorkspace client={{ load }} />);
 
-    expect(await screen.findByText(/sessions so far/)).toBeVisible();
+    expect(await screen.findByText(/Sessions? so far/)).toBeVisible();
   });
+
+  /** The scale's figures from the foot up. The baseline is zero and has none. */
+  const scale = (container: HTMLElement) =>
+    [...container.querySelectorAll(".usage-scale__figure")].map((figure) => figure.textContent);
 
   it("plots only reported days and distinguishes a missing report from a measured zero on focus", async () => {
     const base = history();
@@ -424,10 +430,7 @@ describe("Local provider usage history", () => {
     expect(container.querySelector(".provider-history__readout")).toHaveTextContent("No report");
     await userEvent.keyboard("{ArrowLeft}");
     expect(screen.getByRole("img", { name: /Sep 7.*Codex \$0\.00/ })).toHaveFocus();
-    const ticks = [...container.querySelectorAll(".provider-history__tick")].map(
-      (tick) => tick.textContent,
-    );
-    expect(ticks).toEqual(["$0", "$0.50", "$1", "$1.50"]);
+    expect(scale(container)).toEqual(["$0.50", "$1", "$1.50"]);
   });
 
   /** The history with a row a day for each provider named, at the cost given. */
@@ -452,13 +455,12 @@ describe("Local provider usage history", () => {
       })),
     });
   };
+  /** Each part of the bars, with the rows of dots under it and its own. */
   const segments = (container: HTMLElement) =>
-    [...container.querySelectorAll(".provider-history__segment")].map((segment) => ({
-      series: segment.getAttribute("data-series"),
-      y: Number(segment.getAttribute("y")),
-      height: Number(segment.getAttribute("height")),
-      width: Number(segment.getAttribute("width")),
-    }));
+    [...container.querySelectorAll(".provider-history__segment")].map((segment) => {
+      const [foot, rows] = (segment.getAttribute("data-rows") ?? "").split("+").map(Number);
+      return { series: segment.getAttribute("data-series"), foot, rows };
+    });
   type DayCosts = Readonly<Record<string, LocalUsageHistoryResponse["cost"]>>;
   /** The history with each day's cost for every provider that reported it. */
   const pricedDays = (
@@ -492,7 +494,7 @@ describe("Local provider usage history", () => {
       open: bar.querySelectorAll(".provider-history__open-end").length,
     }));
 
-  it("stacks a day's providers in one fixed order from the baseline, with ground between them", async () => {
+  it("stacks a day's providers in one fixed order from the baseline, in whole rows of dots", async () => {
     // Listed the other way round, they stack the same.
     const data = stacked("2026-09-09", { opencode: 1, "claude-code": 2, codex: 3 });
     const { container } = render(
@@ -505,14 +507,13 @@ describe("Local provider usage history", () => {
     if (codex === undefined || claude === undefined || opencode === undefined) {
       throw new Error("Expected three parts");
     }
-    expect(codex.y + codex.height).toBe(204);
-    expect(claude.y + claude.height).toBe(codex.y - 2);
-    expect(opencode.y + opencode.height).toBe(claude.y - 2);
-    // The scale covers the day's total, not its largest provider.
-    const ticks = container.querySelectorAll(".provider-history__tick");
-    expect(ticks[ticks.length - 1]).toHaveTextContent("$6");
-    expect(opencode.y).toBe(36);
-    for (const { width } of drawn) expect(width).toBeLessThanOrEqual(34);
+    expect(codex.foot).toBe(0);
+    expect(claude.foot).toBe(codex.rows);
+    expect(opencode.foot).toBe((claude.foot ?? 0) + (claude.rows ?? 0));
+    // The scale covers the day's total, not its largest provider, and the three
+    // parts are as tall together as the total is.
+    expect(scale(container).at(-1)).toBe("$6");
+    expect((opencode.foot ?? 0) + (opencode.rows ?? 0)).toBe(USAGE_PLOT_HEIGHT / DOT_GRID.pitch);
   });
 
   it("keeps a provider's colour when another leaves the period, and folds the rest into Other", async () => {
@@ -573,10 +574,10 @@ describe("Local provider usage history", () => {
       HISTORY_SERIES_ORDER.map((series, index) => [series, own[index] ?? ""]),
     );
     expect(hues(".provider-history__swatch")).toEqual(hues(".provider-history__segment"));
-    // Every part has a hatch of its own to be drawn with, in the same hue.
+    // Every part has a check of its own to be drawn with, in the same hue.
     expect(hues("pattern")).toEqual(hues(".provider-history__segment"));
     for (const segment of container.querySelectorAll<HTMLElement>(".provider-history__segment")) {
-      const id = /^url\(#(.+)\)$/.exec(segment.style.getPropertyValue("--usage-series-hatch"))?.[1];
+      const id = /^url\(#(.+)\)$/.exec(segment.style.getPropertyValue("--usage-series-check"))?.[1];
       expect(container.querySelector(`pattern[id="${id}"]`)).toHaveAttribute(
         "data-series",
         segment.dataset.series,
@@ -683,6 +684,16 @@ describe("Local provider usage history", () => {
       { zero: 0, parts: 1, open: 1 },
       { zero: 0, parts: 1, open: 0 },
     ]);
+    // It goes on from the top of what is known, and dissolves instead of ending.
+    const partly = container.querySelectorAll(".provider-history__bar")[3];
+    const [known] = segments(container);
+    const openAt = /translate\(\S+ (\d+)\)/.exec(
+      partly?.querySelector(".provider-history__open-end")?.getAttribute("transform") ?? "",
+    )?.[1];
+    const base = /translate\(\S+ (\d+)\)/.exec(
+      partly?.querySelector(".provider-history__segment")?.getAttribute("transform") ?? "",
+    )?.[1];
+    expect(Number(base) - Number(openAt)).toBe((known?.rows ?? 0) * DOT_GRID.pitch);
     // The legend names the mark as the chart draws it.
     expect(screen.getByText("Some costs unknown").querySelector("path")).toHaveClass(
       "provider-history__open-end",
@@ -911,7 +922,7 @@ describe("Local provider usage history", () => {
     const bar = await screen.findByRole("img", {
       name: "Tokens by type: Input 400, Cache read 600, Output 200",
     });
-    expect(bar.children).toHaveLength(3);
+    expect(bar.querySelectorAll(".dot-meter__part")).toHaveLength(3);
     // The fixture measures no cache write, which is unknown and never zero.
     expect(screen.getByRole("list", { name: "Token types" })).toHaveTextContent(
       "Cache writeNot reported",
@@ -963,10 +974,7 @@ describe("Local provider usage history", () => {
       <ProviderUsageHistoryWorkspace client={{ load: async () => ({ ...base, days }) }} />,
     );
     expect(await screen.findByRole("img", { name: /Sep 9.*Codex \$0\.0011/ })).toBeVisible();
-    const ticks = [...container.querySelectorAll(".provider-history__tick")].map(
-      (tick) => tick.textContent,
-    );
-    expect(ticks).toEqual(["$0", "$0.0005", "$0.001", "$0.0015"]);
+    expect(scale(container)).toEqual(["$0.0005", "$0.001", "$0.0015"]);
   });
 
   it("orders models by the selected measure, each with its share and no rank or bar", async () => {
@@ -1001,12 +1009,12 @@ describe("Local provider usage history", () => {
     render(<ProviderUsageHistoryWorkspace client={{ load: async () => history() }} />);
     await screen.findByRole("heading", { name: "$1.25" });
     expect(screen.queryByText(/not a subscription invoice/)).toBeNull();
-    expect(screen.queryByText(/Local provider history · this computer/)).toBeNull();
+    expect(screen.queryByText(/What your providers recorded/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "About these costs" }));
     expect(await screen.findByText(/not a subscription invoice/)).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "About this history" }));
-    expect(await screen.findByText(/Local provider history · this computer/)).toBeVisible();
+    expect(await screen.findByText(/What your providers recorded/)).toBeVisible();
   });
 
   it("opens at the host's last reading and keeps it until the fresh read completes", async () => {
@@ -1307,14 +1315,13 @@ describe("Provider usage history chart layout", () => {
     expect(css).toMatch(/\.provider-history__chart > svg \{\s*width: 100%;\s*height: 240px;/);
   });
 
-  it("draws what is unknown of a day as a dashed outline, in forced colours too", () => {
+  it("draws a zero, a gap and what is unknown of a day in forced colours too", () => {
     const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
-    expect(css).toMatch(
-      /\.provider-history__open-end \{\s*fill: none;\s*stroke: [^;]+;\s*stroke-width: 1;\s*stroke-dasharray: 1;/,
+    const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+    expect(forced).toMatch(
+      /\.provider-history__zero,\s*\.provider-history__open-end \{\s*fill: CanvasText;/,
     );
-    expect(css.slice(css.indexOf("@media (forced-colors: active)"))).toMatch(
-      /\.provider-history__open-end \{\s*stroke: CanvasText;/,
-    );
+    expect(forced).toMatch(/\.provider-history__gap \{\s*stroke: CanvasText;/);
   });
 
   it("keeps the plot still while a day is read, however long the reading is", () => {
@@ -1322,7 +1329,7 @@ describe("Provider usage history chart layout", () => {
     expect(css).toMatch(/\.provider-history__readout \{\s*height: 1lh;/);
   });
 
-  it("hatches the grey the rest share, in the chart and in their dots", () => {
+  it("checks the grey the rest share, in the chart and in their marks", () => {
     const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
     expect(css).toMatch(/--usage-series-color: var\(--usage-series-hue, var\(--oct-meta\)\);/);
     for (const mark of ["swatch", "segment"]) {
@@ -1332,7 +1339,7 @@ describe("Provider usage history chart layout", () => {
     }
   });
 
-  it("tells any two parts apart without hue, by the step of the ink or by the hatch", () => {
+  it("tells any two parts apart without hue, by the step of the ink or by the check", () => {
     const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
     const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
     const stepOf = (series: string) =>
@@ -1341,34 +1348,34 @@ describe("Provider usage history chart layout", () => {
           css,
         )?.[1],
       );
-    /** The parts a style hatches beside Other, which is hatched in every style. */
-    const hatchedIn = (source: string, mark: "swatch" | "segment") =>
+    /** The parts a style checks beside Other, which is checked in every style. */
+    const checkedIn = (source: string, mark: "swatch" | "segment") =>
       [
         ...(
           new RegExp(`\\.provider-history__${mark}:is\\(([^)]*)\\)`).exec(source)?.[1] ?? ""
         ).matchAll(/data-series="([^"]+)"/g),
       ].map((match) => match[1]);
-    const hatched = hatchedIn(css, "segment");
-    expect(hatched).toHaveLength(2);
-    // Mono and forced colours hatch the same parts, and so does each part's dot.
+    const checked = checkedIn(css, "segment");
+    expect(checked).toHaveLength(2);
+    // Mono and forced colours check the same parts, and so does each part's mark.
     for (const source of [css, forced]) {
-      expect(hatchedIn(source, "segment")).toEqual(hatched);
-      expect(hatchedIn(source, "swatch")).toEqual(hatched);
+      expect(checkedIn(source, "segment")).toEqual(checked);
+      expect(checkedIn(source, "swatch")).toEqual(checked);
     }
     const looks = HISTORY_SERIES_ORDER.map((series) => ({
       series,
       step: stepOf(series),
-      hatched: series === "other" || hatched.includes(series),
+      checked: series === "other" || checked.includes(series),
     }));
     for (const [index, one] of looks.entries()) {
       for (const mode of ["light", "dark"] as const) {
         const page = getDefaultToken("workspace", mode);
-        const drawn = mixHex(page, getDefaultToken("text-primary", mode), one.step / 100);
+        const drawn = mixHex(page, getDefaultToken("text-strong", mode), one.step / 100);
         expect(contrastRatio(drawn, page), `${one.series} in ${mode}`).toBeGreaterThanOrEqual(3);
       }
       for (const two of looks.slice(index + 1)) {
         expect(
-          one.hatched !== two.hatched || Math.abs(one.step - two.step) >= 24,
+          one.checked !== two.checked || Math.abs(one.step - two.step) >= 24,
           `${one.series} and ${two.series}`,
         ).toBe(true);
       }

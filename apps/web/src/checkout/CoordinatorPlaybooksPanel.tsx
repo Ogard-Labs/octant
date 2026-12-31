@@ -27,6 +27,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { StateWord } from "../ui/StatusMark";
 import "./coordinator-playbooks.css";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /** How often a visible panel reads the runs again, so a step that changes shows. */
 const REFRESH_MS = 5_000;
@@ -34,7 +35,7 @@ const REFRESH_MS = 5_000;
 const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>> = {
   pending: "Not started",
   running: THREAD_STATUS_PRESENTATION.working.label,
-  "waiting-for-person": NEEDS_YOU_PRESENTATION["user-input"].label,
+  "waiting-for-person": NEEDS_YOU_PRESENTATION.label,
   done: "Finished",
   unanswered: "Unanswered",
   failed: THREAD_STATUS_PRESENTATION.failed.label,
@@ -45,7 +46,7 @@ const STEP_STATE_MARKS: Readonly<
   Partial<Record<PlaybookRunStepState["status"], Pick<StatusPresentation, "glyph" | "tone">>>
 > = {
   running: THREAD_STATUS_PRESENTATION.working,
-  "waiting-for-person": NEEDS_YOU_PRESENTATION["user-input"],
+  "waiting-for-person": NEEDS_YOU_PRESENTATION,
   done: THREAD_STATUS_PRESENTATION.unread,
   failed: THREAD_STATUS_PRESENTATION.failed,
 };
@@ -406,7 +407,7 @@ function WaitingQuestion(props: {
       </p>
       {props.deadline === undefined ? null : (
         <p className="coordinator-playbooks__deadline">
-          Recorded unanswered at {new Date(props.deadline).toLocaleString()}
+          Recorded unanswered at {absoluteTimeFormatter.format(props.deadline)}
         </p>
       )}
       {props.reasonAllowed ? (
@@ -430,7 +431,7 @@ function WaitingQuestion(props: {
               onClick={() => props.onAnswer(choice, reason.trim())}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               {choice}
             </OctantButton>

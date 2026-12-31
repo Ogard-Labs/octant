@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CanvasExportPanel, type CanvasExportPanelProps } from "./CanvasExportPanel";
 import { matchesPublishingReceipt } from "./CanvasPublishingReceipt";
 import { publishedUrl, publishingFixture } from "./publishingFixture";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const { offers, card, record } = publishingFixture();
 const otherId = "66666666-6666-4666-8666-666666666666";
@@ -390,7 +391,7 @@ describe("Canvas publishing receipts", () => {
 
   it.each([
     [null, "Never expires"],
-    ["2027-01-27T10:00:00.000Z", `Expires ${new Date("2027-01-27T10:00Z").toLocaleString()}`],
+    ["2027-01-27T10:00:00.000Z", `Expires ${absoluteTimeFormatter.format("2027-01-27T10:00Z")}`],
   ])("says when the link ends, as the service has it (%s)", async (expiresAt, ends) => {
     const { receipt } = link(publishedUrl);
     const outcome = { kind: "receipt", receipt: { ...receipt, expiresAt } };
