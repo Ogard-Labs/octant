@@ -112,7 +112,7 @@ describe("CanvasThreadReferenceCard", () => {
     );
   });
 
-  it("previews a plan and says how far it has got and what comes next", async () => {
+  it("says of a plan how far it has got and what comes next", async () => {
     const definition = {
       schemaVersion: 4,
       title: "Launch plan",
@@ -155,21 +155,16 @@ describe("CanvasThreadReferenceCard", () => {
         },
       }),
     } as unknown as CanvasClient;
-    const { container } = render(
+    render(
       <CanvasThreadReferenceCard card={referenceCardFixture()} client={client} onOpen={vi.fn()} />,
     );
 
     await waitFor(() => {
       expect(screen.getByTestId("canvas-card-meta")).toHaveTextContent(
-        /^Plan · 2 tasks · next: Write the note · Updated /,
+        /^Plan · 1 of 2 done · 2 tasks · next: Write the note · Updated /,
       );
     });
-    expect(container.querySelector(".canvas-ref__progress-label")).toHaveTextContent("1 of 2 done");
     expect(screen.getByTestId("canvas-card")).toHaveAttribute("data-kind", "plan");
-    // The miniature is decorative: nothing inside it is reachable or announced.
-    const preview = container.querySelector(".canvas-ref__preview");
-    expect(preview).toHaveAttribute("aria-hidden", "true");
-    expect(preview).toHaveAttribute("inert");
     expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
@@ -861,6 +856,11 @@ describe("Canvas create panel and card list", () => {
     expect(screen.getByTestId("canvas-card-title")).toBeInTheDocument();
   });
   describe("a Canvas drawn inside its thread", () => {
+    /** Takes one action from the "⋯" at the end of an artifact's line. */
+    const choose = async (user: ReturnType<typeof userEvent.setup>, action: string) => {
+      await user.click(await screen.findByRole("button", { name: "More artifact actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: action }));
+    };
     const definition = {
       schemaVersion: 4,
       title: "Weekly signups",
@@ -953,13 +953,13 @@ describe("Canvas create panel and card list", () => {
       localStorage.clear();
       const first = render(<InlineThreadCanvas card={inlineCard()} client={clientWith()} />);
       await screen.findByText("Signups this week");
-      // The header keeps its size action; showing as a card and restore wait in "…".
+      // At rest the line holds the menu alone (and Open, where it can open).
       const header = screen.getByTestId("thread-canvas").querySelector("header");
       expect(
         [...(header?.querySelectorAll("button") ?? [])].map((button) =>
           button.getAttribute("aria-label"),
         ),
-      ).toEqual(["Expand in thread", "More artifact actions"]);
+      ).toEqual(["More artifact actions"]);
 
       await user.click(screen.getByRole("button", { name: "More artifact actions" }));
       await user.click(await screen.findByRole("menuitem", { name: "Show as card" }));
@@ -1030,7 +1030,7 @@ describe("Canvas create panel and card list", () => {
         />,
       );
 
-      await user.click(await screen.findByRole("button", { name: "Expand in thread" }));
+      await choose(user, "Expand in thread");
       expect(await screen.findByText("Finding 39")).toBeInTheDocument();
       const board = screen.getByRole("group", { name: "Board" });
       // No layout runtime reaches the thread, so a drag can never journal a version.
@@ -1078,7 +1078,7 @@ describe("Canvas create panel and card list", () => {
       } as unknown as CanvasClient;
       // A design that runs script is always a row first; the person expands it.
       const view = render(<ThreadCanvases cards={[rowCard()]} client={client} />);
-      await user.click(await screen.findByRole("button", { name: "Expand in thread" }));
+      await choose(user, "Expand in thread");
 
       // In the thread a prototype waits for the person.
       expect(screen.queryByTitle("Cart, running prototype")).toBeNull();
@@ -1104,13 +1104,21 @@ describe("Canvas create panel and card list", () => {
       const user = userEvent.setup();
       localStorage.clear();
       render(<ThreadCanvases cards={[rowCard()]} client={readOnlyClient()} />);
-      const expand = await screen.findByRole("button", { name: "Expand in thread" });
-      expand.focus();
+      (await screen.findByRole("button", { name: "More artifact actions" })).focus();
+      await user.keyboard("{Enter}");
+      (await screen.findByRole("menuitem", { name: "Expand in thread" })).focus();
       await user.keyboard("{Enter}");
       await screen.findByRole("region", { name: "Launch review content" });
       // The row and its button are gone; focus moves to the frame's own control
       // instead of falling back to the page.
-      expect(screen.getByRole("button", { name: "Show as card" })).toHaveFocus();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Show as card" })).toHaveFocus(),
+      );
+      // And back again, to the line's own menu.
+      await user.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "More artifact actions" })).toHaveFocus(),
+      );
       localStorage.clear();
     });
 
@@ -1118,7 +1126,7 @@ describe("Canvas create panel and card list", () => {
       const user = userEvent.setup();
       localStorage.clear();
       render(<ThreadCanvases cards={[rowCard()]} client={readOnlyClient()} />);
-      await user.click(await screen.findByRole("button", { name: "Expand in thread" }));
+      await choose(user, "Expand in thread");
       const region = await screen.findByRole("region", { name: "Launch review content" });
       expect(region).toHaveAttribute("data-wheel", "thread");
 
@@ -1136,7 +1144,7 @@ describe("Canvas create panel and card list", () => {
       const user = userEvent.setup();
       localStorage.clear();
       render(<ThreadCanvases cards={[rowCard()]} client={readOnlyClient()} />);
-      await user.click(await screen.findByRole("button", { name: "Expand in thread" }));
+      await choose(user, "Expand in thread");
       const board = await screen.findByRole("group", { name: "Board" });
       const surface = board.querySelector("svg.canvas-board__svg");
       expect(surface).not.toBeNull();
@@ -1194,7 +1202,7 @@ describe("Canvas create panel and card list", () => {
       localStorage.clear();
       const first = render(<InlineThreadCanvas card={inlineCard()} client={clientWith()} />);
       await screen.findByText("Signups this week");
-      await user.click(screen.getByRole("button", { name: "Expand in thread" }));
+      await choose(user, "Expand in thread");
       expect(screen.getByTestId("thread-canvas")).toHaveAttribute("data-shown-as", "expanded");
       first.unmount();
 
@@ -1320,7 +1328,7 @@ describe("Canvas create panel and card list", () => {
         localStorage.clear();
       });
 
-      it("runs an inline HTML visual immediately without a Run button, renders chromeless with a quiet footer, and folds cleanly to a card", async () => {
+      it("runs an inline HTML visual immediately without a Run button, keeps its line outside the page it draws, and folds cleanly to a card", async () => {
         const user = userEvent.setup();
         localStorage.clear();
         const visual = {
@@ -1360,7 +1368,6 @@ describe("Canvas create panel and card list", () => {
           "data-transcript-canvas",
           referenceCardFixture().canvasId,
         );
-        expect(container.querySelector(".thread-canvas__header")).toBeNull();
         await user.click(screen.getByRole("button", { name: "Stop" }));
         expect(frame).not.toBeInTheDocument();
         await user.click(await screen.findByRole("button", { name: "Run again" }));
@@ -1368,7 +1375,7 @@ describe("Canvas create panel and card list", () => {
         expect(runDesign).toHaveBeenCalledTimes(2);
 
         // Folding to a card collapses the visual into a compact header row.
-        await user.click(screen.getByRole("button", { name: "Show as card" }));
+        await choose(user, "Show as card");
         expect(screen.getByTestId("thread-canvas")).toHaveAttribute("data-shown-as", "card");
         expect(screen.queryByTitle("Interface Audit, running prototype")).toBeNull();
         localStorage.clear();
@@ -1529,7 +1536,7 @@ describe("Canvas create panel and card list", () => {
         );
         expect(screen.queryByTestId("thread-canvas")).toBeNull();
         // The miniature is a picture: nothing in it can take focus or a click.
-        const preview = screen.getByTestId("canvas-card").querySelector(".canvas-ref__preview");
+        const preview = screen.getByTestId("canvas-card").querySelector(".thread-canvas__picture");
         expect(preview).toHaveAttribute("inert");
         expect(preview).toHaveAttribute("aria-hidden", "true");
         await user.click(screen.getByRole("button", { name: "Open Checkout" }));
@@ -1619,7 +1626,7 @@ describe("Canvas create panel and card list", () => {
         };
 
         render(<ThreadCanvases cards={[card]} client={client} />);
-        await user.click(await screen.findByTestId("canvas-card-restore"));
+        await choose(user, "Restore before this turn");
         expect(
           await screen.findByRole("dialog", { name: "Go back to before this turn?" }),
         ).toHaveTextContent("overwrite manual edits");
@@ -1718,7 +1725,7 @@ describe("Canvas create panel and card list", () => {
         };
 
         render(<ThreadCanvases cards={[card]} client={client} />);
-        await user.click(await screen.findByTestId("canvas-card-restore"));
+        await choose(user, "Restore before this turn");
         expect(await screen.findByTestId("canvas-card-restore-status")).toHaveTextContent(
           "Restored v1.",
         );
