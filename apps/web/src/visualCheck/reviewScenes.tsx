@@ -9,7 +9,18 @@ import { decodeGitHistoryResult } from "@octant/contracts/git-history";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeCodeReviewFinding } from "@octant/contracts/code-operations";
+import { decodeAgentRunResultsResponse, decodeAgentRunReviewResponse } from "@octant/contracts";
+import {
+  decodeShipReceipt,
+  decodeShipResult,
+  decodeShipTarget,
+} from "@octant/contracts/ship-target";
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type { ReactNode } from "react";
+import { CodeReviewPane } from "../checkout/CodeReviewPane";
+import { SavedAgentReview } from "../gitHistory/SavedAgentReview";
+import { ShipPanel } from "../ship/ShipPanel";
 import { CodeProjectPullRequests } from "../checkout/CodeProjectPullRequests";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
@@ -19,6 +30,10 @@ import {
 import { projectPullRequestKey } from "../checkout/projectPullRequestKey";
 import { GitHistoryPanel } from "../gitHistory/GitHistoryPanel";
 import { LocalCommitsPanel } from "../gitHistory/LocalCommitsPanel";
+import { parseUnifiedDiff } from "../checkout/unifiedDiff";
+import { ReviewPage } from "../review/ReviewPage";
+import type { ReviewEntry } from "../review/reviewModel";
+import type { ReviewFacts, ReviewSource } from "../review/reviewSource";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 import { drawn } from "./surfaceScenes";
 
@@ -460,6 +475,231 @@ function HistoryScene(props: { readonly local?: boolean }) {
   );
 }
 
+const REVIEW_THREADS: ReadonlyArray<readonly [string, string, ReviewFacts["check"], string]> = [
+  ["Keep the chosen page size when the list is filtered", "Fieldwork", "passed", "08:40"],
+  ["Say which rows an import left out", "Fieldwork", "failing", "08:12"],
+  [
+    "Move the map's legend, its scale and the credit line into one bar at the foot of the map",
+    "Maps",
+    "pending",
+    "07:30",
+  ],
+  ["Update the dependencies", "Maps", "none", "06:05"],
+];
+
+const REVIEW_ENTRIES = REVIEW_THREADS.map<ReviewEntry>(([title, projectName, , at], index) => ({
+  mode: THREAD_ROUTE.checkout,
+  threadId: `review-${String(index + 1)}`,
+  title,
+  projectName,
+  updatedAt: `2026-08-18T${at}:00.000Z`,
+}));
+
+const REVIEW_SOURCE: ReviewSource = {
+  loadFacts: async () =>
+    new Map(
+      REVIEW_THREADS.map(([, , check, at], index) => [
+        `${THREAD_ROUTE.checkout}:review-${String(index + 1)}`,
+        {
+          check,
+          branch: "fix/page-size",
+          base: "main",
+          commits: 2,
+          changes: { files: 2, insertions: 11, deletions: 2 },
+          finishedAt: `2026-08-18T${at}:00.000Z`,
+        } as ReviewFacts,
+      ]),
+    ),
+  loadReply: async () => ({
+    text: "The list now keeps the page size you chose when a filter is on.\n\n- `pageSize` reads the setting instead of falling back to 25 rows.\n- A new test filters a list of eighty rows and checks that they stay on one page.\n\nThe web tests pass. I did not touch the exported file.",
+    outcome: "completed",
+  }),
+  loadOctantCheck: async () => ({ verdict: "passed" }),
+  loadDiff: async () => ({ status: "ready", files: parseUnifiedDiff(DIFF), truncated: false }),
+};
+
+function ReviewPageScene(props: { readonly entries: ReadonlyArray<ReviewEntry> }) {
+  return (
+    <ReviewPage
+      changeRevision={0}
+      entries={props.entries}
+      now={Date.parse(NOW)}
+      onClose={noop}
+      onComplete={async () => ({ status: "ok" })}
+      onMarkSeen={noop}
+      onOpen={noop}
+      onSendBack={async () => ({ status: "ok" })}
+      onSnooze={async () => ({ status: "ok" })}
+      source={REVIEW_SOURCE}
+    />
+  );
+}
+
+/** A client call no scene makes. */
+function unanswered(): never {
+  throw new Error("This scene asks its host for nothing.");
+}
+
+const FINDINGS = (
+  [
+    ["error", "open", "A filter with no match reads the list twice.", 14, "agent"],
+    ["warning", "open", "Name the default page size once, beside the setting.", 3, "local-user"],
+    ["note", "resolved", "The test's list can be shorter.", 22, "local-user"],
+  ] as const
+).map(([severity, state, summary, line, author], index) =>
+  decodeCodeReviewFinding({
+    id: `31000000-0000-4000-8000-00000000030${String(index)}`,
+    threadId: String(THREAD),
+    checkoutId: String(CHECKOUT),
+    fileId: "32000000-0000-4000-8000-000000000301",
+    path: "src/list/pageSize.ts",
+    fileDigest: "d".repeat(64),
+    location: { kind: "line", line },
+    severity,
+    author:
+      author === "agent"
+        ? {
+            kind: "agent",
+            providerInstanceId: "37000000-0000-4000-8000-000000000301",
+            sessionId: "33000000-0000-4000-8000-000000000301",
+          }
+        : { kind: "local-user", actorId: "local-user" },
+    provenance: { kind: "manual" },
+    summary,
+    state,
+    version: 1,
+    createdAt: NOW,
+    updatedAt: NOW,
+  }),
+);
+
+function FindingsScene() {
+  return (
+    <div className="visual-check__tool">
+      <CodeReviewPane
+        client={{ executeOperation: unanswered }}
+        createFindingId={unanswered}
+        createOperationId={unanswered}
+        executionPolicy="full-access"
+        findings={FINDINGS}
+        onPrepareCorrection={async () => undefined}
+        scope={{ checkoutId: CHECKOUT, threadId: THREAD }}
+      />
+    </div>
+  );
+}
+
+const SHIP_DESTINATION = {
+  kind: "git-branch",
+  remoteName: "origin",
+  branch: "published",
+  artifactDirectory: "dist",
+};
+const SHIP_TARGET_ID = "34000000-0000-4000-8000-000000000301";
+const SHIP_REVISION = "4f9c1d2e".repeat(5);
+const SHIP_DIGEST = `sha256:${"7a31c0be".repeat(8)}`;
+
+const SHIP_CLIENT = {
+  targets: async () => [
+    decodeShipTarget({
+      id: SHIP_TARGET_ID,
+      extensionId: "octant.git",
+      displayName: "Public site",
+      destination: SHIP_DESTINATION,
+      enabled: true,
+      credentialReference: "credential/site",
+      version: 2,
+      updatedAt: NOW,
+    }),
+  ],
+  receipts: async () => [
+    decodeShipReceipt({
+      receiptId: "35000000-0000-4000-8000-000000000301",
+      targetId: SHIP_TARGET_ID,
+      destination: SHIP_DESTINATION,
+      revision: SHIP_REVISION,
+      artifactDigest: SHIP_DIGEST,
+      outcome: "published",
+      approvalId: "approval-1",
+      observedAt: NOW,
+    }),
+  ],
+  observeBuild: unanswered,
+  execute: async () =>
+    decodeShipResult({
+      kind: "ship-plan",
+      plan: {
+        targetId: SHIP_TARGET_ID,
+        targetName: "Public site",
+        destination: SHIP_DESTINATION,
+        revision: SHIP_REVISION,
+        artifactDigest: SHIP_DIGEST,
+        producedByRunId: "run-1",
+      },
+    }),
+};
+
+const AGENT_RUN = "36000000-0000-4000-8000-000000000301";
+const SAVED_REVIEW = {
+  capturedAt: NOW,
+  baseTree: "1".repeat(40),
+  resultTree: "2".repeat(40),
+  changedPaths: ["src/list/pageSize.ts"],
+  truncated: false,
+};
+const [AGENT_PACKET] = decodeAgentRunResultsResponse({
+  runId: AGENT_RUN,
+  truncated: false,
+  packets: [
+    {
+      runId: AGENT_RUN,
+      parentThreadId: String(THREAD),
+      generation: 2,
+      providerInstanceId: "37000000-0000-4000-8000-000000000301",
+      modelId: "claude-sonnet-4",
+      executionKind: "octant-managed",
+      workspace: {
+        kind: THREAD_WORKSPACE.checkout,
+        mode: THREAD_ROUTE.checkout,
+        projectId: String(APP),
+        checkoutRoot: "/work/fieldwork",
+        worktreeRoot: "/work/fieldwork-agent",
+        verified: true,
+      },
+      lifecycleStatus: "completed",
+      occurredAt: NOW,
+      reportedSummary: { status: "unavailable", truncated: false },
+      files: { reviewStatus: "available", status: "unavailable", items: [] },
+      checks: { status: "unavailable", items: [] },
+      review: SAVED_REVIEW,
+      blockers: { status: "unavailable", items: [] },
+    },
+  ],
+}).packets;
+
+function SavedReviewScene() {
+  if (AGENT_PACKET === undefined) return null;
+  return (
+    <div className="visual-check__tool">
+      <SavedAgentReview
+        client={{
+          review: async () =>
+            decodeAgentRunReviewResponse({
+              runId: AGENT_RUN,
+              parentThreadId: String(THREAD),
+              generation: 2,
+              status: "available",
+              snapshot: { ...SAVED_REVIEW, diff: DIFF },
+            }),
+        }}
+        onBack={noop}
+        parentThreadId={String(THREAD)}
+        request={{ packet: AGENT_PACKET }}
+      />
+    </div>
+  );
+}
+
 export const REVIEW_RENDERERS: ReadonlyArray<{
   readonly id: string;
   readonly render: () => ReactNode;
@@ -500,10 +740,39 @@ export const REVIEW_RENDERERS: ReadonlyArray<{
     ),
     settled: drawn(".pr-detail__prose table"),
   },
+  {
+    id: "review-page",
+    render: () => <ReviewPageScene entries={REVIEW_ENTRIES} />,
+    settled: drawn(".review-file"),
+  },
+  {
+    id: "review-page-empty",
+    render: () => <ReviewPageScene entries={[]} />,
+    settled: drawn(".surface-page-empty"),
+  },
   { id: "review-history", render: () => <HistoryScene />, settled: drawn(".git-history__commit") },
   {
     id: "review-local-commits",
     render: () => <HistoryScene local />,
-    settled: drawn(".git-history__diffs summary"),
+    settled: drawn(".git-history__local summary"),
+  },
+  {
+    id: "review-findings",
+    render: () => <FindingsScene />,
+    settled: drawn(".code-review-pane__findings li"),
+  },
+  {
+    id: "review-delivery",
+    render: () => (
+      <div className="visual-check__tool">
+        <ShipPanel client={SHIP_CLIENT} threadId={String(THREAD)} />
+      </div>
+    ),
+    settled: drawn(".ship-panel__target"),
+  },
+  {
+    id: "review-saved-agent",
+    render: () => <SavedReviewScene />,
+    settled: drawn(".unified-diff"),
   },
 ];
