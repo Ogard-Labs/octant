@@ -1180,3 +1180,53 @@ export async function leaveSettings(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
   await user.keyboard("{Escape}");
 }
+
+/** A thread's Browser with a live page, as the host reads it. */
+export function liveBrowserSnapshot(contextId: string, threadId = checkoutThreadId) {
+  return {
+    status: "running",
+    threadId,
+    context: {
+      contextId,
+      threadId,
+      actionId: "40000000-0000-4000-8000-000000000001",
+      correlationId: "50000000-0000-4000-8000-000000000001",
+      authority: {
+        hostId: "local",
+        mode: "code",
+        projectId,
+        rootId: "70000000-0000-4000-8000-000000000001",
+        providerInstanceId: "80000000-0000-4000-8000-000000000001",
+        extension: { kind: "core" },
+      },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+      state: "active",
+      createdAt: "2026-08-10T12:00:00.000Z",
+    },
+    observation: {
+      contextId,
+      actionId: "40000000-0000-4000-8000-000000000001",
+      correlationId: "50000000-0000-4000-8000-000000000001",
+      authority: {
+        hostId: "local",
+        mode: "code",
+        projectId,
+        rootId: "70000000-0000-4000-8000-000000000001",
+        providerInstanceId: "80000000-0000-4000-8000-000000000001",
+        extension: { kind: "core" },
+      },
+      url: "https://example.com/dashboard",
+      title: "Live dashboard",
+      screenshotDataUrl: "data:image/jpeg;base64,AQID",
+      observedAt: "2026-08-10T12:00:01.000Z",
+      stale: false,
+    },
+    evidence: [],
+  };
+}

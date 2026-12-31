@@ -637,16 +637,16 @@ describe("what the panes of a split keep beside the dock", () => {
     ).toBe(2);
   });
 
-  it("keeps 440px for each pane and their dividers, and nothing extra for one pane", () => {
+  it("keeps 440px for each pane and the line between them, and nothing extra for one pane", () => {
     expect(splitPrimaryMinimum(pane(1))).toBeUndefined();
     expect(splitPrimaryMinimum(undefined)).toBeUndefined();
-    expect(splitPrimaryMinimum(split("horizontal", pane(1), pane(2), 1))).toBe(887);
+    expect(splitPrimaryMinimum(split("horizontal", pane(1), pane(2), 1))).toBe(881);
   });
 
   it("makes the tool columns give first, so two threads keep their tool buttons at 1800px", () => {
-    // 1464px of workspace: one pane leaves the tools half of it, two leave 577px.
+    // 1464px of workspace: one pane leaves the tools half of it, two leave 583px.
     expect(dockWidthCeiling(1464, { viewportWidth: 1800 })).toBe(732);
-    expect(dockWidthCeiling(1464, { viewportWidth: 1800, primaryMinimum: 887 })).toBe(577);
+    expect(dockWidthCeiling(1464, { viewportWidth: 1800, primaryMinimum: 881 })).toBe(583);
     // Never under the tool column's own minimum: then the panes give.
     expect(dockWidthCeiling(1464, { viewportWidth: 1800, primaryMinimum: 1300 })).toBe(
       MIN_CONTEXT_SIDEBAR_WIDTH,

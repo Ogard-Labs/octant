@@ -8,9 +8,10 @@ across all threads, alongside other requests for attention.
 
 - **Decisions** is a tool of the thread's side panel, never a place in the
   sidebar or on the rail (maintainer decision, 2026-12-23). While an existing
-  Chat, Work or Code thread holds due Open or Suggested cards, its pane's header
-  carries their number and opens the tool. Its name says how many wait and what
-  for ("Decisions, 1 waiting: permission", "Decisions, 2 waiting: input", or
+  Chat, Work or Code thread holds due Open or Suggested cards and the person is
+  in it, its header says **Needs you**, with their number from two, and a press
+  opens the tool. A thread alone in its window leaves it out while the card above
+  its composer asks. Its name says how many wait and what for ("Decisions, 1 waiting: permission", "Decisions, 2 waiting: input", or
   "Decisions, 2 waiting" where they ask for both). The command palette and the
   panel's add menu open it at any time. Match the focused pane's computer, mode
   and thread. The panel never opens by itself. Count individual cards here. A

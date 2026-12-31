@@ -49,6 +49,11 @@ export interface TurnHeaderProps {
    */
   readonly held?: StatusPresentation | undefined;
   /**
+   * The card above the message box asks what holds the turn. The state is then
+   * said to assistive technology alone; a view with no such card draws it.
+   */
+  readonly askedByCard?: boolean | undefined;
+  /**
    * When the turn started, ISO 8601. With it, a running turn reads "Working ·
    * 12s · step" and counts from this moment, not from when the row mounted.
    */
@@ -94,9 +99,14 @@ export function TurnHeader(props: TurnHeaderProps) {
   // A running turn's live line is drawn at the turn's end by `TurnLiveLine`,
   // so the header holds no status while it shows.
   const quiet = props.outcome === "completed" || turnShowsLiveLine(props);
+  const asked = props.askedByCard === true && props.held !== undefined;
   return (
     <>
-      {quiet ? null : (
+      {quiet ? null : asked ? (
+        <span aria-live="polite" className="visually-hidden" role="status">
+          {presentation.label}
+        </span>
+      ) : (
         <header className="turn-header" data-outcome={props.outcome}>
           <span
             className="turn-header__status"

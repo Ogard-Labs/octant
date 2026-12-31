@@ -332,7 +332,7 @@ available empty side panel opens on an **Open a tool** launcher holding every
 tool the thread can open, with single-letter shortcuts for the primary tools
 ([Side panel tabs](workspace-presentation.md#side-panel-tabs)).
 
-**The thread's header controls.** Each thread pane's header ends with
+**The thread's header controls.** The header of the thread the person is in ends with
 **Environment**, which opens that pane’s inspector (see [Right dock and bottom
 panel](workspace-presentation.md#right-dock-and-bottom-panel)), and holds **Show
 bottom panel** / **Hide bottom panel** and **Show side panel** / **Hide side
@@ -355,13 +355,14 @@ panel stays hidden in every thread until its own toggle, a tool's button or
 something that opens a tool asks for it. Closing the card leaves it hidden too
 (maintainer report, 2026-12-09). Hiding the bottom panel is the panel's own
 Hide; shown with nothing in it, it opens on the thread's Terminal (the shell
-beside the thread, if it is there, moves below), so it is never blank. In every
-pane of a split the header has its own controls, from its own thread's mode (a
-Chat thread beside a Code thread has no Environment and no bottom panel toggle).
-A pane at rest reads both panels as hidden, because the panels on screen hold
-the focused thread's tools, and a press there focuses that pane and only ever
-shows, never hides. A draft's header holds Environment and nothing else, and any
-other start screen's holds none.
+beside the thread, if it is there, moves below), so it is never blank. In a split
+only the focused pane has these controls (maintainer decision, 2026-12-30), and
+they come from its own thread's mode: a Chat thread beside a Code thread has no
+Environment and no bottom panel toggle. The panels on screen hold the focused
+thread's tools, so a button in another pane would stand beside a thread it says
+nothing about. A click anywhere in a pane focuses it, and its controls come with
+that. A draft's header holds Environment and nothing else, and any other start
+screen's holds none.
 
 In a narrow window the side panel is a sheet over an inert window that shows one
 tab at a time, with the same tab bar and +. Escape returns focus to the toggle.

@@ -331,6 +331,10 @@ export function useShellController(options: ShellControllerOptions) {
   const requestGeneration = useRef(0);
   const bootstrapTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const committedShell = useRef<AuthoritativeShell | undefined>(undefined);
+  /** The pane whose activation is on its way to the host, with the answer to come. */
+  const askedPane = useRef<{ readonly paneId: string; readonly answer: Promise<boolean> }>(
+    undefined,
+  );
   const mutationQueue = useRef<Promise<void>>(settledMutationQueue);
   const activeLoad = useRef<Promise<void> | undefined>(undefined);
   const mounted = useRef(true);
@@ -1171,11 +1175,22 @@ export function useShellController(options: ShellControllerOptions) {
     const mode = shell.workspace.activeMode;
     const pane = findPane(shell.workspace.layouts[mode], paneId);
     if (pane === undefined || pane.surface.kind === "welcome") return false;
-    if (String(shell.workspace.activePaneIds[mode]) === String(paneId)) return true;
+    // The pane last asked for, not the one the host last confirmed: pressing the
+    // pane one had just left, while that change was still on its way, did nothing.
+    const asked = askedPane.current;
+    if (asked?.paneId === String(paneId)) return asked.answer;
+    if (asked === undefined && String(shell.workspace.activePaneIds[mode]) === String(paneId)) {
+      return true;
+    }
     markInteraction("renderer", "pane-activation-requested");
-    const committed = await enqueueMutation({
+    const answer = enqueueMutation({
       kind: "workspace",
       intent: { kind: "activate-pane", paneId },
+    });
+    const request = { paneId: String(paneId), answer };
+    askedPane.current = request;
+    const committed = await answer.finally(() => {
+      if (askedPane.current === request) askedPane.current = undefined;
     });
     if (committed) markInteractionAfterPaint("pane-activation");
     return committed;

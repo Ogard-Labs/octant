@@ -46,6 +46,20 @@ describe("TurnHeader", () => {
     expect(container.querySelector(".octant-spinner")).toBeNull();
   });
 
+  it("leaves the words to the card that asks, and still tells a screen reader", () => {
+    const held = NEEDS_YOU_PRESENTATION;
+    const { container, rerender } = render(
+      <TurnHeader askedByCard held={held} outcome="running" />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Needs you");
+    expect(screen.getByRole("status")).toHaveClass("visually-hidden");
+    expect(container.querySelector(".turn-header")).toBeNull();
+
+    // Nobody but a card says it for a turn that ended another way.
+    rerender(<TurnHeader askedByCard outcome="failed" />);
+    expect(screen.getByText("Failed")).toBeVisible();
+  });
+
   describe("a running turn", () => {
     const startedAt = "2026-01-02T03:04:05.000Z";
     afterEach(() => vi.useRealTimers());

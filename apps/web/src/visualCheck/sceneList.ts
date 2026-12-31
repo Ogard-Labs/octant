@@ -615,6 +615,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     open: ".composer-pills > .thread-pill:first-of-type > .work-pill__open",
   },
+  // Three threads side by side: the whole message box and the controls stand in
+  // the one the person is in, and the others say what they do and rest as a line.
+  { id: "threads-side-by-side", full: true },
   // What a reply offered next, as cards over the composer and narrower than it.
   { id: "composer-follow-ups", narrow: true },
   // Links and references in a thread, each kind in one recipe.

@@ -3689,6 +3689,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                           : turnHeaderOutcome(message.status)
                                     }
                                     held={stopped ? undefined : held}
+                                    askedByCard={!readOnly && held === NEEDS_YOU_PRESENTATION}
                                     {...(message.startedAt === undefined
                                       ? {}
                                       : { startedAt: message.startedAt })}

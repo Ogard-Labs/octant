@@ -511,6 +511,7 @@ import {
   isolateEachCanvasFrameDocument,
   type CanvasFrameGuardWebContentsPort,
 } from "./canvasFrameGuard";
+import { liftHostConnectionLimit } from "./hostConnections";
 import {
   closeCanvasPrototypesWith,
   createCanvasPrototypeSurface,
@@ -1447,6 +1448,7 @@ const applicationIdentity = app.isPackaged
   : desktopIdentity("stable");
 app.setName(applicationIdentity.productName);
 isolateEachCanvasFrameDocument(app.commandLine);
+liftHostConnectionLimit(app.commandLine);
 // Decided once here from Nightly's stored Data choice, never from a renderer.
 const desktopHostRole = resolveStartupHostRole({
   identity: applicationIdentity,

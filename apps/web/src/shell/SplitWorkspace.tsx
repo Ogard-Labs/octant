@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
+  ASK_PRESENTATION,
   NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
   type AskPresentationState,
@@ -82,9 +83,12 @@ import {
   PullRequestChecksPopover,
   describePullRequestChecks,
 } from "../checkout/PullRequestChecksPopover";
+import { ComposerRestContext, type ComposerRest } from "../composer/composerRest";
 import { PaneActionsPlaces } from "./PaneActionsPlaces";
+import { PaneState } from "./PaneState";
 import { usePaneNameFold } from "./usePaneNameFold";
 import type { ThreadProviderIdentity } from "./navigationModel";
+import type { EndedThreadState } from "./paneThreadStates";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { EnvironmentMark, type EnvironmentMarkProps } from "./EnvironmentMark";
 import { holdHandleMarksWhole } from "./headerMarkWhole";
@@ -94,7 +98,6 @@ import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { StatusMark } from "../ui/StatusMark";
 
 const splitContainerStyle = { height: "100%", minHeight: 0, minWidth: 0, width: "100%" };
@@ -195,6 +198,11 @@ export interface SplitWorkspaceProps {
    */
   readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
   /**
+   * Threads whose turn ended while the person was elsewhere, by how it ended,
+   * as their sidebar rows say it. A pane the person is not in says it too.
+   */
+  readonly endedThreadStates?: ReadonlyMap<string, EndedThreadState>;
+  /**
    * Selects a pull request named on a pane tab for the dock's Review pane.
    * Without it the chip is a mark with nowhere to go.
    */
@@ -218,42 +226,7 @@ interface WorkspaceNodeProps extends SplitWorkspaceProps {
   readonly isTopLeft?: boolean;
 }
 
-/*
- * Every composer in a split takes the narrowest pane's width, so panes side by
- * side show one composer shape. Each one used to fill its own pane, and a
- * 560px and a 420px pane drew a 515px and a 380px composer next to each other.
- * The width is published on the root as `--octant-split-composer-width`, and
- * removed again while one pane is shown. It is measured again whenever the
- * layout or a pane's size changes.
- */
-function useSplitComposerWidth(
-  rootRef: SplitWorkspaceProps["drag"]["rootRef"],
-  layout: WorkspaceLayoutNode,
-) {
-  useEffect(() => {
-    const root = rootRef.current;
-    if (root === null || typeof ResizeObserver === "undefined") return;
-    const panes = [...root.querySelectorAll<HTMLElement>(".workspace-pane")];
-    if (panes.length < 2) {
-      root.style.removeProperty("--octant-split-composer-width");
-      return;
-    }
-    const publish = () => {
-      const narrowest = Math.min(...panes.map((pane) => pane.getBoundingClientRect().width));
-      root.style.setProperty("--octant-split-composer-width", `${Math.floor(narrowest)}px`);
-    };
-    const observer = new ResizeObserver(publish);
-    for (const pane of panes) observer.observe(pane);
-    publish();
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty("--octant-split-composer-width");
-    };
-  }, [rootRef, layout]);
-}
-
 export function SplitWorkspace(props: SplitWorkspaceProps) {
-  useSplitComposerWidth(props.drag.rootRef, props.layout);
   return (
     <div className="workspace-root" ref={props.drag.rootRef} style={splitContainerStyle}>
       <WorkspaceNode {...props} isTopLeft node={props.layout} />
@@ -497,7 +470,7 @@ function paneEnvironment(
 
 /**
  * What a pane or a tab says about its own thread, from the shared state table
- * as its sidebar row does: Working, or Needs you with the glyph of what it asks.
+ * as its sidebar row does: Working, or Needs you whatever it asks for.
  */
 function threadState(
   entry: WorkspaceTab,
@@ -513,6 +486,27 @@ function threadState(
   if (props.runningThreadIds?.has(thread) === true) return THREAD_STATUS_PRESENTATION.working;
   const ask = props.waitingThreadAsks?.get(thread);
   return ask === undefined ? undefined : NEEDS_YOU_PRESENTATION;
+}
+
+/** A tab's state after its name, for a screen reader: with it, what a thread asks for. */
+function spokenState(state: StatusPresentation, ask: AskPresentationState | undefined): string {
+  const asks =
+    ask === undefined || state !== NEEDS_YOU_PRESENTATION
+      ? ""
+      : `: ${ASK_PRESENTATION[ask].label.toLowerCase()}`;
+  return `, ${state.label.toLowerCase()}${asks}`;
+}
+
+/** How the thread's last turn ended, while nobody has looked at it since. */
+function endedState(
+  entry: WorkspaceTab,
+  props: { readonly endedThreadStates?: ReadonlyMap<string, EndedThreadState> },
+): StatusPresentation | undefined {
+  if (!("threadId" in entry) || entry.threadId === null || entry.threadId === undefined) {
+    return undefined;
+  }
+  const ended = props.endedThreadStates?.get(String(entry.threadId));
+  return ended === undefined ? undefined : THREAD_STATUS_PRESENTATION[ended];
 }
 
 const threadTab = { name: "thread", icon: MessageCircle };
@@ -746,17 +740,27 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
             facts?.projectName !== undefined
           ? facts.projectId
           : paneProjectId;
-  const state = environment === undefined ? undefined : threadState(surface, props);
-  const showHeader = props.layout.kind !== "pane" || props.showSinglePaneHeader !== false;
-  // The thread's own controls (Environment and the panels' toggles) stand at
-  // the right end of its header. The focused pane draws them whatever it
-  // shows; another pane of a split draws them only for a thread, the thing the
-  // panels hold tools for.
+  const inSplit = props.layout.kind !== "pane";
+  const state =
+    environment === undefined
+      ? undefined
+      : (threadState(surface, props) ?? (active ? undefined : endedState(surface, props)));
+  const showHeader = inSplit || props.showSinglePaneHeader !== false;
+  // The controls that act on a thread (its menu, Environment and the panels'
+  // toggles) stand at the right end of the header of the pane in use, and in no
+  // other: there one press on the pane brings them.
   const paneTools = useContext(PaneDockToolsContext);
   const showTools =
-    paneTools !== undefined &&
-    allDockToolButtons(paneTools.model).length > 0 &&
-    (active || surface.kind === "thread");
+    active && paneTools !== undefined && allDockToolButtons(paneTools.model).length > 0;
+  // A thread the person is not in shows one line of its message box.
+  const provider =
+    props.showProviderIcons !== false && "threadId" in surface && surface.threadId !== undefined
+      ? props.providerByThreadId?.get(String(surface.threadId))
+      : undefined;
+  const rest = useMemo<ComposerRest | undefined>(
+    () => (inSplit && !active ? { provider } : undefined),
+    [inSplit, active, provider],
+  );
   // A draft has no panels, and its one tool is Environment (maintainer
   // decision, 2026-12-05). Its button ends the focused draft's header where a
   // thread's does; the draft draws it into this place. Code's and Work's start
@@ -767,9 +771,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     (surface.kind === "draft-thread" ||
       (surface.kind === "welcome" && surface.mode !== THREAD_ROUTE.text));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
-  // A thread's menu stands in its header, before the panel
-  // toggles. The place is offered only while the header's lead is drawn.
-  const offersThreadActions = surface.kind === "thread" && (showHeader || showTabs);
+  // A thread's menu stands in its header, before the panel toggles. A pane the
+  // person is not in has a header and no place in it, so the thread draws none.
+  const hasThreadHeader = surface.kind === "thread" && (showHeader || showTabs);
   const [threadActions, setThreadActions] = useState<HTMLElement | null>(null);
   const title = titleOf(surface);
   // A Project's own views (its page, its conversation) are named by the
@@ -959,11 +963,10 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                         {pullRequestChecksChip}
                       </>
                     ) : null}
-                    {/* A breadcrumb: the Project the pane runs in, then what it
-                    shows. With tabs open the bar is tabs alone: a Project name
-                    ahead of them read as a tab of its own, so it moves to the
-                    handle's tooltip. The branch lives in the composer's strip,
-                    beside the thread it runs. */}
+                    {/* The Project the pane runs in, then what it shows. With
+                    tabs open the bar is tabs alone: a Project name ahead of them
+                    read as a tab of its own, so it moves to the handle's
+                    tooltip. The branch is in the thread's Environment. */}
                     {(showTabs && !mixedProjects) || projectName === undefined ? null : (
                       <span className="workspace-pane__context" title={projectName}>
                         <ProjectMark
@@ -982,11 +985,6 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       <>
                         {namedByProject ? null : (
                           <>
-                            {projectName === undefined ? null : (
-                              <span aria-hidden="true" className="workspace-pane__crumb">
-                                /
-                              </span>
-                            )}
                             <OctantTooltip
                               label={
                                 projectName === undefined ? title : [projectName, title].join(" / ")
@@ -1015,20 +1013,6 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                         {pullRequestChip}
                         {pullRequestChecksChip}
                       </>
-                    )}
-                    {showTabs || state === undefined ? null : (
-                      // The host reports that a turn is executing, not when it
-                      // began, so the chip names the state and no elapsed time.
-                      // With tabs open, each tab carries its own thread's state.
-                      // Only Needs you takes its tone's ink, on a faint wash.
-                      <OctantStatusChip
-                        className="workspace-pane__status"
-                        glyph={state.glyph}
-                        title={state.label}
-                        tone={state.tone}
-                      >
-                        {state.label}
-                      </OctantStatusChip>
                     )}
                   </span>
                 ) : null}
@@ -1062,13 +1046,20 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                         // them apart. One Canvas tab read "Canvas" while the next read
                         // its name, so the strip named Canvases two ways.
                         const shown = title;
-                        const tabState = threadState(entry, props);
+                        // A thread's own tab says what the thread does, as its
+                        // row does; a file or an artifact keeps its own mark.
+                        const ownThread =
+                          entry.kind === "thread" ? String(entry.threadId) : undefined;
+                        const tabState =
+                          ownThread === undefined
+                            ? undefined
+                            : (threadState(entry, props) ??
+                              (active && entry.id === surface.id
+                                ? undefined
+                                : endedState(entry, props)));
                         const provider =
-                          props.showProviderIcons !== false &&
-                          entry.kind === "thread" &&
-                          "threadId" in entry &&
-                          entry.threadId !== undefined
-                            ? props.providerByThreadId?.get(String(entry.threadId))
+                          props.showProviderIcons !== false && ownThread !== undefined
+                            ? props.providerByThreadId?.get(ownThread)
                             : undefined;
                         return (
                           <div
@@ -1130,9 +1121,10 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               ) : null}
                               {tabState === undefined ? null : (
                                 <span className="sr-only">
-                                  {tabState.tone === "held"
-                                    ? `, needs you: ${tabState.label.toLowerCase()}`
-                                    : `, ${tabState.label.toLowerCase()}`}
+                                  {spokenState(
+                                    tabState,
+                                    props.waitingThreadAsks?.get(ownThread ?? ""),
+                                  )}
                                 </span>
                               )}
                               {selectedTabIds.has(String(entry.id)) ? (
@@ -1187,19 +1179,15 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   <PaneActionsPlaces />
                 ) : null}
                 <span aria-hidden="true" className="workspace-pane__window-drag-space" />
-                {offersThreadActions ? (
+                {/* With tabs open, each tab carries its own thread's state. */}
+                <PaneState active={active} alone={!inSplit} state={showTabs ? undefined : state} />
+                {hasThreadHeader && active ? (
                   <span
                     className="workspace-pane__thread-actions window-no-drag"
                     ref={setThreadActions}
                   />
                 ) : null}
-                {showTools && !showDraftTools ? (
-                  <PaneDockToolGroup
-                    active={active}
-                    paneId={pane.paneId}
-                    threadMode={surface.kind === "thread" ? surface.mode : undefined}
-                  />
-                ) : null}
+                {showTools && !showDraftTools ? <PaneDockToolGroup /> : null}
                 {showDraftTools ? (
                   <span
                     className="workspace-pane__header-tools window-no-drag"
@@ -1208,8 +1196,10 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                 ) : null}
               </div>
               {/* Alone in the window there is nothing to close into; the × is a
-                split's control, for giving one pane's room back to the other. */}
-              {props.layout.kind === "pane" ? null : (
+                split's control, for giving one pane's room back to the other. In
+                a pane the person is not in it takes the state's place, under the
+                pointer or with the keyboard's focus. */}
+              {!inSplit ? null : (
                 <OctantIconButton
                   className="workspace-pane__close"
                   label={`Close ${title}`}
@@ -1252,9 +1242,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
             <DockModuleBoundary resetKey={`${String(pane.paneId)}:${String(surface.id)}`}>
               <DraftHeaderToolsContext.Provider value={showDraftTools ? draftTools : null}>
                 <ThreadHeaderActionsContext.Provider
-                  value={offersThreadActions ? threadActions : undefined}
+                  value={!hasThreadHeader ? undefined : active ? threadActions : null}
                 >
-                  {props.renderSurface(surface, pane.paneId)}
+                  <ComposerRestContext.Provider value={rest}>
+                    {props.renderSurface(surface, pane.paneId)}
+                  </ComposerRestContext.Provider>
                 </ThreadHeaderActionsContext.Provider>
               </DraftHeaderToolsContext.Provider>
             </DockModuleBoundary>

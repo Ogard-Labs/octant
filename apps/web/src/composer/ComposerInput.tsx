@@ -298,11 +298,14 @@ const OPEN_POPUP =
  * Whether the person is in an open menu or dialog this composer is not part
  * of, or on the button that has just opened one. A menu closes when focus
  * leaves it, so a composer that finished loading meanwhile took away the item
- * under the pointer before the click on it arrived.
+ * under the pointer before the click on it arrived. A dialog that is leaving is
+ * inert and holds nothing, though it still counts as open for one step more:
+ * a draft opened from New thread's list left the keyboard on a page now gone.
  */
 function openPopupHoldsFocus(root: HTMLElement): boolean {
   const popup = document.activeElement?.closest(OPEN_POPUP);
-  return popup !== undefined && popup !== null && !popup.contains(root);
+  if (popup === undefined || popup === null) return false;
+  return !popup.contains(root) && popup.closest("[inert]") === null;
 }
 
 function isElement(node: Node): node is HTMLElement {

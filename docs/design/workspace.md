@@ -2361,7 +2361,11 @@ closing or resizing a pane afterwards works as for any split, and a placement
 the window's authority refuses (another mode or host) is refused with the usual
 message. Threads of one mode and host can be pinned or dropped into that tree,
 from any of that mode's Projects; pointer activity and keyboard input make
-exactly one pane active, and it is marked. The pane region carries
+exactly one pane active, and it is marked: it alone has the strong title, the
+header's controls and the whole message box ([Window row and stage
+headers](../../DESIGN.md#window-row-and-stage-headers)). A click counts however
+slowly the host answers the one before it, and clicking the pane that was just
+left goes back to it. The pane region carries
 `aria-current` and its accessible name for assistive technology.
 Increased-contrast mode marks it more strongly. Completed layout operations go
 through server-authoritative workspace commands. One visible tree belongs to one
@@ -3389,8 +3393,8 @@ ends) loses its card and is not asked about again. A session that lives in one
 of those pages is shown once, by that page's card, and by none while that
 Browser is on screen in a pane or the bottom panel. Opening a card brings that
 page to the front of the Browser in the side panel; from a pane of a split that
-is not the focused one it focuses that pane first, as the pane's own buttons do,
-because the panel describes the focused pane's thread. Hiding a side panel that
+is not the focused one it focuses that pane first, because the panel describes
+the focused pane's thread, and it opens nothing where the host refuses that. Hiding a side panel that
 shows the Browser (its toggle, its close, or the terminal's toggle while the
 Browser is beside it) minimizes the Browser as its menu does: the card shows, a
 dismissed one included. Hiding a panel that shows another tool shows the card
@@ -4639,6 +4643,13 @@ a Code thread there opens its Files beside the thread instead, where a device
 the host's own person paired at Full edits and saves as a window does and any
 other session reads
 ([Workspace: Files in a paired browser](#files-in-a-paired-browser)).
+
+A window keeps one request open for each thread it shows, for the turn that runs
+in it and for the files beside it, and a browser engine opens at most six
+connections to one address. Three threads side by side would take them all, and
+every click would wait. The desktop app lifts that limit for this computer's own
+address and for no other (`apps/desktop/src/hostConnections.ts`). **Today:** a
+browser keeps it.
 
 ## Local client context
 

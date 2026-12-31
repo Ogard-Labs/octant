@@ -757,6 +757,7 @@ function FolderTurnHeader(props: {
         startedAt={props.turn.acceptedAt}
         step={runningStepTitle(activity)}
         held={folderTurnHeld(props.turn, props.heldOn)}
+        askedByCard={props.heldOn !== undefined && outcome === "running"}
         {...(props.turn.failure === undefined ? {} : { reason: props.turn.failure.message })}
       />
       {props.turn.inputReceipt === undefined ? null : (

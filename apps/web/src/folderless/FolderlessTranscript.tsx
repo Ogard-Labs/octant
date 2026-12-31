@@ -1428,6 +1428,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         <TurnHeader
           outcome={props.attempt.outcome}
           held={held}
+          askedByCard={!props.readOnly && held === NEEDS_YOU_PRESENTATION}
           startedAt={props.attempt.createdAt}
           step={runningStepTitle(toolActivity)}
         />

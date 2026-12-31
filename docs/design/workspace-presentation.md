@@ -44,11 +44,13 @@ holds here. Navigation and authority are in [Workspace](workspace.md), and tool 
 **Today:** the icon rail, the sidebar, then the stage, which holds the central
 workspace (a thread, a board, a reader, a Project overview or Navigator) and the
 optional right dock, with an optional bottom panel under it. Each column's header
-is the stage's top row ([Window frame](../../DESIGN.md#window-frame)). An unsplit
-conversation's header holds its Project, title and state, so the transcript does
-not repeat them. Split panes and tools keep their own headers and lifecycle
-controls. In a split the tab strip names both sides and marks the one that takes
-commands.
+is the stage's top row ([Window frame](../../DESIGN.md#window-frame)). A
+conversation's header holds its Project and title, so the transcript does not
+repeat them. In a split each pane has that header, and it also ends with what its
+thread does ([Window row and stage
+headers](../../DESIGN.md#window-row-and-stage-headers)). Tools keep their own
+headers and lifecycle controls. In a split the tab strip names both sides and
+marks the one that takes commands.
 
 A tool goes without a bar only where its own context menu and the command palette offer everything
 the bar's More menu would (the Terminal's).
@@ -69,8 +71,8 @@ and inside its pane or absent, never clipped, and what is folded away keeps its
 name and a tooltip.
 
 The side panel and the bottom panel are shown and hidden from the toggles at the
-end of the thread's header, and their tools open from the side panel's + and the
-bottom panel's Add tool. Environment's button stands there too, `aria-pressed`
+end of the header of the thread the person is in, and their tools open from the
+side panel's + and the bottom panel's Add tool. Environment's button stands there too, `aria-pressed`
 while its card is open, with its context menu's Close.
 
 **Browser page names.** Every Browser page is a tab of the page row under the
@@ -107,7 +109,10 @@ or keyboard focus, and stay visible on touch devices. A Files tab with unsaved e
 shows a dot and asks Save, Don't save or Cancel before it closes. Dock tool tabs
 follow [Side panel tabs](#side-panel-tabs).
 
-A pane's header names the thread's state without a time. See [Workspace](workspace.md).
+In a split a pane's header ends with its thread's state, in the word its sidebar
+row has and without a time: Working, Needs you, Limited, Failed or Finished. The
+last three stand in a thread beside the one the person is in, until the person
+steps into it, as on its row.
 
 A GitLab merge request opens in the right dock's review with comment,
 reply, review, close and reopen controls. Merge lists the permitted

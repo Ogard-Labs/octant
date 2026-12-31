@@ -609,7 +609,9 @@
   margin-inline-end: var(--oct-space-2);
   font-variant-numeric: tabular-nums;
 }
-.questionnaire:not(.canvas-choice .questionnaire) .questionnaire__body {
+/* No heavier than its class: the card in a thread sets the list in from the
+   card's own edge instead (pending-requests.css). */
+.questionnaire__body:where(:not(.canvas-choice *)) {
   max-height: min(45vh, 440px);
   /* What scrolls is cut at its padding, so the rows' washes keep theirs. */
   margin-inline-start: calc(-1 * var(--oct-space-2));

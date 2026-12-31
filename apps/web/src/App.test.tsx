@@ -3246,12 +3246,15 @@ describe("App", () => {
       },
     };
     let answers = Promise.resolve();
+    /** The Projects whose list the window has read, in order. */
+    const read: Array<string> = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       if (!String(input).includes("/api/pending-requests"))
         return new Response("not found", { status: 404 });
       await answers;
       const { workspace } = await shellBootstrap();
       const listed = workspace.contextByMode.code.projectId === otherProjectId;
+      read.push(String(workspace.contextByMode.code.projectId));
       return Response.json({ requests: listed ? [approval] : [], truncated: false });
     });
     render(
@@ -3297,17 +3300,16 @@ describe("App", () => {
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    expect(screen.queryByRole("button", { name: /^Decisions, / })).toBeNull();
+    // A thread one is not in says on its row what it asks, once the list has it.
+    const asking = { name: /^Retry failed webhooks.*Run: bun run test/ };
+    expect(screen.queryByRole("button", asking)).toBeNull();
+    expect(read).not.toContain(String(otherProjectId));
 
     await user.click(
       await screen.findByRole("button", { name: /^Retry failed webhooks.*Needs you: permission/ }),
     );
-    const pane = await screen.findByRole("region", {
-      name: "Workspace pane: Retry failed webhooks",
-    });
-    expect(
-      await within(pane).findByRole("button", { name: "Decisions, 1 waiting: permission" }),
-    ).toBeVisible();
+    await screen.findByRole("region", { name: "Workspace pane: Retry failed webhooks" });
+    await waitFor(() => expect(read.at(-1)).toBe(String(otherProjectId)));
 
     // Back in the first Project the list is read anew. What it last said stays
     // until the host answers, so nothing drawn from it leaves and comes back.
@@ -3317,7 +3319,6 @@ describe("App", () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Controller foundation/ }));
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    const asking = { name: /^Retry failed webhooks.*Run: bun run test/ };
     expect(await screen.findByRole("button", asking)).toBeVisible();
     answer();
     await waitFor(() => expect(screen.queryByRole("button", asking)).toBeNull());

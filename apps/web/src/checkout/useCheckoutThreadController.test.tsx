@@ -3180,7 +3180,7 @@ describe("useCheckoutThreadController", () => {
     await waitFor(() =>
       expect(result.current.conversation.map((message) => message.text)).toEqual([
         "Start this first turn",
-        "Working…",
+        "",
       ]),
     );
     unmount();

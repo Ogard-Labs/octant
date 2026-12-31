@@ -98,6 +98,7 @@ import {
   oldFolderlessThreadId,
   openAiProvider,
   leaveSettings,
+  liveBrowserSnapshot,
   openSettingsFromSidebar,
   openSidebarProject,
   otherProjectId,
@@ -149,56 +150,6 @@ async function openQuickDockTool(
   await findHeaderTools();
   if (tool === "Environment") await user.click(environmentButton());
   else await openFromPanelAdd(user, tool);
-}
-
-/** The checkout thread's Browser with a live page, as the host reads it. */
-function liveBrowserSnapshot(contextId: string) {
-  return {
-    status: "running",
-    threadId: checkoutThreadId,
-    context: {
-      contextId,
-      threadId: checkoutThreadId,
-      actionId: "40000000-0000-4000-8000-000000000001",
-      correlationId: "50000000-0000-4000-8000-000000000001",
-      authority: {
-        hostId: "local",
-        mode: "code",
-        projectId,
-        rootId: "70000000-0000-4000-8000-000000000001",
-        providerInstanceId: "80000000-0000-4000-8000-000000000001",
-        extension: { kind: "core" },
-      },
-      policy: {
-        profileMode: "isolated",
-        allowedOrigins: ["https://example.com"],
-        credentialFieldProtection: true,
-        maxConcurrentTabs: 1,
-        sessionTimeoutMs: 300_000,
-      },
-      state: "active",
-      createdAt: "2026-08-10T12:00:00.000Z",
-    },
-    observation: {
-      contextId,
-      actionId: "40000000-0000-4000-8000-000000000001",
-      correlationId: "50000000-0000-4000-8000-000000000001",
-      authority: {
-        hostId: "local",
-        mode: "code",
-        projectId,
-        rootId: "70000000-0000-4000-8000-000000000001",
-        providerInstanceId: "80000000-0000-4000-8000-000000000001",
-        extension: { kind: "core" },
-      },
-      url: "https://example.com/dashboard",
-      title: "Live dashboard",
-      screenshotDataUrl: "data:image/jpeg;base64,AQID",
-      observedAt: "2026-08-10T12:00:01.000Z",
-      stale: false,
-    },
-    evidence: [],
-  };
 }
 
 /** The palette opens on what needs you and recent threads; a command is found by typing it. */

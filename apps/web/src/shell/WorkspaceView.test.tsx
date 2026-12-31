@@ -1445,11 +1445,9 @@ describe("WorkspaceView pane title facts", () => {
     const chip = within(header).getByText("#917");
     expect(chip).toHaveAttribute("data-pr-state", "open");
     expect(chip).toHaveAttribute("data-checks", "failing");
-    // The Project and the branch ride in the title row as two chips.
     expect(within(header).getByText("Octant")).toBeVisible();
-    // The branch lives in the composer's strip, not repeated in the header.
+    // The branch is in the thread's Environment, not repeated in the header.
     expect(within(header).queryByText("fix/validation")).not.toBeInTheDocument();
-    expect(within(header).getByText("/")).toHaveClass("workspace-pane__crumb");
 
     // The pane tab's mention is a control, not a mark: it hands the shell the
     // request's full identity so the dock can open it.

@@ -14,6 +14,7 @@ import {
   type WorkspaceLayoutNode,
   type WorkspaceTab,
 } from "@octant/contracts";
+import type { PaneId } from "@octant/contracts/shell";
 import {
   decodePreviewHostId,
   decodePreviewOpaqueRef,
@@ -28,6 +29,7 @@ import {
   reconcileWorkspaceWithSettings,
 } from "@octant/domain/shell-policy";
 import { createShellClient, type ShellClient } from "@octant/client-runtime";
+import { ShellClientFailure } from "@octant/client-runtime/shell-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -3299,6 +3301,72 @@ describe("useShellController", () => {
     const executeCalls = server.execute.mock.calls.length;
     await act(async () => result.current.activatePane(firstThreadPane.paneId));
     expect(server.execute.mock.calls.length).toBe(executeCalls);
+  });
+
+  describe("presses on panes while the host is slow to answer", () => {
+    /** Two threads side by side, the second in use, and a host that answers the next change late. */
+    async function twoPanes(late?: (command: ShellCommand) => Promise<ShellCommandResult>) {
+      const server = statefulClient();
+      const thread = (n: number) => decodeThreadId(`00000000-0000-4000-8000-00000000089${n}`);
+      const { result } = renderHook(() =>
+        useShellController({
+          client: server.client,
+          serverUrl: "http://127.0.0.1:13773",
+          windowId,
+        }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      await act(async () => result.current.openThread("code", { id: thread(1), title: "First" }));
+      const first = firstPane(result.current.workspace!.layouts.code);
+      await act(async () => result.current.splitPane(first.paneId, "horizontal"));
+      await act(async () => result.current.openThread("code", { id: thread(2), title: "Second" }));
+      const second = panes(result.current.workspace!.layouts.code)[1]!;
+      const inUse = () => String(result.current.workspace!.activePaneIds.code);
+      expect(inUse()).toBe(String(second.paneId));
+
+      const answer = deferred<void>();
+      const execute = server.execute.getMockImplementation()!;
+      server.execute.mockImplementationOnce(async (command) => {
+        await answer.promise;
+        return late === undefined ? execute(command) : late(command);
+      });
+      const before = server.execute.mock.calls.length;
+      return {
+        first: first.paneId,
+        second: second.paneId,
+        inUse,
+        asked: () => server.execute.mock.calls.length - before,
+        /** Presses the panes in turn, then lets the host answer. */
+        press: async (...paneIds: ReadonlyArray<PaneId>) => {
+          let answers!: Promise<ReadonlyArray<boolean>>;
+          act(() => {
+            answers = Promise.all(paneIds.map((paneId) => result.current.activatePane(paneId)));
+          });
+          let said: ReadonlyArray<boolean> = [];
+          await act(async () => {
+            answer.resolve();
+            said = await answers;
+          });
+          return said;
+        },
+      };
+    }
+
+    it("goes back to the pane one just left", async () => {
+      const window = await twoPanes();
+      expect(await window.press(window.first, window.second)).toEqual([true, true]);
+      expect(window.inUse()).toBe(String(window.second));
+      expect(window.asked()).toBe(2);
+    });
+
+    it("gives a second press on the same pane the host's own answer", async () => {
+      const window = await twoPanes(async () => {
+        throw new ShellClientFailure({ category: "invalid", message: "Pane activation refused." });
+      });
+      expect(await window.press(window.first, window.first)).toEqual([false, false]);
+      expect(window.inUse()).toBe(String(window.second));
+      expect(window.asked()).toBe(1);
+    });
   });
 
   it("re-targets the active pane when focus moves to another pane", async () => {

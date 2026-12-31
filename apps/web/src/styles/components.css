@@ -2193,6 +2193,21 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
   }
 }
 
+/* One of several threads side by side can be narrower than a phone: there the
+   line holds who answered and the actions, and the time would lie under them.
+   Narrower still, the provider's mark says who. */
+@container turn-foot (width < 280px) {
+  .turn-actions__model ~ .turn-time {
+    display: none;
+  }
+}
+
+@container turn-foot (width < 160px) {
+  .turn-actions__model > .provider-glyph ~ span {
+    display: none;
+  }
+}
+
 .turn-actions__buttons {
   display: flex;
   flex: none;

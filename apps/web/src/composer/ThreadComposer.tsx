@@ -11,10 +11,12 @@ import { isQuietLine, noticeItemId, noticeRole } from "./noticeOrder";
 import { useFrozenBar } from "./frozenBarScope";
 import { ComposerSubagents } from "./ComposerSubagents";
 import { CardFootProvider, useCardFoot } from "./cardFoot";
+import { ComposerRestContext, ComposerRestMarks, useComposerRest } from "./composerRest";
 import { ComposerOutsideContentMark, useReportOutsideContentBusy } from "./OutsideContentNotice";
 import {
   Fragment,
   useCallback,
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -174,7 +176,8 @@ export interface ComposerPendingHandoff {
  * microphone and Send or Stop). Where a thread runs is in its header and its
  * Environment, so the box says it only for a thread this computer has no
  * checkout of. A start screen has nothing else to say it, so there it is a
- * quiet line under the box.
+ * quiet line under the box. In a pane of a split the person is not in, a
+ * thread's box is one line (`composerRest.tsx`).
  * Every capability (chips, typeaheads, pickers, notices) is passed in by the
  * surface and rendered only when given. State, wiring and the message control
  * itself stay with the surface: the component takes over markup, not behaviour.
@@ -320,6 +323,12 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // A thread's note field and queue line join the card that waits above.
   const frameRef = useRef<HTMLElement>(null);
   const cardFoot = useCardFoot(frameRef, followUp && !props.held);
+  const rest = useContext(ComposerRestContext);
+  const { resting, onFocus, onBlur } = useComposerRest(
+    frameRef,
+    surfaceRef,
+    rest !== undefined && followUp && !props.held,
+  );
   // The offer to compact before the next message, once the thread's prompt
   // cache has probably expired. Only a thread's own composer makes it.
   const returnNotice = followUp ? returnCompactionNotice(returnCompaction) : undefined;
@@ -545,9 +554,14 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         )}
         {isStart ? null : noticePill}
         {held ? null : (
-          <div className="thread-composer__surface" ref={surfaceRef}>
+          <div
+            className="thread-composer__surface"
+            ref={surfaceRef}
+            {...(resting ? { onMouseDown: writeHere } : {})}
+          >
             {dropActive ? <ComposerThreadDropCue /> : null}
             {message}
+            {resting && rest !== undefined ? <ComposerRestMarks rest={rest} /> : null}
           </div>
         )}
         {held ? null : startLine}
@@ -563,37 +577,27 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       </div>
     </>
   );
-  const frame =
-    props.ariaLabel === undefined ? (
-      <div
-        className={frameClassName}
-        ref={(element) => {
-          frameRef.current = element;
-        }}
-        {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
-        {...(dropActive ? { "data-drop-target": "true" } : {})}
-        {...(dropKey === undefined
-          ? {}
-          : { onFocusCapture: () => focusComposerThreadDrop(dropKey) })}
-      >
-        {held ? null : <ComposerSubagents />}
-        {body}
-      </div>
-    ) : (
-      <section
-        aria-label={props.ariaLabel}
-        className={frameClassName}
-        ref={frameRef}
-        {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
-        {...(dropActive ? { "data-drop-target": "true" } : {})}
-        {...(dropKey === undefined
-          ? {}
-          : { onFocusCapture: () => focusComposerThreadDrop(dropKey) })}
-      >
-        {held ? null : <ComposerSubagents />}
-        {body}
-      </section>
-    );
+  const Frame = props.ariaLabel === undefined ? "div" : "section";
+  const frame = (
+    <Frame
+      {...(props.ariaLabel === undefined ? {} : { "aria-label": props.ariaLabel })}
+      className={frameClassName}
+      ref={(element: HTMLElement | null) => {
+        frameRef.current = element;
+      }}
+      {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
+      {...(dropActive ? { "data-drop-target": "true" } : {})}
+      {...(resting ? { "data-resting": "true" } : {})}
+      onBlurCapture={(event) => onBlur(event.relatedTarget)}
+      onFocusCapture={() => {
+        if (dropKey !== undefined) focusComposerThreadDrop(dropKey);
+        onFocus();
+      }}
+    >
+      {held ? null : <ComposerSubagents />}
+      {body}
+    </Frame>
+  );
   return (
     <ComposerNoticeSinkProvider set={publish}>
       <ComposerMenuActionProvider offered={!props.held}>
@@ -605,6 +609,15 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       </ComposerMenuActionProvider>
     </ComposerNoticeSinkProvider>
   );
+}
+
+/** A press anywhere on a resting box is a press on its prompt. */
+function writeHere(event: MouseEvent<HTMLElement>) {
+  if (event.button !== 0) return;
+  const prompt = event.currentTarget.querySelector<HTMLElement>(".composer-input");
+  if (prompt === null || (event.target instanceof Node && prompt.contains(event.target))) return;
+  event.preventDefault();
+  prompt.focus();
 }
 
 function ComposerThreadDropCue() {

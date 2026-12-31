@@ -184,6 +184,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
+import { splitRenderers } from "./splitScenes";
 import { BusyHome, drawn, EmptyHome, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
@@ -608,6 +609,13 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
   ],
 };
 
+const THREAD_FINISHED_ACTIVITY: TurnActivity = {
+  ...THREAD_TURN_ACTIVITY,
+  rows: THREAD_TURN_ACTIVITY.rows.map((row) =>
+    row.kind === "tool" ? { ...row, state: "completed" } : row,
+  ),
+};
+
 /**
  * A thread as it reads over a ground: a message, a reply with the turn's steps,
  * the approval it waits on, and the composer, all in the thread's one column.
@@ -702,6 +710,8 @@ function ThreadScene(props: {
   readonly long?: boolean;
   /** A few words each way, with nothing in it as wide as the column. */
   readonly brief?: boolean;
+  /** The turn is over, so none of its calls runs. */
+  readonly finished?: boolean;
 }) {
   const brief = props.brief === true;
   return (
@@ -731,9 +741,9 @@ function ThreadScene(props: {
           <article className="checkout-workspace__message turn-agent">
             {brief ? null : (
               <TurnActivityRows
-                activity={THREAD_TURN_ACTIVITY}
+                activity={props.finished === true ? THREAD_FINISHED_ACTIVITY : THREAD_TURN_ACTIVITY}
                 heldOn={props.asks === null ? undefined : "approval"}
-                running
+                running={props.finished !== true}
               />
             )}
             <p>
@@ -761,9 +771,8 @@ function ThreadScene(props: {
       <ThreadComposer
         className="thread-composer checkout-workspace__composer thread-column"
         {...(props.chips === undefined ? {} : { chips: props.chips })}
-        {...(props.place === undefined
-          ? {}
-          : { context: props.place, presentation: "follow-up" as const })}
+        presentation="follow-up"
+        {...(props.place === undefined ? {} : { context: props.place })}
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -2130,6 +2139,25 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   })),
   ...composerRenderers((parts) => <ThreadScene asks={null} {...parts} />),
+  ...splitRenderers(({ running, ...parts }) => (
+    <ThreadScene
+      {...parts}
+      picker={<CatalogModelPicker count={3} />}
+      strip={{
+        attach: <ComposerAttachButton onFileSelected={noop} />,
+        ...(running === true
+          ? {
+              actions: {
+                kind: "send-or-stop",
+                sending: true,
+                send: { ariaLabel: "Queue follow-up", empty: true },
+                stop: { ariaLabel: "Stop turn", onStop: noop },
+              },
+            }
+          : {}),
+      }}
+    />
+  )),
   ...SURFACE_RENDERERS,
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
@@ -2236,11 +2264,10 @@ function clickChoice(root: HTMLElement, name: string) {
  */
 function QuestionnaireCardScene() {
   useQuestionnaireLayout("all");
-  const pane = useRef<HTMLDivElement>(null);
   // StrictMode runs the effect twice; a second pass would untick the checks.
   const entered = useRef(false);
   useEffect(() => {
-    const root = pane.current;
+    const root = document.querySelector<HTMLElement>(".questionnaire");
     if (root === null || entered.current) return;
     entered.current = true;
     clickChoice(root, "Two columns");
@@ -2259,14 +2286,16 @@ function QuestionnaireCardScene() {
     });
   }, []);
   return (
-    <div className="visual-check__pane visual-check__pane--padded" ref={pane}>
-      <QuestionnaireCard
-        onAnswer={noop}
-        onDismiss={noop}
-        prompt="Layout · Checks · Approval"
-        questionnaire={SCENE_QUESTIONNAIRE}
-      />
-    </div>
+    <ThreadScene
+      asks={
+        <QuestionnaireCard
+          onAnswer={noop}
+          onDismiss={noop}
+          prompt="Layout · Checks · Approval"
+          questionnaire={SCENE_QUESTIONNAIRE}
+        />
+      }
+    />
   );
 }
 
@@ -2276,23 +2305,24 @@ function QuestionnaireCardScene() {
  */
 function QuestionnaireCardPagedScene() {
   useQuestionnaireLayout("paged");
-  const pane = useRef<HTMLDivElement>(null);
   const entered = useRef(false);
   useEffect(() => {
-    const root = pane.current;
+    const root = document.querySelector<HTMLElement>(".questionnaire");
     if (root === null || entered.current) return;
     entered.current = true;
     clickChoice(root, "Two columns");
   }, []);
   return (
-    <div className="visual-check__pane visual-check__pane--padded" ref={pane}>
-      <QuestionnaireCard
-        onAnswer={noop}
-        onDismiss={noop}
-        prompt="Layout · Checks · Approval"
-        questionnaire={SCENE_QUESTIONNAIRE}
-      />
-    </div>
+    <ThreadScene
+      asks={
+        <QuestionnaireCard
+          onAnswer={noop}
+          onDismiss={noop}
+          prompt="Layout · Checks · Approval"
+          questionnaire={SCENE_QUESTIONNAIRE}
+        />
+      }
+    />
   );
 }
 

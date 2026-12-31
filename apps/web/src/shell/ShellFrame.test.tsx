@@ -85,8 +85,11 @@ describe("the line the thread header's tool row stands on", () => {
     // with the Project shown in that wider room, a long title at 900px was cut
     // shorter than before beside 120px of empty header.
     expect(rootRule(".workspace-pane__grip")).toContain(
-      squash("max-width: max(80%, 100% - var(--oct-space-12) - var(--oct-space-4));"),
+      squash("max-width: max(80%, 100% - var(--pane-free-run));"),
     );
+    expect(lead).toContain("--pane-free-run:64px;");
+    // Each pane of a split leaves a run of its own.
+    expect(rootRule(".workspace-split .workspace-pane__lead")).toContain("--pane-free-run:24px;");
   });
 
   it("keeps the tool region out of the thread's minimum, with Environment open or closed", () => {

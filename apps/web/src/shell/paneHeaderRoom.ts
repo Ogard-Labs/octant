@@ -12,12 +12,16 @@
  */
 export const RETURN_MARGIN = 8;
 
-/** Whether the title is cut off or the lead's content overflows it. */
+/**
+ * Whether the title is cut off or the lead's content overflows it. A short title
+ * keeps its width, so there it is the handle that would cut it.
+ */
 export function headerIsSqueezed(lead: HTMLElement): boolean {
-  const title = lead.querySelector(".workspace-pane__title");
-  return (
-    (title !== null && title.scrollWidth > title.clientWidth) || lead.scrollWidth > lead.clientWidth
-  );
+  return [
+    lead.querySelector(".workspace-pane__title"),
+    lead.querySelector(".workspace-pane__grip"),
+    lead,
+  ].some((part) => part !== null && part.scrollWidth > part.clientWidth);
 }
 
 /** The room the header leaves free between its controls and its tools. */
@@ -25,6 +29,18 @@ export function headerSpareRoom(lead: HTMLElement): number {
   const space = lead.querySelector(".workspace-pane__window-drag-space");
   if (space === null) return 0;
   return space.clientWidth - (Number.parseFloat(getComputedStyle(space).minWidth) || 0);
+}
+
+/**
+ * How much wider the handle may get before the free run the header keeps
+ * (`--pane-free-run`, styles.css) stops it. Without a stylesheet nothing does.
+ */
+export function handleSpareRoom(lead: HTMLElement): number {
+  const grip = lead.querySelector<HTMLElement>(".workspace-pane__grip");
+  const run = Number.parseFloat(getComputedStyle(lead).getPropertyValue("--pane-free-run"));
+  if (grip === null || !Number.isFinite(run)) return Number.POSITIVE_INFINITY;
+  const width = lead.clientWidth;
+  return Math.max(width * 0.8, width - run) - grip.offsetWidth;
 }
 
 /** The elements whose size changes when something in the header gains or frees room. */

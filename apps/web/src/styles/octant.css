@@ -2929,8 +2929,12 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   padding: 12px 0 0;
   /* The last row and keyboard targets finish above the glass even though
      the scrollport continues under it. Chat inherits this from its wrapper. */
-  padding-bottom: calc(32px + var(--oct-composer-overlap, 0px));
-  scroll-padding-bottom: var(--oct-composer-overlap, 0px);
+  padding-bottom: calc(
+    32px + var(--oct-composer-overlap, 0px) + var(--oct-composer-rest-room, 0px)
+  );
+  scroll-padding-bottom: calc(
+    var(--oct-composer-overlap, 0px) + var(--oct-composer-rest-room, 0px)
+  );
   overflow: auto;
   overscroll-behavior: contain;
   /* Start fading at the same point even as the scrollport extends. This
@@ -5163,6 +5167,38 @@ html[data-octant-reduced-motion="true"]
     max-width: none;
   }
 }
+/* One of several threads side by side can be narrower than a phone. The model is
+   its provider's mark there, which says more than a name cut to its first
+   letters, and the access level gives up its glyph and keeps its word. */
+@container composer-under (max-width: 290px) {
+  .composer-row:not([data-start])
+    .composer-model-picker__trigger-glyph
+    ~ .composer-model-picker__trigger-label {
+    display: none;
+  }
+  .composer-row:not([data-start]) .composer-model-picker__trigger {
+    min-width: var(--oct-composer-cell);
+    padding-inline: 0;
+  }
+}
+@container composer-under (max-width: 224px) {
+  .composer-row:not([data-start]) .checkout-composer-choice__trigger > svg {
+    display: none;
+  }
+}
+/* Narrower still, the row is a line of its own over the plus and Send. */
+@container composer-under (max-width: 190px) {
+  .thread-composer__surface > .composer-row {
+    order: 2;
+    grid-column: 1 / -1;
+  }
+  .composer-field:has(~ .composer-row) > .composer-field__attach {
+    order: 3;
+  }
+  .composer-row:not([data-start]) .composer-row__how {
+    flex-wrap: wrap;
+  }
+}
 /* One control size and one label size across the whole row. Measured before
    this rule, a single row carried heights of 26, 28 and 29 and label sizes of
    11, 11.5 and 13 — every control had been sized by whichever surface added
@@ -5381,21 +5417,16 @@ html[data-octant-reduced-motion="true"]
   margin: 24px auto 12px;
 }
 
-/* One width for every composer: the reading measure, and in a split the
-   narrowest pane's room (SplitWorkspace publishes it), so composers side by
-   side are the same size rather than each filling its own pane. A start
+/* One width for every composer: the reading measure, so it ends on the edges
+   of the words over it, in a pane of a split as in a window of its own. A start
    screen's column takes it too, so its cards and suggestions end on the
-   composer's edges, and so does the stack of cards that ask above it. It is declared on each element that uses it because the
-   split's width is published below the shell. */
+   composer's edges, and so does the stack of cards that ask above it. */
 .composer.thread-composer,
 .composer-stack,
 .composer-notices--alone,
 .ask-stack,
 .welcome {
-  --oct-composer-width: min(
-    var(--oct-thread-measure, 680px),
-    var(--octant-split-composer-width, 100vw) - 40px
-  );
+  --oct-composer-width: var(--oct-thread-measure, 680px);
 }
 
 /* Every composer keeps the message surface distinct from what stands around

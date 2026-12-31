@@ -1538,6 +1538,8 @@ strong {
   background: transparent;
 }
 
+/* The handle lies over the line and the edges beside it, so each pane, and the
+   picture in it, reaches the line. */
 .workspace-split__resize {
   position: relative;
   z-index: 1;
@@ -1556,6 +1558,7 @@ strong {
 
 .workspace-split[data-orientation="horizontal"] > .workspace-split__resize {
   width: 7px;
+  margin-inline: -3px;
   cursor: col-resize;
 }
 
@@ -1568,6 +1571,7 @@ strong {
 
 .workspace-split[data-orientation="vertical"] > .workspace-split__resize {
   height: 7px;
+  margin-block: -3px;
   cursor: row-resize;
 }
 
@@ -1664,6 +1668,8 @@ strong {
    thread's own controls at its end. It is as wide as the header, so the title
    has the room there is. */
 .workspace-pane__lead {
+  /* Read by paneHeaderRoom.ts too, so it is a plain length. */
+  --pane-free-run: 64px;
   display: flex;
   flex: 1 1 0;
   min-width: 0;
@@ -1674,7 +1680,7 @@ strong {
 
 /* The inspector and panel toggles end the thread header. */
 .workspace-pane__header-tools {
-  order: 3;
+  order: 5;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1682,10 +1688,10 @@ strong {
   margin-right: var(--oct-space-2);
 }
 
-/* A Chat thread's own menu, drawn here by the thread. It stands before the
-   panel toggles, and ends the header itself while those are in the side panel's
-   bar. */
+/* A thread's own menu, drawn here by the thread. It stands before the panel
+   toggles, and ends the header itself while those are in the side panel's bar. */
 .workspace-pane__thread-actions {
+  order: 4;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1833,6 +1839,27 @@ strong {
   margin-right: var(--oct-space-1);
 }
 
+/* A pane the person is not in has no buttons at rest. Under the pointer, or with
+   the keyboard's focus, its × takes the place of the state. */
+.workspace-pane[data-active="false"] > .workspace-pane__header {
+  &[data-header-kind="title"] > .workspace-pane__close {
+    position: absolute;
+    /* Its glyph ends where the state's word did. */
+    inset-inline-end: calc(
+      var(--oct-space-5) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+    );
+    margin: 0;
+  }
+
+  &:not(:hover) > .workspace-pane__close:not(:focus-visible) {
+    opacity: 0;
+  }
+
+  &:is(:hover, :focus-within) .workspace-pane__status {
+    visibility: hidden;
+  }
+}
+
 /* Keep the native header, in the sheet's top row, on one centreline with the
    window controls — a taller 42px header was matching a chrome offset that no longer
    exists. */
@@ -1875,11 +1902,13 @@ html[data-octant-native-host="true"]
    run of the header to be moved by. Capped at 60%, the title and its two chips shared too
    little: a short thread name cut off beside an empty header. A fifth of the
    row still stays free to move the window by, and in a wide one 64px, which is
-   as much as a press needs: past that a fifth is room a long title was cut for. */
+   as much as a press needs: past that a fifth is room a long title was cut for.
+   Among several panes each header leaves its own free run, so 24px of each is
+   enough. */
 .workspace-pane__grip {
   display: inline-flex;
   flex: 0 1 auto;
-  max-width: max(80%, 100% - var(--oct-space-12) - var(--oct-space-4));
+  max-width: max(80%, 100% - var(--pane-free-run));
   min-width: 0;
   min-height: 26px;
   align-items: center;
@@ -1916,6 +1945,10 @@ html[data-octant-native-host="true"]
   opacity: 0.82;
 }
 
+.workspace-split .workspace-pane__lead {
+  --pane-free-run: 24px;
+}
+
 .workspace-pane__provider {
   display: inline-flex;
   flex: 0 0 auto;
@@ -1935,12 +1968,46 @@ html[data-octant-native-host="true"]
   flex: 1 1 auto;
 }
 
+/* What the thread does, after the free run: its mark and its word, before the
+   controls in the pane in use, and at the end of the thread's column in every
+   other. In the pane in use what waits is a button. */
+.workspace-pane__status {
+  order: 2;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-chrome);
+  white-space: nowrap;
+}
+
+/* Work under way and a finished turn are said in the quiet ink; the mark has
+   the colour. */
+.workspace-pane__status > .state-word:is([data-tone="progress"], [data-tone="positive"]) {
+  color: var(--oct-meta);
+}
+
+.workspace-pane__status-count {
+  color: var(--octant-warning-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-pane[data-active="true"] .workspace-pane__status {
+  margin-inline-end: var(--oct-space-1);
+}
+
+.workspace-pane[data-active="false"] .workspace-pane__status {
+  margin-inline-end: var(--oct-space-5);
+}
+
 /* The Project actions, first of the controls at the row's end. They keep
    their width: the free run gives way first, then the actions fold into their
    menu (ProjectActionButtons), then the title
    truncates. A place with nothing in it takes no gap. */
 .workspace-pane__actions {
-  order: 2;
+  order: 3;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1980,12 +2047,22 @@ html[data-octant-native-host="true"]
    whole (above). */
 .workspace-pane__title {
   color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
   flex: 0 8 auto;
   min-width: min(17ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The pane in use has the strong title. Every other names its thread in the
+   reading ink, a step lighter, with a quieter mark. */
+.workspace-pane[data-active="false"] .workspace-pane__title {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+.workspace-pane[data-active="false"] .workspace-pane__context > :is(.project-mark, .project-icon) {
+  opacity: 0.72;
 }
 
 /* A title under the floor is its own width: the floor left 85px empty after
@@ -1996,10 +2073,10 @@ html[data-octant-native-host="true"]
   max-width: 100%;
 }
 
-/* The breadcrumb's first step: the Project the pane runs in, at the text
-   size in the secondary ink before a slash and the title, so the three read
-   as one line told apart by ink and weight, with the title's leading: any other
-   sets the title a pixel lower. The title gives up room first (it
+/* The Project the pane runs in, before the title: its mark, and its name at the
+   text size in the secondary ink, so the two names read as one line told apart
+   by ink and weight, with the title's leading: any other sets the title a pixel
+   lower. The title gives up room first (it
    shrinks eight times as fast), so the Project truncates only once the title
    is mostly gone or past its own cap. The cap is in ch because the handle
    shrink-wraps its content: a share of it clipped short Project names. */
@@ -2025,14 +2102,6 @@ html[data-octant-native-host="true"]
   text-overflow: ellipsis;
 }
 
-.workspace-pane__crumb {
-  flex: none;
-  color: color-mix(in oklab, var(--oct-meta) 60%, transparent);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-  line-height: var(--oct-line-chrome);
-}
-
 /* An outside agent started this thread. Meta text after the title, cut before
    the title is, so the thread's name stays readable. */
 .workspace-pane__started-by {
@@ -2049,8 +2118,7 @@ html[data-octant-native-host="true"]
 /* A phone header is about 340px wide, and the title is what names the pane;
    the composer's strip still names the Project. */
 @media (max-width: 680px) {
-  .workspace-pane__context,
-  .workspace-pane__crumb {
+  .workspace-pane__context {
     display: none;
   }
 }
@@ -2109,6 +2177,11 @@ html[data-octant-native-host="true"]
   flex-shrink: 0;
 }
 
+/* With the name gone a short title ends in its ellipsis like any other. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__title[data-short] {
+  flex-shrink: 8;
+}
+
 .workspace-pane__header[data-name-folded="true"]
   .workspace-pane__context
   ~ .workspace-pane__title:not([data-short]) {
@@ -2129,21 +2202,27 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* The state chip's word is the last to fold, once the title is at its floor
-   and the handle would still cut the chip (headerMarkWhole.ts): its glyph and
-   colour still say that the thread waits. The word stays in the accessible name
-   and the tooltip. */
-.workspace-pane__status[data-word-folded] {
-  width: calc(var(--oct-icon-md) + 2 * var(--oct-space-1));
-  padding-inline: var(--oct-space-1);
-  overflow: hidden;
+/* Where the header is short of room the state is its mark alone, sooner beside
+   the controls: the mark and its colour still say that the thread waits. The
+   word stays in the accessible name and the tooltip. */
+@container pane-header (max-width: 380px) {
+  .workspace-pane[data-active="true"] .workspace-pane__status .state-word__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
-/* The slash goes with the name it followed. It does not shrink, so in a
-   squeezed handle (a 360px pane at 760 wide) it was the one thing left
-   standing, a lone "/" before a title cut to nothing. */
-.workspace-pane__header[data-name-folded="true"] .workspace-pane__crumb {
-  display: none;
+@container pane-header (max-width: 220px) {
+  .workspace-pane__status .state-word__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 /* A window showing several Projects keeps each pane's Project at every width,
@@ -2151,9 +2230,7 @@ html[data-octant-native-host="true"]
    short cap and its full name in the tooltip, and does not shrink below it: in
    the top-right pane, whose header leaves room for the window's own controls,
    sharing the room left the Project at two letters. The title gives way and
-   stays whole in its tooltip and the pane's accessible name. The "/" between
-   them stays hidden: the chip's meta colour and size already set it apart, and
-   the narrow header has no room to spare. */
+   stays whole in its tooltip and the pane's accessible name. */
 @media (max-width: 680px) {
   .workspace-pane__header[data-mixed-projects="true"] .workspace-pane__context {
     display: inline;

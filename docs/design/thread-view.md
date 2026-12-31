@@ -34,14 +34,14 @@ Wishes about the look, beyond those in [DESIGN.md: Decided](../../DESIGN.md#deci
 A reply in Chat, Work, and Code opens with a header only when the turn needs
 one: it waits, it failed or it was stopped. The header is the
 [state table](../../DESIGN.md#colour-roles-and-surfaces)'s mark and word
-(Input, Permission, Waiting, Limited, or Failed with the host's sanitized reason
+(Needs you, Waiting, Limited, or Failed with the host's sanitized reason
 under it). A completed turn has no header; who answered, when and for
 how long is the reply's [foot line](#reply-actions). A model is named at the
 head of a turn only when it changed, in the
-[boundary](#context-handoffs) that stands there. A turn held on the person says what the card above the composer
-asks, **Input** or **Permission**, as its
-sidebar row and the title's chip do; Code's waiting line says the same. A turn
-held by a usage limit says **Limited**. A turn whose agent went away, or whose
+[boundary](#context-handoffs) that stands there. A turn held on the person says **Needs you** only
+where no card asks above the composer, as for a person who can only read the
+thread. Beside the card it would say the same thing twice, so only a screen
+reader hears it. A turn held by a usage limit says **Limited**. A turn whose agent went away, or whose
 provider would not go on with it, is over and says **Failed**, never Waiting:
 the line below says what happened, that files may be half changed where they
 may be, and how to go on ([When an agent goes
@@ -54,8 +54,8 @@ mounted) once a second, and a tick moves nothing. The step is the title of the n
 none runs (a reply that spoke before a tool ran still names it). The live
 region holds the step alone, so a change of step is announced politely and the
 clock is never read; the timer stops when the turn settles and when the row
-unmounts. A turn held on the person keeps its status in the header and draws no live
-line, though the provider may still count it as running. The header (`TurnHeader`) and the line
+unmounts. A turn held on the person draws no live line, though the provider may
+still count it as running. The header (`TurnHeader`) and the line
 (`TurnLiveLine`, both in `apps/web/src/transcript/`)
 ask the same question, so exactly one of them shows a running turn's status.
 
@@ -393,9 +393,7 @@ and keeps the code's shape. The phone follows the same width.
 
 While a card above the composer holds the turn on the person, an
 unfinished call says **Waiting for you** at its row's end and shows no running clock, and a Code turn
-with no reply yet does not say that it is thinking. The turn's header and the
-title's chip say **Needs you**, also to a person
-who can only read the thread. A call that failed or was stopped still names what it
+with no reply yet does not say that it is thinking. A call that failed or was stopped still names what it
 ran, as it did while running. An approval Octant Shield
 answered is a line among the calls, not a disclosure: that Octant Shield
 allowed, asked or denied, the call, the
@@ -1564,6 +1562,11 @@ General › Composer turns this off everywhere or per mode
 When no control has focus, including after a click on blank space in a
 thread, typing puts the first character at the saved caret in the current
 composer and continues there. In a split, typing stays in the active pane.
+The message box of every other thread rests as [one
+line](../../DESIGN.md#composer-row). It opens on the release of a press, so
+nothing moves under a pointer that is held down, and it stays whole while
+something in it has the focus, also when another pane is chosen from the
+keyboard. A start screen's box and a thread that is held never rest.
 The draft stays untouched if there is no clear writable composer, text is
 selected, or a dialog, menu or page covers the thread. Review keeps its
 single-key commands. Shortcuts, input methods and focused controls keep

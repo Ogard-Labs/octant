@@ -339,8 +339,8 @@ export function threadBoxMinimum(
 /** The least each pane of a split keeps beside the side panel. */
 const SPLIT_PANE_MIN_WIDTH = 440;
 
-/** The divider between two panes of a split (`.workspace-split__resize`). */
-const SPLIT_DIVIDER_WIDTH = 7;
+/** The line between two panes of a split; its handle lies over their edges. */
+const SPLIT_DIVIDER_WIDTH = 1;
 
 /** How many panes stand side by side across the workspace at its widest row. */
 export function sideBySidePanes(layout: WorkspaceLayoutNode): number {

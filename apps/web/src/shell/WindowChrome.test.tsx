@@ -370,6 +370,19 @@ describe("WindowChrome", () => {
     );
   });
 
+  it("lays the handle between two panes over their edges, so both reach the line", () => {
+    for (const [orientation, margin] of [
+      ["horizontal", "margin-inline: -3px;"],
+      ["vertical", "margin-block: -3px;"],
+    ]) {
+      expect(
+        cssRule(
+          `.workspace-split[data-orientation="${String(orientation)}"] > .workspace-split__resize`,
+        ),
+      ).toContain(margin);
+    }
+  });
+
   it("keeps ordinary navigation selection neutral", () => {
     // The mode switcher's active state moved to the design system sheet,
     // where .mode[aria-current="page"] uses the shadcn-projected neutral fill.

@@ -872,10 +872,10 @@ the model at another size.
   navigation row carries `awaitingInput` with the `approval` kind, Chat's carries
   it with `executing` false and the `approval` kind, and Code's carries
   `awaitingInput` with `executing` false and `awaitingKind` naming what a live
-  turn asks, its provider's question (`user-input`) included, so the sidebar mark and
-  the pane header say what the thread asks of the person (**Permission** or
-  **Input**, not **Working**) and the thread's attention signal reads "Waiting for your
-  approval". The pending-requests read lists it as a `lead-approval` row (see
+  turn asks, its provider's question (`user-input`) included, so the sidebar row, and
+  in a split the pane's header, say **Needs you** and not **Working**, the row's name
+  says what it asks for (permission or input), and the thread's attention signal reads
+  "Waiting for your approval". The pending-requests read lists it as a `lead-approval` row (see
   [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card in the stack above its composer, with the same
   choices, host ticks, and outside-content note as the Agents tab. Deny comes
@@ -909,8 +909,8 @@ the model at another size.
   navigation row carries `awaitingInput` with `executing` false and
   `awaitingKind` naming the wait (`approval` or `user-input`) for any turn
   parked on a question this process can still answer, so a Chat question,
-  the lead's or a provider's, reads **Input** in the sidebar
-  mark, the pane header, and the Inbox. A Work lead's question waits in
+  the lead's or a provider's, reads as waiting for input in the sidebar row's
+  name and the Inbox, and in a split the pane's header says **Needs you**. A Work lead's question waits in
   `NativeHarnessQuestionStore`: Work's board files the thread under Needs you
   and its navigation row carries `awaitingInput` with the `user-input` kind,
   exactly as for a pending Work question (a pending Work request, then the

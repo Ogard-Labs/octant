@@ -120,6 +120,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { DocumentPaneActive } from "../preview/documentComposer";
 import { ComposerContextMeterGate } from "../context/composerContextMeterScope";
 import { SplitWorkspace, type PaneFacts, type SplitWorkspaceProps } from "./SplitWorkspace";
+import type { EndedThreadState } from "./paneThreadStates";
 import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectController";
 import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 
@@ -894,6 +895,8 @@ export interface WorkspaceViewProps {
   >;
   /** Threads parked on the person, by whether each asks a question or a permission. */
   readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
+  /** Threads whose turn ended and that nobody has looked at since, by how it ended. */
+  readonly endedThreadStates?: ReadonlyMap<string, EndedThreadState>;
   /** Mirrors the sidebar preference for the compact pane tab mark. */
   readonly showProviderIcons?: boolean;
   /** Host names by host id, for the pane title's environment mark. */
@@ -1390,6 +1393,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                 {...(props.waitingThreadAsks === undefined
                   ? {}
                   : { waitingThreadAsks: props.waitingThreadAsks })}
+                {...(props.endedThreadStates === undefined
+                  ? {}
+                  : { endedThreadStates: props.endedThreadStates })}
                 {...(props.showProviderIcons === undefined
                   ? {}
                   : { showProviderIcons: props.showProviderIcons })}

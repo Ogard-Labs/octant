@@ -68,14 +68,16 @@ describe("the visual language", () => {
   it("keeps the last row of a transcript and its keyboard targets above the composer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The scrollport runs under the prompt, so what the reader follows and what
-    // the keyboard reaches must stop above it.
+    // the keyboard reaches must stop above it, and above the room a one-line box
+    // takes when it opens.
     expect(system).toContain("margin-bottom: calc(-1 * var(--oct-composer-overlap));");
-    expect(system).toMatch(
-      /\.transcript-scroll \{[^}]*[^-]padding-bottom: [^;]*var\(--oct-composer-overlap, 0px\)[^;]*;/,
-    );
-    expect(system).toMatch(
-      /\.transcript-scroll \{[^}]*scroll-padding-bottom: var\(--oct-composer-overlap, 0px\);/,
-    );
+    for (const edge of ["padding-bottom", "scroll-padding-bottom"]) {
+      for (const room of ["--oct-composer-overlap", "--oct-composer-rest-room"]) {
+        expect(system).toMatch(
+          new RegExp(`\\.transcript-scroll \\{[^}]*[^-]${edge}: [^;]*var\\(${room}, 0px\\)[^;]*;`),
+        );
+      }
+    }
   });
 
   it("keeps the rail's foot on screen in a short window, since only the destinations scroll", () => {
@@ -221,6 +223,21 @@ describe("the visual language", () => {
     expect(system).toMatch(
       /\.checkout-composer-choice__trigger\[data-mode="full-access"\] \{[^}]*color: var\(--oct-danger-/,
     );
+  });
+
+  it("lines a question's answers up with the question on the card in a thread", () => {
+    const cards = readFileSync(join(webRoot, "styles/ask-cards.css"), "utf8");
+    const stack = readFileSync(join(webRoot, "transcript/pending-requests.css"), "utf8");
+    // A thread's card has no padded body round its list, so the list sets itself
+    // in there. The card's own rule is lighter, or it would win and leave the
+    // answers against the card's edge.
+    expect(stack).toMatch(
+      /\.ask-stack \.questionnaire \.questionnaire__body \{[^}]*calc\(var\(--oct-ask-indent\) - var\(--oct-space-2\)\);/,
+    );
+    expect(cards).toMatch(
+      /\n\.questionnaire__body:where\(:not\(\.canvas-choice \*\)\) \{[^}]*margin-inline-start: calc\(-1 \* var\(--oct-space-2\)\);/,
+    );
+    expect(cards).not.toMatch(/\.questionnaire[^{,]* \.questionnaire__body[^{]*\{[^}]*margin/);
   });
 
   it("draws each request in the message box's own glass, edge and shadow, with one mark, 24px above it", () => {
