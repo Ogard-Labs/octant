@@ -403,7 +403,11 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
             </>
           )}
         </span>
-        {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
+        {key === undefined ? null : (
+          <OctantKbd decorative form="bare">
+            {key}
+          </OctantKbd>
+        )}
       </OctantButton>
     );
   }

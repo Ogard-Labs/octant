@@ -194,10 +194,12 @@
    At the foot from the start, one row left the middle of the page empty. */
 .navigator-panel--start > .active-work-digest--whole {
   display: block;
+  box-sizing: content-box;
   flex: 0 1 auto;
   min-height: 0;
-  margin-block: 0;
-  padding: var(--oct-space-6) 0;
+  margin: 0 calc(var(--navigator-inset) - var(--oct-surface-row-out));
+  /* What scrolls also clips, so the groups' bands get their room inside it. */
+  padding: var(--oct-space-6) var(--oct-surface-row-out);
   overflow-y: auto;
   border-radius: 0;
   background: none;

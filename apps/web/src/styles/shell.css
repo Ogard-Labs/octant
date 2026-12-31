@@ -1207,12 +1207,14 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The search: a field with no fill of its own, so at rest it reads as one of
    the list's rows. It takes a row's wash under the pointer and the app's own
-   edge under the keyboard, and its glyph stands on the rows' text edge. */
+   edge under the keyboard, and its glyph stands on the rows' text edge. It is
+   as tall as the buttons beside it, in the room of a row. */
 .sidebar-search {
   position: relative;
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
+  min-height: var(--oct-nav-row-h);
   align-items: center;
 }
 
@@ -1227,10 +1229,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: var(--oct-nav-row-h);
+  min-height: 28px;
   font-size: var(--oct-type-row-label);
   line-height: var(--oct-line-label);
-  padding-block: var(--oct-space-1);
+  padding-block: 0;
   /* From the glyph to Clear, which the field holds once there is text. */
   padding-inline: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2) - 1px)
     calc(24px + var(--oct-space-2));
@@ -1249,7 +1251,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
-/* Clear stands in the field's end, 24px inside its 32px, so the field never
+/* Clear stands in the field's end, 24px inside its 28px, so the field never
    changes size as it fills. */
 .sidebar-search > button {
   --oct-rail-button-h: 24px;
@@ -1601,11 +1603,30 @@ html[data-octant-density="compact"]
   :is(
     .sidebar-navigation__thread-project,
     .sidebar-navigation__thread-checkout,
-    .sidebar-navigation__thread-environment,
     .sidebar-navigation__thread-issue-run
   ) {
+  flex: 1000000 1 0;
+  max-width: max-content;
+}
+
+/* The computer's name is whole or gone, so it fills out after the others: with
+   an equal share it stood as a gap beside an issue key cut to its number. */
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail)
+  .sidebar-navigation__thread-environment {
   flex: 1000 1 0;
   max-width: max-content;
+}
+
+/* Under a title with the Project's mark before it, the line's first words
+   start where the title does. */
+.sidebar-navigation__thread-copy[data-title-after-mark="true"]
+  > .sidebar-navigation__thread-context
+  > :is(
+    .sidebar-navigation__thread-environment,
+    .sidebar-navigation__thread-pr,
+    .sidebar-navigation__thread-count
+  ):first-child {
+  column-gap: var(--oct-space-2);
 }
 
 .sidebar-navigation__thread-project-icon {
@@ -2132,13 +2153,6 @@ html[data-octant-density="compact"]
   .sidebar-navigation__thread-detail
   > .sidebar-navigation__thread-count {
   flex: none;
-}
-
-/* The issue's key fills out before the computer's name does. */
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread-detail
-  > .sidebar-navigation__thread-issue-run {
-  flex: 1000000 1 0;
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-copy,

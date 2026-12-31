@@ -805,6 +805,34 @@ describe("SidebarThreadRowContent at rest", () => {
 });
 
 describe("SidebarThreadRowContent custom layouts", () => {
+  it.each([
+    { top: ["project-icon", "title"], marked: true },
+    { top: ["title", "project-icon"], marked: false },
+    { top: ["title"], marked: false },
+  ])("starts the line under $top at the title only after a mark", ({ top, marked }) => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        environment={{ label: "Studio Mac", kind: "local" }}
+        layout={
+          {
+            lines: {
+              top: top.map((field) => ({ kind: "field", field })),
+              middle: [{ kind: "field", field: "environment", display: "icon-and-name" }],
+              bottom: [],
+            },
+            rowHeight: "fit",
+          } as never
+        }
+        projectId="p1"
+        projectName="Storefront"
+        title="Round the totals"
+      />,
+    );
+    expect(container.querySelectorAll('[data-title-after-mark="true"]')).toHaveLength(
+      marked ? 1 : 0,
+    );
+  });
+
   it("renders running terminal and subagent counts, icon-only environment, two-line titles, and uniform row height", () => {
     const { container } = render(
       <SidebarThreadRowContent

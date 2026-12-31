@@ -4022,7 +4022,13 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 .content-tab > .content-tab__close:focus-visible,
 .content-tab:not(.content-tab--tool):has(> .content-tab__select:focus-visible)
   > .content-tab__close,
-.content-tab:not(.content-tab--tool):has([aria-selected="true"]) > .content-tab__close {
+.content-tab:not(.content-tab--tool):has([aria-selected="true"]) > .content-tab__close,
+.content-tab:not(.content-tab--tool):is(
+    [data-shown="true"],
+    [data-beside="true"],
+    [data-selected="true"]
+  )
+  > .content-tab__close {
   opacity: 1;
 }
 /* A tool's tab is its mark and its name with the same room on both sides. Its ×

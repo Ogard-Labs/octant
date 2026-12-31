@@ -293,6 +293,16 @@ function holdsTitle(items: ReadonlyArray<SidebarRowSlotItem>): boolean {
   return items.some((item) => item.kind === "field" && item.field === "title");
 }
 
+/** The title stands right after the Project's mark, as in a group of the person's. */
+function titleFollowsMark([first, second]: ReadonlyArray<SidebarRowSlotItem>): boolean {
+  return (
+    first?.kind === "field" &&
+    first.field === "project-icon" &&
+    second?.kind === "field" &&
+    second.field === "title"
+  );
+}
+
 /** The words a title starts with, as two look-alikes share them. A title of
  * one or two words has no ending past its start to keep. */
 function titleStart(title: string): string | undefined {
@@ -1267,6 +1277,7 @@ export function SidebarThreadRowContent(props: {
         data-custom-layout="true"
         data-resting={resting ? "true" : undefined}
         data-row-height={layout.rowHeight}
+        data-title-after-mark={titleFollowsMark(prunedTop) ? "true" : undefined}
       >
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
