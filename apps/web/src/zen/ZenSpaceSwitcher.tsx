@@ -31,7 +31,7 @@ export function ZenSpaceSwitcher(props: ZenSpaceSwitcherProps) {
   return (
     <div
       aria-label="Focus spaces"
-      className="zen-pill zen-spaces window-no-drag"
+      className="zen-pill octant-glass zen-spaces window-no-drag"
       role="tablist"
       onKeyDown={(event) => {
         if (renaming !== null || event.target instanceof HTMLInputElement) return;

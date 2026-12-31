@@ -352,17 +352,27 @@ describe("window glass", () => {
     }
   });
 
-  it("keeps a glass card and Zen's panes dense in the desktop window, which draws no blur", () => {
-    // Not on a Zen ground the pane draws behind itself: a picture it blurs, or
-    // a colour that is already smooth.
-    const glass =
-      /html\[data-octant-desktop-window="true"\]\s*:is\(\.zen-el, \.zen-bar, \.zen-pill, \[data-slot="card"\]\[data-variant="glass"\]\):not\(\s*\.zen-surface:is\(\[data-glass-ground="picture"\], \[data-glass-ground="smooth"\]\) \*\s*\)\s*\{([^}]*)\}/.exec(
-        read("styles/octant.css"),
-      )?.[1] ?? "";
-    expect(
-      Number(/var\(--octant-float\) (\d+)%, transparent/.exec(glass)?.[1]),
-    ).toBeGreaterThanOrEqual(92);
-    expect(glass).toContain("backdrop-filter: none;");
+  it("draws Zen's windows, bars and sheets in the floats' one glass, opaque where less is asked for", () => {
+    const css = flatten(read("styles/components.css"));
+    const recipe = /\} \.octant-glass \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(recipe).toContain("background: var(--octant-float-glass);");
+    expect(recipe).toContain("backdrop-filter: var(--octant-float-blur);");
+    // Each list that takes the frost off the floats names it too: the app's two
+    // settings, the system's one, and forced colours, which draw its edge.
+    expect(css.match(/\.guided-tour__card, \.octant-glass,/g)).toHaveLength(5);
+    expect(css).toMatch(
+      /@supports not \(backdrop-filter: blur\(1px\)\) \{[^@]*\.octant-glass \{ background: var\(--octant-float\); \}/,
+    );
+    // A space with its own wish for less transparency.
+    expect(flatten(read("styles/zen.css"))).toContain(
+      '.zen-surface[data-opaque="true"] { --octant-float-glass: var(--octant-float); --octant-float-blur: none; }',
+    );
+    // Nothing on the desk paints a glass of its own beside it.
+    for (const { file, body, selector } of everyRule()) {
+      if (!/\.zen-(?:el|bar|pill|research|surface__(?:empty|message))(?![\w-])/.test(selector))
+        continue;
+      expect(body, `${file}: ${selector}`).not.toMatch(/backdrop-filter: (?!none)|-glass\)/);
+    }
   });
 
   it("draws the message box, its pills and what asks as one glass, opaque where the person or the system asks for less", () => {

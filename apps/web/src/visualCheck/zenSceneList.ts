@@ -34,7 +34,7 @@ export const ZEN_SCENES: ReadonlyArray<SceneMeta> = [
   {
     id: "zen-add",
     open: '.zen-bar [aria-label="Add"]',
-    waitFor: ".zen-add__tile",
+    waitFor: ".zen-add__option",
   },
   {
     id: "zen-appearance",

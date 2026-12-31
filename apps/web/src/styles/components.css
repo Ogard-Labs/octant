@@ -220,6 +220,24 @@ html[data-octant-increased-contrast="true"] .octant-card {
   backdrop-filter: var(--octant-float-blur);
 }
 
+/* The same glass on a part that stays where it is, over a picture: Zen's
+   windows, bars and sheets. Its line is the strong one, since the card's is lost
+   on a picture's middle tones, and weighs nothing, so the keyboard's edge wins
+   on a window that takes the focus. Its quiet ink is the secondary one, which
+   reads over any picture. */
+.octant-glass {
+  --oct-meta: var(--octant-text-secondary);
+  background: var(--octant-float-glass);
+  border: 0;
+  border-radius: var(--oct-radius-lg);
+  box-shadow: var(--octant-shadow-pop);
+  backdrop-filter: var(--octant-float-blur);
+}
+:where(.octant-glass) {
+  outline: 1px solid var(--oct-hairline-strong);
+  outline-offset: -1px;
+}
+
 /* A dialog and a sheet are a step above a menu. */
 .octant-dialog__popup,
 .octant-sheet__popup,
@@ -253,6 +271,7 @@ html[data-octant-reduced-transparency="true"]
     [data-slot="combobox-content"],
     .octant-preview-card,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
     .floating-environment--card,
     .folderless-composer__command-typeahead,
@@ -274,6 +293,7 @@ html[data-octant-increased-contrast="true"]
     [data-slot="combobox-content"],
     .octant-preview-card,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
     .floating-environment--card,
     .folderless-composer__command-typeahead,
@@ -323,6 +343,7 @@ html[data-octant-increased-contrast="true"]
     [data-slot="combobox-content"],
     .octant-preview-card,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
     .floating-environment--card,
     .folderless-composer__command-typeahead,
@@ -465,6 +486,7 @@ html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus {
     [data-slot="combobox-content"],
     .octant-preview-card,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
@@ -505,6 +527,7 @@ html[data-octant-increased-contrast="true"]
     [data-slot="combobox-content"],
     .octant-preview-card,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
@@ -1118,6 +1141,9 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   .thread-activity-pip__card,
   .thread-activity-pip__collapsed-controls {
     background: var(--octant-floating);
+  }
+  .octant-glass {
+    background: var(--octant-float);
   }
 }
 

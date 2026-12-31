@@ -7,23 +7,20 @@
   z-index: 2;
 }
 
+/* A desk with nothing on it: one line and the way to start. */
 .zen-surface__empty {
   position: absolute;
   top: 50%;
   left: 50%;
   z-index: 2;
-  display: grid;
-  max-width: 360px;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg-2);
-  text-align: center;
-  transform: translate(-50%, -50%);
-}
-
-.zen-surface__empty strong {
+  display: flex;
+  max-width: calc(100% - 32px);
+  align-items: center;
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-space-4);
   color: var(--oct-fg);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
+  transform: translate(-50%, -50%);
 }
 
 /* The button under the clock says whether it runs, so only a finished timer
@@ -152,18 +149,10 @@
   background: none;
 }
 
-.zen-widget-picker > * {
-  min-width: 0;
-}
-
-.zen-add-picker {
-  display: grid;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
-}
-
-.zen-add-picker__hint {
-  color: var(--oct-muted);
+.zen-add__hint {
+  margin: 0;
+  padding-block: var(--oct-space-2);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -175,7 +164,8 @@
   justify-content: start;
   justify-items: start;
   gap: 2px;
-  padding: var(--oct-space-2) var(--oct-space-3);
+  margin-inline: calc(var(--oct-space-2) * -1);
+  padding: var(--oct-space-2);
   text-align: start;
   white-space: normal;
 }
@@ -202,9 +192,6 @@
   gap: var(--oct-space-2);
   z-index: 4;
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
@@ -237,39 +224,19 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* One thing to press, drawn as something to press. */
-.zen-reference__open {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding-inline: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  text-decoration: none;
-}
-
-.zen-reference__open:hover {
-  background: var(--oct-wash-hover);
-}
-
 .zen-threads__on-desk {
   color: var(--oct-meta);
 }
 
-.zen-panel__timer-create {
-  display: grid;
-  gap: var(--oct-space-3);
-  margin: var(--oct-space-4) 0;
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-}
-
 .zen-threads {
   margin-block-end: calc(var(--oct-space-2) * -1);
+}
+
+/* A sheet is always narrow: its rows keep one line each, not a narrow page's
+   stacked ones. */
+.zen-sheet .page-section {
+  grid-template-columns: minmax(0, 1fr);
+  container-type: normal;
 }
 
 /* A thread with no Project has a smaller mark, in the same column. */
@@ -277,7 +244,12 @@
   margin-inline: 2px;
 }
 
-.zen-threads .page-row__title > .oct-meta {
+.zen-threads .page-row__age {
+  min-width: 56px;
+}
+
+.zen-threads .page-row__title > :is(.zen-threads__name, .oct-meta) {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -316,11 +288,10 @@
   gap: var(--oct-space-2);
   justify-items: start;
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-md);
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  background: var(--oct-fg-soft);
+  background: var(--oct-fill-4);
 }
 
 /* A pinned shell fills its card; the notices that stand in for it do not. */
@@ -344,12 +315,18 @@
 
 /* A shell and a live thread are the window's whole body: each keeps its own
    inset, so a second one round it is only room lost. */
-.zen-el-body:has(> :is(.code-terminal-pane, .zen-thread-element--live)) {
+.zen-el-body:has(> :is(.code-terminal-pane__context-menu, .zen-thread-element--live)) {
   padding: 0;
   overflow: hidden;
 }
 
-.zen-el-body .code-terminal-pane {
+/* A shell has a ground of its own, which stands inside the window's line. */
+.zen-el-body:has(> .code-terminal-pane__context-menu) {
+  margin: 0 1px 1px;
+  border-radius: 0 0 calc(var(--oct-radius-lg) - 1px) calc(var(--oct-radius-lg) - 1px);
+}
+
+.zen-el-body :is(.code-terminal-pane, .code-terminal-pane__context-menu) {
   height: 100%;
   min-height: 0;
   background: transparent;
@@ -622,19 +599,6 @@
   }
 }
 
-.zen-appearance__section {
-  display: grid;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-
-.zen-appearance__heading {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
 .zen-appearance__slider > :last-child {
   grid-column: 1 / -1;
 }
@@ -656,11 +620,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.zen-appearance__segments {
-  background: color-mix(in srgb, var(--oct-fg) 6%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oct-glass-stroke) 60%, transparent);
-}
-
 .zen-appearance__segments--wide {
   display: grid;
   width: 100%;
@@ -669,6 +628,11 @@
 
 .zen-appearance__segments[data-disabled] {
   opacity: var(--oct-disabled-opacity);
+}
+
+/* A part's rows stand clear of its heading and of the next part. */
+.zen-appearance .page-section {
+  gap: var(--oct-space-3);
 }
 
 .zen-appearance__note {
@@ -718,12 +682,12 @@
   aspect-ratio: 16 / 10;
   border-radius: var(--oct-radius-sm);
   object-fit: cover;
-  box-shadow: inset 0 0 0 1px var(--oct-glass-stroke);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
 }
 
 .zen-appearance__preset:hover .zen-appearance__thumb {
-  outline-color: var(--oct-glass-stroke-strong);
-  box-shadow: inset 0 0 0 1px var(--oct-glass-stroke-strong);
+  outline-color: var(--oct-hairline-strong);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
 }
 
 .zen-appearance__thumb--app {
@@ -737,7 +701,7 @@
 .zen-appearance__thumb--upload {
   color: var(--oct-muted);
   background: color-mix(in srgb, var(--oct-fg) 5%, transparent);
-  box-shadow: inset 0 0 0 1px var(--oct-glass-stroke-strong);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
 }
 
 .zen-appearance__upload {
@@ -834,7 +798,7 @@
   gap: var(--oct-space-1);
   padding: var(--oct-space-1) var(--oct-space-2);
   overflow-x: auto;
-  border-bottom: 1px solid var(--oct-border-soft);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .zen-research__tab {
@@ -907,7 +871,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-soft);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .project-agent-page__owner {
@@ -934,7 +898,7 @@
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1) var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-soft);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .zen-research__chrome .browser-profile-control span {
@@ -993,7 +957,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-1) var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-soft);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .zen-canvas-card__stale {
@@ -1016,21 +980,11 @@
 }
 
 .zen-surface .zen-research__header {
-  border-bottom-color: color-mix(in srgb, var(--oct-glass-stroke) 50%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--oct-hairline) 50%, transparent);
 }
 
-/* The keys keep the ghost recipe's own paint; the dock only sizes them and
-   quiets the glyphs until one is pointed at. */
-.zen-surface .zen-bar__button {
-  width: 36px;
-  height: 36px;
-}
-
-.zen-surface .zen-bar__button--named {
-  width: auto;
-  padding-inline: var(--oct-space-2) var(--oct-space-3);
-}
-
+/* The keys are ordinary buttons; the dock only quiets their glyphs until one is
+   pointed at. */
 .zen-surface .zen-bar__button svg {
   color: var(--oct-fg-2);
 }
@@ -1041,7 +995,7 @@
 
 .zen-surface .zen-bar-sep {
   margin-block: 8px;
-  background: var(--oct-border-soft);
+  background: var(--oct-hairline);
 }
 
 .zen-ground-effect[data-painted="true"] {
@@ -1180,29 +1134,27 @@
   gap: var(--oct-space-1);
 }
 
-.zen-add__section {
-  display: grid;
+/* A row of the sheet: its mark, its name, and the turn of what opens under it. */
+.zen-add__options > .zen-add__option {
+  height: var(--oct-row-h);
+  justify-content: flex-start;
   gap: var(--oct-space-3);
-  min-width: 0;
+  margin-inline: calc(var(--oct-space-2) * -1);
+  padding-inline: var(--oct-space-2);
+  font-weight: var(--oct-weight-regular);
 }
 
-.zen-add__tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--oct-space-2);
+.zen-add__option > svg {
+  color: var(--oct-meta);
 }
 
-.zen-add__tile svg {
-  color: var(--oct-muted);
-}
-
-.zen-add__tile:hover svg,
-.zen-add__tile[aria-expanded="true"] svg {
-  color: var(--oct-fg);
+.zen-add__option > svg:last-child:not(:first-child) {
+  margin-inline-start: auto;
 }
 
 .zen-add__row {
   display: flex;
+  min-height: var(--oct-row-h);
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
@@ -1221,6 +1173,7 @@
 }
 
 .zen-add__row-icon {
+  margin-inline-end: var(--oct-space-1);
   flex: none;
   color: var(--oct-meta);
 }

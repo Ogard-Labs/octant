@@ -265,8 +265,8 @@ describe("the visual language", () => {
     expect(components).toMatch(
       /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.thread-activity-pip__card, \.thread-activity-pip__collapsed-controls\) \{\s*outline-color: var\(--octant-border-strong\);/,
     );
-    expect(readFileSync(join(webRoot, "styles/zen.css"), "utf8")).toMatch(
-      /:where\(\s*html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*\.zen-surface\s*\)\s*:where\([^{]*\{\s*outline-color: var\(--octant-border-strong\);\s*\}/,
+    expect(components).toMatch(
+      /html\[data-octant-increased-contrast="true"\]\s*:is\([^{]*\.octant-glass,[^{]*\{\s*border: 1px solid var\(--octant-border-strong\);\s*\}/,
     );
   });
 

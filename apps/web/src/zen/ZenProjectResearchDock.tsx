@@ -232,7 +232,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
     return (
       <aside
         aria-label="Project browser"
-        className="zen-bar zen-research zen-research--collapsed window-no-drag"
+        className="zen-bar octant-glass zen-research zen-research--collapsed window-no-drag"
       >
         <OctantButton
           aria-label="Restore Project browser"
@@ -329,7 +329,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
   return (
     <aside
       aria-label="Project browser"
-      className="zen-research"
+      className="zen-research octant-glass"
       style={{ width: props.dock.width }}
     >
       <header className="zen-research__header zen-el-head">
