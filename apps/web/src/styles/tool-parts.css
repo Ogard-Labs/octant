@@ -19,8 +19,8 @@
 }
 
 /* The tool's one bar: what is true now, a quiet fact after it and what acts on
-   the whole tool, from edge to edge with one line under it. It stays while the
-   tool scrolls. Words that do not fit take a second line; none is cut. */
+   the whole tool, from edge to edge. It stays while the tool scrolls. Words that
+   do not fit take a second line; none is cut. */
 .tool-head {
   position: sticky;
   z-index: 2;
@@ -34,14 +34,31 @@
   gap: var(--oct-space-2);
   margin-inline: calc(var(--oct-surface-gutter) * -1);
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
-  background: var(--workspace-tool-chrome);
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
+  background: var(--octant-panel-opaque, var(--oct-bg));
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, transparent);
 }
 
-/* On glass the bar has no ground to hide what scrolls under it, so it scrolls
-   with the rest. */
+/* Over a picture or the window's glass the bar is as clear as the tool at rest,
+   and takes the tool's tone once rows pass under it. Where a browser cannot
+   tell, the bar scrolls with the rest. */
 :is(.shell--material-translucent, .shell--app-backdrop) .tool-head {
   position: static;
+  background: none;
+}
+
+@keyframes tool-head-ground {
+  to {
+    background-color: var(--octant-panel-opaque);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  :is(.shell--material-translucent, .shell--app-backdrop) .tool-head {
+    position: sticky;
+    animation: tool-head-ground linear both;
+    animation-range: 0 var(--oct-space-3);
+    animation-timeline: scroll(nearest block);
+  }
 }
 
 .tool-head__words {
@@ -182,15 +199,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* What a program printed, or the two values a test compared: the ground a
-   step lower than the page, with no line round it. */
+/* What a program printed, or the two values a test compared: a wash of the ink,
+   with no line round it. */
 .tool-well {
   min-width: 0;
   margin: 0;
   padding: var(--oct-space-3) var(--oct-space-4);
   overflow: auto;
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--oct-fill-4);
   color: var(--oct-fg-2);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -208,7 +225,53 @@
 @media (forced-colors: active) {
   .tool-head,
   .device-line,
+  .run-debug__toolbar,
+  .navigator-panel--dock .navigator-panel__header,
+  .navigator-panel__setup,
   .code-files-viewer__strip {
     border-block-end: 1px solid CanvasText;
+  }
+}
+
+/* A wash is all that holds these together, and it is too faint to be an edge
+   for someone who asked for more contrast. Forced colours drop it altogether. */
+html[data-octant-increased-contrast="true"]
+  :is(
+    .turn-user .bubble,
+    .code-block,
+    .child-result,
+    .browser-capture,
+    .finished-receipt,
+    .finished-receipt__output,
+    .published-snapshot__markdown,
+    .coordinator-unanswered-notice,
+    .code-delivery-pane__evidence,
+    .agent-run-detail__brief,
+    .delegation-preview,
+    .rendered-file-preview__image,
+    .unified-diff__comment td > div > *
+  ) {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+
+@media (forced-colors: active) {
+  :is(
+    .turn-user .bubble,
+    .code-block,
+    .child-result,
+    .browser-capture,
+    .finished-receipt,
+    .finished-receipt__output,
+    .published-snapshot__markdown,
+    .coordinator-unanswered-notice,
+    .code-delivery-pane__evidence,
+    .agent-run-detail__brief,
+    .delegation-preview,
+    .rendered-file-preview__image,
+    .unified-diff__comment td > div > *
+  ) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 }

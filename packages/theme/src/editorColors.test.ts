@@ -97,29 +97,32 @@ describe("editor color projection", () => {
     ).toBe("#6a6a6a");
   });
 
-  it("keeps code readable on the page, on the caret's line and on a changed one, in every theme", () => {
+  it("keeps code readable on the page and on a tool's tone, on the caret's line and on a changed one, in every theme", () => {
     const quietest = THEME_PRESETS.flatMap((preset) =>
       (["light", "dark"] as const).flatMap((mode) =>
         [false, true].flatMap((increasedContrast) => {
-          const colors = resolveEditorColorProjection(
-            resolveEffectiveTokens(
-              {
-                ...DEFAULT_THEME_SETTINGS,
-                mode,
-                lightPresetId: preset.id,
-                darkPresetId: preset.id,
-              },
-              false,
-            ),
-            { increasedContrast },
+          const resolved = resolveEffectiveTokens(
+            {
+              ...DEFAULT_THEME_SETTINGS,
+              mode,
+              lightPresetId: preset.id,
+              darkPresetId: preset.id,
+            },
+            false,
           );
-          const grounds = {
-            page: colors.background,
-            // The caret's line is the control's colour at half strength.
-            caret: mixHex(colors.background, colors.lineHighlight.slice(0, 7), 0.5),
-            added: mixHex(colors.background, colors.inserted, CHANGED_LINE_FILL),
-            removed: mixHex(colors.background, colors.removed, CHANGED_LINE_FILL),
-          };
+          const colors = resolveEditorColorProjection(resolved, { increasedContrast });
+          const grounds = Object.fromEntries(
+            [
+              ["page", colors.background] as const,
+              ["tool", resolved.painted["sidebar"] ?? colors.background] as const,
+            ].flatMap(([name, ground]) => [
+              [name, ground],
+              // The caret's line is the control's colour at half strength.
+              [`${name}, caret`, mixHex(ground, colors.lineHighlight.slice(0, 7), 0.5)],
+              [`${name}, added`, mixHex(ground, colors.inserted, CHANGED_LINE_FILL)],
+              [`${name}, removed`, mixHex(ground, colors.removed, CHANGED_LINE_FILL)],
+            ]),
+          );
           return (
             ["codeKeyword", "codeString", "codeName", "codeValue", "codeComment"] as const
           ).flatMap((role) =>
@@ -130,6 +133,24 @@ describe("editor color projection", () => {
           );
         }),
       ),
+    ).filter(({ ratio }) => ratio < 4.5);
+    expect(quietest).toEqual([]);
+  });
+
+  it("keeps the quiet inks and a change's two inks readable on the page and on a tool's tone, in every theme", () => {
+    const quietest = THEME_PRESETS.flatMap((preset) =>
+      preset.supportedModes.flatMap((mode) => {
+        const { painted } = resolveEffectiveTokens(
+          { ...DEFAULT_THEME_SETTINGS, mode, [`${mode}PresetId`]: preset.id },
+          false,
+        );
+        return ["workspace", "sidebar"].flatMap((ground) =>
+          ["text-muted", "text-secondary", "addition-text", "deletion-text"].map((ink) => ({
+            where: `${preset.id} ${mode} ${ink} on ${ground}`,
+            ratio: contrastRatio(painted[ink] ?? "", painted[ground] ?? ""),
+          })),
+        );
+      }),
     ).filter(({ ratio }) => ratio < 4.5);
     expect(quietest).toEqual([]);
   });

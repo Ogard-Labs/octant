@@ -60,8 +60,7 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface);
+  border-bottom: 1px solid var(--octant-pane-line, transparent);
 }
 
 .code-delivery-pane__toolbar > div {
@@ -221,8 +220,8 @@
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
   padding: 0;
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: linear-gradient(var(--oct-fill-2) 0 0), var(--octant-panel-opaque, var(--oct-bg));
+  border: 0;
   border-radius: var(--oct-radius-sm);
 }
 
@@ -234,15 +233,13 @@
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
 }
 
 .code-delivery-pane__evidence {
   padding: var(--oct-space-2);
   overflow: auto;
   color: var(--oct-fg-2);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--oct-fill-4);
   border-radius: var(--oct-radius-sm);
   font-family: var(--oct-font-mono);
 }
@@ -273,7 +270,6 @@
   min-height: 0;
   overflow: auto;
   padding: var(--oct-space-3);
-  border-block: 1px solid var(--oct-border);
 }
 .code-provider-file-review > header {
   display: flex;
@@ -328,8 +324,7 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
+  border-bottom: 1px solid var(--octant-pane-line, transparent);
 }
 
 .code-editor-pane__toolbar > div {
@@ -447,7 +442,7 @@
   min-width: 0;
   overflow: auto;
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
+  background: var(--oct-fill-4);
   font-size: var(--oct-text-xs);
 }
 .code-editor-pane__reference-actions {
@@ -472,7 +467,6 @@
   padding: var(--oct-space-3) var(--oct-space-4);
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-editor-pane__warning p {
@@ -513,7 +507,6 @@
   width: 232px;
   flex: none;
   overflow-y: auto;
-  border-right: 1px solid var(--oct-border);
 }
 
 .code-diff-pane__files ul {
@@ -543,8 +536,7 @@
 }
 
 .code-diff-pane__file[aria-current="true"] {
-  background: var(--oct-fg-soft);
-  box-shadow: inset 0 0 0 1px var(--oct-border);
+  background: var(--oct-fill-2);
 }
 
 /* One line high, with the lines after it out of sight below. A folder with no
@@ -597,7 +589,6 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: var(--oct-space-2) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
 }
 
 .code-diff-pane__detail-header h2 {
@@ -637,7 +628,7 @@
 
 /* The unchanged lines between two parts, as the unified list names them. */
 .code-diff-pane__gap {
-  background: var(--oct-surface);
+  background: var(--oct-fill-4);
 }
 
 .monaco-editor .code-diff-pane__gap-label {
@@ -654,8 +645,6 @@
   .code-diff-pane__files {
     width: auto;
     max-height: 168px;
-    border-right: 0;
-    border-bottom: 1px solid var(--oct-border);
   }
 }
 
@@ -1014,7 +1003,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   padding: var(--oct-space-3) clamp(20px, 4vw, 48px);
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
-  border-bottom: 1px solid var(--oct-border);
   font-size: var(--oct-text-sm);
 }
 
@@ -1162,7 +1150,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-diff-pane__hunk-selection {
   min-width: 0;
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
 }
 
 .code-diff-pane__hunk-selection > summary {
@@ -1621,7 +1608,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 /* The usual change is quiet: ember is for what waits for the person. */
 .code-diff-pane__file-status:is([data-change="modified"], [data-change="renamed"]) {
-  color: var(--oct-meta);
+  color: var(--oct-muted);
 }
 
 /* The path as one left-to-right run, isolated from the box that cuts it. */

@@ -19,7 +19,6 @@
 
 .artifact-part + .artifact-part {
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .artifact-part__title {

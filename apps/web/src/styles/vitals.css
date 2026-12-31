@@ -1,6 +1,6 @@
 /* Vitals: load on the machine a thread works on. Its head is the shared tool
-   head; under it each reading has a cell of its own, two to a row where the
-   panel is wide enough, with straight hairlines between them. */
+   head; under it each reading has a place of its own, two to a row where the
+   panel is wide enough, parted by room. */
 
 .vitals {
   align-content: start;
@@ -19,35 +19,18 @@
   min-width: 0;
 }
 
-.vitals__pair + .vitals__pair {
-  border-top: 1px solid var(--oct-hairline);
-}
-
 .vitals__cell {
   display: grid;
   min-width: 0;
   align-content: start;
-  padding-block: var(--oct-space-5);
-}
-
-.vitals__cell + .vitals__cell {
-  border-top: 1px solid var(--oct-hairline);
+  padding-block: var(--oct-space-4);
 }
 
 @container tool-pane (min-width: 420px) {
   .vitals__pair {
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
-  }
-
-  .vitals__cell:first-child:not(:only-child) {
-    padding-inline-end: var(--oct-space-6);
-  }
-
-  .vitals__cell + .vitals__cell {
-    padding-inline-start: var(--oct-space-6);
-    border-top: 0;
-    border-inline-start: 1px solid var(--oct-hairline);
+    column-gap: var(--oct-space-8);
   }
 }
 
@@ -156,8 +139,7 @@
 }
 
 .vitals__history[data-waiting="true"] .vitals__plot {
-  background: none;
-  box-shadow: inset 0 -1px 0 var(--oct-hairline);
+  background-position: 0 100%;
 }
 
 .vitals__axis {

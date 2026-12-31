@@ -16,12 +16,13 @@
 }
 
 .thread-canvas {
-  /* What a table's sticky header paints, so it reads as the rows' ground. */
-  --canvas-ground: var(--octant-card, var(--octant-workspace));
+  /* A page of its own, solid as paper: a table's sticky header paints it too,
+     so it reads as the rows' ground. */
+  --octant-card: var(--octant-card-surface);
+  --canvas-ground: var(--octant-card);
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--canvas-ground);
 }
 
@@ -30,7 +31,6 @@
 
 .thread-canvas--visual {
   overflow: visible;
-  border: 0;
   border-radius: 0;
   background: transparent;
 }
@@ -343,9 +343,13 @@ figure.canvas-preview-shot .canvas-preview-shot__page * {
    system ink, and the faint fills give way to plain borders. */
 
 @media (forced-colors: active) {
-  .canvas-block__metric,
-  .thread-canvas {
+  .canvas-block__metric {
     border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .thread-canvas {
+    border: 1px solid CanvasText;
     background: Canvas;
   }
 

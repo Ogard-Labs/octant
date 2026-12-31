@@ -238,8 +238,14 @@
   background: var(--unified-diff-removed);
 }
 
+/* On a changed line's tint the quietest ink and the bare diff ink both read
+   under 4.5:1 in light, so the numbers and the sign go one step darker. */
+.unified-diff__line:is([data-kind="added"], [data-kind="removed"]) .unified-diff__number {
+  --oct-meta: var(--octant-text-secondary);
+}
+
 .unified-diff__line:is([data-kind="added"], [data-kind="removed"]) .unified-diff__marker {
-  color: var(--diff-ink);
+  color: color-mix(in oklab, var(--diff-ink) 80%, var(--oct-fg));
 }
 
 .unified-diff__meta {
@@ -310,9 +316,8 @@
 
 .unified-diff__comment td > div > * {
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--oct-fill-3);
   /* Clear of the file's heading, with its own line still in sight. */
   scroll-margin-block: 72px var(--oct-space-3);
   font-family: var(--oct-font-body);

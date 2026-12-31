@@ -982,6 +982,16 @@ it keeps the selected tool, Browser page, split and stored width. It never
 takes the conversation, selection, jump to latest, draft, queue or a
 decision from the person, including a request arriving during inspection.
 
+**One tone, and room.** The side panel, the bottom panel and Navigator's pane stand on the
+sidebar's tone, and that step of tone is what parts them from the thread. Inside a tool, room parts
+one thing from the next, and what belongs together lies on a wash of the ink. A tool draws no
+ground of its own and no line round its parts, so the landscape behind the window shows through
+all of it alike (maintainer decision, 2026-12-31). Where two tools touch (the panel's split, two
+Browser pages, two terminals, the bottom panel beside the side panel) one hairline stands between
+them, and never two. What stays in place while a tool scrolls takes the tone whole once something
+is under it. Every word in a tool, code, line numbers and a program's own colours too, reads at
+4.5:1 on that tone. Increased contrast and forced colours give each wash an edge.
+
 Unpinned it is a card, 280px wide and only as tall as what it holds. It hangs under the thread's
 header, so the button that opened it and the ones beside it stay where they are. **Pinned** it is
 a column of the pane, 320px wide, from the window's top row to its foot, with one line between it

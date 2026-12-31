@@ -118,7 +118,7 @@ export function RadioGroupItem<Value extends string = string>({
           ...(size === undefined ? {} : { size }),
         })
       : appearance === "segmented"
-        ? "octant-control-line inline-flex h-[calc(var(--octant-field-h,round(2rem,2px))-4px)] cursor-default items-center justify-center gap-1 rounded-sm border border-transparent px-(--octant-choice-inset,8px) text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground data-checked:bg-(--oct-tray-thumb) data-checked:shadow-(--oct-tray-thumb-shadow) data-checked:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)"
+        ? "octant-control-line inline-flex h-[calc(var(--octant-field-h,round(2rem,2px))-4px)] cursor-default items-center justify-center gap-1 rounded-sm border border-transparent px-(--octant-choice-inset,8px) text-sm font-medium whitespace-nowrap text-(--octant-text-secondary) outline-none hover:text-foreground data-checked:bg-(--oct-tray-thumb) data-checked:shadow-(--oct-tray-thumb-shadow) data-checked:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)"
         : buttonVariants({ variant: "bare" });
   return (
     <RadioPrimitive.Root<Value>

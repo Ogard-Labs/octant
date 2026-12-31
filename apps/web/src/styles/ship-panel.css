@@ -1,5 +1,5 @@
 /* Delivery: destinations, the plan a person approves, and what was delivered,
-   as rows on the panel's own ground parted by hairlines. */
+   as rows on the panel's own ground, parted by room. */
 .ship-panel {
   display: flex;
   flex-direction: column;
@@ -8,11 +8,6 @@
 
 .ship-panel p {
   margin: 0;
-}
-
-/* The panel's bar has its own rule, so the first part under it draws none. */
-.ship-panel > * + * + * {
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .ship-panel
@@ -25,7 +20,7 @@
     .ship-panel__form,
     .ship-panel__history
   ) {
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
 }
 
 .ship-panel__title,
@@ -55,11 +50,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-3) var(--oct-space-4);
-}
-
-.ship-panel__target + .ship-panel__target {
-  border-top: 1px solid var(--oct-hairline);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
 }
 
 .ship-panel__target-header {

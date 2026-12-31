@@ -249,9 +249,9 @@
   margin: 0 auto var(--oct-space-6);
   max-width: 720px;
   padding: var(--oct-space-6) var(--oct-space-8);
-  background: var(--oct-surface);
+  background: var(--octant-card-surface);
   color: var(--oct-fg);
-  border: 1px solid var(--oct-border);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   box-shadow: var(--oct-elev-raised);
   white-space: pre-wrap;
@@ -360,7 +360,7 @@
   flex: none;
   min-width: 4ch;
   padding-right: var(--oct-space-3);
-  border-right: 1px solid var(--oct-border);
+  border-right: 1px solid var(--oct-hairline);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -611,10 +611,8 @@
 
 .preview-document [data-paragraph][data-selected="true"] {
   border-radius: 2px;
-  --preview-chosen: color-mix(in oklab, var(--oct-accent) 14%, var(--oct-bg));
-
-  background: var(--preview-chosen);
-  box-shadow: 0 0 0 var(--oct-space-1) var(--preview-chosen);
+  background: var(--oct-fill-2);
+  box-shadow: 0 0 0 var(--oct-space-1) var(--oct-fill-2);
   /* Drawn where the system takes over the colours, and nowhere else. */
   outline: 1px solid transparent;
   outline-offset: 1px;
@@ -690,8 +688,8 @@
 
 .preview-slides__slide {
   padding: var(--oct-space-5) var(--oct-space-6);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--octant-card-surface);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-md);
   aspect-ratio: 4 / 3;
   display: flex;
@@ -784,7 +782,7 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
 .document-text-well {
   margin: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   background: var(--octant-well);
   font-size: var(--oct-text-xs);

@@ -130,28 +130,31 @@ describe("terminal color projection", () => {
     expect(projection.palette.red).toBe("#d95778");
   });
 
-  it("keeps dim text readable and quieter than normal text in every preset", () => {
-    for (const preset of THEME_PRESETS) {
-      for (const mode of preset.supportedModes) {
-        const { palette } = resolveTerminalColorProjection(
-          resolveEffectiveTokens(
+  it.each(["workspace", "sidebar"])(
+    "keeps dim text readable and quieter than normal text on the %s tone in every preset",
+    (tone) => {
+      for (const preset of THEME_PRESETS) {
+        for (const mode of preset.supportedModes) {
+          const resolved = resolveEffectiveTokens(
             { ...DEFAULT_THEME_SETTINGS, mode, [`${mode}PresetId`]: preset.id },
             false,
-          ),
-        );
-        const { background, foreground } = palette;
-        const dim = contrastRatio(dimTerminalInk(foreground, background), background);
-        expect(dim, `${preset.id} ${mode}`).toBeGreaterThanOrEqual(4.5);
-        expect(dim, `${preset.id} ${mode}`).toBeLessThan(
-          contrastRatio(foreground, background) / 1.5,
-        );
-        for (const hue of [palette.red, palette.green, palette.yellow, palette.brightBlack]) {
-          expect(
-            contrastRatio(dimTerminalInk(hue, background), background),
-            `${hue} in ${preset.id} ${mode}`,
-          ).toBeGreaterThanOrEqual(4.5);
+          );
+          const { palette } = resolveTerminalColorProjection(resolved);
+          const { foreground } = palette;
+          const background = resolved.painted[tone] ?? palette.background;
+          const dim = contrastRatio(dimTerminalInk(foreground, background), background);
+          expect(dim, `${preset.id} ${mode}`).toBeGreaterThanOrEqual(4.5);
+          expect(dim, `${preset.id} ${mode}`).toBeLessThan(
+            contrastRatio(foreground, background) / 1.5,
+          );
+          for (const hue of [palette.red, palette.green, palette.yellow, palette.brightBlack]) {
+            expect(
+              contrastRatio(dimTerminalInk(hue, background), background),
+              `${hue} in ${preset.id} ${mode}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
         }
       }
-    }
-  });
+    },
+  );
 });

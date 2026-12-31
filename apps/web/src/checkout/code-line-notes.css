@@ -9,7 +9,7 @@
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
 }
 
 .code-line-notes__title {

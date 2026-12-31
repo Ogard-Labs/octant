@@ -265,8 +265,7 @@
   font-family: var(--oct-font-mono);
 }
 .git-history__more {
-  padding: var(--oct-space-2) 12px;
-  border-top: 1px solid var(--oct-border);
+  padding: var(--oct-space-2) var(--oct-space-3);
 }
 .git-history__detail {
   overflow: auto;
@@ -424,7 +423,7 @@
 }
 .git-history--commits[data-reading="true"] > .git-history__list {
   flex: 0 0 clamp(340px, 38%, 520px);
-  border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+  border-inline-end: 1px solid var(--octant-pane-line, transparent);
 }
 @container git-commits (max-width: 839px) {
   .git-history--commits[data-reading="true"] > .git-history__list {

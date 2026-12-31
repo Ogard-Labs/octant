@@ -128,12 +128,12 @@
   line-height: var(--oct-leading-snug);
 }
 
-/* An extra folder sits under the checkout's tree, set off by a hairline and
-   named by its last component. */
+/* An extra folder sits under the checkout's tree, set off by room and named by
+   its last component. */
 .code-file-explorer-panel__folder {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--octant-border-subtle);
+  margin-top: var(--oct-space-3);
 }
 
 .code-file-explorer-panel__folder-name {
@@ -334,13 +334,6 @@
   padding: 0;
   margin: 0;
   list-style: none;
-}
-
-/* The hairline belongs to the list item, not the row inside it: an openable
-   row is a button and an inert row is the item itself, and both must draw
-   the same line at the same place. */
-.work-files-panel__list > li + li {
-  border-top: 1px solid var(--oct-hairline);
 }
 
 /* One row height for folders and files. A long name stays on one line and

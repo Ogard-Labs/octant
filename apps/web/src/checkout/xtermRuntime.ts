@@ -21,6 +21,7 @@ import { followTerminalKeyBlocks, type TerminalDisplayMask } from "./terminalDis
 import { maskTerminalView, type MaskedTerminalView } from "./xtermDisplayMask";
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import { followTerminalClipboard } from "./terminalClipboard";
+import { keepLetterWeight } from "./terminalClearGround";
 import { followReadableDimText } from "./terminalDimText";
 import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
 import { isApplePlatform } from "../platform";
@@ -589,6 +590,7 @@ function attachGpuRenderer(
       webgl.dispose();
     });
     terminal.loadAddon(webgl);
+    if (terminal.options.allowTransparency === true) keepLetterWeight(terminal.element);
     return webgl;
   } catch (error) {
     // Logged once per mount so a slow terminal can be traced to the fallback.
