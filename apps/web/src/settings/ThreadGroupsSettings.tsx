@@ -17,13 +17,13 @@ export function ThreadGroupsSettings(props: {
   return (
     <>
       <SettingRow
-        description="Drag a thread onto another in the sidebar’s Groups view to group them."
+        description="Drag a thread onto another in the sidebar to group them."
         focused={
           focusedSetting === settingId("thread-folders") ||
           (!on && focusedSetting?.startsWith("thread-folders-") === true)
         }
         label="Thread groups"
-        more="Choosing Groups in the sidebar turns this on. Turning it off keeps the groups for next time."
+        more="Making a group or choosing Groups in the sidebar turns this on. Turning it off keeps the groups for next time."
         scope="host"
         settingId="thread-folders"
       >

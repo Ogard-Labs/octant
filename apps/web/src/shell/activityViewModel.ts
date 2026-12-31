@@ -93,7 +93,7 @@ export interface SidebarActivityView {
   readonly working: ReadonlyArray<SidebarActivityThread>;
 }
 
-/** Named coordinators stay under Pinned while coordinating; permanent Project conversations appear by activity unless explicitly pinned. */
+/** Named coordinators stay among the pinned threads while coordinating; permanent Project conversations appear by activity unless explicitly pinned. */
 export function isNamedCoordinator(
   thread: Pick<ThreadNavigationItem, "coordinator" | "projectConversation">,
 ): boolean {
@@ -374,7 +374,7 @@ export function buildSidebarStatusView(input: {
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
   const groupIdFor = (thread: SidebarActivityThread): string => {
-    // A named coordinator stays under Pinned while it coordinates; a used
+    // A named coordinator stays among the pinned threads while it coordinates; a used
     // permanent Project conversation appears by activity unless explicitly
     // pinned (independently of the icon rail).
     if (thread.pinned === true || isNamedCoordinator(thread)) return PINNED_GROUP_ID;
