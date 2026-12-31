@@ -55,8 +55,10 @@ export const endpointContinueReady = (snapshot: string): boolean =>
 // Add endpoint opens Add provider on its endpoint choices, where Next stays
 // off until a card is chosen. A press on it while off is refused, not retried.
 export const endpointNextReady = (snapshot: string): boolean => singleReadyButton(snapshot, "Next");
-// Settings stands beside the threads, so New thread is there while it is open
-// and leaves it.
+// While Settings is open the sidebar is its own list of pages. Back closes it
+// and brings back the thread list, with New thread.
+export const settingsBackReady = (snapshot: string): boolean =>
+  namedControlRows(snapshot, "AXButton", (name) => name === "Back").length === 1;
 export const newThreadEntryReady = (snapshot: string): boolean =>
   namedControlRows(snapshot, "AXButton", (name) => name === "New thread").length === 1;
 // The rail's foot is the person's face. It opens a menu, so it reads as a
@@ -1175,6 +1177,8 @@ end run`;
             (s) => !s.includes("Check and add") && !hasNamedControl(s, "AXButton", "Continue"),
           );
           if (projectPickerDiscovery) {
+            await wait("settings-back", settingsBackReady);
+            await native("click", "Back");
             await wait("new-thread-entry", newThreadEntryReady);
             await native("reveal", "New thread");
             await native("click", "New thread");
