@@ -3680,6 +3680,15 @@ CREATE INDEX validation_evidence_authority_idx
       DELETE FROM projection_checkpoints WHERE projection_name = 'extensions';
     `,
   },
+  {
+    version: 157,
+    name: "accept_signal_background",
+    // Changes no table. The application's background, and a Zen space's own, may
+    // name the Signal picture, which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of failing to read
+    // the saved settings.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

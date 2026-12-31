@@ -27,7 +27,9 @@ The screen sits on the application ground, set as two plain choices: what it is,
 
 ### Pictures
 
-The pictures are the first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, and eight photographs (Landscape, Forest and Wood). Each carries a light and a dark print, so the ground follows the window's scheme. The stylesheet swaps them by `data-octant-theme-mode`, and an effect prints the one the scheme shows. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative.
+The pictures are the first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, eight photographs (Landscape, Forest and Wood), and Signal, the wave of dots from Octant's website (Abstract). Each carries a light and a dark print, so the ground follows the window's scheme. The stylesheet swaps them by `data-octant-theme-mode`, and an effect prints the one the scheme shows. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative. Signal's two prints are the same wave, dot for dot, in light inks on near-black and in dark inks on near-white.
+
+An older build cannot read the name of a picture added since, so the store version advances with it.
 
 **Effect.** A picture is shown as it is, pixelated, dithered, or in ASCII, at a chosen pixel size and colour count. An animated picture is printed from its still frame.
 
