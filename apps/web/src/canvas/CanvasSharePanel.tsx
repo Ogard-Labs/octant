@@ -28,7 +28,7 @@ import type {
   CanvasShareSnapshotRevokeRequest,
   CanvasShareSnapshotSummary,
 } from "@octant/contracts/canvas-share-snapshot";
-import { Ban, Check, Eye, TriangleAlert } from "../ui/icons";
+import { Ban, Check } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";

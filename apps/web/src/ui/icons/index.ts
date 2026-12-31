@@ -168,7 +168,6 @@ import {
   sliders16,
   sortDesc16,
   sparkle16,
-  square16,
   squareFill16,
   stack16,
   stack24,

@@ -1,7 +1,7 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import { ToolButton } from "../ui/ToolButton";
 import { Text } from "../ui/Text";
 import { samePolledValue } from "../runtime/usePolledResource";
@@ -23,7 +23,7 @@ import {
 import type { ThreadWithCheckout, ThreadWithFolderGrant } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { useTheme } from "../../design-system/theme";
-import { radii, space, typography } from "../../design-system/tokens";
+import { space, typography } from "../../design-system/tokens";
 import { AskAnswers, AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
 import { AskSlot } from "../surfaces/AskSlot";
 import { t, tShared } from "../language/translate";

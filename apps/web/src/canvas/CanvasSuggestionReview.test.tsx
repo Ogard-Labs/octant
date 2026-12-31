@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { CanvasDefinition } from "@octant/contracts/canvas";
 import type { CanvasSuggestionView } from "@octant/contracts/canvas-suggestion";
 import { fireEvent, render, screen, within } from "@testing-library/react";

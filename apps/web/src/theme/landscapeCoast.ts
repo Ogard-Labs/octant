@@ -3,7 +3,6 @@ import {
   asideOf,
   cellsAround,
   clamp01,
-  everywhere,
   glints,
   haze,
   lay,
@@ -18,7 +17,6 @@ import {
   spot,
   stars,
   type Beside,
-  type Cells,
   type Field,
   type Grid,
   type Part,
@@ -54,7 +52,7 @@ const HELD = 58;
 
 /** A lighthouse on its headland, the sea before it and the night over it. */
 export function lighthouse(grid: Grid, coast: Coast): Scene {
-  const { columns, unit, day, waits } = grid;
+  const { columns, unit, day } = grid;
   const { horizon, seed } = coast;
   const x = places(grid, 0);
   const towerX = asideOf(grid, TOWER_ASIDE, coast.beside);

@@ -203,7 +203,6 @@ function IssueDetail(
     [colors],
   );
 
-  const stateInk = detail === undefined ? undefined : issueStateInk(detail.state, colors);
   const header =
     props.stageBar === undefined ? (
       <ScreenHeader

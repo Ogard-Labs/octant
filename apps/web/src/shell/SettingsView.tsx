@@ -46,7 +46,6 @@ import {
   decodeSidebarBackgroundPresetId,
   decodeThemeHexColor,
   type SidebarBackground,
-  type SidebarVibrancyMode,
 } from "@octant/contracts/theme";
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";

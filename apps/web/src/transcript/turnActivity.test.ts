@@ -6,7 +6,6 @@ import {
   groupActivityRows,
   runningStepTitle,
   toolStepsActivity,
-  type TurnActivity,
 } from "./turnActivity";
 
 describe("turn activity", () => {

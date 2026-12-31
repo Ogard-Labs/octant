@@ -31,7 +31,6 @@ import {
   needsYouColumnOldestFirst,
   threadBoardCardGroup,
   threadBoardFilterKeeps,
-  threadBoardGroupLabel,
   threadBoardGroupNames,
   threadBoardGroupsFiltered,
   threadBoardQueryStatuses,

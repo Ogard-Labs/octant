@@ -1,5 +1,5 @@
 import { createContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { afterPress, useAfterPress } from "../lib/afterPress";
+import { useAfterPress } from "../lib/afterPress";
 import { motionMilliseconds, prefersReducedMotion } from "../lib/reducedMotion";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { Paperclip } from "../ui/icons";

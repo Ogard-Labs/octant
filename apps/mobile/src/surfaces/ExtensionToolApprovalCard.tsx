@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
-import { Pressable } from "react-native";
 import { Text } from "../ui/Text";
 import {
   decideMobileExtensionToolApproval,

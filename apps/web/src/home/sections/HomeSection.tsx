@@ -4,15 +4,7 @@ import type {
   HomeWidgetView,
 } from "@octant/contracts/home-widgets";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
-import {
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FocusEvent,
-  type ReactNode,
-} from "react";
+import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import {
   PullRequestContextMenu,
   PullRequestMoreMenu,

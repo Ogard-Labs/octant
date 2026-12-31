@@ -5,7 +5,6 @@ import {
   clamp01,
   lay,
   mix,
-  noise2,
   peaks,
   perColumn,
   places,

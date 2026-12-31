@@ -129,7 +129,6 @@ import {
   pullRequestIdentitiesFromHistory,
   gitlabCreatesFromHistory,
   touchedIssuesFromHistory,
-  type CheckoutThreadKnownPullRequest,
 } from "../checkout/checkoutThreadMetadataService";
 import {
   type CodeProjectPullRequestDetailPort,

@@ -71,11 +71,6 @@ export function photoStrength(
   return glares ? chosen * Math.min(1, carried) : chosen;
 }
 
-interface VeilByMode {
-  readonly dark: number;
-  readonly light: number;
-}
-
 /**
  * What Octant draws from the theme's own ink is as bright as that ink and has
  * no frost, so it is read through the page's colour alone. One coat is enough

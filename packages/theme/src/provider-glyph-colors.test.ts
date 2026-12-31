@@ -6,7 +6,6 @@ import {
   PROVIDER_GLYPH_COLOR_FALLBACKS,
   PROVIDER_HISTORY_COLOR_FALLBACKS,
   PROVIDER_USAGE_COLOR_FALLBACKS,
-  providerGlyphColorForKind,
   providerHistoryColorForKind,
 } from "./provider-glyph-colors";
 import { getDefaultToken } from "./tokens";

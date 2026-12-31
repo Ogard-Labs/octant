@@ -48,7 +48,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { Ellipsis } from "../ui/icons";
 import { FileChangeCounts } from "./FileChangeMark";

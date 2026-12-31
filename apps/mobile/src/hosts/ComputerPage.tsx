@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { carriedByRelay, readRemoteSessionStanding } from "@octant/client-runtime";
-import { space, useTheme } from "../../design-system";
+import { space } from "../../design-system";
 import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { DeviceRevokePanel } from "../approvals/DeviceRevokePanel";
 import { MOBILE_COPY, mobileHostHealthLabel } from "../copy";
@@ -229,7 +229,6 @@ function SectionRows(
 ) {
   const { host, kind, onOpenSection, ready, refreshKey } = props;
   const sample = useMobileSession().environment.kind === "mock";
-  const { colors } = useTheme();
   // Read from the session, so a phone paired for less is not led to pages it
   // may not use, not even until the answer is there.
   const [person, setPerson] = useState(false);
@@ -302,7 +301,6 @@ function SampleComputer(props: {
   readonly host: MobileHostRegistration;
   readonly kind: Parameters<typeof mobileHostHealthLabel>[0];
 }) {
-  const { colors } = useTheme();
   return (
     <ListSection
       footer={MOBILE_COPY.settingsComputerSample}

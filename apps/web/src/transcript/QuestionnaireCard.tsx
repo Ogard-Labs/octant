@@ -25,7 +25,6 @@ import {
   type QuestionFileTarget,
 } from "./QuestionFiles";
 import { validateQuestionnaireAnswer } from "@octant/domain";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { AskAnswer, AskCardError, AskCardHead, useAskPlace } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Pencil, Rows2, Square } from "../ui/icons";

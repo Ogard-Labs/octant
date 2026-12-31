@@ -3,8 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { WorkspaceTab } from "@octant/contracts/shell";
 import { parseHexColor, relativeLuminance, type RgbChannels } from "@octant/theme/color";
-import { workspaceSurfaces } from "@octant/theme/contrast";
-import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { afterAll, describe, expect, it } from "vitest";
 import { throughGlass } from "./glassFilter.test-support";
 import { clearPaintedWindow, coat, paintWindow, type Coat } from "./paintedWindow.test-support";
@@ -13,10 +11,6 @@ import { USUAL_VEIL } from "./readingVeil";
 const styles = join(process.cwd(), "src");
 const read = (name: string): string => readFileSync(join(styles, name), "utf8");
 const flatten = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-
-/** The frame while only start screens are open: New thread's panes, or Home with nothing to list. */
-const START_SCREEN =
-  ".shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])";
 
 /** Every rule of every stylesheet the renderer ships, as its file, selector and body. */
 function everyRule(): ReadonlyArray<{

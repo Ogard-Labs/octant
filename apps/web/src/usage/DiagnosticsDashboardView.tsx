@@ -149,7 +149,6 @@ function TurnsOverTime(props: {
   const [readAt, setReadAt] = useState<number>();
   if (trend.length === 0) return null;
   const hourly = report.bucket === "hour";
-  const span = hourly ? "hour" : "day";
   // Two days a year apart would read alike, so a range over a new year says the year.
   const spansYears =
     new Date(trend[0]?.at ?? 0).getUTCFullYear() !==

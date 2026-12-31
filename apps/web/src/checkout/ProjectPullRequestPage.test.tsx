@@ -1059,7 +1059,7 @@ describe("the pull-request reading pane", () => {
     });
 
     await user.click(await screen.findByRole("tab", { name: /Changes/ }));
-    const notes = screen.getByRole("region", { name: "Line notes" });
+    expect(screen.getByRole("region", { name: "Line notes" })).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
@@ -1144,7 +1144,7 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    const notes = screen.getByRole("region", { name: "Line notes" });
+    expect(screen.getByRole("region", { name: "Line notes" })).toBeVisible();
     await user.type(screen.getByLabelText("Note"), "Why 42?");
     expect(screen.getByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
@@ -1171,7 +1171,7 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    const notes = screen.getByRole("region", { name: "Line notes" });
+    expect(screen.getByRole("region", { name: "Line notes" })).toBeVisible();
     await user.type(screen.getByLabelText("Note"), "Why 42?");
     await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
@@ -1242,7 +1242,7 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    const notes = screen.getByRole("region", { name: "Line notes" });
+    expect(screen.getByRole("region", { name: "Line notes" })).toBeVisible();
     await user.type(screen.getByLabelText("Note"), "Why 42?");
 
     // A push lands while the comment is still open: line 12 still exists, but
@@ -1309,7 +1309,7 @@ describe("the pull-request reading pane", () => {
     });
 
     await user.click(await screen.findByRole("tab", { name: /Changes/ }));
-    const notes = screen.getByRole("region", { name: "Line notes" });
+    expect(screen.getByRole("region", { name: "Line notes" })).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
@@ -2099,7 +2099,7 @@ describe("line comments on a GitLab merge request", () => {
     expect(within(review).queryByText(/line comments? for/)).toBeNull();
 
     await user.click(screen.getByRole("tab", { name: /Changes/ }));
-    const notes = screen.getByRole("region", { name: "Line notes" });
+    expect(screen.getByRole("region", { name: "Line notes" })).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
