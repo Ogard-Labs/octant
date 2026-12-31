@@ -3889,7 +3889,15 @@ describe("App", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Image" }));
 
     const generator = await screen.findByRole("region", { name: "Image generator" });
-    expect(await within(generator).findByRole("button", { name: "Create image" })).toBeEnabled();
+    // The page is the maker itself, ready for the first words.
+    await user.type(
+      await within(generator).findByRole("textbox", { name: "Image prompt" }),
+      "A harbor at dawn",
+    );
+    expect(within(generator).getByRole("button", { name: "Generate" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(within(generator).queryByText(/No image profile yet/)).not.toBeInTheDocument();
   });
 

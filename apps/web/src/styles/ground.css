@@ -312,9 +312,26 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --oct-sheet-column: linear-gradient(currentColor, currentColor);
 }
 
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .shell--sidebar-rail:not(
+    [data-octant-stage="page"],
+    :has(main.workspace[data-octant-start-only]:not([hidden]))
+  )
+  > .app-backdrop[data-placement="shell"]::before {
+  mask-image: none;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .shell--app-backdrop.shell-frame {
     --oct-sheet-column: linear-gradient(currentColor, currentColor);
+  }
+
+  .shell--sidebar-rail:not(
+      [data-octant-stage="page"],
+      :has(main.workspace[data-octant-start-only]:not([hidden]))
+    )
+    > .app-backdrop[data-placement="shell"]::before {
+    mask-image: none;
   }
 }
 

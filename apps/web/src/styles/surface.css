@@ -1503,10 +1503,25 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-meta);
 }
 
-/* The counts are a sentence, so they take the lines they need. In a narrow
+/* The counts are a sentence, longer than another page's line of state, so in a
+   narrower pane they stand under the greeting sooner, on one line. In a narrow
    window New thread is its mark alone, which leaves the greeting its name. */
-.home-page .surface-header__detail {
-  white-space: normal;
+@container surface-head (width < 800px) {
+  .home-page .surface-header__copy {
+    display: contents;
+  }
+
+  .home-page .surface-header__copy > .oct-page-title {
+    min-width: 0;
+    flex: 1 1 120px;
+    line-height: var(--oct-rail-button-h);
+  }
+
+  .home-page .surface-header__detail {
+    order: 1;
+    flex: 1 0 100%;
+    white-space: normal;
+  }
 }
 
 @container surface-head (width < 480px) {
