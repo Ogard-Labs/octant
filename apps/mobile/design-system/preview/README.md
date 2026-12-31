@@ -19,9 +19,11 @@ required. Stop the server with Ctrl-C.
   and unfolded upright) and an Android foldable. The frame sizes illustrate
   layouts; they are not device specifications.
 - **Wide windows:** on iPad and an unfolded foldable, the list and the thread
-  start their headers on one line and end on one line. Hide the list with the
-  button at the head of the thread, or drag the line beside it to resize. The
-  side panes open beside a thread where there is room, and over it otherwise.
+  start their headers on one line and end on one line. In the app a thread's bar
+  also folds to its title while you scroll back; here it stays open. Hide the
+  list with the button at the head of the thread, or drag the line beside it to
+  resize. The side panes open beside a thread where there is room, and over it
+  otherwise.
 - **Folding:** type a draft, choose **Simulate share from Photos**, scroll, then
   change posture. The open thread, place, draft, staged items and side pane
   stay.
