@@ -3337,10 +3337,16 @@ describe("useShellController", () => {
         inUse,
         asked: () => server.execute.mock.calls.length - before,
         /** Presses the panes in turn, then lets the host answer. */
-        press: async (...paneIds: ReadonlyArray<PaneId>) => {
+        press: async (...pressed: ReadonlyArray<PaneId | "split-second">) => {
           let answers!: Promise<ReadonlyArray<boolean>>;
           act(() => {
-            answers = Promise.all(paneIds.map((paneId) => result.current.activatePane(paneId)));
+            answers = Promise.all(
+              pressed.map(async (paneId) =>
+                paneId === "split-second"
+                  ? result.current.splitPane(second.paneId, "vertical").then(() => true)
+                  : result.current.activatePane(paneId),
+              ),
+            );
           });
           let said: ReadonlyArray<boolean> = [];
           await act(async () => {
@@ -3357,6 +3363,13 @@ describe("useShellController", () => {
       expect(await window.press(window.first, window.second)).toEqual([true, true]);
       expect(window.inUse()).toBe(String(window.second));
       expect(window.asked()).toBe(2);
+    });
+
+    it("goes to the pane pressed last, also after another change took the window elsewhere", async () => {
+      const window = await twoPanes();
+      const said = await window.press(window.first, "split-second", window.first);
+      expect(said).toEqual([true, true, true]);
+      expect(window.inUse()).toBe(String(window.first));
     });
 
     it("gives a second press on the same pane the host's own answer", async () => {
