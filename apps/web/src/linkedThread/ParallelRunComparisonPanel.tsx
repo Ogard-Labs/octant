@@ -58,11 +58,7 @@ function RunFiles({ entry }: { readonly entry: ParallelRunComparisonEntry }) {
           type="button"
           variant="link"
         >
-          {expanded
-            ? "Show fewer files"
-            : more === 1
-              ? "Show 1 more file"
-              : `Show ${more} more files`}
+          {expanded ? "Show fewer" : `Show ${more} more`}
         </OctantButton>
       ) : null}
     </>

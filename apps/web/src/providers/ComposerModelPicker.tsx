@@ -1749,7 +1749,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                   variant="bare"
                 >
                   <ChevronDown aria-hidden="true" size={16} />
-                  Show {hiddenRowCount} more {hiddenRowCount === 1 ? "model" : "models"}
+                  Show {hiddenRowCount} more
                 </OctantButton>
               )}
             </OctantListbox>

@@ -1240,7 +1240,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
         type="button"
         variant="bare"
       >
-        {showingAll ? "Show less" : `Show more (${String(foldedCount)})`}
+        {showingAll ? "Show less" : `Show ${String(foldedCount)} more`}
       </OctantButton>
     );
   // The fold sits outside the measured list: expanding a long list is what

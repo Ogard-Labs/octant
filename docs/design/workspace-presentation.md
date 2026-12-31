@@ -577,7 +577,7 @@ the Projects page and on its own page, whose Settings hold the colour. The row's
 offers Colour with an Automatic choice, and an archived Project cannot change it.
 The colour is identity, never status: it never stands in for a warning, a
 selection, or an activity mark. A folded list keeps the
-first eight rows and the active thread visible. **Show more (n)** counts
+first eight rows and the active thread visible. **Show N more** counts
 only hidden rows and becomes **Show less** when expanded. Omit both
 controls if folding would hide nothing.
 Under checkout headings each checkout folds its own list, so a worktree's
@@ -599,7 +599,7 @@ running thread is there and not in its group, and what is in no group stands und
 A group's look is an icon, an emoji or up to three letters. Folded, a group
 shows a mark for each state its threads are
 in, the working ones on the shelf among them, and keeps the open thread's row. A long group
-ends in **Show more (n)**.
+ends in **Show N more**.
 
 A thread is dragged by the sidebar's row drag. The dragged label says what letting go does ("Move
 to Release 2.4", "New group", "Remove from group"). While a drag is under way and every thread
