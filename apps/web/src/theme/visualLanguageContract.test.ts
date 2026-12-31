@@ -264,6 +264,8 @@ describe("the visual language", () => {
     expect(finger).toMatch(
       /::after \{\s*position: absolute;\s*inset: min\(0px, \(100% - var\(--oct-touch-min\)\) \/ 2\) var\(--touch-side, 0px\);/,
     );
+    // A run of tabs that scrolls would cut the area at its own edge.
+    expect(components).toMatch(/\.side-panel-bar__tabs\s*\) \{\s*height: var\(--oct-touch-min\);/);
     // Rows in a list touch, so one's clear area would lie over the next.
     expect(finger).toContain('[data-slot="listbox-option"]');
     expect(readFileSync(join(webRoot, "styles/octant-bridge.css"), "utf8")).toMatch(

@@ -2260,6 +2260,18 @@ html[data-octant-window-inactive="true"] .octant-slider-field {
 }
 /* What opens a whole row or a part of a page is as tall as the finger needs. */
 @media (pointer: coarse) {
+  /* A run of tabs that scrolls sideways cuts what stands out of it, so it takes
+     the room above and below itself, and gives it back outside. */
+  html
+    :is(
+      .pr-detail__bar-lead > [role="tablist"],
+      .dock-tile__lead .panel-tabs,
+      .side-panel-bar__tabs
+    ) {
+    height: var(--oct-touch-min);
+    margin-block: calc(-1 * var(--oct-space-2));
+    overflow-y: hidden;
+  }
   html
     :is(
       .turn-activity__disclosure > summary,
