@@ -213,6 +213,15 @@
   background: color-mix(in oklab, var(--diff-ink) 22%, transparent);
 }
 
+/* The system paints a mark in its own pair, but not the coloured words inside. */
+@media (forced-colors: active) {
+  .unified-diff__code mark,
+  .unified-diff__code mark * {
+    background: Mark;
+    color: MarkText;
+  }
+}
+
 .unified-diff__line[data-kind="added"] {
   --diff-ink: var(--oct-success-fg);
   background: var(--unified-diff-added);

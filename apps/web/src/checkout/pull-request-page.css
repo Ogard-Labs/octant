@@ -1756,3 +1756,16 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Both are drawn by a fill alone, which is dropped here. */
+@media (forced-colors: active) {
+  .pr-detail__split,
+  .pr-detail__ask {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  .pr-detail__ask:focus-within {
+    outline: 2px solid Highlight;
+  }
+}

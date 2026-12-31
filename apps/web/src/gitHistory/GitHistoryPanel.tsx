@@ -353,6 +353,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
                           setSelected(commit.oid);
                         }}
                         title={commit.subject}
+                        aria-current={selected === commit.oid ? "true" : undefined}
                         aria-label={`Open commit ${commit.oid.slice(0, 7)}: ${commit.subject}`}
                       >
                         <CommitCells
