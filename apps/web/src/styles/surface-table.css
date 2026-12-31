@@ -115,15 +115,15 @@
 }
 
 /* The cells every table shares (surface/SurfaceTableCells.tsx). What leads a
-   row stands in one 20px column, whatever it shows: a Project's mark, a
+   row stands in one 16px column, whatever it shows: a Project's mark, a
    provider's logo or the icon of a kind. */
 .surface-table__mark {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
   color: var(--oct-muted);
 }
 
@@ -131,7 +131,7 @@
 .surface-table__lead {
   display: flex;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
   min-width: 0;
 }
 

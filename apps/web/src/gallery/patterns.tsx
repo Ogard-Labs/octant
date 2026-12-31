@@ -142,7 +142,7 @@ function PageTable() {
             >
               <span className="surface-table__lead">
                 <LeadingMark>
-                  <ProjectMark name={project} projectId={project} size={20} />
+                  <ProjectMark name={project} projectId={project} size={16} />
                 </LeadingMark>
                 <span className="surface-table__text">
                   <span className="oct-row-label surface-table__label">{name}</span>

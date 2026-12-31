@@ -250,6 +250,7 @@
    rather than after it, so those end every row on one edge. */
 .home-section__end {
   display: inline-flex;
+  margin-inline-start: var(--oct-space-1);
   align-items: center;
   gap: var(--oct-space-2);
   white-space: nowrap;

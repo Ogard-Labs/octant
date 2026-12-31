@@ -2050,7 +2050,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--oct-space-3);
+  column-gap: var(--oct-space-2);
   padding: var(--oct-space-1) var(--oct-surface-row-out);
 }
 
