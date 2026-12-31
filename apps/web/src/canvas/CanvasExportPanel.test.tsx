@@ -8,7 +8,7 @@ import {
 } from "@octant/contracts/canvas-export";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
 import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasExportPanel, type CanvasExportPanelProps } from "./CanvasExportPanel";
@@ -1248,8 +1248,14 @@ describe("CanvasExportPanel", () => {
     expect(deck).toHaveTextContent("1. Review");
     deck.focus();
     await user.keyboard("{Enter}");
-    await screen.findByRole("option", { name: "2. Review" });
-    await user.keyboard("{End}{Enter}");
+    const last = await screen.findByRole("option", { name: "2. Review" });
+    // The list takes the keys once it has marked the deck in use.
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "1. Review" })).toHaveAttribute("data-highlighted"),
+    );
+    await user.keyboard("{End}");
+    await waitFor(() => expect(last).toHaveAttribute("data-highlighted"));
+    await user.keyboard("{Enter}");
     expect(deck).toHaveTextContent("2. Review");
     expect(screen.queryByText(unsupported)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Review copy" }));
