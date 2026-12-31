@@ -32,6 +32,7 @@ export type GroundPicture =
   | "soft-glow"
   | "soft-graphite"
   | "soft-sunset"
+  | "signal"
   | "atmosphere"
   | GroundPattern
   | "custom"

@@ -3757,6 +3757,7 @@
   "Sign-in status is unavailable. Check sign-in or cancel this attempt when the host is available.": "Anmeldestatus nicht verfügbar. Prüfe die Anmeldung oder brich ab, wenn der Host erreichbar ist.",
   "Sign-out failed.": "Abmelden fehlgeschlagen.",
   "Sign-out is not confirmed. Finish signing out when the host is available.": "Abmeldung nicht bestätigt. Schließe sie ab, wenn der Host erreichbar ist.",
+  "Signal": "Signal",
   "Signature, with a background of its own": "Signatur, mit eigenem Hintergrund",
   "Signed in": "Angemeldet",
   "Signed in through {0}": "Angemeldet über {0}",

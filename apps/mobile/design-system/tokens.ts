@@ -42,6 +42,7 @@ const PICTURE_PEAK: Readonly<
   "soft-glow": { light: "#abcdff", dark: "#25717d" },
   "soft-graphite": { light: "#dad9df", dark: "#3c3b41" },
   "soft-sunset": { light: "#f6bacc", dark: "#efa63d" },
+  signal: { light: "#0d1427", dark: "#f8ffff" },
   atmosphere: { light: "#d1d1d1", dark: "#ffffff" },
 };
 /** A person's own photo may hold black or white. */

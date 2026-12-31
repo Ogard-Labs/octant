@@ -7,8 +7,10 @@ import { ThemeProvider } from "../../design-system/theme";
 import {
   DEFAULT_APPEARANCE,
   MAX_CUSTOM_THEMES,
+  parseAppearancePreferences,
   type AppearancePreferences,
 } from "./AppearanceStore";
+import { BACKGROUND_OPTIONS } from "./lookOptions";
 import type { MobileCustomTheme } from "../../design-system";
 
 const state = vi.hoisted(() => {
@@ -209,6 +211,15 @@ describe("the Appearance page", () => {
     const own = renderPanel({});
     expect(own.find("mobile-appearance-picture-custom")).not.toBeNull();
     expect(own.find("theme-source")).not.toBeNull();
+  });
+
+  it("remembers every background it offers after a restart", async () => {
+    const { press } = renderPanel({});
+    for (const { id } of BACKGROUND_OPTIONS) {
+      await press(`mobile-appearance-picture-${id}`);
+      expect(state.setPicture).toHaveBeenLastCalledWith(id);
+      expect(parseAppearancePreferences(JSON.stringify({ picture: id })).picture).toBe(id);
+    }
   });
 
   it("links the current interface size and hides effects without a picture", async () => {

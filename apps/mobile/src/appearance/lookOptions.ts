@@ -27,6 +27,7 @@ export const BACKGROUND_OPTIONS: ReadonlyArray<{
   { id: "soft-glow", label: MOBILE_COPY.backgroundPictureSoftGlow },
   { id: "soft-graphite", label: MOBILE_COPY.backgroundPictureSoftGraphite },
   { id: "soft-sunset", label: MOBILE_COPY.backgroundPictureSoftSunset },
+  { id: "signal", label: MOBILE_COPY.backgroundPictureSignal },
   { id: "atmosphere", label: MOBILE_COPY.backgroundPictureAtmosphere },
 ];
 

@@ -146,6 +146,7 @@ export function pictureOpacity(peak: string, regions: GroundRegions): number {
  */
 const TOP_LIFT: Readonly<Partial<Record<GroundPicture, number>>> = {
   plain: 0,
+  signal: 0,
   "pattern-horizon": 0,
   "pattern-waves": 0.25,
   "pattern-topo": 0.45,

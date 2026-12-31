@@ -184,7 +184,8 @@ Settings, in the order the page has them:
   accent for the phone's scheme. Keep the phone's own colours as the fallback.
 - **Accent:** Colour (default) / Mono when using this phone's colours
 - **Background:** Plain, the workspace (default), a pattern in the theme's
-  colours, a bundled picture, or the person's photo
+  colours, a bundled picture (Soft glow, Graphite, Sunset, Signal or
+  Atmosphere), or the person's photo
 - **Effect:** Off, Pixelate, Dither, Halftone, Scanlines or ASCII, with their
   size and tones
 - **Light and dark:** System (default) / Light / Dark
