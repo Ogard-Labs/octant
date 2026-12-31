@@ -282,8 +282,10 @@ html:not([data-octant-theme-mode="light"]) .artifact-preview[data-paper="light"]
 }
 
 @container page-list (width < 560px) {
+  /* An artifact stays one line, in the columns it has when there is more room. */
   .artifact-list .page-row__open {
-    flex-wrap: nowrap;
+    display: flex;
+    gap: var(--oct-space-3);
     padding-block: 0;
   }
 
@@ -297,11 +299,14 @@ html:not([data-octant-theme-mode="light"]) .artifact-preview[data-paper="light"]
 
   .artifact-list .artifact-row__kind {
     width: 88px;
+    margin-inline-start: 0;
   }
 
   /* The kinds keep one line down the list whatever each row says after them. */
   .artifact-list .page-row__age {
     min-width: 64px;
+    order: 0;
+    margin-inline-start: 0;
   }
 
   .artifact-row__share {
