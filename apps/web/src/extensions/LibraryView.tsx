@@ -22,7 +22,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type FormEvent,
   type ReactNode,
   type RefObject,
@@ -38,7 +37,6 @@ import {
 } from "../settings/primitives";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -47,7 +45,6 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
-import { connectorLogoInks } from "../theme/connectorBrandColors";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectionStatus, connectionNeedsAttention } from "./ConnectionStatus";
@@ -734,7 +731,7 @@ function LibraryRow(props: LibraryRowProps) {
             On
           </span>
         ) : (
-          <OctantStatusChip tone="neutral">{item.stateLabel}</OctantStatusChip>
+          <span className="oct-meta">{item.stateLabel}</span>
         )}
       </span>
     </article>
@@ -748,7 +745,7 @@ const OWN_LETTERS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * Two letters, so "Stripe", "Sentry" and "Supabase" are three different tiles.
+ * Two letters, so "Stripe", "Sentry" and "Supabase" are three different marks.
  * Google's apps share their first word, so theirs come from the app's own name:
  * Drive and Docs were both "Gd".
  */
@@ -769,18 +766,9 @@ export function monogramFor(name: string): string {
   return `${text.slice(0, 1).toLocaleUpperCase()}${text.slice(1).toLocaleLowerCase()}`;
 }
 
-function logoInkStyle(connectorId: string): CSSProperties {
-  const inks = connectorLogoInks(connectorId);
-  return {
-    ...(inks.light === undefined ? {} : { "--library-logo-light": inks.light }),
-    ...(inks.dark === undefined ? {} : { "--library-logo-dark": inks.dark }),
-  } as CSSProperties;
-}
-
 export function LibraryMark(props: { readonly item: LibraryItem }) {
   const { item } = props;
-  // Logos fill the tile. The fallback server icon keeps its native 16px size.
-  const size = 20;
+  const size = 16;
   const logo = item.connectorId === undefined ? undefined : CONNECTOR_LOGOS[item.connectorId];
   let mark: ReactNode;
   if (item.providerLogo !== undefined) {
@@ -791,7 +779,6 @@ export function LibraryMark(props: { readonly item: LibraryItem }) {
         aria-hidden="true"
         className="library__logo"
         focusable="false"
-        style={logoInkStyle(item.connectorId ?? "")}
         height={size}
         viewBox="0 0 24 24"
         width={size}
@@ -806,7 +793,7 @@ export function LibraryMark(props: { readonly item: LibraryItem }) {
       </span>
     );
   } else {
-    mark = <Monitor aria-hidden="true" size={16} />;
+    mark = <Monitor aria-hidden="true" size={size} />;
   }
   return (
     <span className="library__mark" data-logo={logo === undefined ? "none" : "mark"}>
@@ -1150,7 +1137,11 @@ function LibraryDetail(props: LibraryDetailProps) {
   const keyErrorId = `${titleId}-key-error`;
   const keyFormId = `${titleId}-key-form`;
   const authority = item.authority;
+  // A server whose one ability is its own description would say it twice.
   const abilities = item.abilities;
+  const summary = abilities.includes(item.summary?.replace(/\.$/, "") ?? "")
+    ? undefined
+    : item.summary;
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
   const google =
@@ -1222,9 +1213,7 @@ function LibraryDetail(props: LibraryDetailProps) {
         }
         titleId={titleId}
       />
-      {item.summary === undefined ? null : (
-        <p className="library-detail__summary">{item.summary}</p>
-      )}
+      {summary === undefined ? null : <p className="library-detail__summary">{summary}</p>}
       {props.options.length === 0 ? null : (
         <section aria-label="Other connection options" className="library-detail__review">
           <h4 className="library-detail__label">Other connection options</h4>

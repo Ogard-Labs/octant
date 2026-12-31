@@ -79,6 +79,7 @@ import { HideAccountIdentitiesSettings } from "../settings/HideAccountIdentities
 import { ComposerSendKeySettings } from "../settings/ComposerSendKeySettings";
 import { MarkdownAsYouTypeSettings } from "../settings/MarkdownAsYouTypeSettings";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   isSettingsSectionAvailable,
@@ -279,7 +280,7 @@ import {
   PackageDownloadSettings,
 } from "../settings/PackageDownloadSettings";
 import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings";
-import { SettingsPageBarPlace } from "../settings/SettingsPageBar";
+import { InSettingsPageBar, SettingsPageBarPlace } from "../settings/SettingsPageBar";
 import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import {
@@ -3781,31 +3782,27 @@ function UsageSettingsSection(props: {
     return () => onRowsShownChange(true);
   }, [onRowsShownChange, rowsShown]);
   // Diagnostics reads the same host as Octant records, so it is always offered.
-  const sourceControl = (
-    <OctantToggleGroup<"provider" | "octant" | "diagnostics">
-      aria-label="Usage source"
-      className="usage-source"
-      value={[source]}
-      onValueChange={(values) => {
-        const next = values[0];
-        if (next !== undefined) setSource(next);
-      }}
-    >
-      {props.historyClient === undefined ? null : (
-        <OctantToggleGroupItem value="provider">Spending</OctantToggleGroupItem>
-      )}
-      <OctantToggleGroupItem value="octant">Requests</OctantToggleGroupItem>
-      <OctantToggleGroupItem value="diagnostics">Turn health</OctantToggleGroupItem>
-    </OctantToggleGroup>
-  );
   return (
     <div className="settings-usage-stack" id="settings-usage">
+      <InSettingsPageBar>
+        <OctantTabs
+          onValueChange={(value) => setSource(value as "provider" | "octant" | "diagnostics")}
+          value={source}
+        >
+          <OctantTabsList aria-label="Usage source" className="settings-view__parts">
+            {props.historyClient === undefined ? null : (
+              <OctantTabsTab value="provider">Spending</OctantTabsTab>
+            )}
+            <OctantTabsTab value="octant">Requests</OctantTabsTab>
+            <OctantTabsTab value="diagnostics">Turn health</OctantTabsTab>
+          </OctantTabsList>
+        </OctantTabs>
+      </InSettingsPageBar>
       {source === "diagnostics" ? (
         <TurnDiagnosticsWorkspace
           client={props.client}
           embedded
           scope={props.scope}
-          sourceControl={sourceControl}
           {...(props.providers === undefined ? {} : { providers: props.providers })}
           {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
         />
@@ -3814,17 +3811,11 @@ function UsageSettingsSection(props: {
           client={props.historyClient}
           embedded
           onOpenProviders={props.onOpenProviders}
-          sourceControl={sourceControl}
           {...(props.limits === undefined ? {} : { limits: props.limits })}
         />
       ) : (
         <>
-          <UsageDashboard
-            client={props.client}
-            scope={props.scope}
-            showHeading={false}
-            sourceControl={sourceControl}
-          />
+          <UsageDashboard client={props.client} scope={props.scope} showHeading={false} />
           {props.limits}
         </>
       )}

@@ -227,6 +227,7 @@
    line under it from edge to edge. */
 .settings-view__page-bar {
   --octant-button-h: var(--oct-rail-button-h);
+  --octant-field-h: var(--oct-rail-button-h);
   display: flex;
   min-height: calc(var(--oct-pane-header-h) + 1px);
   flex-wrap: wrap;
@@ -337,6 +338,12 @@
    room for it, and holds its place while the page scrolls. */
 .settings-view__outline {
   display: none;
+}
+
+/* Usage is figures and charts beside each other, so it takes the wide column
+   as soon as the page holds it. */
+.settings-view__content:has(.settings-usage-stack) {
+  --oct-settings-reading-width: 880px;
 }
 
 @container settings-page (min-width: 1240px) {
@@ -1179,16 +1186,6 @@
   justify-self: stretch;
 }
 
-/* The name of a field the row's own title does not name, over the field as in
-   a form: on the line it took a hundred pixels from the row's sentence. */
-.settings-view .setadd > label {
-  width: auto;
-  justify-self: stretch;
-  color: var(--oct-muted);
-  font-size: var(--oct-type-row-label);
-  font-weight: 400;
-}
-
 .setadd__line {
   display: flex;
   align-items: center;
@@ -1239,6 +1236,31 @@
 
   .settings-view .setrow-control [data-slot="toggle-group"] {
     max-inline-size: 100%;
+  }
+}
+
+/* A field, a select and a button need more of the line than a field and its
+   button: they go under the sentence sooner, before the name is a column of
+   single words. */
+@container settings-content (max-width: 660px) {
+  .setrow:has(> .setrow-control > .setadd > .setadd__line > .contents) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .setrow:has(> .setrow-control > .setadd > .setadd__line > .contents) > .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    margin-top: var(--oct-space-3);
+  }
+
+  .setadd:has(> .setadd__line > .contents) {
+    justify-items: start;
+  }
+
+  .setadd__line:has(> .contents) {
+    flex-wrap: wrap;
   }
 }
 
@@ -4000,7 +4022,18 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .settings-panel__body .settings-fact-list__row {
-  padding-inline: 0;
+  min-height: 0;
+  padding: var(--oct-space-2) 0;
+}
+
+/* A fact is a row like the settings beside it: its name in the label's ink. */
+.settings-view .settings-panel__body .settings-fact-list dt {
+  color: var(--octant-text-primary);
+  font-size: var(--oct-type-row-label);
+}
+
+.settings-view .settings-panel__body .settings-fact-list dd {
+  color: var(--oct-fg-2);
 }
 
 /* A hairline between rows, on the rows' text edge: inset from a box's edges
@@ -4124,6 +4157,12 @@ html[data-octant-increased-contrast="true"]
 
 /* Inline row notices, release/channel notes, and disclosures inside a group
    share the rows' inset and 12px block rhythm. */
+/* A notice's button stands on the middle of its first line, so a short notice
+   is one level row like the rows round it. */
+.settings-view .callout--row > .callout__actions {
+  margin-block: calc((1lh - var(--oct-settings-control-height)) / 2);
+}
+
 :is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .callout--row {
   margin: 0;
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
@@ -4595,42 +4634,10 @@ html[data-octant-increased-contrast="true"]
   overflow: visible;
 }
 
-/* The read's state line rides in the 24px between the toolbar and Overview,
-   on one line, as it does on the standalone page. Drawn in flow, its empty
-   paragraph and the toolbar's own padding left about 60px of nothing above
-   Overview (maintainer request, 2026-11-29). */
 .settings-view .provider-history__content {
   width: 100%;
-  padding: var(--oct-space-6) 0 0;
-  gap: var(--oct-space-6);
-}
-
-/* Give a non-empty status line clean breathing room above Overview so it never
-   touches the section heading while keeping the compact 24px rhythm at rest. */
-.settings-view .provider-history__content:has(> .provider-history__status[data-holds="something"]) {
-  padding-top: calc(var(--oct-space-6) + var(--oct-space-5));
-}
-
-.settings-view .provider-history__status {
-  top: var(--oct-space-2);
-  inset-inline: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.settings-view .provider-history__header {
   padding: 0;
-  border-bottom: 0;
-}
-
-.settings-view .provider-history__totals.settings-panel__body {
-  gap: var(--oct-space-4);
-}
-
-.settings-view .provider-history__breakdown .provider-history__table-scroll {
-  margin-inline: calc(-1 * var(--oct-settings-row-inset));
-  padding-inline: var(--oct-settings-row-inset);
+  gap: var(--oct-settings-section-gap);
 }
 
 /* Provider limits is a SurfaceSection on the standalone Usage page; inside
@@ -4638,7 +4645,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .provider-limits > .oct-section-label,
 .settings-view .provider-limits > .surface-section__head > .oct-section-label {
   margin: 0;
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
 }
@@ -5043,8 +5050,23 @@ html[data-octant-increased-contrast="true"]
   overflow-wrap: anywhere;
 }
 
-.remote-setup__choices {
+/* The three choices share the row's whole width, so the tray ends where the
+   rows under it end. */
+.settings-view .remote-setup__choices {
+  width: 100%;
   flex-wrap: wrap;
+}
+
+.settings-view .remote-setup__choices > * {
+  flex: 1 1 auto;
+}
+
+/* Three choices of a sentence each are a line or a column, never two and one. */
+@container settings-content (max-width: 660px) {
+  .settings-view .remote-setup__choices {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .remote-setup__details {
@@ -5452,6 +5474,21 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
 }
 
+/* A service is a thing a person added and opens, so it stands as tall and as
+   heavy as the row that adds one. */
+.web-search-settings__services .crow__line {
+  min-height: var(--oct-settings-section-row-h);
+}
+
+.web-search-settings__services .crow__name {
+  font-weight: var(--oct-weight-medium);
+}
+
+.web-search-settings__services .crow__meta {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .web-search-settings__detail {
   display: grid;
   gap: var(--oct-space-2);
@@ -5732,19 +5769,15 @@ html[data-octant-increased-contrast="true"]
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-3);
   padding-block: var(--oct-space-5);
   border-block: 1px solid var(--oct-hairline);
 }
 
 .setpage-empty__mark {
   display: grid;
-  width: 40px;
-  height: 40px;
   place-items: center;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-2);
-  color: var(--oct-fg);
+  color: var(--oct-fg-2);
 }
 
 .setpage-empty__brands {

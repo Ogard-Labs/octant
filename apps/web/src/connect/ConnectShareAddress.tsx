@@ -4,9 +4,8 @@ import type { CanvasPublicLinkSettings } from "@octant/contracts/canvas-public-s
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { useEffect, useState } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
-import { SettingRow, SettingsState } from "../settings/primitives";
+import { SettingRow, SettingsState, SettingsStateWord } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 
 /**
  * Offers the share service beside Octant Connect as where public links go. The
@@ -80,7 +79,7 @@ export function ConnectShareAddress(props: {
         settingId="connect-share"
       >
         {inUse ? (
-          <OctantStatusChip tone="positive">In use</OctantStatusChip>
+          <SettingsStateWord tone="ok">In use</SettingsStateWord>
         ) : (
           <OctantButton
             disabled={busy}

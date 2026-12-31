@@ -104,7 +104,7 @@ describe("named command review", () => {
     ).toEqual([
       ["Cancel command", "ghost"],
       ["Deny", "ghost"],
-      ["Approve one run", "solid"],
+      ["Approve one run", "ask"],
     ]);
   });
   it("shows the fixed recipient and account, and discards an old execution response after switching task", async () => {

@@ -866,6 +866,8 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "zen-requests", waitFor: ".zen-el .ask-card", measureAt: SMALL_DESKS },
   // Usage on a plan: requests were counted and none has a price.
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
+  // Turn health with a week of turns: its tables are the widest on the page.
+  { id: "settings-usage-health", measureAt: [NARROW] },
   // Threads with the rows a computer's own thread settings draw, Access first.
   { id: "settings-threads-access", measureAt: [NARROW] },
   // The search services a person added, with the row that adds one more.

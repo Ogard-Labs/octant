@@ -204,17 +204,6 @@
   max-width: 100%;
 }
 
-/* What a Usage tab offers beside the tabs stands at the toolbar's end and wraps
-   as one: on a narrow page the period stayed on the tabs' line while the
-   measure and Refresh went to a line of their own. */
-.usage-toolbar__end {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: inherit;
-  margin-inline-start: auto;
-}
-
 .usage-table-scroll {
   min-width: 0;
   overflow-x: auto;

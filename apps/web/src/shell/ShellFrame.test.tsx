@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { cloneElement, useState } from "react";
 import {
   NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT,
   NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH,
@@ -400,6 +400,23 @@ describe("ShellFrame", () => {
       });
       expect(shell?.hasAttribute("data-octant-sidebar-sliding")).toBe(false);
       expect(shell?.querySelector("[data-octant-sidebar-ghost]")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("stands still while Settings is beside it, whose list stays where it is", () => {
+    stubWindowMedia(false);
+    try {
+      const inSettings = (collapsed: boolean) =>
+        cloneElement(frameFor(collapsed, 232), { settingsBeside: true });
+      const { container, rerender } = render(inSettings(false));
+      const shell = container.querySelector(".shell-frame");
+      for (const collapsed of [true, false]) {
+        rerender(inSettings(collapsed));
+        expect(shell?.hasAttribute("data-octant-sidebar-sliding")).toBe(false);
+        expect(shell?.querySelector("[data-octant-sidebar-ghost]")).toBeNull();
+      }
     } finally {
       vi.unstubAllGlobals();
     }

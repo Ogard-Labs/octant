@@ -357,7 +357,7 @@ describe("Local provider usage history", () => {
     );
     await screen.findByRole("heading", { name: /\$|K|—/ });
 
-    for (const name of ["Usage overview", "Token totals", "Usage breakdown"]) {
+    for (const name of ["Usage by day", "Tokens by type", "Usage breakdown"]) {
       expect(screen.getByRole("region", { name })).toHaveClass("settings-card-section--open");
     }
     expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
@@ -401,7 +401,7 @@ describe("Local provider usage history", () => {
       .mockImplementationOnce(() => continuation);
     render(<ProviderUsageHistoryWorkspace client={{ load }} />);
 
-    expect(await screen.findByText(/sessions so far/)).toBeVisible();
+    expect(await screen.findByText(/Sessions? so far/)).toBeVisible();
   });
 
   /** The scale's figures from the foot up. The baseline is zero and has none. */
@@ -1009,12 +1009,12 @@ describe("Local provider usage history", () => {
     render(<ProviderUsageHistoryWorkspace client={{ load: async () => history() }} />);
     await screen.findByRole("heading", { name: "$1.25" });
     expect(screen.queryByText(/not a subscription invoice/)).toBeNull();
-    expect(screen.queryByText(/Local provider history · this computer/)).toBeNull();
+    expect(screen.queryByText(/What your providers recorded/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "About these costs" }));
     expect(await screen.findByText(/not a subscription invoice/)).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "About this history" }));
-    expect(await screen.findByText(/Local provider history · this computer/)).toBeVisible();
+    expect(await screen.findByText(/What your providers recorded/)).toBeVisible();
   });
 
   it("opens at the host's last reading and keeps it until the fresh read completes", async () => {

@@ -43,6 +43,12 @@ export interface ShellFrameProps {
   readonly splitPrimaryMinimum?: number | undefined;
   readonly sidebar: ReactNode;
   readonly sidebarCollapsed?: boolean;
+  /**
+   * Settings stands beside the sidebar. Its list of pages only changes owner
+   * when the sidebar is hidden or shown, so nothing slides: a copy of the
+   * sidebar passed over the list that stood still.
+   */
+  readonly settingsBeside?: boolean;
   /** True while the narrow-viewport sidebar overlay drawer covers the workspace. */
   readonly sidebarDrawerOpen?: boolean;
   /** A collapsed sidebar stays as its icon rail rather than leaving nothing. */
@@ -144,7 +150,10 @@ function sidebarMaySlide(): boolean {
  * the sidebar's edge or a window resize changes widths without it, so they stay
  * glued to the pointer.
  */
-function useSidebarSliding(collapsed: boolean): {
+function useSidebarSliding(
+  collapsed: boolean,
+  still: boolean,
+): {
   readonly sliding: boolean;
   readonly settle: () => void;
 } {
@@ -152,7 +161,7 @@ function useSidebarSliding(collapsed: boolean): {
   const [seenCollapsed, setSeenCollapsed] = useState(collapsed);
   if (seenCollapsed !== collapsed) {
     setSeenCollapsed(collapsed);
-    if (sidebarMaySlide()) setSliding(true);
+    if (!still && sidebarMaySlide()) setSliding(true);
   }
   useEffect(() => {
     if (!sliding) return undefined;
@@ -313,7 +322,10 @@ export function ShellFrame(props: ShellFrameProps) {
       (props.backdrop !== undefined || props.welcomeGround !== undefined),
   );
   useWorkspaceWidthVariable(workspaceLayerRef, props.standaloneSurface === undefined);
-  const { sliding, settle } = useSidebarSliding(props.sidebarCollapsed === true);
+  const { sliding, settle } = useSidebarSliding(
+    props.sidebarCollapsed === true,
+    props.settingsBeside === true,
+  );
   useClosingSidebarCopy(shellRef, props.sidebarCollapsed === true, sliding);
   // Toggling Navigator, the sidebar, or the dock can translate a native Browser
   // viewport horizontally without resizing it; signal native surfaces to re-read

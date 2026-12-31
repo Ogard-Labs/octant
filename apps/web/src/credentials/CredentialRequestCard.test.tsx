@@ -27,7 +27,7 @@ describe("credential card", () => {
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Decline", "ghost"],
-      ["Check access", "solid"],
+      ["Check access", "ask"],
     ]);
   });
   it("submits from the keyboard once and clears the masked input", async () => {

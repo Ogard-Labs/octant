@@ -574,7 +574,11 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                       className="extensions-settings__summary"
                       role="status"
                     >
-                      <span>{standaloneSkillSummary.available} available</span>
+                      {/* With every skill available and on the page the list says it itself. */}
+                      {standaloneSkillSummary.available ===
+                      visibleStandaloneSkills.length ? null : (
+                        <span>{standaloneSkillSummary.available} available</span>
+                      )}
                       {standaloneSkillSummary.needsReview === 0 ? null : (
                         <span>{standaloneSkillSummary.needsReview} need review</span>
                       )}
@@ -823,15 +827,6 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
             Use this source
           </OctantButton>
         ) : null}
-        <OctantSwitch
-          checked={skill.desiredEnabled}
-          disabled={enableDisabled}
-          {...(enableDisabled && !props.busy
-            ? { disabledReason: "This skill cannot load, so it cannot be turned on." }
-            : {})}
-          label={`Enable ${skill.displayName}`}
-          onCheckedChange={(checked) => void props.onDesired(checked)}
-        />
         <OctantIconButton
           aria-expanded={detailsOpen}
           label={`${detailsOpen ? "Hide" : "Show"} details for ${skill.displayName}`}
@@ -844,6 +839,15 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
             <ChevronDown aria-hidden="true" size={16} />
           )}
         </OctantIconButton>
+        <OctantSwitch
+          checked={skill.desiredEnabled}
+          disabled={enableDisabled}
+          {...(enableDisabled && !props.busy
+            ? { disabledReason: "This skill cannot load, so it cannot be turned on." }
+            : {})}
+          label={`Enable ${skill.displayName}`}
+          onCheckedChange={(checked) => void props.onDesired(checked)}
+        />
       </span>
       {skill.description === undefined ? null : <p className="extcard-desc">{skill.description}</p>}
       {detailsOpen ? (

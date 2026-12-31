@@ -25,9 +25,10 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { readableModelId } from "../providers/providerModelLabel";
 import { HistorySwatch, ProviderUsageHistoryChart } from "./ProviderUsageHistoryChart";
+import { UsageBarTools, UsageFigure, UsageFigures, UsagePlanFigure } from "./UsageFigures";
 import { UsageInfoMark } from "./UsageInfoMark";
 import { UsageTokenBar } from "./UsageTokenBar";
-import { SettingsEmptyRow, SettingsSection } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import "./providerUsageHistory.css";
 import "./usageWorkspace.css";
 
@@ -178,85 +179,99 @@ export function ProviderUsageHistoryWorkspace(props: {
         See plan limits
       </OctantButton>
     ) : undefined;
+  // The period and the measure are selects, not a second row of tabs.
+  const tools = (
+    <>
+      {activeView === "limits" ? null : (
+        <UsageInfoMark label="About this history">
+          {`What your providers recorded on this computer, in Octant or outside it. It is not added to Octant’s own ledger.`}
+        </UsageInfoMark>
+      )}
+      {activeView === "limits" ? null : (
+        <OctantSelectField
+          aria-label="Usage period"
+          className="provider-history__select"
+          onValueChange={(value) => {
+            const next = USAGE_HISTORY_RANGES.find((item) => item.value === value);
+            if (next !== undefined) setRange(next.value);
+          }}
+          options={USAGE_HISTORY_RANGES.map((item) => ({ id: item.value, label: item.label }))}
+          value={range}
+        />
+      )}
+      <OctantSelectField
+        aria-label="Usage measure"
+        className="provider-history__select"
+        onValueChange={(value) => {
+          if (value === "cost" || value === "tokens" || value === "limits") setView(value);
+        }}
+        options={[
+          { id: "cost", label: "Cost" },
+          { id: "tokens", label: "Tokens" },
+          ...(props.limits === undefined ? [] : [{ id: "limits", label: "Limits" }]),
+        ]}
+        value={activeView}
+      />
+      {activeView === "limits" ? null : (
+        <>
+          <OctantButton
+            aria-label="Refresh provider history"
+            disabled={busy}
+            variant="ghost"
+            size="icon"
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            <RefreshCw aria-hidden="true" size={16} />
+          </OctantButton>
+        </>
+      )}
+    </>
+  );
+  const costSources =
+    metric === "cost" &&
+    cost?.apiEstimateUsd !== undefined &&
+    cost.providerRecordedUsd !== undefined ? (
+      <OctantToggleGroup<HistoryCostBasis>
+        aria-label="Cost source"
+        value={[costBasis]}
+        onValueChange={(values) => {
+          const next = values[0];
+          if (next !== undefined) setBasis(next);
+        }}
+      >
+        <OctantToggleGroupItem value="apiEstimateUsd">API estimate</OctantToggleGroupItem>
+        <OctantToggleGroupItem value="providerRecordedUsd">Recorded cost</OctantToggleGroupItem>
+      </OctantToggleGroup>
+    ) : undefined;
   return (
     <section className="provider-history" aria-label="Local provider usage history">
-      <header
-        className="provider-history__header"
-        {...(props.embedded === true ? { "data-embedded": "true" } : {})}
-      >
-        <div className="provider-history__heading">
-          {props.embedded === true ? null : props.onBack === undefined ? null : (
-            <OctantButton
-              onClick={props.onBack}
-              variant="ghost"
-              size="icon"
-              aria-label="Back to app"
-            >
-              <ArrowLeft aria-hidden="true" size={16} />
-            </OctantButton>
-          )}
-          {props.embedded === true ? null : <h2>Usage</h2>}
-          {props.sourceControl}
-          {/* The period and the measure are selects at the toolbar's end, as
-              the filters of Turn health are: as a second row of segmented
-              controls they read as more tabs under the tabs. */}
-          <div className="usage-toolbar__end">
-            {activeView === "limits" ? null : (
-              <OctantSelectField
-                aria-label="Usage period"
-                className="provider-history__select"
-                onValueChange={(value) => {
-                  const next = USAGE_HISTORY_RANGES.find((item) => item.value === value);
-                  if (next !== undefined) setRange(next.value);
-                }}
-                options={USAGE_HISTORY_RANGES.map((item) => ({
-                  id: item.value,
-                  label: item.label,
-                }))}
-                value={range}
-              />
+      {props.embedded === true ? (
+        <UsageBarTools>{tools}</UsageBarTools>
+      ) : (
+        <header className="provider-history__header">
+          <div className="provider-history__heading">
+            {props.onBack === undefined ? null : (
+              <OctantButton
+                onClick={props.onBack}
+                variant="ghost"
+                size="icon"
+                aria-label="Back to app"
+              >
+                <ArrowLeft aria-hidden="true" size={16} />
+              </OctantButton>
             )}
-            <OctantSelectField
-              aria-label="Usage measure"
-              className="provider-history__select"
-              onValueChange={(value) => {
-                if (value === "cost" || value === "tokens" || value === "limits") setView(value);
-              }}
-              options={[
-                { id: "cost", label: "Cost" },
-                { id: "tokens", label: "Tokens" },
-                ...(props.limits === undefined ? [] : [{ id: "limits", label: "Limits" }]),
-              ]}
-              value={activeView}
-            />
-            {activeView === "limits" ? null : (
-              <>
-                <UsageInfoMark label="About this history">
-                  {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
-                </UsageInfoMark>
-                <OctantButton
-                  aria-label="Refresh provider history"
-                  disabled={busy}
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setRevision((value) => value + 1)}
-                >
-                  <RefreshCw aria-hidden="true" size={16} />
-                </OctantButton>
-              </>
-            )}
+            <h2>Usage</h2>
+            {props.sourceControl}
+            <div className="usage-toolbar__end">{tools}</div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
       {activeView === "limits" ? (
         <div className="provider-history__content provider-history__content--limits">
           {props.limits}
         </div>
       ) : (
         <div className="provider-history__content">
-          <p className="usage-workspace__note">
-            What your providers recorded on this computer, in Octant or outside it.
-          </p>
           <p
             className="provider-history__status"
             data-holds={readStateWords === "" ? "nothing" : "something"}
@@ -306,52 +321,29 @@ export function ProviderUsageHistoryWorkspace(props: {
                 No usage in this period. {emptyPeriodDetail}
               </SettingsEmptyRow>
             </SettingsSection>
+          ) : nothingRecorded ? (
+            <OctantEmpty
+              layout="line"
+              detail={emptyPeriodDetail}
+              title="No usage in this period"
+              tone="page"
+            />
           ) : (
-            <HistoryBlock
-              ariaLabel="Usage overview"
-              busy={busy}
-              className={
-                nothingRecorded
-                  ? "provider-history__overview provider-history__overview--empty"
-                  : "provider-history__overview"
-              }
-              {...(planLimits === undefined ? {} : { actions: planLimits })}
-              embedded={props.embedded === true}
-              title="Overview"
-            >
-              {nothingRecorded ? (
-                <OctantEmpty
-                  layout="line"
-                  detail={emptyPeriodDetail}
-                  title="No usage in this period"
-                  tone="page"
-                />
-              ) : (
-                <div className="provider-history__summary">
-                  {/* A period with no price has no total to lead with: the word
-                      "Unavailable" at the total's size outweighed the sessions
-                      that were counted. */}
-                  {data !== undefined && primary === undefined ? null : (
-                    <h3>
-                      {primary === undefined
-                        ? "—"
-                        : metric === "tokens"
-                          ? compactTokens(primary)
-                          : dollars(primary)}
-                    </h3>
-                  )}
-                  <p>
-                    {data === undefined
-                      ? "Collecting usage"
-                      : busy && data.fromLastRead !== true
-                        ? `${data.totals.sessionCount.toLocaleString("en")} sessions so far`
-                        : `${data.totals.sessionCount.toLocaleString("en")} sessions`}
-                    {hideCostMeasure ? null : (
+            <UsageFigures label="Usage overview">
+              {/* A period with no price has no total to lead with. */}
+              {data !== undefined && primary === undefined ? null : (
+                <UsageFigure
+                  label={
+                    hideCostMeasure ? (
+                      "Cost"
+                    ) : metric === "tokens" ? (
+                      "Processed tokens"
+                    ) : (
                       <span className="provider-history__basis">
-                        {metric === "cost"
-                          ? ` · ${costBasis === "apiEstimateUsd" ? "API-equivalent estimate" : "Provider-recorded cost"}`
-                          : " · processed tokens"}
-                        {metric === "cost" && data !== undefined ? (
+                        {costBasis === "apiEstimateUsd"
+                          ? "API-equivalent estimate"
+                          : "Provider-recorded cost"}
+                        {data === undefined ? null : (
                           <UsageInfoMark label="About these costs">
                             {`${
                               selectedPricedCount === undefined
@@ -359,125 +351,137 @@ export function ProviderUsageHistoryWorkspace(props: {
                                 : `${selectedPricedCount.toLocaleString("en")} of ${data.totals.requestCount.toLocaleString("en")} requests priced in this view. `
                             }Costs are in USD and reflect the selected source, not a subscription invoice.`}
                           </UsageInfoMark>
-                        ) : null}
+                        )}
                       </span>
-                    )}
-                  </p>
-                  <ul className="provider-history__providers" aria-label="Usage by provider">
-                    {data?.providers.map((provider) => {
-                      const name = display.label(historyProviderName(provider.key, provider.label));
-                      return (
-                        <li key={provider.key}>
-                          <span className="provider-history__provider-label">
-                            <HistorySwatch part={historySeries(provider.key)} />
-                            <ProviderGlyph
-                              driverKind={display.label(historyProviderDriverKind(provider.key))}
-                              displayName={name}
-                              size={14}
-                            />
-                            <span className="provider-history__provider-name">{name}</span>
-                          </span>
-                          <span className="provider-history__provider-value">
-                            {hideCostMeasure
-                              ? `${compactTokens(provider.totals.totalTokens)} tokens`
-                              : displayValue(usageMetricValue(provider, metric, costBasis), metric)}
-                          </span>
-                          <small>
-                            {provider.totals.sessionCount.toLocaleString("en")}{" "}
-                            {provider.totals.sessionCount === 1 ? "session" : "sessions"}
-                          </small>
-                          {hideCostMeasure ? null : (
-                            <small>
-                              {providerShare(provider, metric, visibleBasis, primary, unpriced)}
-                            </small>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {metric === "cost" && cost !== undefined ? (
-                    <div className="provider-history__cost-note">
-                      {cost.apiEstimateUsd !== undefined &&
-                      cost.providerRecordedUsd !== undefined ? (
-                        <OctantToggleGroup<HistoryCostBasis>
-                          aria-label="Cost source"
-                          value={[costBasis]}
-                          onValueChange={(values) => {
-                            const next = values[0];
-                            if (next !== undefined) setBasis(next);
-                          }}
-                        >
-                          <OctantToggleGroupItem value="apiEstimateUsd">
-                            API estimate
-                          </OctantToggleGroupItem>
-                          <OctantToggleGroupItem value="providerRecordedUsd">
-                            Recorded cost
-                          </OctantToggleGroupItem>
-                        </OctantToggleGroup>
-                      ) : null}
-                      {cost.unpricedRecordCount > 0 ? (
-                        <p>
-                          {`${cost.unpricedRecordCount.toLocaleString("en")} ${cost.unpricedRecordCount === 1 ? "request without pricing" : "requests without pricing"}.`}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
+                    )
+                  }
+                  value={
+                    <h3>
+                      {primary === undefined
+                        ? "—"
+                        : metric === "tokens"
+                          ? compactTokens(primary)
+                          : dollars(primary)}
+                    </h3>
+                  }
+                />
               )}
-              {nothingRecorded ? null : (
+              <UsageFigure
+                label={
+                  data === undefined
+                    ? "Collecting usage"
+                    : `${data.totals.sessionCount === 1 ? "Session" : "Sessions"}${busy && data.fromLastRead !== true ? " so far" : ""}`
+                }
+                value={data === undefined ? "—" : data.totals.sessionCount.toLocaleString("en")}
+              />
+              {/* With Tokens chosen the first figure is this one. */}
+              {metric === "tokens" ? null : (
+                <Metric
+                  label="Processed tokens"
+                  value={hasHistorySource ? data?.totals.totalTokens : undefined}
+                  loading={busy && data === undefined}
+                />
+              )}
+              <Metric
+                label="Input cache hit rate"
+                value={hasHistorySource ? inputCacheHitRate : undefined}
+                format="percent"
+                detail="Cache reads / total input"
+                loading={busy && data === undefined}
+              />
+              {display.enabled ? null : (
+                <Metric
+                  label="Cache savings"
+                  value={cost?.cacheSavingsUsd}
+                  format="money"
+                  detail="Estimate"
+                  coverage={
+                    data === undefined
+                      ? undefined
+                      : {
+                          measured: data.cost.cacheSavingsRecordCount ?? 0,
+                          total: data.totals.requestCount,
+                        }
+                  }
+                  loading={busy && data === undefined}
+                />
+              )}
+              {unpriced ? <UsagePlanFigure /> : null}
+            </UsageFigures>
+          )}
+          {nothingRecorded || failedEmpty ? null : (
+            <>
+              <HistoryBlock
+                ariaLabel="Usage by day"
+                busy={busy}
+                className="provider-history__overview"
+                {...(costSources === undefined && planLimits === undefined
+                  ? {}
+                  : {
+                      actions: (
+                        <>
+                          {costSources}
+                          {planLimits}
+                        </>
+                      ),
+                    })}
+                embedded={props.embedded === true}
+                title={metric === "tokens" ? "Tokens a day" : "Cost a day"}
+              >
                 <ProviderUsageHistoryChart
                   data={data}
                   metric={metric}
                   basis={costBasis}
                   loading={busy}
                 />
-              )}
-            </HistoryBlock>
-          )}
-          {nothingRecorded || failedEmpty ? null : (
-            <>
-              <HistoryBlock
-                ariaLabel="Token totals"
-                className="provider-history__totals"
-                embedded={props.embedded === true}
-                title="Totals"
-              >
-                {/* With Tokens chosen the headline above is this figure. */}
-                {metric === "tokens" ? null : (
-                  <Metric
-                    label="Processed tokens"
-                    value={hasHistorySource ? data?.totals.totalTokens : undefined}
-                    loading={busy && data === undefined}
-                  />
-                )}
-                <Metric
-                  label="Input cache hit rate"
-                  value={hasHistorySource ? inputCacheHitRate : undefined}
-                  format="percent"
-                  detail="Cache reads / total input"
-                  loading={busy && data === undefined}
-                />
-                {display.enabled ? null : (
-                  <Metric
-                    label="Cache savings"
-                    value={cost?.cacheSavingsUsd}
-                    format="money"
-                    detail="Estimate"
-                    coverage={
-                      data === undefined
-                        ? undefined
-                        : {
-                            measured: data.cost.cacheSavingsRecordCount ?? 0,
-                            total: data.totals.requestCount,
-                          }
-                    }
-                    loading={busy && data === undefined}
-                  />
-                )}
-                {data === undefined || !hasHistorySource ? null : (
-                  <UsageTokenBar totals={data.totals} />
-                )}
+                <ul className="provider-history__providers" aria-label="Usage by provider">
+                  {data?.providers.map((provider) => {
+                    const name = display.label(historyProviderName(provider.key, provider.label));
+                    return (
+                      <li key={provider.key}>
+                        <span className="provider-history__provider-label">
+                          <HistorySwatch part={historySeries(provider.key)} />
+                          <ProviderGlyph
+                            driverKind={display.label(historyProviderDriverKind(provider.key))}
+                            displayName={name}
+                            size={14}
+                          />
+                          <span className="provider-history__provider-name">{name}</span>
+                        </span>
+                        <small>
+                          {provider.totals.sessionCount.toLocaleString("en")}{" "}
+                          {provider.totals.sessionCount === 1 ? "session" : "sessions"}
+                        </small>
+                        {hideCostMeasure ? null : (
+                          <small>
+                            {providerShare(provider, metric, visibleBasis, primary, unpriced)}
+                          </small>
+                        )}
+                        <span className="provider-history__provider-value">
+                          {hideCostMeasure
+                            ? `${compactTokens(provider.totals.totalTokens)} tokens`
+                            : displayValue(usageMetricValue(provider, metric, costBasis), metric)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {metric === "cost" && cost !== undefined && cost.unpricedRecordCount > 0 ? (
+                  <p className="oct-meta provider-history__cost-note">
+                    {`${cost.unpricedRecordCount.toLocaleString("en")} ${cost.unpricedRecordCount === 1 ? "request without pricing" : "requests without pricing"}.`}
+                  </p>
+                ) : null}
               </HistoryBlock>
+              {data === undefined || !hasHistorySource ? null : (
+                <HistoryBlock
+                  ariaLabel="Tokens by type"
+                  className="provider-history__types"
+                  embedded={props.embedded === true}
+                  title="Tokens by type"
+                >
+                  <UsageTokenBar totals={data.totals} />
+                </HistoryBlock>
+              )}
               <HistoryBlock
                 actions={breakdownToggle}
                 ariaLabel="Usage breakdown"
@@ -485,12 +489,6 @@ export function ProviderUsageHistoryWorkspace(props: {
                 embedded={props.embedded === true}
                 title="Breakdown"
               >
-                {props.embedded === true ? null : (
-                  <div className="provider-history__section-heading">
-                    <h3>Breakdown</h3>
-                    {breakdownToggle}
-                  </div>
-                )}
                 <div
                   className="provider-history__table-scroll"
                   tabIndex={0}
@@ -537,20 +535,15 @@ export function ProviderUsageHistoryWorkspace(props: {
             </>
           )}
           {data === undefined ? null : props.embedded === true ? (
-            // In Settings the fold is a folded section like every other: a
-            // grey row naming what it holds, not loose text under the cards.
-            <SettingsSection
-              collapse={{
-                summary: `${String(data.coverage.length)} ${
-                  data.coverage.length === 1 ? "source" : "sources"
-                }`,
-              }}
+            <SettingsFold
+              className="usage-fold"
+              state={`${String(data.coverage.length)} ${data.coverage.length === 1 ? "source" : "sources"}`}
               title="Source coverage"
             >
-              <div className="settings-panel__body provider-history__coverage">
+              <div className="provider-history__coverage">
                 <SourceCoverage data={data} />
               </div>
-            </SettingsSection>
+            </SettingsFold>
           ) : (
             <OctantCollapsible className="provider-history__coverage" summary="Source coverage">
               <SourceCoverage data={data} />
@@ -574,10 +567,10 @@ function Metric(props: {
   if (props.value === undefined && props.loading !== true) return null;
   const partial = props.coverage !== undefined && props.coverage.measured < props.coverage.total;
   return (
-    <div>
-      <span>{props.label}</span>
-      <strong>
-        {props.value === undefined
+    <UsageFigure
+      label={props.label}
+      value={
+        props.value === undefined
           ? "—"
           : props.format === "money"
             ? dollars(props.value)
@@ -586,16 +579,17 @@ function Metric(props: {
                   style: "percent",
                   maximumFractionDigits: 1,
                 }).format(props.value)
-              : compactTokens(props.value)}
-      </strong>
-      {props.detail === undefined ? null : <small>{props.detail}</small>}
+              : compactTokens(props.value)
+      }
+    >
+      {props.detail === undefined ? null : <span className="oct-meta">{props.detail}</span>}
       {partial && props.value !== undefined ? (
-        <small>
+        <span className="oct-meta">
           {props.coverage?.measured.toLocaleString("en")} of{" "}
           {props.coverage?.total.toLocaleString("en")} requests measured
-        </small>
+        </span>
       ) : null}
-    </div>
+    </UsageFigure>
   );
 }
 function HistoryRow(props: {
@@ -721,21 +715,20 @@ function SourceCoverage(props: { readonly data: LocalUsageHistoryResponse }) {
           ))}
         </ul>
       )}
-      {display.enabled ? null : (
-        <p>
-          API estimates use the recorded standard rates. Cache savings compare priced input with the
-          same input uncached; negative savings mean cache-write overhead.
-        </p>
-      )}
-      <p>Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.</p>
+      <p>
+        Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.
+        {display.enabled
+          ? null
+          : " API estimates use the recorded standard rates. Cache savings compare priced input with the same input uncached; negative savings mean cache-write overhead."}
+      </p>
     </>
   );
 }
 
 /**
  * One block of the history. Inside Settings it is a kit section (a label over
- * one card) so the page's only title is the Settings header; on the standalone
- * Usage page it is the plain labelled section it always was.
+ * its rows) so the page's only title is the Settings header; on the standalone
+ * Usage page it is a plain section with its own heading.
  */
 function HistoryBlock(props: {
   readonly ariaLabel: string;
@@ -753,6 +746,10 @@ function HistoryBlock(props: {
         {...(props.busy === undefined ? {} : { "aria-busy": props.busy })}
         className={props.className}
       >
+        <div className="provider-history__section-heading">
+          <h3>{props.title}</h3>
+          {props.actions}
+        </div>
         {props.children}
       </section>
     );

@@ -90,7 +90,7 @@ export function ProviderUsageHistoryChart(props: {
   if (display.enabled && props.metric === "cost") {
     return (
       <figure ref={chart} className="provider-history__chart">
-        <figcaption>Daily cost</figcaption>
+        <figcaption className="sr-only">Daily cost</figcaption>
         <div className="provider-history__chart-empty">Costs hidden</div>
       </figure>
     );
@@ -203,8 +203,11 @@ export function ProviderUsageHistoryChart(props: {
   };
   return (
     <figure ref={chart} className="provider-history__chart">
-      <figcaption>
-        {props.metric === "tokens" ? "Daily processed tokens" : "Daily cost"}
+      {/* The section over the chart names it for sight. */}
+      <figcaption data-quiet={readIndex >= 0 || undefined}>
+        <span className="sr-only">
+          {props.metric === "tokens" ? "Daily processed tokens" : "Daily cost"}
+        </span>
         {firstReport === undefined || lastReport === undefined ? null : (
           <span>
             {reported.size === 1
@@ -226,7 +229,7 @@ export function ProviderUsageHistoryChart(props: {
       ) : (
         <>
           {/* Each day's mark names its own readings, so this line is for sight. It
-              is empty until a day is read, and keeps its height. */}
+              stands in the caption's place while a day is read. */}
           <p className="provider-history__readout" aria-hidden="true">
             {readIndex < 0 ? null : `${formatDay(days[readIndex] ?? "")} · ${readings(readIndex)}`}
           </p>

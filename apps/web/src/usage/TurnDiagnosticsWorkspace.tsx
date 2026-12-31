@@ -23,7 +23,7 @@ import type {
 } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { formatCacheHit } from "@octant/domain";
-import { Copy, RefreshCw } from "../ui/icons";
+import { ChevronDown, ChevronUp, Copy, Filter, RefreshCw } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { THREAD_SCOPE_FILTER_OPTIONS } from "../shell/threadScopeLabels";
@@ -35,7 +35,9 @@ import { UsageName } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { displayModelName } from "../providers/providerModelLabel";
 import { formatDay } from "./usageHistoryPresentation";
-import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { UsageBarTools } from "./UsageFigures";
+import { UsageInfoMark } from "./UsageInfoMark";
 import "./usageWorkspace.css";
 import "./turnDiagnostics.css";
 import { SettingsEmptyRow, SettingsFold } from "../settings/primitives";
@@ -58,7 +60,7 @@ export interface TurnDiagnosticsWorkspaceProps {
   readonly now?: () => number;
   /**
    * Inside another page (Settings): no page title or back button, and the
-   * source control, copy, and refresh sit in one row above the filters.
+   * range, the filters, copy and refresh stand in that page's bar.
    */
   readonly embedded?: boolean;
 }
@@ -235,6 +237,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
     | undefined
   >(undefined);
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const request = useMemo(() => {
     // A bounded range ends at the anchor too, so it is exactly as long as the
@@ -283,7 +286,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
     setPrevious(undefined);
     if (preset === "all") return;
     const span = RANGE_MS[preset];
-    const label = `vs the ${PREVIOUS_WORDS[preset]}`;
+    const label = `vs ${PREVIOUS_WORDS[preset]}`;
     const previousRequest = {
       ...request,
       filter: {
@@ -365,92 +368,123 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
       title="No turns in this range"
     />
   );
+  const range = (
+    <OctantSelectField
+      aria-label="Diagnostics range"
+      className="turn-diagnostics__range"
+      onValueChange={(value) => {
+        setPreset(value as RangePreset);
+        refresh();
+      }}
+      options={RANGE_PRESETS}
+      value={preset}
+    />
+  );
+  // Each select is named by its value; a label over each made a form of them.
+  const filters = (
+    <>
+      <OctantSelectField
+        aria-label="Filter diagnostics by thread scope"
+        onValueChange={(value) =>
+          setFilter((previous) => withField(previous, "mode", value as ThreadRoute | ""))
+        }
+        options={THREAD_SCOPE_FILTER_OPTIONS}
+        value={filter.mode ?? ""}
+      />
+      <OctantSelectField
+        aria-label="Filter diagnostics by provider"
+        onValueChange={(value) =>
+          setFilter((previous) => withField(previous, "providerInstanceId", value))
+        }
+        options={[
+          { id: "", label: "All providers" },
+          ...(props.providers ?? []).map((provider) => ({
+            id: String(provider.id),
+            label: display.label(provider.displayName),
+          })),
+        ]}
+        value={filter.providerInstanceId ?? ""}
+      />
+      <OctantSelectField
+        aria-label="Diagnostics trend bucket"
+        onValueChange={(value) => setBucket(value as TurnDiagnosticsBucketSize)}
+        options={[
+          { id: "day", label: "By day" },
+          { id: "hour", label: "By hour" },
+        ]}
+        value={bucket}
+      />
+    </>
+  );
+  const activeFilters = Object.keys(filter).length;
   const body = (
     <TimeZoneContext.Provider value={timeZone}>
       {props.embedded === true ? (
-        // Every Usage tab shares one toolbar: the tabs at the start, the
-        // tab's own tools with refresh last at the end. The time zone rides
-        // on the read line below the filters.
-        <div className="surface-toolbar turn-diagnostics__toolbar">
-          {props.sourceControl}
-          <div className="usage-toolbar__end">{tools}</div>
-        </div>
+        <>
+          <UsageBarTools>
+            {state.status !== "ready" ? null : (
+              <span
+                className="oct-meta usage-dashboard__queried"
+                title={`Read at ${readAt(state.report.generatedAt, timeZone)}`}
+              >
+                Updated {relativeTimeLabel(state.report.generatedAt)}
+              </span>
+            )}
+            <UsageInfoMark label="About these figures">
+              {`How Octant's turns ended, across every provider. ${zoneWords}.`}
+            </UsageInfoMark>
+            {range}
+            <OctantButton
+              aria-controls="turn-diagnostics-filters"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((open) => !open)}
+              type="button"
+              variant="ghost"
+            >
+              <Filter aria-hidden="true" size={16} />
+              <span>Filters</span>
+              {activeFilters === 0 ? null : <span className="oct-meta">{activeFilters}</span>}
+              {filtersOpen ? (
+                <ChevronUp aria-hidden="true" size={16} />
+              ) : (
+                <ChevronDown aria-hidden="true" size={16} />
+              )}
+            </OctantButton>
+            {tools}
+          </UsageBarTools>
+          <div
+            aria-label="Diagnostics filters"
+            className="turn-diagnostics__filters"
+            hidden={!filtersOpen}
+            id="turn-diagnostics-filters"
+            role="group"
+          >
+            {filters}
+          </div>
+        </>
       ) : (
-        <SurfaceHeader
-          actions={
-            <>
-              {props.sourceControl}
-              {tools}
-            </>
-          }
-          {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-          detail={filtered ? `Filtered · ${zoneWords}` : `All providers and threads · ${zoneWords}`}
-          title="Turn health"
-        />
+        <>
+          <SurfaceHeader
+            actions={
+              <>
+                {props.sourceControl}
+                {tools}
+              </>
+            }
+            {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+            detail={
+              filtered ? `Filtered · ${zoneWords}` : `All providers and threads · ${zoneWords}`
+            }
+            title="Turn health"
+          />
+          <div aria-label="Diagnostics filters" className="turn-diagnostics__filters" role="group">
+            {range}
+            {filters}
+          </div>
+        </>
       )}
 
       {props.scope === undefined ? null : <p className="usage-workspace__note">{props.scope}</p>}
-
-      {/* One row of selects under the toolbar, each named by its value; labels
-          above full-width selects made a form of four filters. */}
-      <div
-        aria-label="Diagnostics filters"
-        className="usage-workspace__filters turn-diagnostics__filters"
-        role="group"
-      >
-        <label className="usage-workspace__field">
-          <span className="sr-only">Range</span>
-          <OctantSelectField
-            aria-label="Diagnostics range"
-            onValueChange={(value) => {
-              setPreset(value as RangePreset);
-              refresh();
-            }}
-            options={RANGE_PRESETS}
-            value={preset}
-          />
-        </label>
-        <label className="usage-workspace__field">
-          <span className="sr-only">Thread scope</span>
-          <OctantSelectField
-            aria-label="Filter diagnostics by thread scope"
-            onValueChange={(value) =>
-              setFilter((previous) => withField(previous, "mode", value as ThreadRoute | ""))
-            }
-            options={THREAD_SCOPE_FILTER_OPTIONS}
-            value={filter.mode ?? ""}
-          />
-        </label>
-        <label className="usage-workspace__field">
-          <span className="sr-only">Provider</span>
-          <OctantSelectField
-            aria-label="Filter diagnostics by provider"
-            onValueChange={(value) =>
-              setFilter((previous) => withField(previous, "providerInstanceId", value))
-            }
-            options={[
-              { id: "", label: "All providers" },
-              ...(props.providers ?? []).map((provider) => ({
-                id: String(provider.id),
-                label: display.label(provider.displayName),
-              })),
-            ]}
-            value={filter.providerInstanceId ?? ""}
-          />
-        </label>
-        <label className="usage-workspace__field">
-          <span className="sr-only">Trend by</span>
-          <OctantSelectField
-            aria-label="Diagnostics trend bucket"
-            onValueChange={(value) => setBucket(value as TurnDiagnosticsBucketSize)}
-            options={[
-              { id: "day", label: "By day" },
-              { id: "hour", label: "By hour" },
-            ]}
-            value={bucket}
-          />
-        </label>
-      </div>
 
       <p aria-live="polite" className="usage-workspace__status" role="status">
         {state.status === "loading"
@@ -464,7 +498,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
                 : copied === "failed"
                   ? "The report could not be copied."
                   : props.embedded === true
-                    ? `How Octant's turns ended. Read at ${readAt(state.report.generatedAt, timeZone)} · ${zoneWords}.`
+                    ? null
                     : `How Octant's turns ended. Read at ${readAt(state.report.generatedAt, timeZone)}.`}
       </p>
 
@@ -540,8 +574,8 @@ function ReportSections(props: {
         previousLabel={props.previousLabel}
         report={report}
       />
+      <TrendTable report={report} />
       <ModelSection report={report} />
-      <TrendTableSection report={report} />
       <FailureSection report={report} />
       <ToolSection report={report} />
       <PressureSection report={report} />
@@ -562,51 +596,46 @@ function ReportSections(props: {
 }
 
 /** Every bucket's readings as text, including the ones the dashboard draws only as sparklines. */
-function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport }) {
+function TrendTable({ report }: { readonly report: TurnDiagnosticsReport }) {
   if (report.trend.length === 0) return null;
   const label = report.bucket === "hour" ? "hour" : "day";
   return (
-    <SurfaceSection label={`Turns by ${label}`}>
-      <SettingsFold
-        className="turn-diagnostics__card turn-diagnostics__fold"
-        title={`Show every ${label}`}
-      >
-        <div className="usage-table-scroll">
-          <table aria-label={`Turns by ${label}`} className="usage-table usage-table--figures">
-            <thead>
-              <tr>
-                <th scope="col">{label === "hour" ? "Hour (UTC)" : "Day"}</th>
-                <th scope="col">Turns</th>
-                <th scope="col">Failed</th>
-                <th scope="col">Stopped</th>
-                <th scope="col">Tool failures</th>
-                <th scope="col">Retries</th>
-                <th scope="col">First token, typical</th>
-                <th scope="col">Speed, typical</th>
+    <SettingsFold className="turn-diagnostics__fold" title={`Every ${label} in a table`}>
+      <div className="usage-table-scroll">
+        <table aria-label={`Turns by ${label}`} className="usage-table usage-table--figures">
+          <thead>
+            <tr>
+              <th scope="col">{label === "hour" ? "Hour (UTC)" : "Day"}</th>
+              <th scope="col">Turns</th>
+              <th scope="col">Failed</th>
+              <th scope="col">Stopped</th>
+              <th scope="col">Tool failures</th>
+              <th scope="col">Retries</th>
+              <th scope="col">First token, typical</th>
+              <th scope="col">Speed, typical</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...report.trend].reverse().map((bucket) => (
+              <tr key={bucket.key}>
+                <th scope="row">
+                  {bucket.key.length > 10
+                    ? `${formatDay(bucket.key.slice(0, 10))} ${bucket.key.slice(11, 16)}`
+                    : formatDay(bucket.key)}
+                </th>
+                <td>{bucket.turns}</td>
+                <td>{bucket.failed}</td>
+                <td>{bucket.cancelled}</td>
+                <td>{countAndShare(bucket.toolFailures, bucket.toolCalls, "calls")}</td>
+                <td>{bucket.retries}</td>
+                <td>{milliseconds(bucket.timeToFirstTokenP50Ms)}</td>
+                <td>{rate(bucket.decodeTokensPerSecondP50)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {[...report.trend].reverse().map((bucket) => (
-                <tr key={bucket.key}>
-                  <th scope="row">
-                    {bucket.key.length > 10
-                      ? `${formatDay(bucket.key.slice(0, 10))} ${bucket.key.slice(11, 16)}`
-                      : formatDay(bucket.key)}
-                  </th>
-                  <td>{bucket.turns}</td>
-                  <td>{bucket.failed}</td>
-                  <td>{bucket.cancelled}</td>
-                  <td>{countAndShare(bucket.toolFailures, bucket.toolCalls, "calls")}</td>
-                  <td>{bucket.retries}</td>
-                  <td>{milliseconds(bucket.timeToFirstTokenP50Ms)}</td>
-                  <td>{rate(bucket.decodeTokensPerSecondP50)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </SettingsFold>
-    </SurfaceSection>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </SettingsFold>
   );
 }
 
@@ -615,9 +644,7 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
   return (
     <SurfaceSection label="Turn health by model">
       <p className="usage-workspace__note">
-        Each pair shows a typical turn, then one that only 1 in 20 goes beyond. Higher speed means
-        faster output, not counting time in tools. Input cache hit is the share of input served from
-        cache.
+        Fast and slow are what 1 turn in 20 goes beyond. Speed leaves out the time in tools.
       </p>
       {/* Six columns fit the group at every width; the rarer five figures
           follow on a line under each model, the table's whole width, as
@@ -758,8 +785,7 @@ function ToolSection({ report }: { readonly report: TurnDiagnosticsReport }) {
   return (
     <SurfaceSection label="Tools">
       <p className="usage-workspace__note">
-        Most failures first. Unfinished calls started and never reported a result before their turn
-        ended. Times cover calls that finished.
+        Unfinished calls had no result when their turn ended. Times cover calls that finished.
       </p>
       {(report.totals.toolTalliesTruncatedTurns ?? 0) > 0 ? (
         <p className="usage-workspace__note" role="note">
@@ -810,7 +836,7 @@ function PressureSection({ report }: { readonly report: TurnDiagnosticsReport })
   const { totals } = report;
   return (
     <SurfaceSection label="Retries, limits, and waits">
-      <dl className="usage-workspace__totals turn-diagnostics__card">
+      <dl className="turn-diagnostics__waits">
         {totals.retries.map((tally) => (
           <Figure
             key={tally.reason}
@@ -851,8 +877,7 @@ function TroubledTurnSection(props: {
   return (
     <SurfaceSection label="Turns to investigate">
       <p className="usage-workspace__note">
-        The newest turns that failed, were stopped, were cut off, had a tool fail, or retried. Open
-        one to read its transcript.
+        The newest turns that failed, were stopped, were cut off, had a tool fail, or retried.
       </p>
       {/* One line a cell: the thread takes what the other columns leave, and
           a long thread, model or reason ends in an ellipsis with the whole
@@ -977,9 +1002,9 @@ function EmptyLine(props: { readonly children: ReactNode }) {
 
 function Figure(props: { readonly label: string; readonly value: string }) {
   return (
-    <div className="usage-workspace__total">
+    <div>
       <dt>{props.label}</dt>
-      <dd data-unavailable={props.value === "Unavailable" ? "true" : "false"}>{props.value}</dd>
+      <dd>{props.value}</dd>
     </div>
   );
 }

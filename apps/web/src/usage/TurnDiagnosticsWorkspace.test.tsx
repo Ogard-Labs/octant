@@ -173,10 +173,10 @@ describe("the Diagnostics page", () => {
   it("shows how turns ended, why they failed, which tools broke, and each model's speed", async () => {
     mount(async () => troubledReport);
 
-    const headline = await screen.findByRole("region", { name: "Headline figures" });
+    const headline = await screen.findByRole("group", { name: "Headline figures" });
     expect(within(headline).getByText("Failed turns")).toBeInTheDocument();
     expect(within(headline).getByText("Finished")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "How turns ended" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Turns a day" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Model comparison" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "What fails most" })).toBeInTheDocument();
     expect(within(headline).getByText("Speed, typical")).toBeVisible();
@@ -237,14 +237,15 @@ describe("the Diagnostics page", () => {
       report([turn({ metrics: { precision: "unavailable", wallMs: 1_000 }, usage: undefined })]),
     );
 
-    const headline = await screen.findByRole("region", { name: "Headline figures" });
+    const headline = await screen.findByRole("group", { name: "Headline figures" });
     expect(within(headline).queryByText("Speed, typical")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Speed over time" })).toBeNull();
+    const days = screen.getByRole("region", { name: "Day by day" });
+    expect(within(days).queryByText("Speed, typical")).toBeNull();
   });
 
   it("asks again for one mode when the mode filter changes", async () => {
     const { client } = mount(async () => troubledReport);
-    await screen.findByRole("region", { name: "Headline figures" });
+    await screen.findByRole("group", { name: "Headline figures" });
 
     await userEvent.click(
       screen.getByRole("combobox", { name: "Filter diagnostics by thread scope" }),
@@ -319,7 +320,7 @@ describe("the Diagnostics report copy", () => {
         timeZone="UTC"
       />,
     );
-    await screen.findByRole("region", { name: "Headline figures" });
+    await screen.findByRole("group", { name: "Headline figures" });
 
     await userEvent.click(screen.getByRole("button", { name: "Copy diagnostics report as JSON" }));
     expect(JSON.parse(copyText.mock.calls[0]?.[0] ?? "{}")).toMatchObject({ turns: 2 });
@@ -350,7 +351,7 @@ describe("the Diagnostics report copy", () => {
         timeZone="UTC"
       />,
     );
-    await screen.findByRole("region", { name: "Headline figures" });
+    await screen.findByRole("group", { name: "Headline figures" });
     const copy = screen.getByRole("button", { name: "Copy diagnostics report as JSON" });
     expect(copy).toBeEnabled();
     hold = true;
@@ -429,6 +430,6 @@ describe("the Usage destination", () => {
     await userEvent.click(screen.getByRole("button", { name: "Turn health" }));
 
     expect(await screen.findByRole("heading", { name: "Turn health" })).toBeInTheDocument();
-    expect(await screen.findByRole("region", { name: "Headline figures" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Headline figures" })).toBeInTheDocument();
   });
 });
