@@ -3518,6 +3518,17 @@ html[data-octant-increased-contrast="true"]
   backdrop-filter: blur(9px);
 }
 
+/* A picture behind everything comes through both sheets. */
+.settings-theme-tile[data-ground="everywhere"] .settings-theme-tile__sidebar {
+  background: color-mix(in srgb, var(--swatch-sidebar) 78%, transparent);
+  backdrop-filter: blur(9px);
+}
+
+.settings-theme-tile[data-ground="everywhere"] .settings-theme-tile__page {
+  background: color-mix(in srgb, var(--swatch-page) 70%, transparent);
+  backdrop-filter: blur(9px);
+}
+
 /* Lines of text, in the theme's own ink. */
 .settings-theme-tile__window > * > span {
   display: block;
@@ -3527,8 +3538,100 @@ html[data-octant-increased-contrast="true"]
   opacity: 0.2;
 }
 
+/* Show behind: the window as it will be, twice. A sheet is the picture out of
+   focus under a coat of the tone, as in the window (ground.css). */
+.settings-app-background .settings-ground-tiles--places {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oct-space-4);
+}
+
+.settings-ground-place {
+  place-items: stretch;
+  aspect-ratio: 9 / 4;
+  color: var(--octant-text-primary);
+}
+
+.settings-ground-place > span {
+  position: absolute;
+}
+
+.settings-ground-place__ground {
+  inset: 0;
+}
+
+.settings-ground-place__sidebar,
+.settings-ground-place__thread {
+  display: grid;
+  align-content: start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3);
+}
+
+.settings-ground-place__sidebar {
+  inset: 0 auto 0 0;
+  width: 26%;
+  background: var(--octant-ground-opaque);
+}
+
+.settings-ground-place__thread {
+  /* What it stands on lies under its lines and over the picture. */
+  isolation: isolate;
+  inset: 0 12% 0 38%;
+  padding-inline: var(--oct-space-4);
+}
+
+.settings-ground-place__sidebar > span,
+.settings-ground-place__thread > span {
+  height: 4px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.2;
+}
+
+.settings-ground-place__box {
+  inset: auto calc(12% + var(--oct-space-2)) var(--oct-space-2) calc(38% + var(--oct-space-2));
+  height: 22%;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-sm);
+  background: color-mix(in srgb, var(--octant-workspace-base) 82%, transparent);
+  backdrop-filter: blur(9px);
+}
+
+.settings-ground-place[data-sample-of="window"] .settings-ground-place__sidebar {
+  background: color-mix(in srgb, var(--octant-ground-opaque) 78%, transparent);
+  backdrop-filter: blur(9px);
+}
+
+.settings-ground-place[data-sample-of="window"] .settings-ground-place__thread::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 -14%;
+  background: color-mix(in srgb, var(--octant-workspace-base) 82%, transparent);
+  mask-image: linear-gradient(to right, transparent, currentColor 22% 78%, transparent);
+  backdrop-filter: blur(9px);
+  content: "";
+}
+
+.settings-ground-place[data-sample-of="foot"] .settings-ground-place__ground {
+  inset: 58% 0 0 26%;
+}
+
+.settings-ground-place[data-sample-of="start"] .settings-ground-place__ground {
+  inset: 0 0 0 26%;
+  mask-image: linear-gradient(currentColor 55%, transparent);
+}
+
+.settings-ground-place[data-sample-of="start"] .settings-ground-place__thread {
+  top: 24%;
+  justify-items: center;
+}
+
+.settings-ground-place[data-sample-of="start"] .settings-ground-place__box {
+  bottom: 38%;
+}
+
 @container settings-content (width <= max(520px, 36em)) {
-  .settings-ground-tiles:not(.settings-ground-tiles--themes) {
+  .settings-ground-tiles:not(.settings-ground-tiles--themes, .settings-ground-tiles--places) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 

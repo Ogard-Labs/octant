@@ -1113,6 +1113,7 @@ function ThemeTiles(props: {
             aria-hidden="true"
             className="settings-ground-tile__page settings-theme-tile"
             data-glass={glass}
+            data-ground={scenery.kind === "none" ? "none" : scenery.scope}
           >
             {draws.map((scheme) => (
               <span
