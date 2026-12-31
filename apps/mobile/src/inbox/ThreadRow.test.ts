@@ -3,8 +3,10 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { decodeUtcTimestamp, type MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow, MobileThreadRestResult } from "@octant/client-runtime";
+import { parseHexColor } from "@octant/theme/color";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
+import { lightColors, openRowColors } from "../../design-system/tokens";
 import { ThreadRow } from "./ThreadRow";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
@@ -145,6 +147,12 @@ afterEach(async () => {
 
 const byId = (host: HTMLElement, id: string) => host.querySelector(`[data-testid="${id}"]`);
 
+/** A colour as the page's computed style writes it. */
+const rgb = (hex: string) => {
+  const { r, g, b } = parseHexColor(hex);
+  return `rgb(${r}, ${g}, ${b})`;
+};
+
 const press = async (host: HTMLElement, id: string) => {
   const button = host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   expect(button).not.toBeNull();
@@ -153,6 +161,20 @@ const press = async (host: HTMLElement, id: string) => {
 
 /** What the row's menu offers for its details. */
 const details = () => session.menu.mock.lastCall?.[0].details;
+
+it("fills the row that is open or picked, in the open row's own colour", async () => {
+  const host = await draw(row({ live: "working" }), true);
+  const drawn = () => {
+    const button = byId(host, "mobile-home-thread-row-code-t");
+    const word = byId(host, "mobile-thread-row-state-code-t");
+    if (button === null || word === null) throw new Error("The row is not drawn.");
+    return [getComputedStyle(button).backgroundColor, getComputedStyle(word).color];
+  };
+  const open = openRowColors(lightColors, "light");
+  expect(drawn()).toEqual(["rgba(0, 0, 0, 0)", rgb(lightColors.paletteBlue)]);
+  await renderRow(row({ live: "working" }), true, [], true);
+  expect(drawn()).toEqual([rgb(open.selection), rgb(open.paletteBlue)]);
+});
 
 it("expands compact rows from their menu without opening the thread or exposing hidden fields", async () => {
   session.density = "compact";

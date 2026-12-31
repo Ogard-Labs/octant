@@ -453,6 +453,10 @@ These rules hold for every phase and are not reopened by any slice:
   picture covers the sidebar, reading stage, stage header, inspector, and
   trailing controls edge to edge behind calibrated contrast-safe veils; an
   overlaid sidebar drawer stays opaque so stage text never bleeds behind it.
+  The row whose page is open stands off the list in every theme, light as
+  well as dark. Where the theme's own selection is too close to the list, the
+  row takes the desktop's wash for it (`--oct-wash-selected` in
+  [DESIGN.md](../../DESIGN.md)), and its words and marks keep 4.5:1 there.
   Left and right cutouts are reserved outside the sidebar's usable width, and
   the sidebar's header holds Octant's mark and not its name (maintainer
   request, 2026-12-27; VoiceOver says the name). Every column starts on one

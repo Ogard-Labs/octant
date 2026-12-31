@@ -13,6 +13,7 @@
   --canvas: #141519;
   --sidebar: #0e0f12;
   --selection: #2a2b32;
+  --row-open: #2a2b32;
   --control: #26272e;
   --hover: #2f3038;
   --pressed: #393b44;
@@ -55,6 +56,7 @@
   --canvas: #f0f1f4;
   --sidebar: #e8e9eb;
   --selection: #e9ebf0;
+  --row-open: #d4d5d7;
   --control: #eceef2;
   --hover: #e2e4ea;
   --pressed: #d5d8e0;

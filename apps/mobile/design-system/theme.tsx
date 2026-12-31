@@ -23,6 +23,7 @@ import { canvasLookThemeSettings } from "./lookTheme";
 import {
   colorsForScheme,
   hasActiveGroundPicture,
+  openRowColors,
   type GlassMaterial,
   type ThemeColors,
   type ThemeScheme,
@@ -266,6 +267,12 @@ export function useTheme(): ThemeContextValue {
     throw new Error("useTheme requires ThemeProvider.");
   }
   return value;
+}
+
+/** The theme's colours for a list row, which are others on the one the list is showing. */
+export function useRowColors(open: boolean): ThemeColors {
+  const { colors, scheme } = useTheme();
+  return useMemo(() => (open ? openRowColors(colors, scheme) : colors), [colors, open, scheme]);
 }
 
 /** Optional theme access for leaves that may render outside ThemeProvider in tests. */

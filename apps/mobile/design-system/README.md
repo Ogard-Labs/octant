@@ -51,7 +51,10 @@ maintainer's device acceptance pass.
    decisions, popups and opaque composer. Draw navigation, selected controls
    and primary actions in strong ink. Colour keeps the link and working
    hues. Mono uses ink for links and secondary text for work in progress.
-   Keep text and status marks readable on a selected row.
+   Keep text and status marks readable on a selected row. The row a wide
+   list is showing takes the desktop's wash of the strong ink
+   (`openRowColors`) wherever that stands off the list more than the theme's
+   own selection does.
    Radii are one scale, a
    step of six apart, with one role each (`tokens.ts`): a mark 4, a control or
    row 10, a container 16, a person's message or anything that floats 22, a

@@ -290,7 +290,17 @@
   --row-hover: color-mix(in srgb, var(--selection) 35%, var(--canvas));
 }
 .wide .list .row.selected {
-  background: var(--selection);
+  --text-3: var(--text-2);
+  background: var(--row-open);
+}
+/* What the open row says deepens with it, as `openRowColors` does in the app. */
+.phone[data-theme="light"].wide .list .row.selected {
+  --blue: #1a5baa;
+  --orange: #8b4c00;
+  --green: #346807;
+  --teal: #006761;
+  --danger: #b12325;
+  --success: #016a41;
 }
 .wide .page .rowwrap {
   margin-inline: -14px;

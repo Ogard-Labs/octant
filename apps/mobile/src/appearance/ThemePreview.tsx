@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   Ground,
+  openRowColors,
   radii,
   space,
   typography,
@@ -33,6 +34,8 @@ export function ThemePreview(props: {
 }) {
   const { colors, scheme, picture, reduceTransparency } = props;
   const working = threadRowInk("working", colors);
+  const open = useMemo(() => openRowColors(colors, scheme), [colors, scheme]);
+  const openWorking = threadRowInk("working", open);
   const look = useMemo(() => ({ colors, scheme }), [colors, scheme]);
   const pictured = picture !== "plain";
   const styles = useMemo(
@@ -73,13 +76,13 @@ export function ThemePreview(props: {
           padding: space.sm,
           gap: space.xs,
           borderRadius: radii.sm,
-          backgroundColor: colors.selection,
+          backgroundColor: open.selection,
         },
-        subject: { ...typography.rowLabel, flex: 1, color: colors.textStrong },
-        age: { ...typography.detail, color: colors.textTertiary },
+        subject: { ...typography.rowLabel, flex: 1, color: open.textStrong },
+        age: { ...typography.detail, color: open.textTertiary },
         status: { flexDirection: "row", alignItems: "center", gap: space.xs },
-        dot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: working },
-        working: { ...typography.detail, flexShrink: 1, fontWeight: "600", color: working },
+        dot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: openWorking },
+        working: { ...typography.detail, flexShrink: 1, fontWeight: "600", color: openWorking },
         reply: { ...typography.body, color: colors.textPrimary, paddingHorizontal: space.xs },
         name: {
           color: colors.textStrong,
@@ -92,7 +95,7 @@ export function ThemePreview(props: {
           paddingHorizontal: 6,
           paddingVertical: 4,
           borderRadius: radii.xs,
-          backgroundColor: colors.selection,
+          backgroundColor: open.selection,
         },
         meta: { color: colors.textTertiary, fontSize: typography.meta.fontSize },
         accent: { color: working, fontSize: typography.meta.fontSize, fontWeight: "500" },
@@ -106,7 +109,7 @@ export function ThemePreview(props: {
           backgroundColor: colors.surface,
         },
       }),
-    [colors, pictured, reduceTransparency, working],
+    [colors, open, openWorking, pictured, reduceTransparency, working],
   );
   const words = (text: string, style: object) => (
     <Text maxFontSizeMultiplier={TEXT_SCALE} numberOfLines={1} style={style}>
