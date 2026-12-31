@@ -512,7 +512,8 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               const transcript = document.querySelector(".transcript-scroll");
               if (!field || !transcript) throw new Error("Missing thread or composer");
               const measure = () => ({
-                filter: getComputedStyle(field).backdropFilter,
+                // The box's glass is a layer behind what it holds.
+                filter: getComputedStyle(field, "::before").backdropFilter,
                 overlap:
                   transcript.getBoundingClientRect().bottom - field.getBoundingClientRect().top,
               });

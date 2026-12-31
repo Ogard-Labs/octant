@@ -14,7 +14,7 @@
   gap: var(--oct-space-3);
   margin: 0;
   padding: 0 var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--octant-float-rule);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
@@ -35,7 +35,7 @@
 .work-list__ask {
   margin: 0;
   padding: var(--oct-space-1) var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--octant-panel-foot-line);
   background: var(--octant-panel-foot);
 }
 .work-list__foot {

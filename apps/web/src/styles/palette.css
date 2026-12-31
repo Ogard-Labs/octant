@@ -144,11 +144,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   padding: 12px var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border-soft);
-}
-
-.command-palette__field:focus-within {
-  border-bottom-color: var(--oct-hairline-strong);
+  border-bottom: 1px solid var(--octant-float-rule);
 }
 
 /* The glyph keeps its 14px: left to shrink beside the field it measured 13.4px. */
@@ -187,7 +183,7 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: 4px var(--oct-space-4);
-  border-top: 1px solid var(--oct-border-soft);
+  border-top: 1px solid var(--octant-panel-foot-line);
   background: var(--octant-panel-foot);
 }
 

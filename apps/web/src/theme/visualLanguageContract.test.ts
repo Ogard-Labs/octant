@@ -361,7 +361,7 @@ describe("the visual language", () => {
     for (const declaration of [
       "border-radius: var(--oct-radius-xl);",
       "box-shadow: var(--octant-shadow-card-float);",
-      "outline: 1px solid var(--oct-hairline-strong);",
+      "outline: 1px solid var(--octant-glass-edge);",
       "outline-offset: -1px;",
     ]) {
       expect(together, `the box and the card: ${declaration}`).toContain(declaration);
@@ -399,10 +399,10 @@ describe("the visual language", () => {
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
     expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-fg-2)");
     // The foot itself is part of the one surface. The answers in it are the
-    // card's one bar, edge to edge, under one hairline.
+    // card's one bar, edge to edge, which its shade parts from the rest.
     expect(block(cards, ".ask-card__foot")).not.toMatch(/border-top|background/);
     const bar = block(cards, ".ask-card__answers");
-    expect(bar).toContain("border-top: 1px solid var(--oct-hairline);");
+    expect(bar).toContain("border-top: 1px solid var(--octant-panel-foot-line);");
     expect(bar).toContain("background: var(--octant-panel-foot);");
     // Everything under the question stands on the question's own edge: the
     // body, the answers and the composer's note, the shown card's last row. The

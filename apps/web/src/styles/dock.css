@@ -1875,6 +1875,9 @@ html[data-octant-increased-contrast="true"] .bottom-utility-panel::after {
   padding: var(--oct-dialog-inset);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
+}
+/* Either may be longer than the window, and its bar of answers asks it. */
+:where(.octant-dialog__popup, .octant-sheet__popup) {
   container-type: scroll-state;
 }
 
@@ -2074,9 +2077,9 @@ html[data-octant-increased-contrast="true"] .bottom-utility-panel::after {
 }
 
 /* What closes a dialog is a bar: the answers on a shade of their own from edge
-   to edge, under one hairline. A dialog longer than the window scrolls behind
-   it, so Cancel and the answer that acts are in view however far a person has
-   scrolled. The popup is the scroller, so its scroll state says when the bar
+   to edge, which the shade alone parts from the rest. A dialog longer than the
+   window scrolls behind it, so Cancel and the answer that acts are in view
+   however far a person has scrolled. The popup is the scroller, so its scroll state says when the bar
    needs a ground that hides what runs under it, and a fade over it. A panel that
    stands deeper in the popup says so with `data-dialog-body`. The
    dialog's own edge is drawn inside it, so the bar stops 1px short and turns the
@@ -2094,7 +2097,7 @@ html[data-octant-increased-contrast="true"] .bottom-utility-panel::after {
     calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset));
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-dialog-inset);
   border: 1px solid transparent;
-  border-block-start-color: var(--oct-hairline);
+  border-block-start-color: var(--octant-panel-foot-line);
   border-end-start-radius: var(--oct-radius-xl);
   border-end-end-radius: var(--oct-radius-xl);
   background: var(--octant-panel-foot) padding-box;

@@ -210,7 +210,7 @@ class Box {
     let current = value;
     for (;;) {
       const next = current.replace(
-        /var\((--[\w-]+)(?:\s*,\s*([^()]*))?\)/g,
+        /var\((--[\w-]+)(?:\s*,\s*((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/g,
         (_, name: string, fallback) => {
           try {
             return this.get(name, seen);
@@ -349,9 +349,21 @@ function root(scheme: Scheme, presetId?: string): Box {
 }
 
 /** A float in the desktop app: the shared float roles and its fill. */
-function float(scheme: Scheme): Box {
-  return root(scheme).child(declarations(components, FLOAT));
+function float(scheme: Scheme, presetId?: string): Box {
+  return root(scheme, presetId).child(declarations(components, FLOAT));
 }
+
+/** What a float's glass leaves of a page that is one grey: 0 for black, 255 for white. */
+function behindFloat(scheme: Scheme, grey: number): Rgba {
+  const level = throughGlass(root(scheme).get("--octant-float-blur"), grey) / 255;
+  return { r: level, g: level, b: level, a: 1 };
+}
+
+/** The page that is hardest on a float's words: a white one in dark, a black one in light. */
+const hardest = (scheme: Scheme): Rgba => behindFloat(scheme, scheme === "dark" ? 255 : 0);
+
+const presets = (scheme: Scheme) =>
+  THEME_PRESETS.filter((preset) => preset.supportedModes.includes(scheme));
 
 const TEXT = MINIMUM_CONTRAST["normal-text"];
 const MARK = MINIMUM_CONTRAST["non-text"];
@@ -406,13 +418,59 @@ describe("an opaque desktop window", () => {
 });
 
 describe.each(["dark", "light"] as const)("text on a desktop float in %s", (scheme) => {
-  const page = () => parseColor(root(scheme).get("--octant-workspace"));
+  const page = () => hardest(scheme);
+  const workspace = () => parseColor(root(scheme).get("--octant-workspace"));
 
-  it("draws the picker's sticky headings solid in the picker's own colour, so no row shows through one", () => {
+  it("keeps every ink readable over any page, at rest, on a lit row and on a pressed one, in every preset", () => {
+    for (const preset of presets(scheme)) {
+      const menu = float(scheme, preset.id);
+      for (const grey of [0, 255]) {
+        const behind = behindFloat(scheme, grey);
+        const row = (step: string) =>
+          menu.child(new Map([["background", `var(--octant-float-${step})`]]));
+        for (const role of [
+          "--octant-text-strong",
+          "--octant-text-primary",
+          "--octant-text-secondary",
+          "--octant-text-muted",
+          "--octant-float-meta",
+        ]) {
+          const ink = new Map([["color", `var(${role})`]]);
+          const at = `${role} in ${preset.id} over ${String(grey)}`;
+          expect(score(menu.child(ink), [menu], behind), at).toBeGreaterThanOrEqual(TEXT);
+          for (const step of ["control", "hover", "pressed"]) {
+            const lit = row(step);
+            expect(
+              score(lit.child(ink), [lit, menu], behind),
+              `${at}, ${step}`,
+            ).toBeGreaterThanOrEqual(TEXT);
+          }
+        }
+        for (const role of [
+          "--octant-danger-text",
+          "--octant-warning-text",
+          "--octant-success-text",
+        ]) {
+          expect(
+            score(menu.child(new Map([["color", `var(${role})`]])), [menu], behind),
+            `${role} in ${preset.id} over ${String(grey)}`,
+          ).toBeGreaterThanOrEqual(TEXT);
+        }
+      }
+    }
+  });
+
+  it("draws the picker's sticky headings solid in the opaque float's colour while the models scroll, so no row shows through one", () => {
     const menu = float(scheme);
-    const heading = menu.child(declarations(picker, ".composer-model-picker__catalog-heading"));
-    expect(toHex(heading.fill())).toBe(toHex(menu.fill()));
+    const heading = menu.child(
+      declarations(picker, ".composer-model-picker__catalog-heading", { first: true }),
+    );
+    expect(toHex(heading.fill())).toBe(toHex(parseColor(menu.get("--octant-float"))));
     expect(heading.fill().a).toBe(1);
+    // At rest nothing is under it, and a ground of its own would be a patch on the glass.
+    expect(picker.replace(/\s+/g, " ")).toContain(
+      "@container not scroll-state(scrollable: top) { .composer-model-picker__catalog-heading { background: transparent; } }",
+    );
   });
 
   it("keeps destructive choices readable over a bright desktop and on the pressed row", () => {
@@ -429,11 +487,8 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
         ["background", "var(--octant-float-pressed)"],
       ]),
     );
-    // The brightest or the darkest page there is, as the float's glass leaves it.
-    const grey = throughGlass(menu.get("--octant-float-blur"), scheme === "dark" ? 255 : 0) / 255;
-    const backdrop = { r: grey, g: grey, b: grey, a: 1 };
-    expect(score(choice, [menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
-    expect(score(pressed, [pressed, menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
+    expect(score(choice, [menu], page())).toBeGreaterThanOrEqual(TEXT);
+    expect(score(pressed, [pressed, menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
   it("keeps a destructive button's label readable at rest, pointed at and pressed", () => {
@@ -454,7 +509,9 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
           ]),
         );
         const layers = onFloat ? [face, ground] : [face];
-        expect(score(face, layers, page()), state).toBeGreaterThanOrEqual(TEXT);
+        expect(score(face, layers, onFloat ? page() : workspace()), state).toBeGreaterThanOrEqual(
+          TEXT,
+        );
       }
     }
   });
@@ -593,10 +650,11 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
       const placeholder = field.child(new Map([["color", ink]]));
       const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
       const layers = ground === menu ? [field, menu] : [field];
-      const placeholderScore = score(placeholder, layers, page());
+      const under = ground === menu ? page() : workspace();
+      const placeholderScore = score(placeholder, layers, under);
       expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
       // Any closer, a placeholder read as a value already typed.
-      expect(score(typed, layers, page())).toBeGreaterThan(placeholderScore * 1.5);
+      expect(score(typed, layers, under)).toBeGreaterThan(placeholderScore * 1.5);
     }
   });
 
@@ -740,14 +798,15 @@ describe.each(["dark", "light"] as const)(
           declarations(components, ":where(.ask-card:not(.canvas-choice *))"),
           declarations(components, ".ask-card:not(.canvas-choice *)"),
         );
-      const share = Number.parseFloat(card.get("--octant-foot-glass")) / 100;
       const behind = throughGlass(card.get("--octant-foot-blur"), grey) / 255;
       return {
         card,
-        ground: over(
-          { ...parseColor(card.get("--oct-composer-tint")), a: share },
-          { r: behind, g: behind, b: behind, a: 1 },
-        ),
+        ground: over(parseColor(card.get("--octant-foot-glass")), {
+          r: behind,
+          g: behind,
+          b: behind,
+          a: 1,
+        }),
       };
     }
 
@@ -908,7 +967,7 @@ describe("web accent text contrast", () => {
     for (const scheme of ["dark", "light"] as const) {
       const accentText = theme(scheme).painted["accent-text"];
       const workspace = theme(scheme).painted.workspace;
-      const floating = toHex(float(scheme).fill());
+      const floating = toHex(over(float(scheme).fill(), hardest(scheme)));
       expect(accentText, `${scheme} accent-text`).toBeDefined();
       expect(workspace, `${scheme} workspace`).toBeDefined();
       if (accentText === undefined || workspace === undefined) continue;

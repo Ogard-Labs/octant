@@ -232,7 +232,7 @@
   gap: var(--oct-space-2);
   min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-ask-indent);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--octant-panel-foot-line);
   background: var(--octant-panel-foot);
 }
 .ask-card__answers > [data-ask-answer="way-out"]:first-child {

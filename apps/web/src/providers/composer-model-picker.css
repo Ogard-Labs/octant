@@ -148,13 +148,14 @@
 
 .composer-model-picker__side,
 .composer-model-picker__settings {
-  border: 0 solid var(--oct-hairline);
+  border: 0 solid var(--octant-panel-foot-line);
+  background: color-mix(in srgb, var(--octant-panel-foot) 60%, transparent);
 }
 
-/* The rail stands back a step: the models are what the menu is about. */
+/* The columns beside the models stand back a step in the bars' own shade: the
+   models are what the menu is about, and no line has to say so. */
 .composer-model-picker__side {
   border-inline-end-width: 1px;
-  background: color-mix(in srgb, var(--octant-sidebar) 45%, transparent);
 }
 
 .composer-model-picker__settings {
@@ -167,7 +168,7 @@
   flex: none;
   height: 1px;
   margin: var(--oct-space-2) var(--picker-inset);
-  background: var(--oct-hairline);
+  background: var(--octant-float-rule);
 }
 
 /* A 16px place for a logo or an icon at the head of a row. */
@@ -432,6 +433,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   overflow: auto;
+  container-type: scroll-state;
 }
 
 .composer-model-picker__models[data-fade-bottom="true"] {
@@ -451,7 +453,8 @@
   flex-direction: column;
 }
 
-/* Sticks so the catalog stays named while its models scroll past. */
+/* Sticks so the catalog stays named while its models scroll past. It has a
+   ground only while they do: on the glass at rest it would show as a patch. */
 .composer-model-picker__catalog-heading {
   position: sticky;
   top: 0;
@@ -462,6 +465,13 @@
   background: var(--octant-float);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
+}
+@supports (container-type: scroll-state) {
+  @container not scroll-state(scrollable: top) {
+    .composer-model-picker__catalog-heading {
+      background: transparent;
+    }
+  }
 }
 
 .composer-model-picker__models:has(.composer-model-picker__catalog-heading) {
