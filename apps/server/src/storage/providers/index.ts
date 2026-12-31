@@ -75,7 +75,7 @@ async function protect<T>(
       error instanceof StorageOnlineFailure &&
       (phase === "read" ||
         (phase === "preflight" && error.reason !== "unconfirmed") ||
-        (phase === "write" && error.reason === "conflict"))
+        (phase === "write" && (error.reason === "conflict" || error.rejectedWrite)))
     )
       throw error;
     throw new StorageOnlineFailure(
@@ -142,6 +142,7 @@ export function createStorageOnline(options: Options = {}) {
     id: string,
     run: (io: IO, entry: Active) => Promise<T>,
     authorized: () => boolean = () => true,
+    mutation = false,
   ) {
     return protect(async () => {
       const entry = active.get(id);
@@ -153,7 +154,7 @@ export function createStorageOnline(options: Options = {}) {
       );
       requireStorage(io.live());
       const result = await run(io, entry);
-      requireStorage(io.live());
+      requireStorage(io.live(), mutation ? "unconfirmed" : "refused");
       return result;
     });
   }
@@ -269,7 +270,22 @@ export function createStorageOnline(options: Options = {}) {
       );
     },
     read: (id: string, ref: string, authorized?: () => boolean) =>
-      use(id, (io, entry) => entry.location.read(io, selected(entry, ref, false)), authorized),
+      use(
+        id,
+        async (io, entry) => {
+          const item = selected(entry, ref, false);
+          const file = await entry.location.read(io, item);
+          // The writer lock covers the whole document, but a receipt must
+          // prove the particular paragraph or shape the person selected.
+          return {
+            ...file,
+            ...(item.anchor
+              ? { regionKey: digest(JSON.stringify([item.native, item.anchor])) }
+              : {}),
+          };
+        },
+        authorized,
+      ),
     replace(
       id: string,
       ref: string,
@@ -310,6 +326,7 @@ export function createStorageOnline(options: Options = {}) {
           }, "verify");
         },
         authorized,
+        true,
       );
     },
     audience: (id: string, folderRef?: string) =>
@@ -346,7 +363,16 @@ export function createStorageOnline(options: Options = {}) {
             (expectedAudience.length > 0 &&
               (await location.audience?.(io, folder)) === expectedAudience);
           requireStorage((await audience()) && io.live());
-          const { item, revision } = await protect(() => create(io, folder, name, bytes), "write");
+          let dispatched = false;
+          const { item, revision } = await protect(
+            () =>
+              create(io, folder, name, bytes, () => {
+                requireStorage(!dispatched && io.live());
+                dispatched = true;
+              }),
+            () => (dispatched ? "write" : "preflight"),
+          );
+          requireStorage(dispatched, "unconfirmed");
           return protect(async () => {
             requireStorage(io.live() && !item.folder && item.name === name);
             const verified = await location.read(io, item);
@@ -360,6 +386,7 @@ export function createStorageOnline(options: Options = {}) {
           }, "verify");
         },
         authorized,
+        true,
       );
     },
   };

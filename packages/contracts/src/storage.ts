@@ -84,6 +84,7 @@ export const StorageCommand = Schema.Union([
     kind: Schema.Literal("refresh"),
     ...Link,
     expectedRevision: Label,
+    recoveryId: Schema.optional(Id),
   }),
   Schema.Struct({
     kind: Schema.Literal("save"),
@@ -173,6 +174,8 @@ export const StorageResult = Schema.Union([
     text: Schema.optional(Text),
     canEdit: Schema.Boolean,
     choiceId: Schema.optional(Id),
+    choiceExpiresAt: Schema.optional(Schema.Int),
+    recoveryId: Schema.optional(Id),
     reason: Schema.optional(Label),
   }),
   Schema.Struct({

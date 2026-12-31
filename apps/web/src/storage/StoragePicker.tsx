@@ -9,7 +9,7 @@ import { File, FolderOpen } from "../ui/icons";
 import { StorageDialog, StorageLocation } from "./StorageDialog";
 import { StorageSetup } from "./StorageSetup";
 import { storageMessage, useStorageRequest, type Preview } from "./storageHost";
-import { stageStorageFile } from "./storageDraft";
+import { stageStorageFile, useStorageChoiceExpired } from "./storageDraft";
 
 export interface StorageTarget {
   readonly groups?: ReadonlyArray<PickerGroup> | undefined;
@@ -64,6 +64,7 @@ export function StoragePicker(props: PickerProps) {
   const [query, setQuery] = useState("");
   const [listing, setListing] = useState<Extract<StorageResult, { outcome: "list" }>>();
   const [opened, setOpened] = useState<Preview>();
+  const expired = useStorageChoiceExpired(opened?.choiceExpiresAt);
   const [pins, setPins] = useState<ReadonlyArray<StorageItem>>([]);
   const [adding, setAdding] = useState<"folder" | "start">();
   const [name, setName] = useState(props.copy?.name ?? "");
@@ -168,15 +169,25 @@ export function StoragePicker(props: PickerProps) {
     !!target &&
     opened?.canEdit &&
     !!opened.choiceId &&
+    opened.choiceExpiresAt !== undefined &&
+    !expired &&
     opened.text !== undefined;
   function attach(original: boolean) {
     if (!opened || !props.onAttach || !profile) return;
     const file = fileOf(opened);
     if (original) {
-      if (!canLink || !opened.choiceId || choice.current !== opened.choiceId) return;
+      if (
+        !canLink ||
+        !opened.choiceId ||
+        choice.current !== opened.choiceId ||
+        opened.choiceExpiresAt === undefined ||
+        opened.choiceExpiresAt <= Date.now()
+      )
+        return;
       stageStorageFile(file, {
         host,
         choiceId: opened.choiceId,
+        choiceExpiresAt: opened.choiceExpiresAt,
         projectId: props.projectId,
         threadId: props.threadId,
         model: props.model,
@@ -326,11 +337,13 @@ export function StoragePicker(props: PickerProps) {
               ) : (
                 <pre>{opened.text}</pre>
               )}
-              <p>
-                {opened.reason ??
-                  (opened.canEdit && opened.choiceId && opened.text !== undefined
-                    ? "You can review edits to this original."
-                    : "This file can only be copied.")}
+              <p role="status">
+                {expired
+                  ? "This selection expired. Go back to files and choose the original again."
+                  : (opened.reason ??
+                    (canLink
+                      ? "You can review edits to this original."
+                      : "This file can only be copied."))}
               </p>
               {props.onAttach ? (
                 <p>

@@ -73,6 +73,7 @@ interface FileHistoryOptions {
   }) => void;
   /** A journal tombstone wins over an older restored private index. */
   readonly isRetired?: (entryId: string) => boolean;
+  readonly isSettled?: (operationId: string) => boolean;
   readonly now?: () => number;
   /** May narrow, never widen, the host ceiling. */
   readonly maximumBytes?: number;
@@ -243,7 +244,10 @@ export class FileHistory {
             for (const entry of readEntries(db, key)) {
               if (this.#options.isRetired?.(entry.id)) {
                 db.prepare("DELETE FROM snapshots WHERE id=?").run(entry.id);
-              } else if (entry.expiresAt <= now) {
+              } else if (
+                entry.expiresAt <= now ||
+                (entry.phase === "captured" && this.#options.isSettled?.(entry.operationId))
+              ) {
                 this.#remove(db, entry);
               } else {
                 kept.push(entry);
@@ -346,29 +350,70 @@ export class FileHistory {
     return this.#transaction(allowed, (session) => {
       const before = find(session, scope, id);
       check(before.phase === "captured");
-      readSnapshot(session, before);
-      const entry = decode({
-        ...before,
-        after: newRevision,
-        ...(afterBytes ? { afterDigest: hash(afterBytes) } : {}),
-        phase: before.restoredFrom ? "restored" : "confirmed",
-      });
-      check(
-        session.db
-          .prepare("UPDATE snapshots SET metadata=? WHERE id=?")
-          .run(metadata(session.key, entry), id).changes === 1,
-      );
-      this.#record(entry, entry.phase);
+      this.#confirm(session, before, newRevision, afterBytes);
     });
+  }
+
+  /** A verified write may have been dispatched by a now-retired grant.
+   * Settle its capture in place without transferring access to the new grant. */
+  reconcile(
+    target: string,
+    operationId: string,
+    id: string,
+    revision: string,
+    bytes: Uint8Array,
+    allowed: Allowed,
+  ) {
+    return this.#transaction(allowed, (session) => {
+      const before = session.entries.find((entry) => entry.id === id);
+      if (!before) return; // Expired, cleared or purged.
+      check(before.operationId === operationId && before.target === hash(target));
+      if (before.phase === "captured") this.#confirm(session, before, revision, bytes);
+      else check(before.after === revision && before.afterDigest === hash(bytes));
+    });
+  }
+
+  #confirm(session: Session, before: StoredEntry, newRevision: string, afterBytes?: Uint8Array) {
+    readSnapshot(session, before);
+    const entry = decode({
+      ...before,
+      after: newRevision,
+      ...(afterBytes ? { afterDigest: hash(afterBytes) } : {}),
+      phase: before.restoredFrom ? "restored" : "confirmed",
+    });
+    check(
+      session.db
+        .prepare("UPDATE snapshots SET metadata=? WHERE id=?")
+        .run(metadata(session.key, entry), before.id).changes === 1,
+    );
+    this.#record(entry, entry.phase);
   }
 
   /** Only for a known refusal. An uncertain outcome remains pinned until reconciled. */
   discard(scope: HistoryScope, id: string, allowed: Allowed): Promise<void> {
     return this.#transaction(allowed, (session) => {
+      // A refusal receipt may already have retired the capture in this transaction.
+      if (!session.entries.some((row) => row.id === id)) return;
       const entry = find(session, scope, id);
       check(entry.phase === "captured");
       this.#remove(session.db, entry);
     });
+  }
+
+  /** The journal supplies opaque row IDs even while the host key is locked. */
+  purge(entries: readonly { threadId: string; entryId: string; operationId: string }[]) {
+    if (!entries.length) return;
+    const db = openRecovery(this.#options.directory);
+    try {
+      db.transaction(() => {
+        for (const { threadId, entryId, operationId } of entries) {
+          db.prepare("DELETE FROM snapshots WHERE id=?").run(entryId);
+          this.#options.record({ threadId, entryId, operationId, phase: "removed" });
+        }
+      })();
+    } finally {
+      db.close();
+    }
   }
 
   clear(threadId: string): Promise<void> {

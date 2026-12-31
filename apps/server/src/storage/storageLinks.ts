@@ -5,6 +5,7 @@ import { storageWritePolicy } from "@octant/domain/storage";
 import type { CloudDocumentJournal } from "../documents/cloudDocumentTypes";
 import type { FileHistory } from "./local/fileHistory";
 import { LocalStorageError } from "./local/localStorage";
+import { StorageOnlineFailure } from "./providers";
 import { digest, type LinkRecord } from "./storageJournal";
 import {
   Selected,
@@ -50,6 +51,7 @@ const Pending = Schema.Struct({
   linkId: Schema.String,
   previousRevision: Schema.String,
   localIdentity: Schema.optional(Schema.String),
+  regionKey: Schema.optional(Schema.String),
 });
 const decodePending = Schema.decodeUnknownSync(Pending, { onExcessProperty: "error" });
 
@@ -90,6 +92,9 @@ export interface Grant {
 export class StorageLinks {
   readonly #review = new Map<string, Proposal>();
   readonly #snapshots = new Map<string, Snapshot>();
+  // Only display polling reuses decrypted metadata. An updated link record
+  // automatically invalidates the cache, and actions always check the vault.
+  readonly #display = new WeakMap<LinkRecord, Saved>();
   readonly #conflicts = new Set<string>();
   readonly #busy = new Set<string>();
   readonly #records;
@@ -169,7 +174,7 @@ export class StorageLinks {
       }
     }
   }
-  async grant(scope: Scope, id: string): Promise<Grant> {
+  async grant(scope: Scope, id: string, display = false): Promise<Grant> {
     const link = this.#records.links.get(id);
     requireAccess(
       link?.active &&
@@ -181,11 +186,28 @@ export class StorageLinks {
     const current = () =>
       this.#records.links.get(id) === link && this.profiles.current(p) && scope.current();
     requireAccess(current());
-    const saved = decodeSaved(await this.#vault.read(link.fileRef));
+    const cached = display && !scope.forTurn ? this.#display.get(link) : undefined;
+    const saved = cached ?? decodeSaved(await this.#vault.read(link.fileRef));
     const allowed = () =>
       current() && (!scope.forTurn || (!!saved.attachmentId && scope.attached(saved.attachmentId)));
     requireAccess(allowed() && saved.revision === link.revision && saved.item.profileId === p.id);
+    if (display && !scope.forTurn) this.#display.set(link, saved);
     return { link, saved, allowed, posture: scope.posture };
+  }
+  async releaseQueuedLinks(
+    threadId: string,
+    ids: readonly string[],
+    isOwned: (id: string) => boolean,
+  ) {
+    if (!ids.length) return;
+    for (const link of this.#records.links.values()) {
+      if (!link.active || link.threadId !== threadId) continue;
+      const saved = decodeSaved(await this.#vault.read(link.fileRef));
+      const id = saved.attachmentId;
+      if (!id || !ids.includes(id) || isOwned(id)) continue;
+      requireAccess(!this.#busy.has(saved.target));
+      await this.unlink(link);
+    }
   }
   async unlink(link: LinkRecord) {
     this.#records.link({ ...link, active: false, policy: "review" }, link);
@@ -199,7 +221,9 @@ export class StorageLinks {
     await this.#vault.remove(link.fileRef);
     // Recovery belongs to the operation. It contains only identifiers and
     // digests, so an explicit new selection can check it without this grant.
-    if (saved && !saved.local) await this.#forgetItem(link, saved.item.key);
+    // The link is already retired. A session-only account may no longer
+    // exist, or a locked vault may prevent pruning a shared selection.
+    if (saved && !saved.local) await this.#forgetItem(link, saved.item.key).catch(() => undefined);
   }
   async #forgetItem(link: LinkRecord, key: string) {
     for (const other of this.#records.links.values()) {
@@ -241,7 +265,7 @@ export class StorageLinks {
     for (const link of this.#records.links.values()) {
       if (!link.active || link.threadId !== scope.threadId) continue;
       try {
-        const grant = await this.grant(scope, link.linkId);
+        const grant = await this.grant(scope, link.linkId, true);
         const { saved } = grant;
         const profile = this.profiles.profile(link.profileId);
         const proposal = this.#review.get(link.linkId);
@@ -317,14 +341,20 @@ export class StorageLinks {
         throw new LocalStorageError("conflict");
       return file;
     } catch (error) {
-      if (allowed()) {
-        this.#conflicts.add(link.linkId);
+      const result = failure(error);
+      if (allowed() && result.outcome !== "unavailable") {
+        if (result.outcome === "conflict") this.#conflicts.add(link.linkId);
         this.#pause(link);
       }
       throw error;
     }
   }
-  async #advance(grant: Grant, saved: Saved, remember: boolean, operationId?: string) {
+  async #advance(
+    grant: Grant,
+    saved: Saved,
+    remember: boolean,
+    receipt?: { id: string; outcome: "saved" | "conflict" },
+  ) {
     const { link, allowed } = grant;
     const fileRef = randomUUID();
     const updated: LinkRecord = {
@@ -337,15 +367,21 @@ export class StorageLinks {
     };
     await this.#vault.put(
       fileRef,
-      operationId ? { ...saved, savedRevision: saved.revision } : saved,
+      receipt?.outcome === "saved" ? { ...saved, savedRevision: saved.revision } : saved,
     );
     try {
-      requireAccess(allowed());
+      requireAccess(allowed() && this.#pending(grant) === receipt?.id);
       this.#records.link(
         updated,
         link,
-        operationId
-          ? () => this.operations.finish(saved.target, operationId, "saved", randomUUID())
+        receipt
+          ? () =>
+              this.operations.finish(
+                saved.target,
+                receipt.id,
+                receipt.outcome,
+                receipt.outcome === "saved" ? randomUUID() : undefined,
+              )
           : undefined,
       );
     } catch (error) {
@@ -357,37 +393,58 @@ export class StorageLinks {
     this.#snapshots.delete(link.linkId);
     // Once the link and receipt commit, cleanup cannot reverse a confirmed save.
     await this.#vault.remove(link.fileRef).catch(() => undefined);
-    if (operationId) await this.#vault.remove("pending-" + operationId).catch(() => undefined);
+    if (receipt) await this.#vault.remove("pending-" + receipt.id).catch(() => undefined);
     return updated;
   }
   async open(grant: Grant) {
     const { link, saved, allowed } = grant;
     const file = await this.profiles.read(saved.item, allowed);
-    requireAccess(
-      allowed() && file.target === saved.target && file.local?.identity === saved.local?.identity,
-    );
+    // The target pins the parent and name. An editor can replace the file
+    // itself. Only the person can inspect and adopt that new revision.
+    requireAccess(allowed() && file.target === saved.target);
     if (file.revision !== link.revision) {
       this.#conflicts.add(link.linkId);
       this.#pause(link);
     }
     return file;
   }
-  async refresh(grant: Grant, expectedRevision: string) {
+  async superseded(link: LinkRecord, current: Snapshot) {
+    const op = this.operations.pending(current.target);
+    if (!op || this.#busy.has(current.target)) return;
+    const pending = decodePending(await this.#vault.read("pending-" + op));
+    if (
+      pending.operationId === op &&
+      pending.regionKey === current.regionKey &&
+      pending.previousRevision !== current.revision &&
+      digest(current.bytes) !== pending.digest &&
+      this.#records.links.get(link.linkId) === link
+    )
+      return op;
+  }
+  async refresh(grant: Grant, expectedRevision: string, superseded?: string) {
     const { link, saved, allowed } = grant;
-    requireAccess(!this.#pending(grant) && !this.#busy.has(saved.target));
+    requireAccess(this.#pending(grant) === superseded && !this.#busy.has(saved.target));
     const latest = await this.profiles.read(saved.item, allowed);
     requireAccess(
       allowed() &&
         latest.canEdit &&
         latest.target === saved.target &&
         latest.revision === expectedRevision &&
-        latest.local?.identity === saved.local?.identity,
+        (!superseded || (await this.superseded(link, latest)) === superseded),
     );
     const text = await storageText(latest.item.name, latest.bytes);
     requireAccess(
-      fitsStorageTool(text) && allowed() && !this.#pending(grant) && !this.#busy.has(saved.target),
+      fitsStorageTool(text) &&
+        allowed() &&
+        this.#pending(grant) === superseded &&
+        !this.#busy.has(saved.target),
     );
-    const updated = await this.#advance(grant, metadata(latest, saved), false);
+    const updated = await this.#advance(
+      grant,
+      metadata(latest, saved),
+      false,
+      superseded ? { id: superseded, outcome: "conflict" } : undefined,
+    );
     if (this.#records.links.get(link.linkId) === updated) this.#cache(updated, latest);
   }
   async propose(
@@ -399,7 +456,9 @@ export class StorageLinks {
   ) {
     const { link, saved, allowed } = grant;
     const policy = this.#policy(scope, grant, canAutoSave);
-    requireAccess(policy.maySave && command.revision === link.revision);
+    requireAccess(
+      policy.maySave && command.revision === link.revision && !this.#busy.has(saved.target),
+    );
     const file = await this.baseline(grant, true);
     const bytes = await replaceStorageText(
       saved.item.name,
@@ -410,7 +469,12 @@ export class StorageLinks {
     requireAccess(bytes && allowed());
     const before = await storageText(saved.item.name, file.bytes);
     const after = await storageText(saved.item.name, bytes);
-    requireAccess(fitsStorageTool(before) && fitsStorageTool(after) && allowed());
+    requireAccess(
+      fitsStorageTool(before) &&
+        fitsStorageTool(after) &&
+        allowed() &&
+        !this.#busy.has(saved.target),
+    );
     const id = randomUUID();
     let size = bytes.length;
     for (const draft of this.#review.values()) if (draft.link !== link) size += draft.bytes.length;
@@ -435,6 +499,7 @@ export class StorageLinks {
     requireAccess(
       policy.maySave && (!remember || policy.mayRemember) && (!automatic || policy.automatic),
     );
+    requireAccess(!this.#busy.has(grant.saved.target));
     const proposal = this.take(grant.link, id);
     const result = await this.commit(grant, {
       bytes: proposal.bytes,
@@ -445,9 +510,13 @@ export class StorageLinks {
     // Preserve the exact proposal for comparison. A fresh approval is required.
     const active = this.#records.links.get(grant.link.linkId);
     if (
-      result.outcome === "conflict" &&
+      (result.outcome === "conflict" ||
+        result.outcome === "unavailable" ||
+        result.outcome === "too-large") &&
       active?.active &&
+      !active.paused &&
       active.fileRef === grant.link.fileRef &&
+      !this.#review.has(active.linkId) &&
       scope.current()
     ) {
       this.#review.set(active.linkId, { ...proposal, link: active, id: randomUUID() });
@@ -479,7 +548,11 @@ export class StorageLinks {
     try {
       requireAccess(!change.restoredFrom || enabled);
       const baseline = await this.baseline(grant);
-      requireAccess(live() && (!enabled || baseline.canRetain));
+      requireAccess(
+        live() &&
+          (!enabled || baseline.canRetain) &&
+          digest(change.bytes) !== digest(baseline.bytes),
+      );
       if (enabled)
         entryId = await this.history.capture(
           history,
@@ -497,6 +570,7 @@ export class StorageLinks {
         operationId,
         linkId: link.linkId,
         previousRevision: link.revision,
+        regionKey: baseline.regionKey,
         entryId,
         digest: digest(change.bytes),
       };
@@ -538,7 +612,10 @@ export class StorageLinks {
       if (entryId)
         await this.history.confirm(history, entryId, result.revision, live, result.bytes);
       requireAccess(live());
-      const updated = await this.#advance(grant, next, change.remember, operationId);
+      const updated = await this.#advance(grant, next, change.remember, {
+        id: operationId,
+        outcome: "saved",
+      });
       if (!change.restoredFrom && this.#records.links.get(link.linkId) === updated)
         this.#cache(updated, result);
       return { outcome: result.local ? "saved-locally" : "saved-to-provider" };
@@ -548,6 +625,7 @@ export class StorageLinks {
         returned ||
         (dispatched &&
           result.outcome !== "conflict" &&
+          !(error instanceof StorageOnlineFailure && error.rejectedWrite) &&
           !(error instanceof LocalStorageError && error.code !== "unconfirmed"));
       if (dispatched && this.operations.pending(target) === operationId)
         this.operations.finish(
@@ -577,25 +655,26 @@ export class StorageLinks {
     requireAccess(allowed());
     if (
       current.target !== saved.target ||
+      pending.regionKey !== current.regionKey ||
       current.revision === pending.previousRevision ||
       (pending.linkId !== link.linkId && current.revision !== saved.revision) ||
       digest(current.bytes) !== pending.digest ||
       current.local?.identity !== pending.localIdentity
     )
       return { outcome: "unconfirmed" };
-    if (pending.entryId && pending.linkId === link.linkId) {
-      const scope = historyScope(link, saved);
-      const entries = await this.history.list(scope, allowed);
-      if (entries.some((e) => e.id === pending.entryId && e.phase === "captured"))
-        await this.history.confirm(
-          scope,
-          pending.entryId,
-          current.revision,
-          allowed,
-          current.bytes,
-        );
-    }
-    await this.#advance(grant, { ...metadata(current, saved), needsReview: true }, false, op);
+    if (pending.entryId)
+      await this.history.reconcile(
+        saved.target,
+        op,
+        pending.entryId,
+        current.revision,
+        current.bytes,
+        allowed,
+      );
+    await this.#advance(grant, { ...metadata(current, saved), needsReview: true }, false, {
+      id: op,
+      outcome: "saved",
+    });
     return { outcome: current.local ? "saved-locally" : "saved-to-provider" };
   }
 }

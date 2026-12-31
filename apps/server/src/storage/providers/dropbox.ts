@@ -170,11 +170,11 @@ export async function dropbox(
       );
       return receipt.rev;
     },
-    async create(io, folder, name, bytes) {
+    async create(io, folder, name, bytes, onDispatch) {
       requireStorage(setup.write && (await account(io)) === namespace);
       if (folder) await checked(io, folder);
       const parent = folder?.key ?? "";
-      const receipt = await upload(io, parent + "/" + name, bytes);
+      const receipt = await upload(io, parent + "/" + name, bytes, undefined, onDispatch);
       requireStorage(typeof receipt.rev === "string");
       return { item: file(receipt, parent, true), revision: receipt.rev };
     },

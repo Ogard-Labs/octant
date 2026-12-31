@@ -73,6 +73,7 @@ export class ArtifactDeliveryJournal {
   #rules: ReadonlyArray<ApprovedRule> = [];
   readonly #operations = new Map<string, Delivery>();
   readonly #latest = new Map<string, Delivery>();
+  readonly #verified = new Map<string, Delivery>();
   readonly #dates = new Map<string, string>();
   constructor(journal: Pick<Journal, "replayAggregate" | "append">) {
     this.#journal = journal;
@@ -112,20 +113,34 @@ export class ArtifactDeliveryJournal {
   latest(target: string): Delivery | undefined {
     return this.#latest.get(target);
   }
+  verified(target: string): Delivery | undefined {
+    return this.#verified.get(target);
+  }
+  canDeliver(
+    target: string,
+    source: Pick<DeliveryIntent, "sequence" | "version">,
+    manual: boolean,
+  ): boolean {
+    const previous = this.latest(target);
+    if (!previous) return true;
+    const { intent, outcome } = previous;
+    if (!outcome || outcome.status === "unconfirmed") return false;
+    if (intent.sequence < source.sequence) return intent.version !== source.version;
+    // Only a fresh manual review may retry the same version after a known failure.
+    return (
+      manual &&
+      intent.sequence === source.sequence &&
+      intent.version === source.version &&
+      outcome.status !== "saved-local" &&
+      outcome.status !== "saved-online"
+    );
+  }
   save(version: number, rules: ReadonlyArray<ApprovedRule>): void {
     if (version !== this.#rulesVersion) throw new Error("Review the updated storage rules first.");
     this.#append(rulesName, { rules });
   }
-  claim(intent: DeliveryIntent): boolean {
-    const previous = this.latest(intent.target);
-    if (
-      previous &&
-      (previous.intent.sequence >= intent.sequence ||
-        previous.intent.version === intent.version ||
-        previous.outcome === undefined ||
-        previous.outcome.status === "unconfirmed")
-    )
-      return false;
+  claim(intent: DeliveryIntent, manual: boolean): boolean {
+    if (!this.canDeliver(intent.target, intent, manual)) return false;
     if (intent.ruleVersion !== this.#rulesVersion) return false;
     this.#append(intentName, intent);
     return true;
@@ -175,6 +190,8 @@ export class ArtifactDeliveryJournal {
       const entry = { ...previous, outcome, at };
       this.#operations.set(outcome.operation, entry);
       this.#latest.set(entry.intent.target, entry);
+      // A failed attempt advances ordering but cannot replace the file's last verified baseline.
+      if (outcome.status === "saved-local") this.#verified.set(entry.intent.target, entry);
     }
   }
 }

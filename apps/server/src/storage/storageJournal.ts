@@ -139,6 +139,16 @@ export class StorageJournal {
     });
     return !head || Schema.decodeUnknownSync(HistoryEvent)(head.payload).phase === "removed";
   }
+  historyEntries(threadId: string) {
+    const entries = load(
+      this.#journal,
+      "storage-history-entry",
+      Schema.decodeUnknownSync(HistoryEvent),
+    );
+    return [...entries.values()].filter(
+      (entry) => entry.threadId === threadId && entry.phase !== "removed",
+    );
+  }
   historyEvent(event: typeof HistoryEvent.Type) {
     this.#append("storage-history-entry", event.entryId, "storage.history-entry-changed", event);
   }

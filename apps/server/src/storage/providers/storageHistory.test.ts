@@ -96,6 +96,7 @@ async function check(directory: string, journal: Journal, native: boolean, relin
     const regions = await send({ kind: "list", profileId, folderRef: ref });
     if (regions.outcome !== "list" || !regions.items[0]) throw new Error("Missing selection");
     expect(regions.items).toHaveLength(2);
+    expect(regions.items[0].name).toBe("_2026-03_ Q1_Q2 Report_ · Paragraph 1.txt");
     ref = regions.items[0].ref;
   }
   const preview = await send({ kind: "preview", profileId, ref });
@@ -138,7 +139,13 @@ async function check(directory: string, journal: Journal, native: boolean, relin
     expect(server.transport).toHaveBeenCalledTimes(count);
     const proposal = (await state()).proposal;
     if (!proposal) throw new Error("Missing review");
-    return send({ kind: "save", ...ids, proposalId: proposal.proposalId, remember: false });
+    return send({
+      kind: "save",
+      threadId,
+      linkId,
+      proposalId: proposal.proposalId,
+      remember: false,
+    });
   };
   if ("loseReply" in server && relink) {
     const transport = server.transport.getMockImplementation();
@@ -152,9 +159,33 @@ async function check(directory: string, journal: Journal, native: boolean, relin
     expect(await edit("report", "reviewed")).toEqual({ outcome: "unavailable" });
     expect(server.writes()).toBe(0);
     expect((await state()).status).toBe("linked");
+    const previous = (await state()).proposal;
+    if (!previous) throw new Error("Lost proposal");
+    server.transport.mockImplementation(async (url, init) =>
+      init.method === "PUT" ? new Response(null, { status: 507 }) : transport(url, init),
+    );
+    const retry = {
+      kind: "save",
+      ...ids,
+      proposalId: previous.proposalId,
+      remember: false,
+    } as const;
+    expect(await send(retry)).toEqual({ outcome: "unavailable" });
+    expect(await send(retry)).toEqual({ outcome: "refused" });
+    const next = await state();
+    expect(next).toMatchObject({
+      status: "linked",
+      needsReview: false,
+      proposal: { after: "reviewed" },
+    });
+    expect(next.proposal?.proposalId).not.toBe(previous.proposalId);
     server.transport.mockImplementation(transport);
+    expect(await send({ ...retry, proposalId: next.proposal!.proposalId })).toEqual({
+      outcome: "saved-to-provider",
+    });
+  } else {
+    expect(await edit("report", "reviewed")).toEqual({ outcome: "saved-to-provider" });
   }
-  expect(await edit("report", "reviewed")).toEqual({ outcome: "saved-to-provider" });
   expect(server.contents()).toBe("reviewed");
   if ("loseReply" in server) {
     server.loseReply();
@@ -189,6 +220,15 @@ async function check(directory: string, journal: Journal, native: boolean, relin
       expect(server.writes()).toBe(2);
       const entries = await send({ kind: "history", threadId, linkId });
       expect(entries).toEqual({ outcome: "history", entries: [] });
+      expect(
+        await send({ kind: "refresh", threadId, linkId, expectedRevision: replacement.revision! }),
+      ).toEqual({ outcome: "ok" });
+      expect(await edit("final", "published")).toEqual({ outcome: "saved-to-provider" });
+      expect(server.contents()).toBe("published");
+      expect(server.writes()).toBe(3);
+      const fresh = await send({ kind: "history", threadId, linkId });
+      if (fresh.outcome !== "history") throw new Error("Missing history");
+      expect(fresh.entries).toHaveLength(1);
       service.profiles.online.close();
       return;
     }
@@ -210,6 +250,8 @@ async function check(directory: string, journal: Journal, native: boolean, relin
   const restore = { kind: "restore", ...ids, restoreId: comparison.restoreId } as const;
   expect(await send(restore)).toEqual({ outcome: "saved-to-provider" });
   expect(await send(restore)).toEqual({ outcome: "refused" });
+  const unchanged = await send({ kind: "compare", ...ids, from: original.id, to: "current" });
+  expect(unchanged).toEqual({ outcome: "compare", before: "report", after: "report" });
   expect(server.contents()).toBe("report");
   expect(server.writes()).toBe(native ? 2 : 3);
   const events = JSON.stringify(
@@ -226,6 +268,10 @@ async function check(directory: string, journal: Journal, native: boolean, relin
   ])
     expect(events).not.toContain(word);
   const beforePurge = server.transport.mock.calls.length;
+  if (native) {
+    service.profiles.online.close();
+    service = open();
+  }
   await service.purge(threadId);
   expect(server.transport).toHaveBeenCalledTimes(beforePurge);
   expect(server.contents()).toBe("report");

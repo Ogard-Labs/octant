@@ -15,6 +15,7 @@ import { readText } from "../../documents/googleDocumentText";
 import type { DocumentAccess } from "./documentLocation";
 import {
   requireStorage,
+  StorageOnlineFailure,
   json,
   digest,
   bounded,
@@ -82,12 +83,12 @@ export function drive(
     source: { ...root.source, item: item.key, kind: "document", service: item.native ?? "drive" },
     condition: item.canEdit ? "required-revision" : "none",
   });
-  async function request(io: IO, url: string, init: RequestInit = {}) {
+  async function request(io: IO, url: string, init: RequestInit = {}, onDispatch?: () => void) {
     const bearer = await access(io).access();
     requireStorage(bearer && io.live(), "reconnect");
     const headers = new Headers(init.headers);
     headers.set("authorization", "Bearer " + bearer);
-    return io.send(url, { ...init, headers });
+    return io.send(url, { ...init, headers }, false, onDispatch);
   }
   async function metadata(io: IO, id: string) {
     requireStorage(googleId(id) || id === "root");
@@ -109,7 +110,13 @@ export function drive(
   async function regions(io: IO, folder: Item) {
     const native = folder.native;
     requireStorage(native);
-    const name = folder.name.slice(0, 200);
+    // A region becomes a portable text attachment. Keep the provider ID
+    // and anchor as its identity, independent of this display filename.
+    const name = folder.name
+      .slice(0, 200)
+      .replace(/[<>:"/\\|?*\p{Cc}]/gu, "_")
+      .replace(/^[. ]+/, "_")
+      .replace(/^(con|nul|aux|prn|com[1-9]|lpt[1-9])\./i, "_$&");
     if (native === "sheets")
       return [{ ...folder, name: name + " · A1.txt", anchor: "A1", folder: false, canEdit: false }];
     const api = googleApi(access(io), io.signal, io.live);
@@ -222,6 +229,7 @@ export function drive(
         },
         io.signal,
       );
+      if (result.outcome === "refused") throw new StorageOnlineFailure("refused", true);
       requireStorage(
         result.outcome === "committed",
         result.outcome === "conflict" ? "conflict" : "unconfirmed",
@@ -249,7 +257,7 @@ export function drive(
         return;
       return digest(JSON.stringify([parent, accountKey, grant.account]));
     },
-    async create(io, folder, name, bytes) {
+    async create(io, folder, name, bytes, onDispatch) {
       const parent = await destination(io, folder);
       const result = await json(
         await request(io, googleFiles + "/generateIds?count=1&space=drive&type=files"),
@@ -280,6 +288,7 @@ export function drive(
           headers: { "content-type": "multipart/related; boundary=" + boundary },
           body: new Uint8Array(body),
         },
+        onDispatch,
       );
       const receipt = await json(response);
       const item = entry(receipt, write, parent);

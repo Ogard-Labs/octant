@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync, type BigIntStats } from "node:fs";
 import { constants, lstat } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { storageCopyName } from "@octant/domain/storage";
 import { openConfinedPath, statConfinedPath } from "../../confinedPathOpen";
 import { liveWorkFilesystem } from "../../folder/workFilesystemPort";
@@ -81,9 +81,11 @@ export function current(root: LocalRoot) {
 export function visible(path: string) {
   const { dataDirectory, runtimeDirectory } = secretGuardConfiguration();
   return (
-    ![dataDirectory, runtimeDirectory].some(
-      (base) => base && (path === base || path.startsWith(base + "/")),
-    ) && !isProtectedSecretPath(path)
+    ![dataDirectory, runtimeDirectory].some((base) => {
+      if (!base) return false;
+      const child = relative(base, path);
+      return !isAbsolute(child) && child !== ".." && !child.startsWith(".." + sep);
+    }) && !isProtectedSecretPath(path)
   );
 }
 

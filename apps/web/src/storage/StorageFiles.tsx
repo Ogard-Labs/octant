@@ -12,7 +12,13 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { StorageDialog, StorageLocation, Comparison } from "./StorageDialog";
-import { storageMessage, useStorageRequest, type FileState, type Preview } from "./storageHost";
+import {
+  StorageObservation,
+  storageMessage,
+  useStorageRequest,
+  type FileState,
+  type Preview,
+} from "./storageHost";
 import { StoragePicker } from "./StoragePicker";
 
 const status: Readonly<Record<StorageLink["status"], string>> = {
@@ -82,7 +88,7 @@ function Review({
         >
           Dismiss change
         </OctantButton>
-        {link.status === "conflict" ? (
+        {link.status !== "unconfirmed" ? (
           <OctantButton
             variant="outline"
             disabled={busy}
@@ -228,10 +234,12 @@ function VersionHistory(props: {
             left={options.find((e) => e.id === from)?.label ?? "Earlier version"}
             right={options.find((e) => e.id === to)?.label ?? "Current"}
           />
-          {to === "current" &&
-          comparison.restoreId &&
-          link.status !== "unconfirmed" &&
-          link.status !== "conflict" ? (
+          {to === "current" && !comparison.restoreId && comparison.before === comparison.after ? (
+            <p>This text already matches the current file.</p>
+          ) : to === "current" &&
+            comparison.restoreId &&
+            link.status !== "unconfirmed" &&
+            link.status !== "conflict" ? (
             <OctantButton disabled={busy} onClick={() => setConfirm(true)}>
               {selection ? "Restore selection" : "Restore this version"}
             </OctantButton>
@@ -291,7 +299,25 @@ export function StorageFiles(props: FilesProps) {
     });
   }, [threadId, revision, run, setMessage]);
   useEffect(() => {
-    const invalidate = () => {
+    const invalidate = (event: Event) => {
+      // Opening a replacement records a conflict. Let the person finish
+      // reviewing it when the next poll reports that same transition.
+      if (event instanceof StorageObservation && opened && !copy) {
+        const next = event.detail.links.find((link) => link.linkId === opened.link.linkId);
+        if (
+          next?.status === "conflict" &&
+          opened.link.status !== "conflict" &&
+          opened.link.status !== "unconfirmed" &&
+          opened.preview.revision !== opened.link.revision &&
+          next.revision === opened.link.revision &&
+          next.needsReview === opened.link.needsReview &&
+          next.proposal?.proposalId === opened.link.proposal?.proposalId
+        ) {
+          setState(event.detail);
+          setOpened({ ...opened, link: next });
+          return;
+        }
+      }
       setHistory(undefined);
       setOpened(undefined);
       setAction(undefined);
@@ -307,7 +333,7 @@ export function StorageFiles(props: FilesProps) {
       host.changes.removeEventListener("profiles", invalidate);
       host.changes.removeEventListener(observed, invalidate);
     };
-  }, [host, threadId, busy]);
+  }, [host, threadId, busy, opened, copy]);
   function refreshed(text?: string) {
     setHistory(undefined);
     setOpened(undefined);
@@ -479,18 +505,37 @@ export function StorageFiles(props: FilesProps) {
               link={{ ...opened.link, revision: opened.preview.revision ?? opened.link.revision }}
             />
             <pre>{opened.preview.text ?? "No text preview is available."}</pre>
+            {opened.link.status === "unconfirmed" && !opened.preview.recoveryId ? (
+              <p>
+                Octant still cannot verify the earlier save. Close this preview and choose Check
+                result before saving again.
+              </p>
+            ) : null}
             {(opened.link.needsReview ||
+              opened.preview.recoveryId ||
               opened.link.status === "conflict" ||
               opened.preview.revision !== opened.link.revision) &&
-            opened.link.status !== "unconfirmed" &&
+            (opened.link.status !== "unconfirmed" || opened.preview.recoveryId) &&
             opened.preview.canEdit &&
             opened.preview.text !== undefined &&
             opened.preview.revision ? (
               <>
+                {opened.preview.recoveryId ? (
+                  <p>
+                    The file has changed since the save attempt. Using this version leaves the
+                    earlier save unverified. Octant will not retry it.
+                  </p>
+                ) : null}
                 <p>
                   Use this current version for future changes and share its contents with this
                   thread’s model. Review any edits again.
                 </p>
+                {opened.link.proposal && opened.link.status !== "unconfirmed" ? (
+                  <p>
+                    This dismisses the pending change. To keep it, close the preview and save the
+                    proposed change as a copy first.
+                  </p>
+                ) : null}
                 <OctantButton
                   disabled={busy}
                   onClick={() => {
@@ -500,6 +545,9 @@ export function StorageFiles(props: FilesProps) {
                         threadId,
                         linkId: opened.link.linkId,
                         expectedRevision: opened.preview.revision,
+                        ...(opened.preview.recoveryId
+                          ? { recoveryId: opened.preview.recoveryId }
+                          : {}),
                       });
                   }}
                 >

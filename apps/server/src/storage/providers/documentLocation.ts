@@ -44,7 +44,7 @@ export async function documentLocation(
       io.transport(
         input instanceof Request ? input.url : input.toString(),
         init ?? {},
-        init?.method === "POST" ? onDispatch : undefined,
+        init?.method === "POST" || init?.method === "PUT" ? onDispatch : undefined,
       )) as typeof fetch,
     async access() {
       if (!io.live()) return;
@@ -152,10 +152,10 @@ async function graph(
         return;
       return digest(JSON.stringify([accountKey, selection.source.item, owner]));
     },
-    async create(io, folder, name, bytes) {
+    async create(io, folder, name, bytes, onDispatch) {
       const format = name.toLowerCase().split(".").at(-1);
       requireStorage(format === "docx" || format === "xlsx" || format === "pptx");
-      const receipt = await createGraphDocumentAdapter(access(io)).write(
+      const receipt = await createGraphDocumentAdapter(access(io, onDispatch)).write(
         {
           kind: "create",
           operationId: randomUUID(),

@@ -26,6 +26,7 @@ export type Vault = ReturnType<typeof createStorageVault>;
 export type Allowed = () => boolean;
 export interface Access {
   readonly windowId: string;
+  readonly windowSession?: string;
   readonly current: Allowed;
   readonly signal: AbortSignal;
   readonly reviewTarget?: (target: StorageRecipient) => string | undefined;
@@ -55,6 +56,7 @@ export type Selected = typeof Selected.Type;
 export interface Snapshot {
   readonly item: Selected;
   readonly target: string;
+  readonly regionKey?: string;
   readonly revision: string;
   readonly local?: LocalRevision;
   readonly bytes: Uint8Array;
@@ -83,12 +85,16 @@ export class Choices<T> {
   readonly #entries = new Map<string, { window: string; expires: number; value: T }>();
   constructor(readonly capacity: number) {}
   put(window: string, value: T) {
+    return this.issue(window, value).id;
+  }
+  issue(window: string, value: T) {
     const now = Date.now();
     for (const [id, entry] of this.#entries) if (entry.expires <= now) this.#entries.delete(id);
     requireAccess(this.#entries.size < this.capacity);
     const id = randomUUID();
-    this.#entries.set(id, { window, expires: now + 120000, value });
-    return id;
+    const expires = now + 120000;
+    this.#entries.set(id, { window, expires, value });
+    return { id, expires };
   }
   get(window: string, id: string, take = false) {
     const entry = this.#entries.get(id);
@@ -98,11 +104,47 @@ export class Choices<T> {
   }
 }
 
+// A pin or recent file identifies an entry. It does not approve an edit.
+// Refreshing a page reuses its handles. Keep the host cache bounded even
+// across window generations and discard a profile's handles on disconnect.
+class BrowseEntries {
+  readonly #refs = new Map<string, string>();
+  readonly #entries = new Map<string, { owner: string; key: string; item: Selected }>();
+  #drop(ref: string) {
+    const entry = this.#entries.get(ref);
+    if (entry) this.#refs.delete(entry.key);
+    this.#entries.delete(ref);
+  }
+  put(owner: string, item: Selected) {
+    const key = digest(JSON.stringify([owner, item]));
+    const ref = this.#refs.get(key) ?? randomUUID();
+    this.#entries.delete(ref);
+    if (this.#entries.size >= 16_000) {
+      const oldest = this.#entries.keys().next();
+      if (!oldest.done) this.#drop(oldest.value);
+    }
+    this.#refs.set(key, ref);
+    this.#entries.set(ref, { owner, key, item });
+    return ref;
+  }
+  get(owner: string, ref: string) {
+    const entry = this.#entries.get(ref);
+    requireAccess(entry && entry.owner === owner);
+    this.#entries.delete(ref);
+    this.#entries.set(ref, entry);
+    return entry.item;
+  }
+  forget(profileId: string) {
+    for (const [ref, entry] of this.#entries)
+      if (entry.item.profileId === profileId) this.#drop(ref);
+  }
+}
+
 export class StorageProfiles implements ArtifactStoragePort {
   readonly #profiles = new Map<string, Profile>();
   readonly #onlineReady = new Set<string>();
   readonly #restoring = new Map<string, Promise<void>>();
-  readonly #entries = new Choices<Selected>(16000);
+  readonly #entries = new BrowseEntries();
   readonly #pages = new Choices<Cursor>(256);
   readonly #loading: Promise<void>;
   constructor(
@@ -202,12 +244,14 @@ export class StorageProfiles implements ArtifactStoragePort {
     requireAccess(record?.active);
     this.records.profile({ ...record, active: false, generation: record.generation + 1 });
     this.#profiles.delete(id);
+    this.#entries.forget(id);
     this.#onlineReady.delete(id);
     if (record.kind !== "local") await this.online.disconnect(id);
     await this.vault.remove(record.selectionRef);
   }
   async request(access: Access, command: StorageCommand): Promise<StorageResult> {
     const { windowId, current } = access;
+    const owner = access.windowSession ?? windowId;
     await this.ready();
     requireAccess(current());
     switch (command.kind) {
@@ -302,9 +346,7 @@ export class StorageProfiles implements ArtifactStoragePort {
         const profile = this.profile(command.profileId);
         const allowed = () => current() && this.current(profile);
         const folder =
-          command.folderRef === undefined
-            ? undefined
-            : this.#entries.get(windowId, command.folderRef);
+          command.folderRef === undefined ? undefined : this.#entries.get(owner, command.folderRef);
         requireAccess(!folder || (folder.profileId === profile.id && folder.folder));
         await this.#connect(profile, allowed);
         let root = profile.root;
@@ -326,19 +368,19 @@ export class StorageProfiles implements ArtifactStoragePort {
           return { outcome: "saved-to-provider" };
         }
         const query = command.query ?? "";
-        const page = command.cursor ? this.#pages.get(windowId, command.cursor, true) : undefined;
+        const page = command.cursor ? this.#pages.get(owner, command.cursor, true) : undefined;
         requireAccess(
           !page ||
             (page.profileId === profile.id && page.folder === folder?.key && page.query === query),
         );
         const issue = (item: Selected) => ({
-          ref: this.#entries.put(windowId, item),
+          ref: this.#entries.put(owner, item),
           name: item.name,
           folder: item.folder,
           canEdit: item.canEdit,
         });
         const next = (online?: string) =>
-          this.#pages.put(windowId, {
+          this.#pages.put(owner, {
             profileId: profile.id,
             folder: folder?.key,
             query,
@@ -386,7 +428,7 @@ export class StorageProfiles implements ArtifactStoragePort {
     }
   }
   async preview(access: Access, profileId: string, ref: string) {
-    const item = this.#entries.get(access.windowId, ref);
+    const item = this.#entries.get(access.windowSession ?? access.windowId, ref);
     requireAccess(item.profileId === profileId && !item.folder);
     const file = await this.read(item, access.current);
     requireAccess(!file.local || file.local.identity === item.identity);
@@ -403,7 +445,7 @@ export class StorageProfiles implements ArtifactStoragePort {
         JSON.stringify([local.parent, item.name.normalize("NFC").toLowerCase()]),
       );
       return {
-        item,
+        item: { ...item, identity: local.identity },
         target,
         bytes,
         local,
@@ -417,6 +459,7 @@ export class StorageProfiles implements ArtifactStoragePort {
     return {
       item,
       target: this.online.targetKey(p.id, item.key),
+      ...(result.regionKey ? { regionKey: result.regionKey } : {}),
       bytes: result.bytes,
       revision: digest(result.revision),
       canEdit: item.canEdit && result.canEdit,

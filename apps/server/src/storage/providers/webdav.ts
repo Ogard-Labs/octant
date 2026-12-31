@@ -123,7 +123,17 @@ export async function webdav(
       requireStorage(resource.href && !/[\\?#]/.test(resource.href));
       const url = new URL(resource.href, base);
       requireStorage(url.origin === origin && !url.username && !url.password);
-      const candidate = url.href.replace(/\/$/, "");
+      // Compare canonical segments. Servers may use lowercase escapes or
+      // escape a character that encodeURIComponent leaves literal.
+      const path = url.pathname.replace(/\/$/, "").slice(1);
+      const candidate = path
+        ? origin +
+          "/" +
+          path
+            .split("/")
+            .map((part) => encodeURIComponent(segment(decodeURIComponent(part))))
+            .join("/")
+        : origin;
       if (candidate !== key.replace(/\/$/, "")) {
         requireStorage(children && candidate.startsWith(key));
         const child = segment(decodeURIComponent(candidate.slice(key.length)));
@@ -232,13 +242,14 @@ export async function webdav(
       requireStorage(item.identity && (await verify(io, item)).etag === revision, "conflict");
       return put(io, item.key, bytes, revision, onDispatch);
     },
-    async create(io, folder, name, bytes) {
+    async create(io, folder, name, bytes, onDispatch) {
       const parent = folder?.key ?? base;
       const { self } = await inspect(io, parent);
       requireStorage(self.id && self.id === (folder ? folder.identity : root.id), "conflict");
       const key = parent + encodeURIComponent(name);
-      const revision = await put(io, key, bytes);
-      const result = await inspect(io, key);
+      const revision = await put(io, key, bytes, undefined, onDispatch);
+      const result = await inspect(io, key).catch(() => undefined);
+      requireStorage(result, "unconfirmed");
       requireStorage(result.self.id && result.self.etag === revision);
       return { item: child(key, result.self, self.id), revision };
     },

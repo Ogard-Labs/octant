@@ -1,5 +1,6 @@
 import type { StorageCommand, StorageResult } from "@octant/contracts/storage";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { StorageSetup } from "./StorageSetup";
 import { StorageHostContext, type StorageHost } from "./storageHost";
@@ -40,7 +41,37 @@ function press(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
-describe("Storage folder setup", () => {
+describe("Storage setup", () => {
+  it("explains the policy and access checks before connecting an S3 bucket", async () => {
+    const user = userEvent.setup();
+    const { request } = setup();
+    press("Connect account");
+    await user.click(await screen.findByRole("combobox", { name: "Provider" }));
+    await user.click(await screen.findByRole("option", { name: "S3-compatible archive" }));
+    expect(await screen.findByText(/only Deny statements.*access only to the owner/)).toBeVisible();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("discloses Google's Picker scope while keeping Octant read-only by default", async () => {
+    const user = userEvent.setup();
+    const { request, onConnected } = setup();
+    press("Connect account");
+    await user.click(await screen.findByRole("combobox", { name: "Provider" }));
+    await user.click(await screen.findByRole("option", { name: "Google Drive" }));
+    expect(await screen.findByText(/Picker requests read and write access/)).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Allow supported writes" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Also read all of My Drive" })).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText("Desktop client ID"), { target: { value: "client" } });
+    press("Connect");
+    await waitFor(() => expect(onConnected).toHaveBeenCalledOnce());
+    expect(request.mock.calls.map(([command]) => command)).toEqual([
+      {
+        kind: "connect",
+        remember: false,
+        setup: { provider: "google-drive", clientId: "client", write: false, browse: false },
+      },
+    ]);
+  });
   it.each([false, true])(
     "reviews the native choice before connecting with writes set to %s",
     async (writable) => {

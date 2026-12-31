@@ -12135,7 +12135,12 @@ function LaunchedShell(
         if (
           stay === undefined &&
           !overview &&
-          !(await openCreatedFolderlessThread(thread.id, thread.title, ""))
+          !(await openCreatedFolderlessThread(
+            thread.id,
+            thread.title,
+            "",
+            folderlessThreadDraftProjectId,
+          ))
         ) {
           return true;
         }

@@ -11,7 +11,7 @@ import {
 import { scheduleVisibleTimeout } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { StorageHostContext } from "./storageHost";
+import { StorageHostContext, StorageObservation } from "./storageHost";
 import type { StorageTarget } from "./StoragePicker";
 
 const StorageFiles = lazy(async () => ({ default: (await import("./StorageFiles")).StorageFiles }));
@@ -67,7 +67,8 @@ export function StorageThreadProvider(props: {
         const version = JSON.stringify(result);
         if (previous === version) return;
         setReading({ scope, links: result.links });
-        if (previous !== undefined) host.changes.dispatchEvent(new Event("observed:" + threadId));
+        if (previous !== undefined)
+          host.changes.dispatchEvent(new StorageObservation(threadId, result));
         previous = version;
       });
     };

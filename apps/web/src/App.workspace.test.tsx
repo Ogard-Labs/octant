@@ -66,6 +66,7 @@ import {
 } from "./checkout/filesCloseGuard";
 import { createCheckoutThreadReadCursorStore } from "./checkout/checkoutThreadControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
+import { chooseFromPlus } from "./composer/plusMenuTestSupport";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";
 import { setProjectDeveloperControls } from "./projects/projectDeveloperControls";
@@ -6592,8 +6593,12 @@ describe("prompt links", () => {
     return codeApi;
   }
 
-  const checkoutThreadReady = () =>
-    screen.findByRole("region", { name: "Thread conversation" }, { timeout: 5000 });
+  const checkoutThreadReady = async () => {
+    // The pane starts importing the checkout only after the shell has booted.
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await act(() => vi.dynamicImportSettled());
+    return screen.findByRole("region", { name: "Thread conversation" }, { timeout: 5000 });
+  };
 
   it("opens folder and folderless drafts from their links and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
@@ -7018,7 +7023,7 @@ describe("prompt links", () => {
       await user.click(add);
       // Beside attachments the draft's own actions stand behind one row.
       if (add.getAttribute("aria-label") !== "Draft actions") {
-        await user.click(await screen.findByRole("menuitem", { name: "Draft" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Draft" }));
       }
       return [
         await screen.findByRole("menuitem", { name: "Copy prompt link" }),
@@ -7038,7 +7043,7 @@ describe("prompt links", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     const [aloneNow] = await openMenu();
     expect(aloneNow).not.toHaveAttribute("aria-disabled", "true");
-    await user.click(aloneNow);
+    fireEvent.click(aloneNow);
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith("octant://chat/new?prompt=Share%20me"),
     );
@@ -7049,7 +7054,7 @@ describe("prompt links", () => {
     await user.clear(composer);
     await user.type(composer, "\u200B");
     const [aloneHidden] = await openMenu();
-    await user.click(aloneHidden);
+    fireEvent.click(aloneHidden);
     expect(await screen.findByText("This prompt has only hidden characters.")).toBeInTheDocument();
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -7073,10 +7078,7 @@ describe("prompt links", () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
 
-    await user.click(await screen.findByRole("button", { name: "Draft actions" }));
-    await user.click(
-      await screen.findByRole("menuitem", { name: "Copy prompt link with Project and model" }),
-    );
+    await chooseFromPlus(user, "Copy prompt link with Project and model");
 
     expect(await screen.findByText("This prompt is too long for a link.")).toBeInTheDocument();
     expect(writeText).not.toHaveBeenCalled();

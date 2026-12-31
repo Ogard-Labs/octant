@@ -168,7 +168,8 @@ function Fields({ provider }: { readonly provider: Provider }) {
         <>
           <p>
             Only versioned artifact copies can go here. Use a key restricted to this bucket and
-            prefix.
+            prefix. Octant must be able to read a bucket policy with only Deny statements and a
+            bucket access control list (ACL) that grants access only to the owner.
           </p>
           <Input name="endpoint" label="HTTPS endpoint" />
           <Input name="region" label="Region" />
@@ -191,8 +192,9 @@ function Fields({ provider }: { readonly provider: Provider }) {
           {provider === "google-drive" ? (
             <>
               <p>
-                Google grants read and write access to files authorized for this app, including
-                previous selections.
+                Google Picker requests read and write access to files authorized for this app,
+                including previous selections. Octant only reads your selection unless you allow
+                broader access or turn on supported writes.
               </p>
               <Check name="browse" label="Also read all of My Drive" />
             </>
@@ -295,12 +297,6 @@ export function StorageSetup(props: SetupProps) {
       return;
     }
     const data = new FormData(form);
-    if (!folder && provider === "google-drive" && !data.has("write") && !data.has("browse")) {
-      setMessage(
-        "Allow app-authorized file writes for Picker, or grant read access across My Drive.",
-      );
-      return;
-    }
     const result = await run(
       !folder
         ? { kind: "connect", setup: accountSetup(provider, data), remember: data.has("remember") }

@@ -4069,6 +4069,7 @@ export function startOctantServer(
       providerCloudSessionRoutes: cloudSessions.routes,
       storageRoutes: wireStorageRoutes({
         storage,
+        codeBoardEventStore,
         folderTurnProjection,
         options,
         persistence,

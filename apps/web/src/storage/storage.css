@@ -50,7 +50,7 @@
   max-block-size: 40vh;
   overflow: auto;
   background: var(--muted);
-  border-radius: var(--radius);
+  border-radius: var(--oct-radius-md);
 }
 .storage-comparison {
   display: grid;

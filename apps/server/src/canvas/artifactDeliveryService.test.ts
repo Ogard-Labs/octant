@@ -3,6 +3,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -22,6 +23,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { pinLocalRoot } from "../storage/local/localStorage";
+import { StorageOnlineFailure } from "../storage/providers";
 import { ArtifactDeliveryJournal } from "./artifactDeliveryJournal";
 import { ArtifactDeliveryService } from "./artifactDeliveryService";
 import { canvasArtifactSource, type ArtifactSource } from "./artifactDeliveryRender";
@@ -54,7 +56,7 @@ function sample(sequence: number): ArtifactSource {
     render: async () => Buffer.from("Report " + String(sequence)),
   };
 }
-async function setup() {
+async function setup(artifacts = () => [sample(1)]) {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), "octant-deliveries-")));
   const root = await pinLocalRoot(temp);
   const db = openSqlite(join(temp, "rules.sqlite3"));
@@ -86,7 +88,7 @@ async function setup() {
         artifactAudience,
       },
       projects: () => [],
-      artifacts: () => [sample(1)],
+      artifacts,
     });
   }
   return {
@@ -106,6 +108,21 @@ async function configure(service: ArtifactDeliveryService, rule = route) {
   const id = review.review?.id;
   if (!id) throw new Error("Missing review");
   return service.execute({ kind: "confirm", version, id }, "window");
+}
+
+async function reviewCurrent(service: ArtifactDeliveryService, windowId = "window") {
+  const version = service.view().version;
+  const review = await service.execute(
+    { kind: "review-file", artifactId: "letter", index: 0, version },
+    windowId,
+  );
+  const id = review.review?.id;
+  if (!id) throw new Error("Missing file review");
+  return {
+    paths: review.review?.paths,
+    warnings: review.review?.warnings,
+    confirm: () => service.execute({ kind: "confirm", version, id }, windowId),
+  };
 }
 
 describe("reviewed artifact delivery", () => {
@@ -169,6 +186,143 @@ describe("reviewed artifact delivery", () => {
     await current.committed(sample(4)).finished;
     expect(current.view().receipts[0]?.status).toBe("conflict");
     expect(readFileSync(name, "utf8")).toBe("external changes");
+  });
+  it("resumes Keep latest from the last verified file after a failed first or intervening attempt", async () => {
+    const { service, temp, open, resolveArtifactRoot } = await setup();
+    await configure(service, { ...route, targets: [{ ...folder, cadence: "latest" }] });
+    resolveArtifactRoot.mockRejectedValueOnce(new Error("Offline"));
+    await service.committed(sample(1)).finished;
+    expect(service.view().receipts[0]?.status).toBe("unavailable");
+    await service.committed(sample(2)).finished;
+    expect(service.view().receipts[0]?.status).toBe("saved-local");
+    resolveArtifactRoot.mockRejectedValueOnce(new Error("Offline"));
+    await service.committed(sample(3)).finished;
+    await service.committed({ ...sample(4), render: async () => undefined }).finished;
+    resolveArtifactRoot.mockResolvedValueOnce({ path: temp, identity: "another folder" });
+    await service.committed(sample(5)).finished;
+    expect(
+      service
+        .view()
+        .receipts.slice(0, 3)
+        .map((r) => r.status),
+    ).toEqual(["paused", "unsupported", "unavailable"]);
+    const restarted = open();
+    await restarted.committed(sample(4)).finished;
+    expect(restarted.view().receipts[0]?.sequence).toBe(5);
+    await restarted.committed(sample(6)).finished;
+    expect(restarted.view().receipts[0]?.status).toBe("saved-local");
+    const directory = join(temp, "octant/artifacts/documents");
+    expect(readdirSync(directory)).toHaveLength(1);
+    expect(readFileSync(join(directory, readdirSync(directory)[0] ?? ""), "utf8")).toBe("Report 6");
+  });
+  it("requires a fresh review for a new Keep latest name and preserves the earlier copy", async () => {
+    const renamed = { ...sample(2), title: "Annual report" };
+    const { service, temp } = await setup(() => [renamed]);
+    await configure(service, { ...route, targets: [{ ...folder, cadence: "latest" }] });
+    await service.committed(sample(1)).finished;
+    const directory = join(temp, "octant/artifacts/documents");
+    const first = join(directory, readdirSync(directory)[0] ?? "");
+    await service.committed(renamed).finished;
+    expect(service.view().receipts[0]?.status).toBe("conflict");
+    expect(readdirSync(directory)).toHaveLength(1);
+    const review = await reviewCurrent(service);
+    expect(review.paths?.[0]).toContain("Annual report");
+    await review.confirm();
+    expect(service.view().receipts[0]?.status).toBe("saved-local");
+    const current = join(
+      directory,
+      readdirSync(directory).find((n) => n.startsWith("Annual")) ?? "",
+    );
+    await service.committed({ ...sample(3), title: renamed.title }).finished;
+    expect(readFileSync(current, "utf8")).toBe("Report 3");
+    expect(readFileSync(first, "utf8")).toBe("Report 1");
+  });
+  it("requires a free name for a fresh copy after outside edits", async () => {
+    const { service, temp } = await setup(() => [sample(2)]);
+    await configure(service, { ...route, targets: [{ ...folder, cadence: "latest" }] });
+    await service.committed(sample(1)).finished;
+    const directory = join(temp, "octant/artifacts/documents");
+    const name = join(directory, readdirSync(directory)[0] ?? "");
+    writeFileSync(name, "outside");
+    await service.committed(sample(2)).finished;
+    const retry = await reviewCurrent(service);
+    expect(retry.warnings?.join(" ")).toContain("reviewed name is free");
+    await retry.confirm();
+    expect(service.view().receipts[0]?.status).toBe("conflict");
+    expect(readFileSync(name, "utf8")).toBe("outside");
+    renameSync(name, name + ".old");
+    await (await reviewCurrent(service)).confirm();
+    expect(readFileSync(name, "utf8")).toBe("Report 2");
+    expect(readFileSync(name + ".old", "utf8")).toBe("outside");
+    await service.committed(sample(3)).finished;
+    expect(readFileSync(name, "utf8")).toBe("Report 3");
+  });
+  it("refuses a stale review when a newer attempt reached the same destination first", async () => {
+    const { service, createArtifact } = await setup();
+    await configure(service, { ...route, targets: [online] });
+    createArtifact.mockRejectedValueOnce(new StorageOnlineFailure("refused"));
+    await service.committed(sample(1)).finished;
+    const review = await reviewCurrent(service);
+    const newer = service.committed(sample(2));
+    await expect(review.confirm()).rejects.toThrow("destination changed");
+    await newer.finished;
+    expect(createArtifact).toHaveBeenCalledTimes(2);
+    expect(service.view().receipts[0]).toMatchObject({ sequence: 2, status: "saved-online" });
+    expect(service.view().artifacts[0]?.unsaved).toBe(false);
+  });
+  it("offers only the failed destination for manual recovery of a single-version image", async () => {
+    const image = { ...sample(1), kind: "image" as const, originalExtension: "png" };
+    const { service, open, resolveArtifactRoot, createArtifact } = await setup(() => [image]);
+    await configure(service, {
+      ...route,
+      targets: [
+        { ...folder, format: "original" },
+        { ...online, format: "original" },
+      ],
+    });
+    resolveArtifactRoot.mockRejectedValueOnce(new Error("Offline"));
+    await service.committed(image).finished;
+    const restarted = open();
+    await restarted.committed(image).finished;
+    expect(restarted.view().receipts).toHaveLength(2);
+    expect(restarted.view().artifacts[0]?.unsaved).toBe(true);
+    const review = await reviewCurrent(restarted);
+    expect(review.paths).toHaveLength(1);
+    expect(review.paths?.[0]).toContain("Sync / octant/artifacts/images/");
+    const saved = await review.confirm();
+    expect(saved.receipts[0]?.status).toBe("saved-local");
+    expect(saved.artifacts[0]?.unsaved).toBe(false);
+    expect(createArtifact).toHaveBeenCalledOnce();
+  });
+  it("distinguishes rejected uploads from lost receipts and prevents stale reviews from retrying", async () => {
+    const { service, createArtifact } = await setup();
+    await configure(service, { ...route, targets: [online] });
+    createArtifact.mockRejectedValueOnce(new StorageOnlineFailure("conflict"));
+    await service.committed(sample(1)).finished;
+    expect(service.view().receipts[0]?.status).toBe("conflict");
+    const first = await reviewCurrent(service);
+    const stale = await reviewCurrent(service, "other");
+    createArtifact.mockRejectedValueOnce(new StorageOnlineFailure("refused"));
+    expect((await first.confirm()).receipts[0]?.status).toBe("unavailable");
+    await expect(stale.confirm()).rejects.toThrow("destination changed");
+    await service.committed(sample(1)).finished;
+    expect(createArtifact).toHaveBeenCalledTimes(2);
+    await service.committed(sample(2)).finished;
+    expect(service.view().receipts[0]?.status).toBe("saved-online");
+  });
+  it("never retries a completed upload if the audience check fails after dispatch", async () => {
+    const { service, createArtifact, artifactAudience } = await setup();
+    await configure(service, { ...route, targets: [online] });
+    createArtifact.mockImplementationOnce(async () => {
+      artifactAudience.mockRejectedValueOnce(new StorageOnlineFailure("refused"));
+      return { ref: "opaque", revision: "saved" };
+    });
+    await service.committed(sample(1)).finished;
+    expect(service.view().receipts[0]?.status).toBe("unconfirmed");
+    expect(service.view().artifacts[0]?.unsaved).toBe(false);
+    await expect(reviewCurrent(service)).rejects.toThrow();
+    await service.committed(sample(2)).finished;
+    expect(createArtifact).toHaveBeenCalledOnce();
   });
   it("never falls back on a changed audience, a pause, or a withdrawn source", async () => {
     const { service, open, createArtifact, artifactAudience } = await setup();

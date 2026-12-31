@@ -1,7 +1,10 @@
 import { join } from "node:path";
 import type { StorageCommand, StorageResult } from "@octant/contracts/storage";
 import type { Journal } from "../persistence/journal";
-import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
+import {
+  cloudOperationSettled,
+  createCloudDocumentJournal,
+} from "../documents/cloudDocumentJournal";
 import { FileHistory } from "./local/fileHistory";
 import { createStorageOnline, type StorageOnline } from "./providers";
 import { storageText } from "./storageContent";
@@ -26,7 +29,12 @@ type Admission = (
 ) => Promise<Scope | undefined>;
 const ok = { outcome: "ok" } as const;
 const refused = { outcome: "refused" } as const;
-function preview(file: Snapshot, text: string | undefined, choiceId?: string): StorageResult {
+function preview(
+  file: Snapshot,
+  text: string | undefined,
+  choice?: { id: string; expires: number },
+  recoveryId?: string,
+): StorageResult {
   const canEdit = file.canEdit && fitsStorageTool(text);
   return {
     outcome: "preview",
@@ -36,7 +44,10 @@ function preview(file: Snapshot, text: string | undefined, choiceId?: string): S
     canEdit,
     text,
     ...(canEdit
-      ? { choiceId }
+      ? {
+          ...(choice ? { choiceId: choice.id, choiceExpiresAt: choice.expires } : {}),
+          ...(recoveryId ? { recoveryId } : {}),
+        }
       : {
           reason: !file.canEdit
             ? "This location allows copies only. For Jottacloud edits, choose the file in Sync."
@@ -67,6 +78,12 @@ export class StorageService implements StorageToolPort {
     projectId?: string | undefined;
   }>(256);
   readonly #restores = new Choices<{ grant: Grant; source: string; digest: string }>(64);
+  readonly #recoveries = new Choices<{
+    linkId: string;
+    fileRef: string;
+    revision: string;
+    operationId: string;
+  }>(64);
   #admit?: Admission;
   constructor(options: Options) {
     const vault = options.vault ?? createStorageVault(options);
@@ -78,6 +95,7 @@ export class StorageService implements StorageToolPort {
       key: vault.key,
       record: (event) => this.#records.historyEvent(event),
       isRetired: (id) => this.#records.historyRetired(id),
+      isSettled: (id) => cloudOperationSettled(options.journal, id),
     });
     this.#links = new StorageLinks(
       this.profiles,
@@ -95,6 +113,13 @@ export class StorageService implements StorageToolPort {
   pauseChanged(threadId: string, posture?: string) {
     this.#links.pauseChanged(threadId, posture);
   }
+  releaseQueuedLinks(
+    threadId: string,
+    attachmentIds: readonly string[],
+    isOwned: (id: string) => boolean,
+  ) {
+    return this.#links.releaseQueuedLinks(threadId, attachmentIds, isOwned);
+  }
   async purge(threadId: string) {
     if (
       !this.hasLinks(threadId) &&
@@ -106,7 +131,7 @@ export class StorageService implements StorageToolPort {
     for (const link of this.#records.links.values())
       if (link.threadId === threadId && link.active) await this.#links.unlink(link);
     if (this.#records.historyEnabled(threadId)) this.#records.historyPolicy(threadId, false);
-    await this.#history.clear(threadId);
+    this.#history.purge(this.#records.historyEntries(threadId));
   }
   async requestForTurn(input: Parameters<StorageToolPort["requestForTurn"]>[0]): Promise<unknown> {
     try {
@@ -161,6 +186,7 @@ export class StorageService implements StorageToolPort {
   }
   async #request(access: Access, command: StorageCommand): Promise<StorageResult> {
     const { windowId } = access;
+    const session = access.windowSession ?? windowId;
     if (command.kind === "disconnect") {
       for (const link of this.#records.links.values()) {
         if (link.active && link.profileId === command.profileId) await this.#links.unlink(link);
@@ -180,7 +206,7 @@ export class StorageService implements StorageToolPort {
       return preview(
         file,
         text,
-        this.#choices.put(windowId, {
+        this.#choices.issue(session, {
           item,
           revision,
           target,
@@ -191,7 +217,7 @@ export class StorageService implements StorageToolPort {
       );
     }
     if (command.kind === "cancel-choice") {
-      this.#choices.get(windowId, command.choiceId, true);
+      this.#choices.get(session, command.choiceId, true);
       return ok;
     }
     if (!("threadId" in command)) return this.profiles.request(access, command);
@@ -216,7 +242,7 @@ export class StorageService implements StorageToolPort {
     }
     if (command.kind === "link") {
       requireAccess(!scope.plan);
-      const choice = this.#choices.get(windowId, command.choiceId, true);
+      const choice = this.#choices.get(session, command.choiceId, true);
       if (access.reviewTarget)
         requireAccess(
           command.attachmentId &&
@@ -244,21 +270,31 @@ export class StorageService implements StorageToolPort {
     const { link, saved, allowed } = grant;
     if (command.kind === "open") {
       const file = await this.#links.open(grant);
-      const result = preview(file, await storageText(saved.item.name, file.bytes));
+      const text = await storageText(saved.item.name, file.bytes);
       const active = this.#records.links.get(link.linkId);
       requireAccess(scope.current() && active?.active && active.fileRef === link.fileRef);
-      return result;
+      const operationId = await this.#links.superseded(active, file);
+      requireAccess(scope.current() && this.#records.links.get(link.linkId) === active);
+      return preview(
+        file,
+        text,
+        undefined,
+        operationId
+          ? this.#recoveries.put(session, {
+              linkId: active.linkId,
+              fileRef: active.fileRef,
+              revision: file.revision,
+              operationId,
+            })
+          : undefined,
+      );
     }
     if (command.kind === "check") return this.#links.reconcile(grant);
     requireAccess(!scope.plan);
     if (command.kind === "proposal-copy") {
-      const current = await this.profiles.read(saved.item, allowed);
-      requireAccess(
-        allowed() &&
-          current.target === saved.target &&
-          current.local?.identity === saved.local?.identity &&
-          current.canEdit,
-      );
+      // The proposal belongs to this grant. Rescuing its reviewed bytes
+      // must also work after a local editor moved or replaced the original.
+      requireAccess(allowed());
       const proposal = this.#links.proposal(link, command.proposalId);
       return {
         outcome: "preview",
@@ -273,7 +309,18 @@ export class StorageService implements StorageToolPort {
       return ok;
     }
     if (command.kind === "refresh") {
-      await this.#links.refresh(grant, command.expectedRevision);
+      const review = command.recoveryId && this.#recoveries.get(session, command.recoveryId, true);
+      if (review)
+        requireAccess(
+          review.linkId === link.linkId &&
+            review.fileRef === link.fileRef &&
+            review.revision === command.expectedRevision,
+        );
+      await this.#links.refresh(
+        grant,
+        command.expectedRevision,
+        review ? review.operationId : undefined,
+      );
       return ok;
     }
     if (command.kind === "save")
@@ -311,6 +358,7 @@ export class StorageService implements StorageToolPort {
       const canRestore =
         command.to === "current" &&
         command.from !== "current" &&
+        digest(from) !== digest(current.bytes) &&
         this.#records.historyEnabled(threadId);
       return {
         outcome: "compare",
@@ -318,7 +366,7 @@ export class StorageService implements StorageToolPort {
         after,
         ...(canRestore
           ? {
-              restoreId: this.#restores.put(windowId, {
+              restoreId: this.#restores.put(session, {
                 grant,
                 source: command.from,
                 digest: digest(from),
@@ -328,7 +376,7 @@ export class StorageService implements StorageToolPort {
       };
     }
     if (command.kind === "restore") {
-      const choice = this.#restores.get(windowId, command.restoreId, true);
+      const choice = this.#restores.get(session, command.restoreId, true);
       requireAccess(choice.grant.link === link && this.#records.historyEnabled(threadId));
       const bytes = await this.#history.read(history, choice.source, allowed);
       requireAccess(allowed() && digest(bytes) === choice.digest);

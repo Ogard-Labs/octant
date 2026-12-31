@@ -1,10 +1,18 @@
 import { GlobalSequence } from "@octant/contracts";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { describe, it, expect, onTestFinished } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
 import {
   decodeStorageCommand,
   decodeStorageResult,
@@ -43,12 +51,21 @@ async function setup(directory: string, journal: import("../persistence/journal"
     key = randomBytes(32);
   const token = "model-one";
   const values = new Map<string, unknown>();
+  let locked = false,
+    reads = 0;
   const vault = {
-    key: async () => key,
+    key: async () => {
+      if (locked) throw new Error("Locked");
+      return key;
+    },
     put: async (id: string, value: unknown) => {
       values.set(id, JSON.parse(JSON.stringify(value)));
     },
-    read: async (id: string) => values.get(id),
+    read: async (id: string) => {
+      reads++;
+      if (locked) throw new Error("Locked");
+      return values.get(id);
+    },
     remove: async (id: string) => {
       values.delete(id);
     },
@@ -74,11 +91,12 @@ async function setup(directory: string, journal: import("../persistence/journal"
   };
   let service = create();
   const rootPin = await pinLocalRoot(root);
-  const send = async (cmd: StorageCommand) =>
+  const send = async (cmd: StorageCommand, windowSession = "first") =>
     decodeStorageResult(
       await service.request(
         {
           windowId,
+          windowSession,
           signal: new AbortController().signal,
           current: () => true,
           resolveFolder: async () => root,
@@ -102,6 +120,7 @@ async function setup(directory: string, journal: import("../persistence/journal"
   if (items.outcome !== "list" || !items.items[0]) throw new Error("No report");
   const preview = await send({ kind: "preview", profileId, ref: items.items[0].ref });
   if (preview.outcome !== "preview" || !preview.choiceId) throw new Error("No preview");
+  expect(preview.choiceExpiresAt).toBeGreaterThan(Date.now());
   const bind = {
     kind: "link",
     threadId,
@@ -159,6 +178,12 @@ async function setup(directory: string, journal: import("../persistence/journal"
     file,
     root,
     journal,
+    lock: () => {
+      locked = true;
+    },
+    reads: () => reads,
+    release: (owned: boolean) =>
+      service.releaseQueuedLinks(threadId, [bind.attachmentId], () => owned),
     reopen: () => {
       service = create();
     },
@@ -176,6 +201,150 @@ async function setup(directory: string, journal: import("../persistence/journal"
   };
 }
 describe.skipIf(process.platform === "win32")("a report linked to a personal thread", () => {
+  it("keeps pins and recents usable beyond the review deadline only for their window session", () =>
+    fixture(async ({ root, ids, profileId, send }) => {
+      mkdirSync(join(root, "Reports"));
+      const page = await send({ kind: "list", profileId });
+      if (page.outcome !== "list") throw new Error("No page");
+      const folderRef = page.items.find((item) => item.folder)!.ref;
+      const ref = page.items.find((item) => !item.folder)!.ref;
+      const recent = { kind: "preview", profileId, ref } as const;
+      const folder = { kind: "list", profileId, folderRef } as const;
+      const preview = await send(recent);
+      if (preview.outcome !== "preview" || !preview.choiceId || !preview.choiceExpiresAt)
+        throw new Error("No preview");
+      const clock = vi.spyOn(Date, "now").mockReturnValue(preview.choiceExpiresAt + 1);
+      try {
+        expect(
+          await send({ kind: "link", threadId: ids.threadId, choiceId: preview.choiceId }),
+        ).toEqual({ outcome: "refused" });
+        expect(await send(folder, "replacement")).toEqual({ outcome: "refused" });
+        expect(await send(recent, "replacement")).toEqual({ outcome: "refused" });
+        expect(await send(recent)).toMatchObject({
+          outcome: "preview",
+          text: "Revenue was stable.",
+        });
+        expect(await send(folder)).toMatchObject({ outcome: "list", items: [] });
+        expect(await send({ kind: "list", profileId })).toEqual(page);
+        const save = {
+          kind: "save-copy",
+          profileId,
+          folderRef,
+          name: "copy.md",
+          base64: Buffer.from("copy").toString("base64"),
+        } as const;
+        expect(await send(save)).toEqual({ outcome: "saved-locally" });
+        renameSync(join(root, "Reports"), join(root, "Earlier"));
+        mkdirSync(join(root, "Reports"));
+        expect(await send(save)).toEqual({ outcome: "refused" });
+        expect(await send(folder)).toEqual({ outcome: "refused" });
+      } finally {
+        clock.mockRestore();
+      }
+    }));
+  it("reuses only display metadata across polls and purges history with the host key locked", () =>
+    fixture(async ({ state, ids, send, lock, reads, approve, propose, purge, file, journal }) => {
+      await send({ kind: "history-policy", threadId: ids.threadId, enabled: true });
+      await propose("stable", "up");
+      await approve();
+      await state();
+      const count = reads();
+      await state();
+      expect(reads()).toBe(count);
+      lock();
+      expect((await send({ kind: "open", ...ids })).outcome).not.toBe("preview");
+      await purge();
+      expect(await send({ kind: "state", threadId: ids.threadId })).toMatchObject({
+        links: [],
+        historyEnabled: false,
+      });
+      expect(
+        journal
+          .replayAggregateType({
+            aggregateType: "storage-history-entry",
+            afterSequence: 0,
+            limit: 10,
+          })
+          .at(-1)?.payload,
+      ).toMatchObject({ phase: "removed" });
+      expect(readFileSync(file, "utf8")).toBe("Revenue was up.");
+    }));
+  it("unlinks a cancelled queued attachment only if no turn owns it", () =>
+    fixture(async ({ release, ids, state, send }) => {
+      await release(true);
+      expect((await state()).linkId).toBe(ids.linkId);
+      await release(false);
+      await release(false);
+      expect(await send({ kind: "state", threadId: ids.threadId })).toMatchObject({ links: [] });
+    }));
+  it("rescues a proposal after an atomic replacement and adopts only the reviewed file", () =>
+    fixture(async ({ file, ids, send, propose, state, tool, approve }) => {
+      const replace = (value: string) => {
+        writeFileSync(file + ".new", value);
+        renameSync(file + ".new", file);
+      };
+      await propose("stable", "higher");
+      const proposalId = (await state()).proposal!.proposalId;
+      replace("A newer report.");
+      expect(await send({ kind: "save", ...ids, proposalId, remember: true })).toEqual({
+        outcome: "conflict",
+      });
+      const pending = (await state()).proposal!;
+      renameSync(file, file + ".moved");
+      expect(
+        await send({ kind: "proposal-copy", ...ids, proposalId: pending.proposalId }),
+      ).toMatchObject({ outcome: "preview", text: "Revenue was higher." });
+      renameSync(file + ".moved", file);
+      const first = await send({ kind: "open", ...ids });
+      if (first.outcome !== "preview" || !first.revision) throw new Error("No preview");
+      expect(first.text).toBe("A newer report.");
+      expect(await tool({ kind: "read", linkId: ids.linkId })).toEqual({ outcome: "refused" });
+      replace("Another version.");
+      expect(await send({ kind: "refresh", ...ids, expectedRevision: first.revision })).toEqual({
+        outcome: "refused",
+      });
+      const second = await send({ kind: "open", ...ids });
+      if (second.outcome !== "preview" || !second.revision) throw new Error("No preview");
+      expect(await send({ kind: "refresh", ...ids, expectedRevision: second.revision })).toEqual({
+        outcome: "ok",
+      });
+      expect(await propose("Another", "Final")).toEqual({ outcome: "review" });
+      await approve(true);
+      expect(readFileSync(file, "utf8")).toBe("Final version.");
+      replace("Another writer.");
+      expect(await propose("Final", "Edited")).toEqual({ outcome: "refused" });
+      expect((await state()).remembered).toBe(false);
+      expect(readFileSync(file, "utf8")).toBe("Another writer.");
+    }));
+  it("requires a fresh review of a superseding version after a lost acknowledgement", () =>
+    fixture(
+      async ({ ids, send, propose, state, flags, loseAccessAfterWrite, reopen, file, approve }) => {
+        await send({ kind: "history-policy", threadId: ids.threadId, enabled: true });
+        await propose("stable", "higher");
+        const proposalId = (await state()).proposal!.proposalId;
+        loseAccessAfterWrite();
+        expect(await send({ kind: "save", ...ids, proposalId, remember: false })).toEqual({
+          outcome: "unconfirmed",
+        });
+        flags.current = true;
+        reopen();
+        expect(await send({ kind: "open", ...ids })).not.toHaveProperty("recoveryId");
+        writeFileSync(file, "A later change.");
+        expect(await send({ kind: "check", ...ids })).toEqual({ outcome: "unconfirmed" });
+        const preview = await send({ kind: "open", ...ids });
+        if (preview.outcome !== "preview" || !preview.revision || !preview.recoveryId)
+          throw new Error("No review");
+        const refresh = { kind: "refresh", ...ids, expectedRevision: preview.revision } as const;
+        expect(await send(refresh)).toEqual({ outcome: "refused" });
+        expect(await send({ ...refresh, recoveryId: preview.recoveryId })).toEqual({
+          outcome: "ok",
+        });
+        expect((await state()).status).toBe("linked");
+        expect(await propose("later", "reviewed")).toEqual({ outcome: "review" });
+        await approve();
+        expect(readFileSync(file, "utf8")).toBe("A reviewed change.");
+      },
+    ));
   it("edits the same original twice, restarts, restores, and reverses only that restore", () =>
     fixture(
       async ({

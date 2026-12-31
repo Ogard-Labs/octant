@@ -1978,7 +1978,9 @@ sync folder without installing a client or registering a developer app.
 
 The [host adapters](../../apps/server/src/storage/providers/index.ts) browse
 on demand. Search filters the current location as pages arrive. Accept only
-host-issued file references and folder-bound, single-use cursors. Each
+host-issued file references and folder-bound, single-use cursors. Recents
+and pins use bounded references for that window session. Each use checks
+the location and identity again. Approval choices expire independently. Each
 listing is bounded to 16 pages of 100 items, cursors expire in two minutes
 and interactive files are limited to 8 MiB or a lower format or transfer
 limit. Keep the 30-second I/O deadline. A disconnect invalidates references
@@ -2016,7 +2018,9 @@ The existing validated Graph download handoff remains available.
   those conditions, use a mounted folder.
 - **S3-compatible archives.** A separate HTTPS endpoint, region, bucket,
   prefix and scoped key pair enable versioned artifact output only. Require
-  verified access evidence, a signed conditional create and read-back.
+  a readable bucket policy containing only Deny statements, an owner-only
+  access list, a signed conditional create and read-back. A missing policy
+  leaves the audience unverified.
   Never reuse replica keys, probe objects, retries or a HEAD-then-PUT fallback.
 
 For automatic uploads require current audience evidence before dispatch and

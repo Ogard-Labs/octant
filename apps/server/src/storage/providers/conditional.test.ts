@@ -4,6 +4,62 @@ import { createStorageOnline } from "./index";
 import { dav } from "./webdav.test-support";
 
 describe("WebDAV storage", () => {
+  it("allows review after a failed folder check but never retries an unverifiable create", async () => {
+    const server = dav();
+    let unavailable = false;
+    const online = createStorageOnline({
+      transport: async (url, init) => {
+        if (unavailable && init.method === "PROPFIND") return new Response(null, { status: 503 });
+        if (init.method === "PUT") unavailable = true;
+        return server.transport(url, init);
+      },
+    });
+    const { id } = await online.connect(server.setup);
+    const save = () => online.create(id, undefined, "copy.md", Buffer.from("revised"), () => true);
+    unavailable = true;
+    await expect(save()).rejects.toMatchObject({ reason: "unavailable" });
+    expect(server.writes()).toBe(0);
+    unavailable = false;
+    await expect(save()).rejects.toMatchObject({ reason: "unconfirmed" });
+    expect(server.writes()).toBe(1);
+  });
+  it.each([
+    [403, "refused"],
+    [423, "unavailable"],
+    [429, "unavailable"],
+    [507, "unavailable"],
+    [408, "unconfirmed"],
+    [503, "unconfirmed"],
+  ] as const)("classifies a PUT response with status %i as %s", async (status, reason) => {
+    const server = dav();
+    const online = createStorageOnline({
+      transport: async (url, init) =>
+        init.method === "PUT" ? new Response(null, { status }) : server.transport(url, init),
+    });
+    const { id } = await online.connect(server.setup);
+    const ref = (await online.list(id)).items[0]!.ref;
+    await expect(
+      online.replace(id, ref, '"1"', Buffer.from("new"), () => true),
+    ).rejects.toMatchObject({ reason });
+    expect(server.writes()).toBe(0);
+  });
+  it("normalizes lowercase escapes and escaped punctuation in resource hrefs", async () => {
+    const server = dav();
+    const online = createStorageOnline({
+      transport: async (url, init) => {
+        const response = await server.transport(url, init);
+        if (init.method !== "PROPFIND") return response;
+        return new Response(
+          (await response.text()).replace(/report\.md|m%C3%B8te's\.md/g, "m%c3%b8te%27s.md"),
+          { status: 207 },
+        );
+      },
+    });
+    const { id } = await online.connect(server.setup);
+    const item = (await online.list(id)).items[0]!;
+    expect(item.name).toBe("møte's.md");
+    expect((await online.read(id, item.ref)).canEdit).toBe(true);
+  });
   it("only marks a replacement as dispatched at the PUT, including when its reply is lost", async () => {
     const server = dav();
     const trace: string[] = [];

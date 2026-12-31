@@ -2,11 +2,26 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_NAVIGATION_TOPIC,
+  THREAD_PROTOCOL,
+  THREAD_ROUTE,
+} from "@octant/contracts/thread-protocol";
+import { decodeCodeOperationEvent } from "@octant/contracts/code-operation-events";
+import { turnAttachmentOwnership } from "../attachments/turnAttachmentOwnership";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
+import { watchStorageAuthority } from "./storage";
 import * as folderless from "../folderless/folderlessThreadService";
 import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import {
+  ActorId,
+  FOLDER_TURN_CAPABILITIES,
+  decodeCodeOperationId,
+  decodeFolderThreadRewound,
+  decodeFolderTurnAccepted,
   decodeFolderlessTurnId,
+  decodeThreadId,
   decodeProviderSessionId,
   decodeWindowId,
   decodeThreadWithoutFolder,
@@ -225,56 +240,64 @@ it.skipIf(process.platform === "win32")(
             const sessionId = decodeProviderSessionId(randomUUID());
             const tools = configured?.resolveAppManagedTools?.({ thread, windowId, turnId });
             expect(tools?.definitions.some((tool) => tool.name === name)).toBe(true);
-            const body = "Read this file.";
-            const ref = {
-              contentId: randomUUID(),
-              digest: createHash("sha256").update(body).digest("hex"),
-              byteLength: body.length,
-            };
-            journal.append(
-              {
-                aggregate,
-                expectedVersion: 1,
-                events: [
-                  event("thread.text.turn-created@1", {
-                    kind: "turn-created",
-                    turn: {
-                      id: turnId,
+            const beginTurn = (
+              id: typeof turnId,
+              sequence: number,
+              expectedVersion: number,
+              attachmentIds: ReadonlyArray<string>,
+            ) => {
+              const body = "Read this file.";
+              const ref = {
+                contentId: randomUUID(),
+                digest: createHash("sha256").update(body).digest("hex"),
+                byteLength: body.length,
+              };
+              journal.append(
+                {
+                  aggregate,
+                  expectedVersion,
+                  events: [
+                    event("thread.text.turn-created@1", {
+                      kind: "turn-created",
+                      turn: {
+                        id,
+                        threadId: thread.id,
+                        sequence,
+                        userMessageRef: ref,
+                        attachmentIds,
+                        createdAt: now,
+                        attempts: [
+                          {
+                            id: randomUUID(),
+                            turnId: id,
+                            threadId: thread.id,
+                            providerInstanceId: thread.providerInstanceId,
+                            providerSessionId: sessionId,
+                            modelId: thread.modelId,
+                            contextManifestId: randomUUID(),
+                            outcome: "queued",
+                            responseRefs: [],
+                            citationIds: [],
+                            createdAt: now,
+                            updatedAt: now,
+                          },
+                        ],
+                      },
+                    }),
+                  ],
+                },
+                {
+                  beforeEvents: (connection) =>
+                    writeFolderlessContent(connection, {
+                      ...ref,
                       threadId: thread.id,
-                      sequence: 1,
-                      userMessageRef: ref,
-                      attachmentIds: [attachmentId],
-                      createdAt: now,
-                      attempts: [
-                        {
-                          id: randomUUID(),
-                          turnId,
-                          threadId: thread.id,
-                          providerInstanceId: thread.providerInstanceId,
-                          providerSessionId: sessionId,
-                          modelId: thread.modelId,
-                          contextManifestId: randomUUID(),
-                          outcome: "queued",
-                          responseRefs: [],
-                          citationIds: [],
-                          createdAt: now,
-                          updatedAt: now,
-                        },
-                      ],
-                    },
-                  }),
-                ],
-              },
-              {
-                beforeEvents: (connection) =>
-                  writeFolderlessContent(connection, {
-                    ...ref,
-                    threadId: thread.id,
-                    role: "user",
-                    body,
-                  }),
-              },
-            );
+                      role: "user",
+                      body,
+                    }),
+                },
+              );
+            };
+            beginTurn(turnId, 1, 1, [attachmentId]);
             const tracker = configured?.liveTurns?.tracker(thread.id, THREAD_NAVIGATION_TOPIC.text);
             if (!tracker || !tools) throw new Error("Missing turn tools");
             const unexpected = () => Effect.die("Unexpected provider call");
@@ -306,9 +329,9 @@ it.skipIf(process.platform === "win32")(
                 return state.links[0];
               };
               expect((await execute({ kind: "list" })).result).toContain("report.md");
-              for (const [before, after] of [
-                ["draft", "revised"],
-                ["report", "document"],
+              for (const [before, after, remember] of [
+                ["draft", "revised", false],
+                ["report", "document", true],
               ] as const) {
                 const { linkId, revision } = await readLink();
                 expect((await execute({ kind: "read", linkId })).result).toContain(before);
@@ -323,12 +346,59 @@ it.skipIf(process.platform === "win32")(
                   threadId: thread.id,
                   linkId,
                   proposalId,
-                  remember: false,
+                  remember,
                 };
                 expect(await call(save)).toEqual({ outcome: "saved-locally" });
                 expect(await call(save)).toEqual({ outcome: "refused" });
               }
               expect(readFileSync(join(folder, "report.md"), "utf8")).toBe("The revised document.");
+              expect(await readLink()).toMatchObject({ remembered: true, needsReview: false });
+              const { linkId, revision } = await readLink();
+              journal.append({
+                aggregate,
+                expectedVersion: 2,
+                events: [
+                  event("thread.transcript-rewound@1", {
+                    kind: "thread-rewound",
+                    thread: { ...thread, version: 3 },
+                    rewindId: randomUUID(),
+                    fromTurnId: turnId,
+                    removedTurnIds: [turnId],
+                    rewoundAt: now,
+                  }),
+                ],
+              });
+              expect(await readLink()).toMatchObject({ needsReview: true, remembered: false });
+              // A new review does not reattach a file from a removed turn.
+              expect(
+                await call({
+                  kind: "refresh",
+                  threadId: thread.id,
+                  linkId,
+                  expectedRevision: revision,
+                }),
+              ).toEqual({ outcome: "ok" });
+              expect(await execute({ kind: "read", linkId })).toMatchObject({ isError: true });
+              const nextId = decodeFolderlessTurnId(randomUUID());
+              beginTurn(nextId, 2, 3, []);
+              const next = configured?.resolveAppManagedTools?.({
+                thread,
+                windowId,
+                turnId: nextId,
+              });
+              if (!next) throw new Error("Missing next turn tools");
+              try {
+                const list = await next.execute({
+                  name,
+                  inputJson: JSON.stringify({ kind: "list" }),
+                });
+                expect(list.result).toContain('"files":[]');
+                expect(
+                  await next.execute({ name, inputJson: JSON.stringify({ kind: "read", linkId }) }),
+                ).toMatchObject({ isError: true });
+              } finally {
+                await next.close?.();
+              }
             } finally {
               tracker.end("completed");
               await tools.close?.();
@@ -339,3 +409,148 @@ it.skipIf(process.platform === "win32")(
     );
   },
 );
+
+it("pauses links by thread on folder and checkout conversation rewinds and ignores removed owners on replay", async () => {
+  const dataDirectory = realpathSync(mkdtempSync(join(tmpdir(), "octant-storage-rewinds-")));
+  onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true }));
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const persistence = yield* Persistence;
+        const { journal } = persistence;
+        const now = new Date().toISOString();
+        const actor = {
+          kind: "system" as const,
+          actorId: Schema.decodeUnknownSync(ActorId)(randomUUID()),
+        };
+        const checkout = () =>
+          new CodeOperationEventStore({ journal, actor, uuid: randomUUID, clock: () => now });
+        const store = checkout();
+        const folders = new FolderTurnProjection();
+        const owns = turnAttachmentOwnership(persistence, folders, store);
+        const pauseChanged = vi.fn();
+        const stop = watchStorageAuthority({
+          persistence,
+          resolveThreadStrict: () => false,
+          storage: { hasLinks: () => true, pauseChanged },
+        });
+        const threadId = decodeThreadId(randomUUID());
+        const start = decodeCodeOperationId(randomUUID());
+        const attachmentId = randomUUID();
+        const attachments = [
+          {
+            attachmentId,
+            displayName: "report.md",
+            mediaType: "text/plain",
+            byteLength: 8,
+            digest: "a".repeat(64),
+          },
+        ];
+        const event = decodeCodeOperationEvent({
+          kind: "conversation-turn-started",
+          providerInstanceId: randomUUID(),
+          modelId: "report",
+          sessionId: randomUUID(),
+          prompt: { contentId: randomUUID(), digest: "f".repeat(64), byteLength: 8 },
+          attachments,
+        });
+        const rewind = (scope: "conversation" | "files") => {
+          const operationId = decodeCodeOperationId(randomUUID());
+          store.append({
+            threadId,
+            operationId,
+            expectedCursor: 0,
+            event: {
+              kind: "operation-result",
+              result: {
+                kind: "thread-rewound",
+                operationId,
+                fromOperationId: start,
+                scope,
+                removedTurns: scope === "files" ? 0 : 1,
+                files: scope === "files" ? "restored" : "not-requested",
+              },
+            },
+          });
+        };
+        store.append({ threadId, operationId: start, expectedCursor: 0, event });
+        rewind("files");
+        expect(pauseChanged).not.toHaveBeenCalled();
+        expect(owns(THREAD_ROUTE.checkout, threadId, attachmentId)).toBe(true);
+        rewind("conversation");
+        expect(pauseChanged).toHaveBeenCalledExactlyOnceWith(threadId);
+        const reloaded = turnAttachmentOwnership(persistence, folders, checkout());
+        expect(reloaded(THREAD_ROUTE.checkout, threadId, attachmentId)).toBe(false);
+        expect(
+          turnAttachmentOwnership(persistence, folders, "retained")(
+            THREAD_ROUTE.checkout,
+            threadId,
+            attachmentId,
+          ),
+        ).toBe(true);
+        store.append({
+          threadId,
+          operationId: decodeCodeOperationId(randomUUID()),
+          expectedCursor: 0,
+          event,
+        });
+        expect(reloaded(THREAD_ROUTE.checkout, threadId, attachmentId)).toBe(true);
+
+        const folder = decodeThreadId(randomUUID());
+        const projectId = randomUUID();
+        const requestId = randomUUID();
+        folders.apply(
+          decodeFolderTurnAccepted({
+            kind: "turn-accepted",
+            requestId,
+            projectId,
+            threadId: folder,
+            turnId: randomUUID(),
+            authority: {
+              hostId: "local",
+              projectId,
+              bindingRevisionId: randomUUID(),
+              workingDirectory: ".",
+              confinementPosture: "project-root-confined",
+              providerInstanceId: randomUUID(),
+              modelId: "report",
+            },
+            providerSessionId: randomUUID(),
+            prompt: "Review report",
+            capabilities: FOLDER_TURN_CAPABILITIES,
+            acceptedAt: now,
+            attachments,
+          }),
+        );
+        expect(owns(THREAD_ROUTE.folder, folder, attachmentId)).toBe(true);
+        const payload = decodeFolderThreadRewound({
+          kind: "thread-rewound",
+          rewindId: randomUUID(),
+          threadId: folder,
+          fromRequestId: requestId,
+          removedRequestIds: [requestId],
+          rewoundAt: now,
+        });
+        journal.append({
+          aggregate: { aggregateType: THREAD_PROTOCOL.folderTurn, aggregateId: payload.rewindId },
+          expectedVersion: 0,
+          events: [
+            {
+              eventName: "thread.folder-rewound@1",
+              payload,
+              eventId: randomUUID(),
+              eventVersion: 1,
+              correlationId: randomUUID(),
+              actor,
+              occurredAt: now,
+            },
+          ],
+        });
+        folders.apply(payload);
+        expect(pauseChanged).toHaveBeenLastCalledWith(folder);
+        expect(owns(THREAD_ROUTE.folder, folder, attachmentId)).toBe(false);
+        stop();
+      }).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
+    ),
+  );
+});

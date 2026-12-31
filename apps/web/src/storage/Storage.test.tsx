@@ -11,6 +11,7 @@ import { StoragePicker } from "./StoragePicker";
 import { StorageFiles } from "./StorageFiles";
 import { StorageHostContext, type StorageHost } from "./storageHost";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
 import { CheckoutComposerAdapter } from "../checkout/composer/CheckoutComposerAdapter";
 import { FolderComposerAdapter } from "../folder/composer/FolderComposerAdapter";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -80,6 +81,7 @@ function fixture(
           name: link.name,
           canEdit: true,
           choiceId,
+          choiceExpiresAt: Date.now() + 120_000,
           base64: btoa("Before"),
           text: "Before",
         };
@@ -173,6 +175,23 @@ describe("Storage", () => {
       remember: false,
     });
   });
+  it("does not offer a restore when the current file already matches", async () => {
+    const { host, request } = fixture((command) =>
+      command.kind === "compare"
+        ? { outcome: "compare", before: "Same", after: "Same" }
+        : undefined,
+    );
+    render(
+      <StorageHostContext value={host}>
+        <StorageFiles threadId={threadId} onClose={vi.fn()} />
+      </StorageHostContext>,
+    );
+    await press("Version history");
+    await press("Compare");
+    expect(await screen.findByText(/already matches the current file/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Restore/ })).toBeNull();
+    expect(request.mock.calls.some(([c]) => c.kind === "restore")).toBe(false);
+  });
   it("compares versions and waits for a separate confirmation even with remembered edits", async () => {
     const user = userEvent.setup();
     const { host, request } = fixture((c) =>
@@ -206,6 +225,63 @@ describe("Storage", () => {
 });
 
 describe("Storage authority", () => {
+  it("keeps copying available when a preview expires before attaching", async () => {
+    const { host } = fixture((command) =>
+      command.kind === "preview"
+        ? {
+            outcome: "preview",
+            name: link.name,
+            canEdit: true,
+            choiceId,
+            choiceExpiresAt: Date.now() - 1,
+            text: "Before",
+            base64: btoa("Before"),
+          }
+        : undefined,
+    );
+    render(
+      <StorageHostContext value={host}>
+        <StoragePicker {...recipient} onClose={vi.fn()} onAttach={vi.fn()} />
+      </StorageHostContext>,
+    );
+    await press(/Reports/);
+    await press(/Summary.md/);
+    expect(await screen.findByText(/selection expired/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Work on original" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Attach a copy" })).toBeEnabled();
+  });
+  it("shows expiry on a staged chip and refuses a stale first send before linking", async () => {
+    vi.useFakeTimers();
+    try {
+      const { host, request } = fixture();
+      const pending = new File(["Before"], link.name);
+      stageStorageFile(pending, {
+        ...recipient,
+        choiceId,
+        host,
+        choiceExpiresAt: Date.now() + 3000,
+      });
+      const view = render(
+        <AttachmentStrip
+          attachments={[{ id: "pending", name: pending.name, stagedFile: pending }]}
+          placement="composer"
+          label="Attachments"
+        />,
+      );
+      expect(screen.getByText("Original pending")).toBeVisible();
+      expect(storageDraftRefusal([pending], recipient)).toBeUndefined();
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(screen.getByText("Expired · Choose again")).toBeVisible();
+      expect(storageDraftRefusal([pending], recipient)).toMatch(/expired/);
+      await expect(bindStorageFiles([pending], threadId, [crypto.randomUUID()])).rejects.toThrow(
+        /expired/,
+      );
+      expect(request).not.toHaveBeenCalled();
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it.each([
     { mode: "Work", selected: false },
     { mode: "Work", selected: true },
@@ -269,7 +345,12 @@ describe("Storage authority", () => {
   it("retires a pending original carried to a draft that will create a scratch Project", () => {
     const { host, request } = fixture();
     const pending = new File(["Before"], link.name);
-    stageStorageFile(pending, { ...recipient, choiceId, host });
+    stageStorageFile(pending, {
+      ...recipient,
+      choiceId,
+      host,
+      choiceExpiresAt: Date.now() + 120_000,
+    });
     expect(storageDraftRefusal([pending], { ...recipient, createsScratchProject: true })).toMatch(
       /destination changed/,
     );
@@ -385,7 +466,12 @@ describe("Storage authority", () => {
         : undefined,
     );
     const pending = new File(["Before"], link.name);
-    stageStorageFile(pending, { ...recipient, choiceId, host });
+    stageStorageFile(pending, {
+      ...recipient,
+      choiceId,
+      host,
+      choiceExpiresAt: Date.now() + 120_000,
+    });
     expect(hasStorageOriginal([pending])).toBe(true);
     expect(storageDraftRefusal([pending], recipient, true)).toMatch(/one model/);
     const destination = { modelId: recipient.model, providerInstanceId: recipient.provider };
@@ -409,7 +495,12 @@ describe("Storage authority", () => {
   it("cancels on target changes without transferring rights to a matching name", async () => {
     const { host, request } = fixture();
     const pending = new File(["Before"], link.name);
-    stageStorageFile(pending, { ...recipient, choiceId, host });
+    stageStorageFile(pending, {
+      ...recipient,
+      choiceId,
+      host,
+      choiceExpiresAt: Date.now() + 120_000,
+    });
     expect(
       storageDraftRefusal([pending], { ...recipient, projectId: crypto.randomUUID() }),
     ).toMatch(/destination changed/);
@@ -478,6 +569,51 @@ describe("Storage authority", () => {
       { kind: "check", threadId, linkId: link.linkId },
     ]);
   });
+  it("keeps a replacement open through its own conflict notice but closes it on unlink", async () => {
+    let replaced = false;
+    let removed = false;
+    const { host } = fixture((command) => {
+      if (command.kind === "state")
+        return {
+          outcome: "state",
+          historyEnabled: false,
+          links: removed
+            ? []
+            : [{ ...link, revision: "old", status: replaced ? "conflict" : "linked" }],
+        };
+      if (command.kind === "open") {
+        replaced = true;
+        return {
+          outcome: "preview",
+          name: link.name,
+          canEdit: true,
+          text: "Replacement",
+          base64: "",
+          revision: "new",
+        };
+      }
+      return;
+    });
+    render(
+      <StorageHostContext value={host}>
+        <StorageThreadProvider threadId={threadId} onTurn={vi.fn()}>
+          <StorageFileTools threadId={threadId} />
+        </StorageThreadProvider>
+      </StorageHostContext>,
+    );
+    await press("Changed in this thread");
+    await press("Open original");
+    expect(await screen.findByText("Replacement")).toBeVisible();
+    await act(async () => {
+      host.changes.dispatchEvent(new Event(threadId));
+    });
+    expect(screen.getByRole("button", { name: "Use current version" })).toBeVisible();
+    removed = true;
+    await act(async () => {
+      host.changes.dispatchEvent(new Event(threadId));
+    });
+    await waitFor(() => expect(screen.queryByText("Replacement")).toBeNull());
+  });
   it("offers the exact proposed file for a separate destination after a conflict", async () => {
     const { host, request } = fixture((command) => {
       if (command.kind === "state")
@@ -507,6 +643,54 @@ describe("Storage authority", () => {
       false,
     );
   });
+  it.each([true, false])(
+    "requires proof of a superseding revision to move on from an unverified save (proof = %s)",
+    async (superseded) => {
+      const recoveryId = crypto.randomUUID();
+      const { host, request } = fixture((command) => {
+        if (command.kind === "state")
+          return {
+            outcome: "state",
+            historyEnabled: true,
+            links: [{ ...link, status: "unconfirmed", needsReview: true }],
+          };
+        if (command.kind === "open")
+          return {
+            outcome: "preview",
+            name: link.name,
+            text: "Reviewed file",
+            base64: "",
+            canEdit: true,
+            revision: "reviewed",
+            ...(superseded ? { recoveryId } : {}),
+          };
+        return;
+      });
+      render(
+        <StorageHostContext value={host}>
+          <StorageFiles threadId={threadId} onClose={vi.fn()} />
+        </StorageHostContext>,
+      );
+      await press("Open original");
+      expect(await screen.findByText("Reviewed file")).toBeVisible();
+      expect(request.mock.calls.some(([c]) => c.kind === "refresh")).toBe(false);
+      if (superseded) {
+        expect(screen.getByText(/earlier save unverified/)).toBeVisible();
+        await press("Use current version");
+        expect(request.mock.calls.map(([c]) => c)).toContainEqual({
+          kind: "refresh",
+          threadId,
+          linkId: link.linkId,
+          expectedRevision: "reviewed",
+          recoveryId,
+        });
+      } else {
+        expect(screen.getByText(/still cannot verify the earlier save/)).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Use current version" })).toBeNull();
+      }
+      expect(request.mock.calls.some(([c]) => c.kind === "save")).toBe(false);
+    },
+  );
   it.each([
     { status: "conflict" as const, revision: "fresh", needsReview: false },
     { status: "linked" as const, revision: "fresh", needsReview: true },
@@ -535,6 +719,7 @@ describe("Storage authority", () => {
       );
       await press("Open original");
       expect(await screen.findByText("Outside edit")).toBeVisible();
+      expect(screen.getByText(/dismisses the pending change/)).toBeVisible();
       expect(request.mock.calls.some(([c]) => c.kind === "refresh")).toBe(false);
       await press("Use current version");
       expect(request.mock.calls.map(([c]) => c)).toContainEqual({

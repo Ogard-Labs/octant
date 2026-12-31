@@ -13,6 +13,7 @@ import {
   validArtifactLayout,
 } from "@octant/domain/artifact-route-policy";
 import { LocalStorageError, statLocal, writeLocal } from "../storage/local/localStorage";
+import { StorageOnlineFailure } from "../storage/providers";
 import type { ArtifactStoragePort } from "./artifactStoragePort";
 import type { ArtifactSource, ArtifactContents } from "./artifactDeliveryRender";
 import {
@@ -29,12 +30,20 @@ interface Options {
   readonly projects: () => ArtifactRoutingView["projects"];
   readonly artifacts: () => ReadonlyArray<ArtifactSource>;
 }
+interface ReviewedTarget {
+  readonly previous: string | undefined;
+  readonly path: string;
+  readonly createOnly: boolean;
+}
 interface Review {
   readonly windowId: string;
   readonly expires: number;
   readonly approved: ApprovedRule;
   readonly version: number;
-  readonly file?: ArtifactSource;
+  readonly file?: {
+    readonly source: ArtifactSource;
+    readonly targets: ReadonlyMap<ArtifactTarget, ReviewedTarget>;
+  };
 }
 function calendarDay(createdAt: string): string {
   const time = new Date(createdAt);
@@ -115,18 +124,16 @@ export class ArtifactDeliveryService {
       )
         throw new DeliveryRefusal("Review this destination again before saving.");
       if (review.file) {
+        const { source: file, targets } = review.file;
         if (
-          !review.file.authorized() ||
-          !this.#options
-            .artifacts()
-            .some((a) => a.id === review.file?.id && a.version === review.file.version)
+          !file.authorized() ||
+          !this.#options.artifacts().some((a) => a.id === file.id && a.version === file.version)
         )
           throw new DeliveryRefusal("The selected artifact changed. Review its latest version.");
-        const file = review.file;
         await this.#send(
           { ...file, authorized: () => admitted() && file.authorized() },
           review.approved,
-          true,
+          targets,
         );
       } else {
         const approved = review.approved;
@@ -183,12 +190,29 @@ export class ArtifactDeliveryService {
     };
     const warnings = new Set<string>();
     const paths: string[] = [];
+    const targets = new Map<ArtifactTarget, ReviewedTarget>();
     if (rule.enabled) {
       for (const target of file ? this.#remaining(approved, file) : rule.targets) {
         const dest = this.#destination(target);
         const path = this.#location(sample, target);
-        if (!path && file)
-          throw new DeliveryRefusal("This format cannot represent the selected artifact.");
+        if (file) {
+          if (!path)
+            throw new DeliveryRefusal("This format cannot represent the selected artifact.");
+          const binding = approved.bindings[rule.targets.indexOf(target)];
+          if (!binding) throw new DeliveryRefusal("Review this destination again before saving.");
+          const key = this.#deliveryKey(file, target, binding);
+          const previous = this.#journal.latest(key);
+          const verified = this.#journal.verified(key);
+          const createOnly =
+            target.cadence === "latest" &&
+            (previous?.outcome?.status === "conflict" ||
+              (!!verified && verified.intent.location !== artifactDigest(path)));
+          if (createOnly)
+            warnings.add(
+              "The file or its name changed. Octant can start a new copy only if the reviewed name is free. Move any existing file aside first.",
+            );
+          targets.set(target, { previous: previous?.intent.operation, path, createOnly });
+        }
         paths.push(dest.name + " / " + (path ?? "Choose a supported format"));
         warnings.add(
           dest.online
@@ -231,7 +255,7 @@ export class ArtifactDeliveryService {
       approved,
       expires: Date.now() + 120000,
       version,
-      ...(file ? { file } : {}),
+      ...(file ? { file: { source: file, targets } } : {}),
     });
     return { ...this.view(), review: { id, paths, warnings: [...warnings] } };
   }
@@ -328,7 +352,7 @@ export class ArtifactDeliveryService {
     if (!approved || !source.authorized()) return { keepMirror: true, finished: Promise.resolve() };
     return {
       keepMirror: approved.rule.keepMirror,
-      finished: approved.rule.enabled ? this.#send(source, approved, false) : Promise.resolve(),
+      finished: approved.rule.enabled ? this.#send(source, approved) : Promise.resolve(),
     };
   }
   #deliveryKey(source: ArtifactSource, target: ArtifactTarget, binding: string): string {
@@ -342,29 +366,27 @@ export class ArtifactDeliveryService {
     return approved.rule.targets.filter((target, index) => {
       const binding = approved.bindings[index];
       if (!binding) return false;
-      const previous = this.#journal.latest(this.#deliveryKey(source, target, binding));
-      return (
-        !previous ||
-        (!!previous.outcome &&
-          previous.outcome.status !== "unconfirmed" &&
-          previous.intent.sequence < source.sequence)
-      );
+      return this.#journal.canDeliver(this.#deliveryKey(source, target, binding), source, true);
     });
   }
 
-  async #send(source: ArtifactSource, approved: ApprovedRule, manual: boolean): Promise<void> {
+  async #send(
+    source: ArtifactSource,
+    approved: ApprovedRule,
+    reviewed?: ReadonlyMap<ArtifactTarget, ReviewedTarget>,
+  ): Promise<void> {
     const version = this.#journal.version;
-    const remaining = manual ? this.#remaining(approved, source) : undefined;
     await Promise.all(
       approved.rule.targets.map(async (target, index) => {
-        if (remaining ? !remaining.includes(target) : target.cadence === "manual") return;
+        const review = reviewed?.get(target);
+        if (reviewed ? !review : target.cadence === "manual") return;
         const binding = approved.bindings[index];
         if (!binding) return;
         const key = this.#deliveryKey(source, target, binding);
         const pending = this.#active.get(key) ?? Promise.resolve();
         const next = pending
           .catch(() => undefined)
-          .then(() => this.#deliver(source, version, target, binding, key));
+          .then(() => this.#deliver(source, version, target, binding, key, review));
         this.#active.set(key, next);
         try {
           await next;
@@ -380,6 +402,7 @@ export class ArtifactDeliveryService {
     target: ArtifactTarget,
     binding: string,
     key: string,
+    review?: ReviewedTarget,
   ) {
     const allowed = () =>
       this.#journal.version === ruleVersion &&
@@ -387,16 +410,16 @@ export class ArtifactDeliveryService {
       this.#options.storage
         .listArtifactDestinations()
         .some((d) => d.id === target.id && d.generation === target.generation);
-    const previous = this.#journal.latest(key);
     if (
-      previous &&
-      (previous.intent.sequence >= source.sequence ||
-        !previous.outcome ||
-        previous.outcome.status === "unconfirmed")
+      review &&
+      (review.previous !== this.#journal.latest(key)?.intent.operation ||
+        review.path !== this.#location(source, target))
     )
-      return;
+      throw new DeliveryRefusal("This destination changed. Review it again before saving.");
+    if (!this.#journal.canDeliver(key, source, !!review)) return;
     const operation = randomUUID();
-    const expected = target.cadence === "latest" ? previous?.outcome?.revision : undefined;
+    const verified = target.cadence === "latest" ? this.#journal.verified(key) : undefined;
+    let expected: string | undefined;
     const format = effectiveArtifactFormat(target.format, source.kind);
     let bytes: ArtifactContents | undefined;
     let claimed = false;
@@ -406,25 +429,28 @@ export class ArtifactDeliveryService {
     let status: DeliveryOutcome["status"] = "unavailable";
     let revision: string | undefined;
     const claim = () =>
-      this.#journal.claim({
-        operation,
-        source: source.id,
-        version: source.version,
-        sequence: source.sequence,
-        ruleVersion,
-        destination: target.id,
-        target: key,
-        part: format ?? "unavailable",
-        date: this.#date(source),
-        location: artifactDigest(path ?? ""),
-        payload:
-          bytes && !(bytes instanceof Uint8Array) ? bytes.sha256 : artifactDigest(bytes ?? ""),
-        ...(expected ? { expected } : {}),
-      });
+      this.#journal.claim(
+        {
+          operation,
+          source: source.id,
+          version: source.version,
+          sequence: source.sequence,
+          ruleVersion,
+          destination: target.id,
+          target: key,
+          part: format ?? "unavailable",
+          date: this.#date(source),
+          location: artifactDigest(path ?? ""),
+          payload:
+            bytes && !(bytes instanceof Uint8Array) ? bytes.sha256 : artifactDigest(bytes ?? ""),
+          ...(expected ? { expected } : {}),
+        },
+        !!review,
+      );
     try {
       await this.ready();
       if (!allowed()) return;
-      path = this.#location(source, target);
+      path = review?.path ?? this.#location(source, target);
       if (!format || !path) {
         status = "unsupported";
         return;
@@ -434,13 +460,12 @@ export class ArtifactDeliveryService {
         status = "paused";
         return;
       }
-      if (
-        target.cadence === "latest" &&
-        previous &&
-        (!expected || previous.intent.location !== artifactDigest(path))
-      ) {
-        status = "conflict";
-        return;
+      if (verified && !review?.createOnly) {
+        expected = verified.outcome?.revision;
+        if (!expected || verified.intent.location !== artifactDigest(path)) {
+          status = "conflict";
+          return;
+        }
       }
       bytes = await source.render(format, selected.online);
       if (
@@ -476,14 +501,13 @@ export class ArtifactDeliveryService {
           allowed,
           selected.audience,
         );
+        status = "unconfirmed";
         if (
           !allowed() ||
           (await storage.artifactAudience?.(target.id, target.generation)) !== selected.audience ||
           !allowed()
-        ) {
-          status = "unconfirmed";
+        )
           return;
-        }
         revision = artifactDigest(JSON.stringify([saved.ref, saved.revision]));
         status = "saved-online";
       } else {
@@ -496,23 +520,33 @@ export class ArtifactDeliveryService {
           status = "paused";
           return;
         }
-        dispatched = true;
-        const saved = await writeLocal(selected.root, path, bytes, current, allowed);
-        if (!allowed()) {
-          status = "unconfirmed";
-          return;
-        }
+        const saved = await writeLocal(
+          selected.root,
+          path,
+          bytes,
+          current,
+          allowed,
+          undefined,
+          () => {
+            dispatched = true;
+          },
+        );
+        status = "unconfirmed";
+        if (!allowed()) return;
         revision = saved.revision;
         status = "saved-local";
       }
     } catch (error) {
       if (attemptingClaim && !claimed) throw error;
-      status =
-        error instanceof LocalStorageError && error.code === "conflict"
-          ? "conflict"
-          : dispatched
-            ? "unconfirmed"
+      if (status === "unconfirmed") return;
+      if (error instanceof StorageOnlineFailure) {
+        status =
+          error.reason === "conflict" || error.reason === "unconfirmed"
+            ? error.reason
             : "unavailable";
+      } else if (claimed && error instanceof LocalStorageError && error.code === "conflict") {
+        status = "conflict";
+      } else status = dispatched ? "unconfirmed" : "unavailable";
     } finally {
       if (bytes && !(bytes instanceof Uint8Array)) await bytes.body.cancel().catch(() => undefined);
       if (!attemptingClaim && ruleVersion === this.#journal.version) claimed = claim();

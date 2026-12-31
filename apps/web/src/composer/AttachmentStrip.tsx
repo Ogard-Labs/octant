@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { cancelStorageFile, storageFileStatus } from "../storage/storageDraft";
+import { cancelStorageFile, useStorageFileStatus } from "../storage/storageDraft";
 import { LinkedAttachment } from "../storage/StorageThread";
 import { X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -37,6 +37,20 @@ function AttachmentFileDialogUnavailable(props: AttachmentFileDialogProps) {
     >
       <p>Reload Octant to try opening the file again.</p>
     </OctantDialog>
+  );
+}
+
+function OriginalStatus({ file }: { readonly file: File }) {
+  const status = useStorageFileStatus(file);
+  if (!status) return null;
+  return (
+    <span role="status">
+      {status === "expired"
+        ? "Expired · Choose again"
+        : status === "cancelled"
+          ? "Choose again"
+          : "Original pending"}
+    </span>
   );
 }
 
@@ -243,13 +257,7 @@ export function AttachmentStrip(props: {
                   )}
                 </OctantButton>
               </OctantTooltip>
-              {attachment.stagedFile && storageFileStatus(attachment.stagedFile) ? (
-                <span>
-                  {storageFileStatus(attachment.stagedFile) === "cancelled"
-                    ? "Choose again"
-                    : "Original pending"}
-                </span>
-              ) : null}
+              {attachment.stagedFile ? <OriginalStatus file={attachment.stagedFile} /> : null}
               {props.placement === "message" &&
               props.threadId &&
               attachment.unavailable === undefined ? (

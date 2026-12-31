@@ -17,9 +17,26 @@ export class StorageOnlineFailure extends Error {
       | "unconfirmed"
       | "unavailable"
       | "reconnect" = "refused",
+    readonly rejectedWrite = false,
   ) {
     super("Storage operation " + reason + ".");
   }
+}
+
+function httpFailure(status: number, method?: string) {
+  const rejected =
+    (method === "PUT" || method === "POST") &&
+    ((status >= 400 && status < 500 && status !== 408 && status !== 499) || status === 507);
+  return new StorageOnlineFailure(
+    status === 409 || status === 412
+      ? "conflict"
+      : status === 401
+        ? "reconnect"
+        : rejected && ![423, 429, 507].includes(status)
+          ? "refused"
+          : "unavailable",
+    rejected,
+  );
 }
 
 export function requireStorage(
@@ -110,9 +127,7 @@ async function publicHttps(
         const status = incoming.statusCode ?? 502;
         if (status < 200 || status >= 300) {
           incoming.destroy();
-          reject(
-            new StorageOnlineFailure(status === 409 || status === 412 ? "conflict" : "unavailable"),
-          );
+          reject(httpFailure(status, init.method));
           return;
         }
         const headers = new Headers();
@@ -192,13 +207,7 @@ export function operation(
       const response = await fetchBound(url, init, configured, onDispatch);
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
-        throw new StorageOnlineFailure(
-          response.status === 409 || response.status === 412
-            ? "conflict"
-            : response.status === 401
-              ? "reconnect"
-              : "unavailable",
-        );
+        throw httpFailure(response.status, init?.method);
       }
       return response;
     },
@@ -263,6 +272,7 @@ export interface Location {
     folder: Item | undefined,
     name: string,
     bytes: Uint8Array,
+    onDispatch?: () => void,
   ) => Promise<{ item: Item; revision: string }>;
   readonly audience?: (io: IO, folder?: Item) => Promise<string | undefined>;
   readonly close?: () => void;

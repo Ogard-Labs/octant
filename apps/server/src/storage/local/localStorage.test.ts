@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -37,6 +38,16 @@ async function fixture() {
 describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
   "local storage",
   () => {
+    it("preserves a shared report's group write bit even when creation masks it", async () => {
+      const { root, dir } = await fixture();
+      const file = join(dir, "shared.md");
+      writeFileSync(file, "first");
+      chmodSync(file, 0o664);
+      const before = await readLocal(root, "shared.md", yes);
+      await writeLocal(root, "shared.md", bytes("second"), before, yes);
+      expect(statSync(file).mode & 0o777).toBe(0o664);
+      expect(readFileSync(file, "utf8")).toBe("second");
+    });
     it("browses only the chosen folder and writes and verifies two revisions on the same path", async () => {
       const { root, dir } = await fixture();
       const path = "Sync/Reports/report.md";

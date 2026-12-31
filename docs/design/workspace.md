@@ -2972,22 +2972,29 @@ read that fits the provider tool budget. A draft that will create a
 temporary Project can send a copy. Open that thread before linking the
 original so the person reviews the actual Project.
 
-A draft selection expires, can be removed and is consumed once. Require
+A draft selection expires after two minutes, can be removed and is
+consumed once. Mark expired selections and check before creating a thread.
+Removing a queued message retires its unowned links. Require
 the intended window, thread or draft, Project and model when sending.
 Until a turn owns the attachment, the agent cannot list, read or change
 the original. A later turn must have the same authority and read the
 reviewed revision before proposing a replacement. A person can open the
 original without sharing a new revision. **Use current version** shares
 the revision shown. Require this review after a restore or loss of the
-in-memory online snapshot.
+in-memory online snapshot. Rewinding the conversation pauses linked
+access and ends automatic edits. A rewound turn no longer grants access
+to its originals. Restoring only checkout files leaves the conversation
+and its attachments in place.
 
 In **Changed in this thread**, show the original and proposed contents,
 file and destination. Default to **Save once**. Only for eligible local
 and synced files outside Strict, offer **Allow edits to this file in this
 thread**. It starts unchecked. The current turn's permissions still apply.
 Stop automatic saving when authority or the baseline changes. A conflict
-keeps the proposal for comparison and requires a fresh decision. Only a
-verified Octant write earns a saved status. **Stop allowing edits** ends
+keeps the proposal for comparison and requires a fresh decision. Preserve
+the proposal after a temporary failure while access remains valid. The
+person can save a separate copy even if the local original has moved.
+Only a verified Octant write earns a saved status. **Stop allowing edits** ends
 automatic saves. **Unlink** withdraws access and leaves sent messages and
 the external file alone.
 
@@ -3016,7 +3023,10 @@ Require the authorized root, each selected parent and the file to remain the
 same through a read or a save. Refuse traversal, reserved names, crossed
 mounts, redirected paths, extra hard links and hosts that cannot prove a
 confined open. These checks apply even with Strict off because the person
-granted only this location and file.
+granted only this location and file. If an editor replaces the file at
+the same name in the pinned directory, the person can preview that file
+and explicitly adopt its reviewed revision. An automatic save can never
+adopt a replacement.
 
 Create a copy exclusively. For a replacement, check the previous revision,
 including the file identity, change time and contents, and require write
@@ -3026,7 +3036,11 @@ files. Preserve the permission bits, owner and group on replacement. Verify
 the published bytes and physical identity before advancing the baseline.
 A separate program can still write between the final comparison and rename.
 If Octant cannot verify the result, offer a read-only check and never resend
-the write automatically.
+the write automatically. A matching read-back can confirm the save after
+reselection without transferring earlier history to the new link. If an
+authorized read shows a different, newer revision with different contents,
+the person can review and adopt it. That ends the conflict without reporting
+the previous save as successful. An unchanged, uncertain result stays blocked.
 
 A verified result says **Saved locally**, including in Jottacloud Sync. The
 sync client controls delivery to other devices. A matching name in an online
@@ -3045,7 +3059,8 @@ does not monitor folders, shell writes, external editors or provider history.
 **Version history** groups changes by file and distinguishes the current
 file, the first retained version and subsequent saves. Show time, person or
 agent and the originating turn when available. Compare two available
-versions within the same scope. Never present a truncated preview as the
+versions within the same scope. Omit restore when the bytes already match
+the current version. Never present a truncated preview as the
 full change. Recheck access before showing either version. A missing or
 expired snapshot cannot be restored.
 

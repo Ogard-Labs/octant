@@ -44,7 +44,13 @@ export function archive(setup: Setup): Location {
       .map((part) => encode(part) + "/")
       .join("");
   const credentials = { accessKeyId: accessKey, secretAccessKey: secretKey };
-  async function call(io: IO, key: string, query?: string, bytes?: Uint8Array) {
+  async function call(
+    io: IO,
+    key: string,
+    query?: string,
+    bytes?: Uint8Array,
+    onDispatch?: () => void,
+  ) {
     requireStorage(query ? key === scope : key.startsWith(root));
     const url = key + (query ? "?" + query + "=" : "");
     const method = bytes ? "PUT" : "GET";
@@ -61,6 +67,7 @@ export function archive(setup: Setup): Location {
       url,
       { method, headers, ...(bytes ? { body: new Uint8Array(bytes) } : {}) },
       true,
+      onDispatch,
     );
   }
   return {
@@ -102,10 +109,10 @@ export function archive(setup: Setup): Location {
       requireStorage(revision && revision === item.identity);
       return { revision, bytes: await bounded(response), canEdit: false, canRetain: false };
     },
-    async create(io, folder, name, bytes) {
+    async create(io, folder, name, bytes, onDispatch) {
       requireStorage(!folder);
       const key = root + encode(name);
-      const response = await call(io, key, undefined, bytes);
+      const response = await call(io, key, undefined, bytes, onDispatch);
       await response.body?.cancel();
       const revision = response.headers.get("etag");
       requireStorage(response.status === 200 && revision);

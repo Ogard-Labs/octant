@@ -1,5 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
+import { chooseFromPlus } from "./composer/plusMenuTestSupport";
 import type { TodoClient, TodoListHostClient } from "@octant/client-runtime/todo-client";
 import { decodeProjectSummary } from "@octant/contracts/projects";
 import {
@@ -173,8 +174,7 @@ describe("starting a thread from a to-do", () => {
       const input = within(draft).getByRole("textbox", { name: "First message" });
       await waitFor(() => expect(input).toHaveValue("Draft the launch post\n\nKeep it short."));
       await act(() => vi.dynamicImportSettled());
-      await user.click(await within(draft).findByRole("button", { name: "Draft actions" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Saved drafts" }));
+      await chooseFromPlus(user, "Saved drafts");
       const list = await screen.findByRole("dialog", { name: "Saved drafts" });
       await user.click(
         within(list).getByRole("button", { name: /^Restore .*Review the edited launch post/ }),
@@ -290,8 +290,7 @@ describe("starting a thread from a to-do", () => {
     await user.keyboard("{Control>}n{/Control}");
     draft = await screen.findByRole("region", { name: "New thread" });
     expect(within(draft).getByText("From to-do")).toBeVisible();
-    await user.click(await within(draft).findByRole("button", { name: "Draft actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Discard draft" }));
+    await chooseFromPlus(user, "Discard draft");
     await user.click(
       within(await screen.findByRole("dialog", { name: "Discard this draft?" })).getByRole(
         "button",

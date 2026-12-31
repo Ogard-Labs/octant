@@ -20,6 +20,11 @@ export type StorageRequest = (
 ) => Promise<StorageResult>;
 export type Preview = Extract<StorageResult, { outcome: "preview" }>;
 export type FileState = Extract<StorageResult, { outcome: "state" }>;
+export class StorageObservation extends CustomEvent<FileState> {
+  constructor(threadId: string, state: FileState) {
+    super("observed:" + threadId, { detail: state });
+  }
+}
 export interface StorageHost {
   readonly request: StorageRequest;
   readonly serverUrl: string;

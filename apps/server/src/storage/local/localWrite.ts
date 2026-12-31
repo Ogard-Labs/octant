@@ -120,7 +120,7 @@ async function install(
       requireCurrent(parent, allowed);
       const empty = await held.openWriteFile(temp, {
         exclusiveCreate: true,
-        createMode: previous ? Number(previous.mode & 0o777n) : 0o600,
+        createMode: 0o600,
       });
       try {
         staged = await empty.stat();
@@ -142,6 +142,14 @@ async function install(
           String(info.ino) === staged.inode,
       );
       digest = await stage(handle, contents, authorized);
+      // Creation is subject to umask. Apply the original mode only to the
+      // verified, completed staging file, with the same owner and group.
+      if (previous) {
+        requireAccess(authorized);
+        check(info.uid === previous.uid && info.gid === previous.gid);
+        await handle.chmod(Number(previous.mode & 0o777n));
+        await handle.sync();
+      }
     } finally {
       await handle.close();
     }

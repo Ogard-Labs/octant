@@ -5992,8 +5992,11 @@ short-lived review to that window, the current rule version and each
 destination generation. The journal stores rule options, opaque references
 and digests. Each target requires an independent durable intent before the
 external write, followed by a verified outcome. A missing response stays
-unconfirmed and blocks automatic retries. A current version without a
-receipt remains available for manual review. Startup, replay and purge have
+unconfirmed and blocks retries. A failed attempt leaves the last verified
+local revision and path in place. A fresh manual review may retry a known
+failure for the current version at just the destinations still missing it.
+After a name change or conflict, a manual save can only create a new file
+at a free, reviewed name. Startup, replay and purge have
 no delivery side effects. No delivery grants Project access, changes Git,
 adopts a replica, or adds external files to purge.
 

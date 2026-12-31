@@ -18,6 +18,7 @@ import {
 } from "../documents/cloudDocumentAgentTools";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
 import { storageToolsForTurn, type StorageToolPort } from "../storage/storageTools";
+import type { StorageService } from "../storage/storageService";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCheckoutThreadFollowUp } from "../persistence/checkoutThreadProjection";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
@@ -313,7 +314,7 @@ import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
-  readonly storage?: StorageToolPort;
+  readonly storage?: StorageToolPort & Pick<StorageService, "releaseQueuedLinks">;
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
@@ -3932,7 +3933,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         ),
       discardFolderlessAttachment: (threadId, attachmentId) =>
         folderlessThreadService.discardAttachment(threadId, attachmentId).then(() => undefined),
-      isTurnOwned: turnAttachmentOwnership(persistence, folderTurnProjection),
+      isTurnOwned: turnAttachmentOwnership(persistence, folderTurnProjection, "retained"),
+      ...(deps.storage && {
+        releaseQueuedLinks: deps.storage.releaseQueuedLinks.bind(deps.storage),
+      }),
     });
     /**
      * Journals a message on the thread's running turn, as the transcript shows

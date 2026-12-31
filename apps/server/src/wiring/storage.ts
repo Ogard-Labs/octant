@@ -1,4 +1,5 @@
 import {
+  decodeFolderThreadRewound,
   decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -10,13 +11,15 @@ import {
   type WorkspaceTab,
 } from "@octant/contracts";
 import { turnAttachmentOwnership } from "../attachments/turnAttachmentOwnership";
+import type { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import type { FolderTurnProjection } from "../folder/folderTurnProjection";
 import { Schema } from "effect";
 import { admitDesktopBroker } from "../desktopBrokerAdmission";
 import { Choices, requireAccess } from "../storage/storageProfiles";
 import { pinLocalRoot, type LocalRoot } from "../storage/local/localStorage";
 import { decodeStorageCommand, decodeStorageResult } from "@octant/contracts/storage";
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { defaultShellSettings, enabledModes, isToolAllowedByAllowlist } from "@octant/domain";
 import { activePaneContext, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { threadRoute } from "@octant/domain/thread-policy";
@@ -38,6 +41,7 @@ function active(layout: WorkspaceLayoutNode, id: PaneId): WorkspaceTab | undefin
       : undefined;
 }
 type Input = Parameters<typeof documentScopeResolver>[0] & {
+  readonly codeBoardEventStore: Pick<CodeOperationEventStore, "rewoundTurnIds">;
   readonly folderTurnProjection: FolderTurnProjection;
   readonly folderBrowseService: Pick<FolderBrowseService, "resolveCandidate">;
   readonly resolveThreadStrict: (threadId: string) => boolean;
@@ -70,10 +74,34 @@ function posture(thread: Thread, strict: boolean) {
 // A temporary change and switch back must not silently reactivate a grant.
 // Replay never invokes this listener and no provider access is required.
 export function watchStorageAuthority(
-  input: Pick<Input, "persistence" | "storage" | "resolveThreadStrict">,
+  input: Pick<Input, "persistence" | "resolveThreadStrict"> & {
+    readonly storage: Pick<StorageService, "hasLinks" | "pauseChanged">;
+  },
 ) {
   return input.persistence.journal.subscribeCommitted(({ events }) => {
     for (const event of events) {
+      // These rewinds are keyed by request or operation, not by thread.
+      if (
+        event.aggregateType === THREAD_PROTOCOL.folderTurn &&
+        event.eventName === "thread.folder-rewound@1"
+      ) {
+        input.storage.pauseChanged(decodeFolderThreadRewound(event.payload).threadId);
+        continue;
+      }
+      if (
+        event.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
+        event.eventName === "thread.checkout.operation-event-recorded@1"
+      ) {
+        // The journal validated the frame. Avoid decoding every token a second time.
+        const frame = event.payload as CodeOperationEventFrame;
+        if (
+          frame.event.kind === "operation-result" &&
+          frame.event.result.kind === "thread-rewound" &&
+          frame.event.result.scope !== "files"
+        )
+          input.storage.pauseChanged(frame.threadId);
+        continue;
+      }
       if (!["thread.text", "thread.folder", "thread.checkout"].includes(event.aggregateType))
         continue;
       const id = String(event.aggregateId);
@@ -81,7 +109,6 @@ export function watchStorageAuthority(
       if (
         [
           "thread.transcript-rewound@1",
-          "thread.folder-rewound@1",
           "thread.completion-confirmed@1",
           "thread.text.deleted@1",
         ].includes(event.eventName)
@@ -107,7 +134,11 @@ export function watchStorageAuthority(
 export function storageAdmission(input: Input) {
   const { persistence } = input;
   const admitDocument = documentScopeResolver(input);
-  const owns = turnAttachmentOwnership(input.persistence, input.folderTurnProjection);
+  const owns = turnAttachmentOwnership(
+    input.persistence,
+    input.folderTurnProjection,
+    input.codeBoardEventStore,
+  );
   return async (owner: string, id: string, signal: AbortSignal) => {
     const window = decodeWindowId(owner),
       threadId = decodeThreadId(id);
@@ -332,6 +363,7 @@ export function wireStorageRoutes(input: Input) {
       const result = await storage.request(
         {
           windowId,
+          windowSession: owner(windowId),
           signal,
           current: () => current() && !signal.aborted,
           reviewTarget: (target) => {
