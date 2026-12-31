@@ -12,7 +12,7 @@
 
 .decisions-view {
   container: inbox-cards / inline-size;
-  gap: var(--oct-space-6);
+  gap: var(--oct-space-4);
 }
 
 .decisions-view .tool-part > .decisions-view__group {
@@ -27,7 +27,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px var(--oct-space-3);
   padding-block: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 .answered-decision > p {
@@ -75,6 +74,23 @@
 
 .decisions-view__group :is(h2, h3, p) {
   margin: 0;
+}
+
+/* In the panel what waits is read straight on the ground, on the panel's own
+   two edges, with one line between two of them. */
+.decisions-view__group {
+  gap: var(--oct-space-4);
+}
+
+.inbox-card.decisions-view__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+
+.inbox-card.decisions-view__card + .inbox-card.decisions-view__card {
+  padding-block-start: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .decisions-view__card {

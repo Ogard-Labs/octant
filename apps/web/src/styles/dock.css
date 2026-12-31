@@ -27,7 +27,7 @@
 /* The Terminal's folder line is its foot, set off from the output by a hairline. */
 .right-utility-dock .terminal-status {
   padding-top: var(--oct-space-1);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
 }
 
 .right-utility-dock[data-maximized="true"] {
@@ -501,36 +501,29 @@
 }
 
 /* Every tool's state, the dock's own included, stands on one line: its title
-   on the panel's middle, whatever header the tool draws above it (the 40px
-   are the mark, its gap and half the title). Centred in what each header
-   left, the titles stood from y=417 to y=506 from one tool to the next. A
-   tool under its tile's bar starts a bar lower, so its state rises half a bar:
-   Review's stood 21px under Files'. Only a bar that is drawn counts: the
-   selector is the bar's hiding rule below, turned round. */
+   on the panel's middle, whatever header the tool draws above it (the 10px are
+   half the title). A tool under its tile's bar starts a bar lower, so its state
+   rises half a bar. Only a bar that is drawn counts: the selector is the bar's
+   hiding rule below, turned round. */
 .right-utility-dock__tool
   :is(.surface-empty, .shell-state:not(.shell-state--page, [data-state="loading"])) {
   position: absolute;
-  inset: max(0px, calc(50% - 40px - var(--dock-bar-lift, 0px))) 0 auto;
+  inset: max(0px, calc(50% - 10px - var(--dock-bar-lift, 0px))) 0 auto;
   padding-block: 0;
 }
 
 .dock-tile__bar:not(:not([data-has-controls]):has(.dock-tile__lead-slot[data-holds="nothing"]))
   + .right-utility-dock__tool {
-  --dock-bar-lift: calc(var(--oct-pane-header-h) / 2);
-}
-
-/* The shared card state holds its title 24px further down. */
-.right-utility-dock__tool .shell-state:not(.shell-state--page, [data-state="loading"]) {
-  top: max(0px, calc(50% - 64px - var(--dock-bar-lift, 0px)));
+  --dock-bar-lift: calc(var(--oct-tool-bar-h) / 2);
 }
 
 /* Browser has its own address and page rows below the tool selection. */
 .right-utility-dock__tool :is(.code-delivery-pane__toolbar, .side-chat__header) {
   display: flex;
-  min-height: var(--oct-pane-header-h);
+  min-height: var(--oct-tool-bar-h);
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
+  padding: 0 var(--oct-space-2) 0 var(--oct-surface-gutter);
   background: transparent;
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border));
@@ -660,10 +653,10 @@
    control, the 28px face with the 16px drawing, at the bar's 8px end inset.
    The title stops a 4px step before it. */
 .right-utility-dock__tool .side-chat[data-bar-hosted="true"] .side-chat__header {
-  height: var(--oct-pane-header-h);
-  min-height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
+  min-height: var(--oct-tool-bar-h);
   padding: 0 calc(var(--oct-space-2) + var(--oct-rail-button-h) + var(--oct-space-1)) 0
-    var(--oct-space-3);
+    var(--oct-surface-gutter);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
@@ -689,7 +682,7 @@
 .right-utility-dock__tool .side-chat .conversation-workspace__thread-actions > .shell-icon-button {
   position: absolute;
   z-index: 1;
-  top: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2);
+  top: calc((var(--oct-tool-bar-h) - var(--oct-rail-button-h)) / 2);
   right: var(--oct-space-2);
 }
 
@@ -1202,19 +1195,17 @@
 
 /* One bar per pane, under the tabs: the tool's own tabs (Files' open files)
    and its controls, the same for a tool alone and for one side of a split.
-   The sheet's header height, on the pane's own ground with the hairline
-   inside it: a pane's header has no tint of its own (a step off the pane read
-   as a second, darker header beside the thread's). The tabs lead from the
-   12px inset, and the last control ends 8px from the edge. A tool with
+   On the pane's own ground with the hairline inside it. The tabs lead and the
+   last control ends 8px from the edges, as in the panel's own row. A tool with
    nothing to put there has no bar at all, and neither has one whose bar would
    hold its More menu alone (SidePanelPanes). */
 .dock-tile__bar {
   display: flex;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
+  padding: 0 var(--oct-space-2);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
   background: transparent;
@@ -1470,13 +1461,13 @@
   right: 0;
   left: 0;
   flex-wrap: wrap;
-  min-height: var(--oct-pane-header-h);
+  min-height: var(--oct-tool-bar-h);
   padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 
 .dock-tile__bar[data-fold="row"] .dock-tile__tool-cues > * {
-  min-height: var(--oct-pane-header-h);
+  min-height: var(--oct-tool-bar-h);
   max-width: 100%;
   align-items: center;
   flex: none;

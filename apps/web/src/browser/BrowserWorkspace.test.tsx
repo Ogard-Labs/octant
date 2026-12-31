@@ -372,7 +372,7 @@ describe("BrowserWorkspace", () => {
     }
     const band = styles.match(/\n\.browser-annotate \{([^}]*)\}/)?.[1] ?? "";
     // One height whatever is armed or said, so a live page never resizes for a tool.
-    expect(band).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
+    expect(band).toMatch(/height:\s*var\(--oct-tool-bar-h\)/);
     expect(band).toMatch(/flex:\s*0 0 auto/);
     const row = styles.match(/(?:^|\n)\.product-feedback \{([^}]*)\}/)?.[1] ?? "";
     expect(row).toMatch(/flex:\s*0 0 auto/);
@@ -390,10 +390,10 @@ describe("BrowserWorkspace", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/browser-workspace.css"), "utf8");
     const field = styles.match(/\.browser-workspace__field \{([^}]*)\}/)?.[1] ?? "";
 
-    // The address row and the find row are a tool's one 42px row, as every other.
+    // The address row and the find row are a tool's one slim bar, as every other.
     for (const row of ["browser-workspace__chrome", "browser-find"]) {
       expect(styles).toMatch(
-        new RegExp(`\\.${row} \\{[^}]*[^-]height:\\s*var\\(--oct-pane-header-h\\)`),
+        new RegExp(`\\.${row} \\{[^}]*[^-]height:\\s*var\\(--oct-tool-bar-h\\)`),
       );
     }
     expect(styles).toMatch(/\.browser-page-row > \.panel-tabs \{[^}]*height:\s*36px/);

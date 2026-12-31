@@ -3,7 +3,7 @@
 .agent-hierarchy {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-6);
+  gap: var(--oct-space-4);
 }
 
 /* With nothing to list and no session under it, the panel is its pane's one

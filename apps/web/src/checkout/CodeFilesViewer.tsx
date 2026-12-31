@@ -499,7 +499,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         </div>
       )}
       {citeNotice === undefined ? null : (
-        <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
+        <OctantAlert layout="row" tone="warning">
           {display.text(citeNotice)}
         </OctantAlert>
       )}

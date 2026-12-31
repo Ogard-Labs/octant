@@ -407,11 +407,6 @@
 }
 
 /* Why a cited file did not open, above the editor until another file does. */
-.code-files-viewer__notice {
-  flex: none;
-  margin: var(--oct-space-2) var(--oct-space-3) 0;
-}
-
 .code-files-viewer__main {
   display: flex;
   min-width: 0;
@@ -424,11 +419,11 @@
    same row itself: the pane header's height, no fill, its hairline inside. */
 .code-files-viewer__strip {
   display: flex;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2) 0 0;
+  padding: 0 var(--oct-space-2);
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 

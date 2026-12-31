@@ -62,7 +62,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   box-sizing: border-box;
   padding: 0 var(--oct-space-2);
 }
@@ -319,13 +319,6 @@ html[data-octant-increased-contrast="true"] .browser-workspace__field {
   color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
-/* A Browser notice is the callout's quiet row: no fill and no rule, one line
-   at the panel's own inset that wraps its action underneath when narrow. */
-.browser-workspace__message {
-  min-width: 0;
-  font-size: var(--oct-text-xs);
-}
-
 .browser-workspace__remote-empty {
   display: grid;
   place-content: center;
@@ -346,129 +339,6 @@ html[data-octant-increased-contrast="true"] .browser-workspace__field {
   line-height: var(--oct-leading-detail);
 }
 
-.browser-workspace__local {
-  display: grid;
-  align-content: start;
-  gap: var(--oct-space-2);
-  min-width: 0;
-}
-
-.browser-workspace__local-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-}
-
-.browser-workspace__local-header h2 {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-}
-
-/* Recent pages and running servers are the same tile: the page's own icon on a
-   square, its name, and where it is. Two or three stand beside each other in a
-   wide panel and one below another in a narrow one. */
-.browser-workspace__servers {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
-  gap: var(--oct-space-2);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.browser-workspace__server-row {
-  min-width: 0;
-}
-
-.browser-workspace__server-row > button {
-  width: 100%;
-  height: auto;
-  min-height: 60px;
-  justify-content: stretch;
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-}
-
-.browser-workspace__server-row > button:hover {
-  background: var(--oct-wash-hover);
-}
-
-.browser-workspace__item-icon {
-  display: grid;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  color: var(--oct-muted);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-control);
-}
-
-.browser-workspace__server-age {
-  flex: none;
-  align-self: start;
-  padding-top: 1px;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  font-weight: var(--oct-weight-regular);
-  font-variant-numeric: tabular-nums;
-}
-
-.browser-workspace__server {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-
-.browser-workspace__server-text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  text-align: start;
-  line-height: var(--oct-leading-body);
-}
-
-.browser-workspace__server-name {
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.browser-workspace__server-meta {
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.browser-workspace__local-note {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.browser-workspace__start-column > .browser-workspace__local-note {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  line-height: var(--oct-leading-body);
-}
-
-.browser-workspace__local-note > svg {
-  flex: none;
-}
-
 /* Glass keeps the underlying sheet visible around controls. */
 .shell--material-translucent .browser-workspace,
 .shell--material-translucent .browser-workspace__head {
@@ -479,40 +349,109 @@ html[data-octant-increased-contrast="true"] .browser-workspace__field {
   background: var(--octant-instrument-well);
 }
 
-/* A Browser that has not opened a page is a start page: recent pages, running
-   local servers and a quiet note, in a column that stands centred in the pane
-   and scrolls from its top when it is taller. */
+/* A Browser with no page open is a list from edge to edge: the pages opened
+   lately and the servers running here, a row each, over one line at the foot
+   that says who can use the page. */
 .browser-workspace__start {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.browser-workspace__start-list {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--oct-space-4);
   overflow: auto;
-  padding: var(--oct-space-8) var(--oct-space-5);
+  padding: var(--oct-space-3) var(--oct-surface-gutter) var(--oct-space-4);
 }
 
-.browser-workspace__start-column {
+/* The mark, the name, the address and how long ago, each in a column that
+   lines up from row to row. */
+.browser-workspace__server-row {
   display: grid;
-  width: min(100%, 720px);
-  margin: auto;
-  align-content: start;
-  gap: var(--oct-space-6);
+  width: calc(100% + 2 * var(--oct-surface-row-out));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
+  grid-template-columns: 16px minmax(0, 2fr) minmax(0, 3fr) 9ch;
+  align-items: center;
+  gap: 0 var(--oct-space-3);
+  margin-inline: calc(-1 * var(--oct-surface-row-out));
+  padding: 0 var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
+  text-align: start;
 }
 
-@container browser-workspace (max-width: 504px) {
-  .browser-workspace__start {
-    padding: var(--oct-space-5) var(--oct-space-3);
-  }
-}
-
-@container browser-workspace (max-width: 349px) {
-  .browser-workspace__server-age {
-    display: none;
-  }
+.browser-workspace__server-row:hover:not(:disabled) {
+  background: var(--oct-wash-hover);
 }
 
 .browser-workspace__recent-icon {
-  flex: none;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
   color: var(--oct-muted);
+}
+
+.browser-workspace__server-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-workspace__server-meta {
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.browser-workspace__server-age {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* In a panel's width the address stands under the name and keeps all of the
+   row for itself. */
+@container browser-workspace (max-width: 559px) {
+  .browser-workspace__server-row {
+    min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-content: center;
+  }
+
+  .browser-workspace__server-name {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .browser-workspace__server-age {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .browser-workspace__server-meta {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+}
+
+.browser-workspace__start-foot {
+  flex: none;
+  margin-block-start: auto;
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-snug);
 }
 
 .browser-workspace__native {
@@ -602,7 +541,7 @@ html[data-octant-increased-contrast="true"] .browser-workspace__field {
   align-items: center;
   gap: var(--oct-space-1);
   min-width: 0;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   box-sizing: border-box;
   padding: 0 var(--oct-space-2);
   border-bottom: 0;
@@ -667,7 +606,7 @@ html[data-octant-increased-contrast="true"] .browser-workspace__field {
   min-width: 0;
   min-height: 36px;
   box-sizing: border-box;
-  padding-inline: calc(var(--oct-space-1) * 4.5) var(--oct-space-2);
+  padding-inline: var(--oct-surface-gutter) var(--oct-space-2);
   color: var(--oct-fg-2);
 }
 

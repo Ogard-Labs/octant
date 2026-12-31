@@ -1,5 +1,6 @@
 import { useNow } from "../agents/useNow";
-import { ProgressRing, ToolHead } from "../surface/ToolParts";
+import { ToolHead } from "../surface/ToolParts";
+import { DotMeter } from "../ui/DotMeter";
 import {
   drawnTaskState,
   TaskMark,
@@ -46,11 +47,11 @@ export function ThreadTaskBoard(props: { readonly tasks: ThreadTaskProgress }) {
   return (
     <div className="tool-pane tasks-board">
       <ToolHead
-        lead={<ProgressRing done={done} total={tasks.length} />}
         live
         note={[activity, ...attention].join(" · ")}
         title={`${String(done)} of ${String(tasks.length)} done`}
       />
+      <DotMeter className="tool-meter" share={tasks.length === 0 ? 0 : done / tasks.length} />
       <ol aria-label="Task list" className="tasks-board__list">
         {tasks.map((task) => {
           const state = drawnTaskState(task, running);

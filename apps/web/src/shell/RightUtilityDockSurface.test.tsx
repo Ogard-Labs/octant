@@ -935,7 +935,7 @@ describe("the side panel's stylesheet", () => {
     for (const toolbar of [".code-delivery-pane__toolbar", ".side-chat__header"]) {
       expect(rail?.[1]).toContain(toolbar);
     }
-    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
+    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-tool-bar-h\)/);
     expect(rail?.[2]).toMatch(/background:\s*transparent/);
   });
 

@@ -317,6 +317,9 @@
      so the selected tab and its keyboard outline clear both edges. */
   --oct-sheet-top: 2px;
   --oct-pane-header-h: 42px;
+  /* A side panel tool's own bar, under the panel's tabs: 28px controls with 4px
+     over and under them. */
+  --oct-tool-bar-h: 36px;
   --oct-window-row-h: calc(var(--oct-sheet-top) + var(--oct-pane-header-h));
   /* A header outside the window's frame: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */

@@ -144,8 +144,8 @@
   align-items: center;
   gap: 0 var(--oct-space-2);
   min-width: 0;
-  padding: 0 var(--oct-space-4) var(--oct-space-1);
-  color: var(--oct-fg-2);
+  padding: 0 var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-meta);
   background: var(--octant-terminal-well);

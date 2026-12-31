@@ -6,25 +6,51 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  gap: var(--oct-space-6);
-  padding: var(--oct-space-5);
+  gap: var(--oct-space-4);
+  padding: 0 var(--oct-surface-gutter) var(--oct-space-5);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   container: tool-pane / inline-size;
 }
 
+/* A tool that opens with a list and not with a bar keeps a bar's distance. */
+.tool-pane > .tool-part:first-child {
+  margin-block-start: var(--oct-space-3);
+}
+
+/* The tool's one bar: what is true now, a quiet fact after it and what acts on
+   the whole tool, from edge to edge with one line under it. It stays while the
+   tool scrolls. Words that do not fit take a second line; none is cut. */
 .tool-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
+  min-height: var(--oct-tool-bar-h);
+  flex: none;
+  box-sizing: border-box;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
+  margin-inline: calc(var(--oct-surface-gutter) * -1);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  background: var(--workspace-tool-chrome);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
+}
+
+/* On glass the bar has no ground to hide what scrolls under it, so it scrolls
+   with the rest. */
+:is(.shell--material-translucent, .shell--app-backdrop) .tool-head {
+  position: static;
 }
 
 .tool-head__words {
-  display: grid;
+  display: flex;
   min-width: 0;
-  flex: 1 1 12rem;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--oct-space-2);
 }
 
 .tool-head__title,
@@ -32,19 +58,17 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-snug);
 }
 
 .tool-head__title {
-  justify-self: start;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-snug);
 }
 
 .tool-head__note {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
 }
 
 .tool-head__note[data-tone="held"] {
@@ -54,9 +78,14 @@
 .tool-head__actions {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
+}
+
+/* Words at the bar's end stop on the text's edge, where a button's fill may
+   reach past it. */
+.tool-head__actions > .tool-head__note:last-child {
+  padding-inline-end: calc(var(--oct-surface-gutter) - var(--oct-space-2));
 }
 
 .tool-part {
@@ -67,21 +96,28 @@
   align-content: start;
 }
 
+/* The heading bar every list page has, on the same two edges. */
 .tool-part__head {
   display: flex;
   min-width: 0;
-  min-height: 28px;
+  min-height: 32px;
+  box-sizing: border-box;
   align-items: center;
   gap: var(--oct-space-2);
+  margin-inline: calc(var(--oct-surface-row-out) * -1);
+  margin-block-end: var(--oct-space-1);
+  padding-inline: var(--oct-surface-row-out) var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .tool-part__name {
   min-width: 0;
-  flex: 1 1 auto;
   margin: 0;
-  color: var(--oct-meta);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
 }
 
 .tool-part__count {
@@ -91,6 +127,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tool-part__actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin-inline-start: auto;
+}
+
+.tool-part__actions > :is(p, span):last-child {
+  padding-inline-end: var(--oct-space-2);
+}
+
 .tool-part__empty {
   margin: 0;
   padding-block: var(--oct-space-1);
@@ -98,7 +146,7 @@
   font-size: var(--oct-text-detail);
 }
 
-/* Rows of one height with a faint line between them. A row that opens
+/* Rows of one height with nothing drawn between them. A row that opens
    something is a button as wide as the row. */
 .tool-rows {
   margin: 0;
@@ -109,17 +157,16 @@
 .tool-row {
   display: flex;
   min-width: 0;
-  min-height: 36px;
+  min-height: calc(32px + var(--oct-list-row-step, 0px));
   align-items: center;
   gap: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 .tool-row__name {
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -152,20 +199,7 @@
   overflow-wrap: anywhere;
 }
 
-.progress-ring {
-  flex: none;
-  stroke-linecap: round;
-  stroke-width: 3.5;
-}
-
-.progress-ring__track {
-  stroke: var(--octant-control);
-}
-
-.progress-ring__done {
-  stroke: var(--oct-in-progress);
-}
-
-.progress-ring[data-done="true"] .progress-ring__done {
-  stroke: var(--octant-success-text);
+/* How far the work has come, in dots right under the bar. */
+.tool-meter {
+  margin-block: 0 calc(var(--oct-space-1) * -1);
 }

@@ -18,6 +18,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { DotMeter } from "../ui/DotMeter";
 import { StatusMark } from "../ui/StatusMark";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { ChevronDown, ChevronRight, FlaskConical, Play } from "../ui/icons";
@@ -392,9 +393,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
       <h2 className="visually-hidden">Repository tests</h2>
       <div className="tool-pane code-test-pane__body">
         <ToolHead
-          {...(mark === undefined
-            ? {}
-            : { lead: <StatusMark className="code-test-pane__mark" state={mark} /> })}
+          {...(mark === undefined ? {} : { lead: <StatusMark state={mark} /> })}
           actions={
             selected === undefined ? undefined : (
               <>
@@ -582,7 +581,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
           aria-label={`Run ${definition.name}`}
           onClick={() => void run()}
           type="button"
-          variant="default"
+          variant="secondary"
         >
           <Play aria-hidden="true" size={16} />
           Run
@@ -691,11 +690,19 @@ function countsSayOutcome(result: TestResult, reading: TestOutputReading | undef
 
 /** The share that passed and failed, drawn; the head says it in numbers. */
 function TestShare(props: { readonly passed: number; readonly failed: number }) {
+  const total = props.passed + props.failed;
+  if (total === 0) return null;
+  // One failure among thousands still has dots to be seen by.
+  const failed = props.failed === 0 ? 0 : Math.max(props.failed / total, 0.02);
   return (
-    <div aria-hidden="true" className="code-test-pane__share">
-      {props.passed === 0 ? null : <span data-tone="positive" style={{ flexGrow: props.passed }} />}
-      {props.failed === 0 ? null : <span data-tone="negative" style={{ flexGrow: props.failed }} />}
-    </div>
+    <DotMeter
+      className="tool-meter code-test-pane__share"
+      parts={[
+        { key: "passed", share: 1 - failed, tone: "positive" },
+        { key: "failed", share: failed, tone: "negative" },
+      ]}
+      share={1}
+    />
   );
 }
 
@@ -787,13 +794,13 @@ function TestOutput(props: {
     <section aria-label="Output" className="tool-part">
       <OctantButton
         aria-expanded={open}
-        className="code-test-pane__output-toggle"
+        className="tool-part__head code-test-pane__output-toggle"
         onClick={() => setOpen(!open)}
         ref={toggle}
         type="button"
         variant="bare"
       >
-        Output
+        <span className="tool-part__name">Output</span>
         <Chevron aria-hidden="true" size={12} />
       </OctantButton>
       {open ? (
