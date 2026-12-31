@@ -123,12 +123,13 @@ async function publicHttps(
           resolve(new Response(null, { status, headers }));
           return;
         }
-        resolve(
-          new Response(Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>, {
-            status,
-            headers,
-          }),
-        );
+        const stream = Readable.toWeb(incoming);
+        if (!(stream instanceof ReadableStream)) {
+          incoming.destroy();
+          reject(new StorageOnlineFailure("unavailable"));
+          return;
+        }
+        resolve(new Response(stream, { status, headers }));
       },
     );
     req.on("error", reject);

@@ -3,6 +3,7 @@ import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
+import { isStorageToolName } from "../storage/storageTools";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import type { ProviderContextBlock, Questionnaire } from "@octant/contracts";
@@ -891,10 +892,15 @@ export class CheckoutTurnRunner {
                 // journal would be allowed to keep.
                 input.liveTurn?.observe(sanitizedEvent);
                 if (sanitizedEvent.kind === "user-input-offer") return;
-                const normalized = withToolName(
+                const named = withToolName(
                   toolNames,
                   yield* normalizeProviderEvent(input, sanitizedEvent, compactions.compacted),
                 );
+                // Both a bridge's reported arguments and the app request can
+                // contain a proposed change. Keep only the step and its status.
+                const normalized = isStorageToolName(named.toolName)
+                  ? privateToolStep(named)
+                  : named;
                 if (serializedBytes(normalized) > MAX_CHECKOUT_TURN_EVENT_BYTES) {
                   return yield* fail("failed", "Normalized Code event exceeded its byte budget.");
                 }
@@ -1286,6 +1292,14 @@ function withToolName(toolNames: Map<string, string>, event: CheckoutTurnEvent):
   if (event.category !== "observation" && event.category !== "tool") return event;
   const toolName = toolNames.get(callId);
   return toolName === undefined ? event : { ...event, toolName };
+}
+
+function privateToolStep({
+  text: _text,
+  argument: _argument,
+  ...step
+}: CheckoutTurnEvent): CheckoutTurnEvent {
+  return step;
 }
 
 function normalizeProviderEvent(

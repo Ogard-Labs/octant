@@ -12,6 +12,7 @@ import {
 } from "./persistence/threadConnectorAppStore";
 import { isProtectedSecretPath } from "./process/secretGuard";
 import { redactHostSecrets } from "./process/secretRedaction";
+import { isStorageToolName } from "./storage/storageTools";
 
 /** Keeps one turn's tool-call records. It never throws: a record is evidence, not the turn. */
 export interface ThreadToolCallRecorder {
@@ -200,6 +201,8 @@ export function threadToolCallRecorders(options: {
       try {
         if (!options.enabled() || call.text === "") return;
         const toolName = toolNames.get(call.toolCallId);
+        // A linked file grant covers this turn, never a copy in tool history.
+        if (isStorageToolName(toolName)) return;
         writeThreadToolCallPart(options.connection, {
           mode: turn.mode,
           threadId: turn.threadId,

@@ -355,6 +355,10 @@ describe("Canvas version Project image digests", () => {
     );
     expect(created.kind).toBe("accepted");
     if (created.kind !== "accepted") throw new Error("expected create");
+    expect(announced).toHaveBeenCalledWith(
+      expect.objectContaining({ versionId: created.receipt.versionId }),
+      true,
+    );
     await imageStore.whenIdle();
     const createdRecord = await imageStore.forBlock(
       String(created.receipt.canvasId),

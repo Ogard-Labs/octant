@@ -655,6 +655,7 @@ import {
   CANVAS_REFRESH_RECEIPT_RECORDED,
   CANVAS_VERSION_APPENDED,
 } from "../canvas/canvasEventStore";
+import { registerArtifactDeliveryEvents } from "../canvas/artifactDeliveryJournal";
 import { registerArtifactMirrorEvents } from "../canvas/artifactMirrorEventStore";
 import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
 import { registerCoordinatorWakeEvents } from "../coordinator/coordinatorWakeJournal";
@@ -664,6 +665,12 @@ import {
   CLOUD_DOCUMENT_CONNECTIONS_UPDATED,
   CloudDocumentConnectionsUpdated,
 } from "../documents/cloudDocumentConnections";
+import {
+  ProfileRecord as StorageProfileRecord,
+  LinkRecord as StorageLinkRecord,
+  HistoryPolicy as StorageHistoryPolicy,
+  HistoryEvent as StorageHistoryEvent,
+} from "../storage/storageJournal";
 import {
   CLOUD_DOCUMENT_OPERATION_RECORDED,
   CloudDocumentOperationRecord,
@@ -895,6 +902,10 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(PROVIDER_ACP_AGENT_INSTALL_SCRIPTS_RAN, 1, ProviderAcpAgentInstallScriptsRan)
     .register("host-oauth.recorded@1", 1, HostOAuthJournalRecord)
     .register(CLOUD_DOCUMENT_OPERATION_RECORDED, 1, CloudDocumentOperationRecord)
+    .register("storage.profile-changed", 1, StorageProfileRecord)
+    .register("storage.link-changed", 1, StorageLinkRecord)
+    .register("storage.history-policy-changed", 1, StorageHistoryPolicy)
+    .register("storage.history-entry-changed", 1, StorageHistoryEvent)
     .register(CLOUD_DOCUMENT_CONNECTIONS_UPDATED, 1, CloudDocumentConnectionsUpdated)
     .register("provider-key.recorded@1", 1, ProviderKeyJournalRecord)
     .register("pending-question.deferred@1", 1, PendingQuestionDeferral)
@@ -1348,6 +1359,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerCanvasTagEvents(events);
   registerCanvasLibraryEvents(events);
   registerArtifactMirrorEvents(events);
+  registerArtifactDeliveryEvents(events);
   registerGoalLoopEvents(events);
   registerCoordinatorWakeEvents(events);
   registerCoordinatorStagedStartEvents(events);

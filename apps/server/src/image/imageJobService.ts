@@ -212,6 +212,12 @@ export class ImageJobService {
   readonly #terminalPersistenceErrors = new Map<string, Error>();
   readonly #spendReservations = new Map<string, SpendCeilingReservationId>();
   readonly #pending = new Array<ImageJobId>();
+  readonly #completed = new Set<(job: ImageJob) => void>();
+
+  /** Only completed local jobs. Replay and adopted media never notify listeners. */
+  onCompleted(callback: (job: ImageJob) => void): void {
+    this.#completed.add(callback);
+  }
   #running = 0;
   #pumping = false;
 
@@ -844,6 +850,13 @@ export class ImageJobService {
         const completed = this.#transition(running, "completed", { artifacts }, billedUsage);
         this.#finishSpendReservation(running.id, "settle");
         this.#resolve(completed);
+        for (const notify of this.#completed) {
+          try {
+            notify(completed);
+          } catch {
+            /* A subscriber cannot undo a completed job. */
+          }
+        }
       } catch (error) {
         await this.#removeArtifacts(running, artifacts);
         throw error;

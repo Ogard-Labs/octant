@@ -18,6 +18,8 @@ import {
   type ResolveDocumentAgentBinding,
 } from "../documents/cloudDocumentAgentTools";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
+import { storageToolsForTurn, type StorageToolPort } from "../storage/storageTools";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { createThreadRepositoryTools } from "../checkout/threadRepositoryTools";
 import { inspectMovedCheckoutTurn } from "../environment/personalCheckoutMoves";
 import { projectConversationId } from "../checkout/projectConversationBinding";
@@ -177,7 +179,10 @@ import {
   createCodeProfileSkillResolver,
   createStoredCodeProfileSkillTextLoader,
 } from "../checkout/codeProfileSkillResolver";
-import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../checkout/codeOperationEventStore";
+import {
+  CODE_OPERATION_EVENT_RECORDED,
+  MAX_CODE_OPERATION_REPLAY_LIMIT,
+} from "../checkout/codeOperationEventStore";
 import { CheckoutThreadMetadataService } from "../checkout/checkoutThreadMetadataService";
 import { boardBranchConflicts, type BoardConflictAccess } from "../checkout/boardBranchConflicts";
 import { previewBoardBranches } from "../checkout/boardBranchPreview";
@@ -589,6 +594,7 @@ import { reviewFlowsBlockFor, type ReviewFlowsBlockSources } from "../reviewFlow
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  readonly storage?: StorageToolPort;
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
@@ -1211,6 +1217,95 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       serverCodeToolContributors.push(contributor);
     };
     contributeServerCodeTools(({ thread }) => nativeHarnessComposition.forPlacedCode(thread));
+    if (deps.storage) {
+      contributeCodeTools(
+        ({
+          windowId,
+          thread,
+          operationId,
+          readThread,
+          routineRun,
+          coordinatorHostTurn,
+          folders,
+        }) => {
+          const root = folders[0];
+          if (
+            !root ||
+            !operationId ||
+            routineRun ||
+            coordinatorHostTurn ||
+            isRoutineHostScope(windowId)
+          )
+            return;
+          const pinned = threadWorkingDirectoryCurrent(root, root);
+          return storageToolsForTurn(deps, {
+            windowId,
+            thread,
+            turnId: operationId,
+            running: () => {
+              const active = codeActiveTurns.get(thread.id);
+              const connection = liveTurns.connection(thread.id);
+              if (
+                active?.operationId !== operationId ||
+                active.windowId !== windowId ||
+                active.closed ||
+                active.runtimeTurn ||
+                active.routineRun ||
+                active.coordinatorHostTurn ||
+                active.serverTools ||
+                active.serverPlacement ||
+                active.folderCurrent?.() === false ||
+                active.providerRoot !== root ||
+                !pinned() ||
+                (active.state !== "running" && active.state !== "waiting") ||
+                connection?.providerInstanceId !== thread.providerInstanceId ||
+                connection.sessionId !== active.sessionId ||
+                codeOperationRuntime?.operationLive?.(operationId) !== true ||
+                deps.isRestrictedDeviceScope(windowId) ||
+                !canAccessCheckoutProject(windowId, thread.projectId) ||
+                threadMoveHeld(persistence.journal, thread.id)
+              )
+                return;
+              const [started] = persistence.journal.latestThreadEvents({
+                aggregateType: THREAD_PROTOCOL.checkoutOperation,
+                threadId: thread.id,
+                kind: "conversation-turn-started",
+                limit: 1,
+              });
+              if (
+                started?.eventName !== CODE_OPERATION_EVENT_RECORDED ||
+                started.eventVersion !== 1
+              )
+                return;
+              const frame = decodeCodeOperationEventFrame(started.payload);
+              const { event } = frame;
+              if (
+                frame.threadId !== thread.id ||
+                frame.operationId !== operationId ||
+                event.kind !== "conversation-turn-started" ||
+                event.sender ||
+                event.delivery ||
+                event.moveContinuation ||
+                event.sessionId !== active.requestedSessionId ||
+                event.checkoutId !== thread.checkoutId ||
+                event.providerInstanceId !== thread.providerInstanceId ||
+                event.modelId !== thread.modelId
+              )
+                return;
+              const effective = readThread();
+              if (
+                effective?.id !== thread.id ||
+                effective.checkoutId !== thread.checkoutId ||
+                effective.providerInstanceId !== thread.providerInstanceId ||
+                effective.modelId !== thread.modelId
+              )
+                return;
+              return effective.executionPolicy;
+            },
+          });
+        },
+      );
+    }
     if (deps.resolveDocumentAgentBinding) {
       contributeCodeTools(
         ({

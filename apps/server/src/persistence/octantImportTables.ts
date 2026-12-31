@@ -33,6 +33,12 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   // The broker grant is installation-specific. Operation receipts still follow
   // the source so an interrupted save remains blocked after import.
   "cloud-document-connections",
+  // A copied thread has neither host grants nor the original private recovery store.
+  "storage-profile",
+  "storage-link",
+  "storage-history-policy",
+  "storage-history-entry",
+  "storage-artifact-rules",
   "thread-move",
   "thread-moved-history",
   // A read position is a journal sequence of the host that kept it; the
