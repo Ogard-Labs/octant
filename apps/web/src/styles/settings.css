@@ -1239,6 +1239,31 @@
   }
 }
 
+/* A field, a select and a button need more of the line than a field and its
+   button: they go under the sentence sooner, before the name is a column of
+   single words. */
+@container settings-content (max-width: 660px) {
+  .setrow:has(> .setrow-control > .setadd > .setadd__line > .contents) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .setrow:has(> .setrow-control > .setadd > .setadd__line > .contents) > .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    margin-top: var(--oct-space-3);
+  }
+
+  .setadd:has(> .setadd__line > .contents) {
+    justify-items: start;
+  }
+
+  .setadd__line:has(> .contents) {
+    flex-wrap: wrap;
+  }
+}
+
 /* A speech endpoint is three fields and two actions; they read as one form
    stacked under the row's hint, the way the other compound editors do. */
 .voice-settings__form {
@@ -5034,6 +5059,14 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .remote-setup__choices > * {
   flex: 1 1 auto;
+}
+
+/* Three choices of a sentence each are a line or a column, never two and one. */
+@container settings-content (max-width: 660px) {
+  .settings-view .remote-setup__choices {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .remote-setup__details {
