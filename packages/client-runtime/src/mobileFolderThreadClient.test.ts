@@ -36,6 +36,8 @@ const providerInstanceId = "10000000-0000-4000-8000-000000000001";
 const now = "2026-08-05T20:00:00.000Z";
 const threadId = "00000000-0000-4000-8000-000000000201";
 
+/** The landscape the desktop draws for the only Project in a list. */
+const mark = { hue: 345, scene: "sun-right" };
 const workSummary = {
   id: projectId,
   name: "Atlas Work",
@@ -76,6 +78,7 @@ describe("mobile work create", () => {
         name: "Atlas Work",
         bindingRevisionId: "30000000-0000-4000-8000-000000000001",
         version: 1,
+        mark,
       },
     ]);
   });
@@ -394,6 +397,7 @@ describe("mobile work create", () => {
         name: "Atlas Work",
         bindingRevisionId: "30000000-0000-4000-8000-000000000001",
         version: 1,
+        mark,
       },
     ]);
     const row = await createMobileFolderThreadWithFirstTurn({

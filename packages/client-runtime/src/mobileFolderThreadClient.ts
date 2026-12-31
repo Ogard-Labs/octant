@@ -4,6 +4,7 @@ import {
   THREAD_ROUTE,
   THREAD_COMMAND,
 } from "@octant/contracts/thread-protocol";
+import { projectMarkLooks, type ProjectMarkLook } from "@octant/domain/project-mark-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import type { MobileCheckoutProjectOption } from "./mobileCheckoutThreadCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
@@ -72,6 +73,8 @@ export interface MobileFolderProjectOption {
   readonly bindingRevisionId: string;
   readonly version?: number;
   readonly origin?: ProjectOrigin;
+  /** The landscape the desktop draws for it, worked out from the same list. */
+  readonly mark?: ProjectMarkLook;
   readonly actions?: ReadonlyArray<ProjectAction>;
   readonly developerToolsEnabled?: boolean;
   readonly onServer?: true;
@@ -105,9 +108,14 @@ function titleFromPrompt(prompt: string): string {
   return `${line.slice(0, 71).trimEnd()}…`;
 }
 
+function withMark(mark: ProjectMarkLook | undefined): { readonly mark?: ProjectMarkLook } {
+  return mark === undefined ? {} : { mark };
+}
+
 export function listMobileFolderProjects(
   projects: ReadonlyArray<ProjectSummary>,
 ): ReadonlyArray<MobileFolderProjectOption> {
+  const marks = projectMarkLooks(projects);
   return projects
     .filter(
       (
@@ -120,6 +128,7 @@ export function listMobileFolderProjects(
       name: project.name,
       bindingRevisionId: String(project.bindingRevisionId),
       version: project.version,
+      ...withMark(marks.get(String(project.id))),
       ...(project.origin === undefined ? {} : { origin: project.origin }),
       ...(project.actions === undefined || project.actions.length === 0
         ? {}
