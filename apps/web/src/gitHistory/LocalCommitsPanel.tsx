@@ -9,7 +9,9 @@ import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePrefe
 import { parseUnifiedDiff } from "../checkout/unifiedDiff";
 import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantIconButton } from "../ui/base/OctantButton";
+import { RefreshCw } from "../ui/icons";
+import { CommitCells } from "./CommitCells";
 import { WhitespaceToggle } from "./CommitDetail";
 
 export interface LocalCommitsPanelProps {
@@ -80,9 +82,12 @@ export function LocalCommitsPanel(props: LocalCommitsPanelProps) {
     <section className="git-history" aria-label="Local commits">
       <div className="git-history__toolbar">
         <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
-        <OctantButton size="sm" variant="ghost" onClick={() => setRefresh((value) => value + 1)}>
-          Refresh
-        </OctantButton>
+        <OctantIconButton
+          label="Refresh local commits"
+          onClick={() => setRefresh((value) => value + 1)}
+        >
+          <RefreshCw aria-hidden="true" size={16} />
+        </OctantIconButton>
       </div>
       {listing.kind === "loading" ? <OctantEmpty state="loading" title="Loading commits" /> : null}
       {listing.kind === "unavailable" ? (
@@ -121,7 +126,7 @@ export function LocalCommitsPanel(props: LocalCommitsPanelProps) {
               title="No local commits"
             />
           ) : (
-            <ul className="git-history__diffs">
+            <ul className="git-history__detail git-history__local">
               {listing.commits.map((commit) => (
                 <LocalCommit
                   key={commit.oid}
@@ -153,12 +158,8 @@ function LocalCommit(props: {
       <OctantCollapsible
         onToggle={(event) => setOpen(event.currentTarget.open)}
         open={open}
-        summary={
-          <>
-            {props.commit.subject} <code>{props.commit.oid.slice(0, 7)}</code>{" "}
-            <span>{props.commit.author}</span>
-          </>
-        }
+        summary={<CommitCells commit={props.commit} />}
+        summaryClassName="git-history__local-head"
       >
         {open ? <LocalCommitDiff {...props} /> : null}
       </OctantCollapsible>
