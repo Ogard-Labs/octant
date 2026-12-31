@@ -1882,7 +1882,11 @@ describe("App", () => {
     await waitFor(() => expect(macHost.list).toHaveBeenCalled());
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "General" }));
-    expect(await screen.findByText("Everything is optional and kept on this Mac.")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "Kept on this Mac, and used as the author of commits when Git has none.",
+      ),
+    ).toBeVisible();
   });
 
   it("paints the theme's own opaque surfaces in a browser, where no native host can resolve Glass", async () => {
@@ -3552,7 +3556,7 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: /Workspace pane:/ })).not.toBeInTheDocument();
     expect(document.querySelector(".settings-view")).toBeVisible();
     // General is the page Settings opens on, with who the person is first.
-    expect(screen.getByRole("heading", { level: 2, name: "Your identity" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Your profile setting" })).toBeVisible();
     expect(providerApi.bootstrap).toHaveBeenCalledTimes(1);
 
     await leaveSettings(user);
@@ -3573,9 +3577,7 @@ describe("App", () => {
     fireEvent.keyDown(listbox, { key: "ArrowDown" });
     fireEvent.keyDown(listbox, { key: "Enter" });
     expect(screen.getByRole("group", { name: "Glass setting" })).toBeVisible();
-    expect(
-      screen.queryByRole("heading", { level: 2, name: "Your identity" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Your profile setting" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("listbox", { name: "Settings search results" }),
     ).not.toBeInTheDocument();

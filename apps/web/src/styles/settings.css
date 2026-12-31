@@ -626,7 +626,6 @@
 .settings-view__search-shortcut {
   position: absolute;
   inset-inline-end: var(--oct-nav-inset);
-  color: var(--oct-fg-faint);
   pointer-events: none;
 }
 
