@@ -511,17 +511,20 @@ describe("application background policy", () => {
     expect(resolveAppBackground({ ...settings, increasedContrast: true }).kind).toBe("none");
   });
 
-  it("hands a gradient its light-theme picture beside the dark one", () => {
-    const settings: ThemeSettings = {
-      ...baseSettings,
-      appBackground: { ...baseSettings.appBackground, kind: "builtin", presetId: "soft-glow" },
-    };
-    expect(resolveAppBackground(settings)).toMatchObject({
-      kind: "builtin",
-      backgroundUrl: "zen-backgrounds/soft-glow.jpg",
-      backgroundLightUrl: "zen-backgrounds/soft-glow-light.jpg",
-    });
-  });
+  it.each(["soft-glow", "signal"] as const)(
+    "hands %s its light-theme picture beside the dark one",
+    (presetId) => {
+      const settings: ThemeSettings = {
+        ...baseSettings,
+        appBackground: { ...baseSettings.appBackground, kind: "builtin", presetId },
+      };
+      expect(resolveAppBackground(settings)).toMatchObject({
+        kind: "builtin",
+        backgroundUrl: `zen-backgrounds/${presetId}.jpg`,
+        backgroundLightUrl: `zen-backgrounds/${presetId}-light.jpg`,
+      });
+    },
+  );
 
   it("shows a photo plain when it was saved without the print", () => {
     const settings: ThemeSettings = {

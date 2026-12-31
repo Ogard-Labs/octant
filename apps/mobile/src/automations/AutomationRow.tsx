@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
-import { space, typography, useTheme } from "../../design-system";
+import { space, typography, useRowColors, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
@@ -34,7 +34,7 @@ export const AutomationRow = memo(function AutomationRow(props: {
   readonly last: boolean;
   readonly onOpen: (automation: MobileAutomation) => void;
 }) {
-  const { colors } = useTheme();
+  const colors = useRowColors(props.selected === true);
   const { automation, now, place } = props;
   const words = automationRowText(automation.summary, now);
   const title = formatScreenshotSafeLabel(words.title);

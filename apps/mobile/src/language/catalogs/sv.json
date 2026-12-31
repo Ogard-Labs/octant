@@ -3754,6 +3754,7 @@
   "Sign-in status is unavailable. Check sign-in or cancel this attempt when the host is available.": "Inloggningsstatusen är inte tillgänglig. Kontrollera inloggningen eller avbryt försöket när värddatorn går att nå.",
   "Sign-out failed.": "Utloggningen misslyckades.",
   "Sign-out is not confirmed. Finish signing out when the host is available.": "Utloggningen är inte bekräftad. Slutför utloggningen när värddatorn går att nå.",
+  "Signal": "Signal",
   "Signature, with a background of its own": "Signatur, med en egen bakgrund",
   "Signed in": "Inloggad",
   "Signed in through {0}": "Inloggad via {0}",

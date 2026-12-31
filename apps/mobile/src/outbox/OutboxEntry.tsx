@@ -42,6 +42,8 @@ function byThread(messages: ReadonlyArray<WaitingMessage>) {
  */
 export function OutboxEntry(props: {
   readonly place?: "inbox" | "activity";
+  /** In the workbench's sidebar, where rows stand further in. */
+  readonly inset?: boolean | undefined;
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
   const { messages, openAt, showAt, unsaved } = useOutbox();
@@ -79,6 +81,8 @@ export function OutboxEntry(props: {
       <ListRow
         label={t("Outbox")}
         icon="file-tray-outline"
+        inset={props.inset}
+        last
         value={detail === undefined ? String(messages.length) : tShared(detail)}
         valueTone={unsaved || blocked ? colors.danger : undefined}
         onPress={() => showAt(place)}

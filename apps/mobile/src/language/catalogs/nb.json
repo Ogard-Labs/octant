@@ -3754,6 +3754,7 @@
   "Sign-in status is unavailable. Check sign-in or cancel this attempt when the host is available.": "Påloggingsstatusen er utilgjengelig. Sjekk påloggingen eller avbryt forsøket når datamaskinen er tilgjengelig.",
   "Sign-out failed.": "Kunne ikke logge av.",
   "Sign-out is not confirmed. Finish signing out when the host is available.": "Avloggingen er ikke bekreftet. Fullfør den når datamaskinen er tilgjengelig.",
+  "Signal": "Signal",
   "Signature, with a background of its own": "Signatur, med egen bakgrunn",
   "Signed in": "Logget på",
   "Signed in through {0}": "Logget på via {0}",

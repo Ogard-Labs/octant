@@ -863,6 +863,7 @@ export const MOBILE_COPY = {
   backgroundPictureSoftGlow: t("Soft glow"),
   backgroundPictureSoftGraphite: t("Graphite"),
   backgroundPictureSoftSunset: t("Sunset"),
+  backgroundPictureSignal: t("Signal"),
   backgroundPictureAtmosphere: t("Atmosphere"),
   backgroundPictureCustom: t("Your photo"),
   backgroundPicturePlain: t("Plain"),
