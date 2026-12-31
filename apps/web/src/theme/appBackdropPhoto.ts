@@ -1,4 +1,4 @@
-import { tonesOf, type PictureTones } from "./readingVeil";
+import { frosted, type Frosted } from "./frost";
 
 /**
  * A person's photo behind the welcome screen is either printed through an
@@ -179,19 +179,49 @@ export function drawPhoto(
   return true;
 }
 
-/** The sheet a picture is read on: small, and wide enough for the largest cell. */
-const TONE_SHEET: PhotoSize = { width: 320, height: 200 };
+/** How many pixels of the window one of the sheet's stands for, where a photo's frost is made. */
+const FROST_DOT = 8;
+/** A picture that is decoded for its frost alone needs no more than this. */
+export const FROST_PHOTO_WIDTH = 480;
 
-/** How dark and how bright a picture is once printed, or undefined where no canvas draws it. */
-export function pictureTones(
-  image: CanvasImageSource,
-  imageSize: PhotoSize,
-  effect: PrintEffect,
-): PictureTones | undefined {
-  const sheet = document.createElement("canvas");
-  if (!drawPrinted(sheet, image, imageSize, TONE_SHEET, effect)) return undefined;
-  const pixels = sheet.getContext("2d")?.getImageData(0, 0, sheet.width, sheet.height);
-  return pixels === undefined ? undefined : tonesOf(pixels.data);
+/**
+ * Makes the frost of a photo that lies behind the window, as strongly as it is
+ * drawn there on this page, and again when the window's size changes. Returns
+ * what stops that.
+ */
+export function frostPhoto(
+  photo: Pick<DecodedPhoto, "source" | "size">,
+  on: { readonly strength: number; readonly page: string },
+  onFrost: (frost: Frosted | undefined) => void,
+): () => void {
+  const make = () => {
+    const sheet = document.createElement("canvas");
+    const columns = Math.max(1, Math.ceil(window.innerWidth / FROST_DOT));
+    const rows = Math.max(1, Math.ceil(window.innerHeight / FROST_DOT));
+    sheet.width = columns;
+    sheet.height = rows;
+    const context = sheet.getContext("2d", { willReadFrequently: true });
+    if (context === null) return;
+    context.fillStyle = on.page;
+    context.fillRect(0, 0, columns, rows);
+    context.globalAlpha = on.strength;
+    const scale = Math.max(columns / photo.size.width, rows / photo.size.height);
+    const [width, height] = [photo.size.width * scale, photo.size.height * scale];
+    context.drawImage(photo.source, (columns - width) / 2, (rows - height) / 2, width, height);
+    const { data } = context.getImageData(0, 0, columns, rows);
+    onFrost(frosted({ columns, rows, rgba: data }, FROST_DOT));
+  };
+  make();
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const later = () => {
+    clearTimeout(waiting);
+    waiting = setTimeout(make, 120);
+  };
+  window.addEventListener("resize", later);
+  return () => {
+    clearTimeout(waiting);
+    window.removeEventListener("resize", later);
+  };
 }
 
 export interface DecodedPhoto {
@@ -200,10 +230,16 @@ export interface DecodedPhoto {
   readonly release: () => void;
 }
 
-/** Decodes a fetched image blob; prefers the off-thread bitmap decoder. */
-export async function decodePhoto(blob: Blob): Promise<DecodedPhoto> {
+/**
+ * Decodes a fetched image blob, no wider than asked for; prefers the off-thread
+ * bitmap decoder.
+ */
+export async function decodePhoto(blob: Blob, width?: number): Promise<DecodedPhoto> {
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(blob);
+    const bitmap = await createImageBitmap(
+      blob,
+      width === undefined ? undefined : { resizeWidth: width, resizeQuality: "medium" },
+    );
     return {
       source: bitmap,
       size: { width: bitmap.width, height: bitmap.height },

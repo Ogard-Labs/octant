@@ -1,6 +1,7 @@
 import type { AppBackgroundLandscape } from "@octant/contracts/theme";
+import { smoothstep } from "./landscapeField";
 
-type Rgb = readonly [red: number, green: number, blue: number];
+export type Rgb = readonly [red: number, green: number, blue: number];
 /** A landscape's colours from its darkest cell to its lightest. */
 type Ramp = ReadonlyArray<readonly [at: number, color: string]>;
 
@@ -132,7 +133,7 @@ const EMBER: { readonly dark: Ramp; readonly light: Ramp } = {
 };
 const EMBER_SHADES = 5;
 
-function channels(color: string): Rgb {
+export function channels(color: string): Rgb {
   const read = (at: number) => Number.parseInt(color.slice(at, at + 2), 16);
   return [read(1), read(3), read(5)];
 }
@@ -158,10 +159,28 @@ function rampColor(ramp: Ramp, at: number): Rgb {
 const shadesOf = (ramp: Ramp, count: number): ReadonlyArray<Rgb> =>
   Array.from({ length: count }, (_, step) => rampColor(ramp, step / Math.max(1, count - 1)));
 
-const greyOf = ([red, green, blue]: Rgb): Rgb => {
-  const level = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+const levelOf = ([red, green, blue]: Rgb): number => 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+
+const greyOf = (color: Rgb): Rgb => {
+  const level = levelOf(color);
   return [level, level, level];
 };
+
+/** Octant's own pages, for a print that is not told of another. */
+const PAGE = { dark: "#131417", light: "#fdfcf9" } as const;
+/** How far a shade stands from the page, in shares of white, where its dots begin to show and where they are whole. */
+const SHOWS = { from: 0.05, whole: 0.34 } as const;
+
+/**
+ * How much of a dot of this colour is there. A landscape is points of light on
+ * the page itself: by night what is brighter than the page, by day what is
+ * darker. What is as light as the page is not drawn, so the picture has no
+ * ground of its own and no edge.
+ */
+function pointOf(color: Rgb, page: number, dark: boolean): number {
+  const away = (levelOf(color) - page) / 255;
+  return smoothstep(SHOWS.from, SHOWS.whole, dark ? away : -away);
+}
 
 /** The colours one print is made of, each as the four bytes of a pixel. */
 export interface Inks {
@@ -170,20 +189,24 @@ export interface Inks {
 }
 
 /**
- * The inks of a landscape, in colour or in greys. A warm glow can be darker
- * than the pale sky beside it, so the greys are put in order: more light is
- * never a darker grey.
+ * The inks of a landscape on a page, in colour or in greys. A warm glow can be
+ * darker than the pale sky beside it, so the greys are put in order: more light
+ * is never a darker grey. Each keeps its own colour however little of it is
+ * there, which is what the frost is made of (frost.ts).
  */
 export function inksOf(
   kind: AppBackgroundLandscape,
   dark: boolean,
   grey: boolean,
   levels: number,
+  page?: string,
 ): Inks {
   const scheme = dark ? "dark" : "light";
+  const ground = levelOf(channels(page ?? PAGE[scheme]));
   const pixels = (colors: ReadonlyArray<Rgb>) => {
     const bytes = new Uint8ClampedArray(colors.length * 4);
-    for (const [index, color] of colors.entries()) bytes.set([...color, 255], index * 4);
+    for (const [index, color] of colors.entries())
+      bytes.set([...color, 255 * pointOf(color, ground, dark)], index * 4);
     return new Uint32Array(bytes.buffer);
   };
   const shades = shadesOf(COLORS[kind][scheme], Math.max(2, levels));

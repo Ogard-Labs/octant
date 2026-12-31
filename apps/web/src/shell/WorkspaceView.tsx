@@ -230,6 +230,7 @@ const CoordinatorWorkerAskRows = lazy(() =>
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
+import { useOpenStage } from "../theme/openStage";
 import { onlyStartScreens, SceneryContext, StageScenery } from "../theme/Scenery";
 import {
   CoordinatorWorkersPanelSlot,
@@ -1208,6 +1209,8 @@ export function WorkspaceView(props: WorkspaceViewProps) {
   }, [checkoutThreadNavigation, projectNamesById]);
 
   const scenery = useContext(SceneryContext);
+  const startOnly = onlyStartScreens(props.layout);
+  useOpenStage(startOnly && props.hidden !== true);
   const keptViews = useWorkspaceViewStore(
     workspaceContentStorageKey(
       props.projectServerUrl ?? globalThis.location?.origin ?? "",
@@ -1245,7 +1248,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
               className="workspace"
               hidden={props.hidden}
               inert={props.hidden || undefined}
-              {...(props.welcomeGround === true && onlyStartScreens(props.layout)
+              {...(props.welcomeGround === true && startOnly
                 ? { "data-octant-start-only": "true" }
                 : {})}
               {...(scenery === undefined ? {} : { "data-octant-scenery": "true" })}

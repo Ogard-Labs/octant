@@ -1,6 +1,8 @@
 import type { ResolvedAppBackground } from "@octant/domain";
 import { isGroundSample } from "./appBackdropColumn";
 import { groundClock } from "./appBackdropClock";
+import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
+import { frosted, type Frosted } from "./frost";
 import {
   openLandscape,
   printLandscape,
@@ -94,6 +96,30 @@ export function runLandscape(
   };
 }
 
+/**
+ * A dot on whole pixels of the screen, with the hairline of page that parts it
+ * from the next. The stylesheet cuts the hairline (scenery.css).
+ */
+export interface Dot {
+  /** From one dot to the next, and how much of that is the hairline, in CSS pixels. */
+  readonly size: number;
+  readonly gap: number;
+}
+
+export function dotOf(cell: number, ratio = displayPixelRatio()): Dot {
+  return {
+    size: Math.max(1, Math.round(cell * ratio)) / ratio,
+    // Dots of two pixels stand close: parted, they were a grey haze.
+    gap: cell < 3 ? 0 : Math.max(1, Math.round(ratio)) / ratio,
+  };
+}
+
+/** Tells the stylesheet how large a canvas's dots are. */
+export function sizeDots(canvas: HTMLCanvasElement, { gap, size }: Dot): void {
+  canvas.style.setProperty("--oct-dot", `${String(size)}px`);
+  canvas.style.setProperty("--oct-dot-gap", `${String(gap)}px`);
+}
+
 /** The largest dot in a sample, which is a tenth of the window it stands for. */
 const SAMPLE_CELL = 2;
 
@@ -105,6 +131,22 @@ const WINDOW_LAND = 0.55;
 /** A sample has no words on it, so the land takes more of it. */
 const SAMPLE_LAND = 0.76;
 
+/**
+ * Where a landscape's light stands in the window, as a share of its width, and
+ * for the two with things at their sides how far out those stand: beside what is
+ * written, where a thread leaves the most room.
+ */
+const IN_WINDOW: Readonly<
+  Record<LandscapePrint["kind"], { readonly light: number; readonly aside?: number }>
+> = {
+  ridges: { light: 0.9 },
+  dunes: { light: 0.9 },
+  aurora: { light: 0.5 },
+  fjord: { light: 0.9 },
+  lighthouse: { light: 0.5, aside: 0.57 },
+  undersea: { light: 0.5, aside: 0.57 },
+};
+
 /** How a picture that fills a frame this tall is composed for it. */
 export function filling(
   height: number,
@@ -114,44 +156,73 @@ export function filling(
   return { pose: "whole", height, composed, sky: height - composed };
 }
 
+/** A landscape that fills its box, for as long as it is not stopped. */
+export interface FilledLandscape {
+  readonly stop: () => void;
+  /** Lets the small things in it move, or stand where they are. */
+  readonly move: (on: boolean) => void;
+}
+
 /**
  * Fills a ground's canvas with a landscape from edge to edge, behind everything
- * and in Settings' samples, and prints it again when its box changes. Returns
- * what stops that.
+ * and in Settings' samples, and prints it again when its box changes.
  */
 export function fillWithLandscape(
   canvas: HTMLCanvasElement,
   landscape: NonNullable<ResolvedAppBackground["landscape"]>,
   effect: ResolvedAppBackground["effect"],
-  dark: boolean,
-  waits = false,
-): () => void {
+  over: {
+    readonly dark: boolean;
+    /** The page it is printed on, where that is not Octant's own. */
+    readonly page?: string;
+    readonly waits?: boolean;
+    /** Takes the frost of the picture each time it is printed. */
+    readonly onFrost?: (frost: Frosted | undefined) => void;
+  },
+): FilledLandscape {
   const ground = canvas.parentElement ?? canvas;
   const sample = isGroundSample(canvas);
-  const cell = sample ? Math.min(SAMPLE_CELL, effect.cell) : effect.cell;
+  let shown: LandscapePrint | undefined;
+  let moves = false;
+  let stand: (() => void) | undefined;
+  const move = (on: boolean) => {
+    moves = on;
+    stand?.();
+    stand = on && shown !== undefined ? runLandscape(canvas, shown) : undefined;
+  };
   const paint = () => {
     const { clientHeight, clientWidth } = ground;
     if (clientWidth === 0 || clientHeight === 0) return;
-    const width = Math.ceil(clientWidth / cell) * cell;
-    const height = Math.ceil(clientHeight / cell) * cell;
-    const drawn = drawLandscape(canvas, {
+    const dot = dotOf(sample ? Math.min(SAMPLE_CELL, effect.cell) : effect.cell);
+    const width = Math.ceil(clientWidth / dot.size) * dot.size;
+    const height = Math.ceil(clientHeight / dot.size) * dot.size;
+    const { aside, light } = IN_WINDOW[landscape.kind];
+    const print: LandscapePrint = {
       ...filling(height, sample ? SAMPLE_LAND : WINDOW_LAND),
       kind: landscape.kind,
-      dark,
+      dark: over.dark,
       grey: landscape.grey,
       width,
-      waits,
-      cell,
+      waits: over.waits === true,
+      cell: dot.size,
       levels: effect.levels,
-    });
-    if (!drawn) return;
+      ...(over.page === undefined ? {} : { page: over.page }),
+      ...(sample ? {} : { light }),
+      ...(sample || aside === undefined ? {} : { aside: width * aside }),
+    };
+    if (!drawLandscape(canvas, print)) return;
     // Whole dots, a part of one past the box's edge, and never a dot stretched to fit.
     canvas.style.width = `${String(width)}px`;
     canvas.style.height = `${String(height)}px`;
     canvas.style.setProperty("--oct-scenery-strength", String(landscape.strength));
+    sizeDots(canvas, dot);
+    over.onFrost?.(frosted(printed(print), dot.size));
     canvas.dataset["ready"] = "true";
+    shown = print;
+    move(moves);
   };
   paint();
+  const stopPixelRatio = watchDisplayPixelRatio(paint);
   let waiting: ReturnType<typeof setTimeout> | undefined;
   const observer =
     typeof ResizeObserver === "undefined"
@@ -161,10 +232,13 @@ export function fillWithLandscape(
           waiting = setTimeout(paint, 120);
         });
   observer?.observe(ground);
-  return () => {
-    clearTimeout(waiting);
-    observer?.disconnect();
-    canvas.removeAttribute("style");
-    delete canvas.dataset["ready"];
+  return {
+    move,
+    stop: () => {
+      clearTimeout(waiting);
+      observer?.disconnect();
+      stopPixelRatio();
+      stand?.();
+    },
   };
 }

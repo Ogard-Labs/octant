@@ -1,3 +1,4 @@
+import { openStage } from "../theme/openStage";
 import "./home-ground.css";
 
 /**
@@ -5,8 +6,9 @@ import "./home-ground.css";
  * written on it: one shape from the stage's top edge down past the last section,
  * and one around the sentence an empty Home says in its middle
  * (docs/design/application-ground.md). A landscape stands under the last words
- * instead. The stylesheet draws them all; only the page knows where its words
- * end, so the ground is told here.
+ * instead, and a ground behind the whole window is open from there on down. The
+ * stylesheets draw them all; only the page knows where its words end, so the
+ * ground is told here.
  *
  * Returns what takes the mark off again.
  */
@@ -15,6 +17,8 @@ export function watchHomeGround(columns: HTMLElement): () => void {
   const frame = columns.closest<HTMLElement>(".shell-frame");
   if (page === null || frame === null) return () => undefined;
   const picture = () => page.parentElement?.querySelector<HTMLElement>(":scope > .scenery--home");
+  const stage = frame.querySelector<HTMLElement>(":scope > .workspace-layer");
+  const shut = openStage();
   let marked: HTMLElement | null = null;
   let sizes: ResizeObserver | undefined;
   const unmark = () => {
@@ -28,11 +32,16 @@ export function watchHomeGround(columns: HTMLElement): () => void {
     const note = columns.querySelector(".surface-empty");
     const written = columns.getBoundingClientRect();
     const landscape = picture();
+    const end = note === null ? written.bottom : note.getBoundingClientRect().bottom;
+    const from = page.getBoundingClientRect().top;
+    const down = `${String(Math.round(end - from))}px`;
     if (landscape) {
-      const end = note === null ? written.bottom : note.getBoundingClientRect().bottom;
-      const from = page.getBoundingClientRect().top;
-      landscape.style.setProperty("--oct-home-end", `${String(Math.round(end - from))}px`);
+      landscape.style.setProperty("--oct-home-end", down);
       landscape.hidden = false;
+    }
+    if (stage !== null) {
+      stage.style.setProperty("--oct-home-end", down);
+      stage.dataset["groundOpen"] = "true";
     }
     const ground = frame.querySelector<HTMLElement>(":scope > .app-backdrop");
     if (ground !== marked) unmark();
@@ -74,6 +83,9 @@ export function watchHomeGround(columns: HTMLElement): () => void {
     parts?.disconnect();
     scroller?.removeEventListener("scroll", measure);
     picture()?.setAttribute("hidden", "");
+    shut();
+    stage?.style.removeProperty("--oct-home-end");
+    delete stage?.dataset["groundOpen"];
     unmark();
     sizes?.disconnect();
   };

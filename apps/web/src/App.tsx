@@ -13145,6 +13145,12 @@ function LaunchedShell(
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
             {...(scenery === undefined ? {} : { scenery })}
             somethingWaits={inboxCount > 0}
+            {...(readerOpen
+              ? {
+                  stage:
+                    navigatorWorkspaceOpen && !controller.settingsOpen ? "conversation" : "page",
+                }
+              : {})}
             {...(props.availableFonts === undefined
               ? {}
               : { availableFonts: props.availableFonts })}

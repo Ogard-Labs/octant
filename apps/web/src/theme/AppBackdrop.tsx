@@ -8,7 +8,10 @@ import {
   type CSSProperties,
 } from "react";
 import type { DecodedPhoto } from "./appBackdropPhoto";
-import { readingVeil, type PictureTones } from "./readingVeil";
+import type { Frosted } from "./frost";
+import type { FilledLandscape } from "./landscapePrint";
+import { useStageIsOpen } from "./openStage";
+import { frostVeil, readingVeil } from "./readingVeil";
 import { SomethingWaitsContext } from "./somethingWaits";
 import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
@@ -54,7 +57,15 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     resolved.kind === "builtin" && resolved.effect.kind !== "none"
       ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundStillUrl)
       : null;
-  const pictureSource = photoId ?? printedBuiltinUrl;
+  // Behind everything a picture is read through its frost (frost.ts), so one the
+  // stylesheet draws is decoded for that alone, and small.
+  const veiled = placement === "shell" && active;
+  const frostedUrl =
+    veiled && resolved.kind === "builtin" && printedBuiltinUrl === null
+      ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundStillUrl)
+      : null;
+  const drawnSource = photoId ?? printedBuiltinUrl;
+  const pictureSource = drawnSource ?? frostedUrl;
 
   useEffect(() => {
     if (pictureSource === null) {
@@ -72,8 +83,8 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
           });
     read
       .then(async (blob) => {
-        const { decodePhoto } = await import("./appBackdropPhoto");
-        return decodePhoto(blob);
+        const { decodePhoto, FROST_PHOTO_WIDTH } = await import("./appBackdropPhoto");
+        return decodePhoto(blob, frostedUrl === null ? undefined : FROST_PHOTO_WIDTH);
       })
       .then((result) => {
         if (cancelled) {
@@ -91,7 +102,7 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
       decoded?.release();
       setPhoto(null);
     };
-  }, [fetcher, photoId, pictureSource]);
+  }, [fetcher, frostedUrl, photoId, pictureSource]);
 
   useEffect(() => {
     const canvas = photoCanvas.current;
@@ -132,52 +143,78 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     };
   }, [photo, resolved.effect.kind, resolved.effect.cell, resolved.effect.levels]);
 
-  // Behind everything the ground says how thick a veil it is read under. Threads
-  // and pages are not inside the ground, so the document carries the answer to
-  // the stylesheet (shell.css).
-  const [tones, setTones] = useState<PictureTones>();
-  const veiled = placement === "shell" && active;
+  // Behind everything the ground hands the document its frost, and says how
+  // much of the page lies over it. Threads and pages are not inside the ground,
+  // so the stylesheet lays both where something is read (ground.css).
+  const readingPage = useReadingPage();
+  const [frost, setFrost] = useState<Frosted>();
+  const frostStrength = resolved.kind === "photo" ? resolved.photoOpacity : 1;
+  const frostsPhoto = veiled && resolved.kind !== "pixels" && resolved.kind !== "flowing";
+  const hasFrost = frostsPhoto || (veiled && resolved.landscape !== undefined);
   useEffect(() => {
-    if (!veiled || photo === null) return;
-    let cancelled = false;
-    void import("./appBackdropPhoto")
-      .then(({ pictureTones }) => {
-        if (!cancelled) setTones(pictureTones(photo.source, photo.size, resolved.effect));
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      setTones(undefined);
-    };
-  }, [photo, veiled, resolved.effect.kind, resolved.effect.cell, resolved.effect.levels]);
-  const veil = readingVeil(resolved, useReadingPage(), tones);
-  useLayoutEffect(() => {
-    if (!veiled) return;
-    const { style } = document.documentElement;
-    style.setProperty("--octant-ground-veil", `${String(veil)}%`);
-    return () => {
-      style.removeProperty("--octant-ground-veil");
-    };
-  }, [veiled, veil]);
-
-  const landscape = resolved.landscape;
-  const waits = useContext(SomethingWaitsContext) && placement === "shell";
-  useEffect(() => {
-    const canvas = pixelsCanvas.current;
-    if (landscape === undefined || canvas === null) return;
+    if (!frostsPhoto || photo === null) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
-    void import("./landscapePrint")
-      .then(({ fillWithLandscape }) => {
+    void import("./appBackdropPhoto")
+      .then(({ frostPhoto }) => {
         if (cancelled) return;
-        stop = fillWithLandscape(canvas, landscape, resolved.effect, !lightScheme, waits);
+        stop = frostPhoto(photo, { strength: frostStrength, page: readingPage.page }, setFrost);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
       stop?.();
     };
+  }, [frostStrength, frostsPhoto, photo, readingPage.page]);
+  const seen = hasFrost ? frost : undefined;
+  const veil =
+    seen === undefined
+      ? readingVeil(resolved, readingPage.mode)
+      : frostVeil(seen.tones, readingPage, resolved.landscape?.strength ?? 1);
+  const frostUrl = seen?.url;
+  useLayoutEffect(() => {
+    if (!veiled) return;
+    const { style } = document.documentElement;
+    style.setProperty("--octant-ground-veil", `${String(veil)}%`);
+    if (frostUrl !== undefined) style.setProperty("--octant-frost", `url("${frostUrl}")`);
+    return () => {
+      style.removeProperty("--octant-ground-veil");
+      style.removeProperty("--octant-frost");
+    };
+  }, [frostUrl, veiled, veil]);
+
+  const landscape = resolved.landscape;
+  const filled = useRef<FilledLandscape>(undefined);
+  // It moves on a start screen and a quiet Home, where nothing is read over it.
+  const moves = useStageIsOpen() && veiled && resolved.backgroundAnimated;
+  const moving = useRef(moves);
+  const waits = useContext(SomethingWaitsContext) && placement === "shell";
+  // A sample of the other scheme stands on Octant's own page for it.
+  const printPage = lightScheme === (readingPage.mode === "light") ? readingPage.page : undefined;
+  useEffect(() => {
+    const canvas = pixelsCanvas.current;
+    if (landscape === undefined || canvas === null) return;
+    let cancelled = false;
+    void import("./landscapePrint")
+      .then(({ fillWithLandscape }) => {
+        if (cancelled) return;
+        filled.current = fillWithLandscape(canvas, landscape, resolved.effect, {
+          dark: !lightScheme,
+          waits,
+          ...(printPage === undefined ? {} : { page: printPage }),
+          ...(veiled ? { onFrost: setFrost } : {}),
+        });
+        filled.current.move(moving.current);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      filled.current?.stop();
+      filled.current = undefined;
+    };
   }, [
+    printPage,
+    veiled,
     landscape?.kind,
     landscape?.strength,
     landscape?.grey,
@@ -186,6 +223,10 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     resolved.effect.cell,
     resolved.effect.levels,
   ]);
+  useEffect(() => {
+    moving.current = moves;
+    filled.current?.move(moves);
+  }, [moves]);
 
   const pixels = resolved.kind === "pixels";
   const scene = resolved.scene;
@@ -279,9 +320,10 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
       )}
       {pixels ? (
         <canvas
-          className="app-backdrop__pixels"
-          // A landscape moves on a start screen (Scenery.tsx), and never here.
-          data-animated={resolved.backgroundAnimated && landscape === undefined ? "true" : "false"}
+          className={`app-backdrop__pixels${landscape === undefined ? "" : " landscape-dots"}`}
+          data-animated={resolved.backgroundAnimated ? "true" : "false"}
+          // A landscape sizes its canvas and its dots by itself.
+          key={landscape === undefined ? "scene" : "landscape"}
           ref={pixelsCanvas}
         />
       ) : null}
@@ -296,7 +338,7 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
           <div aria-hidden="true" className="app-backdrop__flowing-grain" />
         </div>
       ) : null}
-      {pictureSource === null || pixels ? null : (
+      {drawnSource === null || pixels ? null : (
         <canvas
           className="app-backdrop__photo"
           data-dithered={resolved.effect.kind === "none" ? "false" : "true"}

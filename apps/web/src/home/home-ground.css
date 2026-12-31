@@ -7,9 +7,8 @@
    page draws the shape. It is the sides laid over what is below, which has no
    corner; it is cut out of the ground and not painted over it, so it is the
    window's own tone, opaque or glass. */
-.app-backdrop[data-over] {
+.app-backdrop[data-over][data-placement="welcome"] {
   --oct-ground-fade: linear-gradient(currentColor, currentColor);
-  --oct-ground-foot: var(--oct-ground-fade);
   --oct-home-soft: 240px;
   --oct-home-side: max(var(--oct-home-soft), 16vw);
   --oct-home-note: linear-gradient(currentColor, currentColor);
@@ -66,7 +65,7 @@
    (16%, so the words read over the brightest photo) and comes back over most
    of the stage. A clearing the size of the words, however soft its edge, was
    an oval hole in a Flowing colour. */
-.app-backdrop[data-over="home-note"] {
+.app-backdrop[data-over="home-note"][data-placement="welcome"] {
   --oct-home-note: radial-gradient(
     ellipse calc(var(--oct-home-note-w) + 520px) calc(var(--oct-home-note-h) + 380px) at
       var(--oct-home-note-x) var(--oct-home-note-y),

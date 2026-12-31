@@ -114,10 +114,6 @@
     color-mix(in srgb, var(--octant-workspace) 88.3%, transparent)
   );
   --octant-panel-surface: transparent;
-  /* The pane line is a step stronger on glass, and translucent, so it reads at
-     one strength over whatever the window shows. */
-  --octant-pane-line-ink: 12%;
-  --octant-pane-line-under: transparent;
   /* The coat alone, which a start screen's stage lays half of over its picture
      (surface.css). Half of the denser ground would draw every picture fainter. */
   --octant-veil-surface: var(--octant-workspace-translucent);
@@ -222,12 +218,9 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-panel-opaque: var(--octant-workspace-base);
   --octant-stage-ground: var(--octant-panel-opaque);
   --octant-panel-surface: var(--octant-panel-opaque);
-  /* The window is opaque here, so it takes the Glass-off tones: the pane line
-     mixed into the page's colour at the Glass-off step, and a pane's veil in
-     the page's colour, where the coat it is made of on glass would let a
+  /* The window is opaque here, so it takes the Glass-off tones: a pane's veil
+     in the page's colour, where the coat it is made of on glass would let a
      picture through. */
-  --octant-pane-line-ink: initial;
-  --octant-pane-line-under: initial;
   --octant-veil-surface: initial;
   --octant-sidebar-keep: 100%;
   --octant-reading-surface-keep: 100%;
@@ -248,8 +241,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-panel-opaque: var(--octant-workspace-base);
     --octant-stage-ground: var(--octant-panel-opaque);
     --octant-panel-surface: var(--octant-panel-opaque);
-    --octant-pane-line-ink: initial;
-    --octant-pane-line-under: initial;
     --octant-veil-surface: initial;
     --octant-sidebar-keep: 100%;
     --octant-reading-surface-keep: 100%;
@@ -2499,23 +2490,12 @@ html[data-octant-density="compact"]
      lie over it; the shell has to hold that level itself, or the paint drops
      below the shell's own background.
 
-     The pane line is the one colour the stage's left edge and every divider on
-     it take. It is a share of the ink, not the theme's border: on a near-black
-     preset the border is a shade off the page and the panes ran together, and
-     under Window glass it is lost on the tint. With the window opaque it is
-     mixed into the page's opaque colour instead of left translucent: over the
-     page and a picture a translucent line read two different strengths. Under
-     Glass it is 12% over the ground (see the one-coat rule above). */
+     Panes are parted by their tones and their room, not by lines: the stage has
+     the page's tone and everything beside it the sidebar's. The one colour that
+     every divider between panes takes is clear, and a line again where more
+     contrast is asked for. A border keeps it in forced colours too. */
   .shell.shell-frame {
-    --octant-stage-edge-ink: 9%;
-    --octant-pane-line: color-mix(
-      in oklab,
-      var(--octant-text-strong)
-        calc(
-          var(--octant-pane-line-ink, var(--octant-stage-edge-ink)) * var(--oct-contrast-scale, 1)
-        ),
-      var(--octant-pane-line-under, var(--octant-panel-opaque))
-    );
+    --octant-pane-line: transparent;
   }
 
   /* The stage's edges are said here once, for the line, the panes and an
@@ -2530,10 +2510,6 @@ html[data-octant-density="compact"]
       var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width)
     );
     isolation: isolate;
-  }
-
-  html[data-octant-theme-mode="light"] .shell.shell-frame {
-    --octant-stage-edge-ink: 14%;
   }
 
   html[data-octant-increased-contrast="true"] .shell.shell-frame {

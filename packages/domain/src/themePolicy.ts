@@ -148,9 +148,14 @@ export interface ResolvedAppBackground {
   readonly coversSidebar: boolean;
 }
 
-/** The three sizes a landscape's dots are printed in, in pixels. */
+/** The three sizes a landscape's dots are printed in, as they are saved. */
 export const LANDSCAPE_DOTS = { fine: 2, medium: 3, coarse: 5 } as const;
 export type LandscapeDots = keyof typeof LANDSCAPE_DOTS;
+
+/** From one of its dots to the next, in pixels: a pixel of page parts them. */
+const LANDSCAPE_CELLS = { fine: 3, medium: 4, coarse: 6 } as const satisfies Readonly<
+  Record<LandscapeDots, number>
+>;
 
 /** The shades each of a landscape's colours is printed in: fewer show as bands across its sky. */
 const LANDSCAPE_SHADES = 8;
@@ -253,7 +258,7 @@ export function resolveAppBackground(
             // Always dots: what was chosen for another ground's print is kept for that one.
             effect: {
               kind: "dither",
-              cell: LANDSCAPE_DOTS[landscapeDots(effect.cell)],
+              cell: LANDSCAPE_CELLS[landscapeDots(effect.cell)],
               levels: LANDSCAPE_SHADES,
             },
             landscape: {

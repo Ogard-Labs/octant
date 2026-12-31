@@ -1,0 +1,245 @@
+/* The ground behind the whole window (docs/design/application-ground.md). One
+   picture lies under everything and is sharp where nothing is written. Where
+   something is read a sheet lies over it: the same picture out of focus (its
+   frost, theme/frost.ts) under a coat of the page's colour. The window places
+   the frost, not the sheet's own box, so sheets that meet or lie over one
+   another show no seam and need no line between them. */
+.shell--app-backdrop.shell-frame {
+  --octant-ground-frost: var(--octant-frost, none) 0 0 / 100vw 100vh no-repeat fixed;
+  --octant-page-coat: color-mix(
+    in srgb,
+    var(--octant-stage-page) var(--octant-reading-surface-keep),
+    transparent
+  );
+  --octant-side-coat: color-mix(
+    in srgb,
+    var(--octant-ground-opaque) var(--octant-sidebar-keep),
+    transparent
+  );
+  --octant-page-sheet:
+    linear-gradient(var(--octant-page-coat), var(--octant-page-coat)), var(--octant-ground-frost);
+  --octant-side-sheet:
+    linear-gradient(var(--octant-side-coat), var(--octant-side-coat)), var(--octant-ground-frost);
+  position: relative;
+  isolation: isolate;
+}
+
+.app-backdrop[data-placement="shell"] {
+  z-index: -1;
+}
+
+/* The rail and the list stand on a sheet of the sidebar's tone. It lies in the
+   ground, over the picture, and not on the sidebar, which slides by a transform
+   that would take the frost along with it. */
+.app-backdrop[data-placement="shell"]::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--octant-stage-left, 0px);
+  background: var(--octant-side-sheet);
+  content: "";
+}
+
+/* A landscape is points of light: one canvas pixel for each, parted from the
+   next by a hairline of page (theme/landscapePrint.ts sizes both). */
+.landscape-dots {
+  image-rendering: pixelated;
+  mask: conic-gradient(
+      from 90deg at var(--oct-dot-gap, 0px) var(--oct-dot-gap, 0px),
+      currentColor 90deg,
+      transparent 0
+    )
+    0 0 / var(--oct-dot, 100%) var(--oct-dot, 100%);
+}
+
+/* ── The stage ─────────────────────────────────────────────────────── */
+
+/* What the stage holds lets the sheets under it out over the step between the
+   stage's top and the window's. */
+.shell--app-backdrop.shell-frame :is(.primary-workspace-layer, .workspace) {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--octant-stage-top, 0px);
+}
+
+/* A page is read from edge to edge, so the whole stage takes the sheet. */
+.shell--app-backdrop.shell-frame > .workspace-layer::before {
+  z-index: -2;
+  margin-top: calc(-1 * var(--octant-stage-top, 0px));
+  grid-area: 1 / 1 / -1 / -1;
+  background: none;
+  content: "";
+  pointer-events: none;
+}
+
+.shell--app-backdrop.shell-frame
+  > .workspace-layer:is([data-octant-stage="page"], [data-octant-stage="conversation"])::before {
+  background: var(--octant-page-sheet);
+}
+
+/* Threads beside each other each lay their own. */
+.shell--app-backdrop.shell-frame .workspace-pane::before {
+  position: absolute;
+  z-index: -1;
+  grid-area: 1 / 1 / -1 / 2;
+  inset: calc(-1 * var(--octant-stage-top, 0px)) 0 0;
+  background: var(--octant-page-sheet);
+  content: "";
+  pointer-events: none;
+}
+
+/* A conversation is read down its middle and along its header. There the sheet
+   is whole, and it lets go of the picture softly on both sides. It is wider
+   than its pane, so no edge of the pane cuts the soft side off: beside it stands
+   the same picture. */
+.shell--app-backdrop.shell-frame {
+  --oct-sheet-half: calc(var(--oct-thread-measure, 680px) / 2 + var(--oct-space-2));
+  --oct-sheet-head: calc(var(--octant-stage-top, 0px) + var(--oct-pane-header-h));
+  --oct-sheet-soft: 224px;
+  /* The steps every soft side goes out by, each named for the share of the
+     sheet that is left. */
+  --oct-sheet-97: color-mix(in srgb, currentColor 97%, transparent);
+  --oct-sheet-84: color-mix(in srgb, currentColor 84%, transparent);
+  --oct-sheet-50: color-mix(in srgb, currentColor 50%, transparent);
+  --oct-sheet-16: color-mix(in srgb, currentColor 16%, transparent);
+  --oct-sheet-3: color-mix(in srgb, currentColor 3%, transparent);
+  --oct-sheet-header: linear-gradient(
+    to bottom,
+    currentColor var(--oct-sheet-head),
+    var(--oct-sheet-84) calc(var(--oct-sheet-head) + 16px),
+    var(--oct-sheet-50) calc(var(--oct-sheet-head) + 32px),
+    var(--oct-sheet-16) calc(var(--oct-sheet-head) + 48px),
+    transparent calc(var(--oct-sheet-head) + 64px)
+  );
+  --oct-sheet-column: linear-gradient(
+    to right,
+    transparent calc(50% - var(--oct-sheet-half) - var(--oct-sheet-soft)),
+    var(--oct-sheet-3) calc(50% - var(--oct-sheet-half) - var(--oct-sheet-soft) * 0.9),
+    var(--oct-sheet-16) calc(50% - var(--oct-sheet-half) - var(--oct-sheet-soft) * 0.75),
+    var(--oct-sheet-50) calc(50% - var(--oct-sheet-half) - var(--oct-sheet-soft) * 0.5),
+    var(--oct-sheet-84) calc(50% - var(--oct-sheet-half) - var(--oct-sheet-soft) * 0.25),
+    var(--oct-sheet-97) calc(50% - var(--oct-sheet-half) - var(--oct-sheet-soft) * 0.1),
+    currentColor calc(50% - var(--oct-sheet-half)) calc(50% + var(--oct-sheet-half)),
+    var(--oct-sheet-97) calc(50% + var(--oct-sheet-half) + var(--oct-sheet-soft) * 0.1),
+    var(--oct-sheet-84) calc(50% + var(--oct-sheet-half) + var(--oct-sheet-soft) * 0.25),
+    var(--oct-sheet-50) calc(50% + var(--oct-sheet-half) + var(--oct-sheet-soft) * 0.5),
+    var(--oct-sheet-16) calc(50% + var(--oct-sheet-half) + var(--oct-sheet-soft) * 0.75),
+    var(--oct-sheet-3) calc(50% + var(--oct-sheet-half) + var(--oct-sheet-soft) * 0.9),
+    transparent calc(50% + var(--oct-sheet-half) + var(--oct-sheet-soft))
+  );
+}
+
+.shell--app-backdrop.shell-frame > .workspace-layer[data-octant-stage="conversation"]::before,
+.shell--app-backdrop.shell-frame
+  .workspace-pane:is(
+    [data-surface-kind="thread"],
+    [data-surface-kind="side-chat"],
+    [data-surface-kind="agent-run"]
+  )::before {
+  mask-image: var(--oct-sheet-column), var(--oct-sheet-header);
+  mask-composite: add;
+}
+
+.shell--app-backdrop.shell-frame
+  .workspace-pane:is(
+    [data-surface-kind="thread"],
+    [data-surface-kind="side-chat"],
+    [data-surface-kind="agent-run"]
+  )::before {
+  inset-inline: -600px;
+}
+
+/* A start screen is open to the picture. Only its question and its header stand
+   on the sheet: the message box and what is joined to it have glass of their own. */
+.shell--app-backdrop.shell-frame .workspace {
+  --oct-start-top: max(min(8vh, 64px), round(24vh - 48px, 1px));
+}
+
+.shell--app-backdrop.shell-frame .welcome {
+  --oct-welcome-top: var(--oct-start-top);
+}
+
+.shell--app-backdrop.shell-frame
+  .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])::before {
+  mask-image:
+    radial-gradient(
+      ellipse calc(var(--oct-sheet-half) + 120px) 168px at 50%
+        calc(var(--octant-stage-top, 0px) + var(--oct-start-top) + 32px),
+      currentColor 20%,
+      var(--oct-sheet-97) 28%,
+      var(--oct-sheet-84) 40%,
+      var(--oct-sheet-50) 60%,
+      var(--oct-sheet-16) 80%,
+      var(--oct-sheet-3) 92%,
+      transparent
+    ),
+    var(--oct-sheet-header);
+  mask-composite: add;
+}
+
+/* A Home with nothing waiting, working or finished is open from its last words
+   down (home/homeGround.ts says where they end). */
+.shell--app-backdrop.shell-frame > .workspace-layer[data-ground-open="true"]::before {
+  mask-image: linear-gradient(
+    to bottom,
+    currentColor var(--oct-home-end),
+    var(--oct-sheet-97) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.1),
+    var(--oct-sheet-84) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.25),
+    var(--oct-sheet-50) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.5),
+    var(--oct-sheet-16) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.75),
+    var(--oct-sheet-3) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.9),
+    transparent calc(var(--oct-home-end) + var(--oct-sheet-soft))
+  );
+}
+
+/* Everything that would paint the page's own colour over a sheet is clear. */
+.shell--app-backdrop.shell-frame
+  :is(
+    .workspace,
+    .workspace-pane,
+    .draft-thread,
+    .folderless-welcome,
+    .folder-composer-adapter,
+    .checkout-composer-adapter,
+    .code-delivery-pane,
+    .code-diff-pane,
+    .conversation-workspace,
+    .folder-workspace,
+    .checkout-workspace,
+    .inbox-layer,
+    .code-board-layer,
+    .archive-layer,
+    .review-layer,
+    .projects-page-layer,
+    .agents-center-layer,
+    .automation-center-layer,
+    .artifact-library-layer,
+    .settings-layer,
+    .settings-view
+  ) {
+  background: transparent;
+}
+
+/* ── Beside the stage ──────────────────────────────────────────────── */
+
+/* A tool, the bottom panel and Navigator's pane stand on the sidebar's sheet:
+   the stage lies between two of them. What stays in place while a tool scrolls
+   takes the tone without the frost. */
+.shell--app-backdrop.shell-frame
+  :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
+  --octant-panel-surface: transparent;
+  --octant-pane-fill: none;
+}
+
+.shell--app-backdrop.shell-frame .right-utility-dock::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--octant-stage-top, 0px)) 0 0;
+  background: var(--octant-side-sheet);
+  content: "";
+  pointer-events: none;
+}
+
+.shell--app-backdrop.shell-frame :is(.bottom-utility-panel, .navigator-side-panel) {
+  background: var(--octant-side-sheet);
+}

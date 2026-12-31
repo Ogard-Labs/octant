@@ -82,6 +82,11 @@ export interface ShellFrameProps {
    * only while a start screen is open, running under the sidebar too.
    */
   readonly welcomeGround?: ReactNode;
+  /**
+   * What covers the threads: a page read from edge to edge, or a conversation
+   * read down its middle. The ground lies behind it accordingly (ground.css).
+   */
+  readonly stage?: "page" | "conversation";
   /** The landscape the stage and its pages stand on, in place of such a ground. */
   readonly scenery?: Scenery;
   /** Something waits for the person: a lamp in the picture is lit. */
@@ -471,6 +476,7 @@ export function ShellFrame(props: ShellFrameProps) {
                 props.wideContextOpen ? " workspace-layer--wide-context-open" : ""
               }${props.bottomPanelOpen ? " workspace-layer--bottom-panel-open" : ""}`}
               data-dock-tile-columns={props.dockTileColumns === 2 ? "2" : undefined}
+              data-octant-stage={props.stage}
               data-side-panel-maximized={props.sidePanelMaximized === true ? "true" : undefined}
               inert={props.sidebarDrawerOpen === true || undefined}
               ref={workspaceLayerRef}

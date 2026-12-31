@@ -48,6 +48,8 @@ export interface LandscapePrint {
   readonly kind: AppBackgroundLandscape;
   readonly pose: LandscapePose;
   readonly dark: boolean;
+  /** The page it is points of light on, as `#rrggbb`: Octant's own, if not said. */
+  readonly page?: string;
   /** In greys, for a window that shows no colour. */
   readonly grey: boolean;
   /**
@@ -60,7 +62,9 @@ export interface LandscapePrint {
   readonly composed: number;
   /** How much of the height is more sky over the composition, in CSS pixels. */
   readonly sky?: number;
-  /** How much of the picture shows to the right of its middle, in CSS pixels: half of it, if not said. */
+  /** Where its light stands, as a share of the width: in the middle, if not said. */
+  readonly light?: number;
+  /** How much of the picture shows to the right of its light, in CSS pixels: all of it, if not said. */
   readonly aside?: number;
   /** Something waits for the person, so a lamp in the picture is lit. The light up says so too. */
   readonly waits?: boolean;
@@ -191,18 +195,19 @@ export function openLandscape(print: LandscapePrint, from = 0): LivingLandscape 
   const rows = Math.max(1, Math.ceil(print.height / cell));
   const unit = Math.max(1, composed / cell);
   const above = Math.round((print.sky ?? 0) / cell);
+  const { light = 0.5 } = print;
   const scene = sceneOf(print, {
     columns,
     rows,
     unit,
-    middle: columns / 2,
+    middle: columns * light,
     above,
-    aside: (print.aside ?? print.width / 2) / cell / unit,
+    aside: (print.aside ?? print.width * (1 - light)) / cell / unit,
     day: !dark,
     waits: print.waits === true || pose === "risen",
   });
   const steps = Math.max(1, print.levels - 1);
-  const { embers, shades } = inksOf(print.kind, dark, print.grey, print.levels);
+  const { embers, shades } = inksOf(print.kind, dark, print.grey, print.levels, print.page);
   const quiet = quietness(print, columns, rows);
   const calm = dark ? QUIET.night : QUIET.day;
   const there = pose === "whole" ? undefined : presence(pose, cell, composed);
