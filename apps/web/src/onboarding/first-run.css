@@ -529,17 +529,6 @@ button.first-run__fact-action {
   display: none;
 }
 
-.first-run__models .model-picker__option {
-  min-block-size: 32px;
-  padding-block: var(--oct-space-1);
-  align-content: center;
-}
-
-.first-run__models .model-picker__options > li + li > .model-picker__option {
-  border-block-start: 0;
-  border-radius: var(--oct-radius-sm);
-}
-
 /* ─── First thread ─────────────────────────────────────────────────── */
 
 .first-run__message {
