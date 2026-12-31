@@ -112,6 +112,16 @@ describe("a sidebar row's short age beside its status mark", () => {
     ).toBeUndefined();
   });
 
+  it("says the minutes past the hour of a long turn, in words for a screen reader", () => {
+    const running = (startedAt: string) => {
+      const { state, label } = threadRowState({ ...row, activity: "working", startedAt });
+      return [state?.age, label];
+    };
+    expect(running("2026-07-19T09:33:00.000Z")).toEqual(["1h 27m", "Working, 1 hour 27 minutes"]);
+    expect(running("2026-07-19T09:00:00.000Z")).toEqual(["2h", "Working, 2 hours"]);
+    expect(running("2026-07-17T09:33:00.000Z")).toEqual(["2d", "Working, 2 days"]);
+  });
+
   it("counts a limited row down to its reset and keeps the alert mark", () => {
     const { state } = threadRowState({
       ...row,

@@ -702,21 +702,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   font-size: var(--oct-type-meta);
 }
 
-.project-nav__quiet-head .code-project-views__filter {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  color: var(--oct-fg-2);
-}
-
-.project-nav__quiet-head .code-project-views__filter-dot {
-  top: 2px;
-  right: 2px;
-}
-
 .code-project-views__filter {
   position: relative;
   width: var(--oct-rail-button-h);

@@ -311,6 +311,17 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     defaultLight: "#a34a18",
     defaultDark: "#f6b58a",
   },
+  // Work under way: one calm blue, far from the ember of what waits for the
+  // person, and dark or light enough to be read as a small word on the open row.
+  {
+    id: "progress-text",
+    displayName: "In progress text",
+    category: "status",
+    contrastTarget: "floating",
+    contrastLevel: "normal-text",
+    defaultLight: "#1f5ba6",
+    defaultDark: "#62a0e8",
+  },
   {
     // Targeted at `floating`, not `workspace`: status text also sits on
     // menus and dialogs, which are the stricter ground in dark.

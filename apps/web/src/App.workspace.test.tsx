@@ -982,7 +982,7 @@ describe("App", () => {
     // Hide Project conversations and toggle inline Show workers in sidebar via the filter menu.
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
     const filterButton = within(sidebar).getByRole("button", {
-      name: /^(Project view filters|Thread list view)/,
+      name: /^List options/,
     });
     await user.click(filterButton);
     await user.click(
@@ -1131,7 +1131,7 @@ describe("App", () => {
         // 3. Hide via sidebar filter and restore: Activity pin stays intact.
         const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
         const filterButton = within(sidebar).getByRole("button", {
-          name: /^(Project view filters|Thread list view)/,
+          name: /^List options/,
         });
         await user.click(filterButton);
         await user.click(

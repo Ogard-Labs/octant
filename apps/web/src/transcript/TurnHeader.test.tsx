@@ -192,7 +192,7 @@ describe("TurnHeader", () => {
       expect(container).toBeEmptyDOMElement();
     });
 
-    it("draws its mark and word in the in-progress blue, 12px clear of the reply above", () => {
+    it("draws its mark in the in-progress blue and its word in ink, 12px clear of the reply above", () => {
       runningAt(5);
       render(<TurnLiveLine outcome="running" startedAt={startedAt} step="Read" />);
       const word = screen.getByText("Working");
@@ -201,7 +201,7 @@ describe("TurnHeader", () => {
       expect(word.closest(".turn-live-line")).not.toBeNull();
       const css = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
       expect(css).toMatch(/\n\.turn-live-line \{\s*margin-block-start: var\(--oct-space-3\);\s*\}/);
-      expect(css).toMatch(/\n\.turn-header__live-word \{\s*color: var\(--oct-in-progress\);\s*\}/);
+      expect(css).toMatch(/\n\.turn-header__live-word \{\s*color: var\(--oct-fg-2\);\s*\}/);
     });
 
     it("keeps the plain line for a turn with no start time", () => {

@@ -95,5 +95,5 @@
 }
 
 :is(.pr-preview-card__meta, .work-list__tooltip) [data-checks="pending"] {
-  color: var(--oct-in-progress);
+  color: var(--oct-fg-2);
 }

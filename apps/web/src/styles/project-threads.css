@@ -603,9 +603,14 @@
 /* The foot's headings are rows a person presses to open a group, so they take
    a row's height and stand together like one short list, open or folded in the
    quiet ink of every other heading. */
-.sidebar-live-dock .activity-nav__group {
+.sidebar-live-dock .activity-nav__group[data-group] {
   gap: 0;
   margin-top: 0;
+}
+
+/* Rows stand clear of the next heading; folded headings follow each other. */
+.sidebar-live-dock > :not(:last-child) :is(.activity-nav__threads, .project-threads):not(:empty) {
+  padding-bottom: var(--oct-space-2);
 }
 
 .sidebar-live-dock .sidebar-fold {

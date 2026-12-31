@@ -766,11 +766,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // wait for: a capture taken on the rows alone drew the face without it.
   { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
+  { id: "shell-sidebar-full", waitFor: ".thread-folder__rows button[data-thread-id]" },
   { id: "shell-project-tree", waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-groups", waitFor: ".thread-folder__naming input" },
   {
     id: "shell-sidebar-archived",
-    open: 'button[aria-label^="Project view filters"]',
+    open: 'button[aria-label^="List options"]',
     waitFor: '[data-group="archived-threads"] button[data-thread-id]',
   },
   {

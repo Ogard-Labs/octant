@@ -595,14 +595,13 @@ describe("WindowChrome", () => {
     ).toContain("padding-inline-start: calc(var(--project-row-words) + var(--oct-space-4));");
 
     // Only a folded heading ends in an arrow at rest. An open one's waits for
-    // the pointer or the keyboard, over its own count, so nothing moves.
+    // the pointer or the keyboard, over its own count, so nothing moves. The
+    // foot's headings and a group's row always draw theirs.
     const fine = atRuleBlock("@media (pointer: fine) and (width > 560px)", rootStyles);
     expect(fine).toMatch(
-      /\.sidebar-fold\[aria-expanded="true"\] > \.sidebar-fold__chevron \{[^}]*position: absolute;[^}]*opacity: 0;/,
+      /\.sidebar-fold\[aria-expanded="true"\]:not\(:is\(\.sidebar-live-dock, \.thread-folder\) \*\) \{\s*> \.sidebar-fold__chevron \{[^}]*position: absolute;[^}]*opacity: 0;/,
     );
-    expect(fine).toMatch(
-      /\.project-row:hover > \.sidebar-fold\[aria-expanded="true"\] > \.sidebar-fold__chevron \{\s*opacity: 1;/,
-    );
+    expect(fine).toMatch(/\.project-row:hover > & > \.sidebar-fold__chevron \{\s*opacity: 1;/);
 
     // Folding is a navigation aid, so its control should recede below a
     // normal thread row while remaining keyboard reachable.

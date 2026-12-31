@@ -52,7 +52,7 @@ describe("status presentation", () => {
     }
     expect(STATUS_TONE_ROLE).toEqual({
       held: "warning-text",
-      progress: "text-secondary",
+      progress: "progress-text",
       positive: "success-text",
       negative: "danger-text",
       neutral: "text-muted",

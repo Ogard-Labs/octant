@@ -16,7 +16,7 @@ import {
 } from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../checkout/pullRequestState";
 import { stackPlaceSentence } from "../checkout/stackPlace";
-import { Bot, Clock, Layers, Network, Monitor, Terminal, Issue, Devices } from "../ui/icons";
+import { Bot, Clock, Devices, Issue, Layers, Monitor, Network, Pin, Terminal } from "../ui/icons";
 import { issueForgeState } from "../ui/forgeState";
 import type { ThreadRowIssueKey } from "./threadRowPullRequests";
 import { CheckoutGlyph } from "./CheckoutGlyph";
@@ -193,6 +193,8 @@ export function sidebarThreadRowLabel(input: {
   /** The server a server Project's thread runs on. */
   readonly host?: string | undefined;
   readonly branch?: string | undefined;
+  /** The person pinned the thread; the list's rows say it, since no heading does. */
+  readonly pinned?: boolean | undefined;
   readonly state?: string | undefined;
   /** What a running turn is doing, in plain words. */
   readonly activity?: string | undefined;
@@ -227,6 +229,7 @@ export function sidebarThreadRowLabel(input: {
     input.runningSubagentCount === undefined || input.runningSubagentCount <= 0
       ? undefined
       : subagentCountWords(input.runningSubagentCount),
+    input.pinned === true ? "Pinned" : undefined,
     input.state,
     input.wakes || input.state === undefined ? input.age : undefined,
     input.activity,
@@ -522,6 +525,8 @@ export function SidebarThreadRowContent(props: {
   readonly issueKey?: ThreadRowIssueKey;
   /** How many other issues the thread's tool calls wrote to. */
   readonly issueCount?: number;
+  /** The person pinned the thread: a small pin before the Project's name, or at a grouped row's end. */
+  readonly pinned?: boolean;
   /** Running terminals owned by this thread. */
   readonly runningTerminalCount?: number;
   /** Running child subagents owned by this thread. */
@@ -570,6 +575,29 @@ export function SidebarThreadRowContent(props: {
     const wakes = props.age?.wakes === true;
     const { status } = props.state;
     const running = status === "working";
+    // Under a group's heading the row has room for the mark alone; the word and
+    // the time are in the tooltip and in the row's name.
+    if (props.layout?.grouped === true) {
+      return (
+        <span
+          className="sidebar-navigation__thread-state"
+          title={
+            running && props.age !== undefined
+              ? `${props.state.word} ${props.age.label}`
+              : props.state.text
+          }
+        >
+          <span
+            className="sidebar-navigation__thread-state-word"
+            data-activity={status}
+            data-glyph={props.state.glyph}
+            data-tone={props.state.tone}
+          >
+            {stateMark}
+          </span>
+        </span>
+      );
+    }
     const wordAlone = !closes && (status === "attention" || status === "unread");
     const time =
       wakes || wordAlone
@@ -942,7 +970,24 @@ export function SidebarThreadRowContent(props: {
     const showsEnvironment = sidebarRowLayoutHasField(layout, "environment");
     // Where the layout asks for the state's label beside the time, that field
     // already names the state, so the row adds no second word.
-    const labelsState = [...layout.lines.top, ...layout.lines.middle, ...layout.lines.bottom].some(
+    const pinNode =
+      props.pinned !== true ? null : (
+        <span className="sidebar-navigation__thread-pin" title="Pinned">
+          <Pin aria-hidden="true" size={12} />
+        </span>
+      );
+    const drawnItems = [...layout.lines.top, ...layout.lines.middle, ...layout.lines.bottom];
+    const grouped = layout.grouped === true;
+    // The pin stands before the Project's name, or the title of a row that
+    // names no Project; at a grouped row's end it stands before the state.
+    const pinBefore: SidebarRowFieldId =
+      grouped && showsTimeAndStatus
+        ? "time-and-status"
+        : drawnItems.some((item) => item.kind === "field" && item.field === "project-name") &&
+            (props.projectName !== undefined || props.coordinatorScope !== undefined)
+          ? "project-name"
+          : "title";
+    const labelsState = drawnItems.some(
       (item) =>
         item.kind === "field" && item.field === "time-and-status" && item.display === "with-label",
     );
@@ -958,7 +1003,9 @@ export function SidebarThreadRowContent(props: {
         case "title":
           return true;
         case "time-and-status":
-          return whenNode !== null || (labelsState && props.state !== undefined);
+          return grouped
+            ? props.pinned === true || props.state !== undefined || props.age?.wakes === true
+            : whenNode !== null || (labelsState && props.state !== undefined);
         case "project-icon":
           return props.projectName !== undefined && props.coordinatorScope === undefined;
         case "project-name":
@@ -995,6 +1042,7 @@ export function SidebarThreadRowContent(props: {
         case "title":
           return (
             <Fragment key={key}>
+              {pinBefore === "title" ? pinNode : null}
               <span
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
@@ -1013,10 +1061,11 @@ export function SidebarThreadRowContent(props: {
         case "time-and-status":
           return (
             <Fragment key={key}>
+              {pinBefore === "time-and-status" ? pinNode : null}
               {placement === "leads"
                 ? renderLabelledState(placement)
                 : ((item.display === "with-label" ? renderLabelledState(placement) : null) ??
-                  whenNode)}
+                  (grouped && props.age?.wakes !== true ? null : whenNode))}
             </Fragment>
           );
         case "project-icon":
@@ -1037,15 +1086,17 @@ export function SidebarThreadRowContent(props: {
         case "project-name": {
           const projectOrScope = props.coordinatorScope ?? props.projectName;
           return projectOrScope === undefined ? null : (
-            <span
-              className="sidebar-navigation__thread-project"
-              data-coordinator-scope={props.coordinatorScope === undefined ? undefined : "true"}
-              key={key}
-              title={projectOrScope}
-              {...nameFloor(projectOrScope, 8)}
-            >
-              <span className="sidebar-navigation__thread-project-label">{projectOrScope}</span>
-            </span>
+            <Fragment key={key}>
+              {pinBefore === "project-name" ? pinNode : null}
+              <span
+                className="sidebar-navigation__thread-project"
+                data-coordinator-scope={props.coordinatorScope === undefined ? undefined : "true"}
+                title={projectOrScope}
+                {...nameFloor(projectOrScope, 8)}
+              >
+                <span className="sidebar-navigation__thread-project-label">{projectOrScope}</span>
+              </span>
+            </Fragment>
           );
         }
         case "environment": {

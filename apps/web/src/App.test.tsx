@@ -1777,7 +1777,7 @@ describe("App", () => {
     user: ReturnType<typeof userEvent.setup>,
     sidebar: HTMLElement,
   ) {
-    await user.click(within(sidebar).getByRole("button", { name: /Project view filters/ }));
+    await user.click(within(sidebar).getByRole("button", { name: /List options/ }));
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "Only coordinators" }));
     await user.keyboard("{Escape}");
   }
@@ -1973,9 +1973,7 @@ describe("App", () => {
     await toggleCoordinators(user, sidebar);
     expect(ordinary()).toBeNull();
     expect(within(sidebar).getByText(/No threads match/)).toBeVisible();
-    await user.click(
-      within(sidebar).getByRole("button", { name: /Project view filters, 1 active/ }),
-    );
+    await user.click(within(sidebar).getByRole("button", { name: /List options, 1 filter on/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Reset filters" }));
     await waitFor(() => expect(ordinary()).not.toBeNull());
   });
@@ -3464,7 +3462,12 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("button", { name: "Add Project" })).toBeVisible();
+    // The list's menu, once the empty tree is drawn.
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^List options/ }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Add Project…" }, { timeout: 5_000 }),
+    ).toBeVisible();
   });
 
   it("opens the exact thread returned by the authoritative New chat command", async () => {
@@ -4455,9 +4458,6 @@ describe("App", () => {
     await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Thread welcome" });
-    const createProject = screen.getByRole("button", { name: "Add Project" });
-    expect(createProject).toHaveClass("project-section__add");
-    expect(createProject).not.toHaveTextContent("Add Project");
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Open now");
     await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 

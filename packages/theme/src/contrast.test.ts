@@ -111,7 +111,9 @@ describe("the colours a window paints", () => {
         }
       }
       for (const under of spoken) {
-        expect(meetsContrast(role("text-secondary"), under, "normal-text"), name).toBe(true);
+        for (const ink of ["text-secondary", "progress-text"]) {
+          expect(meetsContrast(role(ink), under, "normal-text"), `${name} ${ink}`).toBe(true);
+        }
       }
     }
   });

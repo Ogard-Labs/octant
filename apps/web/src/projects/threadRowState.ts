@@ -94,13 +94,28 @@ export function limitResetsInWords(resetsAt: string | undefined, now: number): s
   return age === undefined ? undefined : spokenAge(age);
 }
 
-/** "5m" as "5 minutes", for a name read aloud; anything else is kept as it is. */
+/** "1h 5m" as "1 hour 5 minutes", for a name read aloud; anything else is kept as it is. */
 function spokenAge(age: string): string {
-  const match = /^(\d+)([mhdwy])$/.exec(age);
-  const count = match?.[1];
-  const unit = match?.[2] === undefined ? undefined : AGE_UNITS[match[2]];
-  if (count === undefined || unit === undefined) return age;
-  return `${count} ${unit}${count === "1" ? "" : "s"}`;
+  const parts = age.split(" ").map((part) => {
+    const match = /^(\d+)([mhdwy])$/.exec(part);
+    const count = match?.[1];
+    const unit = match?.[2] === undefined ? undefined : AGE_UNITS[match[2]];
+    return count === undefined || unit === undefined
+      ? undefined
+      : `${count} ${unit}${count === "1" ? "" : "s"}`;
+  });
+  return parts.includes(undefined) ? age : parts.join(" ");
+}
+
+/**
+ * How long a turn has run: hours with their minutes through the first day,
+ * since "1h" says the same of a turn that is about to be two hours old.
+ */
+function runningTime(since: string | undefined, now: number): string | undefined {
+  const age = shortAgeSince(since, now);
+  if (since === undefined || age === undefined || !age.endsWith("h")) return age;
+  const minutes = Math.floor((now - Date.parse(since)) / 60_000) % 60;
+  return minutes === 0 ? age : `${age} ${String(minutes)}m`;
 }
 
 /**
@@ -163,7 +178,7 @@ export function threadRowState(props: {
   const { glyph, label: word, tone } = THREAD_STATUS_PRESENTATION[status];
   const age =
     status === "working"
-      ? shortAgeSince(props.startedAt, now)
+      ? runningTime(props.startedAt, now)
       : status === "waiting"
         ? shortAgeSince(props.waitingSince, now)
         : status === "attention"

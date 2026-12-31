@@ -19,7 +19,8 @@ import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-statu
 /**
  * - `held`: waits until the person acts (an ask, an approval, a question, a
  *   reached limit). The only ember.
- * - `progress`: work under way. Ink, and a mark that moves: nothing is asked.
+ * - `progress`: work under way. One calm blue on its mark, which moves: nothing
+ *   is asked. Never ember, and never the colour of anything else.
  * - `positive`: open, passed, approved, added, ready or done.
  * - `negative`: closed, failed, changes requested, removed, cannot run.
  * - `neutral`: everything else, including a wait on something that is not
@@ -31,14 +32,14 @@ export type StatusTone = (typeof STATUS_TONES)[number];
 /** The theme role whose ink a tone is drawn in. */
 export type StatusToneRole =
   | "warning-text"
-  | "text-secondary"
+  | "progress-text"
   | "success-text"
   | "danger-text"
   | "text-muted";
 
 export const STATUS_TONE_ROLE: Readonly<Record<StatusTone, StatusToneRole>> = {
   held: "warning-text",
-  progress: "text-secondary",
+  progress: "progress-text",
   positive: "success-text",
   negative: "danger-text",
   neutral: "text-muted",
