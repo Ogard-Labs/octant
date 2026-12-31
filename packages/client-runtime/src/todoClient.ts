@@ -40,7 +40,7 @@ export function createTodoClient(options: TodoClientOptions): TodoClient & TodoL
   const fetch = bindFetchPort(options.fetch);
   return {
     async readListHost(signal) {
-      const body = await send(
+      const body = await sendTodoRequest(
         fetch,
         new URL("/api/todos/list-host", options.baseUrl).toString(),
         {
@@ -53,7 +53,7 @@ export function createTodoClient(options: TodoClientOptions): TodoClient & TodoL
       return decodeHostAnswer(TodoListHostView)(body);
     },
     async chooseListHost(command, signal) {
-      const body = await send(
+      const body = await sendTodoRequest(
         fetch,
         new URL("/api/todos/list-host", options.baseUrl).toString(),
         {
@@ -70,7 +70,7 @@ export function createTodoClient(options: TodoClientOptions): TodoClient & TodoL
       return decodeHostAnswer(TodoListHostResult)(body);
     },
     async read(signal) {
-      const body = await send(
+      const body = await sendTodoRequest(
         fetch,
         new URL("/api/todos", options.baseUrl).toString(),
         {
@@ -83,7 +83,7 @@ export function createTodoClient(options: TodoClientOptions): TodoClient & TodoL
       return decodeHostAnswer(TodoListView)(body);
     },
     async change(command, signal) {
-      const body = await send(
+      const body = await sendTodoRequest(
         fetch,
         new URL("/api/todos/commands", options.baseUrl).toString(),
         {
@@ -109,7 +109,8 @@ function isRefusal(body: unknown): boolean {
   );
 }
 
-async function send(
+/** One request to the list host; a refused change is an answer, any other failure throws. */
+export async function sendTodoRequest(
   fetch: typeof globalThis.fetch,
   url: string,
   init: RequestInit,
@@ -161,7 +162,7 @@ export function createTodoChangeClient(options: TodoClientOptions) {
       url.searchParams.set("afterSequence", String(cursor.sequence));
       url.searchParams.set("epoch", cursor.epoch);
     }
-    const body = await send(
+    const body = await sendTodoRequest(
       fetch,
       url.toString(),
       {
