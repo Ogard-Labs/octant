@@ -30,6 +30,7 @@ import {
   PullRequestHandBackSwitch,
   ThreadPullRequestReviewerSection,
   reviewerRouteOptions,
+  usePullRequestHandBack,
 } from "./PullRequestReviewerSettings";
 
 const NOW = "2026-11-20T12:00:00.000Z";
@@ -199,6 +200,12 @@ function makeClient(overrides?: {
       return prView;
     }),
   };
+}
+
+function HandBack(props: { readonly client: PullRequestReviewClient }) {
+  return (
+    <PullRequestHandBackSwitch handBack={usePullRequestHandBack(props.client, TARGET, THREAD_ID)} />
+  );
 }
 
 describe("second-model pull request reviewer UI", () => {
@@ -446,7 +453,7 @@ describe("second-model pull request reviewer UI", () => {
           threadId={THREAD_ID}
           workerProviderInstanceId={WORKER_PROVIDER}
         />
-        <PullRequestHandBackSwitch client={client} target={TARGET} threadId={THREAD_ID} />
+        <HandBack client={client} />
       </>,
     );
 

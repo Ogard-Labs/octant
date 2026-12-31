@@ -622,32 +622,37 @@ export function ThreadPullRequestReviewerSection(props: ThreadPullRequestReviewe
   );
 }
 
-export interface PullRequestHandBackSwitchProps {
-  readonly client: PullRequestReviewClient;
-  readonly target: PullRequestReviewTarget;
-  readonly threadId?: ThreadId | undefined;
-  readonly disabled?: boolean;
+export interface PullRequestHandBack {
+  readonly view: PullRequestReviewPullRequestView | undefined;
+  readonly on: boolean;
+  readonly pending: boolean;
+  readonly error: string | undefined;
+  readonly change: (enabled: boolean) => void;
 }
 
 /**
- * Per-PR opt-in switch (`Send blocking findings to the worker`), off by
- * default, paired with the PR's latest reviewer status banner.
+ * Whether one pull request's blocking findings go to the worker, and what its
+ * latest review came to, read when the request is opened.
  */
-export function PullRequestHandBackSwitch(props: PullRequestHandBackSwitchProps) {
+export function usePullRequestHandBack(
+  client: PullRequestReviewClient | undefined,
+  target: PullRequestReviewTarget | undefined,
+  threadId: ThreadId | undefined,
+): PullRequestHandBack {
   const [view, setView] = useState<PullRequestReviewPullRequestView>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const statusId = useId();
-  const targetKey = `${String(props.target.projectId)}:${String(props.target.repositoryOwner)}/${String(props.target.repositoryName)}#${props.target.number}`;
+  const targetKey =
+    target === undefined
+      ? undefined
+      : `${String(target.projectId)}:${String(target.repositoryOwner)}/${String(target.repositoryName)}#${target.number}`;
 
   useEffect(() => {
+    if (client === undefined || target === undefined) return;
     const controller = new AbortController();
-    void props.client
+    void client
       .queryPullRequest(
-        {
-          target: props.target,
-          ...(props.threadId === undefined ? {} : { threadId: props.threadId }),
-        },
+        { target, ...(threadId === undefined ? {} : { threadId }) },
         controller.signal,
       )
       .then((next) => {
@@ -660,10 +665,42 @@ export function PullRequestHandBackSwitch(props: PullRequestHandBackSwitchProps)
         // Leave unset when the host cannot resolve the PR review state.
       });
     return () => controller.abort();
-  }, [props.client, targetKey, props.threadId]);
+  }, [client, targetKey, threadId]);
 
-  const checked = view?.settings.sendBlockingFindingsToWorker === true;
-  const disabled = props.disabled === true || pending || view === undefined;
+  return {
+    view,
+    on: view?.settings.sendBlockingFindingsToWorker === true,
+    pending,
+    error,
+    change: (enabled) => {
+      if (client === undefined || target === undefined) return;
+      setPending(true);
+      setError(undefined);
+      void client
+        .updatePullRequest({ target, sendBlockingFindingsToWorker: enabled })
+        .then((updated) => setView(updated))
+        .catch((caught: unknown) => {
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : "Send blocking findings setting could not be saved.",
+          );
+        })
+        .finally(() => setPending(false));
+    },
+  };
+}
+
+/**
+ * Per-PR opt-in switch (`Send blocking findings to the worker`), off by
+ * default, paired with the PR's latest reviewer status banner.
+ */
+export function PullRequestHandBackSwitch(props: {
+  readonly handBack: PullRequestHandBack;
+  readonly disabled?: boolean;
+}) {
+  const { view, on, pending, error, change } = props.handBack;
+  const statusId = useId();
 
   return (
     <div className="pr-reviewer-settings">
@@ -671,34 +708,17 @@ export function PullRequestHandBackSwitch(props: PullRequestHandBackSwitchProps)
         <div className="code-pr-review__switch-text">
           <strong>Send blocking findings to the worker</strong>
           <p id={statusId} role="status">
-            {checked
+            {on
               ? "On. Blocking second-model review findings wake the linked thread through Auto-fix's outside-content path (capped at 3 tries under Strict)."
               : "Off. Blocking review findings stay in Review until you send a correction request yourself."}
           </p>
         </div>
         <OctantSwitch
-          checked={checked}
+          checked={on}
           describedBy={statusId}
-          disabled={disabled}
+          disabled={props.disabled === true || pending || view === undefined}
           label="Send blocking findings to the worker"
-          onCheckedChange={(enabled) => {
-            setPending(true);
-            setError(undefined);
-            void props.client
-              .updatePullRequest({
-                target: props.target,
-                sendBlockingFindingsToWorker: enabled,
-              })
-              .then((updated) => setView(updated))
-              .catch((caught: unknown) => {
-                setError(
-                  caught instanceof Error
-                    ? caught.message
-                    : "Send blocking findings setting could not be saved.",
-                );
-              })
-              .finally(() => setPending(false));
-          }}
+          onCheckedChange={change}
         />
       </div>
 

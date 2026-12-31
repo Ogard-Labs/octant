@@ -384,6 +384,50 @@ describe("DockProjectPullRequestReviewTool", () => {
     },
   );
 
+  it("keeps Send blocking findings on a merged request while it is on, and shows none that is off", async () => {
+    const view = detailView("Body", "mergeable");
+    const merged = decodeCodeProjectPullRequestDetailView({
+      ...view,
+      detail: { ...view.detail, pullRequestState: "merged" },
+    });
+    const off = decodeCodeProjectPullRequestSwitchesView({
+      version: 1,
+      target: query,
+      mergeWhenReady: { status: "off" },
+      autoFix: { status: "off" },
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+    const reviewer = (sendBlockingFindingsToWorker: boolean) => {
+      const read = vi.fn(async () => ({ settings: { sendBlockingFindingsToWorker } }));
+      const client = new Proxy({} as PullRequestReviewClient, {
+        get: (_target, name) =>
+          name === "queryPullRequest" ? read : vi.fn(() => Promise.reject(new Error("Not asked."))),
+      });
+      return { client, read };
+    };
+    const tool = (client: PullRequestReviewClient) => (
+      <DockProjectPullRequestReviewTool
+        load={async () => merged}
+        loadSwitches={async () => off}
+        pullRequestReviewClient={client}
+        query={query}
+        refresh={async () => merged}
+        setAutoFix={vi.fn()}
+        setMergeWhenReady={vi.fn()}
+      />
+    );
+    const none = reviewer(false);
+    const first = render(tool(none.client));
+    await waitFor(() => expect(none.read).toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: "Automatic actions" })).toBeNull();
+    first.unmount();
+
+    render(tool(reviewer(true).client));
+    expect(
+      await screen.findByRole("switch", { name: "Send blocking findings to the worker" }),
+    ).toBeChecked();
+  });
+
   it("turns Merge when ready on only after the person confirms, and cancelling sends nothing", async () => {
     const user = userEvent.setup();
     const off = decodeCodeProjectPullRequestSwitchesView({
