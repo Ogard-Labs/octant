@@ -30,6 +30,13 @@
   flex: 1 1 auto;
 }
 
+/* On a line of their own their first word stands under the page's name. */
+@container surface-head (width < 880px) {
+  .surface-tools > .workflows__sections {
+    margin-inline-start: calc(-1 * var(--oct-space-2));
+  }
+}
+
 /* Search and Filter never part, and the search gives up its width first. */
 .workflows__narrowing {
   display: flex;

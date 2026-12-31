@@ -474,7 +474,9 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       ) : notHeld ? (
         <>
           {props.projects.length > 1 ? (
-            <SurfaceTools label="Workflow controls">{projectSelect}</SurfaceTools>
+            <SurfaceTools label="Workflow controls" single>
+              {projectSelect}
+            </SurfaceTools>
           ) : null}
           <div className="surface-page-empty">
             <OctantEmpty
@@ -500,7 +502,10 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       ) : nothingYet ? (
         <>
           {props.projects.length > 1 || describe !== undefined ? (
-            <SurfaceTools label="Workflow controls">
+            <SurfaceTools
+              label="Workflow controls"
+              single={props.projects.length <= 1 || describe === undefined}
+            >
               {props.projects.length > 1 ? projectSelect : null}
               {describe === undefined ? null : (
                 <OctantButton onClick={() => describe()} type="button" variant="secondary">

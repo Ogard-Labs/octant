@@ -454,6 +454,12 @@
     padding-inline-end: var(--oct-space-2);
   }
 
+  .surface-header__tools:has(> .surface-tools[data-single="true"]) {
+    order: 0;
+    flex: 0 1 auto;
+    padding-inline-end: 0;
+  }
+
   .surface-tools > .surface-toolbar__search {
     flex: 1 1 240px;
     margin-inline-end: auto;

@@ -90,11 +90,18 @@ export function SurfaceToolsFrame(props: { readonly children: ReactNode }) {
 export function SurfaceTools(props: {
   /** Names the group: "Board controls". */
   readonly label: string;
+  /** One button or picker and nothing else: it keeps the title's line in a narrow pane too. */
+  readonly single?: boolean;
   readonly children: ReactNode;
 }) {
   const bar = use(SurfaceToolsPlace);
   const tools = (
-    <div aria-label={props.label} className="surface-tools" role="group">
+    <div
+      aria-label={props.label}
+      className="surface-tools"
+      data-single={props.single === true ? "true" : undefined}
+      role="group"
+    >
       {props.children}
     </div>
   );
