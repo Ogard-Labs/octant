@@ -377,9 +377,9 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   grid-column: 1 / -1;
 }
 
-/* In a window that cannot show the whole detail the bar comes after what it
+/* Where the window cannot show the whole detail the bar comes after what it
    says, so nobody presses Connect before what it allows has passed. */
-@media (max-width: 640px), (max-height: 760px) {
+@container scroll-state(scrollable: y) {
   .library-detail > .library-detail__foot {
     position: static;
   }

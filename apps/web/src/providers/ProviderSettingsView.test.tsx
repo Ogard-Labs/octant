@@ -1330,7 +1330,7 @@ describe("ProviderSettingsView", () => {
       resolve(process.cwd(), "src/providers/wizard/add-provider-wizard.css"),
       "utf8",
     );
-    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(600px/);
+    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(520px/);
     // Its width and its scrolling body are the shared form's.
     expect(dialog).toHaveClass("octant-form-dialog");
     expect(dialog.querySelector(".octant-form-dialog__body")).not.toBeNull();

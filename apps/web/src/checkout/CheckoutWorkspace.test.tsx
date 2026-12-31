@@ -2609,7 +2609,7 @@ describe("CheckoutWorkspace", () => {
     // The mark says warning without reading the colour: an icon stands before
     // the sentence, which keeps the ordinary ink.
     expect(noticePill()).toContainElement(alert);
-    expect(noticePill().firstElementChild).toHaveClass("octant-icon-triangle-alert");
+    expect(noticePill().firstElementChild).toHaveClass("octant-icon-state-failed");
     expect(alert.closest(".callout")).toBeNull();
   });
 

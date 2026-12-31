@@ -530,7 +530,7 @@ describe("Add endpoint, step by step", () => {
       within(screen.getByRole("list", { name: "Steps" }))
         .getAllByRole("listitem")
         .map((step) => step.textContent),
-    ).toEqual(["1Provider", "2Connect", "3Set up", "4Verify", "5Finish"]);
+    ).toEqual(["Provider", "Connect", "Set up", "Verify", "Finish"]);
     expect(within(form).queryByLabelText("API key")).not.toBeInTheDocument();
     expect(within(form).queryByRole("textbox", { name: /address/i })).not.toBeInTheDocument();
     await user.clear(within(form).getByLabelText("Name"));

@@ -44,10 +44,10 @@ describe("one dialog in every feature", () => {
     expect(rule(dock, ".octant-options")).not.toMatch(/(?:border|background|box-shadow):/);
   });
 
-  it("does not let a small window offer Connect before what it allows has passed", () => {
+  it("does not let a detail that scrolls offer Connect before what it allows has passed", () => {
     const library = read("styles/extension-library.css");
     expect(library).toMatch(
-      /@media \(max-width: 640px\), \(max-height: 760px\) \{\s+\.library-detail > \.library-detail__foot \{\s+position: static;/,
+      /@container scroll-state\(scrollable: y\) \{\s+\.library-detail > \.library-detail__foot \{\s+position: static;/,
     );
   });
 });
