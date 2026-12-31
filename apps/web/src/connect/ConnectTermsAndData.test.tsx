@@ -58,7 +58,10 @@ beforeEach(() => {
   localStorage.clear();
   octant.address = undefined;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 /** Connect on its Settings page. */
 function settings(
@@ -210,6 +213,8 @@ describe("the terms of an Octant Connect", () => {
   });
 
   it("are said once in a window, which opens and accepts them", async () => {
+    // A day in another year is said with its year.
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const { commands, openBrowserExternal } = window(signedIn({ terms: NEW_TERMS as never }), {
       answer: obeys("no"),
     });
