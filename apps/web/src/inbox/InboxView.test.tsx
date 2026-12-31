@@ -286,12 +286,14 @@ describe("InboxView Project icon", () => {
     );
   });
 
-  it("shows the Project initials when the host has no icon", async () => {
+  it("shows the Project's own mark when the host has no icon", async () => {
     const { fetcher, source } = iconSourceFor([]);
     const { container } = inbox(source);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(container.querySelector(".pending-request__head img.project-icon")).toBeNull();
-    expect(container.querySelector(".pending-request__head .project-mark")).toHaveTextContent("OC");
+    expect(
+      container.querySelector(".pending-request__head .project-mark[data-scene]"),
+    ).not.toBeNull();
   });
 });
 

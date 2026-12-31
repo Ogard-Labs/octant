@@ -72,12 +72,12 @@ describe("SidebarThreadRowContent Project icon", () => {
     await waitFor(() => expect(container.querySelector("img.project-icon")).not.toBeNull());
   });
 
-  it("keeps the Project's two initials when the host has no icon", async () => {
+  it("keeps the Project's own mark when the host has no icon", async () => {
     const { fetcher, source } = iconSourceFor([]);
     const { container } = rows(source, [projectId]);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(container.querySelector("img.project-icon")).toBeNull();
-    expect(container.querySelector(".project-mark")).toHaveTextContent("HA");
+    expect(container.querySelector(".project-mark")).toHaveAttribute("data-scene");
   });
 
   it("asks for nothing on a thread with no Project", () => {
@@ -773,7 +773,7 @@ describe("SidebarThreadRowContent at rest", () => {
     for (const stands of [{}, { state: ready }]) {
       rerender(<SidebarThreadRowContent {...row} {...stands} />);
       expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
-      expect(container).toHaveTextContent(/^OCSearch flow13h$/);
+      expect(container).toHaveTextContent(/^Search flow13h$/);
       expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
     }
     expect(screen.getByTitle("Finished").querySelector("svg")).not.toBeNull();

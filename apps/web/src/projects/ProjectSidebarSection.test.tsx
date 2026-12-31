@@ -30,9 +30,9 @@ import {
 } from "../shell/useWorkspaceTabDrag";
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
-import { ProjectHuesContext } from "./ProjectIcon";
+import { ProjectMarkLooksContext } from "./ProjectIcon";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
-import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
+import { PROJECT_COLOR_HUES, projectMarkLooks } from "./projectMarkLook";
 import {
   ProjectSidebarSection,
   ProjectStatusMarks,
@@ -2801,7 +2801,7 @@ describe("ProjectSidebarSection activity view", () => {
       const settled = screen.getByRole("button", { name: /Filed under the old project/ });
       // Put away, a thread is one line, and its Project's name is in the row's own.
       expect(settled.querySelectorAll("[data-line]")).toHaveLength(1);
-      expect(settled.querySelector(".project-mark")).toHaveTextContent("RE");
+      expect(settled.querySelector(".project-mark")).toHaveAttribute("data-scene");
       expect(settled).toHaveAccessibleName(expect.stringContaining(memoryProjectB.name));
       // The strongest state is said in words at the end of the row's top line,
       // and the row's one accessible name carries them all.
@@ -4727,12 +4727,12 @@ describe("snoozed and completed shelves", () => {
         expect(shipped.querySelector(".sidebar-navigation__thread-count")).toBeNull();
         for (const row of [parked, shipped]) {
           expect(row.querySelectorAll("[data-line]")).toHaveLength(1);
-          expect(row.querySelector(".project-mark")).toHaveTextContent("TE");
+          expect(row.querySelector(".project-mark")).toHaveAttribute("data-scene");
           expect(within(row).queryByText("Test")).toBeNull();
           expect(row.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
         }
-        expect(parked).toHaveTextContent(/^TEParked for good∞$/);
-        expect(shipped).toHaveTextContent(/^TEShipped the fix\+12h$/);
+        expect(parked).toHaveTextContent(/^Parked for good∞$/);
+        expect(shipped).toHaveTextContent(/^Shipped the fix\+12h$/);
       }
     },
   );
@@ -5281,9 +5281,9 @@ describe("ProjectSidebarSection colour", () => {
 
   it("shows each Project's mark, in the colour picked or the one assigned", () => {
     const projects = [{ ...memoryProjectA, color: "teal" as const }, memoryProjectB];
-    const hues = projectMarkHues(projects);
+    const looks = projectMarkLooks(projects);
     render(
-      <ProjectHuesContext.Provider value={hues}>
+      <ProjectMarkLooksContext.Provider value={looks}>
         <ProjectSidebarSection
           archivedProjects={[]}
           availabilityByProject={new Map()}
@@ -5294,18 +5294,16 @@ describe("ProjectSidebarSection colour", () => {
           onRestore={vi.fn()}
           projects={projects}
         />
-      </ProjectHuesContext.Provider>,
+      </ProjectMarkLooksContext.Provider>,
     );
 
     const mark = (name: RegExp) =>
       screen.getByRole("button", { name }).querySelector<HTMLElement>(".project-mark");
-    expect(mark(/Collapse Test/)).toHaveTextContent("TE");
     expect(mark(/Collapse Test/)?.style.getPropertyValue("--project-mark-hue")).toBe(
       String(PROJECT_COLOR_HUES.teal),
     );
-    expect(mark(/Collapse Research/)).toHaveTextContent("RE");
     expect(mark(/Collapse Research/)?.style.getPropertyValue("--project-mark-hue")).toBe(
-      String(hues.get(String(memoryProjectB.id))),
+      String(looks.get(String(memoryProjectB.id))?.hue),
     );
   });
 

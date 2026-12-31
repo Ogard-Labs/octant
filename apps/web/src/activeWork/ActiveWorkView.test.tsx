@@ -108,7 +108,7 @@ describe("the active-work overview", () => {
         "acme/parser · feature/parser (own worktree) · PR #7 · PR acme/site#2 · PAR-9 · Issue #4",
       ),
     ).toBeVisible();
-    expect(needsYou.querySelector(".page-row__meta .project-mark")).toHaveTextContent("PA");
+    expect(needsYou.querySelector(".page-row__meta .project-mark[data-scene]")).not.toBeNull();
     const running = screen.getByRole("region", { name: "Working (2)" });
     expect(within(running).getByText("Agent · For Draft the notes · mini")).toBeVisible();
     expect(within(running).getByText("Automation run · mini")).toBeVisible();

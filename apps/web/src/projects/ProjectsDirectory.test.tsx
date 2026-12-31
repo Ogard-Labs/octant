@@ -185,7 +185,7 @@ describe("ProjectsDirectory icons", () => {
     name: "Plain",
   } as unknown as ProjectSummary;
 
-  it("shows a Project's own icon when the host has one and its letters when it does not", async () => {
+  it("shows a Project's own icon when the host has one and Octant's mark when it does not", async () => {
     URL.createObjectURL = vi.fn(() => "blob:harbor-icon");
     const fetcher = vi.fn(async (input: URL | RequestInfo) => {
       const hasIcon = String(input).includes(String(withIcon.id));

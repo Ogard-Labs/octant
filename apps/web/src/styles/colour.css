@@ -40,13 +40,13 @@
   color: var(--oct-pr-draft);
 }
 
-/* Mono keeps a Project's mark grey: the initials in the primary ink on a
-   neutral fill, in light and dark. The mark's hue was not tied to the style,
-   so it kept its colour under Mono although this sheet says it does not. The
-   secondary ink measured 4.49:1 in dark and 4.42:1 in light on that fill. */
+/* Mono keeps a Project's mark grey: the same landscape in the greys of the mark's
+   own sky, land and sun, in light and dark. */
 :root[data-octant-style="mono"] .project-mark:not([data-neutral="true"]) {
-  --project-mark-fill: var(--oct-fill-2);
-  --project-mark-ink: var(--oct-fg);
+  --project-mark-fill: oklch(0.54 0 0);
+  --project-mark-land: oklch(0.33 0 0);
+  --project-mark-light: oklch(0.72 0 0);
+  --project-mark-sun: oklch(0.95 0 0);
 }
 
 /* Canvases in a thread take the hue of what they hold: a plan purple, a

@@ -1486,8 +1486,7 @@ html[data-octant-density="compact"]
   --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-snug)), 1px);
 }
 
-/* The Project's mark on a row is as tall as the glyphs on its line. Its two
-   letters are decoration beside the name that follows them. */
+/* The Project's mark on a row is as tall as the glyphs on its line. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) {
   --project-mark-size: 16;
 }
@@ -1815,15 +1814,14 @@ html[data-octant-density="compact"]
   white-space: nowrap;
 }
 
-/* A Project's mark: its own icon, or two letters on a rounded square in the
-   Project's colour, so it is the same colour everywhere. It is the one colour
-   a row spends besides its state. One fill serves both schemes: dark enough
-   for the white letters, and clear of a light and a dark ground alike. The
-   letters follow the mark's size. */
+/* A Project's mark: its own icon, or a small landscape in the Project's colour,
+   so it is the same picture everywhere. It is the one colour a row spends
+   besides its state. */
 .project-mark,
 .project-icon {
-  width: calc(var(--project-mark-size, 16) * 1px);
-  height: calc(var(--project-mark-size, 16) * 1px);
+  --project-mark-box: calc(var(--project-mark-size, 16) * 1px);
+  width: var(--project-mark-box);
+  height: var(--project-mark-box);
   flex: none;
   border-radius: 4px;
 }
@@ -1834,45 +1832,99 @@ html[data-octant-density="compact"]
   object-fit: contain;
 }
 
+/* The landscape: a sun over a horizon, and its light on what lies before it. One
+   drawing serves both schemes, since its sky is clear of a light and a dark
+   ground alike. Every edge stands on a whole pixel, and a mark of 32px is the one
+   of 16px at twice the pixel. Where the sun stands and what is beside it is the
+   scene (projectMarkLook.ts), so two Projects of one colour are told apart. */
 .project-mark {
   --project-mark-fill: oklch(0.54 0.14 var(--project-mark-hue));
-  --project-mark-ink: white;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--project-mark-fill);
-  color: var(--project-mark-ink);
-  font-family: var(--oct-font-display);
-  --oct-type-project-mark: min(var(--oct-text-xs), var(--oct-icon-xs));
-  font-size: var(--oct-type-project-mark);
-  font-weight: var(--oct-weight-strong);
-  letter-spacing: 0;
-  line-height: 1;
-  /* A line that may break anywhere put one letter under the other. */
-  white-space: nowrap;
+  --project-mark-land: oklch(from var(--project-mark-fill) 0.33 0.08 h);
+  --project-mark-light: oklch(from var(--project-mark-fill) 0.72 0.12 h);
+  --project-mark-sun: oklch(from var(--project-mark-fill) 0.95 0.05 h);
+  --mark-pixel: max(1px, round(down, calc(var(--project-mark-box) / 16), 1px));
+  --mark-horizon: round(calc(var(--project-mark-box) * 0.66), var(--mark-pixel));
+  --mark-sun-size: max(
+    calc(4 * var(--mark-pixel)),
+    calc(2 * round(calc(var(--project-mark-box) * 0.17), var(--mark-pixel)))
+  );
+  --mark-sun-left: round(
+    calc(var(--project-mark-box) * var(--mark-sun-at) - var(--mark-sun-size) / 2),
+    var(--mark-pixel)
+  );
+  --mark-sun-at: 0.64;
+  --mark-sun-top: calc(var(--mark-horizon) - var(--mark-sun-size) - var(--mark-pixel));
+  --mark-scene: linear-gradient(transparent 0 0);
+  display: inline-block;
+  background:
+    linear-gradient(var(--project-mark-light) 0 0) no-repeat var(--mark-sun-left)
+      calc(var(--mark-horizon) + 2 * var(--mark-pixel)) / var(--mark-sun-size) var(--mark-pixel),
+    linear-gradient(var(--project-mark-light) 0 0) no-repeat 0 var(--mark-horizon) / 100%
+      var(--mark-pixel),
+    linear-gradient(var(--project-mark-land) 0 0) no-repeat 0 var(--mark-horizon),
+    var(--mark-scene),
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat
+      calc(var(--mark-sun-left) + var(--mark-pixel)) var(--mark-sun-top) /
+      calc(var(--mark-sun-size) - 2 * var(--mark-pixel)) var(--mark-sun-size),
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat var(--mark-sun-left)
+      calc(var(--mark-sun-top) + var(--mark-pixel)) / var(--mark-sun-size)
+      calc(var(--mark-sun-size) - 2 * var(--mark-pixel)),
+    var(--project-mark-fill);
+  /* It is a picture, as an icon beside it is. */
+  forced-color-adjust: none;
 }
 
-/* The initials are part of a fixed-size icon. Scaling them with the text
-   would let them overlap the Project name at larger interface sizes. A pair
-   keeps a sixteenth of the mark clear on each side (1px at 16): each wide
-   letter in it (ProjectMark.tsx) takes 15% off, or "WE" ran to the edge and
-   "WM" over it. From 20px up the letters grow slower than the mark, so a large
-   one has air around them. */
-.project-mark__letters {
-  --project-mark-fit: calc(1 - var(--project-mark-wide, 0) * 0.15);
-  display: block;
-  scale: calc(
-    min(var(--project-mark-size, 16) * 0.05, 0.4 + var(--project-mark-size, 16) * 0.025) *
-      var(--project-mark-fit)
-  );
+.project-mark[data-scene="sun-left"] {
+  --mark-sun-at: 0.33;
+}
+
+/* Half of the sun is under the horizon. */
+.project-mark[data-scene="dusk"] {
+  --mark-sun-at: 0.5;
+  --mark-sun-top: calc(var(--mark-horizon) - var(--mark-sun-size) / 2 - var(--mark-pixel));
+}
+
+.project-mark[data-scene="noon"] {
+  --mark-sun-at: 0.5;
+  --mark-sun-top: calc(2 * var(--mark-pixel));
+}
+
+/* What rises from the land stands in steps of two pixels. */
+.project-mark[data-scene="hill"] {
+  --mark-sun-at: 0.69;
+  --mark-scene:
+    linear-gradient(var(--project-mark-land) 0 0) no-repeat 0
+      calc(var(--mark-horizon) - 2 * var(--mark-pixel)) /
+      round(calc(var(--project-mark-box) * 0.44), var(--mark-pixel)) 100%,
+    linear-gradient(var(--project-mark-land) 0 0) no-repeat 0
+      calc(var(--mark-horizon) - 4 * var(--mark-pixel)) /
+      round(calc(var(--project-mark-box) * 0.26), var(--mark-pixel)) 100%;
+}
+
+/* A small moon, high up, and two stars. */
+.project-mark[data-scene="night"] {
+  --mark-sun-size: calc(4 * var(--mark-pixel));
+  --mark-sun-at: 0.7;
+  --mark-sun-top: calc(2 * var(--mark-pixel));
+  --mark-scene:
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat
+      round(calc(var(--project-mark-box) * 0.18), var(--mark-pixel))
+      round(calc(var(--project-mark-box) * 0.18), var(--mark-pixel)) / var(--mark-pixel)
+      var(--mark-pixel),
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat
+      round(calc(var(--project-mark-box) * 0.38), var(--mark-pixel))
+      round(calc(var(--project-mark-box) * 0.42), var(--mark-pixel)) / var(--mark-pixel)
+      var(--mark-pixel);
 }
 
 /* A thread with no Project draws the folder glyph alone, never scaled: a 16px
    drawing fills the tile, so the tile would only be an edge around it. */
 .project-mark[data-neutral="true"] {
   --project-mark-size: 16;
-  background: transparent;
+  display: inline-flex;
+  background: none;
   color: var(--oct-meta);
+  forced-color-adjust: auto;
 }
 
 /* A mark in a line of words, before the Project's name: 12px, as on a row. */

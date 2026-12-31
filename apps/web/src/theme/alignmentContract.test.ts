@@ -30,8 +30,8 @@ describe("what a layout may not break", () => {
     expect(copy).toMatch(/min-height:\s*24px;/);
   });
 
-  it("sizes a Project's mark in its own recipe alone, whether it is the letters or the Project's picture", () => {
-    // A list sets the size by the property, never by a rule for the letters or the picture.
+  it("sizes a Project's mark in its own recipe alone, whether it is the landscape or the Project's icon", () => {
+    // A list sets the size by the property, never by a rule for the landscape or the icon.
     expect(rule(shell, ".project-mark,\n.project-icon")).toContain("var(--project-mark-size");
     for (const sheet of stylesheets.filter((file) => file !== "shell.css")) {
       expect(read(sheet), sheet).not.toMatch(

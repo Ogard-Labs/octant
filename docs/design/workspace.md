@@ -314,8 +314,8 @@ leaves the page open. The action shows with the pointer or the keyboard on the
 card, and always on a touch screen. It is absent where the rail would draw no
 tile: an archived Project, a Project of a mode that is off, and a window without
 the rail. A pinned Project is a tile in the rail, in the order it was pinned,
-whether the sidebar is shown or collapsed. It shows the Project's icon or its
-initials, is named beside the rail, and is current while that Project is the
+whether the sidebar is shown or collapsed. It shows the Project's
+[mark](#project-mark), is named beside the rail, and is current while that Project is the
 open one. A pinned Code Project always opens its conversation and preserves the
 remembered view. Unpinning preserves the conversation and its history. In the
 collapsed rail the automatic list fills what is left of six Project tiles
@@ -334,16 +334,26 @@ does not show.
 
 <a id="project-mark"></a>
 **Project mark.** A Project has one mark, drawn by one component wherever it is
-named beside a thread or listed: its own icon, or two letters on its colour. The
-letters are the first of the name's first two words, or the first two of a
-single word. A thread with no Project gets the folder glyph.
+named beside a thread or listed: its own icon, or a small landscape in its
+colour, a sun over a horizon in whole pixels. A thread with no Project gets the
+folder glyph. The mark is a picture without words of its own, so the Project's
+name always stands beside it, in the row's accessible name or in its tooltip.
 
 The colour is the one a person picked. Left on **Automatic**, Octant assigns one
 of seven hues, oldest Project first and the least used hue first. Orange and
-yellow are never assigned, because amber means that something waits for the
+yellow are never assigned, because they mean that something waits for the
 person. A person may still pick them. A picked colour is drawn on the mark
-everywhere, not only on the Project's page. The mark says which Project and
-never a state. Under Mono it is grey.
+everywhere, not only on the Project's page.
+
+There are six landscapes, and they differ in where the sun stands and what is
+beside it: a hill, or two stars by a small moon. Projects that share a hue get
+different ones, so 42 Projects look different before one looks like another.
+Picking a colour changes the colour alone, and a new Project never changes an
+older one's look. The mark says which Project and never a state. Under Mono it
+is grey. With forced colors it keeps its own colours, as an icon does.
+
+**Today:** the phone draws two letters of the Project's name where a window draws
+the landscape.
 
 **Project icons.** A Project shows its own icon wherever Projects are listed or
 named. The icon is the favicon or app icon in the Project's folder. The host
@@ -373,7 +383,7 @@ folder's icon, over `PUT` and `DELETE` on the same path from a window on this
 host that can reach the Project; the original file is never read again, and the
 page says why a file was refused. The renderer draws it as an `<img>` and never
 inlines SVG markup. The picture is fetched once per Project per session, not per
-render or per navigation poll. The letters show while it loads, when the Project
+render or per navigation poll. The landscape shows while it loads, when the Project
 has none, and when the image fails. A Project's colour still shows in its menus
 but not on a mark that shows an icon. A thread with no Project keeps the folder
 glyph and asks for nothing, and many rows in one Project share the one request.

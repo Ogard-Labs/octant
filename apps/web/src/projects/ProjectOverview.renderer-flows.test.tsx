@@ -13,9 +13,9 @@ import {
   projectWindowCapability,
   styles,
 } from "../App.test-fixtures";
-import { ProjectHuesContext } from "./ProjectIcon";
+import { ProjectMarkLooksContext } from "./ProjectIcon";
 import { ProjectOverview } from "./ProjectOverview";
-import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
+import { PROJECT_COLOR_HUES, projectMarkLooks } from "./projectMarkLook";
 
 describe("ProjectOverview renderer flows", () => {
   function hostBridge(selectProjectRoot: OctantHostBridge["selectProjectRoot"]): OctantHostBridge {
@@ -149,9 +149,9 @@ describe("ProjectOverview renderer flows", () => {
     const onColorChange = vi.fn(async () => true);
     const props = { onArchive: vi.fn(), onRelink: vi.fn(), onRename: vi.fn() };
     const page = (shown: ReturnType<typeof codeProject>) => (
-      <ProjectHuesContext.Provider value={projectMarkHues([shown])}>
+      <ProjectMarkLooksContext.Provider value={projectMarkLooks([shown])}>
         <ProjectOverview {...props} onColorChange={onColorChange} project={shown} />
-      </ProjectHuesContext.Provider>
+      </ProjectMarkLooksContext.Provider>
     );
     const view = render(page(codeProject()));
 

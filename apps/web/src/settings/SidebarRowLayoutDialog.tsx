@@ -175,8 +175,8 @@ function samplePullRequest(
 
 /**
  * The Projects the previews' sample rows name. A row with a Project carries
- * that Project's letters in its own colour, which follows from the id; without
- * one it draws the folder of a thread with no Project.
+ * that Project's own mark, which follows from the id; without one it draws the
+ * folder of a thread with no Project.
  */
 const SAMPLE_PREVIEW_PROJECTS = {
   octant: { projectId: "10000000-0000-4000-8000-000000000001", projectName: "Octant" },
