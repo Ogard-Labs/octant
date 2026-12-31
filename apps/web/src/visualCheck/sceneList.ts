@@ -505,6 +505,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "composer-outside-mark-mono" },
   // The suggested next message must not read as words already written.
   { id: "composer-suggestion" },
+  // The provider the next message goes to, as a row of the drawer over the box.
+  { id: "composer-handoff", narrow: true },
   { id: "outside-content-dialog" },
   { id: "composer-attachments", narrow: true },
   // A PDF attachment open in its dialog: its pages drawn by the PDF renderer,

@@ -12,8 +12,8 @@
 
 /* ── `/` command typeahead in the chat composer ────────────────────── */
 
-/* The typeahead is a float (components.css paints it): the float fill, the
-   large corner and the pop shadow, never a bordered card. */
+/* The typeahead is a float (components.css paints it) joined to the box as the
+   drawer's rows are (octant.css). */
 .folderless-composer__command-typeahead {
   display: flex;
   max-height: 260px;
@@ -100,6 +100,11 @@
   padding-inline-start: var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+/* A row that no keys run lets its words take the keys' column too. */
+.folderless-composer__command-meta:last-child {
+  grid-column: 3 / -1;
 }
 
 /* Smaller than the name, on its baseline: an empty strut at the row's size

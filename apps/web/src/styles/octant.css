@@ -5371,26 +5371,40 @@ html[data-octant-reduced-motion="true"]
 .thread-composer__surface > label {
   display: block;
 }
-/* A typeahead floats as a menu over the page, 4px from the box, as wide as
-   the box. Grown inside the box it pushed everything under it down the page:
-   the row under a start screen's box moved from y 278 to y 506 (maintainer
-   request, 2026-11-29). Under a thread it opens above the box, over the
-   transcript; where the box stands in the upper half of the window (a start
-   screen with its cards below) it opens below, over the page, as the
-   composer's other popups do (`sideWithRoom`, DESIGN.md › Menus). */
+/* A typeahead comes out from behind the box as the drawer's rows do: as wide as
+   they are, joined to the box, over whatever row stands there. Grown inside the
+   box it pushed everything under it down the page: the row under a start
+   screen's box moved from y 278 to y 506 (maintainer request, 2026-11-29).
+   Under a thread it opens above the box, over the transcript; where the box
+   stands in the upper half of the window (a start screen with its cards below)
+   it opens below, over the page, as the composer's other popups do
+   (`sideWithRoom`, DESIGN.md › Menus). The line at the joint is the box's own,
+   so the list's is cut off with the shadow it would cast on the box. */
 .composer > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead),
 .thread-composer__surface
   > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead) {
   position: absolute;
   z-index: 30;
-  inset-inline: 0;
-  bottom: calc(100% + var(--oct-space-1));
+  bottom: calc(100% - 1px);
+  grid-column: auto;
+  inset-inline: var(--oct-space-3);
   margin: 0;
+  border-top-left-radius: var(--oct-radius-xl);
+  border-top-right-radius: var(--oct-radius-xl);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  clip-path: inset(-48px -48px 1px);
+  outline-color: var(--oct-hairline-strong);
 }
 .thread-composer__surface[data-typeahead-side="bottom"]
   > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead) {
-  top: calc(100% + var(--oct-space-1));
+  top: calc(100% - 1px);
   bottom: auto;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-left-radius: var(--oct-radius-xl);
+  border-bottom-right-radius: var(--oct-radius-xl);
+  clip-path: inset(1px -48px -48px);
 }
 /* The surface's blur makes it a layer of its own, so the typeahead's z-index
    counts only inside it; what stands under the box comes later and painted
@@ -5461,6 +5475,7 @@ html[data-octant-reduced-motion="true"]
    (surface.css). */
 .thread-composer__surface,
 .composer-row[data-start],
+.composer-handoff,
 .composer-pills:has(.work-pill),
 .thread-pill:not(.work-pill),
 .ask-card:not(.canvas-choice *),
@@ -5473,6 +5488,7 @@ html[data-octant-reduced-motion="true"]
 /* The box and each row of the drawer have one edge and one shadow. */
 .thread-composer__surface,
 .composer-row[data-start],
+.composer-handoff,
 .composer-pills:has(.work-pill),
 .thread-pill:not(.work-pill),
 .ask-card:not(.canvas-choice *),
@@ -5496,9 +5512,11 @@ html[data-octant-reduced-motion="true"]
 .thread-composer > .follow-up-cards ~ *,
 .thread-composer > .thread-harness-steering:not(:empty) ~ *,
 .thread-composer .follow-up-card + .follow-up-card,
+.thread-composer .composer-handoff ~ *,
 .thread-composer .composer-pills:has(.work-pill) ~ .composer-notices {
   --oct-radius-drawer: 0px;
 }
+.thread-composer .composer-handoff,
 .thread-composer .composer-pills:has(.work-pill),
 .thread-composer .thread-pill:not(.work-pill),
 .thread-composer .follow-up-card,
@@ -5555,6 +5573,7 @@ html[data-octant-reduced-motion="true"]
       :is(
         .thread-composer__surface,
         .composer-row[data-start],
+        .composer-handoff,
         .composer-pills:has(.work-pill),
         .thread-pill:not(.work-pill),
         .ask-card:not(.canvas-choice *),
@@ -5605,6 +5624,7 @@ html[data-octant-increased-contrast="true"]
   :is(
     .thread-composer__surface,
     .composer-row[data-start],
+    .composer-handoff,
     .composer-pills:has(.work-pill),
     .thread-pill:not(.work-pill),
     .follow-up-card
@@ -5615,6 +5635,7 @@ html[data-octant-increased-contrast="true"]
   :is(
     .thread-composer__surface,
     .composer-row[data-start],
+    .composer-handoff,
     .composer-pills:has(.work-pill),
     .thread-pill:not(.work-pill),
     .follow-up-card
@@ -5665,16 +5686,37 @@ html[data-octant-increased-contrast="true"]
   overflow: hidden;
   clip-path: inset(50%);
 }
-/* The boundary the next message will cross: the transcript's hairline, 16px
-   clear of whatever stands under it (12px here and the frame's 4px gap), as
-   the cards that ask are of the box. The transcript's own row margin is
-   dropped so that figure is the only one. */
+/* The boundary the next message will cross is a row of the drawer: from which
+   model to which, and what that means for the next message on a line of its own.
+   In the transcript the same words stand on a hairline once it is crossed. */
 .composer-handoff {
-  min-width: 0;
-  margin-bottom: var(--oct-space-3);
+  box-sizing: border-box;
+  width: var(--oct-foot-width);
+  margin: 0 auto calc(-1 * var(--oct-space-1) - 1px);
+  padding: var(--oct-space-2) var(--oct-space-3);
 }
 .composer-handoff > .transcript-handoff {
+  align-items: stretch;
+  gap: 2px;
   margin: 0;
+}
+.composer-handoff .transcript-handoff__rule::before,
+.composer-handoff .transcript-handoff__rule::after {
+  content: none;
+}
+.composer-handoff .transcript-handoff__content {
+  justify-content: flex-start;
+}
+.composer-handoff .transcript-handoff__lead {
+  gap: var(--oct-space-2);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+.composer-handoff .transcript-handoff__note {
+  max-width: none;
+  padding-inline-start: calc(var(--oct-icon-md) + var(--oct-space-2));
+  text-align: start;
+  text-wrap: pretty;
 }
 /* The one shape for everything at a thread's foot that is a single line: what
    the composer has to say, and a request the person folded away. A bar of the

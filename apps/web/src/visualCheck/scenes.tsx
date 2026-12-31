@@ -83,7 +83,11 @@ import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import { ServerThreadPlace } from "../checkout/ServerThreadPlace";
-import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
+import {
+  ThreadComposer,
+  type ComposerPendingHandoff,
+  type ThreadComposerRow,
+} from "../composer/ThreadComposer";
 import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
 import { buildLibrary } from "../extensions/libraryModel";
@@ -696,6 +700,8 @@ function ThreadScene(props: {
   readonly prompt?: string;
   /** The reply's suggested next message, in the empty prompt. */
   readonly suggestion?: ComposerSuggestionOffer;
+  /** The boundary the next message will cross. */
+  readonly handoff?: ComposerPendingHandoff;
   /** What the composer holds above its prompt: an attachment strip. */
   readonly chips?: ReactNode;
   /** What the sent message carried under its words. */
@@ -771,6 +777,7 @@ function ThreadScene(props: {
       <ThreadComposer
         className="thread-composer checkout-workspace__composer thread-column"
         {...(props.chips === undefined ? {} : { chips: props.chips })}
+        {...(props.handoff === undefined ? {} : { pendingHandoff: props.handoff })}
         presentation="follow-up"
         {...(props.place === undefined ? {} : { context: props.place })}
         input={
