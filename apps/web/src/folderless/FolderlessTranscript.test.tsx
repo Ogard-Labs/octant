@@ -8,6 +8,8 @@ import { decodeFolderlessThreadView } from "@octant/contracts/folderless-threads
 import { decodeThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { savedNotesSource } from "../todos/savedNotes.test-support";
 import { FolderlessPendingQuestions, FolderlessTranscript } from "./FolderlessTranscript";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ReplyDetailContext } from "../transcript/replyDetail";
@@ -1881,6 +1883,20 @@ describe("FolderlessTranscript", () => {
       prompt: "User turn 1",
       removedTurns: 2,
     });
+  });
+
+  it("offers a sent message as a prompt and its reply as a note, where there is a list", async () => {
+    render(
+      <SavedNotesContext value={savedNotesSource()}>
+        <FolderlessTranscript onRewindTurn={vi.fn()} view={longView(2)} />
+      </SavedNotesContext>,
+    );
+    const first = within(screen.getByText("User turn 0").closest("li")!);
+    await userEvent.click(first.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Save as prompt" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(first.getByRole("button", { name: "Reply actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Save as note" })).toBeVisible();
   });
 
   it("rewinds from a reply to the turns after it, and offers that only where a turn follows", async () => {

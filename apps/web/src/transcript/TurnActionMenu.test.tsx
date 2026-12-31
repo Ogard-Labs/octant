@@ -1,11 +1,18 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  SAVED_NOTE_TEXT_MAX_CHARACTERS,
+  type SavedNoteCommand,
+} from "@octant/contracts/saved-notes";
+import { WindowNoticeContext } from "../shell/windowNotice";
+import { SavedNotesContext, type SavedNotesRead, type SavedNotesSource } from "../todos/savedNotes";
+import { TranscriptDisplayMaskContext } from "./displayMask";
 import { PhoneContinuationProvider } from "../continuity/PhoneContinuation";
 import { TurnTime } from "./TurnHeader";
-import { copyText, TurnActionMenu } from "./TurnActionMenu";
+import { copyText, TurnActionMenu, type TurnAction, type TurnWords } from "./TurnActionMenu";
 
 const actions = [
   { label: "Branch from here", value: "branch" },
@@ -218,5 +225,121 @@ describe("the turn action menu", () => {
 
     expect(writeText).toHaveBeenCalledWith("Please summarize this.\nhttps://example.test/guide");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("keeping a message's words", () => {
+  const change = vi.fn(async (_command: SavedNoteCommand) => ({ status: "saved" as const }));
+  const source = (read: SavedNotesRead = { status: "loading" }): SavedNotesSource => ({
+    read,
+    change,
+    hold: () => () => undefined,
+  });
+  const say = vi.fn();
+  function saveMenu(
+    words: TurnWords | undefined,
+    options: {
+      readonly actions?: ReadonlyArray<TurnAction>;
+      readonly notes?: SavedNotesSource | undefined;
+      readonly identities?: ReadonlyArray<string>;
+    } = {},
+  ) {
+    const notes = "notes" in options ? options.notes : source();
+    render(
+      <WindowNoticeContext value={say}>
+        <SavedNotesContext value={notes}>
+          <TranscriptDisplayMaskContext
+            value={
+              options.identities === undefined
+                ? undefined
+                : { enabled: true, identities: options.identities }
+            }
+          >
+            <TurnActionMenu
+              actions={options.actions ?? actions}
+              onAction={vi.fn()}
+              {...(words === undefined ? {} : { words })}
+            >
+              <p>The message.</p>
+            </TurnActionMenu>
+          </TranscriptDisplayMaskContext>
+        </SavedNotesContext>
+      </WindowNoticeContext>,
+    );
+  }
+  const open = async (name: string) => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    return { user, row: await screen.findByRole("menuitem", { name }) };
+  };
+  beforeEach(() => {
+    change.mockClear();
+    say.mockClear();
+  });
+
+  it("saves a sent message as a prompt and says where it went", async () => {
+    saveMenu({ kind: "prompt", text: "Look again\nat the **focus**" });
+    const { user, row } = await open("Save as prompt");
+    await user.click(row);
+    await waitFor(() =>
+      expect(say).toHaveBeenCalledWith({
+        title: "Saved to your prompts",
+        detail: "Look again",
+        tone: "success",
+      }),
+    );
+    expect(change.mock.calls[0]?.[0]).toMatchObject({
+      noteKind: "prompt",
+      title: "Look again",
+      text: "Look again\nat the **focus**",
+    });
+  });
+
+  it("saves a reply's own prose as a note, Markdown and all", async () => {
+    saveMenu({ kind: "note", text: "<think>Hm.</think>## The *answer*\n\n- one" });
+    const { user, row } = await open("Save as note");
+    await user.click(row);
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+    expect(change.mock.calls[0]?.[0]).toMatchObject({
+      noteKind: "note",
+      title: "The answer",
+      text: "## The *answer*\n\n- one",
+    });
+  });
+
+  it("saves a masked text as it is shown", async () => {
+    saveMenu(
+      { kind: "prompt", text: "Write to Ada Lovelace today" },
+      { identities: ["Ada Lovelace"] },
+    );
+    const { user, row } = await open("Save as prompt");
+    await user.click(row);
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(change.mock.calls[0]?.[0])).not.toContain("Lovelace");
+  });
+
+  it("is off, never cut, for a text longer than a saved one may be", async () => {
+    saveMenu({ kind: "note", text: "x".repeat(SAVED_NOTE_TEXT_MAX_CHARACTERS + 1) });
+    const { row } = await open("Save as note");
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).toHaveAccessibleDescription("Too long to save");
+  });
+
+  it("is off with the reason while the list cannot be read", async () => {
+    saveMenu(
+      { kind: "note", text: "Words" },
+      { notes: source({ status: "failed", message: "Studio cannot be reached." }) },
+    );
+    const { row } = await open("Save as note");
+    expect(row).toHaveAccessibleDescription("Studio cannot be reached.");
+  });
+
+  it("is left out where the window has no list, and makes no menu of its own", async () => {
+    saveMenu({ kind: "prompt", text: "Words" }, { notes: undefined });
+    await open("Checkpoint");
+    expect(screen.queryByRole("menuitem", { name: "Save as prompt" })).not.toBeInTheDocument();
+    cleanup();
+    saveMenu({ kind: "prompt", text: "Words" }, { actions: [] });
+    expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument();
   });
 });

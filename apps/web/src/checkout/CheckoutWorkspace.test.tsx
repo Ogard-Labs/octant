@@ -33,6 +33,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { StrictMode, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { savedNotesSource } from "../todos/savedNotes.test-support";
 import { writeComposerSendKey } from "../composer/composerSendKey";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
@@ -4118,6 +4120,45 @@ describe("CheckoutWorkspace", () => {
     // nothing: the strip says nothing rather than "$0.00" or a sentence about it.
     expect(screen.queryByText(/\$0/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Enter to send/)).not.toBeInTheDocument();
+  });
+
+  it("offers the person's own words as a prompt and a finished reply as a note", async () => {
+    const user = userEvent.setup();
+    const sent = { id: "1", role: "user" as const, text: "my own words" };
+    render(
+      <SavedNotesContext value={savedNotesSource()}>
+        <CheckoutWorkspace
+          controller={controller({
+            conversation: [
+              sent,
+              { id: "2", role: "assistant" as const, text: "all done", status: "completed" },
+              {
+                ...sent,
+                id: "3",
+                text: "from another",
+                sender: { kind: "outside-agent", name: "Release bot" },
+              },
+              { id: "4", role: "assistant" as const, text: "still going", status: "incomplete" },
+            ],
+          } as never)}
+          threadId={threadId}
+        />
+      </SavedNotesContext>,
+    );
+    const saves = async (text: string) => {
+      await user.click(within(turnArticle(text)).getByRole("button", { name: "More actions" }));
+      await screen.findByRole("menuitem", { name: "Copy message" });
+      const names = screen
+        .getAllByRole("menuitem")
+        .map((row) => row.textContent)
+        .filter((name) => name.startsWith("Save as"));
+      await user.keyboard("{Escape}");
+      return names;
+    };
+    expect(await saves("my own words")).toEqual(["Save as prompt"]);
+    expect(await saves("all done")).toEqual(["Save as note"]);
+    expect(await saves("from another")).toEqual([]);
+    expect(await saves("still going")).toEqual([]);
   });
 
   it("keeps the restore control off a thread that cannot change the checkout", async () => {
