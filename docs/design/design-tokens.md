@@ -74,7 +74,7 @@ when the original was an expression.
   "$type": "color",
   "$value": { "colorSpace": "srgb", "components": [0.8627, 0.8627, 0.8706], "alpha": 0.14, "hex": "#dcdcde" }
 },
-"oct-radius-md": { "$type": "dimension", "$value": { "value": 12, "unit": "px" } },
+"oct-radius-md": { "$type": "dimension", "$value": { "value": 8, "unit": "px" } },
 "oct-motion-fast": { "$type": "duration", "$value": { "value": 150, "unit": "ms" } }
 ```
 
@@ -227,8 +227,8 @@ padding between them, never below 2px. A radius is a token, `0`, `50%`, or the 1
 to 4px of a chart mark, never a bare pixel value.
 
 **Dialogs** ([Dialogs and sheets](../../DESIGN.md#dialogs-and-sheets)). A dialog
-is a title row, its content and one bar of answers, in one of four widths
-(maintainer decision, 2026-12-31): `--oct-dialog-sm` (440px) asks one thing,
+is a title row, its content and one bar of answers, in one of four widths:
+`--oct-dialog-sm` (440px) asks one thing,
 `-md` (560px) is a form, `-lg` (820px) holds two columns or a list, and `-xl`
 (960px) shows a document or a picture. `octant-dialog__actions` as the last part
 becomes the bar by itself. A dialog is as tall as what it holds until the window

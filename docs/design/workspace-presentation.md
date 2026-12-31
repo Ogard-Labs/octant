@@ -363,8 +363,8 @@ is present. The card leads with the wake time and puts **Last active** and the a
 conversation activity recorded at snooze time beneath it, and omits that line when the time is
 unknown. Keep the hover card closed while the row's context menu is open. The row stays marked
 meanwhile, so a long list shows which thread the menu acts on. The card's facts are rows, each
-with its name first: Project, Checkout, Model or Provider, and what the thread was forked from
-(maintainer decision, 2026-12-31). Closing the menu
+with its name first: Project, Checkout, Model or Provider, and what the thread was forked from.
+Closing the menu
 hands focus back to the row without opening the card. One row's card shows at a
 time: with focus on one row and the pointer on another, the one reached last
 wins. Keep it closed too while a notice shows.

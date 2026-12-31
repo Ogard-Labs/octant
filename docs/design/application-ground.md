@@ -7,8 +7,6 @@ What is drawn behind the message box, the start screens or every page, and how t
 The maintainer's wishes about how the grounds look.
 
 - Scenery is chosen from pictures of it, and has a strength (2026-12-30).
-- A landscape fills the start screens and a quiet Home from edge to edge, and small things in it move there (maintainer decision, 2026-12-31).
-- A landscape may have things in it. A lamp among them is lit only while something waits for the person (maintainer decision, 2026-12-31).
 - The photographs have a light print too, so a light window gets daylight (2026-12-28).
 - The plain page is a choice of its own, **None**, with no second switch for it (2026-12-23).
 - A ground shown behind everything is really seen there, in every thread and page alike (2026-12-27).

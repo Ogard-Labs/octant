@@ -33,10 +33,10 @@ export function onFirstPress(answer: ButtonPress | undefined): ButtonPress {
 }
 
 /**
- * One answer to an ask (maintainer decision, 2026-12-31). Every answer is a
- * tile of the same quiet fill, as in a dialog, and only the one that proceeds
- * wears the colour of what waits, so the card says at a glance which answer
- * moves the work on. The way out stands apart, at the question's edge.
+ * One answer to an ask. Every answer is a tile of the same quiet fill, as in a
+ * dialog, and only the one that proceeds wears the colour of what waits, so the
+ * card says at a glance which answer moves the work on. The way out stands
+ * apart, at the question's edge.
  */
 export function AskAnswer(
   props: Omit<ComponentProps<typeof OctantButton>, "variant" | "size"> & {

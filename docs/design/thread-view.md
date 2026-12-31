@@ -2621,8 +2621,8 @@ scope named, and **Allow once** if offered.
 
 Work, Chat, Code and the native harness share a question card. A
 distinct set title is kept as context and the prompt is the heading. Each
-option has its label and any description
-or **Recommended** tag. Selection limits are shown for multiple choices.
+option has its label, any description
+and the word **Recommended** where the agent said so. Selection limits are shown for multiple choices.
 **Other…** opens a written answer. Questions without options show the
 field immediately. While the on-screen keyboard is open for an answer, the
 prompt, field and next action stay together, and the other choices

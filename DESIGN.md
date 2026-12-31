@@ -74,10 +74,11 @@ These are never traded for looks, in a trial or anywhere else.
 
 Calm, clean and consistent, with depth from tone, light and texture instead of boxes.
 
+- **An app, not a page** (maintainer request, 2026-12-31). Panes fill the window from edge to edge, and one full-length line parts one from the next. No page stands inside the page: no centred column with empty margins, no card floating on a ground, no box round a box. Names are small and the content is large. A popup is a small panel with its title, its content and its answers on one bar.
 - **Tone first, then a line, then a box.** A step of tone parts two surfaces, and a hairline helps where the tone cannot carry it alone. A box is for what can be acted on or lifted out: a request, a result, a menu. What is read stands straight on the ground. No box stands in a box.
 - **Glass in front, solid where it is read for long.** The window, the sidebar, the message box, the cards above it and every menu let light and colour through a blur. Their veil is dense enough that the words hold their floor over anything behind them. A dialog and the page itself are solid.
 - **Dither is Octant's texture.** Backgrounds, empty pages, thumbnails, the fill of a chart and the mark of work under way may be drawn in dots or dithered cells, in the theme's own inks. It never runs under text without the veil, never fills a hole in a layout, and holds still under reduced motion.
-- **One warm colour.** Ember, a warm orange, says that something waits for the person, and red that it failed. Everything else is ink, what is chosen and the one thing to press included, so a colour on the screen always means something. A person who wants another accent picks one (2026-12-30).
+- **One warm colour.** Ember, a warm orange, says that something waits for the person, and marks the answer that lets it go on. Red says that it failed. Everything else is ink, what is chosen and the one thing to press included, so a colour on the screen always means something. A person who wants another accent picks one (2026-12-30).
 - **One quiet line for each fact.** A tool call, a commit, a check and a setting are lines on one grid: mark, name, fact at the end. More opens on demand.
 - **A callout is the last resort.** Say it first where it belongs: under the field, on the row, or in the pill above the message box. A callout that is still needed says one thing in one sentence, with at most one action, on a neutral ground. It has no tinted fill, no colour rail and no large icon. It leaves when it is dealt with.
 - **Nothing careless.** Look at each changed screen at full size, in dark and in light, and remove an edge that misses the edge beside it, a box round a single line, a count of zero, a state said twice, a name cut where there is room, a gap left by something hidden, two controls for one thing, a control that moves when pointed at, and a decoration with no job.
@@ -90,10 +91,10 @@ Where everyday work starts from. Each file that owns a screen marks its own.
 - **The sidebar** has three views, Activity, Projects and Groups, with the saved Project views in a row over the list, and Working, Snoozed and Settled docked at the foot. A thread's row says its Project and state, its title, then its computer and linked work, and says the state once (2026-12-26 to 2026-12-28).
 - **The window.** The rail and the list share one ground, and nothing draws a frame round the page (2026-12-03, 2026-12-10). Settings is a page beside them (2026-12-23), and the list of its pages stands where the threads do (2026-12-30). Environment floats unless it is pinned (2026-12-27).
 - **Starting.** There is one Home, which is read and not written in. New thread is a blank page whose box holds only what the message needs (2026-12-27).
-- **Answering.** Every card that asks looks the same, stands above the message box and is narrower than it, and none is filled with a colour (2026-12-03, 2026-12-08, 2026-12-27). One button denies, with an optional reason (2026-12-30).
+- **Answering.** Every card that asks looks the same and comes out of the message box as its drawer, a little narrower than the box, and none is filled with a colour (2026-12-03, 2026-12-08, 2026-12-27, 2026-12-31). One button denies, with an optional reason (2026-12-30).
 - **Reading.** Tool calls stand where they happened (2026-12-29). What the thread has in hand is a row of pills above the box (2026-12-26). Suggestions stand only there, and are answered with New thread, Do it here or Skip (2026-12-27).
-- **Pages** have one title size, one header order, one toolbar with one Filter button, and lists one centred column (2026-12-23, 2026-12-26). What a row offers shows under the pointer or the keyboard (2026-12-27). The app's notices stand in one stack at the top centre (2026-12-10).
-- **The look.** Glass is one slider, for the sidebar or the whole window, and the scenery is a picture drawn in dots, with a strength (2026-12-30). A background behind everything shows behind every page alike (2026-12-27). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
+- **Pages** fill their pane. A page's name, its state, search, one Filter and its actions stand in the window's own row, and one line at its foot says how things stand (2026-12-23, 2026-12-31). What a row offers shows under the pointer or the keyboard (2026-12-27). The app's notices stand in one stack at the top centre (2026-12-10).
+- **The look.** Glass is one slider, for the sidebar or the whole window, and the scenery is one of six pictures drawn in dots, with a strength (2026-12-30). A background behind everything shows behind every page alike (2026-12-27). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
 
 ## Voice and words
 
@@ -142,7 +143,7 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 | Sidebar                                | `--octant-sidebar`                                      | The ground under the rail and the thread list                                                                                                              |
 | Floating                               | `--octant-floating`                                     | An explicit colour for menus and dialogs                                                                                                                   |
 | Control, hover, pressed                | `--octant-control`, `-hover`, `-pressed`                | Quiet control fill and its two steps                                                                                                                       |
-| Border, strong border, strong divider  | `--octant-border`, `-strong`, `--octant-divider-strong` | An outline button, a field, an unchecked box                                                                                                               |
+| Border, strong border, strong divider  | `--octant-border`, `-strong`, `--octant-divider-strong` | An unchecked box, and in increased contrast the edge of a button and a field                                                                               |
 | Strong text                            | `--octant-text-strong`                                  | Titles, the open tab, the selected row, a figure. Every wash is mixed from it                                                                              |
 | Primary text                           | `--octant-text-primary`                                 | Reading text, row labels, menu options                                                                                                                     |
 | Secondary text                         | `--octant-text-secondary`                               | Details, a resting tab, an idle thread's title                                                                                                             |
@@ -183,7 +184,7 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 - **A state's mark is dots**, on a grid of three by three, each state its own pattern (maintainer decision, 2026-12-30). What needs the person is the full square, whatever they are asked for. Work under way is a ring that goes round. What a request asks for, and the state of a pull request or an issue, keep their icons.
 - Held is ember, positive is green, negative is red, and in progress and neutral are ink. A run adds Queued, Starting, Interrupted, Cancelled, Stopped and Skipped, and a worker adds Idle and In review.
 - The word takes the tone's colour only for what waits on the person or went wrong. Elsewhere the glyph carries it. A row under a heading that names the state draws neither (maintainer decision, 2026-12-27).
-- Ember is the held tone and nothing else: never work under way, a changed file or a favourite. A plan that is nearly used up is held, since the person has to choose something else. No card, notice, chip or border is ember (maintainer decisions, 2026-12-07 and 2026-12-08). The one tinted chip is **Needs you** in a thread's header (maintainer decision, 2026-12-27).
+- Ember is the held tone and nothing else: never work under way, a changed file or a favourite. A plan that is nearly used up is held, since the person has to choose something else. No card, notice, chip or border is ember (maintainer decisions, 2026-12-07 and 2026-12-08). Two controls wear it: **Needs you** in a thread's header (maintainer decision, 2026-12-27), and the one answer that lets a request go on.
 - An empty, waiting or failed page draws its mark in neutral ink, whatever went wrong.
 - Lists that are cut into groups draw them in one order: Needs you, Working, Finished, Waiting, Paused, Settled. An empty group is left out, and its heading says once what its items share.
 
@@ -209,7 +210,7 @@ One **Glass** slider, from none to the thinnest coat the words on it can stand, 
 - **Floats are glass,** in the desktop app and in a browser alike: a veil of the float's own colour over a blur that also evens the light behind it (maintainer decision, 2026-12-30). The desktop window draws the blur over the page and over the system's own glass, measured the same day. A float wears the card's one hairline and no glass rim (maintainer request, 2026-12-09).
 - **The words hold over the worst page.** The veil and the light of the blur are set together, for a white page behind dark glass and a black one behind light glass, and a contract test keeps them there. Where the blur cannot be drawn, the fill is solid. Reduced transparency and increased contrast make every surface opaque. Forced colours draw system colours and a plain edge.
 
-Zen's panes and its always dark theme are in [Workspace: Zen](docs/design/workspace-presentation.md#zen).
+Zen's windows, bars and sheets wear the floats' glass with the strong hairline, since they stand on a picture. Its always dark theme is in [Workspace: Zen](docs/design/workspace-presentation.md#zen).
 
 ### Type
 
@@ -218,8 +219,8 @@ The platform's own face for the interface, and Geist Mono for code, paths and id
 | Role          | Recipe                                             | Where                                               |
 | ------------- | -------------------------------------------------- | --------------------------------------------------- |
 | Hero          | `oct-title--hero`                                  | New thread's question                               |
-| Title         | `oct-title`                                        | A page about one thing                              |
-| Page title    | `oct-page-title`                                   | Every destination and Settings page                 |
+| Page title    | `oct-page-title`                                   | A page's name, in the window's row                  |
+| Subject       | `oct-subject-title`                                | What a reader has open: a request, an issue, a note |
 | Dialog title  | `.octant-dialog__title`                            | A dialog                                            |
 | Section label | `oct-section-label`                                | A heading inside a card                             |
 | Section head  | `--oct-type-section-head`                          | A group of rows in chrome                           |
@@ -229,7 +230,7 @@ The platform's own face for the interface, and Geist Mono for code, paths and id
 | Activity line | `oct-activity-line`                                | A tool's or a step's line in a thread               |
 | Reply text    | the transcript size                                | A conversation. The person picks its size and width |
 
-- Three weights: regular for reading and names, medium for a control's label and the strong ink's titles, strong for headings. Only the large title is heavier.
+- Three weights: regular for reading and names, medium for a control's label and the strong ink's titles, strong for headings. Only New thread's question is heavier.
 - Text keeps the face's own tracking. Only display sizes are tightened (maintainer decision, 2026-12-02).
 - Text is smoothed on a dense display and left to the system on a standard one, where smoothing breaks its strokes (maintainer decision, 2026-12-26).
 - A title is never the size and weight of the text it heads. Figures that change or stand in a column are tabular. Nothing essential is under 12px at the default size.
@@ -243,19 +244,19 @@ A 4px scale, `--oct-space-1` to `--oct-space-12`. One and two pixels are for hai
 
 ### Radii
 
-| Token               | Use                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `--oct-radius-sm`   | A control, a row, a chip                                                               |
-| `--oct-radius-md`   | A container: a group, a well, a message                                                |
-| `--oct-radius-lg`   | What floats, the message box, a card that asks, an in-page card                        |
-| `--oct-radius-xl`   | A dialog                                                                               |
-| `--oct-radius-pill` | What is round: a switch, an avatar, a count, a dot, a one-line pill at a thread's foot |
+| Token               | Use                                                                       |
+| ------------------- | ------------------------------------------------------------------------- |
+| `--oct-radius-sm`   | A button, a field, a row, a chip                                          |
+| `--oct-radius-md`   | A container in a pane or a card: a well, a message, a picture             |
+| `--oct-radius-lg`   | A card, and what floats: a menu, a popover, a notice, the palette         |
+| `--oct-radius-xl`   | A dialog, and the message box with its drawer                             |
+| `--oct-radius-pill` | What is round by nature: a switch, an avatar, a count beside a tab, a dot |
 
-A part inside a control takes the control's radius less the padding between them. The window's panes are square.
+A part inside a control takes the control's radius less the padding between them. The window's panes, and all that is a full-length part of one, are square.
 
 ### Heights
 
-Controls are drawn at 20, 24, 28 or 32px, and 28 is the default. A 20px one keeps a target of 24px. A dialog's answers and menu rows are 32. Every header on the stage is `--oct-pane-header-h`, and the window row is `--oct-window-row-h`. Heights are even and grow with the interface size.
+Controls are drawn at 20, 24, 28 or 32px, and 28 is the default: a button, a field, a dialog's answer and a menu row. A 20px one keeps a target of 24px. Settings' controls are 32, and a tool's bar is 36. Every header on the stage is `--oct-pane-header-h`, and the window row is `--oct-window-row-h`. Heights are even and grow with the interface size.
 
 ### Icons
 
@@ -283,7 +284,7 @@ Provider marks are bundled, licensed artwork. They are never fetched and never e
 
 ### Lines
 
-`--octant-pane-line` parts the sidebar from the stage and one pane from the next. `--oct-hairline` divides rows and edges a card. `--oct-hairline-strong` is for a line that must be found. A shared edge is drawn once, and drawn where it takes no room. A divider's handle is wider than its line and never the accent.
+`--octant-pane-line` parts the sidebar from the stage and one pane from the next. `--oct-hairline` parts a bar from what it heads and a setting from the next, and edges a card. `--oct-hairline-strong` is for a line that must be found. A shared edge is drawn once, and drawn where it takes no room. A divider's handle is wider than its line and never the accent.
 
 ### Depth
 
@@ -356,7 +357,7 @@ One adapter for each kind of control, in `apps/web/src/ui/base`. The gallery sho
 
 ### Buttons and choices
 
-- **OctantButton, OctantIconButton.** One filled primary on a screen or in a dialog, and everything else quieter. An action with words is a button with a face or a `link`, never bare text. An icon alone has a label and a tooltip. A held button is quiet, whatever its rank, stays in the keyboard's reach and says why. Destructive is danger ink on the ordinary ground. The one filled red is a dialog's answer that cannot be undone.
+- **OctantButton, OctantIconButton.** A button is a fill and never a frame. A screen or a dialog has at most one primary, filled with the accent, and every other is one quiet fill, or words alone in a bar. An action with words is a button with a face or a `link`, never bare text. An icon alone has a label and a tooltip. A held button is quiet, whatever its rank, stays in the keyboard's reach and says why. Destructive is danger ink on that same quiet fill. The one filled red is a dialog's answer that cannot be undone. Increased contrast gives every button its edge.
 - **OctantSwitch** saves at once and shows what is true. A switch for something this computer is known to be unable to run is off as well as disabled, and its row says why. One whose choice still decides something stays live. A window that cannot tell shows the saved choice and can change it. A switch that sends something off this computer says so above it.
 - **OctantCheckbox** shows a dash when only some of what it stands for is chosen. A press then asks for the rest.
 - **OctantToggleGroup** is for two to seven choices that exclude each other. **OctantTabs** is for true page tabs. **OctantSelectField** is for a longer list. A choice that cannot be made says why in the list itself, never in a native title alone.
@@ -365,15 +366,15 @@ One adapter for each kind of control, in `apps/web/src/ui/base`. The gallery sho
 
 ### Fields
 
-`OctantField` keeps a label, a description and an error with their control. Every placeholder is the same hint ink: readable, and well under a typed value. A focused field keeps its fill. An error stands under its own field.
+`OctantField` keeps a label, a description and an error with their control. Every placeholder is the same hint ink: readable, and well under a typed value. A field is a fill with no line round it. Its edge comes with the focus, a refused value, increased contrast and forced colours, and its fill never changes. An error stands under its own field.
 
 ### OctantCard
 
-An object a person acts on as a whole. One recipe (`octant-card`) for a card, a callout and a pull request page's parts, with no coloured rail, tint or blur. A plain list, an empty state and a header are not cards.
+An object a person acts on as a whole, such as a picture in a gallery. One recipe (`octant-card`), with no coloured rail, tint or blur. A plain list, a part of a page, a notice, an empty state and a header are not cards.
 
 ### OctantDialog
 
-Three widths (`--oct-dialog-sm`, `-md`, `-lg`), one title block and one footer ([Dialogs and sheets](#dialogs-and-sheets)). Escape and a press outside close it, and a dialog that asks for written text keeps the words for the next time, as only Cancel throws them away. Focus goes back to the opener as it leaves, unless the person has moved it meanwhile. **OctantFormDialog** asks for input and starts in its first field. **OctantSheet** is for a page-sized surface with the app live behind it.
+Four widths (`--oct-dialog-sm`, `-md`, `-lg`, `-xl`), one title row and one bar of answers ([Dialogs and sheets](#dialogs-and-sheets)). Escape and a press outside close it, and a dialog that asks for written text keeps the words for the next time, as only Cancel throws them away. Focus goes back to the opener as it leaves, unless the person has moved it meanwhile. **OctantFormDialog** asks for input and starts in its first field. **OctantSheet** is for a page-sized surface with the app live behind it.
 
 ### OctantConfirmDialog
 
@@ -382,7 +383,7 @@ For an act that cannot be undone. The title is a question that names the object 
 ### Floats
 
 - **Menus** are in [Menus](#menus). **OctantPopover** starts on its first control, or on itself when that control is a choice not yet made.
-- **OctantPreviewCard** opens after a short rest of the pointer or the keyboard, can be entered, and is the only one open in the window. It stays closed while its trigger's menu is open, and the focus that menu hands back does not open it.
+- **OctantPreviewCard** lists its facts as rows, each a name, its mark and its value. It opens after a short rest of the pointer or the keyboard, can be entered, and is the only one open in the window. It stays closed while its trigger's menu is open, and the focus that menu hands back does not open it.
 - **OctantTooltip** names a control. It is never the only place an essential word appears, opens after a rest and at once by keyboard, and never covers the list it stands beside. It closes on Escape, on a press and when the pointer leaves. Focus that a click put there, or that a menu or a sheet hands back, does not open it.
 
 ### Marks
@@ -393,9 +394,9 @@ For an act that cannot be undone. The title is a question that names the object 
 
 ### OctantAlert
 
-A notice that stands in the page. Its tone is what it means: danger for something that failed, warning for something that needs the person first, success for something they asked for that is done, neutral for a fact. The tone is the mark's ink and nothing else. A notice in a tool or a pane is one line with no card. Where a live control stands beside it, that control is the retry.
+A notice that stands in the page: a mark, the words and at most one action on one line, with no card, on the edge the rows beside it start from. Its tone is what it means: danger for something that failed, warning for something that needs the person first, success for something they asked for that is done, neutral for a fact. The tone is the mark's ink and nothing else, and finished and failed wear their state's dots. Where a live control stands beside it, that control is the retry.
 
-A pane that has nothing to show, or that failed as a whole, shows one state in its middle and nothing else: a mark, one line, the reason in the person's words, and one way out. The same cause has the same words in every tool.
+A pane that failed as a whole shows one state in its middle and nothing else: a mark, one line, the reason in the person's words, and one way out. One that has nothing to show yet says so in one line. The same cause has the same words in every tool.
 
 ### OctantToast
 
@@ -410,23 +411,23 @@ The one card every ask is drawn on, in the stack [above the composer](#cards-abo
 ### Menus
 
 - **Every menu, select and right-click menu is Octant's own,** in the desktop app, a browser and on the phone's web view (maintainer decision, 2026-11-15). The code editor's text menu and the native phone app's menus are the system's.
-- **One menu row** (`ui/shadcn/menu-row.ts`) serves every list a person picks from. A choice is marked with a check at the row's end and never a fill. A menu of choices has no icons, and a menu of actions has one on every row. The keyboard and the pointer move one highlight. A pick closes the menu and gives the focus back to its button. A switch in a menu turns with Space, Enter or a click, and the menu stays open.
+- **One menu row** (`ui/shadcn/menu-row.ts`) serves every list a person picks from, 28px high, or 44 with a second line. A choice is marked with a check at the row's end and never a fill. A menu of choices has no icons, and a menu of actions has one on every row. The keyboard and the pointer move one highlight. A pick closes the menu and gives the focus back to its button. A switch in a menu turns with Space, Enter or a click, and the menu stays open.
 - **A destructive row** has danger ink and the ordinary highlight, never a red fill (maintainer request, 2026-11-16). Archive is an ordinary row, last and in a group of its own, since it can be undone.
 - **A menu fits the window.** It scrolls past the room it has and keeps a greatest width (maintainer request, 2026-11-16). It hangs a small step from its trigger and never covers it, opens to the side with room, and does not change side while open. One opened from another float stands a step in front of it.
 - **A popup the composer opens** stays inside that composer's pane. A chosen Project is a check, and a refused row gives its whole reason (maintainer request, 2026-11-16). Actions that add something stay pinned under the list.
-- **The `/`, `@` and `#` lists** float over the box and never grow it (maintainer request, 2026-11-29). They are as wide as the box, and names, descriptions and keys each keep one edge.
-- **The command palette** opens on the person's own work: what needs them, what they worked in last, the acts on the thread in front, then places. A search covers every command and every listed thread, and a thread is listed once.
+- **The `/`, `@` and `#` lists** come out of the box as its drawer and never grow it (maintainer request, 2026-11-29). Names, descriptions and keys each keep one edge.
+- **The command palette** opens on the person's own work: what needs them, what they worked in last, the acts on the thread in front, then places. Each is one line. A search covers every command and every listed thread, and a thread is listed once.
 - A long menu names its groups. One that is read at a glance has none. Meta on a lit row steps up, so it keeps its contrast.
 
 ### Window row and stage headers
 
 A thread's header starts with the Project's mark and name and the thread's title. The name is quiet and the title strong, so no sign stands between them. This computer is never named there, and another computer's mark is. It ends with the Project's actions and More (maintainer decision, 2026-12-26). When room runs short, the Project's actions fold into More one at a time, then the Project's name gives way to its mark, then the title is cut, and in a narrow header the state is its mark without its word. A mark or chip that would be cut is not drawn and keeps its place, and no control is ever clipped. Coming back is the reverse.
 
-**Several threads side by side** (maintainer decision, 2026-12-30). The thread the person is in is the one with the strong title, the controls and the whole message box. Every other has a quieter title, no buttons and a message box of [one line](#composer-row). Its Close stands in the state's place, under the pointer or the keyboard's focus. Each header ends with what its thread does, in the mark and the word of its row in the sidebar, and in the thread the person is in **Needs you** is the button that opens the decisions, with their number from two. A thread alone in its window says none of it there, since its card, its last line and the sidebar do.
+**Several threads side by side** (maintainer decision, 2026-12-30). They share the width equally until a line between them is dragged. The thread the person is in is the one with the strong title, the controls and the whole message box. Every other has a quieter title, no buttons and a message box of [one line](#composer-row). Its Close stands in the state's place, under the pointer or the keyboard's focus. Each header ends with what its thread does, in the mark and the word of its row in the sidebar, and in the thread the person is in **Needs you** is the button that opens the decisions, with their number from two. A thread alone in its window says none of it there, since its card, its last line and the sidebar do.
 
 ### One pane bar
 
-- Every tool has the same bar, on the pane's own colour: the strip of tool tabs with **Add tool** and the panel's controls, and under it the tool's own row only when it has something to put there. A tool is moved and closed from its tab.
+- Every tool has the same bar, on the pane's own colour: the strip of tool tabs with **Add tool** and the panel's controls, and under it the tool's own row only when it has something to put there. That row is one 36px bar with a line under it, and nothing in it repeats the tab's name. The tool's content runs to the panel's edges. A tool is moved and closed from its tab.
 - A tab shows its whole name or its icon alone, and never a cut word. The open tool keeps its name. Choosing, opening or closing a tab never reorders the others. Closing the open one opens its right neighbour, else its left.
 - **One tab form** (maintainer decision, 2026-12-30). A tool, a file, a thread's content and a page in the Browser are the same tab. Only the open one has a fill, the others are quiet words and no line stands between them. One in view beside the open one has a line round it. A tool's tab draws no close at rest: it comes under the pointer over the end of the name, so a row of tools never pays for buttons nobody presses. Where there is no pointer to rest, every close is drawn beside its name.
 - A tool's rows are one head: the tool's own row and what belongs under it (the Browser's pages, a find field, who is using the page) share one ground, with one line under all of it.
@@ -443,12 +444,12 @@ What each control says and does is in [Thread view](docs/design/thread-view.md).
 
 - **One box.** The prompt has its full width over one row: the plus at the left, and at the right the model with its reasoning level, access, the microphone and Send. All of it is one glass, with no line between (maintainer decisions, 2026-12-26 and 2026-12-30). It is the same in every mode, in Navigator, Zen, Side Chat and an agent's thread. A thread that is held, moving or read-only has none.
 - **The box never says where a thread runs.** Its Project, branch and folder are in its header and Environment (maintainer decision, 2026-12-30). A paired device showing a thread on a server is the exception, since it has no Environment.
-- **New thread's box** is the same box, and where the thread will run is a line under it (maintainer decisions, 2026-12-27 and 2026-12-30).
+- **New thread's box** is the same box, and where the thread will run is a tray that comes out under it (maintainer decisions, 2026-12-27 and 2026-12-30).
 - **At rest.** In a thread the person is not in, the box is one line on the same glass: the hint or the draft's first words, a paperclip while files wait with them, and the provider's mark. A press anywhere in it opens it once the press ends, and so does the keyboard's focus. The words over it stand still (maintainer decision, 2026-12-30).
 - **The row is read, and pressed only to change something.** The model's name is the reading ink, and the rest are quiet words in the meta ink. None has a resting fill. What is turned on in the plus menu stands after the plus while it is on.
 - **The context ring** is there when it has something to say: from 60% used, at a limit, or while the session compacts. Before that the plus menu has the same panel (maintainer decision, 2026-12-30).
 - **The plus** holds everything that is not the message or how the thread runs.
-- **Send** is the accent once there is something to send, and quiet before that. While a turn runs and nothing is written, Stop takes its place in the strong ink, since it ends the work. The field never holds two filled buttons.
+- **Send** is the accent once there is something to send, and quiet before that. While a turn runs and nothing is written, Stop takes its place as a quiet tile. The field never holds two filled buttons.
 - **Access is a safety fact.** Its word stands at every width, and **Full access** is danger ink.
 - **Narrow composers** follow the composer's own width. What is on becomes its glyph, then the level goes, then the model's name is cut, and in the narrowest pane the provider's mark stands for it. The access word is never cut.
 - **A suggestion** in an empty field reads as an offer. It is faded so that it cannot be taken for a draft, and the key that takes it stands after its last word (maintainer decisions, 2026-12-20, 2026-12-27 and 2026-12-30).
@@ -459,24 +460,24 @@ What each control says and does is in [Thread view](docs/design/thread-view.md).
 
 ### Page shell
 
-A list, a board, a reader and a settings page are built from `Surface`, `SurfaceHeader`, `SurfaceSection`, `surface-toolbar`, `OctantEmpty` and `SurfaceLoading`.
+A list, a board, a reader and a settings page are built from `Surface`, `SurfaceHeader`, `SurfaceTools`, `SurfaceSection`, `OctantEmpty` and `SurfaceLoading`.
 
-- **One title.** Every page's title has one size and one place, a board's and a reader's too (maintainer decision, 2026-12-27). What follows it is a fact that changes, never a sentence about the page.
-- **One order.** Title, its detail, what the page shows, how fresh that is with Refresh, then the page's actions with the filled one last (maintainer decision, 2026-12-23).
-- **One toolbar.** Search at the left, and **Filter**, **Sort** and **View** at the end. All that narrows a list is in the one Filter menu, which counts what is on. A page never sets out its filters as a row of selects (maintainer decision, 2026-12-27).
-- **One column.** List pages share one centred column. A board, and a page with a reader beside its list, take the pane's width (maintainer decision, 2026-12-26).
-- **One list.** A part of a page is a name, a count and rows on one grid. History is folded to its heading. What a row offers shows under the pointer or the focus, and always under a finger. An answer a row asks for is always shown (maintainer decision, 2026-12-27).
+- **One bar, in the window's own row** (maintainer decisions, 2026-12-23 and 2026-12-27). A page's name stands small where a thread's title does, and after it a fact that changes, never a sentence about the page. At the end come search, **Filter**, **Sort** and **View**, Refresh, and the page's actions, all of them quiet. All that narrows a list is in the one Filter menu, which counts what is on. A Project page's tabs stand in the same bar. What does not fit takes a line of its own under it.
+- **The pane is the page.** A list runs from edge to edge. Each part of it is one slim bar with its name and its count, then rows on one grid, with no line between them and an inset wash on the one that is pointed at or open. History is folded to its bar.
+- **A list and what is open from it** are two panes with one full-height line between them, and each scrolls on its own. A form that fills a pane has its answers on a bar at the pane's foot.
+- **One line of state** closes the page: how many, how much, how things stand.
+- **What a row offers** shows under the pointer or the focus, and always under a finger. An answer a row asks for is always shown (maintainer decision, 2026-12-27).
 - **Nothing says nothing.** A part with no rows is not drawn, and neither is a count of zero. When a page's first question has no rows, the header answers it ("Nothing needs you").
-- **Refresh** keeps the rows when it fails, and the header says so once with the age of what still shows. A page that is always current has none. While it reads, Refresh keeps the focus and another press does nothing.
+- **Refresh** says how old the page is in its tooltip. It keeps the rows when it fails, and the header then says so once with the age of what still shows. A page that is always current has none. While it reads, Refresh keeps the focus and another press does nothing.
 - **Back** belongs to a page opened from another page. One that the rail opens has none (maintainer decision, 2026-12-23).
-- **One edge.** Titles, search, headings and rows start on the content's left edge, and actions and times end on its right.
+- **One edge.** Marks stand on one line and the words after them on another, on every page, and actions and times end on the right.
 
 ### Settings page
 
 The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/design/settings.md).
 
-- A section is a heading, at most one short note, and rows on the page's own ground. A box is for what is not a list of rows: a preview, a set-up, a destructive group.
-- A row is its label, one sentence where the label does not say it, and its control at the end. What has a further consequence waits behind the details mark (maintainer decision, 2026-12-27). Controls of one kind share an edge. A value that differs from its default names the default.
+- A section is a heading, at most one short note, and rows on the page's own ground, with one line that closes it. A box is for what is an object of its own, such as a set-up. No line under the title explains a page, a notice or a failure is a line among the rows, and a page with nothing on it yet is one row.
+- A row is its label, one sentence where the label does not say it, and its control at the end. What has a further consequence waits behind the details mark (maintainer decision, 2026-12-27). Controls of one kind share an edge, a switch ends its row, and what else the row offers stands before it. A value that differs from its default names the default. A service's mark is bare and in the ink of its name.
 - A change that could not be saved, and a value that cannot be used, are said under the row that made them, and the message goes when the value is right.
 - What is on, trusted, protected or allowed stays readable while a section is folded. A section that holds a remembered approval, a refusal or a removed protection opens by itself. Search and deep links open the fold that holds their row and focus it (maintainer request, 2026-11-11).
 - A row that matters only while the row above it is on stands a step in and is quiet while that row is off.
@@ -486,8 +487,9 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 ### Dialogs and sheets
 
 - The title says what the dialog is for, in one place and one role, with at most one line under it.
-- The answers stand in one row at the foot: the way out first and outlined, the acting answer last and filled. They stay in view while a long dialog scrolls. A dialog with a dismissing answer has no close mark, and one without has exactly one.
+- The answers stand on one bar at the foot, with a line over it: the way out first and quiet, the acting answer last and filled. The title and the bar stay in view while a long dialog scrolls between them. A dialog with a dismissing answer has no close mark, and one without has exactly one.
 - An answer that cannot be given yet is quiet, and the foot says why.
+- What a person chooses between is rows with a radio or a check, and no box stands round an option or a group of them.
 - A dialog keeps its size while the person types or steps through it, so its answers never move.
 - A wrong or missing value gets one line under its own field, when the person leaves the field or presses the answer, and it goes as soon as the value is right. A required field that was never typed in stays quiet when left.
 - Every modal dialog dims the page once. A dialog over a dialog adds no second dimming.
@@ -516,20 +518,20 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 
 ### Cards above the composer
 
-Every card that asks the person something stands in one stack above the composer in Chat, Work and Code: a permission, a question or questionnaire, an input, a sign-in, and a proposal or offer. They are one family with one look, drawn on `OctantApprovalCard` or its parts, in one stack (`PendingRequests` on `AskStack`; maintainer decisions, 2026-12-04, 2026-12-08 and 2026-12-26). The family is neutral but for one ember mark, and changes as a whole, never one card at a time. No card and no dialog is drawn inside the composer (maintainer decision, 2026-12-03). What the composer has to say stands in [its pill](#the-composers-pill), outside the stack, because it asks nothing.
+Every card that asks the person something stands in one stack above the composer in Chat, Work and Code: a permission, a question or questionnaire, an input, a sign-in, and a proposal or offer. They are one family with one look, drawn on `OctantApprovalCard` or its parts, in one stack (`PendingRequests` on `AskStack`; maintainer decisions, 2026-12-04, 2026-12-08 and 2026-12-26). The family is neutral but for its ember mark and the answer that lets the work go on, and changes as a whole, never one card at a time. No card and no dialog is drawn inside the composer (maintainer decision, 2026-12-03). What the composer has to say stands in [its pill](#the-composers-pill), outside the stack, because it asks nothing.
 
-- **Stack.** One complete decision at a time, just above the composer and centred over it, in at most 60% of the pane's height. Long commands, options and fields scroll between the question and its answers. If the pane cannot hold even those, the whole decision scrolls together. An empty stack takes no room. On Zen's desk, where a thread's card can be lower than its request, the request has the whole card, and one line that opens the thread where that is too low for its answers ([Zen](docs/design/workspace-presentation.md#zen), 2026-12-28).
-- **Width.** Narrower than the composer and centred over it (maintainer decisions, 2026-12-23, 2026-12-26 and 2026-12-27), from one expression, `--oct-foot-width`, that follows the pane and never the window. The folded line and the composer's pill take it as their widest, and every other card between the transcript and the composer takes it as its width. The menus that `/` and `@` open belong to the box and are as wide as it.
+- **Stack.** One complete decision at a time, in at most 60% of the pane's height. The card, the bars and the lists a thread holds over its box are one drawer that comes out from behind it, a row on a row: one edge, one shadow, one line at each joint, and corners only at the top. Long commands, options and fields scroll between the question and its answers. If the pane cannot hold even those, the whole decision scrolls together. An empty stack takes no room. On Zen's desk, where a thread's card can be lower than its request, the request has the whole card, and one line that opens the thread where that is too low for its answers ([Zen](docs/design/workspace-presentation.md#zen), 2026-12-28).
+- **Width.** Narrower than the composer and centred over it (maintainer decisions, 2026-12-23, 2026-12-26 and 2026-12-27), from one expression, `--oct-foot-width`, that follows the pane and never the window. Every row of the drawer takes it: the card, its folded line, the composer's pill, and the lists they and the box open.
 - **Fold.** A chevron in the head folds the request to one line (maintainer decision, 2026-12-23): its mark, the question cut at its end, **Waiting for you**, and the place ("2 of 3") when more wait. The question's words have the room first: where they need it, **Waiting for you** leaves the line whole, never cut, and stays in the button's name. The whole line is one button that opens the card again on what the person had half written. Only the person folds it: Escape, a new request and an answer elsewhere never do. The line has no answer and no cross, so a folded request is still waiting, and the sidebar, the thread's header and Inbox keep saying that it needs the person. More requests change the count, which is said aloud, and the line stays folded. The card is open again whenever the thread is opened again. The note field folds away with the card and keeps what is written in it. Folding and opening never move the composer. Folding moves the keyboard to the line, and opening moves it to the card's head, never to an answer.
 - **Navigation.** Start with the first card in document order. A provider's approvals and questions come before Browser requests, sign-ins, tool approvals, proposals and offers, followed by the pane's own requests from leads, workers and children. Earlier insertions keep the current request selected. When it settles, show the next request at its position or the preceding one at the end. Keep other cards mounted with their drafts, hidden from view, keyboard navigation and assistive technology.
 - **Material.** The message box's own glass, edge and shadow (`--octant-foot-glass`, `--octant-foot-blur`; maintainer decision, 2026-12-30), so a thread's foot is one material. What is drawn or scrolls behind it comes through as colour and never as words, and its quiet ink is the secondary one, which reads over any picture. Its answers, its chosen rows and its lines are washes of the ink. It is opaque under reduced transparency, increased contrast and forced colours. It enters with a short fade, off under reduced motion. Increased contrast draws the strong border and forced colours draw a `CanvasText` edge. An artifact's forms keep the page's card fill and a reading width, and its export dialog draws these parts on its own surface without request navigation.
-- **Head.** The first line is the question itself. Where the well under it holds the call, the question is words alone ("Run this command?", "Change this file?", "Run this command outside the sandbox?") and never the call again (maintainer decision, 2026-12-30). An agent's own title for the call stays, since it says more. The folded line has no well, so it still names the call. One mark leads every kind, the ember dots of everything that waits for the person. It is the card's only colour, and a screen reader reads the kind's name. All that stands under the question starts on the question's edge, and in a narrow card on the card's own. When several requests wait, **Previous request** and **Next request** stand around a count such as "1 of 3", each disabled at its end. Who asks (a child's task, connection, model and folder) is one line under the question, cut at its end with the whole in its tooltip. A screen reader hears "1 of 3 waiting on you", distinct from progress within a questionnaire. The stack is a group named **Waiting on you** in each pane.
+- **Head.** The first line is the question itself. Where the well under it holds the call, the question is words alone ("Run this command?", "Change this file?", "Run this command outside the sandbox?") and never the call again (maintainer decision, 2026-12-30). An agent's own title for the call stays, since it says more. The folded line has no well, so it still names the call. One mark leads every kind, the ember dots of everything that waits for the person. A screen reader reads the kind's name. All that stands under the question starts on the question's edge, and in a narrow card on the card's own. When several requests wait, **Previous request** and **Next request** stand around a count such as "1 of 3", each disabled at its end. Who asks (a child's task, connection, model and folder) is one line under the question, cut at its end with the whole in its tooltip. A screen reader hears "1 of 3 waiting on you", distinct from progress within a questionnaire. The stack is a group named **Waiting on you** in each pane.
 - **Reason and well.** One line under the question says why it asks. A command, path, script or proposed entry sits in one recessed well, wraps and stays selectable. Commands and scripts have a Copy button that copies the full text even when it is folded after three lines. Show all expands the text and Show less folds it again.
 - **Foot.** On a line of its own over the answers, only context the request carries, such as a child's run, connection and folder, a worker's name with Open worker, a sign-in's privacy line with Keep for, or who receives a secret answer.
 - **Tail.** In a thread, the composer lends the shown card its note field (a running lead's notes) as the card's last row, so a person meets one field there and not two (maintainer decision, 2026-12-18). It leaves with the card, and with nothing to say it takes no room. The queue stays [a pill](#the-composers-pill) while a card asks.
-- **Answers.** One button family in three ranks (maintainer decision, 2026-12-26): the way out (Deny, Dismiss, Back) first and quiet at the question's edge on every card, a longer-lived grant after it, and the one answer that proceeds last and strongest at the other edge. Name a longer-lived grant's scope, even when no one-call answer exists. Only a one-call grant is the strongest answer to a tool call. An answer that cannot be given yet (Submit before a choice) looks held (maintainer decision, 2026-12-18). When space is tight, pair Deny and Allow once on the first row and give each longer choice its own row below. Long labels wrap. Reading and Tab order stay the same at every width: the way out, further choices in their original order, the one-call answer.
+- **Answers.** One button family in three ranks (maintainer decision, 2026-12-26), on one bar with a line over it: the way out (Deny, Dismiss, Back) first and apart at the question's edge, a longer-lived grant after it, and the one that proceeds last. All are the same quiet tile, and only the one that proceeds is ember. Name a longer-lived grant's scope, even when no one-call answer exists. Only a one-call grant is the strongest answer to a tool call. An answer that cannot be given yet (Submit before a choice) looks held (maintainer decision, 2026-12-18). When space is tight, pair Deny and Allow once on the first row and give each longer choice its own row below. Long labels wrap. Reading and Tab order stay the same at every width: the way out, further choices in their original order, the one-call answer.
 - **Focus and reading.** A new request never takes focus. Explicit navigation moves focus to the new card's head. Enter never grants access. Space activates the focused permission button. Enter in a written answer field keeps the form's submit behaviour, and a question's number keys 1–9 choose without sending. The card is a named group or its own form or section. Hide the mark from assistive technology and put the well and fields ahead of the answers. Read errors aloud as they appear below the foot.
-- **Question card** (maintainer request, 2026-11-29). Compact, so a set of questions does not fill the window. One at a time, the title is the question shown. All at once, it names the set and says how many are answered. Shown all at once, every question also starts with its own place ("1 of 2"), before its short header, since the next one can lie below the edge the list scrolls at (maintainer decision, 2026-12-30). Each option is one row with no edge of its own: the number key that picks it, its words, its description, and once chosen a wash and a check. Shown all at once, its own radio or box says that it is chosen. A description reads on every state of the row. The written answer and the comment wait behind a quieter row (**Other…**, **Anything to add?**) that opens a field of one line, growing to about three. One switch shows the set **One at a time** or **All at once**. One at a time, Back and Next reach every question, with a count ("2 of 3") beside them and Send answers at the end (maintainer decision, 2026-12-20: a row of step dots read as a loading sign). A screen reader hears "Question 2 of 3", so it is not taken for the card's place, and each step's announcement. A step does not animate. Increased contrast draws a strong line round a chosen row, and forced colours draw it in `Highlight`.
+- **Question card** (maintainer request, 2026-11-29). Compact, so a set of questions does not fill the window. One at a time, the title is the question shown. All at once, it names the set and says how many are answered. Shown all at once, every question also starts with its own place ("1 of 2"), before its short header, since the next one can lie below the edge the list scrolls at (maintainer decision, 2026-12-30). Each option is one row with no edge of its own: the number key that picks it, its words, its description, and once chosen a wash and a check. **Recommended** is one quiet word beside an option's name. A choice that is confirmed on a button of its own fills its number with the check. Shown all at once, an option's own radio or box says that it is chosen. A description reads on every state of the row. The written answer and the comment wait behind a quieter row (**Other…**, **Anything to add?**) that opens a field of one line, growing to about three. One switch shows the set **One at a time** or **All at once**. One at a time, Back and Next reach every question, with a count ("2 of 3") beside them and Send answers at the end (maintainer decision, 2026-12-20: a row of step dots read as a loading sign). A screen reader hears "Question 2 of 3", so it is not taken for the card's place, and each step's announcement. A step does not animate. Increased contrast draws a strong line round a chosen row, and forced colours draw it in `Highlight`.
 - **Phone** (maintainer request, 2026-12-15). The card uses the phone's own controls and is exactly as wide as the composer's box, and what a request leaves behind starts on the same edge (maintainer request, 2026-12-23). The request arrows and count stand in the card's head. A question's context is shown once. One question counter opens a list of steps, with **Show all** alongside, and the last step offers **Add a comment** when supported. While the person writes an answer, the choices fold and the message composer is hidden, so the prompt, the field and the next action have room. Buttons fit their labels and wrap as text grows, with touch targets of at least 44pt on iOS and 48dp on Android. A simple permission pairs **Deny** and **Allow once** when they fit. With more choices, keep the reading order above and give each its own row. See [Phone questions and approvals](docs/design/thread-view.md#plan-access-asks).
 - **Once answered.** A sign-in leaves one quiet line at the end of the conversation (Saved securely, Declined) until its turn ends. An answered question leaves its summary in the transcript.
 
@@ -537,13 +539,13 @@ Every card that asks the person something stands in one stack above the composer
 
 Everything a composer has to say about its thread or about sending is one line in one place (maintainer decision, 2026-12-23). It asks nothing, so it is never in the stack of cards, and nothing at a thread's foot is a second card.
 
-- **One shape** (`.thread-pill`) for every one-line thing at a thread's foot, the folded request among them: round ends, the message box's glass, one hairline, as wide as its words and never wider than a card there. The tone is the glyph's ink and nothing else.
-- **It shows the most serious message:** why Send is held, then a failure, a warning, a fact. A count says how many wait behind it. The popover holds every message whole with all it offers, so the box never moves for a second one.
+- **One shape** (`.thread-pill`) for every one-line thing at a thread's foot, the folded request among them: a bar of the drawer, 34px high, with its mark and words from the left and what can be pressed at the right. The tone is the glyph's ink and nothing else.
+- **It shows the most serious message:** why Send is held, then a failure, a warning, a fact. A count says how many wait behind it. The list that comes out of the bar holds every message whole with all it offers, so the box never moves for a second one.
 - **Words.** The first ones name what happened to what ("Couldn't attach forecast.mov"), and the reason follows. A failed turn that stands in the transcript is not said again in the pill (maintainer decision, 2026-12-25). It is still announced once, and a failure that no turn there tells stays in the pill.
-- **Controls.** At most one safe action, a cross and a chevron. An answer that grants access stands only in the popover, under the whole text, and opening the popover never puts the keyboard on it.
-- **What the thread has in hand** is a row of short pills over the box (maintainer decision, 2026-12-26): its workers, the agents a turn started, how far down its task list it is, what an idle thread waits on, and the queue. Each opens its list in the middle over the box. An agent's or a worker's row leads with its provider's mark, then its name with what it does under it, and ends with how long it has run and its state. A pill whose work is over leaves. **Stop all** asks once more in the list's own foot, with the focus on Cancel. A pill has the ember mark only while something in its list waits for the person.
+- **Controls.** At most one safe action, a cross and a chevron. An answer that grants access stands only in the list, under the whole text, and opening the list never puts the keyboard on it.
+- **What the thread has in hand** is a row of short pills on one bar over the box (maintainer decision, 2026-12-26): its workers, the agents a turn started, how far down its task list it is, what an idle thread waits on, and the queue. Each opens its list out of that bar. An agent's or a worker's row leads with its provider's mark, then its name with what it does under it, and ends with how long it has run and its state. A pill whose work is over leaves. **Stop all** asks once more in the list's own foot, with the focus on Cancel. A pill has the ember mark only while something in its list waits for the person.
 - **The queue's pill** says how many messages wait, or why a held queue waits with one **Resume**. It stays while a card asks.
-- **The note's pill** is the field for a note to a lead that works. It is as wide as its hint until it is used, so it does not read as a second message box (maintainer decision, 2026-12-25). While a card asks, the field is a row of that card.
+- **The note's pill** is the field for a note to a lead that works. It is one bar with a quiet hint, so it does not read as a second message box (maintainer decision, 2026-12-25). While a card asks, the field is a row of that card.
 - **Aloud.** Each message is announced once, as it comes. A message behind the count stays readable to a screen reader.
 
 ### A dictation in the pill's place
@@ -552,7 +554,7 @@ While a composer's microphone runs, its own line stands in the pill's place, and
 
 ### Empty, loading and whole-window states
 
-`OctantEmpty` is the only empty state. It says one thing: what is missing, what will show there, and at most one action that starts the first one.
+`OctantEmpty` is the only empty state. It says in one line what is missing, with at most one action that starts the first one.
 
 - A page with nothing on it is that state alone, at one height on every page. Search and filters appear once there is something to filter.
 - A list or a column in a page with other content is one line where its rows would be.
@@ -566,15 +568,15 @@ While a composer's microphone runs, its own line stands in the pill's place, and
 What a thread shows is in [Thread view](docs/design/thread-view.md).
 
 - **A reply** is bare prose on the reading measure. **The person's message** is a quiet bubble at the trailing edge.
-- **A message the person did not write** is one line in the pill's shape at the leading edge, with the name cut before the first words are (maintainer decision, 2026-12-25). It opens in place and keeps its width.
-- **Tool calls** are one quiet card for each run of them, each call one line: what it does, what it worked on, how long it took (maintainer decision, 2026-12-26). A call that finishes swaps one glyph and moves nothing. Finished ones fold to one sentence that says what they did.
-- **Cards in a reply** (the files changed, an agent, a receipt) are the same card at the column's width. A request that waits on the person is never one of them.
+- **A message the person did not write** is one line on a quiet fill at the leading edge, with the name cut before the first words are (maintainer decision, 2026-12-25). It opens in place and keeps its width.
+- **Tool calls** are plain lines with no box round them, each call one line: what it does, what it worked on, how long it took (maintainer decision, 2026-12-26). A call that finishes swaps one glyph and moves nothing. Finished ones fold to one sentence that says what they did.
+- **What a reply leaves behind** has three forms, all at the column's width (`components.css`): a card with a head, rows and answers (`.reply-card`), one row for a thing that was made (`.made-row`), and one line for a remark (`.reply-note`). An artifact is its name over its document in one quiet frame. A request that waits on the person is never one of them.
 - **A link in reading text** is `.reading-link`. The accent marks a choice and never a link. **A reference** (a pull request, an issue, a thread) is unboxed in a sentence, with its glyph in its state's colour, and in the prompt it is a chip that the caret treats as one unit.
 - **The turn rail** marks each turn at the pane's edge and previews it.
 
 ### Lists and rows
 
-- Rows are lines on one grid and never cards. A row is a name, at most one quiet line under it, and what places it at the end. Trailing facts keep a column each, so marks and times stand under each other and nothing moves when a figure changes.
+- Rows stand on one grid and are never cards. Only Settings draws a line between them, since a row there holds a control. A row is a name, at most one quiet line under it, and what places it at the end. Trailing facts keep a column each, so marks and times stand under each other and nothing moves when a figure changes.
 - **A name keeps its room.** What follows it on its line takes what the name leaves.
 - What appears on a row when it is pointed at uses a place that was kept for it.
 - **A page that compares facts down a column** is one table, `surface-table`, with the shared cells in `surface/SurfaceTableCells.tsx` (maintainer request, 2026-11-25). The head names the columns once. A cell with nothing to report is a dash with its reason for a screen reader. In a narrow pane the least important columns leave first.
@@ -585,11 +587,18 @@ Every share and every chart is one drawing: small squares on whole pixels (maint
 
 - **A share is a row of dots with its figure in words beside it.** What there is stands in ink, stronger near a limit. A limit that is spent shows its empty room in the held tone, so nothing left never looks like all of it. No reading is one thin line of dots, never an empty meter.
 - **Readings over time are columns of dots,** whole at the top, where the value is read, and thinner towards the foot. A chart with more readings than columns keeps the highest of each, so a short peak never falls out.
+- **A page of figures** opens on up to four large ones in columns, with a line between them.
 - **A chart has one scale,** with a few round figures at its end and none for zero. Two measures of one kind stand over and under one line. Never two scales in one chart.
 - **Ink first.** A meter or a chart of one thing is ink. Hue tells the parts of a whole apart, always with a legend, and a check does where the ink alone cannot.
 - **Unknown is never zero.** A zero has a mark on the line, a time nobody reported is a dotted gap, and a value known only in part dissolves at its top.
 - **The reading under the pointer or the keyboard** is said in words where a figure already stands, and nothing moves for it. A chart's readings are also a table, or its name says them.
 - **In forced colours** a meter keeps an outline, and every mark is drawn in the system's text colour.
+
+### Requests, issues and changes
+
+- **A list of pull requests or issues** fills its page until one is opened, which then stands beside it. The open one is a document: its title, one line of facts, and one column without frames. Whether it can merge, and Merge, stand at its foot.
+- **A change** has two washes, one for added and one for removed lines, and marks the changed words in the line's own ink. A comment stands under its line, starting where the code starts.
+- **A finding's** kind and place are plain words, and only one that blocks is in colour.
 
 ### Tabs and segmented choices
 
@@ -597,14 +606,20 @@ Every share and every chart is one drawing: small squares on whole pixels (maint
 
 ### Home with the drawn ground
 
-- **New thread** is the question, the box under it, and the line of where and how the thread runs. Nothing else stands there but the one row a new Code thread offers its templates behind, and nothing below the question moves when something is added to it.
-- **Home** is flat: headings over rows that thin lines divide (maintainer decision, 2026-12-23). A section with nothing in it takes no space, and no number is drawn at zero.
-- **The landscape** is a picture in dots behind the message box, taller under a start screen's words and a quiet Home's (maintainer decisions, 2026-12-23 and 2026-12-30). Its light comes up behind a card that asks and goes down when it is answered, so the thread that waits is the one place where the sun is up. A person can choose another ground, or one behind every page. The kinds and their controls are in [Application ground](docs/design/application-ground.md).
+- **New thread** is the question, the box under it, and the box's tray of where and how the thread runs. Nothing else stands there but the one row a new Code thread offers its templates behind, and nothing below the question moves when something is added to it.
+- **Home** is flat (maintainer decision, 2026-12-23). Beside each other stand what the person has to do and how things go, with one line of state under both. A part with nothing in it takes no space, and no number is drawn at zero.
+- **The landscape** is a picture in dots (maintainer decision, 2026-12-30). It fills a start screen and a quiet Home, calm where the words stand, and small things in it move there. In a thread it is a low, still band behind the message box. Its light comes up behind a card that asks and goes down when it is answered, so the thread that waits is the one place where the sun is up. A person can choose another ground, or one behind every page. The kinds and their controls are in [Application ground](docs/design/application-ground.md).
 - **Rules for every ground.** It is drawn behind the content and hidden from assistive technology. It takes no pointer and answers no click, stops while it is out of sight, and waits for idle time. Text never sits on it bare: what stands on it has a veil or the foot's glass. Reduced motion holds a still frame, and increased contrast turns it off.
 
 ### Guided tour
 
-A card beside the real control, which wears an accent ring. Nothing else dims, and the card never covers a request that waits for an answer. It shows the control as it is, says which step it is once, and has Back, Next and Close. Escape closes it and the arrows step. When it is offered is in [Workspace: Guided tour](docs/design/workspace-presentation.md#guided-tour).
+A small panel beside the real control, which wears an accent ring: a title, one sentence, and a bar with the step's place, Back and Next. Nothing else dims, and the panel never covers a request that waits for an answer. Escape closes it and the arrows step. When it is offered is in [Workspace: Guided tour](docs/design/workspace-presentation.md#guided-tour).
+
+### The phone, the desktop's own windows and shared pages
+
+- **The phone** draws the same state marks, landscapes and cards that ask. Its navigation, sheets, switches and text sizes are the system's.
+- **A window the desktop app draws itself,** such as a failed start, has a dialog's form: its name, its content, then the answers on a bar with the way out first.
+- **A shared page** follows the reader's light or dark, and asks the network for nothing more.
 
 ## Enforcement
 

@@ -2108,7 +2108,7 @@ providers' own history on this computer, with cost. **Requests** shows the
 requests and tokens Octant counted itself. **Turn health** shows how turns went.
 In Settings the three are tabs in the page's bar, with the tab's own tools at
 its end, and each opens on its figures in columns parted by hairlines, on an
-880px column (maintainer decision, 2026-12-31). The last column holds what is
+880px column. The last column holds what is
 left of the plan where a provider has reported it: the account closest to
 running out, a meter for each window, from the reading the app already has.
 Spending and Requests stay separate. Requests and Turn health cover the Projects
