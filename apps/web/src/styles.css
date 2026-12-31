@@ -3833,10 +3833,10 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   min-width: 0;
 }
 
-/* Panel tabs (Files, Browser pages, the dock's tool row) share one recipe: a
-   28px tab in the control radius with a 14px leading mark, a label at the text
-   size in the regular weight, and a 16px close that always keeps its slot. The open tab has the raised control
-   fill and the primary ink; the others are secondary ink with a hover fill. */
+/* Every tab of the stage is one recipe: a thread's own strip, the tools, the
+   Browser's pages and Files' open files. A tab is its mark and its name. Only
+   the open one is filled. The others are bare, in the meta ink, and take a wash
+   under the pointer. */
 .content-tab,
 .panel-tabs {
   --oct-tab-gap: calc(var(--oct-space-1) * 1.5);
@@ -3848,71 +3848,95 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   flex: none;
   min-width: 0;
   height: 28px;
-  max-width: 214px;
+  max-width: 216px;
   gap: 0;
   align-items: center;
   padding: 0;
-  /* A tab at rest is still a tab: a quiet wash of the ink in the tab's shape
-     and the secondary ink. Bare text beside one filled tab read as a label
-     and a link, not as a row of tabs. */
-  color: var(--oct-fg-2);
-  background: var(--oct-fill-4);
+  color: var(--oct-meta);
+  background: transparent;
   border-radius: var(--oct-radius-sm);
 }
 .content-tab:hover {
   color: var(--oct-fg);
-  background: var(--oct-fill-2);
+  background: var(--oct-wash-hover);
 }
 /* A press on the tab itself (its first child spans it), not on its close. */
 .content-tab:has(> :first-child:active) {
   background: var(--oct-wash-pressed);
 }
 
-/* The open tab is clearly filled, in the strong ink, with no tinted ring. */
+/* The open tab is filled, in the strong ink, with no ring round it. */
 .content-tab:has([role="tab"][aria-selected="true"]) {
   color: var(--oct-fg-strong);
-  background: var(--oct-fill-1);
+  background: var(--oct-wash-selected);
 }
+/* The tab's button spans the whole tab, with the × laid over its end, so the
+   keyboard's focus edge goes round the tab and not round its name alone. The
+   end of the button is the ×'s room, so nothing moves as it comes and goes. */
 .content-tab > .content-tab__select {
+  flex: 1 1 auto;
   height: 28px;
   min-height: 28px;
   min-width: 0;
-  max-width: 180px;
+  max-width: none;
+  justify-content: flex-start;
   gap: var(--oct-tab-gap);
-  padding: 0 var(--oct-tab-gap) 0 var(--oct-tab-pad);
+  padding: 0 calc(var(--oct-space-1) * 7) 0 var(--oct-tab-pad);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
   transform: none;
 }
+.content-tab > .content-tab__select:last-child {
+  padding-inline-end: var(--oct-tab-pad);
+}
 .content-tab > .content-tab__close {
-  width: 16px;
-  min-width: 16px;
-  height: 16px;
-  min-height: 16px;
-  margin-right: var(--oct-space-2);
+  --oct-rail-button-h: 20px;
+  position: absolute;
+  top: calc(50% - 10px);
+  right: var(--oct-space-1);
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  min-height: 20px;
   padding: 0;
   opacity: 0;
   transform: none;
 }
 .content-tab:hover > .content-tab__close,
-.content-tab:focus-within > .content-tab__close,
-.content-tab:has([aria-selected="true"]) > .content-tab__close {
+.content-tab > .content-tab__close:focus-visible,
+.content-tab:not(.content-tab--tool):has(> .content-tab__select:focus-visible)
+  > .content-tab__close,
+.content-tab:not(.content-tab--tool):has([aria-selected="true"]) > .content-tab__close {
   opacity: 1;
+}
+/* A tool's tab is its mark and its name with the same room on both sides. Its ×
+   comes under the pointer, over the end of the name, which fades out from under
+   it, and the tab keeps its width. A key that moves along the tools leaves every
+   name whole, and Delete closes one. */
+.content-tab--tool > .content-tab__select {
+  padding-inline-end: var(--oct-tab-pad);
+}
+.content-tab--tool:is(:hover, :has(> .content-tab__close:focus-visible)):has(> .content-tab__close)
+  .content-tab__label {
+  mask-image: linear-gradient(to left, transparent var(--oct-space-4), var(--oct-fg) 32px);
+}
+.content-tab--tool:is(:hover, :has(> .content-tab__close:focus-visible)):has(> .content-tab__close)
+  .content-tab__busy {
+  opacity: 0;
 }
 /* Unsaved edits: a dot stands in the close slot until the tab is pointed at or
    focused, when the close takes its place. Both stay in the slot, so nothing
    moves. */
 .content-tab__dirty {
   position: absolute;
-  top: 50%;
-  right: 13px;
+  top: calc(50% - 3px);
+  right: calc(var(--oct-space-1) + 7px);
   width: 6px;
   height: 6px;
   background: var(--oct-fg);
   border-radius: var(--oct-radius-pill);
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-50%);
 }
 .content-tab[data-dirty="true"]:not(:hover):not(:focus-within) > .content-tab__dirty {
   opacity: 1;
@@ -3992,20 +4016,11 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 .panel-tabs::-webkit-scrollbar {
   display: none;
 }
-/* The conversation and tool strips leave an equal inset inside the header.
-   Pages inside a tool keep the smaller tab above. */
+/* A thread's own strip shares its width between its tabs. A tool's tab is as
+   wide as its whole name. */
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
   flex: 0 1 216px;
   min-width: 88px;
-  max-width: 216px;
-  height: var(--oct-workspace-tab-h);
-  color: var(--oct-fg-2);
-  background: transparent;
-  border-radius: var(--oct-radius-sm);
-  /* The tab's own button spans the whole chip, with the × laid over its end,
-     so the shared keyboard focus edge outlines the whole tab: on the label
-     alone it boxed the title and left the × outside. */
-  position: relative;
 }
 /* Reserve space for the current title first. The strip scrolls once the
    other tabs reach their minimum, keeping the mark and close reachable. */
@@ -4019,37 +4034,15 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   min-width: 0;
   --oct-wash-selected: var(--workspace-tool-selected);
 }
-:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
-  color: var(--oct-fg);
-  background: var(--oct-wash-hover);
-}
-:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:has(> :first-child:active) {
-  background: var(--oct-wash-pressed);
-}
 
-/* In view beside the open one (the other half of the side panel's split), or
-   picked to be: a step between a plain tab and the open one. */
-.workspace-content-tabs .content-tab[data-selected="true"],
-.side-panel-bar__tabs .content-tab[data-shown="true"] {
+/* In view beside the open one (the other half of a split, the second of two
+   pages), or picked to be: a line round the tab, and no fill. */
+.content-tab:is([data-shown="true"], [data-beside="true"], [data-selected="true"]):not(
+    :hover,
+    :has([aria-selected="true"])
+  ) {
   color: var(--oct-fg);
-  background: var(--oct-wash-hover);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
-}
-:is(.workspace-content-tabs, .side-panel-bar__tabs)
-  .content-tab:has([role="tab"][aria-selected="true"]) {
-  color: var(--oct-fg-strong);
-  background: var(--oct-wash-selected);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
-}
-:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
-  flex: 1 1 auto;
-  height: var(--oct-workspace-tab-h);
-  min-height: var(--oct-workspace-tab-h);
-  max-width: none;
-  padding: 0 var(--oct-space-8) 0 var(--oct-space-2);
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  line-height: var(--oct-line-chrome);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
 }
 .workspace-content-tabs .content-tab__select > :is(svg, .workspace-pane__provider) {
   flex: none;
@@ -4068,38 +4061,6 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 :root[data-octant-style="colour"] .environment-link[aria-current="true"] > .environment-tile {
   color: var(--oct-accent-fg);
 }
-/* A small break between neighbouring idle tools keeps their labels distinct.
-   A selected, hovered or dragged tab already has a visible edge. */
-.side-panel-bar__tabs
-  .content-tab:not(:hover, :has([aria-selected="true"]), [data-shown="true"])
-  + .content-tab:not(
-    :hover,
-    :has([aria-selected="true"]),
-    [data-shown="true"],
-    [data-drop]
-  )::after {
-  position: absolute;
-  left: -2px;
-  height: var(--oct-icon-md);
-  border-left: 1px solid var(--oct-hairline);
-  content: "";
-  pointer-events: none;
-}
-:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__close {
-  width: 22px;
-  min-width: 22px;
-  height: 24px;
-  min-height: 24px;
-  margin: 0;
-  position: absolute;
-  top: 50%;
-  right: var(--oct-space-1);
-  transform: translateY(-50%);
-}
-.side-panel-bar__tabs .content-tab > .content-tab__close {
-  width: 24px;
-  min-width: 24px;
-}
 .workspace-content-tabs .content-tab__busy {
   margin-left: 0;
 }
@@ -4117,8 +4078,15 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   padding-inline: 2px;
   background: transparent;
 }
+/* Nothing brings the × on a touch screen, so it stands beside every name. */
 @media (hover: none) {
   .content-tab > .content-tab__close {
     opacity: 1;
+  }
+  .content-tab--tool > .content-tab__select:not(:last-child) {
+    padding-inline-end: calc(var(--oct-space-1) * 7);
+  }
+  .content-tab--tool:has(> .content-tab__close) .content-tab__label {
+    mask-image: none;
   }
 }

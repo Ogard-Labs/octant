@@ -944,21 +944,20 @@ describe("the side panel's stylesheet", () => {
     expect(rail?.[2]).toMatch(/background:\s*transparent/);
   });
 
-  it("aligns tool and thread tabs while reserving room for the close button", () => {
+  it("draws one tab everywhere: only the open one is filled, and its close never moves it", () => {
     const selected = ruleBody(
       sharedStylesheet,
       '.content-tab:has([role="tab"][aria-selected="true"])',
     );
-    expect(selected).toMatch(/background:\s*var\(--oct-fill-1\)/);
+    expect(selected).toMatch(/background:\s*var\(--oct-wash-selected\)/);
     expect(selected).not.toMatch(/box-shadow/);
-    expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/background:\s*var\(--oct-fill-4\)/);
-    expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/height:\s*28px/);
-    // Browser pages keep the smaller tab. Only the two top strips align.
+    const rest = ruleBody(sharedStylesheet, ".content-tab");
+    expect(rest).toMatch(/background:\s*transparent/);
+    expect(rest).toMatch(/height:\s*28px/);
+    expect(rest).toContain("max-width: 216px;");
     const paneTab = ":is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab";
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+216px/);
-    expect(ruleBody(sharedStylesheet, paneTab)).toContain("max-width: 216px;");
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*88px/);
-    expect(ruleBody(sharedStylesheet, paneTab)).toContain("height: var(--oct-workspace-tab-h);");
     const sidePanelTab = ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab");
     // A tool tab is as wide as its whole name, up to the shared 216px.
     expect(sidePanelTab).toContain("width: auto;");
@@ -968,23 +967,23 @@ describe("the side panel's stylesheet", () => {
         '.workspace-content-tabs .content-tab:has([aria-selected="true"])',
       ),
     ).toContain("flex-shrink: 0.25;");
-    expect(
-      ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab > .content-tab__close"),
-    ).toContain("width: 24px;");
-    // The close sits above the tab button. Its width and inset must fit
-    // inside the label's reserved end padding even when a tool is narrow.
-    expect(ruleBody(sharedStylesheet, `${paneTab} > .content-tab__select`)).toContain(
-      "padding: 0 var(--oct-space-8) 0 var(--oct-space-2);",
+    // The close stands over the tab's own button, 20px wide and 4px from its
+    // edge, so it fits in the 28px a name leaves free at its end.
+    expect(ruleBody(sharedStylesheet, ".content-tab > .content-tab__select")).toContain(
+      "padding: 0 calc(var(--oct-space-1) * 7) 0 var(--oct-tab-pad);",
     );
-    const close = ruleBody(sharedStylesheet, `${paneTab} > .content-tab__close`);
-    expect(close).toContain("width: 22px;");
+    const close = ruleBody(sharedStylesheet, ".content-tab > .content-tab__close");
+    expect(close).toContain("position: absolute;");
+    expect(close).toContain("width: 20px;");
     expect(close).toContain("right: var(--oct-space-1);");
-    // The long selector wraps onto two lines in the formatted sheet.
-    expect(
-      sharedStylesheet.match(
-        /:is\(\.workspace-content-tabs, \.side-panel-bar__tabs\)\s+\.content-tab:has\(\[role="tab"\]\[aria-selected="true"\]\)\s*\{([^}]*)\}/,
-      )?.[1],
-    ).toMatch(/box-shadow:\s*inset 0 0 0 1px/);
+    // A tool's tab keeps the same room on both sides. Its close comes over the
+    // end of the name, which fades out from under it.
+    expect(ruleBody(sharedStylesheet, ".content-tab--tool > .content-tab__select")).toContain(
+      "padding-inline-end: var(--oct-tab-pad);",
+    );
+    expect(sharedStylesheet).toMatch(
+      /\.content-tab--tool:is\([^{]*\.content-tab__label \{\s*mask-image: linear-gradient\(to left, transparent/,
+    );
     expect(ruleBody(dockStylesheet, ".side-panel-tab")).toBe("");
     expect(dockStylesheet).not.toMatch(/\.side-panel-tab\s*>\s*\.content-tab__select/);
     // Bottom hairlines retract 1px from vertical pane seams so intersections never double-brighten.

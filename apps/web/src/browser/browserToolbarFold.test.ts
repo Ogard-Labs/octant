@@ -5,6 +5,7 @@ import {
   BROWSER_BUTTON_WIDTH,
   BROWSER_COUNTED_BUTTON_WIDTH,
   foldedTrailing,
+  profileNameFits,
   type BrowserToolbarTrailing,
   type BrowserToolbarTrailingItem,
 } from "./browserToolbarFold";
@@ -77,6 +78,17 @@ describe("which trailing icons the Browser toolbar folds into More", () => {
     // The name shrinks first, so the profile counts as its icon.
     const named = [item("hold"), item("profile", 106)];
     expect(foldedTrailing({ rowWidth: 354, visible: named, moreHasItems: true }).size).toBe(0);
+  });
+
+  it("draws the profile's name whole or not at all, as the address needs the room", () => {
+    const others = [BROWSER_BUTTON_WIDTH];
+    expect(profileNameFits({ rowWidth: 320, others, name: "Private" })).toBe(false);
+    expect(profileNameFits({ rowWidth: 480, others, name: "Private" })).toBe(true);
+    // A long name asks for the 16 letters it is drawn with, never for all of it.
+    expect(profileNameFits({ rowWidth: 480, others, name: "Shop administrator (staging)" })).toBe(
+      true,
+    );
+    expect(profileNameFits({ rowWidth: undefined, others, name: "Private" })).toBe(true);
   });
 
   it("applies only the count limit while the width is unknown", () => {

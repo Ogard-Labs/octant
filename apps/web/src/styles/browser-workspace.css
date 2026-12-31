@@ -39,6 +39,21 @@
   box-shadow: inset 0 0 0 2px var(--oct-accent);
 }
 
+/* The toolbar and what stands under it (the pages' tabs, or the line that says
+   an agent is at work) are one head: one ground, and one line under all of it. */
+.browser-workspace__head {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
+}
+
+/* The find row under it is one more row of the same head and draws the line. */
+.browser-workspace__head[data-find="open"] {
+  box-shadow: none;
+}
+
 /* Keep widths and gaps in step with browserToolbarFold so the address
    retains 120px even with a page open in a 280px tile. */
 .browser-workspace__chrome {
@@ -50,9 +65,6 @@
   height: var(--oct-pane-header-h);
   box-sizing: border-box;
   padding: 0 var(--oct-space-2);
-  border-bottom: 0;
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
-  background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
 }
 
 .browser-workspace__navigation {
@@ -62,23 +74,7 @@
   flex: none;
   height: 28px;
   width: 90px;
-  justify-content: center;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  box-shadow: none;
-}
-
-.browser-workspace__navigation > button {
-  position: relative;
-  border-radius: var(--oct-radius-sm);
-}
-
-.browser-workspace__navigation > button:last-child::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  height: 12px;
-  border-left: 1px solid var(--oct-hairline);
+  justify-content: space-between;
 }
 
 .browser-workspace__chrome > .shell-icon-button,
@@ -139,15 +135,14 @@
 }
 
 /* The profile, Private included, names itself beside its icon, in
-   the meta ink and size the dock's cards use for the same fact. The button
-   gives up its words before the address gives up width: they shorten with an
-   ellipsis and the icon stays. */
+   the meta ink and size the dock's cards use for the same fact. Where the
+   address needs the room the name goes whole (`profileNameFits`) and the icon
+   stays; only a name past 16 letters ends in an ellipsis. */
 .browser-workspace
   .browser-workspace__chrome
   > .shell-icon-button.browser-workspace__profile--named {
   display: inline-flex;
   width: auto;
-  flex: 0 1 auto;
   gap: 0;
   align-items: center;
   /* Subtract the button border from the inset to keep the icon centred. */
@@ -157,11 +152,12 @@
 
 .browser-workspace__profile-name {
   min-width: 0;
+  max-width: 16ch;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
-  text-indent: var(--oct-space-1);
+  text-indent: calc(var(--oct-space-1) * 1.5);
   white-space: nowrap;
 }
 
@@ -171,25 +167,30 @@
   margin: 0;
 }
 
-/* Focus belongs to the whole field, including its connection mark. */
+/* The address is one filled field from the history buttons to the profile. The
+   focus edge belongs to the whole field, its connection mark included, so the
+   border is there at rest without a colour. */
 .browser-workspace__field {
   display: flex;
   flex: 1 1 0;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 120px;
-  max-width: 720px;
   height: 28px;
   box-sizing: border-box;
-  margin-inline: auto;
-  padding: 0 var(--oct-space-3);
+  padding: 0 calc(var(--oct-space-1) * 2.5);
   color: var(--oct-fg);
-  /* The shared field's wash and hairline (`oct-field`), as Files' filter and
-     the pull requests' search draw it: a white box with an outline here was
-     the one field of its own among the tools. */
-  border-width: 1px;
-  border-style: solid;
+  background: var(--oct-fill-3);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
+}
+
+.browser-workspace__field:hover {
+  background: var(--oct-fill-2);
+}
+
+html[data-octant-increased-contrast="true"] .browser-workspace__field {
+  border-color: var(--octant-border-strong);
 }
 
 .browser-workspace__field:focus-within {
@@ -218,8 +219,8 @@
 
 .browser-workspace__mark {
   display: grid;
-  width: var(--oct-icon-lg);
-  height: var(--oct-icon-lg);
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
   flex: 0 0 auto;
   place-items: center;
 }
@@ -243,13 +244,46 @@
 
 .browser-workspace__address-preview {
   position: absolute;
-  top: 50%;
-  right: 0;
-  left: 0;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
+  white-space: nowrap;
   pointer-events: none;
-  transform: translateY(-50%);
+}
+
+/* The host keeps its width before the page's part has any, and where even it
+   does not fit its start gives way. */
+.browser-address__scheme {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.browser-address__host {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+}
+
+.browser-address__rest {
+  min-width: 0;
+  flex: 1 1 0;
+  color: var(--oct-meta);
+}
+
+.browser-address__rest > .middle-truncated-text__head {
+  flex: 0 99 auto;
+  min-width: 2ch;
+}
+
+.browser-address__rest > .middle-truncated-text__tail {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
 }
 
 .browser-workspace__address:not(:focus-within) input {
@@ -437,8 +471,7 @@
 
 /* Glass keeps the underlying sheet visible around controls. */
 .shell--material-translucent .browser-workspace,
-.shell--material-translucent .browser-workspace__chrome,
-.shell--material-translucent .browser-page-row {
+.shell--material-translucent .browser-workspace__head {
   background: transparent;
 }
 
@@ -625,17 +658,17 @@
 }
 
 /* An agent uses the only page: one line under the toolbar says so and holds
-   the way to take the page over. */
+   the way to take the page over. It is as high as the pages' row, so the page
+   does not move when a second one opens. */
 .browser-workspace__agent-line {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
-  min-height: var(--oct-pane-header-h);
+  min-height: 36px;
   box-sizing: border-box;
-  padding-inline: var(--oct-space-3) var(--oct-space-2);
-  background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
+  padding-inline: calc(var(--oct-space-1) * 4.5) var(--oct-space-2);
+  color: var(--oct-fg-2);
 }
 
 .browser-workspace__agent-line > p {
@@ -661,17 +694,14 @@
 .browser-page-row {
   display: flex;
   min-width: 0;
+  height: 36px;
   align-items: center;
   gap: var(--oct-space-1);
   padding-inline: var(--oct-space-2);
-  color: var(--oct-muted);
-  background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
-  box-shadow: inset 0 -1px var(--octant-pane-line, var(--oct-border-soft));
 }
 
 .browser-page-row > .panel-tabs {
   height: 36px;
-  width: max-content;
   flex: 0 1 auto;
   gap: inherit;
   padding: 0;
@@ -681,58 +711,20 @@
   display: none;
 }
 
+/* A page's tab is as wide as its title, and gives way before the row scrolls. */
 .browser-page-row .content-tab {
-  /* An auto width measures just the title, before the close gets its slot. */
-  width: 176px;
   flex: 0 1 auto;
-  min-width: 112px;
-  max-width: 176px;
+  min-width: 88px;
 }
 
-.browser-page-row .content-tab:not(:hover, :has([aria-selected="true"])) {
-  background: transparent;
-}
-
+/* One step under the tool's own tab, which stands over the pages. */
 .browser-page-row .content-tab:has([role="tab"][aria-selected="true"]) {
-  min-width: max(112px, calc(4em + 56px));
-  background: var(--oct-wash-selected);
-  box-shadow: none;
-}
-
-/* The page beside the one in front: a line round its tab, no fill. */
-.browser-page-row .content-tab[data-beside="true"]:not(:hover) {
-  color: var(--oct-fg);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
+  flex-shrink: 0.25;
+  background: var(--oct-fill-2);
 }
 
 @container browser-workspace (max-width: 438px) {
   .browser-page-row {
     padding-inline: var(--oct-space-1);
   }
-
-  .browser-page-row .content-tab {
-    min-width: 88px;
-  }
-}
-
-.browser-page-row .panel-tabs .content-tab > .content-tab__close {
-  --oct-rail-button-h: 24px;
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
-  margin-right: var(--oct-space-1);
-}
-
-.browser-page-row .content-tab > .content-tab__select {
-  padding-inline-start: var(--oct-space-2);
-  padding-inline-end: var(--oct-space-1);
-  gap: var(--oct-tab-gap);
-  font-size: var(--oct-type-row-label);
-  line-height: var(--oct-line-snug);
-  min-width: 0;
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  max-width: none;
 }

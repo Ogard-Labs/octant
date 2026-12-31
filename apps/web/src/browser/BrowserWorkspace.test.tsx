@@ -399,6 +399,18 @@ describe("BrowserWorkspace", () => {
     expect(styles).toMatch(/\.browser-page-row > \.panel-tabs \{[^}]*height:\s*36px/);
     expect(field).toMatch(/min-width:\s*120px/);
     expect(field).toMatch(/height:\s*28px/);
+    // One line stands under the whole head, and none between its rows.
+    const head = styles.match(/\.browser-workspace__head \{([^}]*)\}/)?.[1] ?? "";
+    expect(head).toMatch(/box-shadow:\s*inset 0 -1px 0/);
+    for (const row of [
+      "browser-workspace__chrome",
+      "browser-page-row",
+      "browser-workspace__agent-line",
+    ]) {
+      const body = styles.match(new RegExp(`\\n\\.${row} \\{([^}]*)\\}`))?.[1] ?? "";
+      expect(body).toMatch(/height:/);
+      expect(body).not.toMatch(/box-shadow|border-bottom/);
+    }
   });
 
   it("reattaches the authoritative current thread context without renderer-local identity", async () => {
@@ -1186,7 +1198,7 @@ describe("BrowserWorkspace", () => {
         Array.from(servers.querySelectorAll("button"), (row) => row.getAttribute("aria-label")),
       ).toEqual(["Open Vite · web at localhost:5173", "Open Next.js at localhost:3000"]);
 
-      fireEvent.click(screen.getByRole("button", { name: "Open next at localhost:3000" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open Next.js at localhost:3000" }));
       await waitFor(() =>
         expect(browser.create).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -1407,6 +1419,55 @@ describe("BrowserWorkspace", () => {
     });
     expect(screen.getByLabelText("Secure HTTPS")).toBeInTheDocument();
     expect(screen.queryByLabelText("Not secure HTTP")).not.toBeInTheDocument();
+  });
+
+  it("names the open page's host first, and takes the whole address on the first click", async () => {
+    const browser = client();
+    vi.mocked(browser.inspectThread).mockResolvedValueOnce({
+      status: "running",
+      threadId: threadId as any,
+      context: context as any,
+      observation: {
+        contextId: context.contextId,
+        actionId: context.actionId,
+        correlationId: context.correlationId,
+        authority,
+        url: "https://shop.example/orders/1042?tab=history",
+        observedAt: "2026-07-27T20:01:00.000Z",
+        stale: false,
+      },
+      evidence: [],
+    } as any);
+    render(
+      <BrowserWorkspace
+        client={browser}
+        tab={{
+          kind: "browser",
+          id: "90000000-0000-4000-8000-000000000017" as any,
+          mode: "work",
+          title: "Browser",
+          threadId: threadId as any,
+        }}
+      />,
+    );
+    await screen.findByLabelText("Secure HTTPS");
+    const address = screen.getByRole<HTMLInputElement>("textbox", { name: "Browser URL" });
+    const atRest = () => document.querySelector(".browser-workspace__address-preview");
+    expect(atRest()?.querySelector(".browser-address__host")).toHaveTextContent("shop.example");
+    expect(atRest()).toHaveTextContent("shop.example/orders/1042?tab=history");
+    // The field itself holds the whole address, which the first click takes.
+    expect(address).toHaveValue("https://shop.example/orders/1042?tab=history");
+    const person = userEvent.setup();
+    await person.click(address);
+    expect([address.selectionStart, address.selectionEnd]).toEqual([0, address.value.length]);
+    // The next click puts the caret where it is pressed.
+    await person.pointer({ target: address, offset: 8, keys: "[MouseLeft]" });
+    expect([address.selectionStart, address.selectionEnd]).toEqual([8, 8]);
+    // A text that is only written is no page's address yet, and is drawn as it is written.
+    await person.clear(address);
+    await person.type(address, "http://other.example/a");
+    expect(atRest()).toHaveTextContent("http://other.example/a");
+    expect(atRest()?.querySelector(".browser-address__host")).toBeNull();
   });
 
   it("renders the host-owned screenshot preview inside the Browser tab", async () => {

@@ -104,8 +104,8 @@ waits for the person. When titles coincide, the tooltip, accessible tab name and
 close action include the kind. Every artifact's tab reads its own name, and one
 kept from another thread names that thread in its tooltip ("Search flow · from the
 thread Weekly signups"). A tab picked for side by side (Cmd/Ctrl- or Shift-click)
-reads as picked and not as open. Close controls keep their place, appear on hover
-or keyboard focus, and stay visible on touch devices. A Files tab with unsaved edits
+reads as picked and not as open. Every tab in the window has [one form](../../DESIGN.md#one-pane-bar). Close controls
+appear on hover or keyboard focus, stand on the open tab, and stay visible on touch devices. A Files tab with unsaved edits
 shows a dot and asks Save, Don't save or Cancel before it closes. Dock tool tabs
 follow [Side panel tabs](#side-panel-tabs).
 
@@ -1121,7 +1121,9 @@ whatever its pages (see **The Browser's pages** below): each Terminal session a
 tab ("Terminal", then "Terminal 1", "Terminal 2" while there are several), each pull
 request opened beside the thread a tab named `#N` with its title as tooltip (**Review** is for
 local diff review), and
-every other tool one tab named for the tool. A pull request opened with
+every other tool one tab named for the tool. A tool's tab draws its close under
+the pointer only, over the end of the name, which fades beneath it; the keyboard closes
+with Delete, and a touch screen draws every close beside its name. A pull request opened with
 `Open as a tab` is a standalone `code-pr` tab in the workspace, with or without a
 Code thread in view. A tool tab shows its whole name or its icon alone, with the
 name as its tooltip and accessible name, and can be dragged from anywhere. The selected tool
@@ -1697,7 +1699,14 @@ A control appears only when it applies:
   action, Dock on the Zen desk and Stop this Browser session, each only when it
   applies; the menu is absent when it would be empty.
 
-When the bar is too narrow, controls move into More one at a time under the same name, a status as a
+The address takes the rest of the row. At rest it says whose page it is in the strong ink and
+the rest of the address quieter, and it leaves out `https://`. `http://` stays, except on this
+computer. The host is always the page's real one: what stands before an `@` is never drawn as it.
+When there is no room the host keeps its end and the path gives way first. The first
+click takes the whole address, so typing replaces it, and dragging still marks a part.
+
+When the bar is too narrow, the profile's name goes first, whole, and leaves its icon. Then
+controls move into More one at a time under the same name, a status as a
 first line there, and the profile's choices, its cookie import and its sign-out go last. Back,
 forward, reload and the address always stay.
 

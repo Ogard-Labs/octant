@@ -286,7 +286,7 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
                     <GripVertical aria-hidden="true" className="content-tab__grip" size={16} />
                   </i>
                 )}
-                <span>{tool.label}</span>
+                <span className="content-tab__label">{tool.label}</span>
                 {props.busy?.get(tool.id) === undefined ? null : (
                   <span
                     aria-label={props.busy.get(tool.id)}
@@ -311,7 +311,7 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
               items={items}
               key={tool.id}
               onValueChange={(value) => props.onMenuAction?.(tool.id, value)}
-              triggerClassName="dock-tool-strip__tab content-tab"
+              triggerClassName="dock-tool-strip__tab content-tab content-tab--tool"
             >
               {tab}
             </OctantContextMenu>

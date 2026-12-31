@@ -16,6 +16,8 @@ export interface BrowserToolbarTrailingItem {
 
 /** The address keeps at least this much width. */
 export const BROWSER_ADDRESS_MIN_WIDTH = 120;
+/** Below this the profile gives its name's room to the address and keeps its icon. */
+export const BROWSER_ADDRESS_NAMED_WIDTH = 160;
 /** Most trailing icons the row draws besides the page buttons and the More menu. */
 export const BROWSER_TRAILING_LIMIT = 3;
 
@@ -27,6 +29,11 @@ const INSETS = 16;
 const HISTORY_WIDTH = 3 * 28 + 6;
 /** The extensions button with the agent's count beside its icon. */
 export const BROWSER_COUNTED_BUTTON_WIDTH = 44;
+
+// A profile's name in the meta size, up to the 16 letters browser-workspace.css draws.
+const PROFILE_NAME_LETTERS = 16;
+const PROFILE_LETTER_WIDTH = 7;
+const PROFILE_NAME_INSETS = 8;
 
 /** The address field's width when controls of these widths (the More menu included) follow it. */
 export function addressWidth(rowWidth: number, trailing: ReadonlyArray<number>): number {
@@ -42,9 +49,8 @@ export function addressWidth(rowWidth: number, trailing: ReadonlyArray<number>):
  * puts them side by side takes its place, so neither pushes another icon out
  * by count.
  * The profile is last, so it folds only when nothing else is left to fold and
- * the floor still fails. Its name shrinks with an ellipsis before anything
- * folds, so it counts as its icon's width. An unknown width only applies the
- * limit.
+ * the floor still fails. Its name goes before anything folds, so it counts as
+ * its icon's width. An unknown width only applies the limit.
  */
 export function foldedTrailing(options: {
   readonly rowWidth: number | undefined;
@@ -69,4 +75,20 @@ export function foldedTrailing(options: {
     folded.add(candidate.id);
   }
   return folded;
+}
+
+/**
+ * Whether the profile says its name beside its icon. The name is drawn whole or
+ * not at all: a letter and a half of "Private" says less than the icon alone.
+ */
+export function profileNameFits(options: {
+  readonly rowWidth: number | undefined;
+  /** The other controls drawn after the address, the More menu included. */
+  readonly others: ReadonlyArray<number>;
+  readonly name: string;
+}): boolean {
+  if (options.rowWidth === undefined) return true;
+  const letters = Math.min(options.name.length, PROFILE_NAME_LETTERS);
+  const named = BROWSER_BUTTON_WIDTH + PROFILE_NAME_INSETS + letters * PROFILE_LETTER_WIDTH;
+  return addressWidth(options.rowWidth, [...options.others, named]) >= BROWSER_ADDRESS_NAMED_WIDTH;
 }

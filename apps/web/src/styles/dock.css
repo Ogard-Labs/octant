@@ -331,9 +331,10 @@
   max-width: min(12rem, calc(100% - 42px));
 }
 
-/* The shared tab recipe does not shrink, so a long label ("Android emulator")
-   beside the overflow count pushed its close button under the count. In the
-   dock the tab gives way and its label ellipsizes instead. */
+/* The shared tab does not shrink, so a long name ("Android emulator") beside
+   the overflow count ran under it. In the bottom panel the tab gives way and
+   its name ends in an ellipsis instead. Every open tool names itself there:
+   icons alone left two terminals to be told apart by hovering. */
 .dock-tool-strip .dock-tool-strip__tab {
   flex: 0 1 auto;
 }
@@ -342,32 +343,9 @@
   flex-shrink: 0.25;
 }
 
-.dock-tool-strip .dock-tool-strip__tab > .content-tab__select {
-  flex: 0 1 auto;
-}
-
-.side-panel-tab[data-side-panel-tab="terminal"] [aria-selected="false"] .content-tab__label,
-.dock-tool-strip__select[data-dock-tab="terminal"][aria-selected="false"] > span {
-  color: color-mix(in srgb, var(--oct-fg-2) 60%, var(--oct-fg));
-}
-
 /* A tool shown in a tile reads in the full ink without being the selected tab. */
 .dock-tool-strip__tab:has([data-shown="true"]) {
   color: var(--oct-fg);
-}
-
-.dock-tool-strip__select > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Every open tool names itself, as a browser's tabs do. Icon-only tabs beside
-   the one open tool left two tools of the same kind (two terminals) and a
-   Browser beside a Terminal to be told apart by hovering; a long name gives
-   way to an ellipsis instead, and the dock now opens wide enough for names. */
-.dock-tool-strip .dock-tool-strip__tab > .dock-tool-strip__select {
-  max-width: 14rem;
 }
 
 .dock-tool-strip__select > svg {
@@ -903,7 +881,7 @@
    context menu or the keyboard. */
 .side-panel-bar__tabs .content-tab[data-face="icon"] {
   flex: none;
-  width: var(--oct-workspace-tab-h);
+  width: 28px;
   min-width: 0;
 }
 
@@ -1648,33 +1626,14 @@
   background: var(--oct-accent);
 }
 
-/* In a narrow bar a tab's label shrinks and ellipsizes, and its close mark
-   stays whole and clear of the next tab and the New page button. The select
-   was shrink-0, so the tab's box shrank around it and the close mark ran under
-   the button beside it. */
+/* In a narrow bar a tab gives way, and its name ends in an ellipsis before the
+   room its close keeps. */
 .dock-tile__lead .panel-tabs {
   gap: var(--oct-space-1);
 }
 
 .dock-tile__lead .panel-tabs > .content-tab {
   flex: 0 1 auto;
-}
-
-.dock-tile__lead .panel-tabs > .content-tab > .content-tab__select {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.dock-tile__lead .panel-tabs > .content-tab > .content-tab__select > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dock-tile__lead .panel-tabs > .content-tab > .content-tab__close {
-  flex: none;
 }
 
 /* A header's icon control: the 28px ghost face with the 16px drawing, as

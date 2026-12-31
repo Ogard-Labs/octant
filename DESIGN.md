@@ -425,6 +425,8 @@ A thread's header starts with the Project's mark and name and the thread's title
 
 - Every tool has the same bar, on the pane's own colour: the strip of tool tabs with **Add tool** and the panel's controls, and under it the tool's own row only when it has something to put there. A tool is moved and closed from its tab.
 - A tab shows its whole name or its icon alone, and never a cut word. The open tool keeps its name. Choosing, opening or closing a tab never reorders the others. Closing the open one opens its right neighbour, else its left.
+- **One tab form** (maintainer decision, 2026-12-30). A tool, a file, a thread's content and a page in the Browser are the same tab. Only the open one has a fill, the others are quiet words and no line stands between them. One in view beside the open one has a line round it. A tool's tab draws no close at rest: it comes under the pointer over the end of the name, so a row of tools never pays for buttons nobody presses. Where there is no pointer to rest, every close is drawn beside its name.
+- A tool's rows are one head: the tool's own row and what belongs under it (the Browser's pages, a find field, who is using the page) share one ground, with one line under all of it.
 - When the controls do not fit they fold into one More menu before any state the tool reports about itself does. Folded state is said whole in that menu, and More then carries the worst tone among it.
 - A bar never shrinks and nothing covers it. The content under it scrolls inside itself.
 - A switch between views of one thing is a segmented choice, not a tab. A tablist takes arrows, Home and End, and a middle click, Delete, Backspace or Cmd+W closes a tab that can be closed. A tab with unsaved edits shows a dot.

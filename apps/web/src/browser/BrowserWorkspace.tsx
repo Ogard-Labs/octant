@@ -100,7 +100,6 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { moveFocusOut } from "../lib/moveFocusOut";
 import { isApplePlatform } from "../platform";
 import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -156,6 +155,7 @@ import {
   BROWSER_BUTTON_WIDTH,
   BROWSER_COUNTED_BUTTON_WIDTH,
   foldedTrailing,
+  profileNameFits,
   type BrowserToolbarTrailing,
   type BrowserToolbarTrailingItem,
 } from "./browserToolbarFold";
@@ -165,6 +165,7 @@ import {
   webHostnameOf,
   writeRememberedProfileChoice,
 } from "./browserProfileCopy";
+import { BrowserAddressAtRest } from "./BrowserAddressAtRest";
 import { makeBrowserToolAction, normalizeBrowserUrl, openingViewport } from "./browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import { useHeadlessPageWatch } from "./useHeadlessPageWatch";
@@ -442,6 +443,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const reopenKeyNow = useRef(reopenKey);
   reopenKeyNow.current = reopenKey;
   const addressInput = useRef<HTMLInputElement>(null);
+  const addressTaken = useRef(false);
   // Whichever box the page is, or will be, drawn in; a page opens at its size.
   const pageArea = useRef<HTMLElement | null>(null);
   const holdPageArea = useCallback((element: HTMLElement | null) => {
@@ -2553,6 +2555,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const canSignOut =
     !taskProfileApplies && props.client.manageProfiles !== undefined && shownProfile !== "private";
   const profilesProjectId = scope?.authority.projectId ?? threadProjectId;
+  const profileNamed = profileNameFits({
+    rowWidth: chromeWidth,
+    others: [
+      ...trailing
+        .filter((item) => item.id !== "profile" && !folded.has(item.id))
+        .map((item) => item.width),
+      ...(baseMoreItems.length > 0 || folded.size > 0 ? [BROWSER_BUTTON_WIDTH] : []),
+    ],
+    name: browserProfileLabel(shownProfile, accounts),
+  });
   const pageProfile = storedProfile ?? storedProfileFor(shownProfile, profilesProjectId);
   const summaryOf = (profile: StoredBrowserProfile): BrowserProfileSummary => ({
     profile,
@@ -2804,7 +2816,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // Two pages side by side share one toolbar and one row: the page in front
   // draws both in the head over the two, and the other draws neither.
   const toolbar = (
-    <>
+    <div
+      className="browser-workspace__head"
+      data-find={findShown && pair === undefined ? "open" : undefined}
+    >
       <header
         className="browser-workspace__chrome"
         ref={chrome}
@@ -2850,7 +2865,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             )}
           </OctantIconButton>
         </div>
-        <div className="browser-workspace__field oct-field">
+        <div className="browser-workspace__field">
           {committedAddress === undefined ? null : (
             <span
               aria-label={addressSecurityLabel}
@@ -2879,6 +2894,18 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 aria-describedby={activeContext ? undefined : startNoteId}
                 ref={addressInput}
                 onChange={(event) => setUrl(event.target.value)}
+                onClick={(event) => {
+                  // The address at rest leaves words out, so a caret put by the
+                  // first click would stand beside the letter that was pressed.
+                  // That click takes the whole address, unless it marked a part.
+                  if (!addressTaken.current) return;
+                  addressTaken.current = false;
+                  const field = event.currentTarget;
+                  if (field.selectionStart === field.selectionEnd) field.select();
+                }}
+                onPointerDown={(event) => {
+                  addressTaken.current = document.activeElement !== event.currentTarget;
+                }}
                 placeholder={
                   chromeWidth !== undefined && chromeWidth < 328 ? "Address" : "Enter an address"
                 }
@@ -2887,11 +2914,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 unstyled
                 value={url}
               />
-              <MiddleTruncatedText
-                ariaHidden
-                className="browser-workspace__address-preview"
-                value={url}
-              />
+              <BrowserAddressAtRest committed={url === committedAddress} value={url} />
             </span>
           </form>
         </div>
@@ -2966,6 +2989,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           disabled={profileDisabled}
           folded={folded.has("profile")}
           iconOnly
+          named={profileNamed}
           {...(taskProfileApplies ? { label: "Default browser profile for this thread" } : {})}
           onChange={(choice) => void chooseProfile(choice)}
           profile={shownProfile}
@@ -3074,7 +3098,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {takeOverButton}
         </div>
       ) : null}
-    </>
+    </div>
   );
 
   return (

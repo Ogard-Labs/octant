@@ -24,7 +24,11 @@ export function MiddleTruncatedText(props: {
       ) : (
         <>
           <span className="middle-truncated-text__head">{props.value.slice(0, split)}</span>
-          <span className="middle-truncated-text__tail">{props.value.slice(split)}</span>
+          {/* Laid out from the right, so its start gives way, and read from the
+              left: without its own direction "1042?tab=1" was drawn as "tab=1?1042". */}
+          <span className="middle-truncated-text__tail">
+            <bdi dir="ltr">{props.value.slice(split)}</bdi>
+          </span>
         </>
       )}
     </span>
