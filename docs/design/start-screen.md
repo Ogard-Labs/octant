@@ -1152,7 +1152,8 @@ section holds every pin.
 
 **Customize Home** offers **Add a widget** and **Done**, and **Reset** while the
 order is the person's own. Focus goes to Done on the way in and back to
-Customize Home on the way out.
+Customize Home on the way out. The page's foot says that Home shows a section
+when it has something in it.
 
 Every section stands in its column while the page is arranged; one with nothing
 in it says why in its one empty sentence. What a section holds stays in view but
@@ -1204,8 +1205,9 @@ to Add.
 
 **Yours** lists personal widgets and pinned artifact blocks and offers **Make a
 widget**. **Octant** lists built-in widgets. Each group puts the widgets still
-available to add first. A widget shows a small picture of itself, its name, a
-short description and **Add**, or that it is on Home. The picture is drawn from
+available to add first, under the bar a page's part has. A widget shows a small
+picture of itself on the one quiet ground it has, its name, a short description
+and **Add**, or that it is on Home. The picture is drawn from
 words Octant ships and never from the person's own data. **Delete** in Yours
 removes a personal widget from both Yours and Home. Search matches a widget's
 name, read label or source. **Clear search** empties the field and keeps focus
