@@ -406,7 +406,8 @@ See [Coordinators](workspace.md#coordinators).
 lines its layout lists; Fit each thread leaves a line out when it is empty for that
 thread, and does not open one for the provider's mark alone. A thread in no Project says
 **No Project**. The computer goes by the name the window gives it: a server Project's
-alias, the remote computer's name or this computer's. A thread with no state shows its age
+alias, the remote computer's name or this computer's, without the ending its network adds
+("Studio", not "Studio.local"). A thread with no state shows its age
 alone. Selecting a row, and a thread that starts or stops being in a state, never changes a
 row's height or moves the rows under it. A branch explicitly enabled in older preferences
 stays beside the computer. A line a person arranged themselves keeps their order.

@@ -4996,7 +4996,7 @@ describe("ProjectSidebarSection row property visibility", () => {
   it("leads with the Project in the list, over the title, this computer and linked work, while keeping the Project tree compact", async () => {
     const user = userEvent.setup();
     render(
-      <HostNetworkNameContext.Provider value="Studio">
+      <HostNetworkNameContext.Provider value="Studio.local">
         <ProjectSidebarSection
           {...sidebarProps()}
           threads={[{ ...checkoutThread, runningSubagentCount: 2 }]}
@@ -5015,7 +5015,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     const row = screen.getByRole("button", { name: /Planning/ });
     expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h$/);
     expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/^Planning$/);
-    expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/^Studio.*2.*#12/);
+    expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/^Studio(?!\.).*2.*#12/);
     expect(treeRow).not.toHaveTextContent("Studio");
     expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
       "data-forge-state",

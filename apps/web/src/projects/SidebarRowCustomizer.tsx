@@ -4,7 +4,7 @@ import {
   type SidebarRowPreviewThread,
 } from "../settings/SidebarRowLayoutDialog";
 import { threadRowActivity, type ThreadNavigationItem } from "../shell/navigationModel";
-import { useHostNetworkName } from "../platform";
+import { useHostShortName } from "../platform";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { projectThreadRowKey } from "./projectThreadGrouping";
 import { threadRowAgeFact } from "./ProjectThreadList";
@@ -50,7 +50,7 @@ export function useSidebarRowPreviewThreads(
 ): ReadonlyArray<SidebarRowPreviewThread> {
   const serverProjects = useServerCodeProjects();
   const clockFormat = useTimestampFormat();
-  const localName = useHostNetworkName();
+  const localName = useHostShortName();
   const listed = threads.filter((thread) => thread.shelf === undefined);
   return listed.slice(0, 6).map((thread): SidebarRowPreviewThread => {
     const id = projectThreadRowKey(thread);
@@ -88,7 +88,7 @@ export function useSidebarRowPreviewThreads(
       projectName,
       environment:
         remoteHost === undefined
-          ? { label: localName ?? "This computer", kind: "local" }
+          ? { label: localName, kind: "local" }
           : { label: remoteHost, kind: "remote" },
       ...(thread.checkoutChip === undefined ? {} : { checkout: thread.checkoutChip }),
       ...(pullRequest === undefined ? {} : { pullRequest }),
