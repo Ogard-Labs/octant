@@ -19,11 +19,9 @@ import {
   Circle,
   CircleHelp,
   Clock,
-  Search,
   Shield,
   ShieldCheck,
   ShieldX,
-  Wrench,
   X,
 } from "../ui/icons";
 import type { IconComponent } from "../ui/icons";
@@ -53,9 +51,8 @@ import { SentMessageLines } from "./SenderMessage";
 import "./turn-activity-quiet.css";
 import {
   callTimingLabel,
-  countToolKinds,
+  finishedToolCallsSentence,
   thinkingDurationLabel,
-  toolCallsAccessibleName,
   toolDisplayName,
   toolKind,
   toolPreview,
@@ -85,7 +82,6 @@ import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
   settledActivityRuns,
   groupActivityRows,
-  settledTurnActivitySummary,
   type ActivityItem,
   type RunningCommand,
   type TurnActivity,
@@ -342,18 +338,17 @@ function StatusMark(props: { readonly icon: IconComponent | "running" | undefine
   return <Icon aria-hidden="true" className="turn-activity__status-icon" size={16} />;
 }
 
-/** The kinds a collapsed group names before it says "+n" for the rest. */
-const GROUP_KINDS_SHOWN = 4;
-
 function rowKindIcon(row: DisclosureRow): IconComponent {
   return row.kind === "tool" ? TOOL_KIND_ICONS[toolKind(row.toolName)] : Bot;
 }
 
-type PublishedToolRow = Extract<TurnActivityRow, { kind: "tool" }> & {
+type ToolRow = Extract<TurnActivityRow, { kind: "tool" }>;
+
+type PublishedToolRow = ToolRow & {
   readonly published: NonNullable<Extract<TurnActivityRow, { kind: "tool" }>["published"]>;
 };
 
-type RoutineToolRow = Extract<TurnActivityRow, { kind: "tool" }> & {
+type RoutineToolRow = ToolRow & {
   readonly routine: NonNullable<Extract<TurnActivityRow, { kind: "tool" }>["routine"]>;
 };
 
@@ -384,22 +379,23 @@ function displayRow(row: TurnActivityRow, mask: (text: string) => string): TurnA
 /** Disclosure ids beside the rows', which are always `kind:id` and cannot collide. */
 const THINKING_ID = "thinking";
 
-/** Only a file-like argument or summary belongs in a fold. A result such as
- * "Updated pane" and a command's output are not filenames. */
-function activityFiles(rows: ReadonlyArray<TurnActivityRow>): string | undefined {
-  const files = new Set<string>();
-  for (const row of rows) {
-    if (row.kind !== "tool") continue;
-    const kind = toolKind(row.toolName);
-    if (kind !== "read" && kind !== "edit") continue;
-    const given = (row.argument ?? row.summary)?.trim();
-    const path = given?.replace(/^[A-Za-z]+:\s+/, "");
-    if (!path || /[\r\n]/.test(path)) continue;
-    const name = path.split(/[\\/]/).at(-1);
-    // An argument, or what follows "Read:", is a path even with spaces in it.
-    const file = row.argument !== undefined || path !== given ? /^\S.*\.[\w-]+$/ : /^\S+\.[\w-]+$/;
-    if (name && (name !== path || file.test(name))) files.add(name);
-  }
+/** The file a call read or changed. Only a file-like argument or summary is
+ * one: a result such as "Updated pane" and a command's output are not. */
+function activityFile(row: ToolRow): { readonly path: string; readonly name: string } | undefined {
+  const kind = toolKind(row.toolName);
+  if (kind !== "read" && kind !== "edit") return undefined;
+  const given = (row.argument ?? row.summary)?.trim();
+  const path = given?.replace(/^[A-Za-z]+:\s+/, "");
+  if (!path || /[\r\n]/.test(path)) return undefined;
+  const name = path.split(/[\\/]/).at(-1);
+  // An argument, or what follows "Read:", is a path even with spaces in it.
+  const file = row.argument !== undefined || path !== given ? /^\S.*\.[\w-]+$/ : /^\S+\.[\w-]+$/;
+  return name && (name !== path || file.test(name)) ? { path, name } : undefined;
+}
+
+/** The first files of a fold by name, and how many more there are. */
+function activityFiles(rows: ReadonlyArray<ToolRow>): string | undefined {
+  const files = new Set(rows.flatMap((row) => activityFile(row)?.name ?? []));
   if (files.size === 0) return undefined;
   const rest = files.size > 2 ? ` +${files.size - 2}` : "";
   return [...files].slice(0, 2).join(", ") + rest;
@@ -915,14 +911,14 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   };
 
   function renderFold(rows: ReadonlyArray<TurnActivityRow>, id: string) {
-    const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
-    const files = activityFiles(rows);
-    const kindCounts = countToolKinds(toolNames);
-    // One kind is all of the calls, counted already; the kind with no icon of
-    // its own would only repeat the line's.
-    const onlyKind = kindCounts.length === 1 ? kindCounts[0]?.kind : undefined;
-    const summary = settledTurnActivitySummary({ rows, reasoning: "" });
-    const groupName = toolNames.length === 0 ? summary : toolCallsAccessibleName(toolNames);
+    const calls = rows.filter((row) => row.kind === "tool");
+    const files = activityFiles(calls);
+    const summary =
+      calls.length === 0
+        ? `${rows.length} ${rows.length === 1 ? "task" : "tasks"}`
+        : finishedToolCallsSentence(
+            calls.map((row) => ({ toolName: row.toolName, file: activityFile(row)?.path })),
+          );
     const open = disclosures.isOpen(
       id,
       // A run of reads opened while it ran keeps open as its calls fold.
@@ -941,44 +937,18 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       >
         <summary
           aria-expanded={open}
-          aria-label={groupName}
+          aria-label={summary}
           aria-description={files}
           onKeyDown={onSummaryKeyDown(id, open)}
           role="button"
         >
           <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
-          <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
-          {kindCounts.length === 0 ? (
-            <span className="turn-activity__name">{summary}</span>
-          ) : (
-            <span className="turn-activity__count">
-              {toolNames.length} {toolNames.length === 1 ? "tool call" : "tool calls"}
-            </span>
-          )}
+          <span className="turn-activity__name">{summary}</span>
           {files === undefined ? null : (
             <span className="turn-activity__files" title={files}>
               {files}
             </span>
           )}
-          {kindCounts.length === 0 || onlyKind === "other" ? null : (
-            <span aria-hidden="true" className="turn-activity__name turn-activity__kinds">
-              {kindCounts.slice(0, GROUP_KINDS_SHOWN).map(({ kind, count }) => {
-                const Icon = TOOL_KIND_ICONS[kind];
-                return (
-                  <span className="turn-activity__kind-count" key={kind}>
-                    <Icon className="turn-activity__kind-icon" size={16} />
-                    {onlyKind === undefined ? count : null}
-                  </span>
-                );
-              })}
-              {kindCounts.length > GROUP_KINDS_SHOWN ? (
-                <span className="turn-activity__kind-count">
-                  +{kindCounts.length - GROUP_KINDS_SHOWN}
-                </span>
-              ) : null}
-            </span>
-          )}
-          <span className="turn-activity__status" />
         </summary>
         <div className="turn-activity__toolchain">
           {rows.map((row) => renderDisclosure(row, open))}
@@ -1029,7 +999,6 @@ function ExploreGroup(props: {
         role="button"
       >
         <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
-        <Search aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{item.label}</span>
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">done</span>

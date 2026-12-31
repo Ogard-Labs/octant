@@ -555,7 +555,7 @@ describe("FolderlessTranscript", () => {
       />,
     );
 
-    const fold = screen.getByRole("button", { name: "1 tool call: 1 web request" });
+    const fold = screen.getByRole("button", { name: "Made 1 web request" });
     expect(screen.getByRole("button", { name: "Read, unfinished" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Fetch page, failed" })).toBeVisible();
     expect(screen.getByText("Web search")).not.toBeVisible();
@@ -708,7 +708,7 @@ describe("FolderlessTranscript", () => {
 
   it("shows no tool group for an attempt that called no tool", () => {
     render(<FolderlessTranscript view={viewFixture()} />);
-    expect(screen.queryByText(/tool call/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Made /)).not.toBeInTheDocument();
   });
 
   it("shows no task list for an attempt whose provider reported none", () => {

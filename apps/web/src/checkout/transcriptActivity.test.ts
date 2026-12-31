@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeUtcTimestamp, type CodeOperationEvent } from "@octant/contracts";
 import { decodeCodeOperationEvent } from "@octant/contracts/code-operation-events";
-import {
-  EMPTY_TURN_ACTIVITY,
-  activeRowCount,
-  settledTurnActivitySummary,
-  type TurnActivity,
-} from "../transcript/turnActivity";
+import { EMPTY_TURN_ACTIVITY, activeRowCount, type TurnActivity } from "../transcript/turnActivity";
 import {
   appendReasoning,
   applyActivityEvent,
@@ -50,7 +45,7 @@ describe("Octant Shield in a checkout turn's activity", () => {
 });
 
 describe("A runtime's own turns in a checkout turn's activity", () => {
-  it("says how often the runtime continued the turn after background work", () => {
+  it("counts how often the runtime continued the turn after background work", () => {
     const continued = decodeCodeOperationEvent({
       kind: "runtime-turn-started",
       trigger: "background-task",
@@ -59,11 +54,8 @@ describe("A runtime's own turns in a checkout turn's activity", () => {
       applyActivityEvent(EMPTY_TURN_ACTIVITY, tool("completed")),
       continued,
     );
-    expect(settledTurnActivitySummary(once)).toBe("1 tool call · Continued after background work");
-    expect(settledTurnActivitySummary(applyActivityEvent(once, continued))).toBe(
-      "1 tool call · Continued 2 times after background work",
-    );
-    expect(settledTurnActivitySummary(EMPTY_TURN_ACTIVITY)).toBe("");
+    expect(once.runtimeTurns).toBe(1);
+    expect(applyActivityEvent(once, continued).runtimeTurns).toBe(2);
   });
 });
 

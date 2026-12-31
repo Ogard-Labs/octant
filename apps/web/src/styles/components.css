@@ -1363,8 +1363,19 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__disclosure > summary:is(:hover, :focus-visible) > .turn-activity__chevron,
-.turn-activity__disclosure[open] > summary > .turn-activity__chevron,
-.turn-activity__disclosure--toolchain > summary > .turn-activity__chevron {
+.turn-activity__disclosure[open] > summary > .turn-activity__chevron {
+  opacity: 1;
+}
+
+/* Steps folded into a sentence stand behind their arrow, where a single call
+   has the mark of its kind, so the column says which rows hold others. */
+.turn-activity__disclosure:is(
+    .turn-activity__disclosure--toolchain,
+    .turn-activity__disclosure--group
+  )
+  > summary
+  > .turn-activity__chevron {
+  order: 0;
   opacity: 1;
 }
 
@@ -1401,35 +1412,21 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   color: var(--oct-fg-strong);
 }
 
-.turn-activity__count {
-  flex: none;
-  color: var(--oct-muted);
-  font-weight: var(--oct-weight-regular);
+/* What was done stays whole and the files' names give way first. */
+.turn-activity__disclosure--toolchain > summary > .turn-activity__name {
+  flex: 0 1 auto;
 }
 
 .turn-activity__files {
-  flex: 1 1 0;
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
+  font-size: var(--oct-text-detail);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.turn-activity__disclosure--toolchain > summary {
-  column-gap: var(--oct-space-2);
-}
-
-.turn-activity__disclosure--toolchain .turn-activity__kinds {
-  flex: 0 1 auto;
-  font-weight: var(--oct-weight-regular);
-  flex-wrap: wrap;
-  max-height: max(16px, 1lh);
-  align-content: start;
-  row-gap: var(--oct-space-2);
-}
-
-/* The settled fold ("2 tool calls · 1 file edited") is a row like any other;
-   the calls it opens onto hang from its mark on one line. */
+/* The calls a sentence opens onto hang from its arrow on one line. */
 .turn-activity__toolchain {
   display: flex;
   flex-direction: column;
@@ -1476,21 +1473,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__kind-icon {
   flex: none;
   color: var(--oct-meta);
-}
-
-/* The collapsed group names what ran: a mark and a count per kind. */
-.turn-activity__kinds {
-  display: flex;
-  flex: 1 1 0;
-  align-items: center;
-  gap: var(--oct-space-3);
-  color: var(--oct-meta);
-}
-
-.turn-activity__kind-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
 }
 
 /* A tool row's own words (its first line or file name) follow its name in the

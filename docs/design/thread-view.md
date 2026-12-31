@@ -583,8 +583,10 @@ cannot displace the command or file. A summary that is the call's raw JSON
 arguments is read for the field that names the command, file, search, page or
 title, and a row whose arguments name none of these shows the tool's name alone,
 so the row never shows the JSON; the raw arguments stay in the opened detail.
-A folded group says how many calls it holds and what they were, from what was recorded, and its accessible name carries the
-total and the words ("11 tool calls: 5 reads, 4 commands, 2 edits"). Opened,
+A folded group says what its calls did in one sentence, from what was recorded and in the order each kind of work began
+("Read 5 files, ran 4 commands, edited 2 files"), with its arrow first and up to two of the files' names after it. A file
+read or changed more than once is counted once, and a narrow row gives up the names before the sentence. Only finished
+calls fold, so the sentence never claims a call that failed or was denied. Opened,
 each call is one row: its name, a one-line
 preview (a command's first line, a file's name, a search's
 query), and its duration when the host recorded one. A duration too short to tell anything is left out. A call that paused on the person's approval carries both

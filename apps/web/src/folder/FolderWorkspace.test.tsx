@@ -2851,7 +2851,7 @@ describe("FolderWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByRole("button", { name: /1 tool call: 1 read$/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Read 1 file" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Search, unfinished" })).toBeInTheDocument();
     expect(screen.getByText("Done.")).toBeVisible();
   });

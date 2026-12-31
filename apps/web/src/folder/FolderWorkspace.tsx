@@ -825,8 +825,8 @@ function FolderTurnHeader(props: {
 
 /**
  * The turn's tool calls as the compact group Code uses. Open while the turn
- * runs; a settled turn folds behind "N tool calls" and shows a tool it never
- * saw end as unfinished.
+ * runs; a settled turn folds behind a sentence and shows a tool it never saw
+ * end as unfinished.
  */
 /** The next turn's start, as an optional prop: the latest turn owns everything after it. */
 function subagentsUntil(at: string | undefined): { readonly subagentsUntil?: string } {

@@ -567,7 +567,7 @@ What a thread shows is in [Thread view](docs/design/thread-view.md).
 
 - **A reply** is bare prose on the reading measure. **The person's message** is a quiet bubble at the trailing edge.
 - **A message the person did not write** is one line in the pill's shape at the leading edge, with the name cut before the first words are (maintainer decision, 2026-12-25). It opens in place and keeps its width.
-- **Tool calls** are one quiet card for each run of them, each call one line: what it does, what it worked on, how long it took (maintainer decision, 2026-12-26). A call that finishes swaps one glyph and moves nothing. Finished ones fold to one line that counts them.
+- **Tool calls** are one quiet card for each run of them, each call one line: what it does, what it worked on, how long it took (maintainer decision, 2026-12-26). A call that finishes swaps one glyph and moves nothing. Finished ones fold to one sentence that says what they did.
 - **Cards in a reply** (the files changed, an agent, a receipt) are the same card at the column's width. A request that waits on the person is never one of them.
 - **A link in reading text** is `.reading-link`. The accent marks a choice and never a link. **A reference** (a pull request, an issue, a thread) is unboxed in a sentence, with its glyph in its state's colour, and in the prompt it is a chip that the caret treats as one unit.
 - **The turn rail** marks each turn at the pane's edge and previews it.
