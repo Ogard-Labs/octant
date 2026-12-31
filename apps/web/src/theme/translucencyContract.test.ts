@@ -178,13 +178,19 @@ describe("the painted window", () => {
   );
 
   it.each(WINDOW_GLASS)(
-    "draws a tool's pane solid over a picture in $mode $glass, whose text has no veil of its own",
+    "lays the sidebar's colour thick over a picture under a tool in $mode $glass, whose text has no sheet of its own",
     ({ mode, glass }) => {
       const panes = paintWindow({ mode, glass, picture: true }).panes();
-      for (const pane of [".dock-tile", ".bottom-utility-panel"]) {
-        expect(panes.get(pane), pane).toMatch(
-          /^(?:#[0-9a-f]{6}|linear-gradient\((#[0-9a-f]{6}), ?\1\))$/,
+      const { sidebar } = paintWindow({ mode, glass: "off" });
+      for (const pane of [".bottom-utility-panel", ".navigator-side-panel"]) {
+        const painted = panes.get(pane) ?? "";
+        // One flat coat of the sidebar's colour, over the picture's frost.
+        const coats = painted.match(
+          /color-mix\(in srgb, ?#[0-9a-f]{6} calc\(100% - \(100% - 82%\) ?\* ?10 ?\/ ?18\), ?transparent\)/g,
         );
+        expect(coats, painted).toHaveLength(2);
+        expect(new Set(coats).size, painted).toBe(1);
+        expect(coats?.[0]).toContain(sidebar.color);
       }
     },
   );
@@ -483,27 +489,28 @@ describe("window glass", () => {
     expect(read("styles/shell.css")).toContain(
       `  --octant-reading-surface-keep: var(--octant-ground-veil, ${String(USUAL_VEIL)}%);`,
     );
-    const fallbacks = [
-      ...read("styles/surface.css").matchAll(/var\(--octant-reading-surface-keep, (\d+)%\)/g),
-    ].map((match) => Number(match[1]));
-    expect(new Set(fallbacks)).toEqual(new Set([USUAL_VEIL]));
   });
 
-  it("keeps a tool's pane solid beside a start screen and under a ground that runs behind everything", () => {
-    const solid = flatten(read("styles/surface.css"))
-      .split(
-        `.shell--app-backdrop.shell-frame :is(.right-utility-dock, .bottom-utility-panel), ${START_SCREEN} :is(.right-utility-dock, .bottom-utility-panel) {`,
-      )[1]
-      ?.split("}")[0];
-    expect(solid).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
-    expect(solid).toMatch(/--octant-pane-fill: [^;]*var\(--octant-panel-surface\)/);
-    // No see-through fill and no blur stands in for it.
-    expect(solid).not.toMatch(/transparent|backdrop-filter/);
-    expect(read("styles/dock.css")).toMatch(
-      /\.dock-tile \{[^}]*background: var\(--octant-pane-fill\);/,
-    );
-    expect(read("styles/shell.css")).toMatch(
-      /\.bottom-utility-panel \{[^}]*background: var\(--octant-pane-fill\);/,
+  it("stands the tools, the bottom panel and Navigator's pane on one ground, solid beside a start screen's picture", () => {
+    const beside = ":is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {";
+    const shell = flatten(read("styles/shell.css"));
+    const ground = shell.split(` .shell-frame ${beside}`)[1]?.split("}")[0] ?? "";
+    expect(ground).toContain("--octant-side-fill: var(--octant-side-ground);");
+    // A part inside that paints the page's own colour paints that ground's tone.
+    for (const own of ["--octant-workspace", "--octant-panel-opaque", "--oct-bg"])
+      expect(ground).toContain(`${own}: var(--octant-ground-opaque);`);
+    // Each pane lays it once, and the terminal and the editor lay nothing on it.
+    for (const pane of [".right-utility-dock__surface::before", ".bottom-utility-panel"])
+      expect(shell, pane).toMatch(
+        new RegExp(
+          ` \\.shell-frame ${pane.replaceAll(".", "\\.")} \\{[^}]*background: var\\(--octant-side-fill\\);`,
+        ),
+      );
+    expect(ground).toContain("--octant-terminal-well: transparent;");
+    // A picture that shows behind the message box alone has no sheet for them.
+    const surface = flatten(read("styles/surface.css"));
+    expect(surface).toMatch(
+      /\.shell-frame:not\(\.shell--app-backdrop\):has\([^{]*\) :is\(\.right-utility-dock, \.bottom-utility-panel\) \{ --octant-side-fill: var\(--octant-ground-opaque\); \}/,
     );
   });
 
@@ -521,33 +528,18 @@ describe("window glass", () => {
       expect(rule.slice(0, rule.indexOf("{")).split(guard).length, rule).toBeGreaterThan(1);
     }
     const surface = guarded.replaceAll(guard, "");
-    // A wash of the sidebar's own colour lies over the picture there...
+    // A wash of the sidebar's own colour lies over the picture there.
     const wash =
-      /\.app-backdrop\[data-placement="shell"\]::after \{([^}]*)\}/.exec(surface)?.[1] ?? "";
+      /\.app-backdrop\[data-placement="welcome"\]::after \{([^}]*)\}/.exec(surface)?.[1] ?? "";
     expect(wash).toMatch(
       /color-mix\( ?in srgb, var\(--octant-ground-opaque\) var\(--octant-sidebar-keep\), transparent ?\)/,
     );
-    // ...and under Glass, where that would be a second coat, the picture itself is thinned.
-    const glass =
-      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
-        surface,
-      )?.[1] ?? "";
-    expect(glass).toContain("calc(100% - var(--octant-sidebar-keep))");
   });
 
-  it("thins a picture behind the rail while the sidebar is hidden, and takes it away there where transparency is reduced", () => {
-    // Outside the blocks that a request for less transparency switches off: the
-    // sidebar's keep is 100% there, so the mask leaves none of the picture under
-    // the rail, where the panes beside it are already solid.
-    const wide =
-      /@media \(min-width: 681px\) \{( \.shell-frame > \.app-backdrop:is.*?\} )\} /.exec(
-        flatten(read("styles/surface.css")),
-      )?.[1] ?? "";
-    const rail =
-      / \.shell--sidebar-rail\.shell-frame > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
-        wide,
-      )?.[1] ?? "";
-    expect(rail).toMatch(/mask-image: [^;]*calc\(100% - var\(--octant-sidebar-keep\)\)/);
+  it("floats the rail on the floats' own glass while the sidebar is hidden", () => {
+    expect(flatten(read("styles/shell.css"))).toMatch(
+      /\.sidebar-rail:not\(\.sidebar-rail--beside\) :is\(\.sidebar-rail__places, \.sidebar-rail__foot\)::before \{[^}]*background: var\(--octant-float-glass\);[^}]*backdrop-filter: var\(--octant-float-blur\);/,
+    );
   });
 
   it("draws a picture under a short thread only between its last line and what stands at its foot, and a tool beside it solid", () => {
@@ -563,13 +555,12 @@ describe("window glass", () => {
     expect(ground).toMatch(
       /--oct-ground-fade: linear-gradient\( to bottom, [^;]*transparent var\(--oct-thread-foot, 100%\) \);/,
     );
-    expect(surface).toContain(`${frame} :is(.right-utility-dock, .bottom-utility-panel),`);
   });
 
   it("keeps a picture clear of a quiet Home's words, wherever the page says they are", () => {
     const over =
       flatten(read("home/home-ground.css"))
-        .split(" .app-backdrop[data-over] {")[1]
+        .split(' .app-backdrop[data-over][data-placement="welcome"] {')[1]
         ?.split("}")[0] ?? "";
     const mask = /mask-image: ([^;]*);/.exec(over)?.[1] ?? "";
     expect(mask).toContain("transparent var(--oct-home-left) var(--oct-home-right)");
@@ -577,54 +568,50 @@ describe("window glass", () => {
   });
 });
 
-describe("the ground behind a thread and Home", () => {
-  const flat = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+describe("the ground behind the whole window", () => {
+  const ground = flatten(read("styles/ground.css"));
   /**
-   * What each pane the contract knows stands on over a ground: a start screen
-   * is open on it, a pane a person reads lays the veil, and a tool keeps the
-   * solid sheet. Every kind is named, so a new one has to be placed here.
+   * How each pane the contract knows is read over the picture: a start screen
+   * is open to it around its question, a conversation at both its sides, and
+   * everything else is read from edge to edge. Every kind is named, so a new
+   * one has to be placed here.
    */
-  const STANDS_ON = {
-    welcome: "ground",
-    "draft-thread": "ground",
-    settings: "veil",
-    project: "veil",
-    thread: "veil",
-    "side-chat": "veil",
-    "agent-run": "veil",
-    "code-file": "solid",
-    "code-terminal": "solid",
-    "code-test": "solid",
-    "code-git": "solid",
-    "code-pr": "solid",
-    "code-local-review": "solid",
-    "apple-workbench": "solid",
-    browser: "solid",
-    files: "solid",
-    preview: "solid",
-    canvas: "solid",
-  } as const satisfies Readonly<Record<WorkspaceTab["kind"], "ground" | "veil" | "solid">>;
+  const READ = {
+    welcome: "a question",
+    "draft-thread": "a question",
+    thread: "a column",
+    "side-chat": "a column",
+    "agent-run": "a column",
+    settings: "a page",
+    project: "a page",
+    "code-file": "a page",
+    "code-terminal": "a page",
+    "code-test": "a page",
+    "code-git": "a page",
+    "code-pr": "a page",
+    "code-local-review": "a page",
+    "apple-workbench": "a page",
+    browser: "a page",
+    files: "a page",
+    preview: "a page",
+    canvas: "a page",
+  } as const satisfies Readonly<Record<WorkspaceTab["kind"], "a question" | "a column" | "a page">>;
   const kindsIn = (selector: string): ReadonlyArray<string> =>
     [...selector.matchAll(/\[data-surface-kind="([^"]*)"\]/g)].map((match) => match[1] ?? "");
-  const GUARD =
-    'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])';
-  /** The rules that clear the stage's fill over a ground that runs behind everything. */
-  const clearing = (): ReadonlyArray<string> => {
-    const block =
-      /@media \(prefers-reduced-transparency: no-preference\) \{ ((?:[^{}]*\.shell--app-backdrop\.shell-frame[^{}]*> \.workspace-layer::before \{ background: transparent; \} )+)\}/.exec(
-        flat(read("styles/surface.css")),
-      )?.[1] ?? "";
-    return block
-      .split("{ background: transparent; }")
-      .map((selector) => selector.trim())
-      .filter((selector) => selector !== "");
-  };
+  const kindsRead = (how: (typeof READ)[WorkspaceTab["kind"]]): ReadonlyArray<string> =>
+    Object.entries(READ)
+      .filter(([, read]) => read === how)
+      .map(([kind]) => kind)
+      .sort();
+  const rules = [...ground.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(
+    ([, selector = "", body = ""]) => ({ selector: selector.trim(), body }),
+  );
 
   it("keys every rule on a pane kind the contract writes", () => {
     const written = [
       ...new Set(WorkspaceTab.members.map((member) => String(member.fields.kind.literal))),
     ].sort();
-    expect(Object.keys(STANDS_ON).sort()).toEqual(written);
+    expect(Object.keys(READ).sort()).toEqual(written);
     for (const name of readdirSync(styles, { recursive: true, encoding: "utf8" })) {
       if (!name.endsWith(".css")) continue;
       for (const kind of kindsIn(read(name))) {
@@ -645,116 +632,97 @@ describe("the ground behind a thread and Home", () => {
     }
   });
 
-  it("shows no ground through the stage where transparency is reduced or contrast increased", () => {
-    const rules = clearing();
-    expect(rules.length).toBeGreaterThan(0);
-    // The system's own request is the block they stand in.
-    for (const rule of rules) expect(rule.startsWith(`${GUARD} `), rule).toBe(true);
+  it("lays the page's sheet under every pane, a new kind included, and opens only a start screen's and a conversation's", () => {
+    // No kind is named where the sheet is laid, so none can be left without it.
+    const laid = rules.find(({ selector }) =>
+      selector.endsWith(".shell-frame .workspace-pane::before"),
+    );
+    expect(laid?.body).toContain("background: var(--octant-page-sheet);");
+    const opened = rules.filter(
+      ({ selector, body }) =>
+        selector.includes("[data-surface-kind=") && body.includes("mask-image"),
+    );
+    const open = (part: string) => opened.find(({ body }) => body.includes(part))?.selector ?? "";
+    expect([...new Set(kindsIn(open("var(--oct-sheet-column)")))].sort()).toEqual(
+      kindsRead("a column"),
+    );
+    expect([...new Set(kindsIn(open("radial-gradient(")))].sort()).toEqual(kindsRead("a question"));
+    expect(opened).toHaveLength(2);
+    // Both keep it whole under the pane's header.
+    for (const { body, selector } of opened)
+      expect(body, selector).toContain("var(--oct-sheet-header)");
   });
 
-  it("clears the stage's fill under the pages that lay a veil, and no others, so no page's text stands on a bare ground", () => {
-    const [, page = ""] = clearing();
-    const layers =
-      /^(.*?) \.shell--app-backdrop\.shell-frame:has\( \.primary-workspace-layer > :is\(([^)]*)\), \.settings-layer:not\(\[hidden\]\) \) > \.workspace-layer::before$/.exec(
-        page,
-      );
-    expect(layers?.[1]).toBe(GUARD);
-    // The pages that go clear are the pages whose column lays the veil: one
-    // without the other would leave text on the bare ground, or no ground.
-    const veiled =
-      /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\(([^)]*)\) \), \.settings-layer \) \{ --octant-thread-veil:/.exec(
-        flat(read("styles/surface.css")),
-      )?.[1];
-    expect(veiled).toContain(".inbox-layer");
-    expect(layers?.[2]?.trim()).toBe(veiled?.trim());
-  });
-
-  it("shows the ground behind the panes and pages a person opens, and keeps the stage solid under a tool", () => {
-    const stage = (options: {
-      readonly panes: ReadonlyArray<WorkspaceTab["kind"]>;
-      readonly page?: string;
-      readonly settings?: "open" | "kept";
-      readonly hidden?: boolean;
-      readonly material?: "opaque" | "translucent";
-    }): boolean => {
-      const frame = document.createElement("div");
-      frame.className = `shell shell-frame shell--app-backdrop shell--material-${options.material ?? "opaque"}`;
-      const covered = options.page !== undefined || options.settings === "open";
-      const main = `<main class="workspace"${options.hidden === true || covered ? " hidden" : ""}>${options.panes
-        .map((kind) => `<section class="workspace-pane" data-surface-kind="${kind}"></section>`)
-        .join("")}</main>`;
-      const page = options.page === undefined ? "" : `<div class="${options.page}"></div>`;
-      const settings =
-        options.settings === undefined
-          ? ""
-          : `<div class="settings-layer"${options.settings === "kept" ? " hidden" : ""}></div>`;
-      frame.innerHTML = `<div class="workspace-layer"><div class="primary-workspace-layer">${page}${main}</div>${settings}</div>`;
-      document.body.replaceChildren(frame);
-      const layer = frame.querySelector(".workspace-layer");
-      return clearing().some(
-        (selector) => layer?.matches(selector.replace("::before", "")) === true,
-      );
-    };
-    for (const [kind, stands] of Object.entries(STANDS_ON)) {
-      const pane = kind as WorkspaceTab["kind"];
-      expect(stage({ panes: [pane] }), kind).toBe(stands !== "solid");
-      // A tool beside a thread shares the one fill, so both stand on it.
-      expect(stage({ panes: ["thread", pane] }), `${kind} beside a thread`).toBe(
-        stands !== "solid",
-      );
-    }
-    // A page covers whatever is open under it.
-    expect(stage({ panes: ["thread"], page: "inbox-layer" })).toBe(true);
-    expect(stage({ panes: ["browser"], page: "agents-center-layer" })).toBe(true);
-    expect(stage({ panes: ["browser"], page: "inbox-layer", material: "translucent" })).toBe(true);
-    expect(stage({ panes: ["thread"], material: "translucent" })).toBe(true);
-    // So does Settings, and what it keeps out of sight afterwards does not.
-    expect(stage({ panes: ["browser"], settings: "open" })).toBe(true);
-    expect(stage({ panes: ["browser"], settings: "open", material: "translucent" })).toBe(true);
-    expect(stage({ panes: ["browser"], settings: "kept" })).toBe(false);
-    // A hidden stage under something that lays no veil keeps its fill.
-    expect(stage({ panes: ["thread"], hidden: true })).toBe(false);
-  });
-
-  it("lays a veil under every pane but a start screen, a new kind included", () => {
-    const open = /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\(([^)]*)\), /.exec(
-      flat(read("styles/surface.css")),
-    )?.[1];
-    expect([...kindsIn(open ?? "")].sort()).toEqual(
-      Object.entries(STANDS_ON)
-        .filter(([, stands]) => stands === "ground")
-        .map(([kind]) => kind)
-        .sort(),
+  it("reads a conversation's column, a step past its text on both sides, on the whole sheet", () => {
+    expect(ground).toContain(
+      "--oct-sheet-half: calc(var(--oct-thread-measure, 680px) / 2 + var(--oct-space-2));",
+    );
+    const column = /--oct-sheet-column: (.*?); \}/.exec(ground)?.[1] ?? "";
+    expect(column).toContain(
+      "currentColor calc(50% - var(--oct-sheet-half)) calc(50% + var(--oct-sheet-half)),",
     );
   });
 
-  it("steps the meta ink up over a picture, on a page, in Settings, in a transcript and in the sidebar", () => {
-    const surface = flat(read("styles/surface.css"));
-    // A dark picture greys a light page under the meta ink's 4.5:1, and an
-    // opaque window's transcript with it; Glass has stepped its times up.
-    const lifted = [
-      ...surface.matchAll(
-        /([^{}]*) \{ --octant-text-muted: var\(--octant-text-secondary\); --oct-meta: var\(--octant-text-secondary\); \}/g,
-      ),
-    ].map(([, selector = ""]) => selector);
-    const pages = lifted.find((selector) => selector.includes(".settings-layer")) ?? "";
-    expect(pages).toContain(".primary-workspace-layer > :not(.workspace)");
-    expect(pages).toContain(".transcript-scroll");
-    // A picture greys the sidebar over it too, whichever setting put it there.
-    const sidebar =
-      lifted.find((selector) => selector.includes(":is(.sidebar-rail, .sidebar)")) ?? "";
-    const [behindStart = "", behindEverything] = sidebar.split(
-      ".shell--app-backdrop-sidebar.shell-frame:not(",
+  it("covers a page and a full conversation with a sheet of the stage's own, over whatever is open under it", () => {
+    const stage = rules.find(({ selector }) =>
+      selector.includes('[data-octant-stage="page"], [data-octant-stage="conversation"]'),
     );
-    for (const kind of ["photo", "builtin"]) {
-      expect(behindStart).toContain(`[data-octant-app-backdrop="${kind}"]`);
-    }
-    expect(behindEverything).toBeDefined();
+    expect(stage?.selector).toMatch(/> \.workspace-layer::before$/);
+    expect(stage?.body).toContain("background: var(--octant-page-sheet);");
+  });
+
+  it("makes a sheet of the picture's frost under a coat of the page's colour, as thick as the ground asks", () => {
+    expect(ground).toMatch(
+      /--octant-page-coat: color-mix\( in srgb, var\(--octant-stage-page\) var\(--octant-reading-surface-keep\), transparent \);/,
+    );
+    expect(ground).toMatch(
+      /--octant-side-coat: color-mix\( in srgb, var\(--octant-ground-opaque\) var\(--octant-sidebar-keep\), transparent \);/,
+    );
+    for (const sheet of ["page", "side"])
+      expect(ground).toContain(
+        `--octant-${sheet}-sheet: linear-gradient(var(--octant-${sheet}-coat), var(--octant-${sheet}-coat)), var(--octant-ground-frost);`,
+      );
+    // Placed by the window, so two sheets that meet show no seam.
+    expect(ground).toMatch(/--octant-ground-frost: [^;]* 0 0 \/ 100vw 100vh no-repeat fixed;/);
+  });
+
+  it("reads a conversation from edge to edge on the page itself where transparency is reduced or contrast increased", () => {
+    const whole = "--oct-sheet-column: linear-gradient(currentColor, currentColor);";
+    expect(ground).toContain(
+      `html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--app-backdrop.shell-frame { ${whole} }`,
+    );
+    expect(ground).toContain(
+      `@media (prefers-reduced-transparency: reduce) { .shell--app-backdrop.shell-frame { ${whole} } }`,
+    );
+  });
+
+  it("leaves no picture in forced colours, the frost in a sheet included", () => {
+    const forced = /@media \(forced-colors: active\) \{(.*?\} )\}/.exec(ground)?.[1] ?? "";
+    expect(forced).toContain('.app-backdrop[data-placement="shell"] { display: none; }');
+    expect(forced).toContain("--octant-ground-frost: none;");
+  });
+
+  it("stands the picture behind the stage alone in a window of glass, and leaves the list the desktop's", () => {
+    const glass = rules.find(
+      ({ selector, body }) =>
+        selector.includes(":is(.shell--material-translucent, .shell--sidebar-translucent)") &&
+        body.includes("clip-path: inset"),
+    );
+    expect(glass?.body).toContain("clip-path: inset(0 0 0 var(--octant-stage-left, 0px));");
+    expect(glass?.body).toContain("background: var(--octant-stage-page);");
+  });
+
+  it("floats the rail over the stage's sheet, which runs on under it to the window's edge", () => {
+    const under = rules.find(({ selector }) =>
+      selector.endsWith('.shell--sidebar-rail > .app-backdrop[data-placement="shell"]::before'),
+    );
+    expect(under?.body).toContain("width: var(--oct-rail-w);");
+    expect(under?.body).toContain("background: var(--octant-page-sheet);");
   });
 
   it("stands New thread's quiet words on glass over any ground, a landscape too", () => {
-    const surface = flat(read("styles/surface.css"));
-    const system = flat(read("styles/octant.css"));
+    const surface = flatten(read("styles/surface.css"));
+    const system = flatten(read("styles/octant.css"));
     // A glow did not carry them over a bright picture (1.8:1). The glass is the
     // box's own, whose contrast is measured over every picture
     // (floatContrastContract.test.ts). Where the thread runs is on the box's

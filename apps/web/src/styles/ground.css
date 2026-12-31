@@ -5,6 +5,9 @@
    the frost, not the sheet's own box, so sheets that meet or lie over one
    another show no seam and need no line between them. */
 .shell--app-backdrop.shell-frame {
+  /* How far a sheet rises over the stage's top edge to the window's: the step
+     between them, or the narrow window's own row. */
+  --oct-sheet-rise: var(--octant-stage-top, var(--oct-toolbar-h));
   --octant-ground-frost: var(--octant-frost, none) 0 0 / 100vw 100vh no-repeat fixed;
   --octant-page-coat: color-mix(
     in srgb,
@@ -33,10 +36,51 @@
    that would take the frost along with it. */
 .app-backdrop[data-placement="shell"]::after {
   position: absolute;
+  z-index: 1;
   inset: 0 auto 0 0;
   width: var(--octant-stage-left, 0px);
   background: var(--octant-side-sheet);
   content: "";
+}
+
+/* With the list hidden the rail floats on glass of its own, and the stage's
+   sheet runs on under it to the window's edge. The list's own sheet goes once
+   the list has slid away over it. */
+.shell--sidebar-rail > .app-backdrop[data-placement="shell"]::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: var(--oct-rail-w);
+  background: var(--octant-page-sheet);
+  mask-image: var(--oct-sheet-header);
+  content: "";
+}
+
+.shell--sidebar-rail[data-octant-stage="page"] > .app-backdrop[data-placement="shell"]::before {
+  mask-image: none;
+}
+
+.shell--sidebar-rail:not([data-octant-sidebar-sliding])
+  > .app-backdrop[data-placement="shell"]::after {
+  opacity: 0;
+  transition: opacity var(--oct-motion-base) var(--oct-ease-standard);
+}
+
+/* In a window of glass the picture stands in the desktop's place behind the
+   stage, on the page's own colour, and the rail and the list keep the glass:
+   laid over each other the two pictures were neither. */
+.shell--app-backdrop:is(.shell--material-translucent, .shell--sidebar-translucent).shell-frame
+  > .app-backdrop[data-placement="shell"] {
+  background: var(--octant-stage-page);
+  clip-path: inset(0 0 0 var(--octant-stage-left, 0px));
+}
+
+.shell--app-backdrop.shell--sidebar-rail:is(
+    .shell--material-translucent,
+    .shell--sidebar-translucent
+  ).shell-frame
+  > .app-backdrop[data-placement="shell"] {
+  clip-path: none;
 }
 
 /* A landscape is points of light: one canvas pixel for each, parted from the
@@ -53,27 +97,35 @@
 
 /* ── The stage ─────────────────────────────────────────────────────── */
 
+/* The stage is a layer of its own in every window, so its sheets lie over the
+   picture and under what is read. */
+.shell--app-backdrop.shell-frame > .workspace-layer {
+  overflow: clip;
+  overflow-clip-margin: var(--oct-sheet-rise);
+  isolation: isolate;
+}
+
 /* What the stage holds lets the sheets under it out over the step between the
    stage's top and the window's. */
 .shell--app-backdrop.shell-frame :is(.primary-workspace-layer, .workspace) {
   min-width: 0;
   min-height: 0;
   overflow: clip;
-  overflow-clip-margin: var(--octant-stage-top, 0px);
+  overflow-clip-margin: var(--oct-sheet-rise);
 }
 
 /* A page is read from edge to edge, so the whole stage takes the sheet. */
 .shell--app-backdrop.shell-frame > .workspace-layer::before {
   z-index: -2;
-  margin-top: calc(-1 * var(--octant-stage-top, 0px));
+  margin-top: calc(-1 * var(--oct-sheet-rise));
   grid-area: 1 / 1 / -1 / -1;
   background: none;
   content: "";
   pointer-events: none;
 }
 
-.shell--app-backdrop.shell-frame
-  > .workspace-layer:is([data-octant-stage="page"], [data-octant-stage="conversation"])::before {
+.shell--app-backdrop.shell-frame:is([data-octant-stage="page"], [data-octant-stage="conversation"])
+  > .workspace-layer::before {
   background: var(--octant-page-sheet);
 }
 
@@ -82,7 +134,7 @@
   position: absolute;
   z-index: -1;
   grid-area: 1 / 1 / -1 / 2;
-  inset: calc(-1 * var(--octant-stage-top, 0px)) 0 0;
+  inset: calc(-1 * var(--oct-sheet-rise)) 0 0;
   background: var(--octant-page-sheet);
   content: "";
   pointer-events: none;
@@ -94,7 +146,7 @@
    the same picture. */
 .shell--app-backdrop.shell-frame {
   --oct-sheet-half: calc(var(--oct-thread-measure, 680px) / 2 + var(--oct-space-2));
-  --oct-sheet-head: calc(var(--octant-stage-top, 0px) + var(--oct-pane-header-h));
+  --oct-sheet-head: calc(var(--oct-sheet-rise) + var(--oct-pane-header-h));
   --oct-sheet-soft: 224px;
   /* The steps every soft side goes out by, each named for the share of the
      sheet that is left. */
@@ -129,7 +181,7 @@
   );
 }
 
-.shell--app-backdrop.shell-frame > .workspace-layer[data-octant-stage="conversation"]::before,
+.shell--app-backdrop.shell-frame[data-octant-stage="conversation"] > .workspace-layer::before,
 .shell--app-backdrop.shell-frame
   .workspace-pane:is(
     [data-surface-kind="thread"],
@@ -164,7 +216,7 @@
   mask-image:
     radial-gradient(
       ellipse calc(var(--oct-sheet-half) + 120px) 168px at 50%
-        calc(var(--octant-stage-top, 0px) + var(--oct-start-top) + 32px),
+        calc(var(--oct-sheet-rise) + var(--oct-start-top) + 32px),
       currentColor 20%,
       var(--oct-sheet-97) 28%,
       var(--oct-sheet-84) 40%,
@@ -178,8 +230,9 @@
 }
 
 /* A Home with nothing waiting, working or finished is open from its last words
-   down (home/homeGround.ts says where they end). */
-.shell--app-backdrop.shell-frame > .workspace-layer[data-ground-open="true"]::before {
+   down (home/homeGround.ts says where they end, to the stage and to the ground). */
+.shell--app-backdrop.shell-frame
+  > :is(.workspace-layer[data-ground-open="true"], .app-backdrop[data-over])::before {
   mask-image: linear-gradient(
     to bottom,
     currentColor var(--oct-home-end),
@@ -195,6 +248,7 @@
 /* Everything that would paint the page's own colour over a sheet is clear. */
 .shell--app-backdrop.shell-frame
   :is(
+    .window-chrome,
     .workspace,
     .workspace-pane,
     .draft-thread,
@@ -246,4 +300,31 @@
     ),
     var(--oct-sheet-header);
   mask-composite: add;
+}
+
+/* ── Less of it ────────────────────────────────────────────────────── */
+
+/* Where less transparency or more contrast was asked for, what is read stands
+   on the page itself from edge to edge (shell.css has the sheets' keep whole),
+   and only what is open to the picture shows it. */
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .shell--app-backdrop.shell-frame {
+  --oct-sheet-column: linear-gradient(currentColor, currentColor);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .shell--app-backdrop.shell-frame {
+    --oct-sheet-column: linear-gradient(currentColor, currentColor);
+  }
+}
+
+/* Forced colours draw the window. A picture has no colours to give there. */
+@media (forced-colors: active) {
+  .app-backdrop[data-placement="shell"] {
+    display: none;
+  }
+
+  .shell--app-backdrop.shell-frame {
+    --octant-ground-frost: none;
+  }
 }

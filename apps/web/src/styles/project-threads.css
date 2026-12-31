@@ -875,16 +875,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-overflow: ellipsis;
 }
 
-/* Over a ground the title, subtitle, and section labels stand on the page
-   itself; a glow the width of a stroke in the page colour lifts them off its
-   letters, as the start screen's question does. */
-.shell--app-backdrop.shell-frame
-  :is(.project-overview__name, .project-overview__type, .project-overview__section-label) {
-  text-shadow:
-    0 0 var(--oct-space-1) var(--octant-stage-page),
-    0 0 var(--oct-space-3) var(--octant-stage-page);
-}
-
 .project-overview__actions {
   display: flex;
   flex: none;

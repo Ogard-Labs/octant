@@ -210,79 +210,83 @@ export function SidebarRail(props: SidebarRailProps) {
         aria-label={beside ? "Destinations" : "Collapsed sidebar"}
         className="sidebar-rail__column"
       >
-        <div className="sidebar-rail__scroll">
-          {props.home === undefined ? null : (
-            <RailButton
-              active={props.home.active}
-              icon={House}
-              item="home"
-              label="Home"
-              onSelect={props.home.onOpen}
-              {...(props.home.peek === undefined
-                ? {}
-                : {
-                    covered: props.home.peek.open,
-                    pointer: {
-                      onPointerEnter: props.home.peek.onPointerEnter,
-                      onPointerLeave: props.home.peek.onPointerLeave,
-                    },
-                  })}
-            />
-          )}
-          {props.destinations.map((destination) => {
-            const Icon = navigationIcon(destination.id);
-            return Icon === undefined ? null : (
+        <div className="sidebar-rail__places">
+          <div className="sidebar-rail__scroll">
+            {props.home === undefined ? null : (
               <RailButton
-                active={destination.active}
-                {...(destination.id === "inbox" && destination.count !== undefined
-                  ? { badge: destination.count }
-                  : {})}
-                icon={Icon}
-                key={destination.id}
-                label={
-                  destination.count === undefined || destination.count === 0
-                    ? destination.label
-                    : `${destination.label}, ${String(destination.count)} ${destination.id === "todos" ? "open" : "waiting"}`
-                }
-                onSelect={destination.onSelect}
+                active={props.home.active}
+                icon={House}
+                item="home"
+                label="Home"
+                onSelect={props.home.onOpen}
+                {...(props.home.peek === undefined
+                  ? {}
+                  : {
+                      covered: props.home.peek.open,
+                      pointer: {
+                        onPointerEnter: props.home.peek.onPointerEnter,
+                        onPointerLeave: props.home.peek.onPointerLeave,
+                      },
+                    })}
               />
-            );
-          })}
-          {props.onOpenProjects === undefined && props.more === undefined ? null : <RailDivider />}
-          {props.onOpenProjects === undefined ? null : (
-            <RailButton
-              // One place is marked: a Project's page is its tile where the
-              // rail draws one, and Projects where it does not.
-              active={
-                props.projectsActive === true &&
-                ![...pins, ...others].some((project) => project.active)
-              }
-              icon={Folders}
-              label="Projects"
-              onSelect={props.onOpenProjects}
-            />
-          )}
-          {props.more}
-          {pins.length === 0 && others.length === 0 ? null : <RailDivider />}
-          {/* The pins lead what follows More, because they alone stand in both
+            )}
+            {props.destinations.map((destination) => {
+              const Icon = navigationIcon(destination.id);
+              return Icon === undefined ? null : (
+                <RailButton
+                  active={destination.active}
+                  {...(destination.id === "inbox" && destination.count !== undefined
+                    ? { badge: destination.count }
+                    : {})}
+                  icon={Icon}
+                  key={destination.id}
+                  label={
+                    destination.count === undefined || destination.count === 0
+                      ? destination.label
+                      : `${destination.label}, ${String(destination.count)} ${destination.id === "todos" ? "open" : "waiting"}`
+                  }
+                  onSelect={destination.onSelect}
+                />
+              );
+            })}
+            {props.onOpenProjects === undefined && props.more === undefined ? null : (
+              <RailDivider />
+            )}
+            {props.onOpenProjects === undefined ? null : (
+              <RailButton
+                // One place is marked: a Project's page is its tile where the
+                // rail draws one, and Projects where it does not.
+                active={
+                  props.projectsActive === true &&
+                  ![...pins, ...others].some((project) => project.active)
+                }
+                icon={Folders}
+                label="Projects"
+                onSelect={props.onOpenProjects}
+              />
+            )}
+            {props.more}
+            {pins.length === 0 && others.length === 0 ? null : <RailDivider />}
+            {/* The pins lead what follows More, because they alone stand in both
               sidebar states. */}
-          {pins.map((project) =>
-            props.onUnpinProject === undefined ? (
+            {pins.map((project) =>
+              props.onUnpinProject === undefined ? (
+                <RailProject key={project.id} project={project} />
+              ) : (
+                <OctantContextMenu
+                  items={[{ label: "Unpin from rail", value: "unpin" }]}
+                  key={project.id}
+                  onValueChange={() => props.onUnpinProject?.(String(project.id))}
+                  triggerClassName="sidebar-rail__tile"
+                >
+                  <RailProject project={project} />
+                </OctantContextMenu>
+              ),
+            )}
+            {others.map((project) => (
               <RailProject key={project.id} project={project} />
-            ) : (
-              <OctantContextMenu
-                items={[{ label: "Unpin from rail", value: "unpin" }]}
-                key={project.id}
-                onValueChange={() => props.onUnpinProject?.(String(project.id))}
-                triggerClassName="sidebar-rail__tile"
-              >
-                <RailProject project={project} />
-              </OctantContextMenu>
-            ),
-          )}
-          {others.map((project) => (
-            <RailProject key={project.id} project={project} />
-          ))}
+            ))}
+          </div>
         </div>
         <div className="sidebar-rail__foot">
           {/* Anchored bots zone above the account face and its ring, so

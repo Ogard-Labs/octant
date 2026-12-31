@@ -55,6 +55,7 @@ const STYLESHEETS = [
   "styles/octant.css",
   "styles/octant-bridge.css",
   "styles/surface.css",
+  "styles/ground.css",
   "styles.css",
   "styles/shell.css",
   "styles/dock.css",
@@ -246,7 +247,7 @@ export function paintWindow(state: WindowState): PaintedWindow {
         box("right-utility-dock", box("right-utility-dock__surface", box("dock-tile"))),
         box("bottom-utility-panel"),
       ),
-      ...(state.picture === true ? { backdrop: { layer: box("app-backdrop") } } : {}),
+      ...(state.picture === true ? { backdrop: box("app-backdrop") } : {}),
       ...(state.unthemed === true
         ? {}
         : {

@@ -70,13 +70,10 @@ export interface ShellFrameProps {
   readonly standaloneSurface?: ReactNode;
   /**
    * The application ground drawn under the whole shell when its scope is
-   * everywhere. The workspace and its panes go transparent over it; the
-   * sidebar does too only when `coversSidebar` says so.
+   * everywhere. Everything over it is clear and lays a sheet of its own where
+   * it is read (ground.css).
    */
-  readonly backdrop?: {
-    readonly layer: ReactNode;
-    readonly coversSidebar?: boolean;
-  };
+  readonly backdrop?: ReactNode;
   /**
    * The theme's ground for the start screens: one layer in the frame, shown
    * only while a start screen is open, running under the sidebar too.
@@ -379,9 +376,7 @@ export function ShellFrame(props: ShellFrameProps) {
                 props.sidebarCollapsed && props.sidebarRail === true ? " shell--sidebar-rail" : ""
               }${props.sidebarRailBeside === true ? " shell--rail-beside" : ""}${props.projectsSidebarOpen ? " shell--projects-sidebar-open" : ""}${
                 props.navigatorPanelOpen === true ? " shell--navigator-open" : ""
-              }${props.backdrop === undefined ? "" : " shell--app-backdrop"}${
-                props.backdrop?.coversSidebar === true ? " shell--app-backdrop-sidebar" : ""
-              }`
+              }${props.backdrop === undefined ? "" : " shell--app-backdrop"}`
         }
         data-dock-tile-columns={
           props.standaloneSurface === undefined && props.dockTileColumns === 2 ? "2" : undefined
@@ -392,6 +387,7 @@ export function ShellFrame(props: ShellFrameProps) {
             : undefined
         }
         data-octant-sidebar-vibrancy={props.sidebarVibrancyMode ?? "off"}
+        data-octant-stage={props.standaloneSurface === undefined ? props.stage : undefined}
         data-thread-provider-icons={props.showThreadProviderIcons === false ? "false" : "true"}
         data-transcript-text-size={props.transcriptTextSize ?? "medium"}
         data-transcript-width={props.transcriptWidth ?? "narrow"}
@@ -432,7 +428,7 @@ export function ShellFrame(props: ShellFrameProps) {
               data-window-row-drag
             />
             <SomethingWaitsContext value={props.somethingWaits === true}>
-              {props.backdrop?.layer}
+              {props.backdrop}
             </SomethingWaitsContext>
             {props.welcomeGround}
             {/* Placed by the window, not by the grid, so this order is the focus
@@ -476,7 +472,6 @@ export function ShellFrame(props: ShellFrameProps) {
                 props.wideContextOpen ? " workspace-layer--wide-context-open" : ""
               }${props.bottomPanelOpen ? " workspace-layer--bottom-panel-open" : ""}`}
               data-dock-tile-columns={props.dockTileColumns === 2 ? "2" : undefined}
-              data-octant-stage={props.stage}
               data-side-panel-maximized={props.sidePanelMaximized === true ? "true" : undefined}
               inert={props.sidebarDrawerOpen === true || undefined}
               ref={workspaceLayerRef}

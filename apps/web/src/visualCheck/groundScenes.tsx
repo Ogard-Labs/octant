@@ -645,14 +645,7 @@ function GroundScene(props: {
   return (
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
       <ShellFrame
-        {...(behindEverything
-          ? {
-              backdrop: {
-                layer: backdrop("shell"),
-                coversSidebar: resolved.coversSidebar,
-              },
-            }
-          : {})}
+        {...(behindEverything ? { backdrop: backdrop("shell") } : {})}
         {...(!shown || behindEverything
           ? {}
           : landscape === undefined

@@ -30,6 +30,7 @@ const rootStyles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8"
   .replace('@import "./styles/code.css";', "");
 const shellStyles = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8");
 const surfaceStyles = readFileSync(resolve(process.cwd(), "src/styles/surface.css"), "utf8");
+const groundStyles = readFileSync(resolve(process.cwd(), "src/styles/ground.css"), "utf8");
 const dockStyles = readFileSync(resolve(process.cwd(), "src/styles/dock.css"), "utf8");
 const environmentStyles = readFileSync(
   resolve(process.cwd(), "src/styles/environment.css"),
@@ -68,6 +69,7 @@ const styles = [
   projectMemoryStyles,
   threadRowInfoCardStyles,
   modelPickerStyles,
+  groundStyles,
 ]
   .join("\n")
   .replace(/\/\*[\s\S]*?\*\//g, "");
@@ -961,82 +963,6 @@ describe("WindowChrome", () => {
     expect(cssRule(".shell.shell-frame", 2)).toContain("isolation: isolate;");
   });
 
-  it("lays a veil over the application ground behind a thread or a page, its header row included", () => {
-    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-    // The header is the stage's own top row, so the veil runs from the stage's
-    // top edge: started under the row it drew the row as a band.
-    const veil =
-      /\{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\); ([^}]*)\}/.exec(
-        flattened,
-      )?.[1] ?? "";
-    expect(veil).toContain("background: var(--octant-thread-veil);");
-    // A destination page clips what scrolls under the top row, so its column
-    // lays the veil: on the page itself the clip would take the row out of it.
-    expect(flattened).toMatch(
-      /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\(/,
-    );
-    // Opaque unless transparency is allowed; then the ground shows faintly.
-    // It takes the page's own colour, so the veil is not a darker slab on it.
-    // Under Glass the panes are clear, so the veil is the window's own tint.
-    expect(flattened).toContain(
-      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-stage-page)) var(--octant-reading-surface-keep, 82%), transparent );",
-    );
-    // The thread's own container stays clear under the veil and under Glass,
-    // or it paints a solid slab over both.
-    expect(flattened).toContain(
-      ".shell--material-translucent.shell-frame .workspace-pane :is(.conversation-workspace, .folder-workspace, .checkout-workspace) { background: transparent; }",
-    );
-  });
-
-  it("puts every page and pane that shows text on the veil, leaving only start screens open", () => {
-    // The Image generator and the Projects list drew their text straight on
-    // the ground while a thread read on the veil.
-    const railSource = readFileSync(
-      resolve(process.cwd(), "src/shell/WorkspaceRailLayers.tsx"),
-      "utf8",
-    );
-    const layers = [
-      ...new Set([...railSource.matchAll(/className="([a-z-]+-layer)"/g)].map((match) => match[1])),
-    ];
-    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-    const veiled =
-      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \), \.settings-layer) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\);/.exec(
-        flattened,
-      )?.[1] ?? "";
-    expect(veiled).toContain(
-      '.workspace-pane:not([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])',
-    );
-    for (const layer of [...layers, "projects-page-layer"]) {
-      expect(veiled, `${layer ?? ""} draws its text on the ground`).toContain(`.${layer ?? ""}`);
-    }
-  });
-
-  it("washes a start screen over a ground from the stage's top edge, so no line crosses it under the top row", () => {
-    // The start screen's own box starts one header row down, under the row the
-    // window's clusters stand in. A wash painted on it began there: in light
-    // over a dark photo the lightness jumped from 196 to 224 at that line.
-    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-    const washes = [...flattened.matchAll(/([^{}]*)\{[^{}]*var\(--octant-start-wash\)[^{}]*\}/g)];
-    expect(washes.map((match) => match[1]?.trim())).toEqual([
-      '.shell--app-backdrop.shell-frame .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])::before',
-      // A landscape's is the question's own, and ends before it reaches that row.
-      ".welcome__heading::before",
-    ]);
-    expect(washes[1]?.[0]).toMatch(/radial-gradient\( closest-side, .* transparent \);/);
-    // The stage starts a step under the window's top, so the wash comes in
-    // over that row; at full strength there it left the step as a line.
-    expect(washes[0]?.[0]).toContain(
-      "mask-image: linear-gradient(transparent, currentColor var(--oct-pane-header-h));",
-    );
-    // It keeps its place behind the question, which stands under that row.
-    expect(washes[0]?.[0]).toContain(
-      "440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px)",
-    );
-    expect(flattened).toMatch(
-      /@media \(min-width: 681px\) \{ \.shell--app-backdrop\.shell-frame \{ --octant-start-wash-head: var\(--oct-pane-header-h\); \} \}/,
-    );
-  });
-
   it("keeps translucent surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
     const systemStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -1125,9 +1051,8 @@ describe("WindowChrome", () => {
       /position: static;.*animation: none; background-color: transparent;/,
     );
     // The header stands in the stage's top row, on the line a thread's title
-    // stands on, with one line under it from edge to edge. With the sidebar
-    // hidden the window's clusters stand there too, and the title starts after
-    // them, as the first pane's header does.
+    // stands on. With the sidebar hidden the window's clusters stand there too,
+    // and the title starts after them, as the first pane's header does.
     expect(flattened).toContain(
       ".shell-frame .primary-workspace-layer { --oct-surface-head-pad: 0px; --oct-surface-header-h: var(--oct-pane-header-h); }",
     );
@@ -1138,7 +1063,8 @@ describe("WindowChrome", () => {
       "max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));",
     );
     expect(rule(".surface__head")).toContain("padding-top: var(--oct-surface-head-pad);");
-    expect(rule(".surface__head")).toContain("border-bottom: 1px solid var(--oct-hairline);");
+    // No line parts it from the page: what scrolls fades out under it.
+    expect(rule(".surface__head")).not.toMatch(/border|box-shadow/);
     // Nothing in the window fills a header from the stage's top edge any more.
     expect(flattened).not.toContain("--oct-surface-header-top");
     expect(flattened).not.toContain(".surface-header::before");
@@ -1161,6 +1087,7 @@ describe("WindowChrome", () => {
   it("clears every destination page under Glass as well as under a ground", () => {
     // Inbox, Board, and Archive were cleared under a ground alone, so the
     // other pages painted the opaque page colour over the glass beside them.
+    // A thread's own container did the same over its pane.
     const railSource = readFileSync(
       resolve(process.cwd(), "src/shell/WorkspaceRailLayers.tsx"),
       "utf8",
@@ -1170,13 +1097,27 @@ describe("WindowChrome", () => {
     ];
     expect(layers).toEqual(expect.arrayContaining(["inbox-layer", "automation-center-layer"]));
     const flattened = styles.replace(/\s+/g, " ");
-    const cleared =
-      /:is\(\.shell--app-backdrop, \.shell--material-translucent\)\.shell-frame :is\(([^)]*)\)/.exec(
-        flattened,
-      )?.[1] ?? "";
-    for (const layer of [...layers, "projects-page-layer", "review-layer"]) {
-      expect(cleared, `${layer ?? ""} stays opaque under Glass`).toContain(`.${layer ?? ""}`);
+    for (const [state, name] of [
+      ["shell--material-translucent", "Glass"],
+      ["shell--app-backdrop", "a ground"],
+    ]) {
+      const cleared = [
+        ...flattened.matchAll(
+          new RegExp(
+            `\\.${state}\\.shell-frame :is\\(([^)]*)\\) \\{ background: transparent; \\}`,
+            "g",
+          ),
+        ),
+      ]
+        .flatMap(([, list = ""]) => list.split(","))
+        .map((part) => part.trim());
+      for (const layer of [...layers, "projects-page-layer", "review-layer"]) {
+        expect(cleared, `${layer ?? ""} stays opaque under ${name}`).toContain(`.${layer ?? ""}`);
+      }
     }
+    expect(flattened).toContain(
+      ".shell--material-translucent.shell-frame .workspace-pane :is(.conversation-workspace, .folder-workspace, .checkout-workspace) { background: transparent; }",
+    );
   });
 
   it("clears the start screens and the Pull requests and Issues pages under Glass with no ground, but not under reduced transparency or increased contrast", () => {

@@ -296,10 +296,16 @@ describe("the window's frame", () => {
     }
   });
 
-  it("parts the sidebar from the stage with one line from the window's top to its foot", () => {
+  it("tells the sidebar from the stage by its tone, and by one line from the window's top to its foot where more contrast is asked for", () => {
+    // One colour for every edge between panes: clear, and strong when asked for.
+    const flat = shellStyles.replace(/\s+/g, " ");
+    expect(flat).toContain(".shell.shell-frame { --octant-pane-line: transparent; }");
+    expect(flat).toContain(
+      'html[data-octant-increased-contrast="true"] .shell.shell-frame { --octant-pane-line: var(--octant-border-strong); }',
+    );
     // A narrow window has no line: the same layer is the drawer's scrim there.
     const wide = shellStyles.slice(
-      shellStyles.indexOf("--octant-stage-edge-ink: 9%;"),
+      shellStyles.indexOf("--octant-pane-line: transparent;"),
       shellStyles.indexOf("@media (max-width: 960px)"),
     );
     const lines = [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gs)]
@@ -426,7 +432,7 @@ describe("ShellFrame", () => {
     /** Every rule from 681px, as the selector a page is held to and its body. */
     const wideRules = [
       ...shellStyles
-        .slice(shellStyles.indexOf("--octant-stage-edge-ink: 9%;"))
+        .slice(shellStyles.indexOf("--octant-pane-line: transparent;"))
         .matchAll(/([^{}]+)\{([^{}]*)\}/gs),
     ].map((match) => ({
       selector: (match[1] ?? "").trim().replace(/\s+/g, " "),
@@ -519,7 +525,7 @@ describe("ShellFrame", () => {
   it("lays the ground in the frame before the sidebar, the chrome and the workspace", () => {
     const { container } = render(
       <ShellFrame
-        backdrop={{ layer: <div data-testid="shell-ground" /> }}
+        backdrop={<div data-testid="shell-ground" />}
         chrome={<header>Chrome</header>}
         contextSidebarWidth={360}
         material="opaque"

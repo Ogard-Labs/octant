@@ -13142,14 +13142,7 @@ function LaunchedShell(
           <ShellFrame
             onReady={props.hostBridge?.worktreeFrontendReady}
             standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
-            {...(shellBackdrop === undefined
-              ? {}
-              : {
-                  backdrop: {
-                    layer: shellBackdrop,
-                    coversSidebar: shellBackdropCoversSidebar,
-                  },
-                })}
+            {...(shellBackdrop === undefined ? {} : { backdrop: shellBackdrop })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
             {...(scenery === undefined ? {} : { scenery })}
             somethingWaits={inboxCount > 0}

@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 /** The shell's rules from 681px, where the window has a rail, a sidebar and a stage. */
-const wide = shellStyles.slice(shellStyles.indexOf("--octant-stage-edge-ink: 9%;"));
+const wide = shellStyles.slice(shellStyles.indexOf("--octant-pane-line: transparent;"));
 
 describe("WindowControls", () => {
   it("keeps Hide sidebar, Back and Forward at one place in the window whether the sidebar is open or hidden", async () => {

@@ -50,13 +50,13 @@
   --octant-stage-ground: var(--octant-panel-opaque);
   --octant-panel-surface: var(--octant-panel-opaque);
   --octant-stage-page: var(--octant-panel-opaque);
-  /* A surface that holds running text (a thread pane or destination page over
-     an application ground) lays one uniform veil over the ground so the
-     background glows gently across the whole surface with no center-column
-     band or seam (maintainer request, 2026-12-07). The ground says how thick:
-     as thin as its own brightness and the theme's quiet ink allow
-     (readingVeil.ts), and 82% until it has. Reduced transparency and increased
-     contrast step back to 100%. */
+  /* What the panes beside the stage stand on (see "What stands beside the
+     stage" below). */
+  --octant-side-ground: var(--octant-ground-opaque);
+  /* How much of the page's own colour lies over a ground where something is
+     read (ground.css). The ground says it: as little as its own brightness and
+     the theme's quietest ink allow (readingVeil.ts), and 82% until it has.
+     Reduced transparency and increased contrast step back to 100%. */
   --octant-reading-surface-keep: var(--octant-ground-veil, 82%);
   /* The sidebar lets through a little over half of what a page does, so narrow
      navigation rows stay razor-sharp over busy backgrounds: 90% where a page
@@ -114,6 +114,9 @@
     color-mix(in srgb, var(--octant-workspace) 88.3%, transparent)
   );
   --octant-panel-surface: transparent;
+  /* The page is painted under them already, so a pane beside the stage is a
+     tint over it: a coat of its own would close the glass. */
+  --octant-side-ground: light-dark(rgb(45 36 20 / 6%), rgb(0 0 0 / 28%));
   /* The coat alone, which a start screen's stage lays half of over its picture
      (surface.css). Half of the denser ground would draw every picture fainter. */
   --octant-veil-surface: var(--octant-workspace-translucent);
@@ -218,6 +221,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-panel-opaque: var(--octant-workspace-base);
   --octant-stage-ground: var(--octant-panel-opaque);
   --octant-panel-surface: var(--octant-panel-opaque);
+  --octant-side-ground: var(--octant-ground-opaque);
   /* The window is opaque here, so it takes the Glass-off tones: a pane's veil
      in the page's colour, where the coat it is made of on glass would let a
      picture through. */
@@ -241,6 +245,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-panel-opaque: var(--octant-workspace-base);
     --octant-stage-ground: var(--octant-panel-opaque);
     --octant-panel-surface: var(--octant-panel-opaque);
+    --octant-side-ground: var(--octant-ground-opaque);
     --octant-veil-surface: initial;
     --octant-sidebar-keep: 100%;
     --octant-reading-surface-keep: 100%;
@@ -556,6 +561,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   overflow: hidden;
 }
 
+.sidebar-rail__places {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+
 /* The destinations scroll above a foot (plan usage, the account face) that stays put. One
    column scrolled as a whole, so in a short window the foot was out of reach
    and the last destination was cut through its icon by the window's bottom
@@ -595,11 +609,47 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-rail__foot {
+  position: relative;
   display: flex;
+  width: 100%;
   flex: none;
   flex-direction: column;
   align-items: center;
   gap: var(--oct-space-1);
+  margin-top: auto;
+}
+
+/* With the list hidden the rail floats: two pieces of the floats' glass on what
+   the stage stands on, the places and what is the person's own. The glass is
+   drawn behind the faces and not around them, so they keep the heights they
+   have beside the list, and a count may step past its edge. */
+.sidebar-rail:not(.sidebar-rail--beside) {
+  --sidebar-rail-ground: var(--octant-float);
+}
+
+.sidebar-rail:not(.sidebar-rail--beside) .sidebar-rail__column {
+  overflow: visible;
+}
+
+.sidebar-rail:not(.sidebar-rail--beside) :is(.sidebar-rail__places, .sidebar-rail__foot)::before {
+  position: absolute;
+  inset: var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-lg);
+  outline: 1px solid var(--octant-float-line);
+  outline-offset: -1px;
+  background: var(--octant-float-glass);
+  backdrop-filter: var(--octant-float-blur);
+  box-shadow: var(--octant-shadow-pop);
+  content: "";
+  pointer-events: none;
+}
+
+.sidebar-rail:not(.sidebar-rail--beside) .sidebar-rail__foot::before {
+  inset-block: calc(-1 * var(--oct-space-1));
+}
+
+.sidebar-rail__foot > * {
+  position: relative;
 }
 
 /* The button is its 36px face, and the 4px gap between buttons keeps 40px
@@ -2470,16 +2520,18 @@ html[data-octant-density="compact"]
 }
 
 /* The window's frame. The rail and the list stand on the sidebar's ground and
-   the stage (the thread, Environment, the dock's tiles and the bottom panel) on
-   the page's, both painted once by the shell. They meet at one hairline that
-   runs the window's height, and nothing is framed: the stage has no inset, no
-   corner and no shadow at the window's edges (maintainer decision, 2026-12-23,
-   over the sheet of 2026-12-02). Its columns are flat panes that share their
-   edges with no gap and one 1px line between two neighbours, drawn by whichever
-   lies below or to the right of the edge. Each pane's header is the stage's top
-   row, which starts 2px down so it stands on the line of the window's own
-   controls. The application ground lies over the page's paint and under
-   everything else. A narrow window keeps its overlay drawer and has no line. */
+   the thread and its pages on the page's, both painted once by the shell. What
+   opens beside the stage (tools, the bottom panel, Navigator) takes the
+   sidebar's tone, so a pane is told from its neighbour by its ground and
+   nothing is framed: the stage has no inset, no corner and no shadow at the
+   window's edges (maintainer decision, 2026-12-23, over the sheet of
+   2026-12-02). Its columns are flat panes that share their edges with no gap.
+   The line between two of them is clear until more contrast is asked for, and
+   is drawn by whichever lies below or to the right of the edge. Each pane's
+   header is the stage's top row, which starts 2px down so it stands on the line
+   of the window's own controls. The application ground lies over the page's
+   paint and under everything else. A narrow window keeps its overlay drawer and
+   has no line. */
 /* Registered so the stage's left edge travels as the sidebar slides; an
    unregistered custom property flips at the first frame. */
 @property --octant-rendered-sidebar-width {
@@ -2661,10 +2713,11 @@ html[data-octant-density="compact"]
     }
   }
 
-  /* The one line between the sidebar and the stage, from the window's top to its
-     foot. It is drawn above the stage's content so a pane never covers it, and
-     under the sidebar's grab edge, whose line lights on the same pixels. A
-     border rather than a fill, so forced colours keeps it. */
+  /* The edge between the sidebar and the stage, from the window's top to its
+     foot: clear, and a line where more contrast is asked for. It is drawn above
+     the stage's content so a pane never covers it, and under the sidebar's grab
+     edge, whose line lights on the same pixels. A border rather than a fill, so
+     forced colours keeps it. */
   .shell-frame::after {
     position: absolute;
     z-index: 3;
@@ -2683,22 +2736,14 @@ html[data-octant-density="compact"]
     border-right: 0;
   }
 
-  /* With the list hidden, the rail stands on the page's own ground and one line
-     parts them. It starts level with the roof of Home, 8px inside its 36px
-     face. Beside the list there is none: the two share one ground. */
+  /* Beside the list the rail shares its ground, and alone it floats, so no line
+     parts it from either. */
   .shell-frame > .sidebar-rail {
     position: relative;
   }
 
-  .shell-frame > .sidebar-rail:not(.sidebar-rail--beside)::after {
-    position: absolute;
-    top: calc(var(--oct-window-row-h) + var(--oct-space-2));
-    right: 0;
-    bottom: var(--oct-space-2);
-    width: 1px;
-    background: var(--oct-hairline);
-    content: "";
-    pointer-events: none;
+  .shell-frame > .sidebar-rail:not(.sidebar-rail--beside) {
+    overflow: visible;
   }
 
   /* The stage is a stacking context of its own, so a page that rises over the
@@ -2777,7 +2822,7 @@ html[data-octant-density="compact"]
      needs no line to part it. A part inside that paints the page's own colour
      paints this tone, and each pane lays it once. */
   .shell-frame :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
-    --octant-side-fill: var(--octant-ground-opaque);
+    --octant-side-fill: var(--octant-side-ground);
     --octant-panel-opaque: var(--octant-ground-opaque);
     --octant-panel-surface: transparent;
     --octant-pane-fill: none;
@@ -2791,19 +2836,6 @@ html[data-octant-density="compact"]
     --workspace-tool-chrome: transparent;
     --workspace-tool-raised: color-mix(in srgb, var(--octant-ground-opaque) 95%, var(--oct-fg));
     --workspace-tool-selected: color-mix(in srgb, var(--octant-ground-opaque) 89%, var(--oct-fg));
-  }
-
-  /* On the window's glass the page is painted under them already, so the tone
-     is a tint over it: a coat of its own would close the glass. */
-  .shell--material-translucent.shell-frame
-    :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
-    --octant-side-fill: light-dark(rgb(45 36 20 / 6%), rgb(0 0 0 / 28%));
-  }
-
-  html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell-frame
-    :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
-    --octant-side-fill: var(--octant-ground-opaque);
   }
 
   .shell-frame .right-utility-dock__surface::before {
