@@ -101,6 +101,9 @@
 .workflow-detail__title > .surface-table__state {
   flex: none;
   max-width: 100%;
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: var(--oct-space-1);
 }
 
 .workflow-detail__facts,
