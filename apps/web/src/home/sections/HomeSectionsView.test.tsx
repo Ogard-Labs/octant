@@ -340,6 +340,11 @@ describe("Home's sections", () => {
       sources,
     );
     expect(notes()).toEqual(["GitHub is not connected."]);
+    // It is no news, so it stands under what is, and never alone in a column.
+    const line = screen.getByText("GitHub is not connected.").closest("p");
+    expect(line?.parentElement).toHaveClass("home-columns__main");
+    expect(line?.parentElement?.lastElementChild).toBe(line);
+    expect(line?.previousElementSibling).toHaveAttribute("data-widget", "working-now");
     await user.click(screen.getByRole("button", { name: "Connect" }));
     expect(connect).toHaveBeenCalledOnce();
 

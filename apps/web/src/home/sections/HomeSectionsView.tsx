@@ -304,6 +304,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         };
         // One reason stands once however many sections it leaves empty.
         const said = new Set<string>();
+        // A source to connect is no news, so it stands under all there is to read.
+        const toConnect: Array<ReactNode> = [];
         const note = (id: string, reading: HomeWidgetReading): ReactNode => {
           const partial = reading.status === "ready" ? reading.partial : undefined;
           const action = partial?.action ?? noteAction(reading);
@@ -359,7 +361,12 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 state === "empty" &&
                 (props.sources.activity?.choice ?? DEFAULT_HOME_ACTIVITY).sharedRange.kind !==
                   DEFAULT_HOME_ACTIVITY.sharedRange.kind;
-              if (!chosenPeriod) return note(id, told);
+              if (!chosenPeriod) {
+                const line = note(id, told);
+                if (line === null || told.status === "failed") return line;
+                toConnect.push(line);
+                return null;
+              }
             }
           }
           const section = (
@@ -470,6 +477,9 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 />,
               ];
         };
+        const main = columnOf("main");
+        const side = columnOf("side");
+        const last = side.length === 0 ? main : side;
         // Said once every read has answered, so nothing arrives in its place.
         const answered = [...readings.values()].every(({ status }) => status !== "loading");
         const stale =
@@ -485,8 +495,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             <StaleReport onStale={props.onStale} stale={stale} />
             <HomeColumns
               empty={answered ? <HomeNothing /> : undefined}
-              main={columnOf("main")}
-              side={columnOf("side")}
+              main={last === main ? [...main, ...toConnect] : main}
+              side={last === side ? [...side, ...toConnect] : side}
               watchGround={quiet ? watchHomeGround : undefined}
             />
             <OctantDialogPresence>

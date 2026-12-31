@@ -581,7 +581,8 @@ of the work, where the host knows it.
   it says it could not read what waits, with **Try again**.
 - _Not set up._ A source the person can connect or fix from here (a signed-out
   GitHub, a sign-in that needs secure storage) gets the same one line with its
-  step. What this window can never read (no desktop app, a remote window) is
+  step, last on the page: under the narrow column, or under the lists where that
+  column would hold nothing else. What this window can never read (no desktop app, a remote window) is
   left to Customize to say.
 - _Settled or refused rows._ A refusal, or how a request left, is said in its
   own row.
