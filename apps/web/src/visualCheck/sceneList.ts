@@ -537,11 +537,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
   // A plan as a document, its end, the field for changes to it, and a plan whose steps a
   // document would number otherwise, shown as it was written.
-  { id: "plan-card", narrow: true },
-  { id: "plan-card-end" },
-  { id: "plan-card-changes", open: ".provider-approval__decline" },
+  { id: "ask-plan", narrow: true },
+  { id: "ask-plan-end" },
+  { id: "ask-plan-changes", open: ".provider-approval__decline" },
   {
-    id: "plan-card-as-written",
+    id: "ask-plan-as-written",
     open: '.ask-card:not([hidden]) [aria-label="Next request"]',
     waitFor: '.ask-card:not([hidden]) [aria-label="Previous request"]:enabled',
   },

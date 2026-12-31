@@ -581,9 +581,9 @@ export function askRenderers(
       },
     },
     { id: "decline-reason-card", render: () => thread(<DeclineWithReason />) },
-    { id: "plan-card", render: () => thread(<PlanApproval />) },
+    { id: "ask-plan", render: () => thread(<PlanApproval />) },
     {
-      id: "plan-card-end",
+      id: "ask-plan-end",
       render: () => thread(<PlanApproval />),
       settled: async () => {
         const plan = document.querySelector(".provider-level-change__plan");
@@ -591,8 +591,8 @@ export function askRenderers(
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       },
     },
-    { id: "plan-card-changes", render: () => thread(<PlanApproval />) },
-    { id: "plan-card-as-written", render: () => thread(<PlanApproval />) },
+    { id: "ask-plan-changes", render: () => thread(<PlanApproval />) },
+    { id: "ask-plan-as-written", render: () => thread(<PlanApproval />) },
     { id: "session-answer-card", render: () => thread(<AllowForSession />) },
     {
       id: "sign-in-card",

@@ -92,7 +92,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "ask-stack-folded-light-1280",
   "questionnaire-card-light-1280",
   "decline-reason-card-light-1280",
-  "plan-card-light-1280",
   "session-answer-card-light-1280",
   "sign-in-card-light-1280",
   "token-card-light-1280",
