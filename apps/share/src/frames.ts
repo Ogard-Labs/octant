@@ -102,74 +102,23 @@ const THEME_SHARED = [
   "--oct-space-4: 1rem",
   "--oct-space-6: 1.5rem",
   "--oct-space-8: 2rem",
-  "--oct-radius-sm: 4px",
+  "--oct-radius-sm: 6px",
   "--oct-radius-md: 8px",
   "--oct-radius-pill: 999px",
 ];
+/** What both modes share: type, weights, spacing and corners. A link keeps its own, for reading. */
+const SHARED_TOKEN = /^--oct-(?:font|text|leading|weight|tracking|space|radius)-/;
 /**
- * A design's chart series, as the app draws them in each mode, so a chart in a
- * design keeps its colours on a link. None is the warning tone's orange.
+ * The colours of the app's default theme in one mode, read from the app's own
+ * table so a design looks on a link as it does in the app.
  */
-function chartSeries(scheme: "light" | "dark"): ReadonlyArray<string> {
+function themeColors(scheme: "light" | "dark"): ReadonlyArray<string> {
   return defaultWorkspaceFrameTheme(scheme)
-    .tokens.filter(([name]) => name.startsWith("--oct-series-"))
+    .tokens.filter(([name]) => !SHARED_TOKEN.test(name))
     .map(([name, value]) => `${name}: ${value}`);
 }
-
-const THEME_LIGHT = [
-  "--oct-bg: #ffffff",
-  "--oct-surface: #f6f6f7",
-  "--oct-surface-warm: #f3f1ee",
-  "--oct-fg: #1b1b1d",
-  "--oct-fg-2: #3a3a3e",
-  "--oct-fg-soft: #55555b",
-  "--oct-muted: #6b6b72",
-  "--oct-meta: #6b6b72",
-  "--oct-border: #cfcfd4",
-  "--oct-border-soft: #e4e4e8",
-  "--oct-selection: #dbe7ff",
-  "--oct-accent: #2f5fd0",
-  "--oct-accent-fg: #2f5fd0",
-  "--oct-accent-on: #ffffff",
-  "--oct-accent-soft: #e6eefc",
-  "--oct-success: #1f7a4d",
-  "--oct-success-fg: #1f7a4d",
-  "--oct-success-soft: #e3f4ea",
-  "--oct-warn: #a86400",
-  "--oct-warn-fg: #8a5200",
-  "--oct-warn-soft: #fbf0dc",
-  "--oct-danger: #b3261e",
-  "--oct-danger-fg: #b3261e",
-  "--oct-danger-soft: #fbe6e4",
-  ...chartSeries("light"),
-];
-const THEME_DARK = [
-  "--oct-bg: #131315",
-  "--oct-surface: #1c1c1f",
-  "--oct-surface-warm: #211f1c",
-  "--oct-fg: #ececef",
-  "--oct-fg-2: #d0d0d5",
-  "--oct-fg-soft: #b0b0b8",
-  "--oct-muted: #9a9aa3",
-  "--oct-meta: #9a9aa3",
-  "--oct-border: #3a3a40",
-  "--oct-border-soft: #2a2a2f",
-  "--oct-selection: #25365e",
-  "--oct-accent: #7ea2f5",
-  "--oct-accent-fg: #7ea2f5",
-  "--oct-accent-on: #101018",
-  "--oct-accent-soft: #1f2a46",
-  "--oct-success: #5fc592",
-  "--oct-success-fg: #5fc592",
-  "--oct-success-soft: #173024",
-  "--oct-warn: #e0a23c",
-  "--oct-warn-fg: #e0a23c",
-  "--oct-warn-soft: #33270f",
-  "--oct-danger: #f08a82",
-  "--oct-danger-fg: #f08a82",
-  "--oct-danger-soft: #3a1b19",
-  ...chartSeries("dark"),
-];
+const THEME_LIGHT = themeColors("light");
+const THEME_DARK = themeColors("dark");
 
 function themeStyles(): string {
   const rule = (tokens: ReadonlyArray<string>) => tokens.map((token) => `${token};`).join(" ");
