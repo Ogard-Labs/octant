@@ -3124,7 +3124,9 @@ describe("CheckoutComposerAdapter interactions", () => {
       expect(shownNotice()).toHaveTextContent(held);
       const popover = await openNotices(user);
       await user.click(within(popover).getByRole("button", { name: "Dismiss" }));
-      expect(shownNotice()).toHaveTextContent(held);
+      expect(popover).toHaveTextContent(held);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(shownNotice()).toHaveTextContent(held));
     });
 
     it("offers a provider that runs on the server itself, such as Codex, and starts a thread on it", async () => {

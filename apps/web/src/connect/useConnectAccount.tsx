@@ -681,7 +681,7 @@ export function useConnectAccount(props: {
                   onClick={() => void add("add-passkey")}
                   size="sm"
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                 >
                   Add another
                 </OctantButton>

@@ -227,6 +227,11 @@ function namesInScopeLine(line: string): ReadonlyArray<string> {
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
+  [
+    "project-pr-review-comment",
+    "whose sign-in a comment is posted with, and what it never does, are read before it is on",
+  ],
+  ["project-pr-review-guide", "what each guide may cost is read before a model is chosen"],
 ]);
 
 /** One line of about 70 characters, with room for a number or a name filled in. */

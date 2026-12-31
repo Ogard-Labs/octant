@@ -479,7 +479,7 @@ A list, a board, a reader and a settings page are built from `Surface`, `Surface
 The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/design/settings.md).
 
 - A section is a heading, at most one short note, and rows on the page's own ground, parted by room. A box is for what is an object of its own, such as a set-up. No line under the title explains a page, a notice or a failure is a line among the rows, and a page with nothing on it yet is one row.
-- A row is its label, one sentence where the label does not say it, and its control at the end. What has a further consequence waits behind the details mark (maintainer decision, 2026-12-27). Controls of one kind share an edge, a switch ends its row, and what else the row offers stands before it. A value that differs from its default names the default. A service's mark is bare and in the ink of its name.
+- A row is its label, one sentence where the label does not say it, and its control at the end. What has a further consequence waits behind the details mark (maintainer decision, 2026-12-27). Controls of one kind share an edge, a switch ends its row, and what else the row offers stands before it. Of two answers the main one is last. A value that differs from its default names the default. A service's mark is bare and in the ink of its name.
 - A change that could not be saved, and a value that cannot be used, are said under the row that made them, and the message goes when the value is right.
 - What is on, trusted, protected or allowed stays readable while a section is folded. A section that holds a remembered approval, a refusal or a removed protection opens by itself. Search and deep links open the fold that holds their row and focus it (maintainer request, 2026-11-11).
 - A row that matters only while the row above it is on stands a step in and is quiet while that row is off.
@@ -580,6 +580,7 @@ What a thread shows is in [Thread view](docs/design/thread-view.md).
 
 - Rows stand on one grid and are never cards, and no line stands between them. A row is a name, at most one quiet line under it, and what places it at the end. Trailing facts keep a column each, so marks and times stand under each other and nothing moves when a figure changes.
 - **A name keeps its room.** What follows it on its line takes what the name leaves.
+- **An id or a hash** stands under Details or in a tooltip, unless it is what a person approves.
 - What appears on a row when it is pointed at uses a place that was kept for it.
 - **A page that compares facts down a column** is one table, `surface-table`, with the shared cells in `surface/SurfaceTableCells.tsx` (maintainer request, 2026-11-25). The head names the columns once, told by its ink and size with no bar behind it. A cell with nothing to report is a dash with its reason for a screen reader. In a narrow pane the least important columns leave first.
 
@@ -598,7 +599,7 @@ Every share and every chart is one drawing: small squares on whole pixels (maint
 
 ### Requests, issues and changes
 
-- **A list of pull requests or issues** fills its page until one is opened, which then stands beside it. The open one is a document: its title, one line of facts, and one column without frames. Whether it can merge, and Merge, stand at its foot.
+- **A list of pull requests or issues** fills its page until one is opened, which then stands beside it. The open one is a document: its title, one line of facts, and one column without frames. Whether it can merge, and Merge, stand at its foot. An issue is green only once somebody has started it.
 - **A change** has two washes, one for added and one for removed lines, and marks the changed words in the line's own ink. A comment stands under its line, starting where the code starts.
 - **A finding's** kind and place are plain words, and only one that blocks is in colour.
 

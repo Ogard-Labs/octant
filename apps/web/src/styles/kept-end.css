@@ -14,7 +14,7 @@
 
 /* Held to the line's width it would always fit, and never give way. */
 .kept-end__whole {
-  flex: 99999 0 auto;
+  flex: 9999999 0 auto;
 }
 
 /* With no end to keep there is only the one reading, cut where the line ends. */

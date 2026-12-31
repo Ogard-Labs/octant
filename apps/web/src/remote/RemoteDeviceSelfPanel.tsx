@@ -192,7 +192,7 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
             )}
             <div className="setgroup remote-shell__device-actions">
               <SettingRow
-                description="Ends this session. The browser stays paired."
+                description="Ends this session; the browser stays paired."
                 label="Session"
                 scope="host"
                 settingId="remote-device-session"
@@ -214,7 +214,7 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
                 </OctantButton>
               </SettingRow>
               <SettingRow
-                description="Use this if the key may be compromised. The browser stays paired and must reconnect."
+                description="Use this if the key may be compromised; the browser stays paired and must reconnect."
                 label="Device key"
                 scope="host"
                 settingId="remote-device-key"

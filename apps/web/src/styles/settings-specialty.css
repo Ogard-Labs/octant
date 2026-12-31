@@ -652,6 +652,18 @@
   font-weight: var(--oct-weight-medium);
 }
 
+/* One choice between two or three stands on its name's line, as in a row of
+   Settings. A floated legend is laid out as the grid's own first cell. */
+.settings-form-dialog__choice-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.settings-form-dialog__choice-row > legend {
+  float: inline-start;
+  margin-bottom: 0;
+}
+
 /* Read aloud with was a full-width editor stacked under its label; its form
    now opens in a dialog, so it is an ordinary row again, its buttons beside
    the sentence. The shared stacked-row list still names it, so this restores

@@ -1291,8 +1291,10 @@ describe("octantSettingsRegistry", () => {
  * update row), or sit under a listed row as its choices (the settle rules and
  * the quiet-days window under Settle threads automatically, which Settings
  * search finds through that row's keywords). They carry a setting id so a deep link can land on them, but
- * they are not things a person looks up. Project instructions live on a
- * Project's overview, not in Settings, so Settings search does not list them.
+ * they are not things a person looks up. Project instructions and the pull
+ * request reviewer live on a Project's overview, a thread's own choice of
+ * reviewer in its Environment, and what a paired browser may do about itself on
+ * a page of its own, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
   // Update all computers, in a browser: search lands on the Updates row, whose
@@ -1338,6 +1340,16 @@ const UNLISTED_SETTING_ROWS = new Set([
   "keep-with-open-pr",
   "put-away-when-inactive",
   "project-instructions",
+  "project-pr-review",
+  "project-pr-review-model",
+  "project-pr-review-effort",
+  "project-pr-review-comment",
+  "project-pr-review-guide",
+  "thread-pr-review",
+  "thread-pr-review-model",
+  "remote-device-session",
+  "remote-device-key",
+  "remote-device-pairing",
   "sync-ask-again",
   "sync-join-read",
   "sync-leave-replica",
