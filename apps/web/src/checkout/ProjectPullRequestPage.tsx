@@ -195,6 +195,12 @@ function CheckIcon(props: { readonly state: CheckState; readonly size?: 12 | 16 
   return <Circle {...common} data-tone="quiet" />;
 }
 
+/** A review's answer has one mark everywhere, on GitHub and on GitLab. */
+function reviewMark(answer: string | undefined): CheckState {
+  if (answer === "approved") return "success";
+  return answer === "changes-requested" ? "failure" : "unknown";
+}
+
 /**
  * The destination's reading pane for one pull request: tabs for what it says
  * (Summary), what it changes and what has been said about it, a status column
@@ -606,7 +612,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     </span>
                   </span>
                 )}
-                {props.loadingDetails === true && detail.files.length === 0 ? null : (
+                {detail.files.length === 0 ? null : (
                   <span className="pr-detail__diffsize">
                     <span>
                       {detail.files.length === 1 ? "1 file" : `${detail.files.length} files`}
@@ -677,13 +683,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       className="pr-detail__line"
                       data-tone={reviewDecisionTone(detail.reviewDecision)}
                     >
-                      {detail.reviewDecision === "approved" ? (
-                        <CircleCheck aria-hidden="true" size={16} />
-                      ) : detail.reviewDecision === "changes-requested" ? (
-                        <TriangleAlert aria-hidden="true" size={16} />
-                      ) : (
-                        <Circle aria-hidden="true" size={16} />
-                      )}
+                      <CheckIcon state={reviewMark(detail.reviewDecision)} />
                       {reviewDecisionCopy(detail.reviewDecision)}
                     </p>
                   ) : reviewers.length === 0 ? (
@@ -694,15 +694,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     <ul className="pr-detail__list">
                       {reviewers.map((review) => (
                         <li key={review.author}>
-                          <CheckIcon
-                            state={
-                              review.state === "approved"
-                                ? "success"
-                                : review.state === "changes-requested"
-                                  ? "failure"
-                                  : "unknown"
-                            }
-                          />
+                          <CheckIcon state={reviewMark(review.state)} />
                           <span className="pr-detail__name">
                             {review.author.length === 0 ? "Unknown reviewer" : review.author}
                           </span>

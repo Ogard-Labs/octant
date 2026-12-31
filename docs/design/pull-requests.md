@@ -1598,7 +1598,9 @@ move or rebind and purge all take precedence over a late result.
 **Merge when ready and Auto-fix.** A Code thread's pull request or merge request review
 carries two switches (`POST /api/code/project-pull-requests/merge-when-ready` and
 `/auto-fix`; `POST /api/code/project-pull-requests/switches` reads them). The
-person's click is the approval; nothing else turns either switch on. An
+person's click is the approval; nothing else turns either switch on. The
+switches show while the request is open. A merged or closed one has none,
+except a switch that is still on, so it can be turned off. An
 agent turns the forge's auto-merge on only through its `merge` tool with
 `auto`, under the merge rule above. Beside them, a
 thread's agent may watch its own pull request, which needs no approval

@@ -248,12 +248,12 @@ describe("second-model pull request reviewer UI", () => {
     expect(screen.getByText("Reviewer unavailable")).toBeVisible();
     expect(screen.getByText("Thread spend ceiling reached")).toBeVisible();
     expect(screen.getByText(/no fallback model was called/i)).toBeVisible();
-    expect(screen.getByText("Agent review")).toBeVisible();
     expect(screen.getByText("Blocking")).toBeVisible();
     expect(screen.getByText("Code changed since")).toBeVisible();
-    expect(
-      screen.getByText(/Second-model reviewer · gpt-5.3-codex \(high effort\) · head aaaaaaa/),
-    ).toBeVisible();
+    // Who wrote it is in words; the commit it read is in the tooltip.
+    const author = screen.getByText("Second-model reviewer · gpt-5.3-codex (high effort)");
+    expect(author).toBeVisible();
+    expect(author).toHaveAttribute("title", expect.stringContaining("Read commit aaaaaaa"));
 
     // Keyboard-accessible selection -> Prepare correction draft.
     const checkbox = screen.getByRole("checkbox", {

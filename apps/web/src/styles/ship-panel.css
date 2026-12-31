@@ -34,8 +34,7 @@
 .ship-panel__notice,
 .ship-panel__meta-line,
 .ship-panel__target-where,
-.ship-panel__target-state,
-.ship-panel__plan-digest {
+.ship-panel__target-state {
   color: var(--oct-meta);
   overflow-wrap: anywhere;
 }
@@ -87,7 +86,28 @@
   border: 0;
 }
 
-.ship-panel__plan-digest {
+/* The full names behind the short line, for a person who checks them. */
+.ship-panel__details-summary {
+  min-height: 24px;
+  color: var(--oct-meta);
+}
+
+.ship-panel__details dl {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding-block: var(--oct-space-1);
+  padding-inline-start: var(--oct-space-6);
+}
+
+.ship-panel__details dt {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.ship-panel__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }

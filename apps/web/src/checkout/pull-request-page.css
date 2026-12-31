@@ -383,22 +383,6 @@
   gap: var(--oct-space-1);
 }
 
-/* The overflow menu acts on the whole pull request, even when the merge
-   method menu is next to it. */
-.pr-detail__tools > [aria-haspopup="menu"] {
-  position: relative;
-  margin-inline-start: var(--oct-space-4);
-}
-
-.pr-detail__tools > [aria-haspopup="menu"]::before {
-  position: absolute;
-  inset-inline-start: calc(-1 * var(--oct-space-3));
-  width: 1px;
-  height: 16px;
-  background: var(--oct-hairline);
-  content: "";
-}
-
 .pr-detail__split {
   border-radius: var(--oct-radius-sm);
   display: inline-grid;
@@ -1149,8 +1133,9 @@
   overflow-wrap: anywhere;
   text-align: start;
   /* The inset focus edge needs room beside the first and last letter; the
-     margin puts the words back on the column's edge. */
-  margin: 0 0 0 calc(-1 * var(--oct-space-1));
+     margin takes that room and the button's border back, so the words stand on
+     the column's edge. */
+  margin: 0 0 0 calc(-1 * (var(--oct-space-1) + 1px));
   padding: 0 var(--oct-space-1);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
@@ -1382,14 +1367,6 @@
     flex: none;
   }
 
-  .pr-detail__tools > [aria-haspopup="menu"] {
-    margin-inline-start: 0;
-  }
-
-  .pr-detail__tools > [aria-haspopup="menu"]::before {
-    display: none;
-  }
-
   .pr-detail__bar-lead {
     flex-basis: 0;
     gap: var(--oct-space-1);
@@ -1550,8 +1527,10 @@
     grid-template-columns: 16px minmax(0, 1fr) auto;
   }
 
+  /* The line leaves the fact the room its own words take, counted in letters,
+     and the gap before it, so a short one cuts no repository's name. */
   .pr-page__watch-row:has([data-lead]) .work-list__meta {
-    max-width: calc(100% - 128px);
+    max-width: calc(100% - var(--pr-lead-chars, 0) * 0.8ch - var(--oct-space-4));
   }
 
   .pr-page__row-facts {

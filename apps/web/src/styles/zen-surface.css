@@ -24,6 +24,12 @@
   transform: translate(-50%, -50%);
 }
 
+/* The words alone, while a sheet takes the button's place: as much room after
+   them as before. */
+.zen-surface__empty > :only-child {
+  margin-inline-end: var(--oct-space-2);
+}
+
 /* The button under the clock says whether it runs, so only a finished timer
    puts its state in words; the rest is said to a screen reader. */
 .zen-timer-status {
@@ -133,13 +139,19 @@
   }
 }
 
-/* The line under the last item, where the next one is written. */
+/* The line under the last item, where the next one is written: its plus under
+   the ticks, its words under the items' words. */
 .zen-checklist__add {
   display: flex;
   min-height: 32px;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
   color: var(--oct-meta);
+}
+
+.zen-checklist__add > svg {
+  width: 18px;
+  flex: none;
 }
 
 .zen-checklist__add > input {
@@ -650,6 +662,12 @@
 .zen-appearance__group,
 .zen-appearance__preset-grid {
   min-width: 0;
+}
+
+/* A tile keeps room round its picture for its ground and border, so the grid
+   reaches out by that much and the pictures start on the headings' edge. */
+.zen-appearance__preset-grid {
+  margin-inline: calc(-1 * (var(--oct-space-1) + 1px));
 }
 
 .zen-appearance__group {
