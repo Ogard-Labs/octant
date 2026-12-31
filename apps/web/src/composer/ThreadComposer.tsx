@@ -140,17 +140,17 @@ export interface ThreadComposerRow {
   /**
    * Controls that live in the plus menu (image generation, the computer a tool
    * works on, web research): each registers its action there and draws a mark
-   * in the strip only while it is on.
+   * in the row only while it is on.
    */
   readonly extras?: ReactNode;
-  /** The model and its reasoning level, in the strip. */
+  /** The model and its reasoning level, in the row. */
   readonly model?: ReactNode;
   /**
-   * What else a new thread can be made as (a coordinator), before the access
-   * level on a start screen's line. A thread's own composer never takes it.
+   * What else a new thread can be made as (a coordinator), at the end of a
+   * start screen's line. A thread's own composer never takes it.
    */
   readonly startOptions?: ReactNode;
-  /** The access level with its word: after the model, or on a start screen's line. */
+  /** The access level with its word, after the model. */
   readonly access?: ReactNode;
   /**
    * The microphone, just before Send: it writes into the prompt, so it stands
@@ -169,11 +169,12 @@ export interface ComposerPendingHandoff {
 
 /**
  * The one composer frame Chat, Work and Code share. It owns the anatomy: the
- * `.composer` frame, and inside it the notice pill and the box, which is one
- * line to write in (the plus, the message field, microphone, Send or Stop)
- * over a strip that says where the thread runs and how. On a start screen the
- * box keeps only what the message needs (the plus, the model, the microphone
- * and Send), and where and how the new thread runs is a quiet line under it.
+ * `.composer` frame, and inside it the notice pill and the box: the message at
+ * its full width over one row (the plus, the model, the access level, the
+ * microphone and Send or Stop). Where a thread runs is in its header and its
+ * Environment, so the box says it only for a thread this computer has no
+ * checkout of. A start screen has nothing else to say it, so there it is a
+ * quiet line under the box.
  * Every capability (chips, typeaheads, pickers, notices) is passed in by the
  * surface and rendered only when given. State, wiring and the message control
  * itself stay with the surface: the component takes over markup, not behaviour.
@@ -182,7 +183,7 @@ export interface ThreadComposerProps {
   readonly presentation?: "follow-up";
   /** A watching device has no controls that change the thread. */
   readonly readOnly?: boolean;
-  /** Where a thread runs (its branch, its folder, its server), leading the strip. */
+  /** The server a thread runs on, beside the plus. A local thread has none. */
   readonly context?: ReactNode;
   /** The thread's info panel; its item in the + menu opens it. */
   readonly info?: ReactNode;
@@ -419,8 +420,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       dictation={dictation}
     />
   );
-  // A composer whose surface has nothing to say about where or how the thread
-  // runs (a subagent's) is the field alone.
+  // A composer whose surface has nothing to say about how the thread runs (a
+  // subagent's) is the field alone.
   const hasStrip =
     isStart ||
     (followUp && props.context !== undefined) ||
@@ -458,11 +459,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         <ComposerStashControls binding={props.stash} surface={surfaceRef} />
       )}
       {hasStrip ? (
-        <div
-          aria-label={isStart ? "Model and tools" : "Where and how the thread runs"}
-          className="composer-row"
-          role="group"
-        >
+        <div aria-label="How the thread runs" className="composer-row" role="group">
           <div className="composer-row__where">
             {!isStart && followUp ? props.context : null}
             {row.extras}
@@ -471,7 +468,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           </div>
           <div className="composer-row__how">
             {row.model}
-            {isStart ? null : row.access}
+            {row.access}
             {isStart ? null : (
               <Suspense fallback={null}>
                 <ComposerContextMeter />
@@ -484,17 +481,11 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     </>
   );
   const startLine = isStart ? (
-    <div
-      aria-label="Where and how the thread runs"
-      className="composer-row"
-      data-start="true"
-      role="group"
-    >
+    <div aria-label="Where the thread runs" className="composer-row" data-start="true" role="group">
       <div className="composer-row__where">{props.startContext}</div>
-      <div className="composer-row__how">
-        {row.startOptions}
-        {row.access}
-      </div>
+      {row.startOptions === undefined ? null : (
+        <div className="composer-row__how">{row.startOptions}</div>
+      )}
     </div>
   ) : null;
   const body = (
@@ -562,7 +553,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         {held ? null : startLine}
         {isStart ? noticePill : null}
         {/* Keeps its place whether or not the thread is held, so the info
-            panel is never remounted. Its "Review required" stands in the strip
+            panel is never remounted. Its "Review required" stands in the row
             while there is one. */}
         {followUp ? (
           <ThreadInfoTriggerSlot value={held ? null : stripNotes}>

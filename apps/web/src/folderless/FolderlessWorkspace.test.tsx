@@ -1538,7 +1538,7 @@ describe("Tools off conversations", () => {
     expect(screen.getByText("No reply was received.")).toBeVisible();
     expect(screen.getByText("Tools off · model-a · Read only")).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("group", { name: "Where and how the thread runs" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "How the thread runs" })).toBeNull();
     rerender(
       <FolderlessWorkspace
         readOnly

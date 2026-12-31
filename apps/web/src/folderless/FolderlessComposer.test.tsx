@@ -302,7 +302,7 @@ describe("FolderlessComposer", () => {
     renderComposer();
 
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveClass("composer-input");
-    expect(screen.getByRole("group", { name: "Where and how the thread runs" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "How the thread runs" })).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Provider" })).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Model" })).toBeVisible();
   });
@@ -749,7 +749,7 @@ describe("FolderlessComposer", () => {
     const user = userEvent.setup();
     const onResearchChange = vi.fn();
     renderComposer({ onResearchChange });
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const strip = screen.getByRole("group", { name: "How the thread runs" });
     expect(within(strip).queryByRole("button", { name: /Web research/ })).toBeNull();
     await chooseFromPlus(user, "Web research");
     expect(

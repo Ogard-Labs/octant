@@ -46,7 +46,7 @@ import { composerRenderers } from "./composerScenes";
 import { OctantConnectQuestionScene, OctantConnectScene } from "./octantConnectScene";
 import { PhoneNotificationScene } from "./phoneNotificationScene";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
-import { GitBranch, Monitor } from "../ui/icons";
+import { Monitor } from "../ui/icons";
 import {
   browserFallbackNotice,
   ThreadNoticeProvider,
@@ -82,7 +82,7 @@ import {
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
-import { ComposerPlace } from "../composer/ComposerPlace";
+import { ServerThreadPlace } from "../checkout/ServerThreadPlace";
 import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
 import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
@@ -694,7 +694,7 @@ function ThreadScene(props: {
   readonly sent?: ReactNode;
   /** What this thread said about itself, above its composer. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
-  /** Where the thread runs, leading its composer's strip. */
+  /** The server the thread runs on, leading its composer's row. */
   readonly place?: ReactNode;
   /** What the strip holds in place of the scene's own controls. */
   readonly strip?: Partial<ThreadComposerRow>;
@@ -2070,11 +2070,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       <ThreadScene
         asks={null}
         place={
-          <ComposerPlace
-            group="branch"
-            icon={<GitBranch aria-hidden="true" size={16} />}
-            kind="Branch"
-            name="feature/composer-focus"
+          <ServerThreadPlace
+            location="devbox:/home/build/service"
+            onCreatePullRequest={noop}
+            onOpenGit={noop}
           />
         }
         strip={{

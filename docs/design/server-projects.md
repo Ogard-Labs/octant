@@ -808,7 +808,7 @@ Project's connection, under the same levels, approvals, and journal.
   status, diff, stage, unstage, discard, commit, and push. This host's own Git service runs it, and every command that
   service runs goes to the server as `git` in the folder, through the same
   connection rules; nothing is read from or written to this host's disk. The
-  composer's strip opens it with **Git**. The approvals, refusals, and
+  message box's plus menu opens it with **Git on the server**. The approvals, refusals, and
   push rules are the ones a local Git tab has.
 - **Git's setup on the server is the server's.** Git there reads the server's
   own system and global config, so the person's identity, signing, and
@@ -925,7 +925,7 @@ Project's connection, under the same levels, approvals, and journal.
   `gh`, by repository and branch name alone: the branch is pushed from the
   server first (**Git** › push, or the agent's `create`, which pushes before
   it opens), and no server path is handed to a process of this host. The check that the checkout has a GitHub remote reads the remote
-  with Git on the server. The composer's strip offers **Create pull request**.
+  with Git on the server. The message box's plus menu offers **Create pull request**.
   The same approvals, levels, and merge rules as a local thread apply.
 - **Its repository.** When the thread's Git binding names the
   composer's `local/…` placeholder (a composer reads no remote of a server),

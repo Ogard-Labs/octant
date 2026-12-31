@@ -31,19 +31,19 @@ describe("AppearancePreview", () => {
     for (const text of ["Environment", "Files", "Run device tests?"]) {
       expect(preview.getByText(text)).toBeVisible();
     }
-    // The composer is drawn as it stands: the field, then its strip's own parts
-    // in the strip's order.
-    const strip = () => {
-      const groups = preview.getByText("Ask first").closest("div")?.parentElement?.children ?? [];
-      return [...groups]
-        .flatMap((group) => [...group.children])
-        .map((part) => part.getAttribute("aria-label") ?? part.lastElementChild?.textContent);
+    // The message box is drawn as it stands: how the thread runs in its row,
+    // and only a start screen says where, under it.
+    const row = () => {
+      const parts = preview.getByText("Ask first").closest("div")?.children ?? [];
+      return [...parts].map((part) => part.textContent).filter((words) => words !== "");
     };
     expect(preview.getByText("Reply…")).toBeVisible();
-    expect(strip()).toEqual(["main", "Claude Opus", "High", "Ask first", "Context 32%"]);
+    expect(row()).toEqual(["Claude Opus", "High", "Ask first"]);
     await user.click(preview.getByRole("button", { name: "Start screen" }));
     expect(preview.getByText("Ask anything…")).toBeVisible();
-    expect(strip()).toEqual(["Octant", "main", "Claude Opus", "High", "Ask first"]);
+    expect(row()).toEqual(["Claude Opus", "High", "Ask first"]);
+    const where = preview.getByText("Ask anything…").parentElement?.nextElementSibling;
+    expect(where).toHaveTextContent(/Octant.*main/);
     await user.click(preview.getByRole("button", { name: "Thread" }));
     // It follows the page's own choices, so it has no scheme, glass or tint of
     // its own to answer to.

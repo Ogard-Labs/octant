@@ -267,10 +267,12 @@
   /* The soft shadow a floating object casts, as the side panel's sheet and
      Design Studio's bars do. Ink at 7% on light, black at 30% on dark. */
   --oct-shadow-float: 0 6px 24px -10px rgb(0 0 0 / 30%);
-  /* The composer's box, the one resting object that casts a shadow: the
-     float's own ink, drawn closer and shorter, so the box sits on the page
-     rather than hovering over the transcript. */
-  --oct-shadow-rest: 0 2px 12px -6px rgb(0 0 0 / 30%);
+  /* The composer's box, the one resting object that casts a shadow: it is
+     glass over the page, so it stands a step off it, with light on its upper
+     edge in a dark window. */
+  --oct-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 4%), 0 18px 40px -12px rgb(0 0 0 / 60%),
+    0 2px 8px rgb(0 0 0 / 30%);
   --oct-border-faint: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
   /* An object resting inside a 12px well: a board card in its column. One
      step under the well keeps the gap between the two corners even. */
@@ -372,10 +374,9 @@
   --oct-icon-md: 16px;
   /* A box a 16px icon is centred in, not a drawing's size. */
   --oct-icon-lg: 20px;
-  /* The composer's measures. Its controls are one 28px cell in the field and in
-     the strip under it; Send is 32px in a field 52px tall, and the strip is
-     36px. A finger gets 44px of each, and the field and the strip grow to hold
-     it (.composer, below). */
+  /* The composer's measures. Its controls are one 28px cell in the row under
+     the prompt, where Send is 32px. A finger gets 44px of each, and the row
+     grows to hold it (.composer, below). */
   --oct-composer-cell: 28px;
   --oct-composer-inset: var(--oct-space-2);
   --oct-composer-gap: var(--oct-space-1);
@@ -561,7 +562,9 @@
 
 :root[data-octant-theme-mode="light"] {
   --oct-shadow-float: 0 4px 18px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
-  --oct-shadow-rest: 0 2px 12px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
+  --oct-shadow-rest:
+    0 16px 36px -14px color-mix(in srgb, var(--octant-text-strong) 22%, transparent),
+    0 1px 3px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
 }
 
 /* An explicit choice on <html> overrides the OS. Because every colour is
@@ -4692,8 +4695,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ─── composer ────────────────────────────────────────────────────────
    The message input: one line to write in, which grows with its content, over
-   a strip that says where the thread runs and how. */
-/* The composer is a flat box, one step from the surface behind it, with one
+   one row that says how the thread runs. */
+/* The composer is one sheet of glass over whatever is behind it, with one
    hairline. The hairline is an inset outline: it follows the rounded corner,
    stays out of layout, and leaves the box without a shadow. */
 .composer {
@@ -4869,6 +4872,7 @@ octant-composer-input.composer-input[disabled] {
   display: contents;
 }
 .composer-field:has(~ .composer-row) > .composer-field__prompt {
+  --composer-prompt-inset: calc(2 * var(--oct-space-1));
   order: 1;
   grid-column: 1 / -1;
   padding-inline: var(--oct-space-1);
@@ -5007,15 +5011,15 @@ html[data-octant-reduced-motion="true"]
   height: var(--oct-composer-send);
   min-height: var(--oct-composer-send);
 }
-/* The frame is the container the strip's width rules ask (a container cannot
+/* The frame is the container the row's width rules ask (a container cannot
    be restyled by its own query). */
 .composer-frame:not(.composer-frame--held) {
   container: composer-under / inline-size;
 }
-/* The box's one row under the prompt, in every composer: where the thread runs
-   from the left, how it runs at the right, and between them whatever is on that
-   a person would otherwise forget. It is one line; the place gives way first,
-   then the model's name, and the access level never. */
+/* The box's one row under the prompt, in every composer: whatever is on that a
+   person would otherwise forget from the left, and at the right the model and
+   the access level. It is one line; the model's name gives way, and the access
+   level never. */
 .composer-row {
   position: relative;
   display: flex;
@@ -5025,10 +5029,10 @@ html[data-octant-reduced-motion="true"]
   min-height: var(--oct-composer-send);
   color: var(--oct-meta);
 }
-/* A start screen says where and how the new thread runs on a line of its own
-   under the box: the place from the left, what the thread is and what it may do
-   at the right. It has no fill, so the box stays the one thing to write in, and
-   its first mark stands under the prompt's first letter. */
+/* A start screen says where the new thread will run on a line of its own under
+   the box: the place from the left, and at the right what else it can be made
+   as. It has no fill, so the box stays the one thing to write in, and its first
+   mark stands under the prompt's first letter. */
 .composer-row[data-start] {
   min-height: var(--oct-composer-cell);
   margin-top: var(--oct-space-1);
@@ -5066,7 +5070,7 @@ html[data-octant-reduced-motion="true"]
 .composer-mark-place {
   display: contents;
 }
-/* A place the strip only names (a server's folder, a fixed model). */
+/* A place the row only names (a server's folder, a fixed model). */
 .composer-place {
   display: inline-flex;
   flex: 0 1 auto;
@@ -5089,7 +5093,7 @@ html[data-octant-reduced-motion="true"]
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.composer-row .composer-mark {
+.composer-row :is(.composer-mark, .composer-place) {
   flex: 0 1 auto;
   min-width: var(--oct-composer-cell);
 }
@@ -5117,18 +5121,19 @@ html[data-octant-reduced-motion="true"]
   min-width: 0;
   max-width: 220px;
 }
-/* Where the strip is short of room its marks are glyphs: each keeps its name
-   for assistive technology and on hover. A start screen's line keeps its words
-   and is two lines instead: where the thread will run, then how. */
+/* Where the row is short of room its marks are glyphs: each keeps its name for
+   assistive technology and on hover. A start screen's line keeps its words and
+   is two lines instead: where the thread will run, then what it is. */
 @container composer-under (max-width: 600px) {
-  .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name {
+  .composer-row:not([data-start]) .composer-mark__name {
     display: none;
   }
-  .composer-row[data-start],
-  .composer-row[data-start] > .composer-row__how {
-    flex-wrap: wrap;
+  /* Glyphs give no way: the model's name is what is cut. */
+  .composer-row:not([data-start]) .composer-row__where {
+    flex: 1 0 auto;
   }
   .composer-row[data-start] {
+    flex-wrap: wrap;
     row-gap: 0;
   }
   .composer-row[data-start] > div {
@@ -5139,13 +5144,8 @@ html[data-octant-reduced-motion="true"]
     display: none;
   }
 }
-/* A phone's width. A thread's strip stays one line, and the level is in the
-   model's menu alone. Half a branch beside half a model told neither, so the place
-   gives way as a whole before the model loses a letter: with less room than its
-   words need, its name wraps under this one line, which cuts it off, and the
-   glyph stays where it was. What stands at the left joins the strip itself, so
-   one line shares out the room: first the place, then the marks' own margins,
-   then the model. */
+/* A phone's width: the level is in the model's menu alone, and the name takes
+   what room there is. */
 @container composer-under (max-width: 440px) {
   .composer-row:not([data-start]) .composer-model-picker__trigger-level {
     display: none;
@@ -5153,98 +5153,11 @@ html[data-octant-reduced-motion="true"]
   .composer-row:not([data-start]) .composer-model-picker__trigger {
     max-width: none;
   }
-  .composer-row:not([data-start]) .composer-row__where {
-    display: contents;
-  }
-  .composer-row:not([data-start]) .composer-row__how {
-    margin-inline-start: auto;
-  }
-  /* The weights lie this far apart so that nothing is taken off the model while
-     these have room: a twentieth of a pixel cut its name. */
-  .composer-row:not([data-start]) .composer-row__where .composer-mark {
-    flex-shrink: 1000000;
-  }
-  .composer-row:not([data-start]) .composer-row__where > .composer-place {
-    flex: none;
-  }
-  .composer-row:not([data-start]) .composer-row__where > [data-place] {
-    --composer-place-cell: max(
-      var(--oct-composer-cell),
-      var(--oct-icon-md) + 2 * var(--oct-space-2)
-    );
-    flex: 0 1000000000 auto;
-    flex-wrap: wrap;
-    place-content: flex-start;
-    row-gap: var(--oct-space-1);
-    min-width: var(--composer-place-cell);
-    height: var(--oct-composer-cell);
-    padding-inline-end: var(--oct-space-1);
-    border: 0;
-    overflow: hidden;
-  }
-  /* Each as tall as the line, so the glyph is centred in it and the name's own
-     line falls outside, a gap below: on half a pixel an edge that only touched
-     the cut showed in it. */
-  .composer-row:not([data-start]) .composer-row__where > [data-place] > * {
-    height: 100%;
-  }
-  .composer-row:not([data-start]) [data-place] > .composer-mark__name {
-    padding-block: calc((var(--oct-composer-cell) - 1lh) / 2);
-  }
-  /* The box keeps the room its name did not fit in, and that room is not the
-     button's. Its fill, its edge and what is pressed hang on the name: beside
-     the glyph the first stands round both, and from the line below the second
-     stands one line up, round the glyph alone. The other one is cut off. */
-  .composer-row:not([data-start]) .composer-row__where > button[data-place][data-variant="bare"] {
-    --composer-place-fill: transparent;
-    --composer-place-edge: none;
-    background: transparent;
-    outline: none;
-    isolation: isolate;
-    pointer-events: none;
-  }
-  .composer-row:not([data-start])
-    .composer-row__where
-    > button[data-place][data-variant="bare"]:hover {
-    --composer-place-fill: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
-  }
-  html[data-octant-input="keyboard"]
-    .composer-row:not([data-start])
-    .composer-row__where
-    > button[data-place][data-variant="bare"]:focus-visible {
-    --composer-place-edge: 2px solid var(--oct-focus-edge);
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name {
-    position: relative;
-    overflow: visible;
-    pointer-events: auto;
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::before,
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::after {
-    position: absolute;
-    z-index: -1;
-    background: var(--composer-place-fill);
-    border: var(--composer-place-edge);
-    border-radius: var(--oct-radius-sm);
-    content: "";
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::before {
-    inset-block: 0;
-    inset-inline: calc(
-        -1 * (var(--oct-space-2) + var(--oct-icon-md) + var(--oct-composer-mark-gap))
-      )
-      calc(-1 * var(--oct-space-1));
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::after {
-    inset-block: calc(-100% - var(--oct-space-1)) calc(100% + var(--oct-space-1));
-    inset-inline-start: calc(-1 * var(--oct-space-2));
-    width: var(--composer-place-cell);
-  }
 }
 /* One control size and one label size across the whole row. Measured before
    this rule, a single row carried heights of 26, 28 and 29 and label sizes of
    11, 11.5 and 13 — every control had been sized by whichever surface added
-   it, so the row read as a pile of parts rather than one strip. */
+   it, so the row read as a pile of parts rather than one line. */
 .composer-row,
 .composer-row * {
   font-size: var(--oct-text-xs);
@@ -5269,10 +5182,10 @@ html[data-octant-reduced-motion="true"]
   border-color: transparent;
   box-shadow: none;
 }
-/* Every control in the strip is one quiet treatment across Chat, Work and
+/* Every control in the row is one quiet treatment across Chat, Work and
    Code: the meta ink, no fill, no chevron, and a wash with the reading ink
    under the pointer and while what it opens is open. A surface may position
-   them, never restyle them. A filled button in the strip (Set up a provider)
+   them, never restyle them. A filled button in the row (Set up a provider)
    is the one thing the person has to do, and keeps its fill. */
 .composer-row :is(button:not([data-variant="default"], [data-variant="ink"]), [role="combobox"]) {
   gap: var(--oct-composer-mark-gap);
@@ -5290,8 +5203,8 @@ html[data-octant-reduced-motion="true"]
   background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   color: var(--oct-fg);
 }
-/* For a finger the strip is as tall as a target, so the fill stands inside it
-   and the target reaches past the fill to the strip's edges. */
+/* For a finger the row is as tall as a target, so the fill stands inside it
+   and the target reaches past the fill to the row's edges. */
 @media (pointer: coarse) {
   .composer-row button:is([data-variant="default"], [data-variant="ink"]) {
     position: relative;
@@ -5396,7 +5309,7 @@ html[data-octant-reduced-motion="true"]
   opacity: 1;
 }
 
-/* With no provider to run on, setting one up is the strip's one filled
+/* With no provider to run on, setting one up is the row's one filled
    control, in the model's place. */
 .composer-row .composer-model-picker--empty {
   min-height: var(--oct-composer-cell);
@@ -5497,45 +5410,35 @@ html[data-octant-reduced-motion="true"]
 .composer-frame--held {
   display: contents;
 }
-/* A neutral writing surface, independent of the denser approval cards.
-   Start opaque so engines without backdrop filters keep a readable field. */
+/* The box is glass over whatever scrolls or is drawn behind it. It starts
+   opaque, so an engine without backdrop filters keeps a readable field. */
 .thread-composer__surface {
+  --oct-composer-glass: 80%;
   --oct-meta: var(--octant-text-secondary);
   min-width: 0;
   background: var(--oct-composer-tint);
   border: 0;
   border-radius: var(--oct-radius-lg);
   box-shadow: var(--oct-shadow-rest);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
 }
+:root[data-octant-theme-mode="dark"] .thread-composer__surface {
+  --oct-composer-glass: 76%;
+}
 .thread-composer__surface:where(:has(.composer-input:focus)) {
-  outline-color: color-mix(in srgb, var(--octant-text-strong) 17%, transparent);
+  outline-color: color-mix(in srgb, var(--octant-text-strong) 22%, transparent);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .thread-composer__surface {
-      background-color: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
-      backdrop-filter: blur(9px) saturate(140%);
-    }
-
-    /* Defocus the moving start artwork behind the writing line. Keep
-       the lighter glass for a thread that scrolls under its composer. */
-    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .thread-composer__surface:has(~ .composer-row[data-start]) {
-      background-color: color-mix(in srgb, var(--oct-composer-tint) 64%, transparent);
-      backdrop-filter: blur(18px) saturate(110%);
-    }
-
-    /* Keep the picture visible behind the writing area. A denser lower
-       edge protects the smaller controls over bright or busy artwork. */
-    .shell--app-backdrop .thread-composer__surface {
-      background-image: linear-gradient(
-        to top,
-        color-mix(in srgb, var(--oct-composer-tint) 80%, transparent) 36px,
-        transparent 66px
+      background-color: color-mix(
+        in srgb,
+        var(--oct-composer-tint) var(--oct-composer-glass),
+        transparent
       );
+      backdrop-filter: blur(22px) saturate(150%);
     }
 
     /* Only an unobstructed prompt can take text beneath it. Empty pending
@@ -5831,17 +5734,16 @@ html[data-octant-increased-contrast="true"] .thread-pill {
     content: "";
   }
 }
-/* The empty prompt's offer of the reply's suggested next message: the mark,
-   the message on one line cut at its end, and 8px after its last word the key
-   that takes it, which drops its words before the message gives up half its
-   room. */
+/* The empty prompt's offer of the reply's suggested next message: the message
+   on one line cut at its end, and 8px after its last word the key that takes
+   it. */
 .composer-field__prompt:has(.composer-suggestion) {
   position: relative;
 }
 .composer-suggestion {
   position: absolute;
   top: calc((var(--oct-composer-send) - var(--oct-composer-line)) / 2);
-  inset-inline: var(--oct-space-1);
+  inset-inline: var(--composer-prompt-inset, var(--oct-space-1));
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
@@ -5850,7 +5752,6 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-composer-line);
-  container-type: inline-size;
   pointer-events: none;
 }
 /* Faded as a whole, a step under the hint an empty box shows, so it cannot be
@@ -5864,9 +5765,6 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 }
 :root[data-octant-increased-contrast="true"] .composer-suggestion {
   opacity: 1;
-}
-.composer-suggestion__mark {
-  flex: none;
 }
 .composer-suggestion__text {
   min-width: 0;
@@ -5883,21 +5781,16 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   font-size: var(--oct-text-detail);
   pointer-events: auto;
 }
-@container (width < 320px) {
-  .composer-suggestion__to {
-    display: none;
-  }
-}
 /* The thread's info panel, opened from the plus menu, above the composer's
    leading edge. Its rows (access details, credential commands, provider cloud
    sessions, continuing elsewhere) used to sit at four places on the thread
    page, two of them outside the reading column. Neither wrapper draws a box:
-   the panel is placed on the frame, and its button stands in the strip. */
+   the panel is placed on the frame, and its button stands in the row. */
 .composer-info,
 .thread-info {
   display: contents;
 }
-/* A held thread has no strip, so what waits for the person stands on a line of
+/* A held thread has no row, so what waits for the person stands on a line of
    its own. */
 .composer-frame--held > .composer-info {
   position: relative;

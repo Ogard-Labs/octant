@@ -367,12 +367,7 @@ function ToolsOffComposer(props: {
               </OctantButton>
             </div>
           </div>
-          <div
-            aria-label="Where and how the thread runs"
-            className="composer-row"
-            id={factsId}
-            role="group"
-          >
+          <div aria-label="How the thread runs" className="composer-row" id={factsId} role="group">
             {props.children}
           </div>
         </div>

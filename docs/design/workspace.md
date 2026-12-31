@@ -4051,7 +4051,7 @@ tool's files.
 
 ## Context and usage
 
-The composer's context meter opens the host's attributed context breakdown
+The composer's [context meter](thread-view.md#context-meter) opens the host's attributed context breakdown
 without another provider call. Inspect context opens the composition inspector;
 before a plan exists it is a successful empty view. Saved observations retain
 their original time after restart. Unknown limits and measurements remain

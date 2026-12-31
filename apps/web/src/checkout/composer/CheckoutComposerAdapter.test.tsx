@@ -1332,28 +1332,25 @@ describe("CheckoutComposerAdapter", () => {
     );
   });
 
-  it("says the Project in the question, and on the line under the box the computer, where it works and the access", () => {
+  it("says the Project in the question, and on the line under the box the computer and where it works", () => {
     render(<CheckoutComposerAdapter {...defaultProps} hosts={twoHosts} />);
     expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const strip = screen.getByRole("group", { name: "Where the thread runs" });
     // The message comes first, and the line under it holds no part of it.
     expect(
       strip.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
         Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
-    const [where, how] = [...strip.children] as [HTMLElement, HTMLElement];
-    const text = where.textContent ?? "";
+    const text = strip.firstElementChild?.textContent ?? "";
     expect(text.indexOf("This computer")).toBeGreaterThanOrEqual(0);
     expect(text.indexOf("This computer")).toBeLessThan(text.indexOf("development"));
-    expect(within(how).getByRole("button", { name: "Access: Ask first" })).toBeVisible();
-    // The Project is said once, and the model stays with the message.
+    // The Project is said once, and how the thread runs stays with the message.
     expect(strip).not.toHaveTextContent("My Repo");
-    expect(within(strip).queryByRole("button", { name: "Provider and model" })).toBeNull();
-    expect(
-      within(screen.getByRole("group", { name: "Model and tools" })).getByRole("button", {
-        name: "Provider and model",
-      }),
-    ).toBeVisible();
+    const box = screen.getByRole("group", { name: "How the thread runs" });
+    for (const name of ["Provider and model", "Access: Ask first"]) {
+      expect(within(strip).queryByRole("button", { name })).toBeNull();
+      expect(within(box).getByRole("button", { name })).toBeVisible();
+    }
   });
 
   it("carries the Git choices from the strip without asking for a delivery target", async () => {
@@ -1449,14 +1446,14 @@ describe("CheckoutComposerAdapter", () => {
   it("leads the strip with the Project picker when none is selected", () => {
     const { projectId: _projectId, projectName: _projectName, ...rest } = defaultProps;
     render(<CheckoutComposerAdapter {...rest} folderControl={<span>Choose a Project</span>} />);
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const strip = screen.getByRole("group", { name: "Where the thread runs" });
     expect(strip.firstElementChild?.firstElementChild).toHaveTextContent("Choose a Project");
   });
 
   it("hides the branch item on the Code start composer until a Project is chosen", () => {
     const { projectId: _projectId, projectName: _projectName, ...rest } = defaultProps;
     render(<CheckoutComposerAdapter {...rest} folderControl={<span>Choose a Project</span>} />);
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const strip = screen.getByRole("group", { name: "Where the thread runs" });
     expect(strip).toHaveTextContent("Choose a Project");
     expect(strip).not.toHaveTextContent("Default branch");
     expect(screen.queryByRole("button", { name: "Base branch" })).toBeNull();

@@ -189,7 +189,7 @@ import type { TurnSubagentWindow } from "../agents/threadSubagents";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import type { CitedFile } from "../markdown/citedFile";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
-import { CodeCheckoutBar } from "./CodeCheckoutBar";
+import { ServerThreadPlace } from "./ServerThreadPlace";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { serverCheckoutThreadProviderGroups } from "./composer/serverCheckoutComposer";
@@ -4670,17 +4670,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 </ThreadInfoGroup>
               </ThreadInfo>
             }
-            context={
-              <CodeCheckoutBar
-                serverLocation={serverProject?.location}
-                {...(serverProject === undefined
-                  ? {}
-                  : {
-                      onCreatePullRequest: props.onCreatePullRequest,
-                      onOpenServerGit: props.onOpenGit,
-                    })}
-              />
-            }
+            {...(serverProject === undefined
+              ? {}
+              : {
+                  context: (
+                    <ServerThreadPlace
+                      location={serverProject.location}
+                      onCreatePullRequest={props.onCreatePullRequest}
+                      onOpenGit={props.onOpenGit}
+                    />
+                  ),
+                })}
             className="thread-composer checkout-workspace__composer thread-column"
             chips={
               <>

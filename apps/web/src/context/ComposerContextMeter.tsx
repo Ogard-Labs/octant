@@ -3,7 +3,7 @@ import type { CodeProviderLimit } from "@octant/contracts/code-operations";
 import { providerLimitWindowLabel, providerLimitWindowName } from "@octant/client-runtime";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { ProviderUsageReporting } from "@octant/contracts";
-import { ChevronDown, ChevronRight } from "../ui/icons";
+import { ChevronDown, ChevronRight, Gauge } from "../ui/icons";
 import {
   useEffect,
   useId,
@@ -24,6 +24,7 @@ import {
   CompactionStatusLine,
   compactionAnnouncement,
   compactionStatusText,
+  compactionUnsettled,
 } from "./CompactSession";
 import { compactionOffer } from "./sessionCompactionPresentation";
 import {
@@ -44,6 +45,7 @@ import {
 } from "./composerContextMeterScope";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
+import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
 import { useComposerPopupOffset } from "../composer/composerPopupOffset";
 import { displayModelName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -78,6 +80,8 @@ const RING_RADIUS = 7;
 const ACCOUNT_LIMITS = "Provider account limits";
 /** What the ring is, and so what its popover is called when no window shows. */
 const CONTEXT_AND_USAGE = "Context and usage";
+/** The share used from which the ring stands in the message box. Below it there is room, which needs no mark. */
+const RING_FROM_PERCENT = 60;
 
 /**
  * The thread's figures with its account's plan as the window's one reading has
@@ -145,6 +149,9 @@ export function ComposerContextMeter() {
   const pendingCompactionResult = useRef(false);
   const compactionFailure =
     scope.compaction?.controller.errorMessage ?? scope.compaction?.controller.refusal;
+  const place = useRef<HTMLSpanElement>(null);
+  // Where the keyboard goes when the panel closes and its ring leaves with it.
+  const home = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setOpen(false);
@@ -170,18 +177,10 @@ export function ComposerContextMeter() {
     if (scope.openNonce === seenOpenNonce.current) return;
     seenOpenNonce.current = scope.openNonce;
     if (!scope.visible || scope.openNonce === 0) return;
+    const at = document.activeElement;
+    home.current = at instanceof HTMLElement && at !== document.body ? at : null;
     setOpen(true);
   }, [scope.openNonce, scope.visible]);
-
-  // Beside another thread the ring's place is kept once this pane has rested:
-  // the strip ends with the ring, so without it Access and the model moved
-  // 32px between the press that chose the pane and its release.
-  const [placeKept, setPlaceKept] = useState(scope.resting);
-  if (scope.resting && !placeKept) setPlaceKept(true);
-  const place = placeKept ? (
-    <span aria-hidden="true" className="composer-context-meter composer-context-meter--place" />
-  ) : null;
-  if (!scope.visible) return scope.resting ? place : null;
 
   const windowModel = snapshot === undefined ? undefined : contextWindowModel(snapshot);
   const health = snapshot === undefined ? undefined : snapshot.next.plan.health;
@@ -220,16 +219,48 @@ export function ComposerContextMeter() {
           },
         };
   const offer = compactionOffer(compaction?.controller.state);
-  // A ring with nothing in it read as a control waiting to be chosen, so it
-  // stands in the row only once there is something to read or do in it, or
-  // while what the shortcut opened from it is open.
   const holdsValue =
     (reading.kind !== "none" && reading.usedTokens > 0) ||
     limitAlert !== undefined ||
     (fallback !== undefined && fallbackHoldsValue(fallback)) ||
     offer.kind === "available" ||
     (compaction !== undefined && compactionStatusText(compaction) !== undefined);
-  if (!holdsValue && !open && !inspecting && confirming === undefined) return place;
+  // The ring stands in the row when it has something to say: little room left,
+  // a limit, a compaction that runs or did not go through. Until then the plus
+  // menu opens the same panel, and the ring is there while that is open.
+  const speaks =
+    usedPercent >= RING_FROM_PERCENT ||
+    limitAlert !== undefined ||
+    (compaction !== undefined && compactionUnsettled(compaction));
+  const inUse = open || inspecting || confirming !== undefined;
+  const inMenu = useRegisterComposerMenuAction(
+    "context-usage",
+    scope.visible && holdsValue && !speaks
+      ? {
+          about: "thread",
+          label: CONTEXT_AND_USAGE,
+          icon: <Gauge aria-hidden="true" size={16} />,
+          onSelect: () => {
+            home.current =
+              place.current
+                ?.closest(".thread-composer__surface")
+                ?.querySelector<HTMLElement>(".composer-field__attach button") ?? null;
+            setOpen(true);
+          },
+          ...(reading.kind === "none" || reading.usedTokens <= 0
+            ? {}
+            : { description: roomLine(reading) }),
+        }
+      : undefined,
+  );
+  const stands = inUse || (holdsValue && (speaks || !inMenu));
+  useEffect(() => {
+    if (stands) return;
+    const back = home.current;
+    home.current = null;
+    if (back !== null && document.activeElement === document.body) back.focus();
+  }, [stands]);
+  if (!scope.visible || (!holdsValue && !inUse)) return null;
   const limitAlertText =
     limitAlert === undefined
       ? ""
@@ -270,7 +301,7 @@ export function ComposerContextMeter() {
         ? "Context used"
         : "Context window";
 
-  return (
+  const ring = (
     <div
       className="composer-context-meter"
       data-health={health}
@@ -281,8 +312,12 @@ export function ComposerContextMeter() {
       <OctantPopover
         align="end"
         className="context-window-popover composer-context-meter__popover window-no-drag"
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          if (next) home.current = null;
+          setOpen(next);
+        }}
         open={open}
+        returnFocus={home}
         side="top"
         // 8px above the composer's top edge, clear of the prompt.
         sideOffset={composerOffset}
@@ -337,7 +372,14 @@ export function ComposerContextMeter() {
         )}
         <ThreadStatsMenu onOpenDetail={() => setOpen(false)} />
       </OctantPopover>
-      <span aria-live="polite" className="sr-only">
+    </div>
+  );
+  return (
+    <>
+      {stands ? ring : null}
+      {/* Said whether or not the ring stands, so a compaction that ends with
+          room to spare is still heard. */}
+      <span aria-live="polite" className="composer-context-said sr-only" ref={place}>
         {display.label(
           liveLabel({
             status: scope.status,
@@ -360,6 +402,7 @@ export function ComposerContextMeter() {
             labelledBy="context-inspector-title"
             onClose={() => setInspecting(false)}
             open
+            restoreFocus={home}
           >
             <ContextInspector
               busy={scope.busy}
@@ -398,11 +441,21 @@ export function ComposerContextMeter() {
               void compaction.controller.compact().finally(() => setConfirming(undefined));
             }}
             pending={compaction.controller.starting}
+            restoreFocus={home}
           />
         )}
       </OctantDialogPresence>
-    </div>
+    </>
   );
+}
+
+/** How much of the window is used, under the row's name in the plus menu. */
+function roomLine(
+  reading: Exclude<ReturnType<typeof composerContextReading>, { readonly kind: "none" }>,
+): string {
+  return reading.kind === "window"
+    ? `${formatPercent(reading.percent)} used, ${reading.label}`
+    : `${formatTokens(reading.usedTokens)} used`;
 }
 
 /** Whether the provider reported anything: tokens, a cost or an account limit. */
@@ -449,7 +502,7 @@ function CompactControls(props: {
  * spinner because its track was barely visible and the arc wore the secondary
  * ink, so a short arc looked like something turning rather than filling.
  */
-export function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
+function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
   const centre = RING_SIZE / 2;
   return (
     <svg

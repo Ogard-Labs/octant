@@ -52,7 +52,6 @@ import { useMarkdownAsYouType } from "./composerMarkdownPreference";
 import { useComposerControl } from "./composerControl";
 import { isApplePlatform } from "../platform";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
-import { Sparkles } from "../ui/icons";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import type { ComposerSuggestionOffer } from "./useComposerSuggestionInput";
 
@@ -1879,13 +1878,12 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       },
     });
 
-    // Grey words in an empty field read as a placeholder; the mark and the
-    // key after them say they are an offer. The line is drawn for the eye
-    // only: the prompt itself names the offer and describes the key.
+    // Grey words in an empty field read as a placeholder; the key after them
+    // says they are an offer. The line is drawn for the eye only: the prompt
+    // itself names the offer and describes the key.
     const offer =
       suggestion === undefined || value.length > 0 ? null : (
         <span aria-hidden="true" className="composer-suggestion">
-          <Sparkles className="composer-suggestion__mark" size={16} />
           <span className="composer-suggestion__text">{suggestion.text}</span>
           <span
             className="composer-suggestion__hint"
@@ -1898,7 +1896,6 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           >
             {suggestion.position === undefined ? null : <span>{suggestion.position}</span>}
             <OctantKbd>Tab</OctantKbd>
-            <span className="composer-suggestion__to">to accept</span>
           </span>
         </span>
       );

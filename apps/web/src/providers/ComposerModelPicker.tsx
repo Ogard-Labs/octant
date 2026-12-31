@@ -106,6 +106,12 @@ export function isComposerServiceTierOption(option: {
 const FIRST_ROWS = 24;
 /** The rows the frame is tall enough for: never fewer than the first, never more than the last. */
 const FRAME_ROWS = [5, 11] as const;
+
+/** How tall the menu stands, in rows, and whether it keeps a settings column. */
+interface PickerFrame {
+  readonly hasSettings: boolean;
+  readonly rows: number;
+}
 /** How many rows carry a ⌘ digit hint. */
 const SHORTCUT_ROWS = 9;
 /** Everything the arrow keys walk: model rows and the Show more row. */
@@ -252,6 +258,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const agentsList = agents !== undefined && agentsListOpen;
   const agentsRowElement = useRef<HTMLButtonElement>(null);
   const agentsListNow = useRef(agentsList);
+  const frame = useRef<PickerFrame>({ hasSettings: false, rows: FRAME_ROWS[0] });
   agentsListNow.current = agentsList;
   // A request from outside the picker (the limit notice under a compaction)
   // opens it; the count it mounted with is no request.
@@ -1397,44 +1404,52 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   // The frame is as tall as its longest column could need, whichever provider
   // is open and whatever is typed: the search field, the rows and the foot
   // stay where they are. The settings keep their place for the same reason, as
-  // long as any listed model has some or the thread has its Agents row.
-  const settingRowsOf = (model: PickerModel["model"]) =>
-    props.onModelOptionChange === undefined && agents === undefined
-      ? (model.configuration?.choices.length ?? 0)
-      : model.options.reduce(
-          (count, option) =>
-            option.kind !== "selection"
-              ? count
-              : isComposerReasoningOption(option)
-                ? count + option.values.length + 2
-                : count + 1,
-          model.configuration?.choices.length ?? 0,
-        );
-  const mostSettings = Math.max(
-    settingGroups.length,
-    ...props.groups.flatMap((group) =>
-      flattenModels(group).map((row) => settingRowsOf(row.picker.model)),
-    ),
-  );
-  const hasSettings = mostSettings > 0 || agents !== undefined;
-  const endpointRows = harnessGroups.reduce(
-    // A note over the list and each endpoint's own heading take rows too.
-    (count, group) => count + flattenModels(group).length + 1,
-    harnessGroups.length === 0 ? 0 : 2,
-  );
-  const longestList = Math.max(
-    endpointRows,
-    ...railGroups.map((group) => flattenModels(group).length),
-  );
-  const frameRows = Math.min(
-    FRAME_ROWS[1],
-    Math.max(
-      FRAME_ROWS[0],
-      providerRailIds.length + (props.onOpenSettings === undefined ? 2 : 3),
-      longestList + (usageByInstance.size === 0 ? 1 : 2),
-      mostSettings + (agentsRow === null ? 0 : 2),
-    ),
-  );
+  // long as any listed model has some or the thread has its Agents row. It is
+  // worked out only while the picker is open, since the row under a message
+  // draws on every key, and the last one is kept so the menu closes at the size
+  // it had.
+  const measureFrame = (): PickerFrame => {
+    const settingRowsOf = (model: PickerModel["model"]) =>
+      props.onModelOptionChange === undefined && agents === undefined
+        ? (model.configuration?.choices.length ?? 0)
+        : model.options.reduce(
+            (count, option) =>
+              option.kind !== "selection"
+                ? count
+                : isComposerReasoningOption(option)
+                  ? count + option.values.length + 2
+                  : count + 1,
+            model.configuration?.choices.length ?? 0,
+          );
+    const mostSettings = Math.max(
+      settingGroups.length,
+      ...props.groups.flatMap((group) =>
+        flattenModels(group).map((row) => settingRowsOf(row.picker.model)),
+      ),
+    );
+    const endpointRows = harnessGroups.reduce(
+      // A note over the list and each endpoint's own heading take rows too.
+      (count, group) => count + flattenModels(group).length + 1,
+      harnessGroups.length === 0 ? 0 : 2,
+    );
+    const longestList = Math.max(
+      endpointRows,
+      ...railGroups.map((group) => flattenModels(group).length),
+    );
+    return {
+      hasSettings: mostSettings > 0 || agents !== undefined,
+      rows: Math.min(
+        FRAME_ROWS[1],
+        Math.max(
+          FRAME_ROWS[0],
+          providerRailIds.length + (props.onOpenSettings === undefined ? 2 : 3),
+          longestList + (usageByInstance.size === 0 ? 1 : 2),
+          mostSettings + (agentsRow === null ? 0 : 2),
+        ),
+      ),
+    };
+  };
+  if (open) frame.current = measureFrame();
   const paneNote =
     searching || favoritesActive || recentActive || octantActive
       ? undefined
@@ -1451,7 +1466,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         className={[
           "composer-model-picker__menu",
           overBox ? "composer-model-picker__menu--over-box" : "",
-          hasSettings ? "composer-model-picker__menu--with-settings" : "",
+          frame.current.hasSettings ? "composer-model-picker__menu--with-settings" : "",
         ]
           .filter((name) => name !== "")
           .join(" ")}
@@ -1472,7 +1487,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         }}
         open={open}
         popupRef={menuElement}
-        popupStyle={{ "--picker-rows": frameRows } as CSSProperties}
+        popupStyle={{ "--picker-rows": frame.current.rows } as CSSProperties}
         side={props.menuSide ?? "top"}
         sideOffset={overBox ? COMPOSER_POPUP_GAP : 4}
         title={agentsList ? AGENTS_LIST_TITLE : "Choose provider and model"}
@@ -1742,7 +1757,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               <p className="composer-model-picker__usage">{tightestWindowWords(activeUsage)}</p>
             )}
           </div>
-          {hasSettings ? (
+          {frame.current.hasSettings ? (
             <div
               aria-label={agentsList ? `${AGENTS_LIST_TITLE} settings` : "Model settings"}
               aria-busy={selectionPending}

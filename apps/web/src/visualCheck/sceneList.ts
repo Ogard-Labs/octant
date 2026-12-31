@@ -135,8 +135,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A thread's composer holding a Markdown prompt, drawn as it will read once
   // the fenced block's colours have landed.
   { id: "thread-composer-markdown", waitFor: "[data-composer-token]" },
-  // A running thread's strip with everything it can hold: the branch, a
-  // computer that was chosen, the model, its level and Full access.
+  // A running thread's row with everything it can hold: the server it runs on,
+  // a computer that was chosen, the model, its level and Full access.
   { id: "thread-composer-strip", narrow: true, measureAt: [{ width: 390, height: 844 }] },
   // Messages the person did not write, received and sent, with the first open.
   {

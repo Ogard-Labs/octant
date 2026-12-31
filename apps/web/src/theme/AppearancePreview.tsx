@@ -4,7 +4,6 @@ import { resolveAppBackground } from "@octant/domain/theme-policy";
 import { INCREASED_CONTRAST_TEXT } from "@octant/theme/editor-colors";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import { useId, useState, type CSSProperties } from "react";
-import { UsageRing } from "../context/ComposerContextMeter";
 import { ProjectIconContext } from "../projects/ProjectIcon";
 import { ProjectMark } from "../projects/ProjectMark";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
@@ -25,7 +24,6 @@ import {
   Plus,
   Shield,
 } from "../ui/icons";
-import { EffortBars } from "../ui/icons/EffortBars";
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { upgradeLegacyAccent } from "./accentSwatches";
 import { AppBackdrop, type BackgroundImageFetcher } from "./AppBackdrop";
@@ -124,54 +122,48 @@ export function AppearancePreview(props: {
     "--preview-ground": glassGround(mode, tint, draft.glassTint !== undefined) + "%",
   } as CSSProperties;
   const composer = (
-    <div className="settings-appearance-preview__composer">
-      <div className="settings-appearance-preview__field">
-        <Plus aria-hidden="true" size={16} />
+    <>
+      <div className="settings-appearance-preview__composer">
         <span>{view === "start" ? "Ask anything…" : "Reply…"}</span>
-        <ArrowUp aria-hidden="true" size={16} />
-      </div>
-      {/* The parts the composer's own strip has, in its order: where the
-          thread runs, then how. Only a start screen names the Project, and only
-          a thread has a context to fill. */}
-      <div className="settings-appearance-preview__strip">
-        <div className="settings-appearance-preview__where">
-          {view === "start" ? (
-            <span className="settings-appearance-preview__part">
-              <ProjectIconContext.Provider value={undefined}>
-                <ProjectMark
-                  name={SAMPLE_PREVIEW_PROJECTS.octant.projectName}
-                  projectId={SAMPLE_PREVIEW_PROJECTS.octant.projectId}
-                />
-              </ProjectIconContext.Provider>
-              <span>{SAMPLE_PREVIEW_PROJECTS.octant.projectName}</span>
-            </span>
-          ) : null}
-          <span className="settings-appearance-preview__part">
-            <GitBranch aria-hidden="true" size={16} />
-            <span>main</span>
-          </span>
-        </div>
-        <div className="settings-appearance-preview__how">
-          <span className="settings-appearance-preview__part">
+        {/* The row of the real box, in its order: the plus, then how the
+            thread runs, then Send. */}
+        <div className="settings-appearance-preview__strip">
+          <Plus aria-hidden="true" size={16} />
+          <span className="settings-appearance-preview__part" data-part="model">
             <ProviderGlyph displayName="Claude" driverKind="claude" size={14} />
             <span>Claude Opus</span>
           </span>
           <span className="settings-appearance-preview__part" data-part="level">
-            <EffortBars filled={3} />
-            <span>High</span>
+            High
           </span>
           <span className="settings-appearance-preview__part" data-part="access">
             <Shield aria-hidden="true" size={16} />
             <span>Ask first</span>
           </span>
-          {view === "start" ? null : (
-            <span aria-label="Context 32%" className="composer-context-meter" role="img">
-              <UsageRing alert={false} usedPercent={32} />
-            </span>
-          )}
+          <span className="settings-appearance-preview__send">
+            <ArrowUp aria-hidden="true" size={16} />
+          </span>
         </div>
       </div>
-    </div>
+      {/* Only a start screen says where, on a line of its own. */}
+      {view === "start" ? (
+        <div className="settings-appearance-preview__where">
+          <span className="settings-appearance-preview__part">
+            <ProjectIconContext.Provider value={undefined}>
+              <ProjectMark
+                name={SAMPLE_PREVIEW_PROJECTS.octant.projectName}
+                projectId={SAMPLE_PREVIEW_PROJECTS.octant.projectId}
+              />
+            </ProjectIconContext.Provider>
+            <span>{SAMPLE_PREVIEW_PROJECTS.octant.projectName}</span>
+          </span>
+          <span className="settings-appearance-preview__part">
+            <GitBranch aria-hidden="true" size={16} />
+            <span>main</span>
+          </span>
+        </div>
+      ) : null}
+    </>
   );
   return (
     <div className="settings-appearance-preview" role="group" aria-label="Appearance preview">

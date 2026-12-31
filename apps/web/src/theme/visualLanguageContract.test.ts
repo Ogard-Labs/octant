@@ -223,14 +223,6 @@ describe("the visual language", () => {
     );
   });
 
-  it("never hides the name of the place a message goes to in a narrow composer", () => {
-    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    // The place is cut with an ellipsis; a bare branch glyph said nothing.
-    expect(system).not.toMatch(
-      /\.composer-row__where \.composer-mark__name[^{]*\{\s*display: none/,
-    );
-  });
-
   it("keeps each request on one opaque decision surface with a quiet edge, 24px above the composer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the

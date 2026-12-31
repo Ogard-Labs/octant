@@ -1519,7 +1519,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByText("Reviewer")).toBeNull();
   });
 
-  it("reads the model, then the approval control, then the context ring under the box", () => {
+  it("reads the model, then the approval control, then the context ring in the box's one row", () => {
     render(
       <CheckoutWorkspace
         controller={controller()}
@@ -1527,8 +1527,8 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    // Under the pill the row reads the model's name, then the approval control,
-    // then the context ring: attach, the prompt, the microphone and send above.
+    // One row under the prompt: add, the model's name, the approval control and
+    // the context ring when it shows.
     const attach = screen.getByRole("button", { name: /^Add attachment/ });
     const access = screen.getByRole("button", { name: /^Access:/ });
     const model = screen.getByRole("button", { name: "Provider and model" });

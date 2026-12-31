@@ -119,6 +119,19 @@ export function compactionStatusText(compaction: ComposerCompaction): string | u
   return latest === undefined ? undefined : compactionResultLine(latest, names);
 }
 
+/** Whether a compaction runs, or did not go through. One that did is said in the conversation. */
+export function compactionUnsettled({ controller }: ComposerCompaction): boolean {
+  const latest = controller.state?.latestCompaction?.status;
+  return (
+    latest === "running" ||
+    latest === "failed" ||
+    controller.starting ||
+    controller.stateUnknown ||
+    controller.errorMessage !== undefined ||
+    controller.refusal !== undefined
+  );
+}
+
 /**
  * Said once through the meter's live region: a compaction starting, and the
  * outcome of one this window watched. A result that was already there when

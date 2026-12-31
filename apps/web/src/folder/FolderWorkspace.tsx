@@ -55,7 +55,7 @@ import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
-import { ComposerPlace, ComposerServerPlace } from "../composer/ComposerPlace";
+import { ComposerServerPlace } from "../composer/ComposerPlace";
 import {
   decodeFolderAttachmentId,
   decodeWorkQuestionnaireResponse,
@@ -138,7 +138,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { FileText, Folder, Layers, X } from "../ui/icons";
+import { FileText, Layers, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -3555,46 +3555,20 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const project = props.projects?.find(
     (entry) => entry.type === THREAD_ROUTE.folder && String(entry.id) === String(thread?.projectId),
   );
-  const chosenFolder =
-    project?.type === THREAD_ROUTE.folder
-      ? project.workingFolders?.find((folder) => folder.id === thread?.workingFolderId)
-      : undefined;
-  const folderUnavailable = thread?.workingFolderId !== undefined && chosenFolder === undefined;
-  const folder = thread?.workingDirectory;
+  const folderUnavailable =
+    project?.type === THREAD_ROUTE.folder &&
+    thread?.workingFolderId !== undefined &&
+    !(project.workingFolders ?? []).some((folder) => folder.id === thread.workingFolderId);
   // A server thread's folder is named where it is: `alias:folder` on its server.
-  const root =
-    serverFolderProject !== undefined
-      ? serverFolderProject.location
-      : project?.type === THREAD_ROUTE.folder &&
-          project.bindingRevisionId === thread?.bindingRevisionId
-        ? chosenFolder?.kind === "extra"
-          ? chosenFolder.label
-          : folderUnavailable
-            ? undefined
-            : project.binding.canonicalRoot
-        : undefined;
-  const path = folderUnavailable
-    ? "Working folder unavailable"
-    : root === undefined
-      ? folder
-      : folder === undefined || folder === "."
-        ? root
-        : `${root.replace(/[/\\]+$/, "")}/${folder}`;
-  const folderLabel = folderUnavailable
-    ? "Working folder unavailable"
-    : folder === undefined || folder === "."
-      ? (root?.split(/[/\\]/).filter(Boolean).at(-1) ?? "Project folder")
-      : folder;
-  const placeControl =
-    thread === undefined ? null : serverFolderProject !== undefined ? (
-      <ComposerServerPlace location={path ?? serverFolderProject.location} />
-    ) : (
-      <ComposerPlace
-        group="folder"
-        icon={<Folder aria-hidden="true" size={16} />}
-        kind="Folder"
-        name={folderLabel}
-        title={path}
+  const folder = thread?.workingDirectory;
+  const serverPlace =
+    thread === undefined || serverFolderProject === undefined ? undefined : (
+      <ComposerServerPlace
+        location={
+          folder === undefined || folder === "."
+            ? serverFolderProject.location
+            : `${serverFolderProject.location.replace(/[/\\]+$/, "")}/${folder}`
+        }
       />
     );
   // The transcript draws the inline Canvases and the card list the rest.
@@ -5119,7 +5093,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                     </ThreadInfo>
                   ),
                 })}
-            context={placeControl}
+            {...(serverPlace === undefined ? {} : { context: serverPlace })}
             className="thread-composer thread-column"
             chips={
               <>
@@ -5448,6 +5422,15 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             }
             notices={[
               ...paneNotices,
+              ...(folderUnavailable && serverPlace === undefined
+                ? [
+                    {
+                      key: "working-folder",
+                      tone: "warning" as const,
+                      text: "This thread's working folder is unavailable. Start a new thread in a folder its Project has now.",
+                    },
+                  ]
+                : []),
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
               ...(images.message === undefined

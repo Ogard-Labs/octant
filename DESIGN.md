@@ -432,14 +432,16 @@ A thread's header starts with the Project's mark and name and the thread's title
 
 What each control says and does is in [Thread view](docs/design/thread-view.md).
 
-- **One box.** The prompt has its full width over one row: the plus, where the thread runs and how, the microphone and Send. All of it is one fill, with no line between (maintainer decision, 2026-12-26). It is the same in every mode, in Navigator, Zen, Side Chat and an agent's thread. A thread that is held, moving or read-only has none.
-- **New thread's box** is the same box with only what the message needs in its row, and where and how the thread runs is a line under it (maintainer decision, 2026-12-27).
-- **The row is read, and pressed only to change something.** Its controls are quiet words in the meta ink with no resting fill. Where the thread runs stands at the left, and the model, the reasoning level, access and the context ring at the right. What is turned on in the plus menu stands between them while it is on.
-- **The plus** holds everything that is not the message, the place or the model.
+- **One box.** The prompt has its full width over one row: the plus at the left, and at the right the model with its reasoning level, access, the microphone and Send. All of it is one glass, with no line between (maintainer decisions, 2026-12-26 and 2026-12-30). It is the same in every mode, in Navigator, Zen, Side Chat and an agent's thread. A thread that is held, moving or read-only has none.
+- **The box never says where a thread runs.** Its Project, branch and folder are in its header and Environment (maintainer decision, 2026-12-30). A thread on a server is the exception, since this computer has no Environment for it.
+- **New thread's box** is the same box, and where the thread will run is a line under it (maintainer decisions, 2026-12-27 and 2026-12-30).
+- **The row is read, and pressed only to change something.** The model's name is the reading ink, and the rest are quiet words in the meta ink. None has a resting fill. What is turned on in the plus menu stands after the plus while it is on.
+- **The context ring** is there when it has something to say: from 60% used, at a limit, or while the session compacts. Before that the plus menu has the same panel (maintainer decision, 2026-12-30).
+- **The plus** holds everything that is not the message or how the thread runs.
 - **Send** is the accent once there is something to send, and quiet before that. While a turn runs and nothing is written, Stop takes its place in the strong ink, since it ends the work. The field never holds two filled buttons.
 - **Access is a safety fact.** Its word stands at every width, and **Full access** is danger ink.
-- **Narrow composers** follow the composer's own width. The place's name is read whole or not at all (maintainer decision, 2026-12-25), the model's name is cut last, and the access word never.
-- **A suggestion** in an empty field reads as an offer. It is faded so that it cannot be taken for a draft, and it says which key accepts it (maintainer decisions, 2026-12-20 and 2026-12-27).
+- **Narrow composers** follow the composer's own width. What is on becomes its glyph, then the level goes, the model's name is cut last, and the access word never.
+- **A suggestion** in an empty field reads as an offer. It is faded so that it cannot be taken for a draft, and the key that takes it stands after its last word (maintainer decisions, 2026-12-20, 2026-12-27 and 2026-12-30).
 - **The box never moves for a message.** What the composer has to say is in [its pill](#the-composers-pill), and a card that asks stands in [the stack above it](#cards-above-the-composer). The draft grows the box up to a limit and then scrolls, with a fade at the edge it goes on past.
 - **The keyboard** goes through the message first (the plus, the prompt, the microphone, Stop or Send) and then the row from the left. When a mark leaves with the focus on it, the focus goes to the plus.
 - **The boundary the next message crosses** (a new session on another provider, a branch's or a fork's first) is a hairline in the transcript, not a card.

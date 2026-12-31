@@ -109,7 +109,7 @@ function Controlled(props: { readonly value: string; readonly typedScope?: strin
 }
 
 describe("ComposerInput", () => {
-  it("draws an offered message after a suggestion mark, with the key that takes it, which a click takes too", async () => {
+  it("draws an offered message with the key that takes it, which a click takes too", async () => {
     const accept = vi.fn();
     function Offered(props: { readonly position?: string }) {
       const [value, setValue] = useState("");
@@ -134,12 +134,11 @@ describe("ComposerInput", () => {
     const { container, rerender } = render(<Offered />);
     const line = container.querySelector(".composer-suggestion");
     expect(line).toHaveAttribute("aria-hidden", "true");
-    expect(line?.querySelector("svg")).not.toBeNull();
-    expect(line).toHaveTextContent("Run the tests againTabto accept");
+    expect(line).toHaveTextContent("Run the tests againTab");
     const hint = container.querySelector<HTMLElement>(".composer-suggestion__hint");
     expect(hint).not.toHaveAttribute("tabindex");
     rerender(<Offered position="1/3" />);
-    expect(hint).toHaveTextContent("1/3Tabto accept");
+    expect(hint).toHaveTextContent("1/3Tab");
     expect(container.querySelector(".composer-suggestion__text")).toHaveTextContent(
       /^Run the tests again$/,
     );

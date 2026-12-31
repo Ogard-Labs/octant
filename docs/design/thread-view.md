@@ -1513,11 +1513,13 @@ numbers for one thread read as a contradiction. The Agents tool's
 **Session stats** keeps only how the session's requests ran (cache, speed,
 first token).
 
-The composer's row ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)) says where the thread runs and how. The place is the branch
-or worktree in Code and the folder in Work, and pressing it shows that part of
-Environment; Chat names none. A thread on a server names the server and folder,
-with **Git** and **Create pull request** beside it. How it runs is the model, its
-reasoning level, the access level and the context ring. What is on and easy to
+The composer's row ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)) says how the thread runs: the model, its
+reasoning level and the access level. Where it runs is in its header and its
+Environment, and never in the box. A thread on a server is the one exception,
+since this computer has no Environment for it: its row names the server and
+folder, and the plus menu has **Git on the server** and **Create pull request**.
+A Work thread whose working folder its Project no longer has says so in the
+pill. What is on and easy to
 forget (Web research, image generation, a chosen computer, outside content, a
 review the thread's info waits for) shows as a mark while it is on. While a turn
 runs with nothing written, Stop stands in Send's place.
@@ -1534,16 +1536,15 @@ lists what there is. A command whose name starts with what was typed stands
 before one that only holds it.
 
 **+** opens one menu, in the same order in every mode: what can be added to the message
-(files, pictures, mentions, whatever the mode can attach), what
-changes the thread, and the draft (Save draft, Saved drafts, Copy prompt link).
+(files, pictures, mentions, whatever the mode can attach), the draft (Save
+draft, Saved drafts, Copy prompt link), and what is about the thread (its info,
+and **Context and usage** while there is [no ring](#context-meter)).
 Each prompt link says that it opens a new thread and what it carries, and a draft row
 that waits for words says so.
 
-A Work thread's place is its working folder, with the full path in its tooltip.
-A full path requires a matching Project binding revision; missing metadata never
+A full path is shown only with a matching Project binding revision; missing metadata never
 borrows another root. A Code thread's diff and pull request are read and acted
-on in Environment, except on a server, where the composer's row holds **Git** and
-**Create pull request**.
+on in Environment, except on a server, where the plus menu has them.
 
 The empty composer's own words are in [Composer placeholder](#composer-placeholder).
 When the latest reply predicted the person's next message, or suggested a
@@ -2136,11 +2137,14 @@ First run describes each level in the same words.
 
 ## Context meter
 
-The context meter is a compact composer control, not a dock tab. It is there
-once it holds a value: a reading above zero, a usage-limit alert, an account
-quota, or a compaction that is offered or under way. Before that there is no
-ring; its keyboard shortcut still opens the popover, and the ring stays while
-that popover is open. The ring fills with the used share, and
+The context meter is a compact composer control, not a dock tab. The ring is
+there when it has something to say: from 60% of the window used, at a
+usage-limit alert, or while a compaction runs or did not go through. Before
+that the plus menu has **Context and usage** with the used share under its name,
+once there is anything to read or do in it, and it opens the same popover. Its keyboard shortcut
+opens it at any time, and the ring stays while the popover or what it opened is
+open. _Why:_ a ring in every thread said that there was room, which nobody asked
+(maintainer decision, 2026-12-30). What the meter announces is announced with or without the ring. The ring fills with the used share, and
 the rounded percentage is in its tooltip and accessible name in every thread. It is quiet while there is room (under 80%),
 and says a warning, and from 80% used or exhausted the danger, in its own ink and in words. A thread whose window no
 one named shows no share: an account quota's is said by the ring's alert mark,

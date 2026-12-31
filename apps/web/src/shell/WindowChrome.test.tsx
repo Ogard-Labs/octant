@@ -1020,13 +1020,9 @@ describe("WindowChrome", () => {
     for (const [rule = ""] of systemStyles.matchAll(/[^{}]*\.turn-user \.bubble[^{}]*\{[^}]*\}/g)) {
       expect(rule).not.toMatch(/backdrop-filter|box-shadow/);
     }
-    // Only the lower edge gets a denser coat on a picture. The underlying
-    // blur stays live behind the writing area.
-    expect(systemStyles).toMatch(
-      /\.shell--app-backdrop \.thread-composer__surface \{ background-image: linear-gradient\(\s*to top,[^}]*transparent 66px/,
-    );
+    // The box is one glass over a page and over a picture alike.
     expect(systemStyles).not.toMatch(
-      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*background:/,
+      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*background/,
     );
     expect(systemStyles).not.toMatch(/\.composer-frame[^{]*\{[^}]*(background|box-shadow)/);
   });

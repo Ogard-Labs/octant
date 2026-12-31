@@ -43,12 +43,13 @@
   color: var(--oct-meta);
 }
 
-/* In a composer's strip the name takes the strip's ink, at rest and under the
-   pointer, as every control there does. */
+/* The model is the one word of the row a person looks for, so its name is the
+   reading ink a step heavier, and the level after it is as quiet as the rest. */
 .composer-row
   .composer-model-picker__trigger:not(.composer-model-picker__trigger--locked)
   .composer-model-picker__trigger-label {
-  color: inherit;
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 .composer-model-picker__trigger-level {

@@ -840,25 +840,33 @@ describe("FolderWorkspace", () => {
     expect(level).toBeVisible();
   });
 
-  it("names a local thread's folder in the strip and leaves its Project to the header and Environment", async () => {
-    const thread = folderThread();
-    const project = decodeProjectSummary({
-      id: thread.projectId,
-      type: "work",
-      name: "Research",
-      lifecycle: "active",
-      pinned: false,
-      rank: "0/1",
-      version: 1,
-      createdAt: thread.createdAt,
-      updatedAt: thread.updatedAt,
-      binding: { canonicalRoot: "/Users/example/Research" },
-      bindingRevisionId: thread.bindingRevisionId,
-    });
-    render(
+  it("leaves a local thread's folder to its header and Environment, and says so in the pill when it is gone", async () => {
+    const reports = { id: `folder_${"a".repeat(64)}`, label: "Reports", kind: "extra" };
+    const research = {
+      id: `folder_${"b".repeat(64)}`,
+      label: "Research",
+      kind: "main",
+    };
+    const thread = folderThread({ workingFolderId: reports.id, workingDirectory: "." });
+    const project = (kept: boolean) =>
+      decodeProjectSummary({
+        id: thread.projectId,
+        type: "work",
+        name: "Research",
+        lifecycle: "active",
+        pinned: false,
+        rank: "0/1",
+        version: 1,
+        createdAt: thread.createdAt,
+        updatedAt: thread.updatedAt,
+        binding: { canonicalRoot: "/Users/example/Research" },
+        bindingRevisionId: thread.bindingRevisionId,
+        workingFolders: kept ? [research, reports] : [research],
+      });
+    const pane = (kept: boolean) => (
       <FolderWorkspace
         initialThread={thread}
-        projects={[project]}
+        projects={[project(kept)]}
         threadClient={{
           searchTranscript: vi.fn(),
           bootstrap: vi.fn(),
@@ -868,15 +876,17 @@ describe("FolderWorkspace", () => {
         }}
         threadId={thread.id}
         title={thread.title}
-      />,
+      />
     );
+    const { rerender } = render(pane(true));
     await screen.findByRole("button", { name: "Provider and model" });
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
-    expect(within(strip).getByRole("img", { name: "Folder research/brief" })).toHaveAttribute(
-      "title",
-      "/Users/example/Research/research/brief",
-    );
-    expect(within(strip).queryByText("Research")).toBeNull();
+    const row = screen.getByRole("group", { name: "How the thread runs" });
+    expect(row).not.toHaveTextContent(/Research|Reports/);
+    expect(screen.queryByText(/working folder is unavailable/)).toBeNull();
+
+    rerender(pane(false));
+    const said = await screen.findByText(/working folder is unavailable/);
+    expect(said.closest(".thread-pill")).toHaveAttribute("data-tone", "warning");
   });
 
   it("names the server and folder a thread on a server works in", async () => {
@@ -911,9 +921,9 @@ describe("FolderWorkspace", () => {
         />
       </ServerCodeProjectsContext.Provider>,
     );
-    // A thread on a server has no Environment row for its place, so the strip
+    // A thread on a server has no Environment row for its place, so the box
     // says it as plain text.
-    const strip = await screen.findByRole("group", { name: "Where and how the thread runs" });
+    const strip = await screen.findByRole("group", { name: "How the thread runs" });
     expect(
       within(strip).getByRole("img", { name: "On a server: devbox:/home/build/notes" }),
     ).toHaveTextContent("devbox:/home/build/notes");
@@ -6350,7 +6360,7 @@ function providerGroup(): PickerGroup {
     sections: [
       {
         label: "Models",
-        models: [{ model: { id: modelId, displayName: "Model One" } }],
+        models: [{ model: { id: modelId, displayName: "Model One", options: [] } }],
       },
     ],
   } as never;
@@ -6384,7 +6394,7 @@ function alternateProviderGroup(): PickerGroup {
     sections: [
       {
         label: "Models",
-        models: [{ model: { id: alternateModelId, displayName: "Model Two" } }],
+        models: [{ model: { id: alternateModelId, displayName: "Model Two", options: [] } }],
       },
     ],
   } as never;

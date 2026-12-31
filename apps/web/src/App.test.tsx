@@ -5167,19 +5167,17 @@ describe("App", () => {
     );
     const inspectCalls = inspect.mock.calls.length;
     const created = screen.getByRole("region", { name: "Workspace pane: Exact created chat" });
-    const meter = await within(created).findByRole("button", {
-      name: /Show context usage for Exact created chat/i,
-    });
-    expect(meter).toBeVisible();
-    expect(
-      within(screen.getByRole("region", { name: "Workspace pane: Older chat" })).queryByRole(
-        "button",
-        { name: /context usage/i },
-      ),
-    ).toBeNull();
+    const older = screen.getByRole("region", { name: "Workspace pane: Older chat" });
+    // With room left it stands in the plus menu of the thread in use only.
+    await user.click(
+      await within(created).findByRole("button", { name: "Add attachment or thread action" }),
+    );
+    const usage = await screen.findByRole("menuitem", { name: /^Context and usage/ });
+    expect(screen.queryByRole("button", { name: /context usage/i })).toBeNull();
+    expect(within(older).queryByRole("button", { name: /context usage/i })).toBeNull();
 
-    await user.click(meter);
-    const popover = screen.getByRole("dialog", { name: "Context window" });
+    await user.click(usage);
+    const popover = await screen.findByRole("dialog", { name: "Context window" });
     expect(popover).toHaveTextContent("Context window104 / 1K (10%)");
     await user.click(within(popover).getByRole("button", { name: "Context breakdown" }));
     expect(popover).toHaveTextContent("Last sent · Model A · Provider reported");
@@ -5304,11 +5302,10 @@ describe("App", () => {
       name: "Workspace pane: Exact created chat",
     });
     await user.click(
-      await within(created).findByRole("button", {
-        name: /Show context usage for Exact created chat/i,
-      }),
+      await within(created).findByRole("button", { name: "Add attachment or thread action" }),
     );
-    expect(screen.getByRole("dialog", { name: "Context window" })).toBeVisible();
+    await user.click(await screen.findByRole("menuitem", { name: /^Context and usage/ }));
+    expect(await screen.findByRole("dialog", { name: "Context window" })).toBeVisible();
 
     await user.click(screen.getByRole("region", { name: "Workspace pane: Older chat" }));
     expect(screen.queryByRole("dialog", { name: "Context window" })).not.toBeInTheDocument();
@@ -5321,9 +5318,10 @@ describe("App", () => {
       ),
     );
     const older = screen.getByRole("region", { name: "Workspace pane: Older chat" });
-    expect(
-      await within(older).findByRole("button", { name: /Show context usage for Older chat/i }),
-    ).toBeVisible();
+    await user.click(
+      await within(older).findByRole("button", { name: "Add attachment or thread action" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: /^Context and usage/ })).toBeVisible();
     expect(within(created).queryByRole("button", { name: /context usage/i })).toBeNull();
   });
 

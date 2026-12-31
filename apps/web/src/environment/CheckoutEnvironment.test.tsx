@@ -27,7 +27,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { decodeProjectExtraFolder } from "@octant/contracts/projects";
 import { describe, expect, it, vi } from "vitest";
-import { CodeCheckoutBar } from "../checkout/CodeCheckoutBar";
+import { useCodeCheckoutObservation } from "./CodeCheckoutContext";
 import { worktreeMoveRefusalMessage } from "../shell/WorkspaceView";
 import { CheckoutEnvironment } from "./CheckoutEnvironment";
 import { setProjectDeveloperControls } from "../projects/projectDeveloperControls";
@@ -238,7 +238,13 @@ describe("CheckoutEnvironment", () => {
     await waitFor(() => expect(client.environmentForThread).toHaveBeenCalledOnce());
   });
 
-  it("reads the checkout once the host has reconnected it, so the branch under the composer appears", async () => {
+  it("reads the checkout once the host has reconnected it, so the thread's own parts know its branch", async () => {
+    function Branch() {
+      const checkout = useCodeCheckoutObservation()?.observation;
+      return checkout?.status === "ready" && checkout.branch.kind === "named" ? (
+        <output>{checkout.branch.name}</output>
+      ) : null;
+    }
     const client = projectClient(readyObservation());
     const view = (checkoutAvailability: "waiting" | "available") => (
       <CheckoutEnvironment
@@ -248,7 +254,7 @@ describe("CheckoutEnvironment", () => {
         projectClient={client}
         tab={codeTab()}
       >
-        <CodeCheckoutBar />
+        <Branch />
       </CheckoutEnvironment>
     );
     const { rerender } = render(view("waiting"));
@@ -261,7 +267,7 @@ describe("CheckoutEnvironment", () => {
     expect(client.environmentForThread).not.toHaveBeenCalled();
     rerender(view("available"));
 
-    expect(await screen.findByRole("img", { name: /feature\/issue-204$/ })).toBeVisible();
+    expect(await screen.findByText("feature/issue-204")).toBeVisible();
   });
 
   it("says the repository is connecting while the host reconnects the checkout, not that it is unavailable", async () => {
