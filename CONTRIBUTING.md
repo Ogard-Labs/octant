@@ -282,8 +282,10 @@ before they are built.
 6. The first round also settles the look itself: type, icons, tones, spacing and
    motion, drawn on the main window. The values in
    [Foundations](DESIGN.md#foundations) are free in that round. The chosen version
-   is kept as a picture in the repository, and a later screen is finished when it
-   can stand beside it.
+   is kept as a picture in the repository, the main window in
+   [dark](docs/design/pictures/main-window-dark.webp) and
+   [light](docs/design/pictures/main-window-light.webp), and a later screen is
+   finished when it can stand beside it.
 7. While the chosen version is built, tests of the old form are changed or removed
    in the round's own PR. A larger size budget needs the maintainer's yes before
    the work starts. The tests of what always stays, of the floors, and of

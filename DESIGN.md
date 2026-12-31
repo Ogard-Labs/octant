@@ -655,7 +655,7 @@ The import order in `styles.css` is load-bearing: Tailwind, `octant.css`, `octan
 
 Every Settings page is measured at two widths, and the approval card above a very long transcript at four sizes.
 
-**Before and after.** The key screens can also be drawn from another version and shown beside each other, each side by its own code. The repository keeps no pictures. There are three ways to get them:
+**Before and after.** The key screens can also be drawn from another version and shown beside each other, each side by its own code. The repository keeps no pictures to compare with, only the chosen look itself: the main window in [dark](docs/design/pictures/main-window-dark.webp) and [light](docs/design/pictures/main-window-light.webp). There are three ways to get them:
 
 - A pull request that changes a library does it by itself, since a library can change the look with no line of ours changed.
 - For a design round, run the workflow by hand on the branch with `compare` on.
