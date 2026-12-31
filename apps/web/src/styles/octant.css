@@ -7134,24 +7134,6 @@ html[data-octant-reduced-motion="true"] .thread-pill {
   padding: var(--oct-space-1);
 }
 
-/* A person's message over the application ground is dense, so a picture never
-   runs through its text, and an ink wash under window glass. Neither blurs:
-   replies stay on the page beside it. */
-@media (prefers-reduced-transparency: no-preference) {
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell--app-backdrop
-    .turn-user
-    .bubble {
-    background: color-mix(in srgb, var(--turn-bubble) 84%, transparent);
-  }
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell--material-translucent:not(.shell--app-backdrop)
-    .turn-user
-    .bubble {
-    background: var(--octant-card);
-  }
-}
-
 /* ─── composer autocomplete ───────────────────────────────────────────
    Anchored to the composer, not to the pointer, and it never covers the
    line being typed — it opens upward, because the composer sits at the

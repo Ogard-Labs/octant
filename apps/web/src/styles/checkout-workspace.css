@@ -15,11 +15,6 @@
   padding-bottom: var(--oct-space-2);
 }
 
-/* An offer after a row, or a row after an offer, is parted from it by one line. */
-.reply-card__row + .pull-request-offers__ask {
-  border-top: 1px solid var(--oct-hairline);
-}
-
 .reply-card__row > p[role="status"] {
   flex: 1 1 100%;
   margin: 0;
@@ -121,8 +116,8 @@
 }
 
 /* What changed while a turn ran. A work product, so it is the one card
-   in a transcript whose replies are bare prose: a hairline ring on the card
-   fill, no lift. Rows carry no borders; file-type glyphs under Colour and the
+   in a transcript whose replies are bare prose: the card fill alone, no
+   lift. Rows carry no borders; file-type glyphs under Colour and the
    diff counts are the only hue. */
 .checkout-turn-files {
   margin-top: var(--oct-space-3);

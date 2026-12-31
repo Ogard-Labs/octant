@@ -320,31 +320,31 @@ describe("window glass", () => {
 
   it("keeps the words in a person's message readable over the worst picture, with no blur to help them", () => {
     const css = flatten(read("styles/octant.css"));
-    // A bubble lies flat on the page with no blur, so its fill alone has to carry them.
+    // A bubble lies flat on its thread's sheet with no blur of its own: the sheet's
+    // coat and the bubble's wash carry them, whatever the picture is.
     for (const rule of css.matchAll(/[^{}]*\.turn-user \.bubble[^{}]*\{([^}]*)\}/g)) {
       expect(rule[1], rule[0]).not.toMatch(/backdrop-filter|--oct-glass-(?:floor|thick)/);
     }
-    const dense =
-      /\.shell--app-backdrop \.turn-user \.bubble \{ background: color-mix\(in srgb, var\(--turn-bubble\) (\d+)%, transparent\); \}/.exec(
-        css,
-      )?.[1];
-    const muted =
-      /--turn-bubble: color-mix\(in srgb, var\(--octant-surface-muted\) (\d+)%, var\(--octant-workspace\)\);/.exec(
-        read("styles/components.css"),
-      )?.[1];
+    expect(flatten(read("styles/components.css"))).toMatch(
+      /\.turn-user \.bubble \{ background: var\(--oct-fill-3\); outline: 0; \}/,
+    );
+    const wash = /--oct-fill-3: color-mix\( in oklab, var\(--oct-wash-ink\) calc\((\d+)% \*/.exec(
+      flatten(read("styles/octant-bridge.css")),
+    )?.[1];
     for (const { mode, glass } of [
       ...MODES.map((mode) => ({ mode, glass: "off" as const })),
       ...WINDOW_GLASS,
     ]) {
       const window = paintWindow({ mode, glass, picture: true });
       const color = (role: string) => parseHexColor(coat(window.token(role) ?? "").color);
-      const tinted = blend(
-        color("--octant-surface-muted"),
-        Number(muted),
-        color("--octant-workspace"),
-      );
       const picture = mode === "dark" ? 255 : 0;
-      const fill = blend(tinted, Number(dense), { r: picture, g: picture, b: picture });
+      const sheet = blend(color("--octant-workspace"), USUAL_VEIL, {
+        r: picture,
+        g: picture,
+        b: picture,
+      });
+      const ink = mode === "dark" ? 255 : 0;
+      const fill = blend({ r: ink, g: ink, b: ink }, Number(wash), sheet);
       expect(
         contrast(color("--octant-text-primary"), fill),
         `${mode} with glass ${glass}`,

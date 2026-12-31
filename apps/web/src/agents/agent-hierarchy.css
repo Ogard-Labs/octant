@@ -506,9 +506,8 @@
   min-width: 0;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-fill-4);
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   overflow-wrap: anywhere;
