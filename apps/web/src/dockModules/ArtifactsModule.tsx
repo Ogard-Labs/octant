@@ -100,20 +100,18 @@ export function ArtifactDockList(props: {
   const rest = props.entries.filter((entry) => !fromThread.has(String(entry.canvasId)));
   const columns = { ...artifactColumns(rest), tags: false };
   const rows = (
-    <div className="artifact-list__pane">
-      <ul aria-label="In this Project" className="page-list artifact-list">
-        {rest.map((entry) => (
-          <ArtifactTableRow
-            columns={columns}
-            key={String(entry.canvasId)}
-            entry={entry}
-            observedAt={props.observedAt}
-            onOpen={props.onOpen}
-            withoutProject
-          />
-        ))}
-      </ul>
-    </div>
+    <ul aria-label="In this Project" className="page-list artifact-list">
+      {rest.map((entry) => (
+        <ArtifactTableRow
+          columns={columns}
+          key={String(entry.canvasId)}
+          entry={entry}
+          observedAt={props.observedAt}
+          onOpen={props.onOpen}
+          withoutProject
+        />
+      ))}
+    </ul>
   );
   return (
     <>

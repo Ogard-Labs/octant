@@ -266,8 +266,9 @@ html:not([data-octant-theme-mode="light"]) .artifact-preview[data-paper="light"]
   flex: none;
 }
 
-/* A dock tool's list, where no part's heading gives the rows their container. */
-.artifact-list__pane {
+/* The rows measure their own list: on a page without headings, and in a side
+   panel, nothing else gives them a container, and the columns took the name's room. */
+.artifact-list {
   container: page-list / inline-size;
 }
 
@@ -298,14 +299,23 @@ html:not([data-octant-theme-mode="light"]) .artifact-preview[data-paper="light"]
     width: 88px;
   }
 
+  /* The kinds keep one line down the list whatever each row says after them. */
+  .artifact-list .page-row__age {
+    min-width: 64px;
+  }
+
   .artifact-row__share {
-    width: auto;
+    width: 60px;
   }
 }
 
 @container page-list (width < 420px) {
   .artifact-list .artifact-row__kind {
     display: none;
+  }
+
+  .artifact-row__share {
+    width: auto;
   }
 }
 
