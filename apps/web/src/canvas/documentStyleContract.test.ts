@@ -60,8 +60,11 @@ describe("a document that wears a look", () => {
     );
 
     const kept = [...readInDocuments].filter((name) => !worn.has(name) && mixedFromTheLook(name));
-    // A pop-up's shadow and a confirmation's button stand over the document.
-    expect(kept.filter((name) => !/^--oct-(?:shadow-float|danger-fill)/.test(name))).toEqual([]);
+    // A pop-up's shadow and a confirmation's button stand over the document, and
+    // the button that answers an ask stands on a card, never in a document.
+    expect(
+      kept.filter((name) => !/^--oct-(?:shadow-float|danger-fill|held-mark)/.test(name)),
+    ).toEqual([]);
     expect(worn.has("--oct-wash-ink")).toBe(true);
   });
 });

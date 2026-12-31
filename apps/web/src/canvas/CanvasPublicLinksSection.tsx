@@ -192,7 +192,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
                   </>
                 }
                 quiet
-                title={share.url}
+                title={<span title={share.url}>{share.url}</span>}
               >
                 {share.status === "revoked" ? null : (
                   <>

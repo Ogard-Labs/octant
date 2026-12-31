@@ -191,6 +191,14 @@
   flex-direction: column;
 }
 
+/* An address ends in random letters, so it gives way at its end rather than
+   breaking in two; Copy link takes it whole. */
+.canvas-public-links .artifact-lines .artifact-line__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Where a copy is written, and the button that changes it. */
 .canvas-export__folder {
   display: flex;

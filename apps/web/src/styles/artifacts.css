@@ -563,6 +563,8 @@ html:not([data-octant-theme-mode="light"]) .artifact-preview[data-paper="light"]
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1);
+  /* Words alone, so they start on the line over them. */
+  margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
 }
 
 .artifact-library__claude-copy {
