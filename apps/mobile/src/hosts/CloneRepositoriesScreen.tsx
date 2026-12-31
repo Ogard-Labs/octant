@@ -955,7 +955,7 @@ function ComputerClones(
           padding: space.md,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          // No amber border: the warning glyph in the strong ink marks it.
+          // No ember border: the warning glyph in the strong ink marks it.
           borderColor: colors.edge,
           backgroundColor: colors.surfaceElevatedSolid,
           gap: space.xs,
@@ -1118,7 +1118,7 @@ function ComputerClones(
       }),
     [colors],
   );
-  // A notice asks nothing of the person, so it carries no amber: the warning
+  // A notice asks nothing of the person, so it carries no ember: the warning
   // glyph in the strong ink sets it apart. A read that failed is a failure,
   // in the negative ink as on the pull-request page.
   const noticeLine = (text: string, failed = false) => (

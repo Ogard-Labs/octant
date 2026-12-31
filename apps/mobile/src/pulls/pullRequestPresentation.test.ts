@@ -141,7 +141,7 @@ describe("a pull request's checks", () => {
     expect(STATUS_GLYPH_ICONS[running.glyph]).not.toBe(STATUS_GLYPH_ICONS[unknown.glyph]);
   });
 
-  it("draws running checks in the in-progress tone, not amber", () => {
+  it("draws running checks in the in-progress tone, not ember", () => {
     expect(pullRequestChecks(row({ checks: "pending" })).tone).toBe("progress");
     expect(pullRequestRowAttention(row({ checks: "pending" }))).toMatchObject({ tone: "progress" });
     expect(pullRequestRowAttention(row({ review: "pending" }))).toMatchObject({ tone: "neutral" });

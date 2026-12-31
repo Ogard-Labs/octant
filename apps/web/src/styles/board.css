@@ -191,7 +191,7 @@
   text-overflow: ellipsis;
 }
 
-/* What a card waits on is quiet text: the lane's mark carries the amber. */
+/* What a card waits on is quiet text: the lane's mark carries the ember. */
 .code-board .board-card-facts .fact.warn {
   color: var(--oct-muted);
 }

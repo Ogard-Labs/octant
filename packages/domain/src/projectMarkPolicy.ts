@@ -20,7 +20,7 @@ export const PROJECT_COLOR_HUES: Readonly<Record<ProjectColor, number>> = {
 
 /**
  * The hues a Project gets when nobody picked one, spread over the circle so two
- * of them never read as one colour. Orange and yellow are left out: amber means
+ * of them never read as one colour. Orange and yellow are left out: ember means
  * a thread is held, and every row carries a mark. A person may still pick them.
  */
 export const ASSIGNED_PROJECT_HUES = [25, 145, 185, 225, 262, 302, 345] as const;

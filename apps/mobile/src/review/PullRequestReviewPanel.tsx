@@ -285,7 +285,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           color: colors.textSecondary,
         },
         // A caution that asks nothing of the person: the reading ink, set apart
-        // by the warning glyph in the strong ink rather than by amber.
+        // by the warning glyph in the strong ink rather than by ember.
         caution: { flexDirection: "row", alignItems: "flex-start", gap: mobileSpacing.sm },
         cautionMark: { marginTop: 3 },
         cautionText: {
@@ -337,7 +337,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           color: colors.textPrimary,
           fontWeight: "500",
         },
-        // A decision waits on the person: its glyph is amber, its word is not.
+        // A decision waits on the person: its glyph is ember, its word is not.
         decision: { flexDirection: "row", alignItems: "center", gap: 4 },
         decisionBadge: {
           ...mobileTypography.caption,

@@ -358,7 +358,7 @@ export function ListNote(props: {
   readonly tone?: string | undefined;
   /**
    * A mark ahead of the words, in the strong ink: a caution that asks nothing
-   * of the person is neutral, and its glyph, not amber, sets it apart.
+   * of the person is neutral, and its glyph, not ember, sets it apart.
    */
   readonly icon?: MobileIconName;
   readonly last?: boolean;

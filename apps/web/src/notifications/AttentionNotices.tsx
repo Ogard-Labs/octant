@@ -9,7 +9,7 @@ export const FINISHED_NOTICE_LEAVES_AFTER_MS = 8_000;
 
 /**
  * The tone of a notice. A failure reads as danger and a finished turn as
- * success; everything else is neutral, never the warning tone, whose amber
+ * success; everything else is neutral, never the warning tone, whose ember
  * the product keeps off status.
  */
 function noticeTone(reason: ThreadAnnouncement["reason"]): "success" | "danger" | "neutral" {

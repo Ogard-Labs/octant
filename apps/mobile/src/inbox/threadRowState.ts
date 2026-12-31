@@ -30,7 +30,7 @@ export function lifecycleNeedsPerson(status: string): boolean {
 /**
  * What a row says about its thread. A wait on the person (`input`, `asking`)
  * is kept apart from a requested change, a review and a message still to
- * send: all four once shared one kind and its amber.
+ * send: all four once shared one kind and its ember.
  */
 export const THREAD_ROW_KINDS = [
   "input",

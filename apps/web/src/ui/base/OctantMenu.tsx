@@ -66,7 +66,7 @@ export interface OctantMenuChoiceItemProps {
   readonly icon?: ReactNode;
   readonly label: ReactNode;
   /** The danger ink for the leading icon of a higher-risk choice (Full access),
-   *  the ink its label takes in the composer. It was amber, which now means a
+   *  the ink its label takes in the composer. It was ember, which now means a
    *  wait on the person and nothing else. */
   readonly tone?: "default" | "risk";
   readonly value: string;

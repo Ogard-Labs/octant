@@ -52,7 +52,7 @@
 /* Canvases in a thread take the hue of what they hold: a plan purple, a
    diagram teal, a mockup pink, and a chart, a row of figures, a table or a
    document blue, the first chart series' hue; each kind keeps its own glyph
-   beside it. No kind is amber, which the warning tone keeps (maintainer
+   beside it. No kind is ember, which the warning tone keeps (maintainer
    decision, 2026-12-22). The hue is for marks only: it
    colours the document's mark and a trend's change, while the frame stays
    grey (a tinted ring and ground read louder than everything round it). */

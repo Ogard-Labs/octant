@@ -466,7 +466,7 @@
 }
 
 /* A range that can be edited. A changed cell takes the sheet's own 3px edge in
-   the neutral ink: a changed value isn't waiting for anyone, so never amber. */
+   the neutral ink: a changed value isn't waiting for anyone, so never ember. */
 .preview-workbook .preview-table[data-editable] td {
   cursor: cell;
   user-select: none;

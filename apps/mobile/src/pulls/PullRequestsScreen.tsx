@@ -444,7 +444,7 @@ export function PullRequestsScreen(props: {
           flexGrow: 1,
         },
         // A computer out of reach is a failure, not a wait on the person: it
-        // takes the negative ink, as its row does on Home, never amber.
+        // takes the negative ink, as its row does on Home, never ember.
         warning: {
           minHeight: FILTER_WORD.height,
           flexDirection: "row",

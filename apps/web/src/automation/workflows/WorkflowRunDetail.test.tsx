@@ -987,7 +987,7 @@ describe("the workflow run list", () => {
     });
   });
 
-  it("holds the person's amber for a run that goes on only when they say so", () => {
+  it("holds the person's ember for a run that goes on only when they say so", () => {
     const paused = workflowPausedRunFixture("step-failed").run;
     expect(workflowRunState(paused, none)).toMatchObject({
       state: { tone: "held", glyph: "pause", label: "Paused" },

@@ -62,8 +62,8 @@ export function PullRequestGuideSection(props: {
           fontWeight: "600",
           flexShrink: 1,
         },
-        // A decision waits on the person, so its glyph is amber; the word
-        // beside it is not a chip, since no chip carries amber.
+        // A decision waits on the person, so its glyph is ember; the word
+        // beside it is not a chip, since no chip carries ember.
         decision: { flexDirection: "row", alignItems: "center", gap: 4 },
         decisionWord: {
           color: colors.textSecondary,
