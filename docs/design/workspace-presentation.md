@@ -1950,8 +1950,10 @@ itself; a wide lane sets its cards side by side. **Focus**, the default, names t
 one line at the page's foot. **All columns** shows all five.
 The choice is **Columns** in the View menu, beside grouping
 and Code's layout. It applies only to the open status board, including
-its narrow layout. Project grouping and Code's List layout keep their own
-presentation. A board with no thread at all says so once and draws no lane.
+its narrow layout. Project grouping and the List layout keep their own
+presentation. On a wide board the List's Project, branch or folder, agent and age stand in
+columns that start at the same place in every part, and what only some threads have follows
+under the title. A board with no thread at all says so once and draws no lane.
 
 A card is a quiet fill without an edge: its title, then what it does or waits for, then one line
 with its Project, branch, changes, provider and age. A card that asks shows the question and its

@@ -8,6 +8,7 @@ import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { Check, GitBranch } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
+import type { CardFact } from "./threadBoardState";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 
 export interface ThreadBoardCardMetaProps {
@@ -144,6 +145,43 @@ export function ThreadBoardCardFinishedMark(props: {
     <span className="board-card-finished" data-board-finished-mark="true">
       <Check aria-hidden="true" size={12} />
       <span>{`${props.mark.provenCount.toLocaleString("en")} proven`}</span>
+    </span>
+  );
+}
+
+/** The facts every row has, each in a column of its own on a wide board. */
+const ROW_COLUMNS: Readonly<Record<string, string>> = {
+  project: "project",
+  branch: "place",
+  binding: "place",
+  "provider-model": "agent",
+  activity: "age",
+};
+
+/**
+ * A List row's facts. The ones every thread has stand in columns the whole board
+ * shares; what only some have follows under the title. A narrow board runs them
+ * on in one line.
+ */
+export function ThreadBoardRowFacts(props: { readonly facts: ReadonlyArray<CardFact<ReactNode>> }) {
+  const extra = props.facts.filter((fact) => ROW_COLUMNS[fact.key] === undefined);
+  const draw = (fact: CardFact<ReactNode>) => (
+    <span
+      className={fact.className ?? "fact"}
+      data-column={ROW_COLUMNS[fact.key]}
+      key={fact.key}
+      title={fact.title ?? fact.text}
+    >
+      {fact.icon}
+      {/* An ellipsis never applies to a flex row's bare text, so the words are
+          cut in a box of their own. */}
+      <span className="fact__text">{fact.content ?? fact.text}</span>
+    </span>
+  );
+  return (
+    <span className="issuerow-meta">
+      {extra.length === 0 ? null : <span className="issuerow-extra">{extra.map(draw)}</span>}
+      {props.facts.filter((fact) => ROW_COLUMNS[fact.key] !== undefined).map(draw)}
     </span>
   );
 }

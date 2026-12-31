@@ -21,6 +21,7 @@ import {
   ThreadBoardCardLive,
   ThreadBoardCardMeta,
   ThreadBoardCardState,
+  ThreadBoardRowFacts,
   ThreadBoardDiff,
   type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
@@ -869,23 +870,30 @@ function CodeBoardCardView(props: {
       ) : null}
       {/* A card says what the thread is waiting on or doing now. The checkout,
           plan and review facts live in the list and on the thread. */}
-      <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
-        {(props.layout === "list"
-          ? [
-              ...(reason === undefined ? [] : [{ key: "waiting", text: reason }]),
-              ...cardFacts(card, props.projectName, props.providerLabel, age),
-            ]
-          : cardSummary(card, reason)
-        ).map((fact) => (
-          <span className={fact.className ?? "fact"} key={fact.key} title={fact.title ?? fact.text}>
-            {fact.icon}
-            {/* The fact is a flex row, and an ellipsis never applies to a flex
-                container's bare text: the reason was cut mid-letter instead
-                ("…stale or ambiguou"). The text truncates in a box of its own. */}
-            <span className="fact__text">{fact.content ?? fact.text}</span>
-          </span>
-        ))}
-      </span>
+      {props.layout === "list" ? (
+        <ThreadBoardRowFacts
+          facts={[
+            ...(reason === undefined ? [] : [{ key: "waiting", text: reason }]),
+            ...cardFacts(card, props.projectName, props.providerLabel, age),
+          ]}
+        />
+      ) : (
+        <span className="board-card-facts">
+          {cardSummary(card, reason).map((fact) => (
+            <span
+              className={fact.className ?? "fact"}
+              key={fact.key}
+              title={fact.title ?? fact.text}
+            >
+              {fact.icon}
+              {/* The fact is a flex row, and an ellipsis never applies to a flex
+                  container's bare text: the reason was cut mid-letter instead
+                  ("…stale or ambiguou"). The text truncates in a box of its own. */}
+              <span className="fact__text">{fact.content ?? fact.text}</span>
+            </span>
+          ))}
+        </span>
+      )}
       {props.coordinatorTitle === undefined ? null : (
         <span
           className="board-card-coordinator fact"

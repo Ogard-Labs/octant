@@ -18,7 +18,9 @@ across all threads, alongside other requests for attention.
   saved sidebar arrangement that names Decisions still loads, with that entry
   skipped.
 - **Inbox** gathers active requests across accessible Projects and modes.
-  List requests beside waiting threads, each row naming its Project. Show earlier
+  List requests beside waiting threads, each row naming its Project. The Project
+  and the age stand in the same columns in every part of the page, and a row's
+  answers stand before them. Show earlier
   unanswered decisions too. Match a request with its corresponding attention
   signal once. A workflow question belongs to its run and appears only here.
   The **Decide** filter includes structured decisions, proposals, workflow

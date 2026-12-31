@@ -19,6 +19,7 @@ import {
   ThreadBoardCardLive,
   ThreadBoardCardMeta,
   ThreadBoardCardState,
+  ThreadBoardRowFacts,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
 import {
@@ -451,29 +452,36 @@ export function WorkBoardCardView(props: {
       ) : null}
       {/* A card says what needs the person. The folder, model and artifact
           facts live in the list and on the task. */}
-      <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
-        {(props.layout === "list"
-          ? [
-              ...(reason === undefined ? [] : [{ key: "waiting", text: reason }]),
-              ...cardFacts(
-                card,
-                props.projectName,
-                props.providerLabel,
-                props.request !== undefined,
-                age,
-              ),
-            ]
-          : cardSummary(card, reason, props.request !== undefined)
-        ).map((fact) => (
-          <span className={fact.className ?? "fact"} key={fact.key} title={fact.title ?? fact.text}>
-            {fact.icon}
-            {/* The fact is a flex row, and an ellipsis never applies to a flex
-                container's bare text: the reason was cut mid-letter instead
-                ("…stale or ambiguou"). The text truncates in a box of its own. */}
-            <span className="fact__text">{fact.text}</span>
-          </span>
-        ))}
-      </span>
+      {props.layout === "list" ? (
+        <ThreadBoardRowFacts
+          facts={[
+            ...(reason === undefined ? [] : [{ key: "waiting", text: reason }]),
+            ...cardFacts(
+              card,
+              props.projectName,
+              props.providerLabel,
+              props.request !== undefined,
+              age,
+            ),
+          ]}
+        />
+      ) : (
+        <span className="board-card-facts">
+          {cardSummary(card, reason, props.request !== undefined).map((fact) => (
+            <span
+              className={fact.className ?? "fact"}
+              key={fact.key}
+              title={fact.title ?? fact.text}
+            >
+              {fact.icon}
+              {/* The fact is a flex row, and an ellipsis never applies to a flex
+                  container's bare text: the reason was cut mid-letter instead
+                  ("…stale or ambiguou"). The text truncates in a box of its own. */}
+              <span className="fact__text">{fact.text}</span>
+            </span>
+          ))}
+        </span>
+      )}
       {props.layout === "card" ? (
         <ThreadBoardCardMeta
           activity={at ?? null}
