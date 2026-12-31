@@ -15,6 +15,7 @@ import {
   Clock,
   ExternalLink,
   GitBranch,
+  GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
   MessageSquare,
@@ -315,10 +316,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     props.loadingDetails === true && checks.length === 0 ? null : (
       <div className="pr-detail__checks-summary">
         {checks.length === 0 ? (
-          <>
-            <PullRequestChecksDonut checks={checks} size={16} />
-            <span>{summary.text}</span>
-          </>
+          <span>{summary.text}</span>
         ) : (
           <PullRequestChecksPopover
             align="end"
@@ -1098,7 +1096,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
           <div className="pr-detail__foot-row">
             <div className="pr-detail__merge">
               <p className="pr-detail__line" data-tone={status.tone}>
-                {status.tone === "bad" ? (
+                {detail.pullRequestState === "merged" ? (
+                  <GitMerge aria-hidden="true" size={16} />
+                ) : status.tone === "bad" ? (
                   <TriangleAlert aria-hidden="true" size={16} />
                 ) : status.tone === "good" ? (
                   <CircleCheck aria-hidden="true" size={16} />
