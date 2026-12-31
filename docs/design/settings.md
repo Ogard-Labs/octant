@@ -123,6 +123,18 @@ column. It marks the section in view as the page scrolls, and a link opens any
 folded section before scrolling to it. Nothing it does moves the page. In a
 narrower Settings the search and the page's tabs do its work.
 
+Every page is drawn one way. It has one title size and no line under the title
+that explains the page; only a page of another computer's settings says there
+whose they are. A section is a heading and its rows, closed by one line, with
+32px to the next. At the default interface size a field, menu, choice or button
+is 32px high (the long lists of keys and limits keep 28px) and a switch is 34 by
+20px. A select's list hangs from the select's end, so the controls' edge holds,
+and is as wide as its longest choice and never narrower than the select; a list
+whose choices say what they do keeps its own width. A notice or a failure is a
+line among the rows, with its tone's mark and its button where a row's control
+is, never a box. A page with nothing on it yet is one tall row: its mark, its
+title, one sentence and the button that starts it.
+
 ## Groups and pages
 
 **Appearance** is chosen by eye, and what is chosen first stands first: the
@@ -158,12 +170,12 @@ its value at the row's end.
 New interfaces start at 14px. Keep saved sizes, weights, density and font
 choices, including a saved 13px size. Editor, terminal and transcript sizes stay
 independent, and the fonts are set on the Text tab alone, so one choice has one
-place. Sidebar's Thread rows editor is the sidebar dialog's editor on the page.
-The preview shows Sample or Your threads, and the editor has Compact, Default
-and Detailed layouts, + Spacer, Row height, Copy from the other list and Reset.
-The preview shares the sidebar row, typography and density. A disabled
-suggestion switch names the setting that enables it in the same row, including
-for keyboard and touch users.
+place. Sidebar's Thread rows editor is the sidebar dialog's editor on the page,
+drawn as the page's own rows with no box round it. The preview shows Sample or
+Your threads, and the editor has Compact, Default and Detailed layouts, +
+Spacer, Row height, Copy from the other list and Reset. The preview shares the
+sidebar row, typography and density. A disabled suggestion switch names the
+setting that enables it in the same row, including for keyboard and touch users.
 
 The list of pages is in groups, and a screen reader hears each group's name. It
 is short enough to read at a glance. Which pages it holds is a description and
@@ -230,9 +242,10 @@ answers keeps the linked row in view as the parts above it fill in, until the
 person scrolls or presses something, and a row whose control is not ready takes
 focus itself.
 
-- **General** holds your identity, app updates, whether the desktop app keeps
-  running and opens at login, what the quit shortcut asks, and the default
-  folder. The background service is on This computer.
+- **General** holds, in this order, who you are, whether the desktop app keeps
+  running and opens at login and what the quit shortcut asks, the default
+  folder, app updates and the built-in workspaces. The background service is on
+  This computer.
 - **Appearance** holds the theme, the scenery (what it is, how it is drawn and
   where it shows), the window's glass, the accent, density and depth, the colors
   (presets, contrast, style and the theme file), and accessibility.
@@ -414,24 +427,28 @@ as it is true, and settings that could not be read again say so above them, with
 **Retry**; how many agents may run at once is on Limits), ahead of the
 background service (see below).
 
-General opens on Your identity (the profile: Name, Email and Avatar color, all
-optional, which the section says), then **Hide account emails and usernames**
-(off by default, kept on this device only): when it is on, every place this
-window draws an account email, username or signed-in name shows a placeholder of
-similar width instead of the value. Click the placeholder, or press Enter or
-Space, to reveal it; it hides again when that control loses focus, including
-when its popover closes. The real value is not in the page, its title or its
-accessible name while it is masked, so copying and a screen reader cannot read
-it. Stored accounts, what agents see, and other computers stay as they are. The
-profile editor's own fields stay editable so a name or address can still be
-typed. The account face draws the person glyph instead of initials while names
-are hidden; a photo they imported is left. **Your instructions** (a multi-line
-field with its count, limit, a likely-secret warning, and Save, read-only where
-the window cannot change it) and Orchestration, the same field for coordinator
-threads ([Octant instructions](octant-instructions.md#settings)), open
-Instructions. **Hide account emails and usernames** remains independent of the
-[Broadcast display policy](secret-guard.md#broadcast-display-masking). Broadcast
-is off by default. Its [transcript](secret-guard.md#transcript-rendering),
+General opens on who you are, with no heading: the profile is one row with the
+face, the name (**Your profile** until there is one) and **Edit**, then **Hide
+account emails and usernames**. Edit unfolds Name, Email, Picture and, until
+there is a picture, Avatar color as rows under it, all optional, and becomes
+**Done**; a link or a search result for the profile opens them. **Hide account
+emails and usernames** is off by default and kept on this device only: when it
+is on, every place this window draws an account email, username or signed-in
+name shows a placeholder of similar width instead of the value. Click the
+placeholder, or press Enter or Space, to reveal it; it hides again when that
+control loses focus, including when its popover closes. The real value is not in
+the page, its title or its accessible name while it is masked, so copying and a
+screen reader cannot read it. Stored accounts, what agents see, and other
+computers stay as they are. The profile's own fields stay editable so a name or
+address can still be typed. The profile row's face and the account face draw the
+person glyph instead of initials while names are hidden; a photo they imported
+is left. **Your instructions** (a multi-line field with its count, limit, a
+likely-secret warning, and Save, read-only where the window cannot change it)
+and Orchestration, the same field for coordinator threads ([Octant
+instructions](octant-instructions.md#settings)), open Instructions. **Hide
+account emails and usernames** remains independent of the [Broadcast display
+policy](secret-guard.md#broadcast-display-masking). Broadcast is off by default.
+Its [transcript](secret-guard.md#transcript-rendering),
 [terminal](secret-guard.md#terminal-rendering), [diff
 preview](secret-guard.md#diff-previews) and [file preview, Usage and
 Settings](secret-guard.md#file-previews-and-settings) rendering scopes have no
@@ -1331,7 +1348,11 @@ failed) beside the answers. A row's small add form (Add folder, Block a tool,
 Let a credential through, a service address) is `SettingsAddField` in the row
 itself, and a refused entry's reason stands under its field, also for a path or
 address the field can never hold, never in a notice under the section. A form
-with more than two fields opens in `SettingsFormDialog` instead.
+with more than two fields that a row opens on demand opens in
+`SettingsFormDialog` instead. A form that stands on a page, such as adding a
+server, plugin or marketplace to Claude Code or Codex, is setting rows
+(`SettingField`): each field's name, its hint and the field at the row's end. It
+ends in `SettingsFormFoot`, with what is wrong and the button that goes on.
 
 Keybindings have their own destination. Each area (App, Threads, Composer,
 Files, Review, Terminal) is a section of its own, one of the page's **On this
@@ -1367,8 +1388,11 @@ are on Threads.
 Ready providers open onto a bounded model list with search, shown counts, and
 shared visibility switches. Routine connection diagnostics and capabilities use
 a separate disclosure; setup and authentication guidance remains visible. A
-destructive group is its own section at the end of its page. A number is the
-shared field (`oct-field`), and the arrow keys step it. A preset choice shows a
+destructive group is its own section at the end of its page, with no box: its
+rows look like any others and the red is on the button. A number is the shared
+field (`oct-field`) with its unit inside it, so a press on the unit puts the
+caret in the number; the note on its range stands under the field, and the arrow
+keys step it. A preset choice shows a
 sample drawn from the preset's own tokens, so a theme can be seen before it is
 chosen. Every control uses the owned Octant/shadcn adapter and either saves
 immediately or uses a compact Save action for a compound form. Save controls
