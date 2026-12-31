@@ -3754,6 +3754,7 @@
   "Sign-in status is unavailable. Check sign-in or cancel this attempt when the host is available.": "El estado del inicio de sesión no está disponible. Compruébalo o cancela este intento cuando el equipo esté disponible.",
   "Sign-out failed.": "No se pudo cerrar sesión.",
   "Sign-out is not confirmed. Finish signing out when the host is available.": "El cierre de sesión no está confirmado. Termina de cerrar sesión cuando el equipo esté disponible.",
+  "Signal": "Señal",
   "Signature, with a background of its own": "Distintivo, con fondo propio",
   "Signed in": "Sesión iniciada",
   "Signed in through {0}": "Sesión iniciada con {0}",

@@ -1,6 +1,7 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import type { AutomationOutcome } from "./useAutomationChange";
 import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
@@ -128,7 +129,7 @@ const fieldStyles = StyleSheet.create({
   note: {
     ...typography.meta,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     paddingHorizontal: space.md * 2,
     marginTop: -space.md,
@@ -136,7 +137,7 @@ const fieldStyles = StyleSheet.create({
   },
   outcome: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     flexDirection: "row",
     alignItems: "flex-start",

@@ -14,6 +14,7 @@ import {
   radii,
   space,
   typography,
+  useRowColors,
   useTheme,
 } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -118,19 +119,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const selected = selecting ? props.checked === true : props.selected === true;
   const Menu = selecting ? WithoutMenu : ThreadRowMenu;
   const inset = props.inset === true;
-  const { colors: themeColors, increasedContrast } = useTheme();
+  const { increasedContrast } = useTheme();
+  const colors = useRowColors(selected);
   const overPicture = hasActiveGroundPicture({
     picture: groundPicture,
     customImageUri,
     increasedContrast,
   });
-  // A selected row's fill stands off the page, and the meta ink read 4.32:1 on
-  // the light one; there the row draws its meta in the secondary ink, as a
-  // selected row does on the desktop.
-  const colors = useMemo(
-    () => (selected ? { ...themeColors, textTertiary: themeColors.textSecondary } : themeColors),
-    [selected, themeColors],
-  );
   // Only the list's actions, which a refresh does not change: reading the whole
   // list here drew every mounted row again on each refresh.
   const {

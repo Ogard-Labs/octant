@@ -21,12 +21,12 @@ delivery progress.
 
 ### Core architecture and governance
 
-| Area                     | Owner                                                        | Read when changing                                                                                         |
-| ------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| System architecture      | [Architecture](../architecture.md)                           | Checking what is built and why, system boundaries, product principles, hard lines, and release scope       |
-| Direction                | [Roadmap](../roadmap.md)                                     | Checking current direction, planned tracks in Linear, and explicit non-goals; records direction, not rules |
-| Documentation deployment | [Documentation build and VPS handoff](../docs-deployment.md) | Building or deploying user documentation on the maintainer-owned VPS                                       |
-| History                  | [Legacy archive](../legacy/README.md)                        | Reading how an earlier choice was reached; nothing there has authority or is cited by current docs         |
+| Area                     | Owner                                                         | Read when changing                                                                                         |
+| ------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| System architecture      | [Architecture](../architecture.md)                            | Checking what is built and why, system boundaries, product principles, hard lines, and release scope       |
+| Direction                | [Roadmap](../roadmap.md)                                      | Checking current direction, planned tracks in Linear, and explicit non-goals; records direction, not rules |
+| Documentation deployment | [User guide ownership and publication](../docs-deployment.md) | Building or deploying user documentation on the maintainer-owned VPS                                       |
+| History                  | [Legacy archive](../legacy/README.md)                         | Reading how an earlier choice was reached; nothing there has authority or is cited by current docs         |
 
 ### Visual system, shell, and workspace UI
 

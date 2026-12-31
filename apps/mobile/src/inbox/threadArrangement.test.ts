@@ -22,26 +22,30 @@ const names = (groups: ReturnType<typeof arrangeMobileThreads>) =>
   groups.map((group) => [group.label, group.rows.map((entry) => entry.threadId)]);
 
 describe("arranging a mode's threads on the phone", () => {
-  it("keeps all three counts under a short list and omits empty groups in a filter or empty state", () => {
-    const arrange = (rows: ReadonlyArray<MobileInboxRow>, whole: boolean) =>
+  it("draws a shelf only while it holds something, counting the settled threads a computer holds back", () => {
+    const arrange = (rows: ReadonlyArray<MobileInboxRow>, whole: boolean, olderSettled = 0) =>
       names(
         arrangeMobileThreads({
           rows,
           whole,
+          olderSettled,
           arrangement: "status",
           projectName: () => undefined,
           now,
         }),
       );
     const quiet = [row("one"), row("two")];
-    expect(arrange(quiet, true)).toEqual([
-      ["Idle", ["one", "two"]],
-      ["Working", []],
-      ["Snoozed", []],
-      ["Settled", []],
+    const idle = ["Idle", ["one", "two"]];
+    expect(arrange(quiet, true)).toEqual([idle]);
+    expect(arrange([...quiet, row("busy", { live: "working" })], true)).toEqual([
+      idle,
+      ["Working", ["busy"]],
     ]);
-    expect(arrange(quiet, false)).toEqual([["Idle", ["one", "two"]]]);
-    expect(arrange([], true)).toEqual([]);
+    // Settled is where the older ones are asked for, so it stands for them too.
+    expect(arrange(quiet, true, 4)).toEqual([idle, ["Settled", []]]);
+    // A narrowed list and an empty one offer them in a line of their own.
+    expect(arrange(quiet, false, 4)).toEqual([idle]);
+    expect(arrange([], true, 4)).toEqual([]);
   });
 
   it("orders Status by what the person does next, each thread once", () => {

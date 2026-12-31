@@ -1,4 +1,4 @@
-# User guide ownership and VPS handoff
+# User guide ownership and publication
 
 The VitePress guide lives in [Ogard-Labs/octant-site/docs](https://github.com/Ogard-Labs/octant-site/tree/main/docs).
 Its source, dependencies, checks, theme projection and static build belong there;
@@ -43,12 +43,14 @@ Missing pages use the supported VitePress layout slot, and every link keeps the
 `/docs/` base.
 
 Each successful run uploads `docs/dist/` as `octant-docs-<commit SHA>`, retained
-seven days. Use a successful site `main` build for publication; PR artifacts
-are review builds. The root marketing site remains independent of this build.
+seven days, for review.
 
-Henrik configures and publishes the artifact on the VPS at
-`https://octant.sh/docs/`. Serve clean URLs and directory indexes, and the
-supplied `404.html` with HTTP status 404 for missing docs URLs. Verify the home
-page, a nested page, assets, canonical URLs and sitemap, then record the deployed
-site commit. A build is not live publication, and applicable content-review gates
-remain separate. Neither repository's guide workflow deploys or needs VPS keys.
+**A merge to the site's `main` publishes.** The server builds the site
+repository's `Dockerfile` from the new commit by itself, and serves the landing
+page at `/` and the guide at `/docs/`, with clean URLs and the supplied `404.html`
+with HTTP status 404 for missing pages. Neither repository's workflow deploys or
+needs server keys.
+
+So merge a guide PR when its text is true for readers, or mark what no release has
+yet. Merging stays Henrik's decision. After a merge, check the home page, a nested
+page, assets, canonical URLs and the sitemap.

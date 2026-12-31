@@ -14,6 +14,8 @@ import {
   hasActiveGroundPicture,
   lightColors,
   MOBILE_THEME_PRESETS,
+  openRowColors,
+  type ThemeColorOptions,
   type ThemeColors,
 } from "./tokens";
 import type { MobileCustomTheme, MobileThemePresetId } from "./themeTypes";
@@ -290,6 +292,67 @@ describe("mobile theme resolution", () => {
       // A selected row draws its meta in the secondary ink, which holds there.
       expect(contrastRatio(colors.textSecondary, colors.selection)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("tells the open row from its list in every theme and keeps what it says readable there", () => {
+    const themes: ReadonlyArray<ThemeColorOptions> = [
+      { increasedContrast: true },
+      ...MOBILE_THEME_PRESETS.flatMap((preset) =>
+        [false, true].map((overPicture) => ({
+          presetId: preset.id as MobileThemePresetId,
+          overPicture,
+        })),
+      ),
+      ...CUSTOM_SURFACE_TONES.flatMap((tone) =>
+        CUSTOM_ACCENT_OPTIONS.map((accent) => ({
+          customTheme: {
+            id: "made",
+            name: "Made",
+            surfaceTone: tone.id,
+            accent: accent.id,
+            tintStrength: "rich" as const,
+            surfaceStyle: "glass" as const,
+            picture: "plain" as const,
+            effect: { kind: "none" as const, cell: 4, levels: 4 },
+          },
+        })),
+      ),
+    ];
+    for (const scheme of ["light", "dark"] as const) {
+      for (const style of ["colour", "mono"] as const) {
+        for (const options of themes) {
+          const colors = colorsForScheme(scheme, style, undefined, options);
+          const row = openRowColors(colors, scheme);
+          const name = `${scheme} ${style} ${options.presetId ?? options.customTheme?.surfaceTone}`;
+          expect(contrastRatio(row.selection, colors.sidebar), name).toBeGreaterThanOrEqual(1.17);
+          for (const ink of [
+            row.textStrong,
+            row.textPrimary,
+            row.textSecondary,
+            row.textTertiary,
+            row.accent,
+            row.danger,
+            row.success,
+            row.warning,
+            row.paletteBlue,
+            row.forgeOpen,
+            row.forgeClosed,
+            row.forgeMerged,
+            row.forgeMuted,
+          ]) {
+            expect(
+              contrastRatio(ink, row.selection),
+              `${name}: ${ink} on ${row.selection}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
+    // The dark theme's own fill stood off its list already.
+    expect(openRowColors(darkColors, "dark")).toEqual({
+      ...darkColors,
+      textTertiary: darkColors.textSecondary,
+    });
   });
 
   it("projects shared semantic status colors from the product theme", () => {

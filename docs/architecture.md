@@ -849,8 +849,9 @@ user guide and release notes state the OS floor explicitly. Builds of `main`
 publish on the `preview` ring as Octant Nightly after passing the secret-free
 [usable-client preflight](design/nightly-app.md#the-usable-client-preflight),
 and on-demand candidates publish on the `candidate` ring (`v0.1.0-<ring>.<date>.<build>`),
-each carrying a macOS zip, a linux-x64 AppImage, and a signed per-user Windows
-installer. The first stable release ships when a maintainer approves a
+each carrying the signed macOS app, AppImages for Linux x64 and ARM64, a signed
+per-user Windows installer and the headless builds. Candidates also carry
+desktop `.deb` packages. The first stable release ships when a maintainer approves a
 `vMAJOR.MINOR.PATCH` release in the `stable` environment.
 
 **Cross-platform desktop and pragmatic Windows confinement (maintainer
@@ -860,9 +861,10 @@ Windows:
 - **macOS** ships the full desktop workspace with Seatbelt confinement,
   Keychain integration, iOS Simulator workbench (`describe-ui` and
   tap-by-element), Android emulator pane, Computer use, and signed updates.
-- **Linux** ships the desktop shell, AppImage with signed feed, Bubblewrap
-  confinement for providers, tools, MCP servers, and Canvas export workers, and
-  headless server / Server Project support.
+- **Linux** ships the desktop shell for x64 and ARM64, AppImages with a signed
+  feed, `.deb` packages, Bubblewrap confinement for providers, tools, MCP
+  servers, and Canvas export workers, and headless server / Server Project
+  support.
 - **Windows** ships Full access with Job Object process-tree reaping, provider
   turns below Full access using each provider's own approvals (with no Octant
   sandbox claimed), packaged signed installer update handoff, AppContainer
@@ -874,11 +876,12 @@ Windows:
 
 **Built product scope.** The current built architecture includes:
 
-- **Modes, Projects, and orchestration:** Chat, Work (with No-project scratch
-  folders), and Code (single-repo and multi-repo worktree sets); Work and Code
-  coordinators; managed subagents; thread messaging; host-local routines
-  (timed, file-arrival, event, and webhook in Work/Code; scheduled-only in
-  Chat); Ship `git-branch` delivery; Git and pull-request workflows (push,
+- **Threads, Projects, and orchestration:** [one kind of thread](#one-thread-and-its-bindings)
+  with no folder, a folder (with No-project scratch folders) or a checkout
+  (single-repo and multi-repo worktree sets); coordinators in threads with a
+  folder; managed subagents; thread messaging; host-local routines (timed,
+  file-arrival, event, and webhook with a folder; scheduled-only without one);
+  Ship `git-branch` delivery; Git and pull-request workflows (push,
   draft/ready/stacked PRs, merge/auto-merge/stack merge, Babysit; GitLab merge
   requests with thread links, merge, auto-merge, stacks, trains, watches,
   Auto-fix, Babysit, job logs, retries, event routines and phone review), and

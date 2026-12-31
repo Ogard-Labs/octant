@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type RefObject } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { radii, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
 import { Icon } from "../ui/Icon";
@@ -10,6 +11,7 @@ import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { TitleMenu } from "../ui/TitleMenu";
 import type { MobileIconName } from "../ui/symbols";
+import { columnFoot, SIDEBAR_LINE_HEIGHT } from "./columns";
 import { SidebarGrip, type SidebarWidth } from "./SidebarWidth";
 import { BAR_TEXT_SCALE } from "./stageBar";
 import { t } from "../language/translate";
@@ -33,6 +35,11 @@ export interface SidebarBarState {
 }
 
 export const SidebarBar = createContext<SidebarBarState | undefined>(undefined);
+
+/** Room a list in the sidebar leaves at its foot, so its last row ends with the columns beside it. */
+export function useSidebarFoot(): number {
+  return columnFoot(useContext(SafeAreaInsetsContext)?.bottom ?? 0);
+}
 
 const CONTROL = Platform.OS === "android" ? 48 : 44;
 const GLYPH = 20;
@@ -74,7 +81,7 @@ export function SidebarHeader(props: {
         line: {
           flexDirection: "row",
           alignItems: "center",
-          minHeight: 56,
+          minHeight: SIDEBAR_LINE_HEIGHT,
           paddingLeft: SIDEBAR_ROW.edge,
           paddingRight: LINE_END,
         },

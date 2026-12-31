@@ -54,6 +54,7 @@ import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
 import { pullRequestRef } from "../inbox/keptPages";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -1292,7 +1293,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           paddingTop: space.sm,
           paddingBottom: space.xl,
           width: "100%",
-          maxWidth: 820,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         lead: { paddingHorizontal: space.md + 4, paddingBottom: space.md, gap: 6 },

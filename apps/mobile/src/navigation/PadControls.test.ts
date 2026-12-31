@@ -28,6 +28,7 @@ vi.mock("../ui/StatusArea", () => ({
   },
 }));
 
+import { STAGE_BAR_HEIGHT } from "./columns";
 import { PadControls } from "./PadControls";
 
 let container: HTMLElement;
@@ -73,6 +74,13 @@ function roomAbove(): number {
   return room;
 }
 
+/** New's own height. */
+function newHeight(): number {
+  const button = container.querySelector('[data-testid="mobile-new-thread"]');
+  if (!button) throw new Error("New is not drawn");
+  return parseFloat(getComputedStyle(button).height);
+}
+
 describe("the trailing controls", () => {
   it("start right under the status items in iPhone Duo's side strip, and follow them", async () => {
     await render({ top: 0, right: 84, bottom: 34, left: 0 });
@@ -84,9 +92,9 @@ describe("the trailing controls", () => {
     expect(roomAbove()).toBe(206);
   });
 
-  it("start at the top elsewhere, with nothing asked of the system", async () => {
+  it("start on the columns' head line elsewhere, with nothing asked of the system", async () => {
     await render({ top: 24, right: 0, bottom: 20, left: 0 });
-    expect(roomAbove()).toBe(32);
+    expect(roomAbove() + newHeight() / 2).toBe(24 + STAGE_BAR_HEIGHT / 2);
     expect(status.tell).toBeUndefined();
   });
 });

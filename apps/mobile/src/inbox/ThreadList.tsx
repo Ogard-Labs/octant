@@ -144,8 +144,7 @@ export function ThreadList(props: {
               : undefined
           }
           onToggle={
-            // An empty shelf keeps its name and count and has nothing to open.
-            item.foldable && item.count > 0 && onToggleGroup !== undefined
+            item.foldable && onToggleGroup !== undefined
               ? () => onToggleGroup(item.groupId)
               : undefined
           }

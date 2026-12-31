@@ -3682,6 +3682,15 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 157,
+    name: "accept_signal_background",
+    // Changes no table. The application's background, and a Zen space's own, may
+    // name the Signal picture, which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of failing to read
+    // the saved settings.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 158,
     name: "accept_landscape_backgrounds",
     // Changes no table. The theme's application background gains three scenes
     // and `strength`. An older build refuses both; advancing the version makes
@@ -3689,7 +3698,7 @@ CREATE INDEX validation_evidence_authority_idx
     sql: "SELECT 1;",
   },
   {
-    version: 158,
+    version: 159,
     name: "accept_sea_landscapes",
     // Changes no table. The theme's application background gains two scenes, the
     // lighthouse and under the sea, that an older build refuses as it did the

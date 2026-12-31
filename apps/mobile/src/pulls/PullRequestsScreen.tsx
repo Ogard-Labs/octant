@@ -13,11 +13,10 @@ import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { runsOnSeveralComputers } from "../inbox/threadRowPresentation";
-import { SIDEBAR_FOOT_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
 import { ScreenHeader, type PlaceTitleMenu } from "../navigation/ScreenHeader";
-import { SidebarHeader } from "../navigation/SidebarHeader";
+import { SidebarHeader, useSidebarFoot } from "../navigation/SidebarHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -434,13 +433,14 @@ export function PullRequestsScreen(props: {
     if (activeViewId === id) setActiveViewId(undefined);
   };
 
+  const sidebarFoot = useSidebarFoot();
   const styles = useMemo(
     () =>
       StyleSheet.create({
         // A card stands on the page's margin, which is narrower than the sidebar's.
         notices: { marginHorizontal: embedded ? SIDEBAR_ROW.edge - space.md : 0 },
         content: {
-          paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          paddingBottom: embedded ? sidebarFoot : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
         // A computer out of reach is a failure, not a wait on the person: it
@@ -487,7 +487,7 @@ export function PullRequestsScreen(props: {
           fontWeight: "600",
         },
       }),
-    [colors, embedded],
+    [colors, embedded, sidebarFoot],
   );
 
   const firstRead = loading && snapshots.size === 0;

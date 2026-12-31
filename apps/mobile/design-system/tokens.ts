@@ -42,6 +42,7 @@ const PICTURE_PEAK: Readonly<
   "soft-glow": { light: "#abcdff", dark: "#25717d" },
   "soft-graphite": { light: "#dad9df", dark: "#3c3b41" },
   "soft-sunset": { light: "#f6bacc", dark: "#efa63d" },
+  signal: { light: "#0d1427", dark: "#f8ffff" },
   atmosphere: { light: "#d1d1d1", dark: "#ffffff" },
 };
 /** A person's own photo may hold black or white. */
@@ -668,7 +669,7 @@ export type ThemeColors = {
   canvasSoft: string;
   /** The sidebar stands a deliberate tonal step off the reading stage, separated by a hairline. */
   sidebar: string;
-  /** Active/selected row highlight fill (DESIGN.md › Selection). */
+  /** A chosen item's fill on a card or a sheet. A list row's is in `openRowColors`. */
   selection: string;
   /** Primary ink. */
   ink: string;
@@ -1055,6 +1056,53 @@ function resolveMobileColors(
     stageLit,
     sidebarLit,
   };
+}
+
+/** Shares of the strong ink over the list: the desktop's `--oct-wash-selected` and `-pressed`. */
+const ROW_WASH = { open: 0.095, pressed: 0.125 } as const;
+
+/** What a list row draws in a colour of its own: an unread dot, a state, a Project, a repository. */
+const ROW_INKS = [
+  "accent",
+  "danger",
+  "success",
+  "warning",
+  "paletteBlue",
+  "paletteGreen",
+  "paletteOrange",
+  "palettePurple",
+  "paletteTeal",
+  "forgeOpen",
+  "forgeClosed",
+  "forgeMerged",
+  "forgeMuted",
+  "forgeQueued",
+  "forgeProgress",
+] as const satisfies ReadonlyArray<keyof ThemeColors>;
+
+/**
+ * The theme's colours on the row a list is showing. A theme's `selection` is
+ * made for a row on white, and in light mode it came within a tenth of the
+ * list's own tone (1.02:1 by default), so the open thread could not be told
+ * from the others. There the row takes the desktop's wash. The meta line
+ * speaks in the secondary ink, and an ink that is too pale for the fill
+ * deepens until it reads.
+ */
+export function openRowColors(colors: ThemeColors, scheme: ThemeScheme): ThemeColors {
+  const wash = (share: number) => mixHex(colors.sidebar, colors.textStrong, share);
+  const standsOff = (fill: string) => contrastRatio(fill, colors.sidebar);
+  const washed = standsOff(wash(ROW_WASH.open)) > standsOff(colors.selection);
+  const selection = washed ? wash(ROW_WASH.open) : colors.selection;
+  const secondary = readableText(colors.textSecondary, colors.textStrong, [selection]);
+  const row: ThemeColors = {
+    ...colors,
+    selection,
+    controlHover: washed ? wash(ROW_WASH.pressed) : colors.controlHover,
+    textSecondary: secondary,
+    textTertiary: secondary,
+  };
+  for (const role of ROW_INKS) row[role] = readableAccent(colors[role], scheme, [selection]);
+  return row;
 }
 
 export const lightColors: ThemeColors = resolveMobileColors("light", "colour");

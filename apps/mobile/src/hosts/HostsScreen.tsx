@@ -10,6 +10,7 @@ import { themeName } from "../appearance/lookOptions";
 import { TEXT_SIZE_COPY } from "../appearance/textSizeCopy";
 import { useWideScreenSettings } from "../settings/useWideScreenSettings";
 import { TextSizeSection } from "../appearance/TextSizeSection";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { NavigationSettings } from "../navigation/NavigationSettings";
 import { ConnectPanel } from "../connect/ConnectPanel";
 import { PHONE_OFFERS_PROVIDER } from "../connect/phoneConnect";
@@ -338,7 +339,7 @@ export function HostsScreen(props: {
           paddingHorizontal: space.md + space.md,
           marginBottom: space.md,
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         gutter: {
@@ -346,7 +347,7 @@ export function HostsScreen(props: {
           marginBottom: space.sm,
           paddingHorizontal: space.md,
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
       }),

@@ -95,6 +95,8 @@ const BUILTIN_TONES: Readonly<Record<string, PictureTones>> = {
   "zen-backgrounds/near-black-oak-planks-light.jpg": [209, 215, 234, 236],
   "zen-backgrounds/warm-walnut-planks.jpg": [26, 32, 97, 103],
   "zen-backgrounds/warm-walnut-planks-light.jpg": [214, 219, 239, 241],
+  "zen-backgrounds/signal.jpg": [11, 12, 70, 112],
+  "zen-backgrounds/signal-light.jpg": [168, 204, 253, 254],
   "zen-backgrounds/perspective-dot-plane.jpg": [0, 0, 13, 18],
   "zen-backgrounds/perspective-dot-plane-light.jpg": [177, 195, 239, 240],
   "zen-backgrounds/waving-dot-field.jpg": [15, 15, 23, 28],

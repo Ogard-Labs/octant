@@ -6,6 +6,7 @@ import { Text, TextInput } from "../ui/Text";
 import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { Icon } from "../ui/Icon";
 import { ChoicePill } from "../ui/ChoicePill";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -194,7 +195,7 @@ export function TodosScreen(props: TodosScreenProps) {
         body: { paddingTop: mobileSpacing.sm, paddingBottom: mobileSpacing.xl },
         column: {
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         filter: { paddingHorizontal: mobileSpacing.md },

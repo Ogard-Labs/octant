@@ -205,7 +205,7 @@ function byFolder(
 /**
  * All three arrangements share one foot. Keep pins in place, and leave an
  * agent asking for a decision among the active threads even while it runs.
- * Empty counts belong only in the whole list once it has threads.
+ * A shelf that holds nothing is left out.
  */
 export function arrangeMobileThreads(input: {
   readonly rows: ReadonlyArray<MobileInboxRow>;
@@ -216,6 +216,8 @@ export function arrangeMobileThreads(input: {
   readonly folders?: JoinedThreadFolders;
   /** Whether nothing narrows the list, so a folder with no threads may stand in it. */
   readonly whole?: boolean;
+  /** Settled threads the computers hold back, which the whole list's Settled offers. */
+  readonly olderSettled?: number;
   readonly now?: Date;
 }): ReadonlyArray<MobileThreadGroup> {
   const now = input.now ?? new Date();
@@ -250,13 +252,13 @@ export function arrangeMobileThreads(input: {
       : input.arrangement === "folders" && input.folders !== undefined
         ? byFolder(active, now, input.folders, working, input.whole === true)
         : byStatus(active, now);
+  const heldBack = input.whole === true && rows.length > 0 && (input.olderSettled ?? 0) > 0;
   const shelves = [
     { id: "working", label: t("Working"), rows: working },
     { id: "snoozed", label: t("Snoozed"), rows: snoozed },
     { id: "settled", label: t("Settled"), rows: settled },
-  ];
-  const showEmpty = input.whole === true && rows.length > 0;
-  return [...arranged, ...shelves.filter((group) => showEmpty || group.rows.length > 0)];
+  ].filter((shelf) => shelf.rows.length > 0 || (shelf.id === "settled" && heldBack));
+  return [...arranged, ...shelves];
 }
 
 /** One group of a list, as a screen holds it: its fold, and whether the person may fold it. */

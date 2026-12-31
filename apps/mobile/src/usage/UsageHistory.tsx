@@ -21,6 +21,7 @@ import {
   type UsageHistoryRange,
 } from "@octant/domain/usage-history-presentation";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { EmptyPlace } from "../ui/EmptyPlace";
@@ -652,7 +653,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     paddingHorizontal: space.md,
     paddingBottom: space.md,
@@ -662,7 +663,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     paddingHorizontal: space.xl,
     paddingBottom: space.md,
@@ -670,7 +671,7 @@ const styles = StyleSheet.create({
   statusText: { ...typography.detail, flexShrink: 1 },
   statusAction: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     alignItems: "flex-start",
     paddingHorizontal: space.md,

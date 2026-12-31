@@ -313,12 +313,24 @@ vec3 sampleGround(vec2 px) {
   return texture2D(uPicture, pic / uPictureSize).rgb;
 }
 
+// A cell of a picture is its average, as the desktop prints it. One point of a
+// picture as fine as Signal says little about the rest of its cell.
+vec3 sampleCell(vec2 centre, float side) {
+  if (uPattern > 0.5) return sampleGround(centre);
+  vec3 sum = vec3(0.0);
+  for (int y = 0; y < 5; y++) {
+    for (int x = 0; x < 5; x++) {
+      sum += sampleGround(centre + (vec2(float(x), float(y)) - 2.0) * side * 0.2);
+    }
+  }
+  return sum / 25.0;
+}
+
 void main() {
   vec2 top = vec2(gl_FragCoord.x, uViewport.y - gl_FragCoord.y);
   bool quantized = uEffectMode > 0.5 && uEffectMode < 4.5;
   vec2 cell = floor(top / uCell);
-  vec2 samplePx = quantized ? (cell + 0.5) * uCell : top;
-  vec3 c = sampleGround(samplePx);
+  vec3 c = quantized ? sampleCell((cell + 0.5) * uCell, uCell) : sampleGround(top);
 
   // 2: Ordered Bayer dither
   if (uEffectMode > 1.5 && uEffectMode < 2.5 && uSteps > 0.0) {
@@ -355,7 +367,7 @@ void main() {
   if (uEffectMode > 3.5 && uEffectMode < 4.5) {
     float hCell = max(6.0, uCell * 1.6);
     vec2 hIndex = floor(top / hCell);
-    vec3 hc = sampleGround((hIndex + 0.5) * hCell);
+    vec3 hc = sampleCell((hIndex + 0.5) * hCell, hCell);
     vec2 local = fract(top / hCell) - 0.5;
     float lum = dot(hc, vec3(0.2126, 0.7152, 0.0722));
     float tone = uDark > 0.5 ? clamp(lum * 1.45, 0.06, 1.0) : clamp((1.0 - lum) * 1.35 + 0.12, 0.08, 1.0);
@@ -835,7 +847,7 @@ export function PrintedGround(props: PrintedGroundProps) {
       accessibilityIgnoresInvertColors
       resizeMode="cover"
       source={input}
-      style={[StyleSheet.absoluteFill, { opacity: props.sourceOpacity ?? 1 }]}
+      style={[StyleSheet.absoluteFill, styles.picture, { opacity: props.sourceOpacity ?? 1 }]}
       {...(suffix === undefined ? {} : named(suffix))}
     />
   );
@@ -901,3 +913,9 @@ export function PrintedGround(props: PrintedGroundProps) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // A bundled picture brings its file's size in pixels, which beats the edges
+  // it is pinned to: the window then showed one corner of it.
+  picture: { width: "100%", height: "100%" },
+});

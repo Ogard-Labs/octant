@@ -6,7 +6,7 @@ import {
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hasActiveGroundPicture, ScreenCanvas, useTheme } from "../../design-system";
@@ -27,7 +27,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import type { MoreMenuSection } from "../ui/MoreMenu";
 import type { SidebarWidth } from "./SidebarWidth";
 import { SidebarBar, type SidebarBarState } from "./SidebarHeader";
-import { workbenchTopInset } from "./columns";
+import { headRoom, SIDEBAR_LINE_HEIGHT } from "./columns";
 import { PadControls } from "./PadControls";
 import { livePlaceListState, usePlaceList } from "./placeListState";
 import { hiddenPlaces, type Destination, type MobilePlaceId } from "./places";
@@ -41,6 +41,8 @@ const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
 
 export interface PadWorkbenchProps {
   readonly width: number;
+  /** Where the columns' head line starts, from the window's top edge (`workbenchTopInset`). */
+  readonly topInset: number;
   readonly activePlace: MobilePlaceId;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly page: string | undefined;
@@ -89,7 +91,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const rail = appearance.preferences.navigation?.rail;
   const baseNavigationTheme = useNavigationTheme();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { topInset } = props;
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
@@ -307,15 +309,6 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   // seamlessly through PlaceSplitHost's calibrated veil; overlaid drawers stay
   // opaque so stage text cannot bleed behind them.
   const translucentSidebar = hasPicture && !props.sidebar.overlays;
-  // The sidebar and trailing controls always start at y = 0 behind the status
-  // bar (any demo/mock banner sits inside the stage column), so they always
-  // clear the top safe area directly.
-  const topInset = workbenchTopInset({
-    insetsTop: insets.top,
-    height,
-    isMock: false,
-    isIos: Platform.OS === "ios",
-  });
   const sidebarTheme = useMemo(
     () => ({
       ...baseNavigationTheme,
@@ -341,7 +334,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         sidebar: {
           flex: 1,
           backgroundColor: translucentSidebar ? "transparent" : colors.sidebar,
-          paddingTop: topInset + 4,
+          paddingTop: headRoom(topInset, SIDEBAR_LINE_HEIGHT),
           paddingLeft: insets.left,
         },
         listWrap: {
@@ -476,6 +469,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           <PadControls
             activePlace={selected}
             backgroundVisible={hasPicture}
+            besideInspector={props.showInspector}
             inboxCount={inboxCount}
             insets={insets}
             moreSections={moreSections()}

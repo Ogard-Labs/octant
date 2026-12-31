@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { ImageStyle, ImageURISource } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface ViewProps {
@@ -53,11 +54,16 @@ const phone = vi.hoisted(() => {
 
 vi.mock("react-native", async () => {
   const { useEffect } = await import("react");
+  const web = await vi.importActual<typeof import("react-native")>("react-native-web");
   return {
-    ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
+    ...web,
     Platform: { OS: "ios" },
-    Image: (props: { readonly source: { readonly uri: string } }) =>
-      createElement("img", { src: props.source.uri }),
+    // As on a phone, a picture has its file's size until its style gives one.
+    Image: ({ source, style }: { readonly source: ImageURISource; readonly style: ImageStyle }) => {
+      const { width, height } =
+        web.StyleSheet.flatten([{ width: source.width, height: source.height }, style]) ?? {};
+      return createElement("img", { src: source.uri, style: { width, height } });
+    },
     // The browser build never measures a view in jsdom.
     View: (props: ViewProps) => {
       useEffect(
@@ -84,7 +90,7 @@ vi.mock("expo-gl", async () => {
   };
 });
 
-import { PrintedGround } from "./PrintedGround";
+import { PrintedGround, type PrintedGroundProps } from "./PrintedGround";
 
 let container: HTMLElement;
 let root: Root;
@@ -97,25 +103,41 @@ afterEach(async () => {
   container.remove();
 });
 
+const palette: PrintedGroundProps["palette"] = {
+  accent: "#d4d4d8",
+  regions: {
+    dark: true,
+    stage: { paint: "#0b0b0c", veil: 0.72, lit: "#2a2a2c" },
+    sidebar: { paint: "#080809", veil: 0.78, lit: "#262628" },
+  },
+};
+
 describe("a printed background", () => {
   it("keeps a picture of the print itself, not of the buffer the phone has emptied", async () => {
     await act(async () =>
       root.render(
         createElement(PrintedGround, {
           effect: { kind: "ascii", cell: 10, levels: 4 },
-          palette: {
-            accent: "#d4d4d8",
-            regions: {
-              dark: true,
-              stage: { paint: "#0b0b0c", veil: 0.72, lit: "#2a2a2c" },
-              sidebar: { paint: "#080809", veil: 0.78, lit: "#262628" },
-            },
-          },
+          palette,
           pattern: "pattern-horizon",
         }),
       ),
     );
     await act(async () => vi.waitFor(() => expect(phone.takeSnapshotAsync).toHaveBeenCalled()));
     expect(container.querySelector("img")?.getAttribute("src")).toBe("file:///print.jpeg");
+  });
+
+  it("fits a bundled picture to the window, whatever size its file has", async () => {
+    await act(async () =>
+      root.render(
+        createElement(PrintedGround, {
+          effect: { kind: "none", cell: 4, levels: 4 },
+          palette,
+          source: { uri: "file:///wave.jpg", width: 2048, height: 2048 },
+        }),
+      ),
+    );
+    const { width, height } = container.querySelector("img")?.style ?? {};
+    expect({ width, height }).toEqual({ width: "100%", height: "100%" });
   });
 });

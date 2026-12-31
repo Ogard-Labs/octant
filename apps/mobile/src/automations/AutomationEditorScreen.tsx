@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { mobileId } from "../runtime/mobileId";
@@ -668,7 +669,7 @@ const styles = StyleSheet.create({
   suggestions: { gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.sm },
   buttons: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     flexDirection: "row",
     flexWrap: "wrap",
@@ -678,7 +679,7 @@ const styles = StyleSheet.create({
   },
   issues: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     gap: 4,
     paddingHorizontal: space.md,

@@ -1,232 +1,558 @@
-/* Panes, split view, hinge and dock geometry. Loaded after styles.css. */
+/* The window: where the list, the open page, its side panes and the controls
+   stand. panes.js measures the frame and sets --head, --foot and the widths.
+   Every column's own line is centred 32 points under --head. */
 
-[hidden] {
-  display: none !important;
+.phone {
+  --kb-h: 0px;
+}
+.wide {
+  --edge: 18px;
+  --row-edge: 14px;
+  --mark: 20px;
+  --mark-corner: 4px;
+  --mark-type: 9.5px;
+  --mark-gap: 10px;
+  --mark-drop: 0px;
+}
+.narrow {
+  --edge: 16px;
+  --row-edge: 16px;
+  --mark: 30px;
+  --mark-corner: 10px;
+  --mark-type: 12px;
+  --mark-gap: 12px;
+  --mark-drop: 4px;
 }
 
-/* ---------- shell ---------- */
+/* ---------- columns ---------- */
 
-.shell {
-  position: absolute;
-  inset: 0;
-  display: flex;
-}
-.panes {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  gap: 1px;
-  background: var(--border);
-}
-.pane {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--workspace);
-}
-.phone.spanned .panes {
-  gap: 16px;
-  background: #000;
-}
-.phone.has-side .ipad-side {
-  width: 260px;
-}
-.phone[data-device="ipad"] .pane.listcol {
-  flex: none;
-  width: 360px;
-}
-.phone.has-insp .ipad-inspector {
-  width: 300px;
-}
-.phone.has-insp.has-side .ipad-side {
-  width: 220px;
-}
-.phone.has-insp .pane.listcol {
-  width: 300px;
-}
+.viewport,
+.shell,
 .device-layer {
   position: absolute;
   inset: 0;
-  display: none;
+  overflow: hidden;
 }
-.phone.on-device-page .device-layer {
-  display: block;
+.list-col,
+.stage-col,
+.insp-col {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
-.phone.on-device-page .shell {
-  display: none;
-}
-.phone.spanned .statusbar .island,
-.phone.android .statusbar .island {
-  display: none;
-}
-
-.ipad-bot .bot-avatar {
-  border-radius: 8px;
-}
-.ipad-bot .bot-avatar .ic {
-  width: 14px;
-  height: 14px;
-}
-
-/* ---------- dock geometry ----------
-   --bar-b and --bar-h place the bottom bar. A pane that holds the bar keeps its
-   composer above it; a pane without one puts the composer on the bar's own
-   bottom line. */
-
-.phone {
-  --bar-b: 16px;
-  --bar-h: 56px;
-  --column: 760px;
-  --kb-h: 0px;
-}
-.phone.android {
-  --bar-b: 14px;
-  --bar-h: 64px;
-}
-.phone.kb-open {
-  --kb-h: 268px;
-}
-.phone.wide.kb-open {
-  --kb-h: 244px;
-}
-
-.pane {
-  --clear: 8px;
-  --dock-b: var(--bar-b);
-  --act-b: 0px;
-  --act-pad: var(--bar-b);
-}
-.pane.has-bar {
-  --clear: calc(var(--bar-b) + var(--bar-h) + 16px);
-  --dock-b: calc(var(--bar-b) + var(--bar-h) + 16px);
-  --act-b: calc(var(--bar-b) + var(--bar-h) + 16px);
-  --act-pad: 10px;
-}
-/* one keyboard covers the whole window; on a dual screen it covers the display
-   being typed on */
-.phone.kb-open .pane {
-  --clear: var(--kb-h);
-  --dock-b: calc(var(--kb-h) + 10px);
-  --act-b: var(--kb-h);
-  --act-pad: 10px;
-}
-.phone.kb-open.spanned.split .pane:not(.kb-target) {
-  --clear: 8px;
-  --dock-b: var(--bar-b);
-  --act-b: 0px;
-  --act-pad: var(--bar-b);
-}
-
-.pane .screen > .scroll {
-  padding-bottom: calc(var(--clear) + 8px);
-}
-.pane .screen.dock > .scroll {
-  padding-bottom: calc(var(--dock-b) + var(--dock-h, 46px) + 16px);
-}
-.pane .screen::after {
-  height: var(--clear);
-}
-.pane:not(.has-bar) .screen:not(.dock)::after {
-  display: none;
-}
-.pane .screen.dock::after {
-  height: calc(var(--dock-b) + var(--dock-h, 46px) + 18px);
-}
-
-/* the composer's edges are the transcript cards' edges */
-.pane .composer {
-  bottom: var(--dock-b);
-  max-width: var(--column);
-  margin-inline: auto;
-}
-.pane .transcript {
-  max-width: calc(var(--column) + 32px);
-  margin-inline: auto;
-}
-.pane .composer .field {
-  min-width: 0;
-}
-.pane .composer .sendbtn:not(.show) {
-  display: none;
-}
-.pane .composer .sendbtn {
-  height: 46px;
-  width: 46px;
-}
-.pane .praction {
-  bottom: var(--act-b);
-  padding: 10px max(16px, calc((100% - var(--column)) / 2)) var(--act-pad);
-}
-.pane .screen[data-route^="pr/"] .scroll-in {
-  max-width: calc(var(--column) + 32px);
-  margin-inline: auto;
-}
-.stale-banner {
-  width: calc(100% - 32px);
-  max-width: var(--column);
-  margin-inline: auto;
-}
-
-.pane.listcol .tile {
-  padding-inline: 10px;
-}
-.pane.listcol .tile .top {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-/* ---------- bottom bar ---------- */
-
-.tabbar {
-  left: calc(var(--bar-x, 0px) + 16px);
+.wide .list-col {
   right: auto;
-  width: calc(var(--bar-w, 100%) - 32px);
-  bottom: var(--bar-b);
-  height: var(--bar-h);
-  justify-content: center;
+  width: var(--list);
+  border-right: 1px solid var(--line);
+  background: var(--sidebar);
 }
-.tabbar .capsule {
-  max-width: 420px;
+.wide .stage-col {
+  left: var(--list);
+  right: calc(var(--inspector) + var(--controls));
 }
-.phone.android .tabbar {
-  left: calc(var(--bar-x, 0px) + 12px);
-  width: calc(var(--bar-w, 100%) - 24px);
+.wide.overlays .stage-col,
+.wide:not(.list-shown) .stage-col {
+  left: 0;
 }
-.android-nav {
-  position: relative;
-  inset: auto;
+.wide:not(.list-shown, .overlays) .list-col {
+  display: none;
+}
+.insp-col {
+  left: auto;
+  right: var(--controls);
+  width: var(--inspector);
+  border-inline: 1px solid var(--line);
+  background: var(--sidebar);
+}
+
+/* Where the list and the page do not fit side by side, the list slides over. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  visibility: hidden;
+  opacity: 0;
+  background: var(--backdrop);
+  transition:
+    opacity 240ms ease,
+    visibility 240ms;
+}
+.overlays .list-col {
+  z-index: 21;
+  visibility: hidden;
+  transform: translateX(-100%);
+  transition:
+    transform 260ms cubic-bezier(0.32, 0.72, 0.24, 1),
+    visibility 260ms;
+}
+.overlays.list-shown .list-col {
+  visibility: visible;
+  transform: none;
+}
+.overlays.list-shown .scrim {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* ---------- a list or a page ---------- */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+.wide .screen.list {
+  background: none;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+.screen {
+  --clear: var(--foot);
+}
+.has-bar .screen {
+  --clear: 88px;
+}
+.kb-open .screen {
+  --clear: calc(var(--kb-h) + 16px);
+}
+.scroll-in {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: var(--clear);
+}
+/* above the shelves the list ends where they begin */
+.scroll:has(+ .shelves:not(:empty)) .scroll-in {
+  padding-bottom: 12px;
+}
+.page .scroll-in {
   width: 100%;
-  max-width: 480px;
+  max-width: 768px;
+  margin-inline: auto;
+  padding: 8px 16px var(--clear);
+  --edge: 0px;
+}
+
+/* a narrow window slides one over the other */
+.narrow .screen {
+  padding-right: var(--right);
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+.narrow .stage-col {
+  pointer-events: none;
+}
+.narrow .stage-col > .screen {
+  pointer-events: auto;
+}
+.narrow .screen.under {
+  visibility: hidden;
+  transform: translateX(-18%);
+  transition:
+    transform 260ms cubic-bezier(0.32, 0.72, 0.24, 1),
+    visibility 0s 260ms;
+}
+.narrow .screen.entering {
+  transform: translateX(100%);
+  transition: none;
+}
+.narrow .screen.leaving {
+  transform: translateX(100%);
+}
+
+/* ---------- the line at the top ---------- */
+
+.wide .narrow-only,
+.narrow .wide-only {
+  display: none;
+}
+.wide .listbar {
+  height: 56px;
+  margin-top: calc(var(--head) + 4px);
+  padding: 0 6px 0 18px;
+  gap: 10px;
+}
+.wide .listbar .spring {
+  margin-inline: -10px;
+}
+.wide .barbtn {
+  margin-left: -10px;
+}
+.grip {
+  flex: none;
+  width: 24px;
+  height: 44px;
+  margin-left: -10px;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.grip::before {
+  content: "";
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+.wide .bar {
+  height: 64px;
+  margin-top: var(--head);
+  padding: 0 16px;
+  gap: 12px;
+}
+
+.narrow .listbar,
+.narrow .bar {
+  height: 54px;
+  margin-top: var(--head);
+}
+.narrow:is(.android, .status-side) .listbar,
+.narrow:is(.android, .status-side) .bar {
   height: 64px;
 }
-.android-fab {
-  right: 4px;
-  bottom: calc(var(--bar-h) + 14px);
+.narrow .listbar {
+  padding: 0 6px 0 16px;
+  gap: 8px;
 }
-.phone.kb-open .tabbar {
+.narrow .listbar .barbtn + .barbtn {
+  margin-left: -8px;
+}
+.narrow :is(.mark, .grip, .toggle) {
   display: none;
+}
+.narrow .listname,
+.narrow .page:not(.has-back) .titles .t {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.6px;
+}
+.narrow .bar {
+  padding: 0 6px 0 16px;
+}
+.narrow .has-back .bar {
+  padding-left: 4px;
+  gap: 8px;
+}
+.narrow .searchfield {
+  margin-right: 10px;
+}
+
+.back,
+.phone:not(.android) .back .ic + .ic,
+.android .back .ic:first-child {
+  display: none;
+}
+.has-back .back {
+  display: grid;
+}
+.has-back .toggle {
+  display: none;
+}
+/* Held closed, iPhone Duo keeps Back in the strip under its clock. */
+.narrow.status-side .has-back .back {
+  position: absolute;
+  top: 82px;
+  right: 26px;
+  z-index: 1;
+  border: 1px solid var(--glass-line);
+  border-radius: 50%;
+  background: var(--glass);
+}
+.narrow.status-side .has-back .bar {
+  padding-left: 16px;
+}
+
+/* ---------- rows, by width ---------- */
+
+.wide .list .rowwrap,
+.wide .list :is(.prrow, .notif-row, .botrow) {
+  margin: 1px 4px;
+  border-radius: 10px;
+}
+.wide .list {
+  --row-ground: var(--sidebar);
+  --row-hover: color-mix(in srgb, var(--selection) 45%, var(--sidebar));
+}
+.wide .page,
+.narrow {
+  --row-ground: var(--canvas);
+  --row-hover: color-mix(in srgb, var(--selection) 35%, var(--canvas));
+}
+.wide .list .row.selected {
+  --text-3: var(--text-2);
+  background: var(--row-open);
+}
+/* What the open row says deepens with it, as `openRowColors` does in the app. */
+.phone[data-theme="light"].wide .list .row.selected {
+  --blue: #1a5baa;
+  --orange: #8b4c00;
+  --green: #346807;
+  --teal: #006761;
+  --danger: #b12325;
+  --success: #016a41;
+}
+.wide .page .rowwrap {
+  margin-inline: -14px;
+  border-radius: 10px;
+}
+.narrow .page .rows {
+  margin-inline: -16px;
+}
+/* A narrow list draws a hairline from where the words start. */
+.narrow :is(.rowwrap, .prrow, .notif-row, .botrow):not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 58px;
+  height: 1px;
+  background: var(--line);
+}
+.narrow .prrow:not(:last-child)::after {
+  left: 46px;
+}
+.narrow .notif-row:not(:last-child)::after {
+  left: 16px;
+}
+
+/* ---------- the message box ---------- */
+
+.composer {
+  position: absolute;
+  inset: auto 16px max(var(--foot), var(--kb-h) + 10px);
+  max-width: 736px;
+  margin-inline: auto;
+}
+.narrow .composer {
+  right: calc(var(--right) + 16px);
+}
+.screen.dock {
+  --clear: calc(max(var(--foot), var(--kb-h) + 10px) + var(--dock-h, 46px) + 16px);
+}
+.dock .transcript {
+  margin-top: auto;
+}
+/* What scrolls fades out under the page's own line, and over the message box,
+   so no text shows behind the box or below it. */
+.page > .scroll {
+  mask: linear-gradient(transparent, #000 10px);
+}
+.page.dock > .scroll {
+  --end: calc(100% - var(--clear));
+  mask: linear-gradient(
+    transparent,
+    #000 10px,
+    #000 var(--end),
+    transparent calc(var(--end) + 14px)
+  );
+}
+
+/* ---------- side panes ---------- */
+
+.insp-head {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  margin-top: var(--head);
+  padding: 0 16px;
+}
+.insp-head h2 {
+  flex: 1;
+  color: var(--text-strong);
+  font-size: 16px;
+  font-weight: 600;
+}
+.insp-body {
+  position: absolute;
+  inset: calc(var(--head) + 64px) 0 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 0 16px var(--foot);
+  --edge: 0px;
+}
+
+/* ---------- the controls ---------- */
+
+.controls {
+  position: absolute;
+  inset: 0 var(--right) 0 auto;
+  width: 72px;
+  pointer-events: none;
+}
+/* In Duo's strip they stand on the clock's own centre line, under it. */
+.status-side .controls {
+  right: 12px;
+}
+.controls > * {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+.ctl-top {
+  top: calc(var(--head) + 8px);
+  display: grid;
+  gap: 12px;
+}
+.status-side .ctl-top {
+  top: 216px;
+}
+.ctl-top .round {
+  width: 48px;
+  height: 48px;
+}
+.controls .capsule {
+  bottom: var(--foot);
+  flex-direction: column;
+}
+
+.tabbar {
+  position: absolute;
+  inset: auto 16px 16px;
+  z-index: 10;
+  display: flex;
+  gap: 12px;
+}
+.tabbar .capsule {
+  flex: 1;
+  height: 56px;
+  gap: 0;
+}
+.tabbar .placebtn {
+  flex: 1;
+}
+.tabbar .placebtn .ic,
+.tabbar .round .ic {
+  width: 24px;
+  height: 24px;
+}
+.tabbar .round {
+  width: 56px;
+  height: 56px;
+}
+.has-bar .viewport::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 96px;
+  background: linear-gradient(to top, var(--canvas) 40%, transparent);
+  pointer-events: none;
+}
+
+/* ---------- system bars ---------- */
+
+.statusbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: var(--top);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px;
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  pointer-events: none;
+}
+.on-device-page .statusbar {
+  color: #fff;
+}
+.sysicons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sysicons svg {
+  width: 15px;
+  height: 12px;
+}
+.sysicons .battery {
+  width: 23px;
+}
+.island {
+  display: none;
+}
+[data-device="phone"] .statusbar,
+.phone[data-posture="upright"]:not(.android) .statusbar {
+  padding: 6px 30px 0;
+  font-size: 16px;
+}
+[data-device="phone"] .island {
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  display: block;
+  width: 122px;
+  height: 36px;
+  border-radius: 18px;
+  background: #000;
+  transform: translateX(-50%);
+}
+.status-side .statusbar {
+  inset: 34px 0 auto auto;
+  width: 96px;
+  height: auto;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+  font-size: 16px;
+}
+.status-side .cell {
+  display: none;
+}
+.homebar {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  z-index: 70;
+  width: 134px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-strong);
+  opacity: 0.6;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.on-device-page .homebar {
+  display: none;
+}
+.device-layer {
+  z-index: 30;
+  pointer-events: none;
+}
+.on-device-page .device-layer {
+  pointer-events: auto;
 }
 
 /* ---------- on-screen keyboard ---------- */
 
+.kb-open {
+  --kb-h: 268px;
+}
 .keyboard {
   position: absolute;
-  left: var(--safe-l, 0px);
-  right: var(--safe-r, 0px);
-  bottom: 0;
+  inset: auto 0 0;
+  z-index: 50;
   height: var(--kb-h);
   display: none;
-  z-index: 54;
   flex-direction: column;
   justify-content: center;
   gap: 9px;
   padding: 8px 6px 22px;
   background: var(--control);
 }
-.phone.kb-open .keyboard {
+.kb-open .keyboard {
   display: flex;
 }
 .kb-row {
@@ -237,337 +563,17 @@
 .key {
   flex: 0 1 34px;
   height: 42px;
-  border-radius: 7px;
   display: grid;
   place-items: center;
-  background: var(--floating);
-  color: var(--text-primary);
-  font-size: 17px;
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--text-strong);
+  font-size: 18px;
 }
-.phone.wide:not(.spanned) .key {
+.wide .key {
   flex-basis: 58px;
 }
 .key.wide-key {
-  flex-basis: 46%;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-/* ---------- split control ---------- */
-
-.split-btn {
-  display: none;
-}
-.phone.can-split .split-btn {
-  display: grid;
-}
-.phone.split .pane.focused .split-btn {
-  background: var(--control-pressed);
-  color: var(--accent);
-}
-.settings-back + .split-btn {
-  margin-inline-start: auto;
-}
-.pane.no-back .screen [data-back] {
-  visibility: hidden;
-}
-.pane.no-back .navbar > .navbtn[data-back] {
-  display: none;
-}
-.pane.no-back .navtitle {
-  text-align: start;
-  padding-inline-start: 6px;
-}
-.pane.no-back .navbar.tall .navtitle {
-  text-align: center;
-}
-.head-actions .navbtn {
-  width: 38px;
-  height: 38px;
-}
-.round-add + .split-btn {
-  align-self: center;
-}
-.mhead {
-  padding: 9px 14px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.menu {
-  max-height: calc(100% - 92px);
-  overflow-y: auto;
-}
-
-/* ---------- one surface across a wide window ---------- */
-
-.phone.wide:not(.split) .screen[data-route="settings"] > .scroll,
-.phone.wide:not(.split) .screen[data-route^="computer/"] > .scroll {
-  max-width: 1040px;
-}
-.phone.wide:not(.split) .screen[data-route="settings"] .scroll-in,
-.phone.wide:not(.split) .screen[data-route^="computer/"] .scroll-in {
-  columns: 2;
-  column-gap: 24px;
-}
-.set-group,
-.set-head,
-.set-foot,
-.row,
-.rowwrap,
-.nrow,
-.notif-row,
-.comp-row,
-.tiles,
-.large-head,
-.home-head,
-.settings-title,
-.comp-hero,
-.pair-view,
-.pair-btns {
-  break-inside: avoid;
-}
-.set-head,
-.section-label,
-.sechead,
-.repohead,
-.settings-title {
-  break-after: avoid;
-}
-
-/* one surface across both displays of a dual screen: lists flow in two columns
-   that meet at the hinge, and controls stay on one display */
-.phone.spanfull .screen:not(.dock) > .scroll {
-  max-width: none !important;
-  padding-inline: 0 !important;
-}
-.phone.spanfull .screen:not(.dock) .scroll-in {
-  columns: 2 !important;
-  column-gap: 16px !important;
-}
-.phone.spanfull .screen[data-route="settings"] .scroll-in > *,
-.phone.spanfull .screen[data-route^="computer/"] .scroll-in > * {
-  margin-inline: 16px;
-}
-.phone.spanfull .screen:not(.dock) .navbar {
-  width: calc(50% - 8px);
-}
-.phone.spanfull .chips {
-  flex-wrap: wrap;
-}
-.phone.spanfull .needs-card {
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-.phone.spanfull .screen::after {
-  display: none;
-}
-/* a screen with a composer keeps its keyboard-aware clearance */
-.phone.spanfull .screen:not(.dock) > .scroll {
-  padding-bottom: 96px;
-}
-
-.span-side {
-  display: none;
-}
-.phone.spanfull .screen.dock .navbar {
-  width: calc(50% - 8px);
-}
-.phone.spanfull .screen.dock > .scroll,
-.phone.spanfull .screen.dock > .stale-banner {
-  margin-inline-start: calc(50% + 8px);
-  width: auto;
-}
-.phone.spanfull .screen.dock > .scroll {
-  position: absolute;
-  inset: 0 0 0 0;
-  padding-top: 12px;
-}
-.phone.spanfull .screen.dock > .stale-banner {
-  position: absolute;
-  top: 8px;
-  right: 16px;
-  left: 16px;
-  z-index: 3;
-  background: var(--floating);
-}
-.phone.spanfull .screen.dock .composer,
-.phone.spanfull .screen.dock .praction {
-  left: calc(50% + 8px + 16px);
-  right: 16px;
-}
-.phone.spanfull .screen.dock .praction {
-  left: calc(50% + 8px);
-  right: 0;
-  padding-inline: 16px;
-}
-.phone.spanfull .pane {
-  --dock-b: var(--bar-b);
-  --act-b: 0px;
-  --act-pad: var(--bar-b);
-}
-.phone.spanfull.kb-open .pane {
-  --dock-b: calc(var(--kb-h) + 10px);
-  --act-b: var(--kb-h);
-  --act-pad: 10px;
-}
-.phone.spanfull .screen.dock > .span-side {
-  display: block;
-  position: absolute;
-  left: 0;
-  width: calc(50% - 8px);
-  top: 58px;
-  bottom: 0;
-  overflow-y: auto;
-  padding: 8px 0 96px;
-  scrollbar-width: none;
-}
-.phone.spanfull .screen[data-route^="bot/"] > .span-side {
-  top: 100px;
-  text-align: center;
-}
-.side-title {
-  font-size: 20px;
-  font-weight: 700;
-  padding: 4px 20px;
-}
-.side-sub {
-  padding: 4px 20px 14px;
-  color: var(--text-secondary);
-  font-size: 13.5px;
-}
-.side-file {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 20px;
-  font-size: 12px;
-  border-top: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
-
-/* sheets, menus and alerts stay on one display */
-.sheet,
-.phone[data-posture="spanned"] .sheet,
-.sheet-backdrop,
-.phone[data-posture="spanned"] .sheet-backdrop {
-  left: var(--safe-l, 0px);
-  right: var(--safe-r, 0px);
-}
-.phone.wide:not(.spanned) .sheet {
-  max-width: 560px;
-  margin-inline: auto;
-}
-.alert-root {
-  left: var(--safe-l, 0px);
-  right: var(--safe-r, 0px);
-}
-.alert-backdrop {
-  display: grid;
-  place-items: center;
-}
-
-/* ---------- counts and shelves ---------- */
-
-.tile {
-  text-align: start;
-  color: inherit;
-  align-items: stretch;
-}
-.tile .num {
-  display: block;
-}
-.tile:active {
-  filter: brightness(1.1);
-}
-.tile:focus-visible,
-.trow:focus-visible,
-.nrow:focus-visible,
-.notif-row:focus-visible,
-.prrow:focus-visible,
-.comp-row:focus-visible,
-.split-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-button.comp-row {
-  width: 100%;
-  text-align: start;
-}
-button.comp-row .main > span {
-  display: block;
-}
-button.comp-row .t2 {
-  display: flex !important;
-  align-items: center;
-}
-.rowactions .act-settle {
-  background: #2f6b55;
-}
-.rowwrap .trow {
-  border-radius: 0;
-}
-.phone .status-glyph.failed {
-  color: var(--danger-text);
-}
-.trow .pinmark {
-  display: inline-flex;
-  vertical-align: -1px;
-  margin-inline-end: 6px;
-  color: var(--text-muted);
-}
-.trow .pinmark .ic {
-  width: 12px;
-  height: 12px;
-}
-.shelf-note {
-  padding: 10px 0 14px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-  line-height: 1.45;
-}
-.settled-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  padding: 8px 8px 8px 14px;
-  border-radius: 14px;
-  background: var(--floating);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.settled-note button {
-  padding: 6px 12px;
-  border-radius: 12px;
-  background: var(--control);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.t-ask:empty {
-  display: none;
-}
-
-/* the fade behind the bottom bar ends in the screen's own colour */
-.pane .screen {
-  --ground: var(--workspace);
-}
-.pane .screen[data-route="settings"],
-.pane .screen[data-route^="computer/"] {
-  --ground: var(--app-bg);
-}
-.pane .screen::after,
-.pane .screen.dock::after {
-  background: linear-gradient(to top, var(--ground) 0%, var(--ground) 70%, transparent 100%);
-}
-
-/* swipe actions exist only while a row is swiped, so no colour shows at its corners */
-.rowactions {
-  visibility: hidden;
-}
-.rowwrap.dragging .rowactions,
-.rowwrap.swiped .rowactions {
-  visibility: visible;
+  flex-basis: 190px;
+  font-size: 14px;
 }

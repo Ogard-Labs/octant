@@ -1,13 +1,16 @@
 # Contributing to Octant
 
-Thanks for your interest. Octant is a small, opinionated project; the notes
-below explain how to get a change from idea to merged with the least friction.
+Thanks for your interest. You are welcome to fix bugs, send improvements and
+ask for features. Octant is an opinionated agent development environment, so
+the maintainers reserve the right to decline and close any issue or pull
+request without giving a reason. The notes below explain how to get a change
+from idea to merged with the least friction.
 
 ## Set up
 
-Requirements: an Apple Silicon Mac, Bun (the exact version is pinned by
-`packageManager` in `package.json`), and Node 26 only if you want to run the
-Node SQLite portability smoke.
+Requirements: an Apple Silicon Mac or a Linux x64 or ARM64 computer, Bun (the
+exact version is pinned by `packageManager` in `package.json`), and Node 26 only
+if you want to run the Node SQLite portability smoke.
 
 ```sh
 git clone https://github.com/Ogard-Labs/octant.git
@@ -351,7 +354,6 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
 | `packages/client-runtime` | Authenticated transport, reconnect/replay, and query synchronization                                          |
 | `packages/host-runtime`   | Host identity, paths, ownership, service and artifact lifecycle                                               |
 | `packages/plugin-host`    | Manifests, normalized components, trust types, and pure effective-activation policy                           |
-| `packages/plugin-api`     | Manifest and component schemas and capability-scoped ports for bundled features                               |
 | `packages/theme`          | Semantic theme schema, built-ins, importer, and editor/terminal projections                                   |
 | `packages/cli`            | `octant` server and browser launcher                                                                          |
 | `scripts`                 | Dev loop, packaging, smokes, and repository checks                                                            |
@@ -372,17 +374,19 @@ checks visible.
 ## Releases
 
 GitHub Actions builds three rings. Apple Silicon (`darwin-arm64`) builds use
-Developer ID signing and notarization. Linux x64 ships an unsigned AppImage.
+Developer ID signing and notarization. Linux x64 and ARM64 ship an AppImage that
+is not code-signed, and Preview and Stable also ship a `.deb`. Windows x64 ships
+a signed per-user installer. Every ring also publishes the headless builds.
 In-app updates require a signed feed and a writable, supported installation.
 See [release engineering](docs/design/release-engineering.md) for the platform
 matrix and the feed names accepted by earlier versions.
 
 - **Nightly** — `.github/workflows/release-nightly.yml` (`Release (nightly)`)
   builds `main` on a schedule. The signed feeds under `<base>/preview/` are
-  `darwin-arm64.octant-nightly.json`, `linux-x64.octant-nightly.json` and
-  `win32-x64.octant-nightly.json`. Older bare filenames stay reserved for
-  earlier installations. After publication the scheduled job checks which
-  older Nightlies can expire. Pin a long-lived download by naming its tag
+  `darwin-arm64.octant-nightly.json`, `linux-x64.octant-nightly.json`,
+  `linux-arm64.octant-nightly.json` and `win32-x64.octant-nightly.json`. Older
+  bare filenames stay reserved for earlier installations. After publication the
+  scheduled job checks which older Nightlies can expire. Pin a long-lived download by naming its tag
   in release notes. Run `bun scripts/retain-nightlies.ts` to inspect the plan.
   After a failed night, build `main` as it is with
   `gh workflow run 'Release (nightly)'`. Roll a bad Nightly forward with

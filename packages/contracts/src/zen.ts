@@ -541,7 +541,8 @@ export interface ZenBuiltinBackgroundPreset {
    * The same picture for a light theme. The app ground follows the window's
    * scheme, so one default works in both: a dark glow behind a light page is
    * a black rectangle, and a pastel behind a dark one glares. A photograph's
-   * light print is made from its own file (docs/design/application-ground.md).
+   * light print is made from its own file, and Signal's is the same wave in
+   * darker inks (docs/design/application-ground.md).
    */
   readonly lightSrc?: `zen-backgrounds/${string}`;
 }
@@ -645,6 +646,15 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     motion: "still",
     src: "zen-backgrounds/warm-walnut-planks.jpg",
     lightSrc: "zen-backgrounds/warm-walnut-planks-light.jpg",
+  },
+  {
+    id: "signal",
+    title: "Signal",
+    group: "abstract",
+    tone: "dark",
+    motion: "still",
+    src: "zen-backgrounds/signal.jpg",
+    lightSrc: "zen-backgrounds/signal-light.jpg",
   },
   {
     id: "perspective-dot-plane",

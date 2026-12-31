@@ -70,7 +70,9 @@ Flowing is a drawn ground of large, soft, edgeless colour that drifts like ink i
 
 ### Pictures
 
-The pictures are the first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, and eight photographs (Landscape, Forest and Wood). Each carries a light and a dark print, so the ground follows the window's scheme. The stylesheet swaps them by `data-octant-theme-mode`, and an effect prints the one the scheme shows. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative.
+The pictures are the first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, eight photographs (Landscape, Forest and Wood), and Signal, the wave of dots from Octant's website (Abstract). Each carries a light and a dark print, so the ground follows the window's scheme. The stylesheet swaps them by `data-octant-theme-mode`, and an effect prints the one the scheme shows. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative. Signal's two prints are the same wave, dot for dot, in light inks on near-black and in dark inks on near-white.
+
+An older build cannot read the name of a picture added since, so the store version advances with it.
 
 **Effect.** A picture or a photo is shown as it is, pixelated or dithered, at a chosen pixel size and colour count. An animated picture is printed from its still frame. A picture saved with the retired print in characters is dithered. A printed picture is still, so it has no Motion to set.
 
@@ -157,4 +159,4 @@ Increased contrast turns the ground off; reduced motion shows an animated pictur
 
 A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a two-tone photo is dropped (the ground then draws Drift), and a sidebar photo gives way to the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is.
 
-The phone shares the three Gradient pictures and the Pixelate and Dither effects, beside backgrounds and effects of its own, under Appearance › Background ([Mobile maturity](mobile-maturity.md)).
+The phone shares the three Gradient pictures, Signal and the Pixelate and Dither effects, beside backgrounds and effects of its own, under Appearance › Background ([Mobile maturity](mobile-maturity.md)). It has square prints of Signal, light and dark: an upright phone shows only the middle of a picture, and the desktop's wide one left it a few dots of the wave.
