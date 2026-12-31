@@ -30,13 +30,14 @@
   z-index: 1;
   top: 0;
   display: flex;
-  min-height: 36px;
+  min-height: 32px;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
   padding: 0 var(--oct-space-4);
-  /* Solid: the file's own lines pass right under it. */
-  background: var(--octant-panel-opaque, var(--oct-bg));
+  /* The bar a part of a page has, over a solid ground: the file's own lines
+     pass right under it. */
+  background: linear-gradient(var(--oct-fill-4) 0 0), var(--octant-panel-opaque, var(--oct-bg));
   font-size: var(--oct-text-xs);
 }
 
@@ -212,6 +213,21 @@
   background: color-mix(in oklab, var(--diff-ink) 22%, transparent);
 }
 
+/* On the stronger ground of a mark a coloured number reads 3.7:1 in light, so
+   the marked words take the line's own ink. */
+.unified-diff__code mark * {
+  color: inherit;
+}
+
+/* The system paints a mark in its own pair, but not the coloured words inside. */
+@media (forced-colors: active) {
+  .unified-diff__code mark,
+  .unified-diff__code mark * {
+    background: Mark;
+    color: MarkText;
+  }
+}
+
 .unified-diff__line[data-kind="added"] {
   --diff-ink: var(--oct-success-fg);
   background: var(--unified-diff-added);
@@ -239,10 +255,10 @@
   background: var(--unified-diff-removed);
 }
 
+/* Lines left out are a quiet line, not a second bar under the file's. */
 .unified-diff__gap td {
   padding: var(--oct-space-1) var(--oct-space-4);
   color: var(--oct-meta);
-  background: var(--oct-surface);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
 }
@@ -276,18 +292,36 @@
   }
 }
 
-/* A comment is written under its line, in the app's words and type rather than
-   the code's, and stays in view however far long lines scroll sideways. */
+/* A comment is written under its line, on a card of its own that starts where
+   the code does, in the app's words and type rather than the code's. It stays
+   in view however far long lines scroll sideways. */
 .unified-diff__comment td {
-  padding: 0;
-  border-block: 1px solid var(--oct-border);
-  font-family: var(--oct-font-body);
-  line-height: normal;
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
   white-space: normal;
 }
 
 .unified-diff__comment td > div {
   position: sticky;
   left: 0;
-  max-width: 100cqw;
+  /* The numbers and the sign, in the code's own letters. */
+  margin-inline-start: calc((var(--unified-diff-digits, 4) * 2 + 3) * 1ch + 4 * var(--oct-space-2));
+  max-width: 640px;
+}
+
+.unified-diff__comment td > div > * {
+  padding: var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  /* Clear of the file's heading, with its own line still in sight. */
+  scroll-margin-block: 72px var(--oct-space-3);
+  font-family: var(--oct-font-body);
+  font-size: var(--oct-text-detail);
+  line-height: normal;
+}
+
+@container unified-diff (max-width: 559px) {
+  .unified-diff__comment td > div {
+    margin-inline-start: 0;
+  }
 }

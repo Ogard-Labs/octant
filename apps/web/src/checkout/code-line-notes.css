@@ -3,25 +3,29 @@
    (scripts/initial-renderer-budget.json), and it was 5,248 bytes over with
    these in styles/code.css. */
 
-/* Line notes sit between the diff and the findings: pending drafts the person
-   sends together, so they read as a short list, not as tracked findings. */
+/* Notes waiting to be sent together: a short list under the diff they are on,
+   each with its line's own words over what the person wrote. */
 .code-line-notes {
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-line-notes__title {
   margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: 600;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
 }
 
 .code-line-notes__hint,
 .code-line-notes__anchor {
   margin: 0;
   color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
 }
 
 .code-line-notes__form {
@@ -31,20 +35,17 @@
 
 .code-line-notes__excerpt {
   display: block;
-  padding: var(--oct-space-1) var(--oct-space-2);
   overflow: hidden;
   color: var(--oct-fg-2);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
   font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .code-line-notes__list {
   display: grid;
-  gap: 0;
+  gap: var(--oct-space-3);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -53,18 +54,23 @@
 .code-line-notes__list li {
   display: grid;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-2) 0;
-  border-bottom: 1px solid var(--oct-border);
 }
 
 .code-line-notes__list p {
   margin: 0;
+  font-size: var(--oct-text-detail);
   white-space: pre-wrap;
 }
 
 .code-line-notes__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--oct-space-2);
+}
+
+/* A button of plain words lines its words up with the note over it. */
+.code-line-notes__list .code-line-notes__actions {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
 .code-line-notes > button {

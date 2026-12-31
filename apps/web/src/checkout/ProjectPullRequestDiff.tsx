@@ -10,6 +10,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
   CodeLineNotes,
   type CodeLineNoteAnchor,
+  type CodeLineNoteDraftLine,
   type CodeLineNotesSendResult,
 } from "./CodeLineNotes";
 import { MAX_PULL_REQUEST_LINE_DRAFTS, type PullRequestLineDraft } from "./pullRequestLineDrafts";
@@ -76,11 +77,26 @@ export interface PullRequestDiffWithNotesProps {
 export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
   const display = useDiffDisplay();
   const [noteAnchor, setNoteAnchor] = useState<CodeLineNoteAnchor>();
+  const [draftLine, setDraftLine] = useState<CodeLineNoteDraftLine>();
+  const [noteHost] = useState(() => document.createElement("div"));
   const [chosenThreadId, setChosenThreadId] = useState<ThreadId>();
   const files = useMemo(
     () => (props.diff.length === 0 ? [] : parseUnifiedDiff(props.diff)),
     [props.diff],
   );
+  // A line a newer diff no longer has keeps its note, under the diff instead.
+  const draftInDiff =
+    draftLine !== undefined &&
+    files.some(
+      (file) =>
+        file.path === draftLine.path &&
+        file.hunks.some((hunk) =>
+          hunk.lines.some(
+            (line) =>
+              (draftLine.side === "original" ? line.oldNumber : line.newNumber) === draftLine.line,
+          ),
+        ),
+    );
   const selectedThread =
     props.linkedThreads.find((thread) => String(thread.threadId) === String(chosenThreadId)) ??
     props.linkedThreads[0];
@@ -117,6 +133,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
         <div className="code-pr-review__diff">
           <UnifiedDiffList
             files={files}
+            {...(draftInDiff ? { comment: { ...draftLine, host: noteHost } } : {})}
             {...(props.requestedFile === undefined ? {} : { requestedFile: props.requestedFile })}
             onSelectLine={(selection) =>
               setNoteAnchor({
@@ -132,6 +149,8 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
       )}
       <CodeLineNotes
         {...(noteAnchor === undefined ? {} : { anchor: noteAnchor })}
+        formHost={draftInDiff ? noteHost : undefined}
+        onDraftLine={setDraftLine}
         {...(selectedThread === undefined || sendLineNotes === undefined
           ? {}
           : {

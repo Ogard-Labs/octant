@@ -1844,7 +1844,7 @@ function TestSkipsMergeScene() {
   const row = CI_FAILURES_VIEW.rows[0];
   if (detail.state !== "observed" || row === undefined) return null;
   return (
-    <div className="visual-check__pane">
+    <div className="visual-check__tool">
       <RowWatchHandoff
         client={{
           queryProjectPullRequestDetail: async () => TEST_SKIPS_DETAIL_VIEW,
@@ -1871,7 +1871,7 @@ function TestSkipsScene() {
   if (detail.state !== "observed") return null;
   return (
     <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
-      <div className="visual-check__pane">
+      <div className="visual-check__tool">
         <ProjectPullRequestReviewPane
           detail={detail}
           freshness={freshness}
@@ -2238,7 +2238,7 @@ const gitlabSwitches = (
  */
 function GitlabPullRequestDetailScene() {
   return (
-    <div className="visual-check__pane">
+    <div className="visual-check__tool">
       <DockProjectPullRequestReviewTool
         act={async () => ({ status: "done" })}
         layout="page"
@@ -2278,7 +2278,7 @@ function GitlabPullRequestDetailScene() {
  */
 function GitlabMergeTrainScene() {
   return (
-    <div className="visual-check__pane">
+    <div className="visual-check__tool">
       <DockProjectPullRequestReviewTool
         layout="page"
         load={async () => GITLAB_TRAIN_VIEW}

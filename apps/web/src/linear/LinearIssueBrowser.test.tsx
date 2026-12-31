@@ -241,8 +241,9 @@ describe("Linear issue browser", () => {
     const inList = within(screen.getByRole("list", { name: "Linear issues" })).getByText(
       "In Progress",
     );
-    expect(inList).toHaveClass("work-list__meta-text");
-    expect(within(article).getByText("In Progress")).toHaveAttribute("data-tone", "neutral");
+    expect(inList).toHaveClass("work-list__status-cell");
+    expect(inList).not.toHaveAttribute("data-forge-state");
+    expect(within(article).getByText("In Progress")).toBeVisible();
   });
 
   it("gives a done issue one colour, its glyph's, and counts the list as Issues does", async () => {
@@ -263,9 +264,8 @@ describe("Linear issue browser", () => {
       "data-forge-state",
       "completed",
     );
-    // The Issues page's own row: the state's name sits on the meta line, so a
-    // Linear row is no taller than a GitHub one, and the identifier keeps one ink.
-    expect(within(list).getByText("Done").closest(".work-list__meta")).not.toBeNull();
+    // The names stand under each other in a column, and the identifier keeps one ink.
+    expect(within(list).getByText("Done")).toHaveClass("work-list__status-cell");
     expect(within(list).getByText("ENG-14")).not.toHaveAttribute("data-forge-state");
     // "2 issues shown" beside Issues' "12 issues": Load more says there are more.
     expect(screen.getByText("2 issues")).toBeVisible();
@@ -307,7 +307,6 @@ describe("Linear issue browser", () => {
     await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
     const article = await screen.findByRole("article", { name: "ENG-12" });
     const start = within(article).getByRole("button", { name: "Start a thread" });
-    expect(start).toHaveAttribute("data-variant", "default");
     await user.click(start);
     expect(onStartThread).toHaveBeenCalledWith({
       id: row.id,

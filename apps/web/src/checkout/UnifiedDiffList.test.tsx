@@ -46,8 +46,8 @@ describe("UnifiedDiffList", () => {
         .map((rule) => rule[2] ?? "")
         .join("\n");
     expect(bodies(".unified-diff__file-header")).toMatch(/position: sticky;[^}]*top: 0;/);
-    expect(bodies(".unified-diff__file-header")).toContain(
-      "background: var(--octant-panel-opaque, var(--oct-bg));",
+    expect(bodies(".unified-diff__file-header")).toMatch(
+      /background:[^;]*, var\(--octant-panel-opaque, var\(--oct-bg\)\);/,
     );
     // A file that scrolled by itself would carry its heading away with it.
     expect(bodies(".unified-diff__file")).toContain("overflow: clip;");

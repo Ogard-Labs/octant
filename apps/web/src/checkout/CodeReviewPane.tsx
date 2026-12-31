@@ -32,7 +32,6 @@ import "./project-pull-request-review.css";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { StatusTone } from "@octant/theme/status-presentation";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -250,6 +249,16 @@ const FINDING_SEVERITY_TONES: Readonly<Record<CodeReviewFinding["severity"], Sta
   note: "neutral",
 };
 
+/** The file and its lines, saying so when they are the lines before the change. */
+function findingPlace(finding: CodeReviewFinding): string {
+  const { location } = finding;
+  const lines =
+    location.kind === "line"
+      ? `line ${location.line}`
+      : `lines ${location.startLine}–${location.endLine}`;
+  return `${finding.path}, ${finding.anchor?.side === "original" ? "old " : ""}${lines}`;
+}
+
 function findingProvenanceText(finding: CodeReviewFinding): string | undefined {
   if (finding.provenance.kind === "pull-request-reviewer") {
     const effort =
@@ -454,9 +463,9 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
             const staleAnchor = open && assessment?.anchorState === "outdated";
             const provenanceText = findingProvenanceText(finding);
             return (
-              <li key={finding.id}>
-                {props.onPrepareCorrection !== undefined && finding.state === "open" ? (
-                  <label className="code-review-pane__select">
+              <li key={finding.id} data-open={open ? "" : undefined}>
+                <div className="code-review-pane__finding-head">
+                  {props.onPrepareCorrection !== undefined && open ? (
                     <OctantCheckbox
                       aria-label={`Select finding: ${finding.summary}`}
                       checked={selected.has(finding.id)}
@@ -469,35 +478,28 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                           return next;
                         });
                       }}
+                      title="Select for correction request"
                     />
-                    Select for correction request
-                  </label>
-                ) : null}
-                <div className="pr-reviewer-finding__badges">
-                  <OctantStatusChip tone={FINDING_SEVERITY_TONES[finding.severity]}>
-                    {FINDING_SEVERITY_LABELS[finding.severity]}
-                  </OctantStatusChip>
-                  {finding.author.kind === "agent" ? (
-                    <OctantBadge variant="secondary">Agent review</OctantBadge>
                   ) : null}
-                  {staleAnchor ? (
-                    <OctantStatusChip tone="neutral">Code changed since</OctantStatusChip>
-                  ) : null}
+                  <strong>{finding.summary}</strong>
                 </div>
-                <strong>{finding.summary}</strong>
+                <p className="code-review-pane__facts">
+                  <span data-tone={FINDING_SEVERITY_TONES[finding.severity]}>
+                    {FINDING_SEVERITY_LABELS[finding.severity]}
+                  </span>
+                  <span>{findingPlace(finding)}</span>
+                  {open ? null : (
+                    <span>{finding.state === "resolved" ? "Resolved" : "Dismissed"}</span>
+                  )}
+                  {finding.author.kind === "agent" ? <span>Agent review</span> : null}
+                  {staleAnchor ? <span>Code changed since</span> : null}
+                  {finding.anchor?.revision.kind === "turn-capture" ? (
+                    <span>{`Turn capture ${finding.anchor.revision.version}`}</span>
+                  ) : null}
+                </p>
                 {provenanceText === undefined ? null : (
-                  <p className="pr-reviewer-finding__provenance">{provenanceText}</p>
+                  <p className="code-review-pane__provenance">{provenanceText}</p>
                 )}
-                <span>
-                  {finding.path} · {finding.anchor?.side ?? "legacy file"}{" "}
-                  {finding.location.kind === "line"
-                    ? `line ${finding.location.line}`
-                    : `lines ${finding.location.startLine}–${finding.location.endLine}`}{" "}
-                  · {finding.severity} · {finding.state}
-                  {finding.anchor?.revision.kind === "turn-capture"
-                    ? ` · turn capture ${finding.anchor.revision.version}`
-                    : ""}
-                </span>
                 {open ? (
                   <p>
                     {assessment?.explanation ??

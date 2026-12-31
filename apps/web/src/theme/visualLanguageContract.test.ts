@@ -1562,7 +1562,6 @@ describe("shared recipes against the global stylesheets", () => {
     // Each card wears the recipe in its markup ...
     for (const [file, mark] of [
       ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],
-      ["checkout/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
       [
         "checkout/ProjectPullRequestReviewPane.tsx",
         "code-pr-review__merge-confirmation octant-card",

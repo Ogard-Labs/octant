@@ -100,8 +100,8 @@
 }
 
 .code-git-pane__changes-head {
-  min-height: 36px;
-  border-bottom: 1px solid var(--oct-hairline);
+  min-height: 32px;
+  background: var(--oct-fill-4);
 }
 
 /* The list's head reads like the page's other heads (Commit message): the

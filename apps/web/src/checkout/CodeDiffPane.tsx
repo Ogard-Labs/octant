@@ -824,7 +824,7 @@ function AvailableDiff(
         <span className="code-diff-pane__end">
           {toolbarSlot === undefined && !barHosted ? controls : null}
           {props.onCommit === undefined || files.length === 0 ? null : (
-            <OctantButton onClick={props.onCommit} size="sm" type="button">
+            <OctantButton onClick={props.onCommit} type="button" variant="secondary">
               Commit
             </OctantButton>
           )}

@@ -426,12 +426,18 @@ describe("refreshing checks", () => {
     if (detail.state !== "observed") throw new Error("The sample detail is observed.");
     pane({ detail: { ...detail, checks: [{ name: "lint", state: "success" }] } });
     const checks = screen.getByRole("region", { name: "Checks" });
-    expect(
-      screen.getByRole("region", { name: "Merge status" }).closest("[data-tab]"),
-    ).toHaveAttribute("data-passing", "true");
     expect(within(checks).queryByText("lint")).toBeNull();
     await user.click(within(checks).getByRole("button", { name: "All checks passed" }));
     expect(within(await screen.findByRole("dialog")).getByText("lint")).toBeVisible();
+  });
+
+  it.each(["merged", "closed"] as const)("offers no Merge on a %s pull request", (state) => {
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    pane({ detail: { ...detail, pullRequestState: state } });
+    const foot = screen.getByRole("region", { name: "Merge status" });
+    expect(foot).toHaveTextContent(state === "merged" ? "Merged" : "Closed");
+    expect(within(foot).queryByRole("button", { name: /merge/i })).toBeNull();
   });
 
   it.each([
@@ -441,7 +447,7 @@ describe("refreshing checks", () => {
     "in queue",
     "incomplete rollup",
     "more checks reported than visible",
-  ] as const)("keeps the full merge status for passing checks with %s", (state) => {
+  ] as const)("keeps the merge answer and the checks in sight with %s", (state) => {
     const { detail } = detailView();
     if (detail.state !== "observed") throw new Error("The sample detail is observed.");
     pane({
@@ -462,9 +468,9 @@ describe("refreshing checks", () => {
           : {}),
       },
     });
-    expect(
-      screen.getByRole("region", { name: "Merge status" }).closest("[data-tab]"),
-    ).not.toHaveAttribute("data-passing");
+    const foot = screen.getByRole("region", { name: "Merge status" });
+    expect(within(foot).getByText("Can merge without conflicts")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Checks" })).toBeVisible();
   });
 
   it("says the checks could not be refreshed beside the summary when they are stale", () => {
@@ -476,15 +482,16 @@ describe("refreshing checks", () => {
 });
 
 describe("the pull-request reading pane", () => {
-  it("opens on the summary with the title, the description and the status column, and no forms", async () => {
+  it("opens on the summary with the title, the description, how it stands and the merge answer, and no forms", async () => {
     renderPage({ act: async () => ({ status: "done" }), loadActionContext: actionContext });
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "List active pull requests" }),
     ).toBeVisible();
     expect(screen.getByText("Adds manual refresh.")).toBeVisible();
-    const status = screen.getByRole("complementary", { name: "Pull request status" });
-    expect(within(status).getByText("Can merge without conflicts")).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Pull request status" })).toBeVisible();
+    const foot = screen.getByRole("region", { name: "Merge status" });
+    expect(within(foot).getByText("Can merge without conflicts")).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
@@ -503,7 +510,7 @@ describe("the pull-request reading pane", () => {
     expect(screen.getByText("actions").tagName).toBe("CODE");
   });
 
-  it("groups Merge and its method with the target branch and keeps them once, in Merge status", async () => {
+  it("groups Merge and its method with the target branch and keeps them once, on the bar at the foot", async () => {
     const user = userEvent.setup();
     renderPage({
       onMerge: async (method) => ({
@@ -518,9 +525,13 @@ describe("the pull-request reading pane", () => {
     const method = screen.getByRole("button", { name: "Merge method" });
     expect(merge.parentElement).toBe(method.parentElement);
     expect(merge.parentElement).toHaveClass("pr-detail__split");
-    const status = screen.getByRole("complementary", { name: "Pull request status" });
+    const status = screen.getByRole("region", { name: "Merge status" });
     expect(status).toContainElement(merge);
-    expect(status).toHaveTextContent("Merge into development");
+    await user.click(method);
+    expect(await screen.findByRole("menu")).toHaveTextContent(
+      "feature/manual-refresh → development",
+    );
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("tab", { name: "Changes" }));
     const toolBar = screen.getByRole("group", { name: "Pull request actions" });
     expect(within(toolBar).queryByRole("button", { name: "Squash and merge" })).toBeNull();
@@ -972,10 +983,16 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    const notes = screen.getByRole("region", { name: "Line notes" });
-    expect(within(notes).getByText("src/refresh.ts, new line 12")).toBeVisible();
-    expect(within(notes).getByText("const answer = 42;")).toBeVisible();
-    expect(within(notes).getByLabelText("Note")).toBeVisible();
+    const form = screen.getByRole("group", { name: "New note" });
+    expect(within(form).getByText("src/refresh.ts, new line 12")).toBeVisible();
+    // It stands right under the line it is about, with the keyboard in it.
+    expect(form.closest("tr")?.previousElementSibling).toHaveTextContent("const answer = 42;");
+    expect(within(form).getByLabelText("Note")).toHaveFocus();
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: "New note" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    ).toHaveFocus();
   });
 
   it("Send notes delivers one follow-up to the linked thread and clears the notes once accepted", async () => {
@@ -1000,13 +1017,13 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts original line 11" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Keep oldValue named.");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Keep oldValue named.");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(within(notes).getByRole("button", { name: "Send 2 notes" }));
 
     expect(onSendLineNotes).toHaveBeenCalledTimes(1);
@@ -1046,13 +1063,13 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts original line 11" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Keep oldValue named.");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.type(screen.getByLabelText("Note"), "Keep oldValue named.");
+    await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
     expect(act).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
@@ -1089,17 +1106,14 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 11" }),
     );
-    const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.type(within(notes).getByLabelText("Through line (optional)"), "40");
-    expect(within(notes).getByRole("button", { name: "Comment on GitHub" })).toBeDisabled();
-    expect(
-      within(notes).getByText(/GitHub only takes lines inside this hunk, up to 12/),
-    ).toBeVisible();
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.type(screen.getByLabelText("Through line (optional)"), "40");
+    expect(screen.getByRole("button", { name: "Comment on GitHub" })).toBeDisabled();
+    expect(screen.getByText(/GitHub only takes lines inside this hunk, up to 12/)).toBeVisible();
 
-    await user.clear(within(notes).getByLabelText("Through line (optional)"));
-    await user.type(within(notes).getByLabelText("Through line (optional)"), "12");
-    expect(within(notes).getByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
+    await user.clear(screen.getByLabelText("Through line (optional)"));
+    await user.type(screen.getByLabelText("Through line (optional)"), "12");
+    expect(screen.getByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
   });
 
   it("does not count outdated drafts toward the line comment cap", async () => {
@@ -1131,9 +1145,9 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    expect(within(notes).getByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    expect(screen.getByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
     const review = await screen.findByRole("form", { name: "Review this pull request" });
     expect(within(review).getByText("1 line comment for GitHub")).toBeVisible();
@@ -1158,8 +1172,8 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
     const review = await screen.findByRole("form", { name: "Review this pull request" });
     await user.click(within(review).getByRole("button", { name: "Submit review comments" }));
@@ -1229,7 +1243,7 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
 
     // A push lands while the comment is still open: line 12 still exists, but
     // it is no longer the line the person read.
@@ -1239,7 +1253,7 @@ describe("the pull-request reading pane", () => {
     });
     await refreshDetail(user);
     await screen.findByRole("button", { name: "Comment on src/refresh.ts modified line 13" });
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
 
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
     const review = await screen.findByRole("form", { name: "Review this pull request" });
@@ -1270,7 +1284,7 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    const line = within(screen.getByRole("region", { name: "Line notes" })).getByLabelText("Note");
+    const line = screen.getByLabelText("Note");
     await user.type(line, "Why 42?");
     expect(hasLiveComposerDrafts()).toBe(true);
     await user.clear(line);
@@ -1299,8 +1313,8 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
     const review = await screen.findByRole("form", { name: "Review this pull request" });
     await user.type(within(review).getByLabelText("Review"), "Looks close.");
@@ -1313,8 +1327,8 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts original line 11" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Keep oldValue named.");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.type(screen.getByLabelText("Note"), "Keep oldValue named.");
+    await user.click(screen.getByRole("button", { name: "Comment on GitHub" }));
     finish({ status: "done" });
 
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
@@ -1353,8 +1367,8 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(within(notes).getByRole("button", { name: "Send 1 note" }));
 
     await waitFor(() => expect(onSendLineNotes).toHaveBeenCalledTimes(1));
@@ -1379,8 +1393,8 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Check edge case");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Check edge case");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
 
     expect(within(notes).getByText("Check edge case")).toBeVisible();
     expect(within(notes).getByRole("button", { name: "Send 1 note" })).toBeDisabled();
@@ -1409,8 +1423,8 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Keep this note");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Keep this note");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(within(notes).getByRole("button", { name: "Send 1 note" }));
 
     expect(
@@ -1445,8 +1459,8 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Local thread only");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Local thread only");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(within(notes).getByRole("button", { name: "Send 1 note" }));
 
     await waitFor(() => expect(onSendLineNotes).toHaveBeenCalledTimes(1));
@@ -1475,8 +1489,8 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "First thread note");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "First thread note");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(within(notes).getByRole("button", { name: "Send 1 note" }));
     await waitFor(() => expect(onSendLineNotes).toHaveBeenCalledTimes(1));
     expect(onSendLineNotes.mock.calls[0]?.[0]).toBe(linkedThreadOne.threadId);
@@ -1484,8 +1498,8 @@ describe("the pull-request reading pane", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 11" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Second thread note");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Second thread note");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(within(notes).getByRole("combobox", { name: "Send notes to thread" }));
     await user.click(await screen.findByRole("option", { name: "Follow-up polish" }));
     await user.click(within(notes).getByRole("button", { name: "Send 1 note" }));
@@ -1567,8 +1581,8 @@ describe("the pull-request reading pane", () => {
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Survives empty refresh");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Survives empty refresh");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     expect(within(notes).getByText("Survives empty refresh")).toBeVisible();
 
     current = detailView("Adds manual refresh.", {
@@ -1611,8 +1625,8 @@ describe("the pull-request reading pane", () => {
     await user.click(await screen.findByRole("tab", { name: /Changes/ }));
     await user.click(screen.getByRole("button", { name: "Comment on café.txt modified line 1" }));
     const notes = screen.getByRole("region", { name: "Line notes" });
-    await user.type(within(notes).getByLabelText("Note"), "Check accent");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Check accent");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     await user.click(within(notes).getByRole("button", { name: "Send 1 note" }));
 
     expect(sendNotes).toHaveBeenCalledTimes(1);
@@ -1998,8 +2012,8 @@ describe("line comments on a GitLab merge request", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitLab" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Comment on GitLab" }));
     expect(
       within(notes).getByText(
         "Drafted for GitLab. Submit your review comments from the Timeline tab.",
@@ -2008,8 +2022,8 @@ describe("line comments on a GitLab merge request", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts original line 11" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Keep oldValue named.");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitLab" }));
+    await user.type(screen.getByLabelText("Note"), "Keep oldValue named.");
+    await user.click(screen.getByRole("button", { name: "Comment on GitLab" }));
     expect(act).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
@@ -2045,11 +2059,11 @@ describe("line comments on a GitLab merge request", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    expect(within(notes).getByText("Comment on GitLab drafts it for your review.")).toBeVisible();
-    expect(within(notes).queryByText(/keeps it for a thread/)).toBeNull();
+    expect(screen.getByText("Comment on GitLab drafts it for your review.")).toBeVisible();
+    expect(screen.queryByText(/keeps it for a thread/)).toBeNull();
 
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Add note" }));
     expect(
       within(notes).getByText("Line notes from a GitLab merge request are not available yet."),
     ).toBeVisible();
@@ -2089,8 +2103,8 @@ describe("line comments on a GitLab merge request", () => {
     await user.click(
       screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
     );
-    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
-    await user.click(within(notes).getByRole("button", { name: "Comment on GitLab" }));
+    await user.type(screen.getByLabelText("Note"), "Why 42?");
+    await user.click(screen.getByRole("button", { name: "Comment on GitLab" }));
     expect(globalThis.sessionStorage.getItem(githubKey)).toBe(githubDrafts);
     globalThis.sessionStorage.removeItem(githubKey);
   });

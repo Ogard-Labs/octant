@@ -18,6 +18,7 @@ import { DAY_PAGE_SCENES } from "./dayPageSceneList";
 import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
 import { SMALL_DESKS, ZEN_SCENES } from "./zenSceneList";
 import { MENU_SCENES } from "./menuSceneList";
+import { REVIEW_SCENES } from "./reviewSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -421,6 +422,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...FINISHED_THREAD_SCENES,
   ...EMPTY_PAGE_SCENES,
   ...FIRST_RUN_SCENES,
+  ...REVIEW_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions", narrow: true },
   { id: "routine-webhook-condition-problems" },

@@ -1,14 +1,16 @@
-/* The Pull requests destination: a list column, a reading pane and, inside the
-   pane, a status column. Quiet and flat: no hairlines between rows, a wash for
-   the open row, nothing that moves on click. The widths belong to containers,
-   not the window, so the page reads the same beside a wide or a narrow sidebar. */
+/* The Pull requests destination: one list from edge to edge, and beside it the
+   request a person opens. Quiet and flat: a wash for the open row and one line
+   between the panes. The widths belong to containers, not the window, so the
+   page reads the same beside a wide or a narrow sidebar. */
 
 :where(.pr-page, .pr-detail) {
   --oct-type-reader-heading: round(calc(var(--oct-type-row-label) * 1.2), 1px);
 }
 
 .pr-page {
+  display: flex;
   container: pr-page / inline-size;
+  flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -18,43 +20,26 @@
 
 .pr-page__frame {
   display: grid;
-  /* 384px: at the old 320px a title was cut after about 25 characters. One
-     width for every state, so choosing a row moves nothing. A wide window
-     gives the list its share, and most titles then stand on one line. */
-  grid-template-columns: clamp(384px, 26%, 560px) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100%;
   min-height: 0;
-}
-
-/* The page's bar spans the columns. */
-.pr-page__frame > .surface__head {
-  grid-column: 1 / -1;
-}
-
-.pr-page[data-detail="off"] .pr-page__frame {
-  grid-template-columns: minmax(0, 720px);
-}
-
-/* A page with nothing to list is its one empty state, centred in the whole
-   page: left in the 320px list column it stood squeezed at the page's left
-   edge beside a blank reading pane. */
-.pr-page[data-empty="true"] .pr-page__frame {
+  flex: 1 1 auto;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
-.pr-page[data-empty="true"] .pr-page__detail {
-  display: none;
+/* With a request open the list steps aside to a column that still shows most
+   titles, and the request has the rest. */
+.pr-page[data-detail="open"] .pr-page__frame {
+  grid-template-columns: clamp(340px, 30%, 440px) minmax(0, 1fr);
 }
 
-/* The line stands in `.surface-page-empty`, placed in the list column where
+/* The empty line stands in `.surface-page-empty`, placed in the list where
    every other page has it. A size container is a containing block, and an empty
    one has no height to place the line in. */
 .pr-page[data-empty="true"] .pr-page__list > .code-project-pull-requests {
   container-type: normal;
 }
 
-/* ── List column ───────────────────────────────────────────────────── */
+/* ── List ──────────────────────────────────────────────────────────── */
 
 .pr-page__list {
   position: relative;
@@ -64,16 +49,14 @@
   flex-direction: column;
   gap: var(--oct-space-2);
   overflow: hidden auto;
-  /* The room of the scroll bar, which the header over it keeps too. */
+  /* The scroll bar's lane is the pane's end, as on every page that scrolls. */
   scrollbar-gutter: stable;
-  /* The column starts on the page gutter every destination starts on
-     (surface.css), so its title stands where theirs do: at 16px it stood 8px
-     left of To-dos, Board and Projects. */
-  padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-6) var(--oct-surface-gutter);
+  padding: var(--oct-space-3) var(--oct-surface-row-out) var(--oct-space-8)
+    var(--oct-surface-gutter);
 }
 
-/* The column scrolls; its parts keep their own height instead of shrinking
-   into each other. */
+/* The list scrolls; its parts keep their own height instead of shrinking into
+   each other. */
 .pr-page__list > * {
   flex-shrink: 0;
 }
@@ -82,41 +65,11 @@
   gap: var(--oct-space-2);
 }
 
-/* Under the search: the states to narrow by, and how many the list holds at
-   the line's end. */
-.pr-page__list-line {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-height: 24px;
-}
-
-.pr-page__list-count {
-  min-width: 0;
-  flex: 1 1 0;
-  overflow: hidden;
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pr-page__list-count:first-child {
-  text-align: start;
-}
-
 .pr-page__list-actions {
   display: flex;
   flex-wrap: wrap;
   max-width: 100%;
   align-items: center;
-}
-
-/* The column's own 8px gap spaces the search, the chips and the rows. The
-   toolbar's 16px bottom margin added a second one under the search: 24px
-   there against 8px between the chips and the status line. The field is the
-   28px control, not the 30px the dock's search row sets. */
-.pr-page .surface-toolbar {
-  margin-bottom: 0;
 }
 
 .pr-page .code-project-pull-requests__search input {
@@ -129,99 +82,15 @@
   padding-inline-end: var(--oct-space-2);
 }
 
-.pr-page__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-}
-
-.pr-page__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  height: auto;
-  min-height: max(24px, round(1.714rem, 2px));
-  padding: 0 var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-muted);
-  font: inherit;
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-line-meta);
-  cursor: default;
-}
-
-.pr-page__chip:hover {
-  background: var(--oct-wash-hover);
-}
-
-.pr-page__chip:active {
-  background: var(--oct-wash-pressed);
-}
-
-.pr-page__chip[aria-pressed="true"] {
-  background: var(--oct-wash-selected);
-  color: var(--oct-fg);
-}
-
-.pr-page__chip-count {
-  min-width: 2ch;
-  color: var(--oct-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Keep work-list.css's -8px inline bleed so row content aligns flush with the
-   search field and filter chips while hover washes extend past the text rail. */
+/* The rows reach as far past the words as their headings do. */
 .pr-page .work-list__list {
-  --work-list-gap: 4px;
-
-  gap: var(--work-list-gap);
-}
-
-/* The title and number lead both work lists. Pull request controls stand below. */
-.pr-page .work-list__row {
-  grid-template-areas:
-    "state title number"
-    ". meta meta"
-    ". status status";
-  column-gap: var(--oct-space-2);
-}
-
-.pr-page .work-list__status-cell {
-  justify-self: start;
-}
-
-.pr-page .work-list__status-cell:empty {
-  display: none;
-}
-
-.pr-page .work-list__number {
-  align-self: start;
-}
-
-.pr-page .work-list__meta {
-  flex-wrap: wrap;
-  row-gap: var(--oct-space-1);
-}
-
-.pr-page .work-list__row:hover {
-  background: var(--oct-wash-hover);
-}
-
-.pr-page .work-list__row:active {
-  background: var(--oct-wash-pressed);
-}
-
-/* A title takes two lines before it is cut: one line lost the end of most
-   titles even at 384px. */
-.pr-page .work-list__title {
-  -webkit-line-clamp: 2;
+  --work-list-out: var(--oct-surface-row-out);
 }
 
 .pr-page__more {
   align-self: start;
-  padding: var(--oct-space-1) var(--oct-space-2);
+  justify-self: start;
+  padding: var(--oct-space-1) 0;
   border: 0;
   background: transparent;
   color: var(--oct-meta);
@@ -248,10 +117,8 @@
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
-  margin-block: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
+  padding-block: var(--oct-space-3) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   overflow-wrap: anywhere;
@@ -283,6 +150,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
+  max-width: 640px;
   margin-top: var(--oct-space-2);
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
   border-radius: var(--oct-radius-md);
@@ -304,34 +172,22 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
-/* The pane with nothing chosen is the panes' one empty state, in its middle. */
-.pr-page__detail > .surface-empty {
-  flex: 1 1 auto;
-  align-content: center;
-}
-
-/* Beside its list the reader needs no way back to it. */
-.pr-page .surface-header__back {
-  display: none;
-}
-
-/* One column under 760px: the list or the pull request, with a way back. The
-   list is 384px, so 760 keeps the reading pane at 376px or more beside it. */
+/* One column under 760px: the list or the pull request, with the bar's Back
+   between them. */
 @container pr-page (max-width: 759px) {
-  .pr-page__frame,
-  .pr-page[data-detail="off"] .pr-page__frame {
+  .pr-page[data-detail="open"] .pr-page__frame {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pr-page[data-detail="open"] .pr-page__list,
-  .pr-page[data-detail="none"] .pr-page__detail {
+  .pr-page[data-detail="open"] .pr-page__list {
     display: none;
   }
 
-  .pr-page .surface-header__back {
-    display: inline-flex;
+  .pr-page__detail {
+    border-inline-start: 0;
   }
 }
 
@@ -362,20 +218,12 @@
   flex-direction: column;
 }
 
-.pr-detail__bar,
-.pr-detail__body {
-  display: grid;
-  grid-template-columns: minmax(0, 720px) 260px;
-  justify-content: center;
-  column-gap: var(--oct-space-8);
-  padding-inline: var(--oct-space-6);
-}
-
+/* The pane's bar: the request's parts as tabs, its checks, then what acts on it. */
 .pr-detail__bar {
   flex: 0 0 auto;
   min-height: var(--oct-pane-header-h);
   align-items: center;
-  padding-block: var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-row-out);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
@@ -462,16 +310,6 @@
   color: var(--oct-in-progress);
 }
 
-/* 1012px of columns plus 2 x 96px of margin: wider than this, centring would
-   leave a gap the eye reads as a hole beside the list. */
-@container pr-detail (min-width: 1205px) {
-  .pr-detail__bar,
-  .pr-detail__body {
-    justify-content: start;
-    padding-inline: var(--oct-space-12) var(--oct-space-6);
-  }
-}
-
 .pr-detail__tablist {
   display: flex;
   max-width: 100%;
@@ -539,14 +377,6 @@
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: var(--oct-space-1);
-}
-
-/* Open thread and the menu are the recipe's 28px (a rule here once stretched
-   them to 32px). The last one's glyph stands on the content's trailing edge,
-   as a page header's Back does on its leading one: its button ran to the edge
-   and the glyph stood 8px inside the card under it. */
-.pr-detail__tabs .pr-detail__tools > :last-child:is([aria-haspopup="menu"]) {
-  margin-inline-end: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
 }
 
 /* The overflow menu acts on the whole pull request, even when the merge
@@ -649,47 +479,46 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
-.pr-detail__notice {
-  min-height: 0;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  margin: 0 var(--oct-space-6) var(--oct-space-3);
-}
-
-/* The status column and the content share one grid, so the status column can
-   sit beside the pull request or fold above it. */
-/* The scroller. Its text fades out over the gap under the bar, as a page's
-   rows do under its header (surface.css). */
+/* The scroller: what the request says, and beside it how it stands. The line
+   between them runs from the bar to the foot. */
 .pr-detail__body {
+  display: grid;
   overflow: hidden auto;
   min-height: 0;
   flex: 1 1 auto;
   grid-template-areas:
-    "head status"
-    "content status";
-  align-items: start;
-  padding-block: var(--oct-space-5) var(--oct-space-8);
-  mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
+    "head side"
+    "content side";
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 30%, 320px);
+  grid-template-rows: auto minmax(min-content, 1fr);
 }
 
-/* Both readers start with state, page title and metadata. */
+/* Every reader starts with its subject and one line of facts. */
 .pr-detail__head {
   grid-area: head;
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   min-width: 0;
-  max-width: 720px;
-  padding-bottom: var(--oct-space-5);
-  margin-bottom: var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-hairline);
+  padding: var(--oct-space-4) var(--oct-surface-gutter) var(--oct-space-4);
+}
+
+.pr-detail__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  min-width: 0;
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .pr-detail__kicker {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   overflow-wrap: anywhere;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-3);
   min-width: 0;
   margin: 0;
   color: var(--oct-meta);
@@ -697,10 +526,14 @@
   line-height: var(--oct-line-meta);
 }
 
+/* The state is a mark and its word on the line, as in the list it came from. */
 .pr-detail__kicker .pr-state-pill {
   height: auto;
-  min-height: max(24px, round(1.714rem, 2px));
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-meta);
   white-space: normal;
 }
@@ -737,40 +570,8 @@
   overflow-wrap: anywhere;
 }
 
-.pr-detail__meta-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
 .pr-detail__meta-sep {
   color: var(--oct-meta);
-}
-
-.pr-detail__author {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
-}
-
-.pr-detail__initial {
-  display: inline-grid;
-  flex: none;
-  width: max(20px, 1.5em);
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fill-3);
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-2xs);
-  font-weight: var(--oct-weight-medium);
-  line-height: 1;
 }
 
 .pr-detail__branches {
@@ -797,14 +598,18 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
-  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
 }
 
 .pr-detail__content {
   grid-area: content;
   min-width: 0;
-  max-width: 720px;
+  padding: 0 var(--oct-surface-gutter) var(--oct-space-8);
+}
+
+/* Prose keeps a reading measure from the pane's own edge; code and rows run on. */
+.pr-detail__panel--prose {
+  max-width: 760px;
 }
 
 .pr-detail__panel {
@@ -897,12 +702,7 @@
   margin-block-end: var(--oct-space-1);
 }
 
-/* The reader's sibling sections, the comment count, Automatic actions and
-   Description, share one head: the page section heading's 15px/600 in the
-   reading ink. Description at 16px over a 13px grey "2 comments" and
-   "Automatic actions" read as two kinds of section. */
-.pr-detail .pr-detail__section-head,
-.pr-detail .pr-detail__status .code-pr-review__switches > header > h2 {
+.pr-detail .pr-detail__section-head {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
@@ -1084,22 +884,43 @@
 
 /* ── Status column ─────────────────────────────────────────────────── */
 
-/* Short rows of facts: a 16px icon, a label on a shared column, then the
-   value, so every value starts at one edge. Each group lays its icon, label and
-   values on the shared columns; anything that is not a labelled fact (the
-   stack, the switches, the freshness line) spans all three. */
+/* How the request stands: its checks, its reviewers, its stack, the threads that
+   work on it and what happens on its own. Parts are told apart by the room
+   between them, not by boxes. */
+.pr-detail__side {
+  grid-area: side;
+  min-width: 0;
+  border-inline-start: 1px solid var(--oct-hairline);
+}
+
 .pr-detail__status {
   position: sticky;
-  /* Where it stands at rest, under the scroller's own padding. */
-  top: var(--oct-space-4);
+  top: 0;
   display: grid;
-  grid-area: status;
-  grid-template-columns: 16px max(104px, 7.4rem) minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
-  column-gap: var(--oct-space-2);
-  row-gap: 0;
+  gap: var(--oct-space-4) var(--oct-space-2);
   min-width: 0;
-  padding-top: var(--oct-space-1);
+  padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-6);
+}
+
+.pr-detail__status > section[aria-label="Checks"],
+.pr-detail__status > section[aria-label="Reviews"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+}
+
+/* The Changes tab is the code's: its bar has the checks and the foot the merge. */
+.pr-detail__body[data-tab="changes"] {
+  grid-template-areas:
+    "head"
+    "content";
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pr-detail__body[data-tab="changes"] > .pr-detail__side {
+  display: none;
 }
 
 .pr-detail__status > * {
@@ -1108,75 +929,21 @@
 
 .pr-detail__group {
   display: grid;
-  grid-template-columns: subgrid;
-  min-width: 0;
-  min-height: 32px;
-}
-
-/* The icon and the label share the value's first row. */
-.pr-detail__group > .pr-detail__fact-icon {
-  grid-row: 1;
-  grid-column: 1;
-  align-self: start;
-  margin-block: 8px;
-  color: var(--oct-meta);
-}
-
-.pr-detail__group > h2 {
-  grid-row: 1;
-  grid-column: 2;
-}
-
-.pr-detail__group > :not(h2, .pr-detail__fact-icon) {
-  grid-column: 3;
-  min-width: 0;
-}
-
-/* A list of values shares one margin above and below. */
-.pr-detail__group > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
-  margin-block: 4px;
-}
-
-.pr-detail .pr-detail__status h2,
-.pr-detail .pr-detail__block > h2,
-.pr-detail__group > h2,
-.pr-detail__block > h2,
-.pr-detail__status .code-pr-review__switches > header > h2 {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
-  line-height: var(--oct-line-chrome-sm);
-}
-
-.pr-detail__readiness {
-  display: grid;
   grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-5);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
-}
-
-/* Merge status heads its card as the sections under it are headed, in the
-   one section head (.pr-detail__section-head): at 16/500 over 15/600 heads it
-   read as a third kind. */
-.pr-detail .pr-detail__readiness > h2 {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-label);
-}
-
-.pr-detail__readiness > section {
-  display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
 }
 
-.pr-detail__readiness .pr-detail__checks-summary {
+/* One small heading for every part that needs a name. */
+.pr-detail .pr-detail__status :is(h2, h3, .pr-detail__section-head) {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-chrome-sm);
+}
+
+.pr-detail__status .pr-detail__checks-summary {
   overflow: visible;
   flex-wrap: wrap;
   color: var(--oct-fg);
@@ -1184,54 +951,81 @@
   white-space: normal;
 }
 
-.pr-detail__readiness .pr-detail__checks-trigger {
+.pr-detail__status .pr-detail__checks-trigger {
   gap: var(--oct-space-2);
-  min-height: 28px;
+  min-height: 24px;
   height: auto;
   margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));
   text-align: start;
   white-space: normal;
 }
 
-.pr-detail__merge {
+/* ── Foot: the merge answer ────────────────────────────────────────── */
+
+/* One bar over the pane's end on every tab: whether it can merge and what
+   speaks against it, a question about it, and Merge. What Merge asks before it
+   does anything opens in the same place, right over the button that asked. */
+.pr-detail__foot {
   display: grid;
-  min-width: 0;
-  gap: var(--oct-space-3);
-  margin-top: var(--oct-space-1);
-  padding-top: var(--oct-space-4);
+  flex: none;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-surface-gutter);
   border-top: 1px solid var(--oct-hairline);
-  color: var(--oct-muted);
 }
 
-/* What speaks against merging now, or why it is held back, under the button. */
+.pr-detail__foot-row {
+  display: flex;
+  min-width: 0;
+  min-height: 28px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-4);
+}
+
+.pr-detail__merge {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-3);
+}
+
+/* What speaks against merging now, or why it is held back. */
 .pr-detail__merge-reason {
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
-/* The count is its section's head, from the column's start as the other
-   heads stand. */
-.pr-detail .pr-detail__group > p.pr-detail__comments {
-  display: flex;
-  grid-row: 1;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: var(--oct-space-2);
+.pr-detail__foot .pr-detail__confirm {
+  display: grid;
   margin: 0;
-}
-
-.pr-detail__merge code {
-  color: var(--oct-fg);
-  font-family: var(--oct-font-mono);
+  max-height: 40cqh;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) 0;
+  overflow: auto;
+  border-bottom: 1px solid var(--oct-hairline);
   overflow-wrap: anywhere;
 }
 
-/* Align each label with the first line of its value. */
-.pr-detail .pr-detail__group > h2 {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-  line-height: max(32px, var(--oct-line-label));
+/* The two answers end where the button that asked stands. */
+.pr-detail__confirm > .code-pr-review__actions {
+  justify-content: flex-end;
+}
+
+.pr-detail__result {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The count is its section's head. */
+.pr-detail .pr-detail__group > p.pr-detail__comments {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
 }
 
 /* A reviewer's verdict follows the name, not the far edge of a wide panel. */
@@ -1257,7 +1051,7 @@
 }
 
 /* Single checks start where the words of the line that counts them do. */
-.pr-detail__readiness [data-under-summary="true"] {
+.pr-detail__status [data-under-summary="true"] {
   margin-inline-start: calc(var(--oct-icon-md) + var(--oct-space-2));
 }
 
@@ -1298,9 +1092,14 @@
   min-width: 0;
 }
 
+.pr-detail__rows {
+  gap: 0;
+  padding-block-start: var(--oct-space-1);
+}
+
 .pr-detail__rows > li {
+  min-height: 28px;
   justify-content: space-between;
-  padding: var(--oct-space-1) 0;
 }
 
 .pr-detail__name {
@@ -1316,10 +1115,17 @@
   flex-wrap: wrap;
 }
 
-/* A review's state is the shared status chip; here it only keeps its size. */
+/* A reviewer's answer is a word at the line's end, in colour only when it
+   stands in the way. */
 .pr-detail__state {
-  flex: 0 0 auto;
   max-width: 100%;
+  flex: 0 0 auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.pr-detail__state[data-tone="negative"] {
+  color: var(--oct-pr-closed);
 }
 
 /* A link-button among the facts: at least 24px with the shared focus
@@ -1336,73 +1142,11 @@
   overflow-wrap: anywhere;
   text-align: start;
   /* The inset focus edge needs room beside the first and last letter; the
-     margin puts the words back on the column's edge and centres the button in
-     its 32px row. */
-  margin: 4px 0 4px calc(-1 * var(--oct-space-1));
+     margin puts the words back on the column's edge. */
+  margin: 0 0 0 calc(-1 * var(--oct-space-1));
   padding: 0 var(--oct-space-1);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
-}
-
-/* The dock and destination use the space in the reading pane itself. The
-   title spans both columns so the status and description start together. */
-@container pr-detail (width > 760px) {
-  .pr-detail__tabs .pr-detail__body {
-    grid-template-columns: minmax(0, 760px) min(316px, 34cqi);
-    grid-template-areas:
-      "head head"
-      "content status";
-    column-gap: clamp(var(--oct-space-6), 4cqi, var(--oct-space-12));
-    align-content: start;
-    justify-content: center;
-    padding: var(--oct-space-12) var(--oct-space-6);
-  }
-
-  .pr-detail__tabs .pr-detail__head {
-    gap: var(--oct-space-4);
-    max-width: 760px;
-    border: 0;
-  }
-
-  .pr-detail__tabs .pr-detail__content {
-    max-width: 760px;
-  }
-}
-
-/* Stack a label and its value in the side column and whenever enlarged
-   text leaves too little space for both in the folded layout. */
-@container pr-detail (width > 760px) or (width < 30rem) {
-  .pr-detail__tabs .pr-detail__status {
-    padding-top: 0;
-    grid-template-columns: 16px minmax(0, 1fr);
-    row-gap: var(--oct-space-3);
-  }
-
-  .pr-detail__tabs .pr-detail__group {
-    min-height: 0;
-  }
-
-  .pr-detail__tabs .pr-detail__group > .pr-detail__fact-icon {
-    align-self: center;
-    margin-block: 0;
-  }
-
-  .pr-detail__tabs .pr-detail__group > h2 {
-    line-height: max(24px, var(--oct-line-label));
-  }
-
-  .pr-detail__tabs .pr-detail__group > :not(h2, .pr-detail__fact-icon) {
-    grid-column: 2;
-    grid-row: auto;
-  }
-
-  .pr-detail__tabs .pr-detail__group > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
-    margin-block: 0;
-  }
-
-  .pr-detail__tabs .pr-detail__group > .pr-detail__link {
-    margin-block: 0;
-  }
 }
 
 /* A link-button inside a list already stands in the list's own 24px line. */
@@ -1425,14 +1169,8 @@
   background: transparent;
 }
 
-/* The switches are a section of their own: a rule with 16px either side sets
-   them apart from the comment count, which stood 24px above them with nothing
-   between (the count's 32px row already leaves 8px under its words). */
 .pr-detail__status .code-pr-review__switches {
   gap: var(--oct-space-1);
-  margin-top: var(--oct-space-2);
-  padding-top: var(--oct-space-4);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .pr-detail__status .code-pr-review__switch {
@@ -1461,10 +1199,21 @@
 
 /* ── Changes and Timeline ──────────────────────────────────────────── */
 
-.pr-detail__block {
-  display: grid;
-  gap: var(--oct-space-2);
-  margin-bottom: var(--oct-space-5);
+/* The lines run from edge to edge and with the page, each file under a bar that
+   stays while its lines pass: a diff scrolling in a box of its own showed 360px
+   of a pull request at a time. */
+.pr-detail__panel .code-pr-review__diff {
+  max-height: none;
+  margin-inline: calc(-1 * var(--oct-surface-gutter));
+  overflow: visible;
+}
+
+.pr-detail__diff {
+  margin-block-start: var(--oct-space-4);
+}
+
+.pr-detail__panel .page-section > .pr-detail__quiet {
+  padding-block-start: var(--oct-space-2);
 }
 
 .pr-detail__rows code {
@@ -1472,49 +1221,22 @@
   font-size: var(--oct-text-xs);
 }
 
+/* One column of entries: who and what they answered on a line, the words under
+   it. The room between two entries parts them. */
 .pr-detail__timeline {
-  position: relative;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4);
   margin-bottom: var(--oct-space-6);
-  padding-inline-start: var(--oct-space-5);
-  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 .pr-detail__timeline-item {
-  position: relative;
   display: grid;
-  gap: var(--oct-space-1);
-  padding-bottom: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.pr-detail__timeline-item:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.pr-detail__timeline-dot {
-  position: absolute;
-  top: var(--oct-space-2);
-  left: calc(-1 * var(--oct-space-5) - 4px);
-  width: 8px;
-  height: 8px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-meta);
-  box-shadow: 0 0 0 2px var(--octant-panel-opaque, var(--oct-bg));
-}
-
-.pr-detail__timeline-dot[data-tone="good"] {
-  background: var(--oct-pr-open);
-}
-
-.pr-detail__timeline-dot[data-tone="bad"] {
-  background: var(--oct-pr-closed);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .pr-comment {
   display: grid;
-  gap: var(--oct-space-2);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
   min-width: 0;
 }
 
@@ -1600,78 +1322,38 @@
   background: transparent;
 }
 
-/* Narrower than a pane that fits the column: the status column folds under the
-   title, and the content follows it. */
-@container pr-detail (max-width: 760px) {
+/* Narrower than a pane that fits the column: how it stands folds under the
+   subject, on Summary alone, and the words follow it. */
+@container pr-detail (max-width: 680px) {
   .pr-detail__body {
-    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "head"
-      "status"
+      "side"
       "content";
-    /* The page gutter, as the wide layout keeps: at 16px the merge card ran
-       8px past the edge every other page's content ends on. */
-    padding-inline: var(--oct-space-6);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(min-content, 1fr);
   }
 
-  /* Folded, the facts sit under the title, still one label and value grid. */
+  .pr-detail__side {
+    margin-block-end: var(--oct-space-4);
+    border-block: 1px solid var(--oct-hairline);
+    border-inline-start: 0;
+  }
+
   .pr-detail__status {
     position: static;
-    margin-bottom: var(--oct-space-3);
-    padding-bottom: var(--oct-space-3);
-    border-bottom: 1px solid var(--oct-hairline);
+    padding: var(--oct-space-3) var(--oct-surface-gutter);
   }
 
-  .pr-detail__readiness {
-    margin-bottom: var(--oct-space-3);
-    padding: var(--oct-space-4);
-  }
-
-  .pr-detail__body[data-passing] .pr-detail__readiness {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--oct-space-3) var(--oct-space-6);
-    padding: var(--oct-type-row-label) var(--oct-space-4);
-  }
-
-  .pr-detail__body[data-passing] .pr-detail__readiness > :is(h2, .pr-detail__merge) {
-    flex-basis: 100%;
-    margin: 0;
-  }
-
-  .pr-detail__body[data-passing] .pr-detail__readiness .pr-detail__line {
-    font-size: var(--oct-type-meta);
-  }
-
-  /* Folded, the status belongs to Summary; the other tabs open on their content. */
-  .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
+  .pr-detail__body:not([data-tab="summary"]) > .pr-detail__side {
     display: none;
   }
 
-  .pr-detail__bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-inline: var(--oct-space-6);
-  }
-}
-
-@container pr-detail (480px <= width <= 760px) {
-  .pr-detail__merge:has(> span) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .pr-detail__merge > .pr-detail__split {
-    width: min(100%, calc(10em + var(--oct-space-8) + 42px));
-    margin-inline-start: auto;
-  }
-}
-
-@container pr-detail (max-width: 760px) {
-  .pr-detail__tabs .pr-detail__body {
-    align-content: start;
+  /* The question takes a line of its own under the merge answer. */
+  .pr-detail__ask {
+    order: 1;
+    max-width: none;
+    flex: 1 0 100%;
   }
 }
 
@@ -1711,12 +1393,13 @@
   }
 }
 
-/* One surface for the title and its separate actions. The leading inset
-   follows the state glyph so stack lines still meet it. */
+/* One surface for the row and what stands on it: the row's button fills it, and
+   its facts and actions lie over the room the button keeps for them. */
 .pr-page__watch-row {
-  --pr-row-inset: calc(var(--oct-space-2) + 16px + var(--oct-space-2));
+  --pr-facts-w: 380px;
+  position: relative;
   min-width: 0;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
 }
 
 .pr-page__watch-row:hover {
@@ -1737,10 +1420,7 @@
 
 .pr-page__watch-row > .work-list__row[aria-pressed] {
   min-width: 0;
-  grid-template-areas:
-    "state title number"
-    ". meta meta";
-  column-gap: var(--oct-space-2);
+  grid-template-columns: 16px minmax(0, 1fr) var(--pr-facts-w) var(--work-list-age-w);
   background: transparent;
 }
 
@@ -1748,113 +1428,162 @@
   background: transparent;
 }
 
-.pr-page__watch-row .work-list__status-cell {
-  display: none;
-}
-
-/* With its chips under it the row ends 4px under its words, and those lines set
-   its height at every density. */
-.pr-page__watch-row:has(.pr-page__row-controls > :not(.pr-page__row-actions)) .work-list__row {
-  min-height: 0;
-  padding-bottom: var(--oct-space-1);
-}
-
-/* A row with no state chip (a draft) keeps its buttons at the end of its own
-   last line. On a line of their own, hidden at rest, they left a 50px gap
-   under the draft that no other row had. */
-.pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) {
-  margin-top: calc(-1 * round(2rem, 2px) - var(--oct-list-row-pad, var(--oct-space-2)));
+.pr-page__row-controls {
+  position: absolute;
+  inset: 0 var(--work-list-out);
   pointer-events: none;
 }
 
-.pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) > .pr-page__row-actions {
-  pointer-events: auto;
-}
-
-.pr-page__row-controls,
-.pr-page__row-actions {
-  display: flex;
-  flex-wrap: wrap;
+.pr-page__row-facts {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(var(--work-list-age-w) + var(--oct-space-4));
+  display: grid;
+  width: var(--pr-facts-w);
   align-items: center;
-  gap: var(--oct-space-1);
+  grid-template-areas: "checks review lines";
+  grid-template-columns: 132px 124px 92px;
+  column-gap: var(--oct-space-4);
+}
+
+.pr-page__fact {
+  display: inline-flex;
   min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+  white-space: nowrap;
 }
 
-.pr-page__row-controls {
-  padding: 0 var(--oct-space-2) var(--oct-list-row-pad, var(--oct-space-2)) var(--pr-row-inset);
+.pr-page__fact[data-fact="checks"] {
+  grid-area: checks;
 }
 
-.pr-page__row-actions {
-  justify-content: flex-end;
-  margin-inline-start: auto;
-  gap: 2px;
-  overflow-wrap: anywhere;
+.pr-page__fact[data-fact="review"] {
+  grid-area: review;
 }
 
-/* The checks control is a status chip that opens: the chip's height, fill and
-   corner, so "Checks passing" here and "Checks failing" beside it are one kind
-   of thing. As plain coloured text it read as a second style for one state. */
-.pr-page__row-controls .pr-checks-trigger {
-  min-height: 20px;
-  padding: 0 var(--oct-space-2);
-  border: 0;
-  background: var(--oct-fg-soft);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  white-space: normal;
-  text-align: start;
+.pr-page__fact[data-fact="lines"] {
+  grid-area: lines;
+  justify-self: end;
+  gap: var(--oct-space-1);
+  font-variant-numeric: tabular-nums;
 }
 
-.pr-page__row-controls .pr-checks-trigger[data-tone="positive"] {
-  color: var(--oct-pr-open);
-}
-
+/* The one thing that went wrong is in its colour; every other word is quiet. */
+.pr-page__fact[data-tone="negative"],
 .pr-page__row-controls .pr-checks-trigger[data-tone="negative"] {
   color: var(--oct-pr-closed);
 }
 
-.pr-page__row-controls .pr-checks-trigger[data-tone="progress"] {
-  color: var(--oct-in-progress);
+.pr-page__row-controls .pr-checks-trigger {
+  min-height: 24px;
+  gap: var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  padding: 0 var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  pointer-events: auto;
 }
 
 .pr-page__row-controls .pr-checks-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
   background: var(--oct-fill-2);
 }
 
-/* Reserve the controls even at rest. A watch needing action, a pin,
-   a menu in use and touch targets stay visible. */
+.pr-page__row-actions {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: calc(-1 * var(--oct-space-1));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: auto;
+  transform: translateY(-50%);
+}
+
+/* What a row offers stands over its lines and age, under the pointer and the
+   keyboard alone, so at rest every row ends on what it says and nothing moves
+   when the buttons come. */
 @media (hover: hover) {
-  .pr-page__watch-row:not(:hover, :focus-within, [data-selected="true"])
-    :is(.pr-page__row-more, .pr-page__row-pin, .pr-page__row-watch):not(
-      [data-pinned],
-      [data-watching],
-      [aria-expanded="true"]
-    ) {
-    opacity: var(--pr-action-opacity, 0);
+  .pr-page__watch-row:not(:hover, :focus-within, :has([aria-expanded="true"]))
+    .pr-page__row-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .pr-page__watch-row:is(:hover, :focus-within, :has([aria-expanded="true"])):has(
+      .pr-page__row-actions
+    )
+    :is(.work-list__age, .pr-page__fact[data-fact="lines"]) {
+    opacity: 0;
   }
 }
 
-@container pr-page (max-width: 649px) {
-  .pr-page__watch-row {
-    --pr-action-opacity: 1;
+/* A finger has no hover: the buttons keep a place of their own. */
+@media (hover: none) {
+  .pr-page__watch-row:has(.pr-page__row-actions) > .work-list__row[aria-pressed] {
+    padding-inline-end: 104px;
+  }
+
+  .pr-page__watch-row:has(.pr-page__row-actions) .pr-page__row-facts {
+    inset-inline-end: calc(var(--work-list-age-w) + var(--oct-space-4) + 92px);
   }
 }
 
-@container pull-requests (max-width: 320px) {
-  .pr-page__watch-row {
-    --pr-action-opacity: 1;
+/* In a column the row says one thing beside its name: what holds it up, or its
+   checks. It stands at the end of the second line, under the age. */
+@container work-list (max-width: 859px) {
+  .pr-page__watch-row > .work-list__row[aria-pressed] {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
   }
-  .pr-page__watch-row .work-list__meta {
-    flex-wrap: wrap;
-    row-gap: var(--oct-space-1);
-  }
-}
 
-.pr-page__watch-progress {
-  margin: 0;
-  padding: 0 var(--oct-space-2) var(--oct-list-row-pad, var(--oct-space-2)) var(--pr-row-inset);
-  color: var(--oct-muted);
-  overflow-wrap: anywhere;
+  .pr-page__watch-row:has([data-lead]) .work-list__meta {
+    max-width: calc(100% - 128px);
+  }
+
+  .pr-page__row-facts {
+    inset-block: auto var(--oct-list-row-pad, var(--oct-space-2));
+    inset-inline-end: 0;
+    display: flex;
+    width: auto;
+  }
+
+  .pr-page__fact:not([data-lead]) {
+    display: none;
+  }
+
+  .pr-page__row-controls .pr-checks-trigger {
+    min-height: 0;
+    margin-inline-end: calc(-1 * var(--oct-space-2));
+  }
+
+  @media (hover: hover) {
+    .pr-page__watch-row:is(:hover, :focus-within, :has([aria-expanded="true"])):has(
+        .pr-page__row-actions
+      )
+      > .work-list__row[aria-pressed] {
+      padding-inline-end: 108px;
+    }
+
+    .pr-page__watch-row:is(:hover, :focus-within):has(.pr-page__row-actions)
+      .pr-page__fact[data-fact="review"] {
+      opacity: 0;
+    }
+
+    .pr-page__watch-row:is(:hover, :focus-within, :has([aria-expanded="true"])):has(
+        .pr-page__row-actions
+      )
+      .pr-page__fact[data-fact="checks"] {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
 }
 
 /* The list of requests stands 16px above the rules that apply to every
@@ -1869,72 +1598,26 @@
   overflow-y: auto;
 }
 
-/* ── Scannable 2-line PR list rows, Pin toggle & collapsible categories ── */
-
-.pr-page__category-group {
-  display: grid;
-  min-width: 0;
-  gap: var(--oct-space-1);
-}
-
-.pr-page__category-trigger {
-  display: flex;
-  width: 100%;
-  min-height: var(--oct-space-7);
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-1);
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-meta);
-  list-style: none;
-  cursor: default;
-}
-
-.pr-page__category-trigger:hover {
-  background: var(--oct-wash-hover);
-  color: var(--oct-fg);
-}
-
-.pr-page__category-head {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
 /* ── Ask about this pull request bar ────────────────────────────────── */
 
-/* The bar sits under the scroller, not over it: the scroller ends where the
-   bar's strip starts, so no row or switch is ever behind it or peeks round
-   its ends. The scroller's foot fades as its head does. */
-.pr-detail__body[data-has-ask="true"] {
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black var(--oct-space-3),
-    black calc(100% - var(--oct-space-3)),
-    transparent
-  );
-}
-
+/* A field on the foot's line, the height of the button beside it. */
 .pr-detail__ask {
   display: flex;
-  flex: none;
-  justify-content: center;
-  padding: var(--oct-space-1) var(--oct-space-6) var(--oct-space-4);
-}
-
-.pr-detail__ask-form {
-  display: flex;
-  width: min(100%, 620px);
+  min-width: 0;
+  max-width: 100%;
+  height: max(var(--oct-rail-button-h), round(2rem, 2px));
+  max-width: 280px;
+  flex: 1 1 160px;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-float);
-  box-shadow: var(--octant-shadow-pop);
+  padding-inline: var(--oct-space-2) 2px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-control);
+}
+
+.pr-detail__ask:focus-within {
+  outline: 1px solid var(--oct-focus-edge, var(--oct-hairline-strong));
+  outline-offset: -1px;
 }
 
 .pr-detail__ask-icon {
@@ -1945,7 +1628,6 @@
 .pr-detail__ask-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: var(--oct-rail-button-h);
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
 }
@@ -1954,7 +1636,7 @@
   color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
-.pr-detail__ask-form > button[data-size="icon-sm"] {
+.pr-detail__ask > button {
   flex: none;
 }
 
@@ -2071,4 +1753,17 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Both are drawn by a fill alone, which is dropped here. */
+@media (forced-colors: active) {
+  .pr-detail__split,
+  .pr-detail__ask {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  .pr-detail__ask:focus-within {
+    outline: 2px solid Highlight;
+  }
 }
