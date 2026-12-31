@@ -3641,7 +3641,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                     ? undefined
                                     : { kind: "prompt", text: message.text }
                                   : FINISHED_OUTCOMES.has(turnHeaderOutcome(message.status))
-                                    ? { kind: "note", text: replyText }
+                                    ? { kind: "note", text: replyText, steps: activity?.rows }
                                     : undefined
                               }
                             >

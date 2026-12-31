@@ -307,6 +307,19 @@ describe("keeping a message's words", () => {
     });
   });
 
+  it("names a reply after its answer, not after a line on the way to it", async () => {
+    const onTheWay = "I'll read the test first.\n\n";
+    const text = `${onTheWay}The test is fixed. It read the clock twice.\n\nDone.`;
+    saveMenu({ kind: "note", text, steps: [{ replyBytes: onTheWay.length }] });
+    const { user, row } = await open("Save as note");
+    await user.click(row);
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+    expect(change.mock.calls[0]?.[0]).toMatchObject({
+      title: "The test is fixed. It read the clock twice.",
+      text,
+    });
+  });
+
   it("saves a masked text as it is shown", async () => {
     saveMenu(
       { kind: "prompt", text: "Write to Ada Lovelace today" },

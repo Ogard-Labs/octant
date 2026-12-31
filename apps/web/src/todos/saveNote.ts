@@ -6,12 +6,14 @@ export type SaveNoteOutcome =
   | { readonly status: "saved"; readonly title: string }
   | { readonly status: "not-saved"; readonly why: string };
 
-/** Keeps `text` under its own first line. The answer is in the host's words where it refuses. */
+/** Keeps `text` under its first line, or that of the part which names it. A refusal is in the host's words. */
 export async function saveNote(
   change: SavedNotes["change"],
-  note: { readonly kind: SavedNoteKind; readonly text: string },
+  note: { readonly kind: SavedNoteKind; readonly text: string; readonly named?: string },
 ): Promise<SaveNoteOutcome> {
-  const title = firstLineTitle(note.text, note.kind) || (note.kind === "note" ? "Note" : "Prompt");
+  const title =
+    firstLineTitle(note.named ?? note.text, note.kind) ||
+    (note.kind === "note" ? "Note" : "Prompt");
   const outcome = await change({
     kind: "add-saved-note",
     noteId: decodeSavedNoteId(crypto.randomUUID()),

@@ -28,6 +28,8 @@ export type TurnAction = OctantMenuItem;
 export interface TurnWords {
   readonly kind: SavedNoteKind;
   readonly text: string;
+  /** The steps a reply was written around, so its answer can be told from a line on the way. */
+  readonly steps?: ReadonlyArray<{ readonly replyBytes?: number | undefined }> | undefined;
 }
 
 /** Each action's glyph, by its value, so the three modes' menus cannot differ in one. */

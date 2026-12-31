@@ -4387,7 +4387,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                             }}
                             words={
                               FINISHED_OUTCOMES.has(turnHeaderOutcome(row.turn))
-                                ? { kind: "note", text: row.entry.text }
+                                ? { kind: "note", text: row.entry.text, steps: row.head?.toolSteps }
                                 : undefined
                             }
                           >

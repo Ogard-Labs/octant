@@ -3,6 +3,8 @@ import type { StableHostId } from "@octant/contracts/remote-access";
 import type { TodoProjectLink } from "@octant/contracts/todos";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
+import { ProjectMark } from "../projects/ProjectMark";
+import { MessageSquare } from "../ui/icons";
 import type { TodoProjectSource } from "./todoListModel";
 import type { TodoStartTarget } from "./todoThreadModel";
 
@@ -80,10 +82,19 @@ export function StartControl(props: {
       : `project:${target.hostId ?? String(props.hostId)}:${target.projectId}`;
   return (
     <OctantMenu
-      items={targets.map((target) => ({
-        label: target.kind === THREAD_ROUTE.text ? "No Project" : target.name,
-        value: valueOf(target),
-      }))}
+      items={targets.map((target) =>
+        target.kind === THREAD_ROUTE.text
+          ? {
+              icon: <MessageSquare aria-hidden="true" size={16} />,
+              label: "No Project",
+              value: valueOf(target),
+            }
+          : {
+              icon: <ProjectMark name={target.name} projectId={target.projectId} />,
+              label: target.name,
+              value: valueOf(target),
+            },
+      )}
       onValueChange={(value) => {
         const target = targets.find((entry) => valueOf(entry) === value);
         if (target !== undefined) props.onStart(target);

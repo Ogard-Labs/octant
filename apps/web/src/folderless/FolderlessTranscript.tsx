@@ -895,7 +895,11 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                     actions={replyActions}
                     label="Reply actions"
                     onAction={onAction}
-                    words={words === undefined ? undefined : { kind: "note", text: words }}
+                    words={
+                      words === undefined
+                        ? undefined
+                        : { kind: "note", text: words, steps: attempt.toolSteps }
+                    }
                   >
                     <AttemptBlock
                       readOnly={props.readOnly === true}

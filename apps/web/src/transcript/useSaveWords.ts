@@ -1,5 +1,6 @@
 import { SAVED_NOTE_TEXT_MAX_CHARACTERS } from "@octant/contracts/saved-notes";
 import { resolveFolderlessMessageParts } from "@octant/domain/folderless-message-parts";
+import { replySections } from "@octant/domain/reply-sections";
 import { useContext } from "react";
 import { couldNot, WindowNoticeContext } from "../shell/windowNotice";
 import { NOTE_TOO_LONG, useNoteSaving } from "../todos/useNoteSaving";
@@ -13,6 +14,15 @@ function proseOf(body: string): string {
     .join("\n\n");
 }
 
+/** The most a reply says between two steps: its answer, where the first line is often one on the way. */
+function fullestPart({ steps, text }: TurnWords): string {
+  if (steps === undefined || steps.length === 0) return text;
+  return replySections(text, steps).reduce(
+    (most, section) => (section.text.length > most.length ? section.text : most),
+    "",
+  );
+}
+
 /** Save as prompt or Save as note for one message, where this window has a list to save to. */
 export function useSaveWords(
   words: TurnWords | undefined,
@@ -23,8 +33,8 @@ export function useSaveWords(
   if (saving === undefined || words === undefined || words.text.trim() === "") return undefined;
   const { kind } = words;
   // As the transcript shows it: what is masked there is never saved as it was.
-  const shown = () => {
-    const text = kind === "note" ? proseOf(words.text) : words.text;
+  const shown = (said = words.text) => {
+    const text = kind === "note" ? proseOf(said) : said;
     return mask === undefined ? text : mask(text);
   };
   // Showing only takes away, so a short message is not read for this.
@@ -38,7 +48,11 @@ export function useSaveWords(
     try {
       // Loaded with the first message saved: most windows never save one.
       const { saveNote } = await import("../todos/saveNote");
-      const outcome = await saveNote(saving.change, { kind, text });
+      const outcome = await saveNote(saving.change, {
+        kind,
+        text,
+        named: shown(fullestPart(words)),
+      });
       if (outcome.status === "saved") {
         say?.({ title: `Saved to your ${kind}s`, detail: outcome.title, tone: "success" });
         return;
