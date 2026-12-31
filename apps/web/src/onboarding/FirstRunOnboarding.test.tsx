@@ -24,7 +24,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectHub, connectStatus, signedInAs } from "../connect/connectHub.test-support";
 import { HostPlatformContext } from "../platform";
 import type { DataFolderState } from "../shell/hostBridge";
-import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { FirstRunOnboarding, type FirstRunOnboardingProps } from "./FirstRunOnboarding";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { summarizeFirstRunReadiness } from "./firstRunReadinessModel";
@@ -172,6 +171,13 @@ async function openHandoff(user: ReturnType<typeof userEvent.setup>) {
   await user.click(railStep("First thread"));
 }
 
+/** What a first thread does not need stands on a page behind the last step. */
+async function openOptional(user: ReturnType<typeof userEvent.setup>) {
+  await openHandoff(user);
+  await user.click(screen.getByRole("button", { name: "Optional setup" }));
+  return screen.getByRole("region", { name: "Optional setup" });
+}
+
 const offInstance: ProviderInstance = {
   ...instance,
   id: "22222222-2222-4222-8222-222222222222" as ProviderInstanceId,
@@ -199,7 +205,6 @@ describe("FirstRunOnboarding", () => {
     const view = mount(readyHandoff());
     await openHandoff(user);
     expect(screen.getByText(/Start with a draft\. Nothing is sent/)).toBeVisible();
-    await user.click(screen.getByText("Choose a first message"));
     const choices = screen.getByRole("group", { name: "First message for octant" });
     expect(within(choices).getAllByRole("button")).toHaveLength(3);
     await user.click(within(choices).getByRole("button", { name: "Map the codebase" }));
@@ -214,14 +219,61 @@ describe("FirstRunOnboarding", () => {
     );
   });
 
+  it("starts from the message box: a person's own words go with them, whichever Project they pick", async () => {
+    const user = userEvent.setup();
+    const view = mount({ ...readyHandoff(), allowNoProject: true });
+    const box = () => screen.getByRole("textbox", { name: "First message" });
+    await user.type(box(), "Fix the login{Shift>}{Enter}{/Shift}and test it");
+    expect(view.controller.complete).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Change Project" }));
+    await user.click(screen.getByRole("radio", { name: "octant" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(box()).toHaveValue("Fix the login\nand test it");
+    // A suggestion never writes over them.
+    expect(screen.queryByRole("group", { name: "First message for octant" })).toBeNull();
+
+    await user.type(box(), "{Enter}");
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledExactlyOnceWith({
+        mode: "code",
+        projectId: checkoutProjectId,
+        prompt: "Fix the login\nand test it",
+      }),
+    );
+  });
+
+  it("takes the words along where there is no Project", async () => {
+    const user = userEvent.setup();
+    const view = mount({ ...readyHandoff(), projects: [], allowNoProject: true });
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Say hello{Enter}");
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({
+        mode: "code",
+        projectId: undefined,
+        prompt: "Say hello",
+      }),
+    );
+  });
+
+  it("goes to Optional setup and back without answering anything", async () => {
+    const user = userEvent.setup();
+    const view = mount(readyHandoff());
+    await openOptional(user);
+    await headingFocused("Optional setup");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await headingFocused("Your first thread");
+    expect(view.controller.complete).not.toHaveBeenCalled();
+    expect(view.controller.skip).not.toHaveBeenCalled();
+  });
+
   it("honours clearing a task while the last setup answer is saving", async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<boolean>();
     const view = mount({ ...readyHandoff(), onSetProviderEnabled: () => pending.promise });
     await user.click(railStep("Providers"));
-    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
+    await user.click(screen.getByRole("switch", { name: "Spare Ollama" }));
     await openHandoff(user);
-    await user.click(screen.getByText("Choose a first message"));
     const task = screen.getByRole("button", { name: "Map the codebase" });
     await user.click(task);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
@@ -239,7 +291,6 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const view = mount(readyHandoff());
     await openHandoff(user);
-    await user.click(screen.getByText("Choose a first message"));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     const replacement = {
       ...codeProject,
@@ -281,19 +332,16 @@ describe("FirstRunOnboarding", () => {
     expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
     expect(helpers.current).not.toHaveBeenCalled();
     expect(memory.read).not.toHaveBeenCalled();
-    await openHandoff(user);
+    const optional = await openOptional(user);
     expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
-    expect(screen.getByLabelText("Computer use status")).toBeVisible();
     expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
     expect(screen.getByRole("button", { name: "Start a thread" })).toBeVisible();
-    const optional = screen.getByRole("region", { name: "Optional setup" });
     expect(within(optional).getByLabelText("Computer use status")).toBeVisible();
     await user.click(within(optional).getByText("Memory and capabilities"));
     expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
     expect(screen.getByLabelText("Explore capabilities")).toBeVisible();
     expect(helpers.current).toHaveBeenCalledOnce();
     expect(memory.read).toHaveBeenCalledOnce();
-    expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
     expect(railStep("First thread")).toHaveAttribute("aria-current", "page");
     await user.click(screen.getByRole("button", { name: "Person memory" }));
     await user.click(screen.getByRole("button", { name: "Review memory settings" }));
@@ -303,7 +351,7 @@ describe("FirstRunOnboarding", () => {
     expect(view.controller.skip).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
     expect(screen.getByLabelText("Computer use status")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Your first thread" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Optional setup" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
     expect(helpers.update).not.toHaveBeenCalled();
@@ -342,7 +390,7 @@ describe("FirstRunOnboarding", () => {
     };
     const paired = mount({ ...readyHandoff(), connect: { ...connect, bridge: hub as never } });
     await openHandoff(user);
-    expect(screen.queryByRole("region", { name: "Your other devices" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set up Octant Connect" })).toBeNull();
     paired.unmount();
 
     const existing = mount({
@@ -350,10 +398,10 @@ describe("FirstRunOnboarding", () => {
       connect: { ...connect, bridge: { ...hub, ...local } as never },
     });
     await openHandoff(user);
-    const devices = screen.getByRole("region", { name: "Your other devices" });
     // Left alone, it asks nothing of anyone.
     expect(operations).toEqual([]);
-    await user.click(within(devices).getByRole("button", { name: "Set up Octant Connect" }));
+    await user.click(screen.getByRole("button", { name: "Set up Octant Connect" }));
+    const devices = screen.getByRole("region", { name: "Your other devices" });
     expect(await within(devices).findByText("ada@example.com")).toBeVisible();
     expect(devices).toContainElement(document.activeElement as HTMLElement);
     await user.click(within(devices).getByRole("switch", { name: "Sync my profile" }));
@@ -366,9 +414,9 @@ describe("FirstRunOnboarding", () => {
       connect: { ...connect, bridge: { ...fresh.hub, ...local } as never },
     });
     await openHandoff(user);
-    const setup = screen.getByRole("region", { name: "Your other devices" });
     expect(fresh.operations).toEqual([]);
-    await user.click(within(setup).getByRole("button", { name: "Set up Octant Connect" }));
+    await user.click(screen.getByRole("button", { name: "Set up Octant Connect" }));
+    const setup = screen.getByRole("region", { name: "Your other devices" });
     expect(await within(setup).findByRole("button", { name: "Octant Cloud" })).toBeVisible();
     expect(within(setup).queryByLabelText("Email address")).toBeNull();
     await user.click(within(setup).getByRole("button", { name: "Use your own Connect" }));
@@ -394,9 +442,7 @@ describe("FirstRunOnboarding", () => {
         moveDataFolder,
       },
     });
-    await openHandoff(user);
-
-    const optional = screen.getByRole("region", { name: "Optional setup" });
+    const optional = await openOptional(user);
     await user.click(await within(optional).findByText("Data folder"));
     // The path is cut in the middle, so it is two runs of text under one title.
     expect(within(optional).getByTitle(current)).toHaveTextContent(
@@ -439,7 +485,7 @@ describe("FirstRunOnboarding", () => {
         ...readyHandoff(),
         ...(read === undefined ? {} : { dataFolder: { readDataFolder: read } }),
       });
-      await openHandoff(user);
+      await openOptional(user);
       if (read !== undefined) await waitFor(() => expect(read).toHaveBeenCalledOnce());
       await act(async () => undefined);
       expect(
@@ -465,7 +511,7 @@ describe("FirstRunOnboarding", () => {
         chooseDataFolder: async () => ({ kind: "refused", reason: "no-permissions" }),
       },
     });
-    await openHandoff(user);
+    await openOptional(user);
     const optional = () => screen.getByRole("region", { name: "Optional setup" });
     await user.click(await within(optional()).findByText("Data folder"));
     expect(
@@ -488,7 +534,7 @@ describe("FirstRunOnboarding", () => {
     expect(within(optional()).getByRole("button", { name: "Move…" })).toBeVisible();
   });
 
-  it("reopens at Your first thread with the data folder open after a move", async () => {
+  it("reopens at Optional setup with the data folder open after a move", async () => {
     const user = userEvent.setup();
     const current = "/Volumes/Data/Octant Data";
     mount({
@@ -503,7 +549,7 @@ describe("FirstRunOnboarding", () => {
       },
     });
 
-    expect(await screen.findByRole("heading", { name: "Your first thread" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Optional setup" })).toBeVisible();
     const optional = screen.getByRole("region", { name: "Optional setup" });
     expect(within(optional).getByTitle(current)).toBeVisible();
     // The rail still opens every step.
@@ -592,7 +638,7 @@ describe("FirstRunOnboarding", () => {
         },
       },
     });
-    await openHandoff(user);
+    await openOptional(user);
     expect(screen.getByLabelText("Computer use status")).toHaveTextContent("Off");
     // Computer use opens like every other optional answer: its row is a fold.
     await user.click(screen.getByText("Computer use", { selector: ".setfold__title" }));
@@ -650,7 +696,7 @@ describe("FirstRunOnboarding", () => {
         onSettingsChange: vi.fn(async () => true),
       },
     });
-    expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Optional setup" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up Computer use" })).toBeVisible();
     expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
     expect(screen.getByRole("button", { name: "Skip for now" })).toBeVisible();
@@ -677,9 +723,9 @@ describe("FirstRunOnboarding", () => {
     );
     const user = userEvent.setup();
     await user.tab();
-    expect(screen.getByText("How providers work", { selector: "summary" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "How it works" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Set up a provider" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Manage Ollama in Settings" })).toHaveFocus();
   });
 
   it("uses a ready agent without a saved model, folder, permission grant or import", async () => {
@@ -694,8 +740,8 @@ describe("FirstRunOnboarding", () => {
     });
 
     expect(screen.getByText("No Project")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Ready to start" })).toBeVisible();
-    expect(screen.queryByText("Choose a first message")).toBeNull();
+    expect(screen.getByRole("list", { name: "Ready to start" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: /^First message for/ })).toBeNull();
     expect(screen.queryByText(/Step [0-9]+ of/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
@@ -733,17 +779,12 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const view = mount({ ...readyHandoff(), allowNoProject: true });
     await user.click(screen.getByRole("button", { name: "Change Project" }));
-    expect(screen.getByRole("button", { name: "No Project" })).toBeDisabled();
-    await chooseSelectFieldOption(
-      user,
-      screen.getByRole("combobox", { name: "First thread folder" }),
-      "octant",
-    );
+    expect(screen.getByRole("radio", { name: "No Project" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "octant" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    await user.click(screen.getByText("Choose a first message"));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     await user.click(railStep("Project"));
-    await user.click(screen.getByRole("button", { name: "Use No Project" }));
+    await user.click(screen.getByRole("radio", { name: "No Project" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByText("No Project")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
@@ -804,8 +845,7 @@ describe("FirstRunOnboarding", () => {
       workModelGroups: groupsFor([readyModel()]),
     });
     await user.click(railStep("Project"));
-    await user.click(screen.getByRole("combobox", { name: "First thread folder" }));
-    await user.click(await screen.findByRole("option", { name: "Notes" }));
+    await user.click(screen.getByRole("radio", { name: "Notes" }));
     await user.click(railStep("Model"));
     await user.click(screen.getByRole("option", { name: /Llama Test/ }));
     expect(props.onSelectModel).toHaveBeenCalledWith("work", {
@@ -819,20 +859,6 @@ describe("FirstRunOnboarding", () => {
     );
   });
 
-  it("closes the open folder list on Escape and stays in setup", async () => {
-    const user = userEvent.setup();
-    const props = mount(readyHandoff());
-    await user.click(railStep("Project"));
-    await user.click(screen.getByRole("combobox", { name: "First thread folder" }));
-    await screen.findByRole("option", { name: codeProject.name });
-
-    await user.keyboard("{Escape}");
-
-    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
-    expect(screen.getByRole("combobox", { name: "First thread folder" })).toBeVisible();
-    expect(props.controller.skip).not.toHaveBeenCalled();
-  });
-
   it("excludes existing Work folders when Work is turned off", async () => {
     const user = userEvent.setup();
     const props = mount({
@@ -842,7 +868,7 @@ describe("FirstRunOnboarding", () => {
 
     await user.click(railStep("Project"));
 
-    expect(screen.queryByRole("combobox", { name: "First thread folder" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "First thread folder" })).toBeNull();
     expect(screen.queryByText("Notes")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
@@ -859,7 +885,7 @@ describe("FirstRunOnboarding", () => {
     // arrives as one more row from the host.
     props.rerender({ projects: [codeProject, { ...codeProject, id: chosenId, name: "site" }] });
 
-    expect(screen.getByRole("combobox", { name: "First thread folder" })).toHaveTextContent("site");
+    expect(screen.getByRole("radio", { name: "site" })).toBeChecked();
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
@@ -886,11 +912,7 @@ describe("FirstRunOnboarding", () => {
     const props = mount();
     expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
     expect(screen.getByText(/One is enough/)).toBeVisible();
-    // Setting a provider up leads until one is ready; then Continue does.
-    expect(screen.getByRole("button", { name: "Set up a provider" })).toHaveAttribute(
-      "data-variant",
-      "default",
-    );
+    // Going on without a provider is never the step's lead.
     expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
       "data-variant",
       "secondary",
@@ -954,7 +976,7 @@ describe("FirstRunOnboarding", () => {
     const props = mount({ ...readyHandoff(), onSetProviderEnabled });
 
     await user.click(railStep("Providers"));
-    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
+    await user.click(screen.getByRole("switch", { name: "Spare Ollama" }));
     expect(onSetProviderEnabled).toHaveBeenCalledWith(offInstance.id, true);
 
     await openHandoff(user);
@@ -1062,7 +1084,7 @@ describe("FirstRunOnboarding", () => {
     const props = mount({ ...readyHandoff(), onSelectModel, onSetProviderEnabled });
 
     await user.click(railStep("Providers"));
-    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
+    await user.click(screen.getByRole("switch", { name: "Spare Ollama" }));
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
@@ -1083,7 +1105,8 @@ describe("FirstRunOnboarding", () => {
 
     expect(railStep("First thread")).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("octant")).toBeVisible();
-    expect(screen.getByText("Llama Test on Ollama, for your first thread")).toBeVisible();
+    expect(screen.getByText("Llama Test")).toBeVisible();
+    expect(screen.getByText("Ollama")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
@@ -1210,7 +1233,8 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => true, onSetDefaultMode });
 
-    expect(screen.getByText("Auto: the provider's own reviewer approves")).toBeVisible();
+    expect(screen.getByText("Auto")).toBeVisible();
+    expect(screen.getByText(/provider's own reviewer/)).toBeVisible();
     const modes = await openAccess(user);
     expect(within(modes).getByRole("menuitemradio", { name: /Auto/ })).toHaveAttribute(
       "aria-checked",
@@ -1235,7 +1259,7 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => false, onSetDefaultMode });
 
-    expect(screen.getByText("Ask first: you approve commands and edits")).toBeVisible();
+    expect(screen.getByText("You approve commands and edits")).toBeVisible();
     const modes = await openAccess(user);
     const auto = within(modes).getByRole("menuitemradio", { name: /Auto/ });
     expect(auto).toHaveAttribute("aria-disabled", "true");
@@ -1249,15 +1273,13 @@ describe("FirstRunOnboarding", () => {
     await user.click(within(modes).getByRole("menuitemradio", { name: /Accept edits/ }));
 
     expect(onSetDefaultMode).toHaveBeenLastCalledWith("accept-edits");
-    expect(
-      screen.getByText("Accept edits: edits go through, asks before some commands"),
-    ).toBeVisible();
+    expect(screen.getByText("Accept edits")).toBeVisible();
   });
 
   it("lists access as a row of what a thread needs, after Project and Model", () => {
     mount({ ...readyHandoff(), onSetDefaultMode: vi.fn(async () => true) });
 
-    const group = screen.getByRole("region", { name: "Ready to start" });
+    const group = screen.getByRole("list", { name: "Ready to start" });
     expect(
       within(group)
         .getAllByRole("button", { name: /^Change / })
@@ -1305,7 +1327,7 @@ describe("FirstRunOnboarding", () => {
     await user.click(within(warning).getByRole("button", { name: "Cancel" }));
 
     expect(onSetDefaultMode).not.toHaveBeenCalled();
-    expect(screen.getByText("Ask first: you approve commands and edits")).toBeVisible();
+    expect(screen.getByText("You approve commands and edits")).toBeVisible();
   });
 
   it("ticks what is ready in the rail, marks the open step and says both", async () => {
@@ -1371,15 +1393,15 @@ describe("FirstRunOnboarding", () => {
 
     await openHandoff(user);
     expect(
-      screen.getByRole("heading", { name: "Needs a provider, a Project, and a model" }),
+      screen.getByRole("list", { name: "Needs a provider, a Project, and a model" }),
     ).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Ready to start" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Ready to start" })).toBeNull();
 
     missing.rerender({ projects: [codeProject] });
-    expect(screen.getByRole("heading", { name: "Needs a provider and a model" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Needs a provider and a model" })).toBeVisible();
 
     missing.rerender(readyHandoff());
-    expect(screen.getByRole("heading", { name: "Ready to start" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Ready to start" })).toBeVisible();
   });
 
   it("does not start a task or fabricate readiness when first run is skipped", async () => {
@@ -1508,7 +1530,7 @@ describe("FirstRunOnboarding", () => {
     await openHandoff(user);
 
     expect(screen.getByText("No provider is ready yet")).toBeVisible();
-    expect(screen.getByText(/Your first thread needs these/)).toBeVisible();
+    expect(screen.getByText(/^Needs a provider, a Project, and a model\./)).toBeVisible();
     expect(screen.queryByText(/Skip setup to/)).toBeNull();
     expect(screen.getByText("No folder selected yet.")).toBeVisible();
     expect(screen.getByText("No model available for this thread yet.")).toBeVisible();
@@ -1711,11 +1733,8 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const user = userEvent.setup();
     const { client, list, importSessions } = fakeClient();
     const view = mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
-
-    const optional = screen.getByRole("region", { name: "Optional setup" });
+    const optional = await openOptional(user);
     expect(within(optional).getByText("Bring in past sessions")).toBeVisible();
-    expect(within(optional).queryByText("Choose a first message")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
     expect(list).not.toHaveBeenCalled();
@@ -1726,7 +1745,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const user = userEvent.setup();
     const { client, list, importSessions } = fakeClient();
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     const memory = screen.getByText("Memory");
@@ -1743,7 +1762,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const user = userEvent.setup();
     const { client, list, importSessions } = fakeClient();
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
 
     await screen.findByRole("checkbox", { name: "Fix the login" });
@@ -1792,7 +1811,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
         }),
     );
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     await user.click(screen.getByRole("button", { name: "Import 1 session" }));
@@ -1818,7 +1837,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       ],
     });
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
@@ -1852,7 +1871,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const { client, importSessions } = fakeClient();
     importSessions.mockRejectedValue(new Error("offline"));
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     await user.click(screen.getByRole("button", { name: "Import 1 session" }));
@@ -1878,7 +1897,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       projects: [],
     });
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     expect(
       await screen.findByText(/Claude Code: Choose a Code model for this provider first\./),
@@ -1918,7 +1937,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       message: "Refresh the session list.",
     });
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Read Work" }));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
@@ -1940,7 +1959,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const user = userEvent.setup();
     const { client, list } = fakeClient();
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
 
@@ -1963,7 +1982,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const user = userEvent.setup();
     const { client, list } = fakeClient();
     mount({ ...readyHandoff(), sessionImport: client });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await screen.findByRole("checkbox", { name: "Fix the login" });
     await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
@@ -1994,7 +2013,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const view = mount({ ...readyHandoff(), sessionImport: client });
     // The folder chosen through Project create arrives while first run waits.
     view.rerender({ projects: [codeProject, added] });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
 
     expect(await screen.findByRole("checkbox", { name: "Fix the login" })).toBeVisible();
@@ -2010,7 +2029,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       ...readyHandoff(),
       sessionImport: { ...client, bindProject: vi.fn(async () => false) },
     });
-    await openHandoff(user);
+    await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
 
     expect(await screen.findByText(/Could not open octant in this window/)).toBeVisible();
@@ -2020,7 +2039,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
   it("offers no step when the host gave this window no way to import", async () => {
     const user = userEvent.setup();
     mount(readyHandoff());
-    await openHandoff(user);
+    await openOptional(user);
     expect(screen.queryByText("Bring in past sessions")).toBeNull();
   });
 });

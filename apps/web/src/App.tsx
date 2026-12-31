@@ -1525,6 +1525,14 @@ function LaunchedShell(
           },
     [resolvedAppBackground],
   );
+  // The first start's picture is the person's own landscape, wherever it stands.
+  const firstRunScenery = useMemo(
+    () =>
+      resolvedAppBackground?.landscape === undefined
+        ? undefined
+        : { landscape: resolvedAppBackground.landscape, effect: resolvedAppBackground.effect },
+    [resolvedAppBackground],
+  );
   // Any other ground is drawn in one place: under each start screen when its
   // scope is the welcome, or once under the whole shell when it is everywhere.
   const welcomeBackdrop = useMemo(
@@ -10448,7 +10456,12 @@ function LaunchedShell(
   function openNewThreadIn(
     mode: ThreadRoute,
     projectId: ProjectId | undefined,
-    start?: { readonly takeIn?: SavedComposerDraft; readonly coordinator?: boolean },
+    start?: {
+      readonly takeIn?: SavedComposerDraft;
+      readonly coordinator?: boolean;
+      /** Words written before the draft opened, for a draft with no Project. */
+      readonly prompt?: string | undefined;
+    },
   ) {
     const takeIn = start?.takeIn;
     setNewThreadProjectList(undefined);
@@ -10468,6 +10481,7 @@ function LaunchedShell(
       setDraftError(undefined, mode);
       setDraftPendingMessage(undefined, mode);
       setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      if (start?.prompt !== undefined) newTaskDrafts.write(newThreadDraftScope(mode), start.prompt);
       void controller.openDraftThread(
         mode,
         undefined,
@@ -13895,6 +13909,7 @@ function LaunchedShell(
                 ? {}
                 : { windowCapability: props.projectWindowCapability })}
               firstRun={{
+                scenery: firstRunScenery,
                 appearance: {
                   theme: themeController,
                   onImport: () =>
@@ -13982,7 +13997,7 @@ function LaunchedShell(
                 onCreateProject: (mode) => openProjectCreate(mode),
                 onStartThread: ({ mode, projectId, prompt }) => {
                   if (projectId === undefined) {
-                    openNewThreadIn(mode, undefined);
+                    openNewThreadIn(mode, undefined, { prompt });
                     return;
                   }
                   const project = firstRunProjects.find(

@@ -500,6 +500,7 @@ export const DIALOG_WIDTH_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   [".canvas-design-player", "a design played over the whole window"],
   [".image-preview-dialog", "a picture as large as the window allows"],
   [".design-studio-dialog", "a workspace of its own over the window"],
+  [".first-run", "the welcome: its landscape stands beside a step of the usual width"],
 ]);
 /** A dialog's own class: the popup's, or one a dialog family names itself by. */
 const DIALOG_CLASS = /\.octant-dialog__popup(?![\w-])|\.[a-z][\w-]*-dialog(?![\w-])/;

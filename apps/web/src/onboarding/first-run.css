@@ -1,28 +1,29 @@
-/* The rail stays in the dialog's left margin. In a narrow window it
-   scrolls with the answers to leave room for navigation and save failures. */
+/* The first start: one panel, its left side a picture in dots that thins out
+   into the page, its right side one step at a time. The panel keeps its size, so
+   nothing moves under the pointer from step to step. */
 .octant-dialog__popup.first-run {
-  --setup-secondary: color-mix(
-    in srgb,
-    var(--octant-text-secondary) 70%,
-    var(--octant-text-primary)
-  );
-  --octant-dialog-width: var(--oct-dialog-lg);
-  --octant-dialog-height: min(92dvh, 44.5rem);
-  --setup-inset: var(--oct-space-8);
-  --setup-rail-width: 15.5rem;
+  --octant-dialog-width: 1040px;
+  --octant-dialog-height: 600px;
+  --first-run-start: 36px;
+  --first-run-end: 44px;
   container: first-run / inline-size;
-  display: flex;
-  flex-direction: column;
-  /* Borrow up to 12px from each outer gutter before wrapping the footer. */
   min-inline-size: min(19rem, calc(100vw - 24px));
-  /* One height on every step, what Providers takes with its five rows, its
-     content from the top and the body scrolling: as tall as each step, the
-     dialog grew at every Continue and the footer, with Continue, jumped down
-     under the pointer. Any taller, the first step ended in an empty band. */
   block-size: min(var(--octant-dialog-height), 100dvh - 48px);
   padding: 0;
   overflow-y: auto;
   background: var(--octant-float);
+}
+
+/* With its picture over it the page needs the height the picture takes. */
+@media (width < 948px) {
+  .octant-dialog__popup.first-run {
+    --octant-dialog-height: 720px;
+  }
+}
+
+/* Behind it stands the start screen's landscape, without the screen's own box. */
+html[data-octant-first-run] .welcome {
+  visibility: hidden;
 }
 
 /* Show a single set of steps and actions while adding an account. */
@@ -30,12 +31,96 @@
   visibility: hidden;
 }
 
+.first-run__frame {
+  display: flex;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.first-run__side {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  inline-size: 400px;
+  padding: var(--oct-space-8) var(--oct-space-8) var(--oct-space-6);
+  overflow: hidden;
+  color: var(--oct-fg-strong);
+  /* Its own layer, so the picture lies under the words and over the panel. */
+  isolation: isolate;
+}
+
+.first-run__picture {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto auto 0;
+  max-width: none;
+  image-rendering: pixelated;
+}
+
+.first-run__title {
+  display: grid;
+  gap: var(--oct-space-4);
+  margin: 0;
+  color: inherit;
+  font: var(--oct-weight-strong) var(--oct-text-title) / 34px var(--oct-font-display);
+  letter-spacing: var(--oct-tracking-snug);
+}
+
+.first-run__title > svg {
+  fill: currentColor;
+}
+
+.first-run__title > span > span {
+  display: block;
+}
+
+.first-run__steps {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.first-run__step-link {
+  gap: var(--oct-space-2);
+  block-size: 28px;
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+  padding-inline: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  color: inherit;
+  font-weight: var(--oct-weight-regular);
+}
+
+.first-run__step-link .status-mark {
+  color: inherit;
+}
+
+.first-run__step-link[aria-current] {
+  font-weight: var(--oct-weight-strong);
+}
+
+.first-run__step-link:hover {
+  background: var(--oct-fill-3);
+}
+
+.first-run__main {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
 .first-run__body {
   flex: 1 1 auto;
-  min-height: min(100%, 8rem);
+  min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-padding-block: var(--oct-space-4);
+  scroll-padding-block: var(--oct-space-6);
   container-type: scroll-state;
 }
 
@@ -46,556 +131,217 @@
   }
 }
 
-/* More below: the last 16px fade into a hairline over the footer. The line
-   alone cut through a half-shown row as if the list ended there. */
+/* More below or above: the words fade out at that edge and are never cut. */
 @container scroll-state(scrollable: bottom) {
   .first-run__body::after {
     content: "";
     display: block;
     position: sticky;
+    z-index: 1;
     inset-block-end: 0;
-    block-size: var(--oct-space-4);
-    margin-block-start: calc(-1 * var(--oct-space-4));
-    margin-inline-start: var(--setup-rail-width);
-    border-block-end: 1px solid var(--oct-hairline);
+    block-size: var(--oct-space-6);
+    margin: calc(-1 * var(--oct-space-6)) 1px 0;
     background: linear-gradient(transparent, var(--octant-float));
     pointer-events: none;
   }
 }
 
-/* Scrolled down: the first 16px fade out under the card's top edge, as the
-   last fade in over the footer; the words ran up to the edge and were cut. */
 @container scroll-state(scrollable: top) {
   .first-run__body::before {
     content: "";
     display: block;
     position: sticky;
-    z-index: 1;
+    z-index: 2;
     inset-block-start: 0;
-    block-size: var(--oct-space-4);
-    margin-block-end: calc(-1 * var(--oct-space-4));
-    margin-inline-start: var(--setup-rail-width);
+    block-size: var(--oct-space-6);
+    margin: 0 1px calc(-1 * var(--oct-space-6));
     background: linear-gradient(var(--octant-float), transparent);
     pointer-events: none;
   }
 }
 
-.first-run__rail {
-  position: absolute;
-  inset: 0 auto 0 0;
-  inline-size: var(--setup-rail-width);
+.first-run__panel {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-8);
-  padding: var(--oct-space-8) var(--oct-space-3) 0;
-  /* The one place Octant introduces itself, so its own colour stands here: it
-     rises from the foot, behind the lines, and is gone before the steps. */
-  background:
-    linear-gradient(to top, var(--oct-accent-tint), transparent 60%), var(--oct-settings-card-fill);
-  border-inline-end: 1px solid var(--oct-hairline);
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.first-run__title {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  padding-inline: var(--oct-space-3);
-  margin: 0;
-  font: var(--oct-weight-strong) var(--oct-text-xl) / 1.12 var(--oct-font-display);
-  color: var(--oct-fg);
-}
-
-/* The mark as the app's icon wears it, on Octant's colour. */
-.first-run__mark {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-accent);
-  color: var(--oct-accent-on);
-}
-
-.first-run__mark > svg {
-  fill: currentColor;
-}
-
-.first-run__welcome {
-  display: block;
-  color: var(--setup-secondary);
-  font: var(--oct-weight-medium) var(--oct-text-xs) / var(--oct-line-detail) var(--oct-font-display);
-  letter-spacing: normal;
-}
-
-.first-run__rail-list {
-  display: grid;
-  gap: var(--oct-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.first-run__rail-step {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-3);
-  inline-size: 100%;
-  block-size: 40px;
-  padding-inline: var(--oct-space-2);
-}
-
-.first-run__rail-marker {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 24px;
-  block-size: 24px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fill-4);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-medium);
-}
-
-.first-run__rail-step[data-progress="current"] .first-run__rail-marker {
-  background: var(--oct-accent);
-  color: var(--oct-accent-on);
-}
-
-/* Ready: the tick alone, on the rail's own ground, so the filled disc is only
-   ever the step you are on. */
-.first-run__rail-step[data-progress="ready"] .first-run__rail-marker {
-  background: transparent;
-  color: var(--octant-success-text);
-}
-
-.first-run__rail-title {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.first-run__rail-step:not([data-progress="current"]) .first-run__rail-title {
-  color: var(--setup-secondary);
-}
-
-.first-run__landscape {
-  margin-block-start: auto;
-  inline-size: calc(100% + 2 * var(--oct-space-3));
-  max-inline-size: none;
-  margin-inline: calc(-1 * var(--oct-space-3));
-  color: var(--oct-accent-fg);
-  opacity: 0.45;
-  min-height: 0;
-  pointer-events: none;
-}
-
-.first-run__panel,
-.first-run__actions {
-  margin-inline-start: var(--setup-rail-width);
-  padding-inline: var(--setup-inset);
-}
-
-.first-run__panel {
-  padding-block: var(--oct-space-8);
-}
-
-.first-run__step-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1) var(--oct-space-3);
-  margin-block-end: var(--oct-space-2);
+  box-sizing: border-box;
+  min-block-size: 100%;
+  padding: 40px var(--first-run-end) 0 var(--first-run-start);
 }
 
 .first-run__step-title {
   margin: 0;
-  color: var(--oct-fg);
-  font: var(--oct-weight-strong) var(--oct-text-2xl) / 1.2 var(--oct-font-display);
-  letter-spacing: var(--oct-tracking-tight);
+  color: var(--oct-fg-strong);
+  font: var(--oct-weight-strong) var(--oct-text-2xl) / 32px var(--oct-font-display);
+  letter-spacing: var(--oct-tracking-snug);
   text-wrap: balance;
 }
 
 .first-run__step {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-4);
-  min-width: 0;
+  min-inline-size: 0;
 }
 
-@container first-run (width < 46rem) {
-  .first-run__rail {
-    position: static;
-    flex: none;
-    inline-size: auto;
-    padding: var(--oct-space-3);
-    gap: var(--oct-space-3);
-    border: 0;
-    border-bottom: 1px solid var(--oct-hairline);
-  }
-
-  .first-run__title {
-    padding-inline: var(--oct-space-1);
-    gap: var(--oct-space-2);
-    font-size: var(--oct-text-base);
-    letter-spacing: normal;
-  }
-
-  .first-run__mark {
-    inline-size: 24px;
-    block-size: 24px;
-    border-radius: var(--oct-radius-sm);
-  }
-
-  .first-run__mark > svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .first-run__welcome {
-    display: inline;
-    color: inherit;
-    font: inherit;
-  }
-
-  .first-run__landscape {
-    display: none;
-  }
-
-  .first-run__rail-list {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-
-  .first-run__rail-step {
-    justify-content: center;
-    padding-inline: 0;
-    gap: var(--oct-space-1);
-  }
-
-  .first-run__panel,
-  .first-run__body,
-  .first-run__actions,
-  .octant-dialog__popup.first-run > .first-run__notice {
-    --setup-inset: var(--oct-space-5);
-    --setup-rail-width: 0px;
-  }
-
-  .first-run__panel {
-    padding-block-start: var(--oct-space-5);
-  }
-
-  .first-run__step-title {
-    font-size: var(--oct-text-xl);
-  }
-}
-
-@container first-run (width < 32rem) {
-  /* Where the installer comes from has no room beside the state here. On a
-     line of its own it needs no dot, which would end the line above. */
-  .first-run__source {
-    display: block;
-  }
-
-  .first-run__source-dot {
-    display: none;
-  }
-
-  .first-run__rail-step {
-    flex-direction: column;
-    block-size: auto;
-    padding-block: var(--oct-space-2);
-  }
-
-  .first-run__rail-title {
-    font-size: var(--oct-text-xs);
-  }
-}
-
-@container first-run (width < 19rem) {
-  .first-run__panel {
-    --setup-inset: var(--oct-space-4);
-  }
-}
-
-@container first-run (width < 20rem) {
-  .first-run__rail-title {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
+/* One line under the step's name, 28px tall with what explains it at its end. */
 .first-run__intro {
-  font-size: var(--oct-type-row-label);
-  color: var(--oct-fg-2);
-  line-height: var(--oct-leading-body);
-}
-
-.first-run__intro:has(.setrow-more) {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--oct-space-1) var(--oct-space-2);
-}
-
-.first-run__intro .setrow-more {
-  margin-top: 0;
-}
-
-/* The chevron starts on the text column: the summary's 2px inset and the
-   glyph's own 2px stood it 4px in from the sentence above. */
-.first-run__intro .setrow-more__summary {
-  margin-inline-start: calc(-1 * var(--oct-space-1));
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--oct-space-3);
+  min-block-size: 28px;
+  margin-block-start: 2px;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+  line-height: 21px;
 }
 
 .first-run__intro p {
   margin: 0;
 }
 
-.first-run__provider-step
-  :is(.first-run__intro, .setrow-more, .setrow-hint, .provider-card__guidance),
-.first-run__provider-step .prov-state:not([data-tone]) {
-  color: var(--setup-secondary);
+.first-run__intro > p:first-child {
+  flex: 1 1 0;
 }
 
-/* Keep provider discovery in reach while leaving the entire pane for rows
-   when the controls need multiple lines or the window is short. */
-@media (min-height: 680px) {
-  @container first-run (width >= 19em) {
-    .first-run__body:has(.first-run__button-row[data-foldable]) {
-      scroll-padding-block-start: 4em;
-    }
-
-    .first-run__readiness > .first-run__button-row[data-foldable] {
-      position: sticky;
-      inset-block-start: 0;
-      z-index: 1;
-      padding-block: var(--oct-space-1);
-      background: var(--octant-float);
-    }
-  }
+.first-run__intro > button {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
 }
 
-.first-run__readiness {
-  display: grid;
-  gap: var(--oct-space-3);
-  min-width: 0;
+.first-run__intro > .first-run__more {
+  flex-basis: 100%;
+  padding-block: var(--oct-space-1) var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
 }
 
-.first-run__caveat {
-  margin: 0;
-  max-width: 64ch;
-  font-size: var(--oct-text-sm);
-  color: var(--oct-muted);
-}
+/* ─── Rows ─────────────────────────────────────────────────────────── */
 
-/* The verdict for the whole list: what works, then what that means. */
-.first-run__summary {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--oct-space-2);
-  row-gap: 2px;
-}
-
-.first-run__summary-icon {
-  color: var(--oct-muted);
-}
-
-.first-run__summary[data-overall="ready"] .first-run__summary-icon {
-  color: var(--octant-success-text);
-}
-
-.first-run__summary[data-overall="action-required"] .first-run__summary-icon {
-  color: var(--octant-warning-text);
-}
-
-.first-run__summary[data-overall="authority-unavailable"] .first-run__summary-icon {
-  color: var(--oct-danger-fg);
-}
-
-.first-run__summary-headline {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.first-run__summary-detail {
-  grid-column: 2;
-  color: var(--setup-secondary);
-  font-size: var(--oct-type-row-label);
-  line-height: var(--oct-leading-body);
-}
-
-.first-run__providers {
-  container: provider-list / inline-size;
+.first-run__rows {
+  display: block;
   margin: 0;
   padding: 0;
   list-style: none;
+  border-block-end: 1px solid var(--oct-hairline);
 }
 
-.first-run__providers--flat > .first-run__provider {
+.first-run__row {
   display: grid;
-  align-content: center;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
-  row-gap: 2px;
-  min-height: 3.75rem;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 0;
-  border-radius: var(--oct-radius-md);
-  position: relative;
-}
-
-.first-run__providers--flat > .first-run__provider + .first-run__provider::before {
-  content: "";
-  position: absolute;
-  inset-inline: var(--oct-space-3);
-  inset-block-start: 0;
+  column-gap: var(--oct-space-3);
+  box-sizing: border-box;
+  min-block-size: 52px;
+  padding-block: var(--oct-space-1);
   border-block-start: 1px solid var(--oct-hairline);
 }
 
-.first-run__providers--flat > .first-run__provider:is(:hover, [data-managing])::before,
-.first-run__providers--flat > .first-run__provider:is(:hover, [data-managing]) + li::before {
-  visibility: hidden;
-}
-
-.first-run__providers--flat > .first-run__provider--with-glyph {
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  column-gap: var(--oct-space-3);
-}
-
-.first-run__providers--flat .setrow-label {
-  font-size: var(--oct-text-sm);
-}
-
-.first-run__providers--flat .prov-state {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.first-run__providers--flat > .first-run__provider:is(:hover, [data-managing]) {
-  background: var(--oct-wash-hover);
-}
-
-@container first-run (width < 37em) {
-  .first-run__long-label {
-    display: none;
-  }
-}
-
-/* When the rail first moves beside the list, keep all three actions on
-   one line without losing the label for Check again. */
-@container first-run (46rem <= width < 54rem) {
-  .first-run__button-row[data-foldable] > button:not(.first-run__rescan) .first-run__long-label {
-    display: none;
-  }
-}
-
-.first-run__choices {
+.first-run__row-icon {
   display: grid;
-  gap: var(--oct-space-3);
-  margin-block-start: var(--oct-space-2);
+  place-items: center;
+  color: var(--oct-fg-strong);
 }
 
-.first-run__choices [role="status"] {
-  margin: 0;
+.first-run__row-icon[data-quiet] {
+  color: var(--oct-meta);
+}
+
+.first-run__row-words {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.first-run__row-name {
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
-  line-height: var(--oct-leading-body);
-}
-
-.first-run__choices [role="status"]:empty {
-  display: none;
-}
-
-@container first-run (width < 32rem) {
-  .first-run__provider-step .first-run__intro:not(:has([open])) {
-    display: block;
-  }
-
-  .first-run__provider-step .first-run__intro > p {
-    display: inline;
-  }
-
-  .first-run__provider-step .setrow-more:not([open]) {
-    display: inline-block;
-    margin-inline-start: var(--oct-space-2);
-  }
-
-  .first-run__provider-step .first-run__button-row > button {
-    padding-inline: var(--oct-space-2);
-  }
-
-  .first-run__providers--flat > .first-run__provider {
-    padding-inline: var(--oct-space-2);
-  }
-
-  .first-run__provider-step .first-run__readiness {
-    gap: var(--oct-space-2);
-  }
-}
-
-.first-run__provider-glyph {
-  grid-column: 1;
-  grid-row: 1 / 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  color: var(--oct-fg-2);
-}
-
-.first-run__provider--with-glyph > .setrow-label {
-  grid-column: 2;
-  grid-row: 1;
   font-weight: var(--oct-weight-medium);
+  line-height: 19px;
   overflow-wrap: anywhere;
+}
+
+.first-run__row-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.first-run__row-note[data-tone="held"] {
+  color: var(--octant-warning-text);
+}
+
+.first-run__row-note[data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}
+
+.first-run__row-control {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 .first-run__version {
   margin-inline-start: var(--oct-space-2);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
-.first-run__provider--with-glyph > .setrow-hint {
-  grid-column: 2;
-  grid-row: 2;
-  margin: 0;
+/* A choice is its whole row, and the chosen one is ticked at its end. */
+.first-run__choices > .first-run__row {
+  position: relative;
+  isolation: isolate;
+  inline-size: 100%;
+  padding-inline: 0;
+  block-size: auto;
+  text-align: start;
+  white-space: normal;
 }
 
-/* A pending sign-in, an open Manage panel and what an install does each get
-   their own line below the account. */
-.first-run__provider--with-glyph > .first-run__connection,
-.first-run__provider--with-glyph > .first-run__install {
-  grid-column: 2 / -1;
-  grid-row: auto;
+/* Under the pointer the fill stands a little outside the words. */
+.first-run__choices > .first-run__row:hover::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--oct-space-2));
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-surface-hover);
+}
+
+/* What is left of a list, and what a person can do about all of it. The words
+   stand on the rows' own edges. */
+.first-run__under {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  padding-block: var(--oct-space-1);
+  gap: 0 var(--oct-space-1);
+  min-block-size: 34px;
+  margin-inline: calc(-1 * var(--oct-space-2));
 }
 
-.first-run__provider--with-glyph > .first-run__connection-result {
+.first-run__gap {
+  flex: 1;
+}
+
+/* A pending sign-in and an open Manage panel get a line of their own. */
+.first-run__row > :is(.first-run__connection, .first-run__connection-result) {
   grid-column: 2 / -1;
-  grid-row: auto;
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
   margin: 0;
+  padding-block: var(--oct-space-1) var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  overflow-wrap: anywhere;
 }
 
 .first-run__connection {
@@ -608,7 +354,7 @@
 }
 
 /* Nothing to say about the sign-in yet: the row's own button starts it. */
-.first-run__provider--with-glyph > .first-run__sign-in:empty {
+.first-run__row > .first-run__sign-in:empty {
   display: none;
 }
 
@@ -628,34 +374,55 @@
   min-width: 0;
 }
 
-.first-run__install :is(.setrow-hint, .octant-alert) {
+/* What a person should know before they press, in view over the foot however
+   long the list is. */
+.first-run__notes {
+  position: sticky;
+  /* Over the fade at the list's foot: these words are read before a press. */
+  z-index: 2;
+  inset-block-end: 0;
+  display: grid;
+  gap: var(--oct-space-1);
+  margin-block-start: auto;
+  padding-block: var(--oct-space-2);
+  background: var(--octant-float);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+.first-run__notes > p {
   margin: 0;
 }
 
-.first-run__provider--with-glyph > .first-run__install {
-  padding-block: 0;
+:is(.first-run__notes, .first-run__main) > .callout--row {
+  padding-inline: 0;
 }
 
-.first-run__install:empty {
-  display: none;
+.first-run__refusal {
+  flex: none;
+  margin: var(--oct-space-2) var(--first-run-end) 0 var(--first-run-start);
 }
 
-.first-run__provider--with-glyph > .setrow-control {
-  grid-column: -2;
-  grid-row: 1 / 3;
-  margin: 0;
+.first-run__foot {
+  --octant-button-inset: var(--oct-space-3);
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-5) var(--first-run-end) 28px var(--first-run-start);
 }
 
-/* One button a row, all as wide, so the answers read as a column. */
-.first-run__provider > .setrow-control > button {
-  min-inline-size: 5.5rem;
-  min-block-size: 28px;
+.first-run__foot > button:first-child {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  color: var(--oct-meta);
 }
 
 /* A link inside a sentence keeps the sentence's type. */
 button.first-run__fact-action {
   margin: 0;
-  min-height: 24px;
+  height: auto;
   padding: 0;
   font: inherit;
   text-align: start;
@@ -663,33 +430,179 @@ button.first-run__fact-action {
   text-underline-offset: 0.15em;
 }
 
-.first-run__notice {
-  margin: 0;
+/* ─── Project ──────────────────────────────────────────────────────── */
+
+.first-run__part {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  min-block-size: 32px;
+  padding-inline: var(--oct-space-3) var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
 }
 
-.octant-dialog__popup.first-run > .first-run__notice {
-  margin-inline-start: calc(var(--setup-rail-width) + var(--setup-inset));
-  margin-inline-end: var(--setup-inset);
+.first-run__part > h4 {
+  flex: 1;
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
+}
+
+.first-run__found {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.first-run__found > .first-run__caveat {
   padding-inline: var(--oct-space-3);
 }
 
-/* A group's name stands nearer its own rows, 12px down, than what is above it. */
-.first-run__step > * + .settings-card-section {
-  margin-block-start: var(--oct-space-2);
+.first-run__folders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-@container first-run (width < 20rem) {
-  .first-run__step > * + .settings-card-section {
-    margin-block-start: 0;
-  }
+.first-run__folder,
+.first-run__folder-group {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-block-size: 32px;
+  padding-inline: var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
 }
 
-/* Step 4 is three Settings groups with one row style. A fold's head is as
-   tall as a row with its one line, so every row of the step measures the
-   same; a row list inside an open fold is that fold's rows, not a second
-   card. */
+.first-run__folder:hover {
+  background: var(--octant-surface-hover);
+}
+
+.first-run__folders .first-run__folders > li > .first-run__folder {
+  padding-inline-start: var(--oct-space-8);
+}
+
+:is(.first-run__folder, .first-run__folder-group) > .first-run__row-note {
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+/* ─── Model ────────────────────────────────────────────────────────── */
+
+.first-run__models {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--oct-space-4);
+  border-block-start: 1px solid var(--oct-hairline);
+  padding-block-start: var(--oct-space-3);
+}
+
+.first-run__models[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.first-run__model-providers {
+  align-self: start;
+  position: sticky;
+  inset-block-start: var(--oct-space-3);
+  display: grid;
+  gap: 2px;
+}
+
+.first-run__model-providers > button {
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  min-inline-size: 0;
+}
+
+.first-run__model-providers > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The provider is named at the left, and a model by its name. */
+.first-run__models .model-picker__group-header,
+.first-run__models .model-picker__option-id {
+  display: none;
+}
+
+.first-run__models .model-picker__option {
+  min-block-size: 32px;
+  padding-block: var(--oct-space-1);
+  align-content: center;
+}
+
+.first-run__models .model-picker__options > li + li > .model-picker__option {
+  border-block-start: 0;
+  border-radius: var(--oct-radius-sm);
+}
+
+/* ─── First thread ─────────────────────────────────────────────────── */
+
+.first-run__message {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.first-run__box {
+  padding: var(--oct-space-3);
+}
+
+.first-run__box > textarea {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 21px;
+  max-block-size: 105px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oct-fg-strong);
+  font: inherit;
+  font-size: var(--oct-text-sm);
+  line-height: 21px;
+  field-sizing: content;
+}
+
+.first-run__box > textarea::placeholder {
+  color: var(--oct-meta);
+}
+
+.first-run__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
+.first-run__suggestions > button[aria-pressed="true"] {
+  background: var(--oct-fill-1);
+  color: var(--oct-fg-strong);
+}
+
+/* ─── Optional setup ───────────────────────────────────────────────── */
+
+.first-run__caveat {
+  margin: 0;
+  max-inline-size: 64ch;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+/* Each choice is a row of its own that opens in place. */
+.first-run__options {
+  --oct-settings-row-inset: 0px;
+  border-block-end: 1px solid var(--oct-hairline);
+}
+
+.first-run__options > .first-run__optional {
+  border-block-start: 1px solid var(--oct-hairline);
+}
+
 .first-run .setfold > .setfold__head {
-  min-height: var(--oct-settings-section-row-h);
+  min-block-size: 40px;
 }
 
 .first-run .setfold__body > .setgroup,
@@ -699,12 +612,7 @@ button.first-run__fact-action {
 }
 
 /* Computer use's guide is Settings' own section: inside the fold its rows
-   start on the fold's text edge rather than a second inset. The capability
-   list under Memory is likewise the fold's text, not a card. */
-.first-run__computer-guide {
-  --oct-settings-row-inset: 0px;
-}
-
+   start on the fold's text edge rather than a second inset. */
 .octant-dialog__popup.first-run .first-run__computer-guide > .setgroup > .setrow {
   padding-inline: 0;
 }
@@ -715,10 +623,11 @@ button.first-run__fact-action {
   min-width: 0;
 }
 
-/* Set up is the dialog's ordinary in-step button: 28px with 12px sides. */
-.first-run__facts .setrow-control > button {
-  min-height: 28px;
-  padding-inline: var(--oct-space-3);
+.first-run__capability-title {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-leading-snug);
 }
 
 /* Computer use with nothing to open: the fold's row without its chevron, the
@@ -727,34 +636,12 @@ button.first-run__fact-action {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-inline-start: calc(var(--oct-settings-row-inset) + 16px + var(--oct-space-2));
+  padding-inline-start: calc(16px + var(--oct-space-2));
 }
 
 /* Leave the next choice readable above the footer when there is room. */
 .first-run__options .setfold:not(:last-child) {
   scroll-margin-block-end: max(var(--oct-space-8), 4.5em);
-}
-
-/* A person has any number of Projects with names of any length, so the choice
-   stands under its label and sentence, the row's full width: beside them its
-   width came out of the sentence's. */
-.first-run__step .setrow[data-setting-id="first-run-task-project"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.first-run__step .setrow[data-setting-id="first-run-task-project"] > .setrow-control {
-  grid-column: 1;
-  grid-row: auto;
-  justify-self: stretch;
-  margin-block-start: var(--oct-space-3);
-}
-
-.first-run__step
-  .setrow[data-setting-id="first-run-task-project"]
-  > .setrow-control
-  > .contents
-  > [data-slot="select-trigger"] {
-  width: 100%;
 }
 
 /* A signed-in address is one long word: it breaks only when it has a line of
@@ -763,144 +650,28 @@ button.first-run__fact-action {
   overflow-wrap: break-word;
 }
 
-.first-run__optional,
-.first-run__provider .setrow-hint {
+.first-run__optional {
   overflow-wrap: anywhere;
 }
 
-/* The dialog's answers, a step taller than the buttons inside a step. */
-.first-run__actions {
-  --octant-button-h: round(2.286rem, 2px);
-  --octant-button-inset: var(--oct-space-3);
-  flex: none;
-  padding-block: var(--oct-space-4) var(--oct-space-5);
-}
-
-.first-run__discovered-footer > button,
-.first-run__button-row > button {
-  min-height: 28px;
-  padding-inline: var(--oct-space-3);
-}
-
-.first-run__button-row,
-.first-run__buttons {
+.first-run__button-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
 }
 
-.first-run__buttons {
-  justify-content: flex-end;
-}
-
-@container first-run (width < 26rem) {
-  .first-run__buttons[data-handoff] {
-    gap: var(--oct-space-1);
-  }
-
-  .first-run__buttons[data-handoff] > button {
-    padding-inline: var(--oct-space-2);
-  }
-}
-
-@container first-run (width < 22rem) {
-  .first-run__select-prefix {
-    display: none;
-  }
-
-  .first-run__session-tools > button > span::first-letter {
-    text-transform: uppercase;
-  }
-
-  .first-run__actions:has([data-handoff]) {
-    padding-inline: var(--oct-space-3);
-  }
-
-  .first-run__buttons > button {
-    padding-inline: var(--oct-space-2);
-  }
-  .first-run__buttons[data-handoff] > button:not(:last-child) {
-    padding-inline: var(--oct-space-1);
-  }
-  .first-run__buttons > button > svg {
-    display: none;
-  }
-}
-
-.first-run__capability-title {
-  margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: 600;
-  line-height: var(--oct-leading-snug);
-}
-
-.first-run__discovered-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.first-run__discovered-row,
-.first-run__discovered-group {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--oct-space-2);
-}
-
-.first-run__discovered-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--oct-space-3);
-}
-
-.first-run__discovered-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.first-run__discovered-title,
-.first-run__discovered-clone-name {
+.first-run__discovered-title {
+  color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
-  color: var(--oct-fg);
   overflow-wrap: anywhere;
 }
 
 .first-run__discovered-meta {
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
   overflow-wrap: anywhere;
-}
-
-.first-run__discovered-group-header {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.first-run__discovered-clones {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  margin: 0;
-  padding: 0 0 0 var(--oct-space-4);
-  list-style: none;
-}
-
-.first-run__discovered-clone {
-  min-width: 0;
-}
-
-.first-run__discovered-footer {
-  margin-block-start: var(--oct-space-3);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-3);
 }
 
 /* The folder takes the room beside Move… and ends in an ellipsis when the
@@ -1154,5 +925,136 @@ button.first-run__fact-action {
     block-size: auto;
     white-space: normal;
     text-wrap: balance;
+  }
+}
+
+/* ─── Narrow and low windows ───────────────────────────────────────── */
+
+/* The picture is a band over the page, with the name and the steps on it. */
+@container first-run (width < 900px) {
+  .first-run__frame {
+    --first-run-start: var(--oct-space-6);
+    --first-run-end: var(--oct-space-6);
+    flex-direction: column;
+  }
+
+  .first-run__side {
+    inline-size: auto;
+    gap: var(--oct-space-6);
+    padding: var(--oct-space-5) var(--oct-space-6) var(--oct-space-6);
+  }
+
+  .first-run__title {
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+    gap: var(--oct-space-2);
+    font-size: var(--oct-text-xl);
+    line-height: 26px;
+  }
+
+  .first-run__title > span > span {
+    display: inline;
+  }
+
+  .first-run__steps {
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: var(--oct-space-2);
+  }
+
+  .first-run__panel {
+    padding-block-start: var(--oct-space-4);
+  }
+
+  .first-run__foot {
+    padding-block: var(--oct-space-4) var(--oct-space-5);
+  }
+}
+
+/* No room for a picture: the steps stand on the panel. */
+@container first-run (width < 600px) {
+  .first-run__frame {
+    --first-run-start: var(--oct-space-4);
+    --first-run-end: var(--oct-space-4);
+  }
+
+  .first-run__picture {
+    display: none;
+  }
+
+  .first-run__side {
+    gap: var(--oct-space-2);
+    padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-2);
+    border-block-end: 1px solid var(--oct-hairline);
+  }
+
+  .first-run__steps {
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .first-run__step-link {
+    font-size: var(--oct-text-detail);
+  }
+
+  .first-run__step-title {
+    font-size: var(--oct-text-xl);
+    line-height: 26px;
+  }
+
+  .first-run__models {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .first-run__model-providers {
+    position: static;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    overflow-x: auto;
+  }
+
+  .first-run__folder {
+    flex-wrap: wrap;
+    padding-block: var(--oct-space-1);
+  }
+
+  .first-run__folder > .first-run__row-note {
+    flex-basis: 100%;
+    margin-inline-start: calc(16px + var(--oct-space-2));
+    text-align: start;
+  }
+}
+
+/* The steps' names give way before anything a person presses does. */
+@container first-run (width < 24rem) {
+  .first-run__step-link:not([aria-current]) > span:last-child {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* A low window scrolls the whole panel, so the step keeps some room. */
+@media (max-height: 480px) {
+  .first-run__frame {
+    block-size: auto;
+    min-block-size: 100%;
+  }
+
+  .first-run__body {
+    overflow-y: visible;
+  }
+
+  .first-run__notes {
+    position: static;
+  }
+}
+
+@media (forced-colors: active) {
+  .first-run__picture {
+    display: none;
   }
 }

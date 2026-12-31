@@ -65,7 +65,7 @@ export interface LandscapePrint {
   /** Something waits for the person, so a lamp in the picture is lit. The light up says so too. */
   readonly waits?: boolean;
   /** Where the picture keeps quiet, so what is written there is read. */
-  readonly quiet?: QuietPlace;
+  readonly quiet?: QuietPlace | ReadonlyArray<QuietPlace>;
   /** The size of one dot in CSS pixels, and how many shades there are. */
   readonly cell: number;
   readonly levels: number;
@@ -112,7 +112,7 @@ const THRESHOLDS = Float32Array.from(
   (value) => (value + 0.5) / 64,
 );
 
-function threshold(column: number, row: number): number {
+export function threshold(column: number, row: number): number {
   return THRESHOLDS[((row & 7) << 3) | (column & 7)] ?? 0;
 }
 
@@ -161,16 +161,19 @@ function quietness(print: LandscapePrint, columns: number, rows: number): Float3
   const { cell, quiet } = print;
   if (quiet === undefined) return undefined;
   const out = new Float32Array(columns * rows);
-  const across = Float32Array.from(
-    { length: columns },
-    (_, column) => Math.abs((column + 0.5) * cell - quiet.x) / quiet.across,
-  ).map((share) => share ** 3);
-  for (let row = 0; row < rows; row += 1) {
-    const down = (Math.abs((row + 0.5) * cell - quiet.y) / quiet.down) ** 3;
-    if (down > 2.8) continue;
-    for (let column = 0; column < columns; column += 1) {
-      const from = Math.cbrt(down + (across[column] ?? 0));
-      if (from < 1.4) out[row * columns + column] = 1 - smoothstep(0.86, 1.4, from);
+  for (const place of "across" in quiet ? [quiet] : quiet) {
+    const across = Float32Array.from(
+      { length: columns },
+      (_, column) => Math.abs((column + 0.5) * cell - place.x) / place.across,
+    ).map((share) => share ** 3);
+    for (let row = 0; row < rows; row += 1) {
+      const down = (Math.abs((row + 0.5) * cell - place.y) / place.down) ** 3;
+      if (down > 2.8) continue;
+      for (let column = 0; column < columns; column += 1) {
+        const from = Math.cbrt(down + (across[column] ?? 0));
+        const at = row * columns + column;
+        if (from < 1.4) out[at] = Math.max(out[at] ?? 0, 1 - smoothstep(0.86, 1.4, from));
+      }
     }
   }
   return out;

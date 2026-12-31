@@ -1590,6 +1590,20 @@ export const FIRST_RUN_READINESS_WITHOUT_PROVIDER = summarizeFirstRunReadiness({
   discovery: FIRST_RUN_DISCOVERY,
 });
 
+/** A new computer: the scan ran and found nothing, and no account is set up. */
+export const FIRST_RUN_SETUP_NEW_COMPUTER = {
+  ...FIRST_RUN_SETUP_WITHOUT_PROVIDER,
+  instances: [],
+  discoverySnapshot: { ...FIRST_RUN_DISCOVERY.snapshot, candidates: [] },
+};
+
+export const FIRST_RUN_READINESS_NEW_COMPUTER = summarizeFirstRunReadiness({
+  providerStatus: "ready",
+  instances: [],
+  observedByInstance: new Map(),
+  discovery: { scanning: false, snapshot: FIRST_RUN_SETUP_NEW_COMPUTER.discoverySnapshot },
+});
+
 // --- Model picker ----------------------------------------------------------
 
 const PICKER_CAPABILITIES = {
