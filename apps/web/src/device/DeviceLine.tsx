@@ -89,7 +89,13 @@ function ApprovalLine(props: {
       </span>
       {/* Allow opens Octant's own confirmation, which is what issues the
           grant. This button only asks for it. */}
-      <OctantButton onClick={content.onAllow} ref={allowRef} size="sm" type="button">
+      <OctantButton
+        onClick={content.onAllow}
+        ref={allowRef}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
         Allow
       </OctantButton>
       <OctantButton onClick={content.onNotNow} size="sm" type="button" variant="ghost">
@@ -137,7 +143,7 @@ function TypeLine(props: { readonly content: Extract<DeviceLineContent, { kind: 
         type="text"
         value={text}
       />
-      <OctantButton disabled={text.length === 0} size="sm" type="submit">
+      <OctantButton disabled={text.length === 0} size="sm" type="submit" variant="secondary">
         Send
       </OctantButton>
       <OctantIconButton label="Close typing" onClick={content.onClose} type="button">
@@ -204,7 +210,7 @@ function OpenUrlLine(props: {
           Use an http or https address.
         </span>
       ) : null}
-      <OctantButton disabled={text.trim().length === 0} size="sm" type="submit">
+      <OctantButton disabled={text.trim().length === 0} size="sm" type="submit" variant="secondary">
         Open
       </OctantButton>
       <OctantIconButton label="Close Open URL" onClick={content.onClose} type="button">

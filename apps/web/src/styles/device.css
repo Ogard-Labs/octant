@@ -162,15 +162,15 @@
   gap: var(--oct-space-1);
   height: 22px;
   padding: 0 var(--oct-space-2);
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  color: var(--oct-muted);
-  background: var(--oct-bg);
-  font-size: var(--oct-text-2xs);
+  color: var(--oct-meta);
+  background: transparent;
+  font-size: var(--oct-text-xs);
   white-space: nowrap;
 }
 
 .device-chip:hover {
+  background: var(--oct-wash-hover);
   color: var(--oct-fg);
 }
 
@@ -182,10 +182,11 @@
   flex-wrap: wrap;
   gap: var(--oct-space-1) var(--oct-space-2);
   min-width: 0;
-  min-height: 40px;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-bg);
+  min-height: var(--oct-tool-bar-h);
+  box-sizing: border-box;
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  background: var(--workspace-tool-chrome);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
   font-size: var(--oct-text-xs);
 }
 
@@ -437,19 +438,17 @@
   top: var(--oct-space-3);
   left: 50%;
   padding: 2px var(--oct-space-2);
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
   background: var(--oct-bg);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-text-xs);
   white-space: nowrap;
   transform: translateX(-50%);
 }
 
 /* ─── states on the stage: setup, picker, a desktop that cannot start ─── */
-/* The panel's tool state (panels.css): the tool's 16px mark, the title at the
-   detail size, the body and the answers, centred on the panel's own ground
-   with no frame. The checks keep their start edge so their marks line up. */
+/* The panel's tool state (panels.css): the title at the detail size, the body
+   and the answers, centred on the panel's own ground with no frame. The checks keep their start edge so their marks line up. */
 .device-card {
   display: grid;
   align-self: center;
@@ -458,14 +457,8 @@
   width: min(100%, 360px);
   max-height: 100%;
   overflow: auto;
-  padding: var(--oct-space-6) var(--oct-space-4);
+  padding: 0 var(--oct-space-4) var(--oct-space-4);
   text-align: center;
-}
-
-.device-card__mark {
-  display: inline-flex;
-  margin-bottom: var(--oct-space-2);
-  color: var(--oct-muted);
 }
 
 .device-card__body {
@@ -488,13 +481,13 @@
 
 .right-utility-dock__tool .device-stage > .device-card:not(.device-card--sheet) {
   position: absolute;
-  inset: max(0px, calc(50% - 64px)) 0 auto;
-  max-height: calc(50% + 64px);
+  inset: max(0px, calc(50% - 10px)) 0 auto;
+  max-height: calc(50% + 10px);
   margin-inline: auto;
 }
 
 .dock-tile__bar ~ .right-utility-dock__tool .device-stage > .device-card:not(.device-card--sheet) {
-  top: max(0px, calc(50% - 64px - var(--oct-pane-header-h) / 2));
+  top: max(0px, calc(50% - 10px - var(--oct-tool-bar-h) / 2));
 }
 
 /* A mark beside the title (the info button) does not make the title's line
@@ -588,14 +581,6 @@
   margin-top: var(--oct-space-3);
 }
 
-/* Every tool state's action (the shared state's form in styles.css): 32px
-   with 12px sides, its label the sentence's size. */
-.device-card__actions > [data-slot="button"] {
-  min-height: 32px;
-  padding-inline: var(--oct-space-3);
-  font-size: var(--oct-text-xs);
-}
-
 .device-card__body .device-picks {
   margin: 0;
 }
@@ -657,7 +642,7 @@
 
 .device-picks {
   display: grid;
-  gap: var(--oct-space-1);
+  gap: 1px;
   margin: 0 0 var(--oct-space-4);
 }
 
@@ -667,17 +652,20 @@
   align-items: center;
   gap: var(--oct-space-3);
   width: 100%;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border);
+  min-height: var(--oct-row-h);
+  padding: 0 var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
   text-align: left;
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-regular);
 }
 
+.device-pick:hover {
+  background: var(--oct-wash-hover);
+}
+
 .device-pick[aria-checked="true"] {
-  border-color: var(--oct-fg);
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-selected);
 }
 
 .device-pick__radio {

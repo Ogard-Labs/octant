@@ -330,9 +330,9 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       props.onClose === undefined ? null : (
         <header className="navigator-panel__header">
           <div className="navigator-panel__identity">
-            {avatar}
+            {variant === "dock" ? null : avatar}
             <div className="navigator-panel__about">
-              <h2>Navigator</h2>
+              <h2 className={variant === "dock" ? "visually-hidden" : undefined}>Navigator</h2>
               {detail === undefined && !answering ? null : (
                 <p role="status">
                   {/* Two parts, because the panel's head is one row: the model gives

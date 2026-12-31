@@ -26,9 +26,18 @@
 }
 
 .preview-shell__header {
+  min-height: var(--oct-tool-bar-h);
   flex-shrink: 0;
+  box-sizing: border-box;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
+}
+
+/* A viewer's own row belongs to the same head: one line stands under both. */
+.preview-shell:has(> .preview-shell__body > .preview-viewer > .preview-viewer__chrome)
+  > .preview-shell__header {
+  box-shadow: none;
 }
 
 .preview-shell__actions {
@@ -42,8 +51,9 @@
 }
 
 .preview-shell__header h2 {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  margin: 0;
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -53,6 +63,26 @@
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
+}
+
+/* Nothing to show is one line on the middle every tool's empty state has. */
+.preview-shell__body > p[role="status"] {
+  box-sizing: border-box;
+  max-width: 48ch;
+  margin: 0 auto;
+  padding: max(var(--oct-space-4), calc(50% - 10px)) var(--oct-surface-gutter) 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.preview-shell__handoff-status {
+  flex: none;
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .preview-viewer {
@@ -73,9 +103,10 @@
   display: flex;
   align-items: center;
   gap: 0 var(--oct-space-2);
-  min-height: var(--oct-control-height-sm);
-  padding: 0 var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
+  min-height: var(--oct-tool-bar-h);
+  box-sizing: border-box;
+  padding: 0 var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
   flex-wrap: wrap;
 }
 
@@ -104,7 +135,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-4);
+  padding: var(--oct-space-4) var(--oct-surface-gutter);
 }
 
 .preview-viewer__body--flush {
@@ -115,6 +146,7 @@
    lines, so the glyph pins to the first line instead of the middle. */
 .preview-fidelity-notice {
   align-items: flex-start;
+  padding-inline: var(--oct-surface-gutter);
 }
 
 .preview-fidelity-notice > svg {
@@ -320,8 +352,8 @@
   flex: none;
   align-items: flex-start;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-block: 1px solid var(--oct-border);
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
   font: var(--oct-text-xs) / var(--oct-leading-body) var(--oct-font-mono);
 }
 
