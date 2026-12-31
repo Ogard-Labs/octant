@@ -72,15 +72,21 @@ export function runLandscape(
   canvas.height = picture.rows;
   context.putImageData(image, 0, 0);
 
+  const draw = (places: ReturnType<LivingLandscape["step"]>) => {
+    for (const { bottom, left, right, top } of places)
+      context.putImageData(image, 0, 0, left, top, right - left, bottom - top);
+  };
   let next: ReturnType<typeof setTimeout> | undefined;
   const goOn = () => {
     next ??= setTimeout(() => {
       next = undefined;
       // Left alone, it waits for one of the events below, with no timer set.
-      if (document.hidden || !document.hasFocus() || clock.resting()) return;
+      if (document.hidden || !document.hasFocus() || clock.resting()) {
+        draw(picture.rest());
+        return;
+      }
       beat += 1;
-      for (const { bottom, left, right, top } of picture.step(beat))
-        context.putImageData(image, 0, 0, left, top, right - left, bottom - top);
+      draw(picture.step(beat));
       goOn();
     }, 1000 / BEATS_A_SECOND);
   };
@@ -93,6 +99,7 @@ export function runLandscape(
     clock.stop();
     window.removeEventListener("focus", goOn);
     document.removeEventListener("visibilitychange", goOn);
+    draw(picture.rest());
   };
 }
 

@@ -295,10 +295,41 @@
   --octant-side-fill: var(--octant-side-sheet);
 }
 
+/* In a narrow window they lie over the thread and not beside it, so there is a
+   solid colour under the sheet until the picture has been read. As wide as the
+   window a tool is the page itself, and stands on the page's sheet. */
+.shell--app-backdrop.shell-frame .workspace-layer > .right-utility-dock[data-sheet="true"] {
+  background: var(--octant-side-sheet);
+  background-color: var(--octant-ground-opaque);
+}
+
+@media (max-width: 680px) {
+  .shell--app-backdrop.shell-frame .workspace-layer > .right-utility-dock[data-sheet="true"] {
+    --octant-side-fill: transparent;
+    --octant-panel-surface: transparent;
+    --octant-pane-fill: none;
+    --octant-terminal-well: transparent;
+    --workspace-tool-surface: transparent;
+    --workspace-tool-chrome: transparent;
+
+    background: var(--octant-page-sheet);
+    background-color: var(--octant-stage-page);
+  }
+}
+
+.shell--app-backdrop.shell-frame
+  .workspace-pane__environment
+  > .floating-environment[data-placement="thread"] {
+  background: var(--octant-page-sheet);
+  background-color: var(--octant-stage-page);
+}
+
 /* With no tool open the pane is a start screen: open to the picture, with the
    page's own sheet under its bar and its list alone. The sidebar's tone lay
-   there as a grey patch on a light page. */
-.shell--app-backdrop.shell-frame .right-utility-dock__surface[data-dock-surface="empty"]::before {
+   there as a grey patch on a light page. Over a thread it stays a sheet. */
+.shell--app-backdrop.shell-frame
+  .right-utility-dock:not([data-sheet="true"])
+  > .right-utility-dock__surface[data-dock-surface="empty"]::before {
   background: var(--octant-page-sheet);
   mask-image:
     radial-gradient(

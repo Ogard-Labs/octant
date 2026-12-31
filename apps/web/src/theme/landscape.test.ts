@@ -271,6 +271,28 @@ describe("openLandscape", () => {
     expect(moved).toBeGreaterThan(0);
   });
 
+  it("leaves no glint on the water of a picture that comes to rest, and has them again when it goes on", () => {
+    const print = { ...START, kind: "ridges" } as const;
+    const still = new Uint32Array(openLandscape(print).rgba.buffer);
+    const picture = openLandscape(print);
+    let glints = 0;
+    for (let beat = 1; beat <= 60; beat += 1) {
+      picture.step(beat);
+      const places = picture.rest();
+      glints += places.length;
+      const now = new Uint32Array(picture.rgba.buffer);
+      for (const { bottom, left, right, top } of places)
+        for (let row = top; row < bottom; row += 1)
+          for (let at = row * picture.columns + left; at < row * picture.columns + right; at += 1)
+            expect(now[at]).toBe(still[at]);
+      expect(picture.rest()).toEqual([]);
+    }
+    expect(glints).toBeGreaterThan(20);
+    // Told the same beat again, it draws them where they were.
+    for (let again = 0; again < 30; again += 1) picture.step(60);
+    expect(samePicture(picture.rgba, openLandscape(print, 60).rgba)).toBe(true);
+  });
+
   it.each(KINDS)("draws %s at a beat as it would have come to it", (kind) => {
     const walked = openLandscape({ ...START, kind });
     for (let beat = 1; beat <= 70; beat += 1) walked.step(beat);

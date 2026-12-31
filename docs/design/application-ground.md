@@ -38,7 +38,7 @@ They carry colours of their own and not the theme's, one print for a dark window
 
 **What the light says.** It comes up when something waits for the person, and goes down when that is answered. In Lighthouse the light is the lamp, with its beam over the sea, and in Undersea one jellyfish that glows as a lantern. Both take the colour of what waits, in shades of its own, and are dark at every other time, so nothing in a resting picture can be read as something that waits. They are lit by what the Inbox counts behind everything and on a start screen, and by the card that asks in a thread.
 
-**What moves, and when.** Small things in the picture move on a start screen and a quiet Home, and nowhere else: the lamp's turn, kelp, jellyfish and the shoal, the fold of the northern lights, drifting haze, a glint on the water, a star now and then. They move in steps, at most eight a second. The picture stands still in a thread, on every page, in Settings' samples and under reduced motion.
+**What moves, and when.** Small things in the picture move on a start screen and a quiet Home, and nowhere else: the lamp's turn, kelp, jellyfish and the shoal, the fold of the northern lights, drifting haze, a glint on the water, a star now and then. They move in steps, at most eight a second. The picture stands still in a thread, on every page, in Settings' samples and under reduced motion, and a still picture has no glint, which would lie there as a scratch.
 
 ### Your photo
 
@@ -82,7 +82,7 @@ One picture lies under the whole window, the sidebar and the tools too. A landsc
 - **A thread** takes it down its text column and along its header. It lets go of the picture softly on both sides, and beside it the picture is sharp. The soft side runs on under a tools pane that is open to the picture, so nothing cuts it off there.
 - **A start screen** is open to the picture. Only the question and the header stand on the sheet: the message box and what is joined to it have glass of their own.
 - **A quiet Home** is open from its last words down ([Start screen](start-screen.md#home)).
-- **The sidebar and the tools** stand on a sheet of the sidebar's tone, under the rail, the list, the tools beside a thread, the bottom panel and Navigator's pane. With no tool open the tools' pane is a start screen: open to the picture, with the sheet under its bar and its list alone.
+- **The sidebar and the tools** stand on a sheet of the sidebar's tone, under the rail, the list, the tools beside a thread, the bottom panel and Navigator's pane. With no tool open the tools' pane is a start screen: open to the picture, with the sheet under its bar and its list alone. In a window so narrow that a tool or Environment takes the thread's whole width, it stands on the page's sheet: there it is the page.
 
 **How thick the sheet is.** As thin as the picture and the theme allow, from 68% to 95% of the page's colour (`readingVeil.ts`). The frost may move the page by 20 greys in dark and 13 in light where it is strongest, and never past where the quietest ink of the theme reads at 4.5:1. That holds for every preset over every landscape and any photo (`readingVeil.test.ts`), so no ink is changed over a ground. A ground drawn fainter gets a thicker sheet, since its frost is made of the whole picture. Until a picture is read the sheet is 82%.
 

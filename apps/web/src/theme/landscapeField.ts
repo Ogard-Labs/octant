@@ -63,6 +63,8 @@ export interface Field {
 export interface Part {
   /** Which of its pictures it shows at a beat; the same answer means nothing to redraw. */
   readonly pose: (beat: number) => number;
+  /** The one in which it is not there, for what only comes and goes. */
+  readonly away?: number;
   readonly cells: (pose: number) => Cells;
   /** Draws it in `within`, which lies inside its cells. */
   readonly draw: (pose: number, within: Cells, field: Field) => void;
@@ -396,6 +398,7 @@ export function glints(grid: Grid, scene: Glints): ReadonlyArray<Part> {
     const long = Math.max(1, Math.round(scene.length(row)));
     const LIGHTS = [0.35, 0.7, 1, 1, 0.7, 0.35];
     return {
+      away: LIGHTS.length,
       pose: (beat) =>
         beat < TURN
           ? beat > phase

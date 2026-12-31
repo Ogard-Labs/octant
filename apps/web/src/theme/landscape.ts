@@ -86,6 +86,8 @@ export interface PrintedLandscape {
 export interface LivingLandscape extends PrintedLandscape {
   /** Draws what has moved since the last beat into `rgba`, and says which cells those are. */
   readonly step: (beat: number) => ReadonlyArray<Cells>;
+  /** Takes away what only comes and goes, for a picture that comes to rest: a glint that stays is a scratch. */
+  readonly rest: () => ReadonlyArray<Cells>;
 }
 
 function sceneOf(print: LandscapePrint, grid: Grid): Scene {
@@ -281,11 +283,39 @@ export function openLandscape(print: LandscapePrint, from = 0): LivingLandscape 
   drawParts(all);
   shade(all);
 
+  /** Draws these places again as they are now. */
+  const redraw = (changed: ReadonlyArray<Cells>): ReadonlyArray<Cells> => {
+    const places = joined(changed);
+    for (const place of places) {
+      const wide = place.right - place.left;
+      for (let row = place.top; row < place.bottom; row += 1) {
+        const from = row * columns + place.left;
+        field.light.set(still.light.subarray(from, from + wide), from);
+        field.solid.set(still.solid.subarray(from, from + wide), from);
+        field.ember.fill(0, from, from + wide);
+      }
+      drawParts(place);
+      shade(place);
+    }
+    return places;
+  };
+
   let first = 0;
   return {
     columns,
     rows,
     rgba,
+    rest: () => {
+      const changed: Array<Cells> = [];
+      for (const each of shown) {
+        const { away } = each.part;
+        if (away === undefined || away === each.pose) continue;
+        changed.push(each.cells);
+        each.pose = away;
+        each.cells = each.part.cells(away);
+      }
+      return redraw(changed);
+    },
     step: (beat) => {
       const changed: Array<Cells> = [];
       let left = CELLS_A_STEP;
@@ -308,19 +338,7 @@ export function openLandscape(print: LandscapePrint, from = 0): LivingLandscape 
         each.pose = next;
         each.cells = cells;
       }
-      const places = joined(changed);
-      for (const place of places) {
-        const wide = place.right - place.left;
-        for (let row = place.top; row < place.bottom; row += 1) {
-          const from = row * columns + place.left;
-          field.light.set(still.light.subarray(from, from + wide), from);
-          field.solid.set(still.solid.subarray(from, from + wide), from);
-          field.ember.fill(0, from, from + wide);
-        }
-        drawParts(place);
-        shade(place);
-      }
-      return places;
+      return redraw(changed);
     },
   };
 }

@@ -9,11 +9,12 @@ import {
 } from "./landscapePrint";
 
 const step = vi.hoisted(() => vi.fn((_beat: number) => [{ left: 2, top: 3, right: 6, bottom: 4 }]));
+const rest = vi.hoisted(() => vi.fn(() => [{ left: 1, top: 5, right: 9, bottom: 6 }]));
 
 vi.mock("./landscape", () => ({
   openLandscape: vi.fn(({ width, height, cell }: LandscapePrint) => {
     const [columns, rows] = [width / cell, height / cell];
-    return { columns, rows, rgba: new Uint8ClampedArray(columns * rows * 4), step };
+    return { columns, rows, rgba: new Uint8ClampedArray(columns * rows * 4), rest, step };
   }),
   printLandscape: vi.fn(({ width, height, cell }: LandscapePrint) => {
     const [columns, rows] = [width / cell, height / cell];
@@ -71,6 +72,7 @@ afterEach(() => {
   vi.mocked(printLandscape).mockClear();
   vi.mocked(openLandscape).mockClear();
   step.mockClear();
+  rest.mockClear();
   put.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -179,6 +181,22 @@ describe("runLandscape", () => {
     window.dispatchEvent(new Event("pointermove"));
     expect(drawn()).toBe(8);
     stop();
+  });
+
+  it("takes away what only comes and goes when the picture comes to rest: in a thread, or with the window left", () => {
+    const stop = runLandscape(document.createElement("canvas"), SEA)!;
+    vi.advanceTimersByTime(500);
+    expect(rest).not.toHaveBeenCalled();
+    focused = false;
+    vi.advanceTimersByTime(200);
+    expect(rest).toHaveBeenCalledOnce();
+    expect(put.mock.lastCall?.slice(1)).toEqual([0, 0, 1, 5, 8, 1]);
+    focused = true;
+    window.dispatchEvent(new Event("focus"));
+    vi.advanceTimersByTime(500);
+    stop();
+    expect(rest).toHaveBeenCalledTimes(2);
+    expect(put.mock.lastCall?.slice(1)).toEqual([0, 0, 1, 5, 8, 1]);
   });
 
   it("says so where the browser gives nothing to draw on", () => {

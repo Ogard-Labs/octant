@@ -818,13 +818,13 @@ describe("the Environment card", () => {
 
   it("stands in the tools' column at a width its rows still read in", () => {
     // Label and value stay within reach of each other however wide the column
-    // is, and a phone's whole width is filled.
+    // is, and where the sheet is as wide as the window that width is filled.
     expect(ruleBody(dockStylesheet, ".floating-environment__body > *")).toMatch(
       /max-width:\s*40rem/,
     );
-    // A phone is hardly wider, so there they end where the header does.
+    // There they end where the header does: short of it they read as cut off.
     expect(sheetStylesheet).toMatch(
-      /@media \(max-width: 480px\) \{\s*\.floating-environment \.floating-environment__body > \* \{\s*max-width: none;/,
+      /@media \(max-width: 680px\) \{(?:(?!\n\}).)*\.floating-environment \.floating-environment__body > \* \{\s*max-width: none;/s,
     );
   });
 
