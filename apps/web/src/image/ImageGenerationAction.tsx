@@ -38,6 +38,8 @@ export function ImageGenerationContent(
   props: ImageGenerationActionProps & {
     readonly onCloseWorkspace?: () => void;
     readonly onEnqueued?: () => void;
+    /** Draws the form itself, open, at the head of a page, with no button to open it. */
+    readonly onPage?: boolean;
   },
 ) {
   const workspace = useWorkspaceContentView();
@@ -153,7 +155,7 @@ export function ImageGenerationContent(
 
   return (
     <>
-      {props.onCloseWorkspace !== undefined || inMenu ? null : ready ? (
+      {props.onCloseWorkspace !== undefined || props.onPage === true || inMenu ? null : ready ? (
         <OctantButton
           aria-label="Create image"
           disabled={props.disabled === true}
@@ -189,8 +191,14 @@ export function ImageGenerationContent(
         onCancelJob={() => void cancel()}
         onClose={props.onCloseWorkspace ?? (() => setOpen(false))}
         onSubmit={(draft) => void submit(draft)}
-        open={props.onCloseWorkspace !== undefined || open}
-        presentation={props.onCloseWorkspace === undefined ? "dialog" : "workspace"}
+        open={props.onCloseWorkspace !== undefined || props.onPage === true || open}
+        presentation={
+          props.onPage === true
+            ? "page"
+            : props.onCloseWorkspace === undefined
+              ? "dialog"
+              : "workspace"
+        }
         profiles={props.profiles}
         submitting={submitting}
         threadAvailable={threadAvailable}
