@@ -466,6 +466,14 @@
   white-space: nowrap;
 }
 
+/* A narrow page keeps no room for it: the kept room put the action on a line
+   of its own. */
+@container settings-page (max-width: 600px) {
+  .settings-view__saved {
+    width: auto;
+  }
+}
+
 .settings-view__saved > [role="status"] {
   display: inline-flex;
   align-items: center;
