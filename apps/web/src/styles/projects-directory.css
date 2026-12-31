@@ -32,22 +32,17 @@
   align-items: center;
 }
 
-.projects-table__path {
-  display: block;
-  overflow: hidden;
-  min-width: 0;
-  white-space: nowrap;
-}
-
 /* The folders nearest the Project keep their whole names as long as the row
    can hold them; the start of the path gives way. */
-.projects-table__path .middle-truncated-text__tail {
-  max-width: 100%;
+.projects-table__path {
+  display: flex;
 }
 
+/* With the column gap it is 24px at least from a long path to the state. */
 .projects-table__folder {
   overflow: hidden;
   min-width: 0;
+  padding-inline-end: var(--oct-space-4);
 }
 
 .projects-table__state {

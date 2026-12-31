@@ -36,7 +36,7 @@
 
   .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
     .board-card-meta:has(> .settle-thread) {
-    padding-inline-end: 5.6rem;
+    padding-inline-end: 4.4rem;
   }
 
   .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))

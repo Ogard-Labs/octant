@@ -1,4 +1,5 @@
 import "../styles/files-viewer.css";
+import { KeptEnd } from "./KeptEnd";
 /**
  * File-name presentation shared by the Files dock tools.
  *
@@ -43,11 +44,10 @@ export function FileName(props: {
   readonly className?: string | undefined;
   readonly name: string;
 }) {
-  const { head, tail } = splitFileNameTail(props.name);
   return (
-    <span className={props.className === undefined ? "file-name" : `file-name ${props.className}`}>
-      <span className="file-name__head">{head}</span>
-      {tail === "" ? null : <span className="file-name__tail">{tail}</span>}
-    </span>
+    <KeptEnd
+      className={props.className === undefined ? "file-name" : `file-name ${props.className}`}
+      {...splitFileNameTail(props.name)}
+    />
   );
 }

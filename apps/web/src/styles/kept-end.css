@@ -1,0 +1,69 @@
+/* Text that keeps its end (`KeptEnd`). Two readings share one line: the whole,
+   and a short one before it that has no width of its own. Whole text with room
+   takes the line. Without room it wraps out of sight and the short reading has
+   the line instead. */
+.kept-end {
+  display: inline-flex;
+  overflow: hidden;
+  height: 1lh;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: pre;
+}
+
+/* Held to the line's width it would always fit, and never give way. */
+.kept-end__whole {
+  flex: 99999 0 auto;
+}
+
+/* With no end to keep there is only the one reading, cut where the line ends. */
+.kept-end__whole:only-child {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+.kept-end__short {
+  display: flex;
+  overflow: hidden;
+  width: 0;
+  height: 1lh;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+/* The start breaks at any letter and only its first line shows. A letter's
+   leftover room is spread between the letters, so the dots touch both sides. */
+.kept-end__head {
+  overflow: hidden;
+  height: 1lh;
+  min-width: 0;
+  flex: 1 1 0;
+  text-align: justify;
+  text-justify: inter-character;
+  white-space: normal;
+  word-break: break-all;
+}
+
+.kept-end__head::before {
+  content: attr(data-text);
+}
+
+/* An end longer than the line gives up its own start: laid out from the right,
+   read from the left ("1042?tab=1" was drawn as "tab=1?1042"). */
+.kept-end__tail {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.kept-end__tail::before {
+  direction: ltr;
+  unicode-bidi: isolate;
+  content: "…" attr(data-text);
+}

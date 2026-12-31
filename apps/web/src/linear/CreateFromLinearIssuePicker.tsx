@@ -1,10 +1,10 @@
-import { issueForgeState } from "../ui/forgeState";
+import { linearStateMark } from "./linearStateMark";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { LinearIssueContextRequest, ProjectLinearTarget } from "@octant/contracts";
 import type { IntegrationAccountEntry } from "@octant/contracts/integration";
 import type { LinearIssueListPage, LinearIssueRow } from "@octant/contracts/linear-issues";
-import { Check, Circle, CircleCheck, CircleDashed, Issue, Search } from "../ui/icons";
+import { Check, Search } from "../ui/icons";
 import { peekList } from "../composer/createFromCache";
 import {
   linearFilterForTarget,
@@ -302,8 +302,7 @@ export function CreateFromLinearIssuePicker(props: CreateFromLinearIssuePickerPr
                 (activeAccountRef === undefined ||
                   props.selected.accountRef === undefined ||
                   props.selected.accountRef === activeAccountRef);
-              const forgeState = issueForgeState(row.state.type);
-              const State = linearStateGlyph(row.state.type);
+              const { Icon: State, forgeState } = linearStateMark(row.state.type);
               return (
                 <li key={row.id}>
                   <OctantButton
@@ -371,19 +370,4 @@ export function CreateFromLinearIssuePicker(props: CreateFromLinearIssuePickerPr
       ) : null}
     </div>
   );
-}
-
-/** Linear says what kind of state a team's own state name is; the glyph follows the kind. */
-function linearStateGlyph(type: string) {
-  switch (type) {
-    case "completed":
-      return CircleCheck;
-    case "started":
-      return Issue;
-    case "backlog":
-    case "triage":
-      return CircleDashed;
-    default:
-      return Circle;
-  }
 }

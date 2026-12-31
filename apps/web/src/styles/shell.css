@@ -3851,14 +3851,6 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   flex: 0 0 auto;
 }
 
-.middle-truncated-text {
-  display: inline-flex;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
 .middle-truncated-text__head {
   min-width: 0;
   overflow: hidden;

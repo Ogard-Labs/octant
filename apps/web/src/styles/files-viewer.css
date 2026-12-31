@@ -6,30 +6,11 @@
    fill the sidebar and dock tabs draw, so pointing and being there never
    share one tint. */
 
-/* A name that keeps its start and its extension: the head yields to an
-   ellipsis, the tail never does. Shared by the tree and the Work list so
-   both Files tools truncate the same way. */
+/* A name that keeps its start and its extension, shared by the tree and the
+   Work list so both Files tools shorten the same way. It owns the leftover
+   width: the trailing notes that follow it are the secondary reading. */
 .file-name {
-  display: inline-flex;
-  min-width: 0;
-  align-items: baseline;
-  /* The name owns the leftover width: the trailing notes that follow it are
-     the secondary reading, and the head yields before they disappear. */
   flex: 1 1 auto;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* No floor of its own: a 4ch floor held "list" open to 35px and read
-   "list    .ts". The row's width keeps a name readable. */
-.file-name__head {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.file-name__tail {
-  flex: none;
 }
 
 .code-file-explorer {

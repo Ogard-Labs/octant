@@ -411,7 +411,8 @@ describe("Home's sections", () => {
     const mark = (name: string) =>
       issues.getByText(name).closest(".home-section__row")?.querySelector("[role='img']");
     expect(issues.getByRole("img", { name: "Open issue" })).toBe(mark("ENG-7"));
-    expect(mark("ENG-7")).toHaveAttribute("data-forge-state", "open");
+    // Nobody has started it, so it is the grey ring the Issues page draws.
+    expect(mark("ENG-7")).toHaveAttribute("data-forge-state", "unknown");
     expect(mark("ENG-8")).toHaveAttribute("data-forge-state", "unknown");
     // The mark says the state in colour once; the identifier only places the row.
     expect(issues.getByText("ENG-7")).not.toHaveAttribute("data-forge-state");

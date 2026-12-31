@@ -16,11 +16,9 @@ export function BrowserAddressAtRest(props: {
   const address = props.committed ? browserAddressAtRest(props.value) : undefined;
   if (address === undefined)
     return (
-      <MiddleTruncatedText
-        ariaHidden
-        className="browser-workspace__address-preview"
-        value={props.value}
-      />
+      <span aria-hidden="true" className="browser-workspace__address-preview">
+        <MiddleTruncatedText value={props.value} />
+      </span>
     );
   return (
     <span aria-hidden="true" className="browser-workspace__address-preview browser-address">

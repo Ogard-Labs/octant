@@ -15,6 +15,7 @@ import {
   Search,
 } from "../ui/icons";
 import { useDeferredValue, useId, useState } from "react";
+import { KeptEnd } from "../lib/KeptEnd";
 import { homeRelativePath } from "../lib/homeRelativePath";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
@@ -229,12 +230,9 @@ function ProjectRow(props: {
             {root === undefined ? (
               "No folder"
             ) : (
-              <span className="projects-table__path" title={root}>
-                {/* The row writes as much of the path as it has room for and
-                    keeps the end; the tooltip and a screen reader have it all. */}
-                <RowPath path={homeRelativePath(root)} />
-                <span className="sr-only">{homeRelativePath(root)}</span>
-              </span>
+              // The row writes as much of the path as it has room for and keeps the
+              // end; the tooltip and a screen reader have it all.
+              <RowPath path={homeRelativePath(root)} title={root} />
             )}
           </span>{" "}
           <span className="projects-table__state">
@@ -314,16 +312,17 @@ function RowMenu(props: {
 }
 
 /** A path cut in its middle, so the folders nearest the Project always show. */
-function RowPath(props: { readonly path: string }) {
+function RowPath(props: { readonly path: string; readonly title: string }) {
   const parent = props.path.lastIndexOf("/", props.path.lastIndexOf("/") - 1);
-  if (parent <= 0) return <span aria-hidden="true">{props.path}</span>;
-  return (
-    <span aria-hidden="true" className="middle-truncated-text">
-      <span className="middle-truncated-text__head">{props.path.slice(0, parent)}</span>
-      <span className="middle-truncated-text__tail">
-        <bdi>{props.path.slice(parent)}</bdi>
-      </span>
-    </span>
+  return parent <= 0 ? (
+    <KeptEnd className="projects-table__path" head={props.path} tail="" title={props.title} />
+  ) : (
+    <KeptEnd
+      className="projects-table__path"
+      head={props.path.slice(0, parent)}
+      tail={props.path.slice(parent)}
+      title={props.title}
+    />
   );
 }
 

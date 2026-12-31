@@ -880,7 +880,6 @@ function AutomationPlaybooksControl(props: {
     return (
       <OctantButton
         onClick={(event) => props.onOpen(first, event.currentTarget)}
-        size="sm"
         type="button"
         variant="secondary"
       >
@@ -892,7 +891,7 @@ function AutomationPlaybooksControl(props: {
     <OctantMenuRoot>
       <OctantMenuTrigger
         ref={menuTriggerRef}
-        render={<OctantButton size="sm" type="button" variant="secondary" />}
+        render={<OctantButton type="button" variant="secondary" />}
       >
         Playbooks
       </OctantMenuTrigger>

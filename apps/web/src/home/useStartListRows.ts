@@ -6,7 +6,9 @@ import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
-import type { HomeListIssueState, HomeListRow, HomeRowProject } from "./homeListModel";
+import { linearStateMark } from "../linear/linearStateMark";
+import { issueForgeState } from "../ui/forgeState";
+import type { HomeListRow, HomeRowProject } from "./homeListModel";
 import { threadListId } from "./homeListRows";
 import {
   readIssuesAcrossRepositories,
@@ -113,23 +115,6 @@ export function openIssueListRow(
   };
 }
 
-function linearIssueState(type: string): HomeListIssueState {
-  switch (type) {
-    case "triage":
-    case "backlog":
-    case "unstarted":
-    case "started":
-      return "open";
-    case "completed":
-      return "completed";
-    case "canceled":
-    case "duplicate":
-      return "not-planned";
-    default:
-      return "unknown";
-  }
-}
-
 /**
  * An open Linear issue. Its id carries the account, so the same issue in two
  * connected workspaces is two rows, each naming its workspace.
@@ -138,19 +123,20 @@ export function openLinearListRow(
   row: HomeLinearIssueRow,
   onOpen: (() => void) | undefined,
 ): HomeListRow {
-  const issueState = linearIssueState(row.state.type);
+  const { Icon, forgeState } = linearStateMark(row.state.type);
   return {
     id:
       row.accountRef === undefined
         ? `linear:${String(row.id)}`
         : `linear:${row.accountRef}:${String(row.id)}`,
     glyph: "issue",
+    Icon,
     tone: "neutral",
-    label: issueState === "open" ? "Open issue" : "Issue",
+    label: issueForgeState(row.state.type) === "open" ? "Open issue" : "Issue",
     title: row.title,
     meta: [
       row.workspaceLabel ?? "",
-      { reference: row.identifier, state: issueState },
+      { reference: row.identifier, state: forgeState },
       row.state.name,
     ],
     ...(onOpen === undefined ? {} : { onOpen }),

@@ -5,6 +5,7 @@ import type {
   HomeWidgetSeries,
 } from "@octant/contracts/home-widgets";
 import type { ReactNode } from "react";
+import type { IconComponent } from "../../ui/icons";
 import type { StatusGlyph } from "@octant/theme/status-presentation";
 import type {
   HomeListFact,
@@ -44,6 +45,8 @@ export interface HomeRow {
   /** The local thread already represented by this request, even if its sidebar status is stale. */
   readonly waitingThreadRowId?: string;
   readonly glyph: HomeRowGlyph;
+  /** The glyph's own drawing, for an issue whose tracker tells more states apart. */
+  readonly Icon?: IconComponent;
   readonly tone: HomeListTone;
   /** A pull request row's own state, which alone colours its glyph. */
   readonly pullRequestState?: HomeListPullRequestState;

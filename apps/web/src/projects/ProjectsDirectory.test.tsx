@@ -75,8 +75,9 @@ describe("ProjectsDirectory", () => {
       screen.getByRole("button", { name: "Moved, Project, Relink required" }),
     ).toHaveAccessibleDescription("/Volumes/Data/Builds/run-1/qa/moved Relink required 0 threads");
     // Only the middle of a long folder may be cut; the whole path is in its tooltip.
-    expect(screen.getByText("/qa/moved")).toBeVisible();
-    expect(screen.getByTitle("/Volumes/Data/Builds/run-1/qa/moved")).toBeInTheDocument();
+    const folder = screen.getByTitle("/Volumes/Data/Builds/run-1/qa/moved");
+    expect(folder).toBeVisible();
+    expect(folder.querySelector(".kept-end__tail")).toHaveAttribute("data-text", "/qa/moved");
   });
 
   it("says what a Project is and offers to add one when there is none", () => {
