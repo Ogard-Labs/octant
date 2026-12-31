@@ -216,7 +216,13 @@
    there. Its colours are only dimmed, so it is still told by them. Dark is every
    theme that is not light, as the stylesheet's dark variant reads it. */
 html:not([data-octant-theme-mode="light"]) .artifact-preview[data-paper="light"] {
-  filter: brightness(0.66);
+  filter: brightness(0.56);
+}
+
+/* A kind drawn where there is no picture stands among pictures, in their inks:
+   in its own hue it was the loudest thing on the page. */
+:root .artifact-card__picture > .miniature[data-hue] {
+  --miniature-hue: var(--artifact-mark);
 }
 
 /* ── Rows ─────────────────────────────────────────────────────────────── */

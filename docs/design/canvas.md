@@ -3872,6 +3872,13 @@ From a template choosers, a library card with no picture, and the Design
 Studio's page sections use it. It is decoration; the name beside it says what it
 is.
 
+The pictures of the Artifacts page's cards read as one set, whatever they show:
+one margin, words at one size, lines equally thin, and what does not fit left
+out rather than cut at the edge. A figure grows to fill what the words leave, up
+to a limit for its kind, and stands in the middle of the card. A card with no
+picture draws its miniature in the pictures' own neutral inks, not in its kind's
+colour. In a dark window a picture on a look's light ground is dimmed.
+
 ## Image block
 
 An `image` block is a picture with its `alt` text and an optional `caption`.
