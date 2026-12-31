@@ -1,7 +1,10 @@
 # Contributing to Octant
 
-Thanks for your interest. Octant is a small, opinionated project; the notes
-below explain how to get a change from idea to merged with the least friction.
+Thanks for your interest. You are welcome to fix bugs, send improvements and
+ask for features. Octant is an opinionated agent development environment, so
+the maintainers reserve the right to decline and close any issue or pull
+request without giving a reason. The notes below explain how to get a change
+from idea to merged with the least friction.
 
 ## Set up
 
