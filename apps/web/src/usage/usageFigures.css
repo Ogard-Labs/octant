@@ -1,0 +1,156 @@
+/* The figures a Usage tab opens on. They stand in columns with a hairline
+   between them and one over and under the row, on the page's own ground. The
+   first starts on the page's edge and the last ends on it. */
+.usage-figures {
+  min-width: 0;
+  container: usage-figures / inline-size;
+}
+
+.usage-figures__row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border-block: 1px solid var(--oct-hairline);
+}
+
+.usage-figures__row > * {
+  min-width: 0;
+  padding: var(--oct-space-5);
+}
+
+.usage-figures__row > :first-child {
+  padding-inline-start: 0;
+}
+
+.usage-figures__row > :last-child {
+  padding-inline-end: 0;
+}
+
+.usage-figures__row > * + * {
+  border-inline-start: 1px solid var(--oct-hairline);
+}
+
+/* The tab's own tools, last in the page's bar, after the slot of the Saved mark. */
+.usage-toolbar__end {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  order: 1;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+}
+
+/* When the figures were read gives way first where the bar is short. */
+@container settings-page (max-width: 720px) {
+  .usage-toolbar__end > .usage-dashboard__queried {
+    display: none;
+  }
+}
+
+/* Every figure keeps its label under it, also beside one with a line more. */
+.usage-figure {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-figure__value {
+  overflow-wrap: anywhere;
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-2xl);
+  font-weight: var(--oct-weight-medium);
+  letter-spacing: var(--oct-tracking-tight);
+  line-height: 1.2;
+}
+
+/* The leading figure of Spending is a heading, so a screen reader can go to it. */
+.usage-figure__value > h3 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.usage-figure__unit {
+  margin-inline-start: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-regular);
+  letter-spacing: normal;
+}
+
+/* The plan's limits take the room of two figures. */
+.usage-figures__row > .usage-plan-figure {
+  grid-column: span 2;
+}
+
+.usage-plan-figure {
+  display: grid;
+  align-content: center;
+  gap: var(--oct-space-1);
+}
+
+.usage-plan-figure__window {
+  display: grid;
+  grid-template-columns: 56px 132px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--oct-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-plan-figure__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-plan-figure__left {
+  color: var(--oct-fg);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.usage-plan-figure__left[data-level="spent"] {
+  color: var(--octant-warning-text);
+}
+
+/* Where there is no room for all of them in one row, the plan takes a row of
+   its own, and four figures stand two and two. */
+@container usage-figures (max-width: 640px) {
+  .usage-figures__row > * {
+    padding: var(--oct-space-4);
+  }
+
+  .usage-figures__row:has(> .usage-plan-figure) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .usage-figures__row > .usage-plan-figure {
+    grid-column: 1 / -1;
+    padding-inline: 0;
+    border-block-start: 1px solid var(--oct-hairline);
+    border-inline-start: 0;
+  }
+
+  .usage-figures__row:has(> .usage-figure:nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .usage-figures__row:has(> .usage-figure:nth-child(4)) > .usage-figure:nth-child(odd) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+
+  .usage-figures__row:has(> .usage-figure:nth-child(4)) > .usage-figure:nth-child(even) {
+    padding-inline-end: 0;
+  }
+
+  .usage-figures__row:has(> .usage-figure:nth-child(4)) > .usage-figure:nth-child(n + 3) {
+    border-block-start: 1px solid var(--oct-hairline);
+  }
+}

@@ -182,6 +182,8 @@ import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
+import { turnHealthClient } from "./turnHealthFixture";
+import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
 import { splitRenderers } from "./splitScenes";
@@ -1540,25 +1542,47 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-usage",
     render: () => (
-      <SettingsView
-        initialDeepLink={{ section: "usage" }}
-        nativeBoundsAvailable
-        onResetLayout={noop}
-        onResetNativeBounds={noop}
-        onSearchChange={noop}
-        onSettingsChange={noop}
-        search=""
-        settings={defaultShellSettings()}
-        sidebarVibrancySupported
-        usageClient={
-          {
-            query: async () => USAGE_LEDGER,
-            export: noop,
-            reset: noop,
-            retain: noop,
-          } as never
-        }
-      />
+      <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS.slice(0, 1)}>
+        <SettingsView
+          initialDeepLink={{ section: "usage" }}
+          nativeBoundsAvailable
+          onResetLayout={noop}
+          onResetNativeBounds={noop}
+          onSearchChange={noop}
+          onSettingsChange={noop}
+          search=""
+          settings={defaultShellSettings()}
+          sidebarVibrancySupported
+          usageClient={
+            {
+              query: async () => USAGE_LEDGER,
+              export: noop,
+              reset: noop,
+              retain: noop,
+            } as never
+          }
+        />
+      </PlanUsageProvider>
+    ),
+  },
+  {
+    id: "settings-usage-health",
+    render: () => (
+      <div className="visual-check__pane settings-view">
+        <div className="settings-view__content">
+          <div className="settings-view__content-inner">
+            <div className="settings-usage-stack">
+              <TurnDiagnosticsWorkspace
+                client={turnHealthClient}
+                embedded
+                now={() => Date.parse(VISUAL_NOW)}
+                onOpenSubject={noop}
+                timeZone="UTC"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
     ),
   },
   {

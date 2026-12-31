@@ -2102,21 +2102,26 @@ The Usage destination opens local provider history by default when that host
 supports it. Its sources are named for what a person reads: **Spending** is the
 providers' own history on this computer, with cost. **Requests** shows the
 requests and tokens Octant counted itself. **Turn health** shows how turns went.
+In Settings the three are tabs in the page's bar, with the tab's own tools at
+its end, and each opens on its figures in columns parted by hairlines, on an
+880px column (maintainer decision, 2026-12-31). The last column holds what is
+left of the plan where a provider has reported it: the account closest to
+running out, a meter for each window, from the reading the app already has.
 Spending and Requests stay separate. Requests and Turn health cover the Projects
-open in the window. When that is not all of them, one line under the tabs names
-those they cover, or says that none is open, and an empty Requests page never
-says that nothing was recorded. Their totals are never added. Spending opens on
-Tokens when no model used in the period has a price Octant knows, and says once
-that the cost is unknown. A measure the person picks stays. Overview then offers
-**See plan limits**, which such an account is billed by, and a figure no
-provider reported says "Not reported" and never leads. How exact the Requests
-totals are is said in words ("13 exact · 1 estimated"), and when every request
-was exact it says **All measured exactly**. Requests' filters read their empty
-value as **Any provider**, **Any model**, **Any computer**. A period change
-replaces the query, cancels the previous read, and cannot render a late result
-under the new period. A refresh keeps the previous reading visible. Resumable
-imports continue in bounded batches; read errors and hard limits remain visibly
-partial.
+open in the window. When that is not all of them, one line over the figures
+names those they cover, or says that none is open, and an empty Requests page
+never says that nothing was recorded. Their totals are never added. Spending
+opens on Tokens when no model used in the period has a price Octant knows, and
+says once that the cost is unknown. A measure the person picks stays. The
+chart's heading then offers **See plan limits**, which such an account is billed
+by, and a figure no provider reported says "Not reported" and never leads. How
+exact the Requests totals are is said in words ("13 exact · 1 estimated"), and
+nothing is said when every request was exact, which the mark beside the figures
+explains. Requests' filters read their empty value as **Any provider**, **Any
+model**, **Any computer**. A period change replaces the query, cancels the
+previous read, and cannot render a late result under the new period. A refresh
+keeps the previous reading visible. Resumable imports continue in bounded
+batches; read errors and hard limits remain visibly partial.
 
 Under **Requests**, **Threads** shows [each thread's
 readings](provider-usage.md#context-and-usage-accounting) in a table, with
@@ -2127,13 +2132,14 @@ The usage records open on requests, input, output, and how the tokens were
 counted (**Exact**, **Estimated**, **Corrected later**, **Out of date**, **Not
 counted**; the filter **Token count** uses the same words, and a kind of request
 is named in words too). A thread nothing was counted for says so across its row,
-and that it failed when it did; one missing figure is a dash. The Activity
-section draws a chart above the daily, weekly, or cumulative breakdown table. A
-missing report leaves a gap marked **No report**. A reported zero is a reading
-and keeps its mark. Every count on the Usage pages is written in one form. The
-thread table shares readings with Thread info. Input cache hit, speed, and first
-token are columns when measured. Opening a row lists that thread's turns.
-Reasoning, cache, execution time, and latency are in Operational details.
+and that it failed when it did; one missing figure is a dash. **Tokens a day**
+draws a column of dots for each day, week or running total, above the same
+readings in a table. A missing report leaves a gap marked **No report**. A
+reported zero is a reading and keeps its mark. Every count on the Usage pages is
+written in one form. The thread table shares readings with Thread info. Input
+cache hit, speed, and first token are columns when measured. Opening a row lists
+that thread's turns. Reasoning, cache, execution time, and latency are in
+Operational details.
 
 **Provider limits** is the third choice (`Limits`) beside `Cost` and `Tokens`
 under Spending, where a period does not apply, and pools a provider's accounts
@@ -2197,7 +2203,7 @@ Delete. Filters that match nothing keep the filters where they stand and say
 last update, Octant health's peaks) uses the short date, the full date in the
 tooltip. History has the total, the provider list and a daily chart. A period
 with no recorded request says so once, as one line (**No usage in this
-period.**) in place of the total, Totals and the breakdown, with Source coverage
+period.**) in place of the figures and the breakdown, with Source coverage
 kept below it; where no provider with a history on this computer is set up, it
 offers **Open Providers & Models**, since that is what would change it. A read
 that failed with nothing to show says so once (**History could not be read.**)
@@ -2231,9 +2237,9 @@ moves for it. The plot is one tab stop. The arrow keys, Home and End move
 between days, Escape closes the readout, and each day's mark is named with its
 readings.
 
-Totals hold processed tokens, input cache hit rate and estimated cache savings,
-and **Tokens by type** alone splits the total into input, cache read, cache
-write and output, so no figure stands twice under two names. Input already
+The figures hold processed tokens, input cache hit rate and estimated cache
+savings, and **Tokens by type** alone splits the total into input, cache read,
+cache write and output, so no figure stands twice under two names. Input already
 includes cache reads and writes, so input no request measured by type is its own
 part (Input not broken down); a type nobody measured reads Unavailable, and a
 partly measured one says how many requests measured it. There is no cost split
@@ -2245,45 +2251,46 @@ can be opened. Unknown prices and missing quota measurements are unavailable,
 never zero. API estimates, provider-recorded costs, pricing revisions, and
 measured-record coverage remain distinguishable.
 
-One line on each of the three sources says what it counts, since their figures
-for the same work differ, and inside Requests the thread table and Top consumers
-each say how they add up. Other explanations open on hover or a press: where the
-history comes from, that costs are in USD and are not a subscription invoice,
-and what provider limits include. A state of the read itself (reading, failed,
-incomplete, no source) and the count of unpriced requests stay on the page.
+Each tab's bar has a mark that says what it counts, since the three figures for
+the same work differ, and inside Requests the thread table and Top consumers
+each say how they add up. Other explanations open on hover or a press: that
+costs are in USD and are not a subscription invoice, and what provider limits
+include. A state of the read itself (reading, failed, incomplete, no source) and
+the count of unpriced requests stay on the page.
 
 Turn health is the third source, offered when the host answers turn diagnostics.
 It reads how turns went across every provider and mode ([architecture: reading
 how turns went](provider-usage.md#context-and-usage-accounting)) and has its own
-Range (24 hours to all recorded turns), Mode, Provider, and Trend-by controls.
-It leads with typical output speed, typical wait for the first token, finished
-share and failed turns. **More turn metrics** shows turn count, stopped turns,
-turns cut at the output limit, tool failure rate, slow first token, typical and
-slow turn length, retries, provider-reported cost and likely cache misses. For a
-bounded range each reading shows its change against the same span before, toned
-by which way is good. The charts have hover readings and a table. They cover How
-turns ended (finished, stopped and failed, by day or hour, with the share that
-failed or stopped; a stop is a person's own choice and is never drawn as a
-failure); Speed over time (typical first token and speed); Model comparison
-(typical and p95 first token and speed); and What fails most (failed turns by
-cause, failing tools): a failing tool is ranked by the share of its calls that
-failed. A tool is named as a thread names it, never by the name its server gives
-it, in the tables too. A tile's change is shown only beside the reading whose
-span it was measured against. The details are: Turn health by model with p50 and
-p95 first-token, speed, and turn length, its rarer figures (input cache hit,
-tool failures, retries, likely misses, cost); Turns by day or hour with every
-bucket's turns, failures, stops, tool failures, retries, first token, and speed;
-Failures by cause with the newest redacted message; Tools, most failures first;
-Retries, limits, and waits; Turns to investigate, whose Open button leaves Usage
-for that thread; Likely prompt-cache misses, worded as a likelihood; and Octant
-health, a restart note with **Show as charts** (memory in use, event-loop
-stalls, longest stall, slow database statements, request p95, database size,
-each with its peak and when, or the reading under the pointer) and **Show as a
-table**, both closed at first. A
-figure no turn measured is left out or reads Unavailable, never zero. A range
-with no turns says so. **Copy** takes the whole report as JSON for offline
-analysis. Whatever a table cuts is whole in its tooltip, and a table too wide
-for the window scrolls inside its group, never the page. Every Usage table,
+Range (24 hours to all recorded turns) in the bar, with Mode, Provider and
+Trend-by behind **Filters**, which says how many are on. It leads with typical
+output speed, typical wait for the first token, finished share and failed turns.
+**More turn metrics** shows turn count, stopped turns, turns cut at the output
+limit, tool failure rate, slow first token, typical and slow turn length,
+retries, provider-reported cost and likely cache misses. For a bounded range
+each reading shows its change against the same span before, toned by which way
+is good. The charts have hover readings and a table. They cover **Turns a day**
+(finished, stopped and failed, by day or hour; a stop is a person's own choice
+and is never drawn as a failure); **Day by day** (typical first token, typical
+speed and the share that failed or stopped, each on its own scale); Model
+comparison (typical and p95 first token and speed, as ranked rows with their
+figures); and What fails most (failed turns by cause, failing tools): a failing
+tool is ranked by the share of its calls that failed. A tool is named as a
+thread names it, never by the name its server gives it, in the tables too. A
+figure's change is shown only beside the reading whose span it was measured
+against. The details are: Turn health by model with p50 and p95 first-token,
+speed, and turn length, its rarer figures (input cache hit, tool failures,
+retries, likely misses, cost); **Every day in a table** with every bucket's
+turns, failures, stops, tool failures, retries, first token, and speed; Failures
+by cause with the newest redacted message; Tools, most failures first; Retries,
+limits, and waits; Turns to investigate, whose Open button leaves Usage for that
+thread; Likely prompt-cache misses, worded as a likelihood; and Octant health, a
+restart note with **Show as charts** (memory in use, event-loop stalls, longest
+stall, slow database statements, request p95, database size, each with its peak
+and when, or the reading under the pointer) and **Show as a table**, both closed
+at first. A figure no turn measured is left out or reads Unavailable, never
+zero. A range with no turns says so. **Copy** takes the whole report as JSON for
+offline analysis. Whatever a table cuts is whole in its tooltip, and a table too
+wide for the window scrolls inside its group, never the page. Every Usage table,
 chart and drill-down names a model in words, as the composer names one no
 catalogue has described ("atlas-large" reads "Atlas Large"), with the id in its
 tooltip. The Model filter takes the id. A note every turn of a thread shares (as
@@ -2294,7 +2301,7 @@ The following canonical map applies to the Usage flow and its Settings entry:
 | Capability      | Canonical owner                                                             | Source of truth                                 | Allowed variants                                                                | Verification                                 |
 | --------------- | --------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------- |
 | Table Selection | UsageWorkspace, ProviderUsageHistoryWorkspace, and TurnDiagnosticsWorkspace | Usage contracts and this document               | Read-only model/day/detail tables; no bulk selection                            | Usage component tests and narrow rendered QA |
-| Select/Listbox  | OctantSelectField and OctantToggleGroup                                     | Shared UI adapters                              | Select fields for filters, period and measure; a toggle group for the source    | Shared-control and Usage interaction tests   |
+| Select/Listbox  | OctantSelectField and OctantToggleGroup                                     | Shared UI adapters                              | Select fields for filters, period and measure; tabs for the source              | Shared-control and Usage interaction tests   |
 | Date            | ProviderUsageHistoryWorkspace period controls                               | LocalUsageHistoryRequest                        | Last 24 hours, 7, 30, and 90 days; explicit viewing timezone                    | Range and stale-response tests               |
 | Form            | UsageDashboard filters and shared field adapters                            | UsageQueryFilter                                | App-owned validation; retained filter values                                    | UsageDashboard tests                         |
 | Scrollbar       | Usage workspace viewport and table scroll regions                           | usageWorkspace.css and providerUsageHistory.css | One page scroller; horizontal table overflow and disclosed chart-data scrolling | Narrow viewport and keyboard QA              |

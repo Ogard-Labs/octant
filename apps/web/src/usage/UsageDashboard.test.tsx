@@ -218,11 +218,12 @@ describe("UsageDashboard", () => {
     expect(client.query).toHaveBeenCalledTimes(2);
   });
 
-  it("shows a loading state then renders totals and quality badges", async () => {
+  it("shows a loading state then renders totals, and says nothing of figures that are all exact", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    expect(await screen.findByText("Total requests")).toBeInTheDocument();
-    expect(screen.getByText("All measured exactly")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Summary totals" })).toBeInTheDocument();
+    // Only what is not exact is said.
+    expect(screen.queryByText(/measured exactly|not counted|estimated/)).toBeNull();
     expect(screen.getByLabelText("Usage by provider")).toBeInTheDocument();
   });
 
@@ -233,7 +234,7 @@ describe("UsageDashboard", () => {
     const summary = await screen.findByRole("group", { name: "Summary totals" });
     const filters = screen.getByRole("button", { name: "Filters" });
     expect(filters).toHaveAttribute("aria-expanded", "false");
-    expect(filters.closest(".surface-toolbar")).not.toBeNull();
+    expect(filters.closest(".usage-toolbar__end")).not.toBeNull();
     expect(
       filters.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -245,11 +246,11 @@ describe("UsageDashboard", () => {
   it("states in the toolbar when the figures were read, with the full date as its tooltip", async () => {
     render(<UsageDashboard client={createMockClient(seededResponse())} />);
 
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     const updated = screen.getByText(/^Updated /);
     expect(updated).toHaveClass("oct-meta");
     expect(updated).toHaveAttribute("title", absoluteTimeFormatter.format(new Date(queryAt)));
-    expect(updated.closest(".surface-toolbar")).not.toBeNull();
+    expect(updated.closest(".usage-toolbar__end")).not.toBeNull();
   });
 
   it("keeps latency behind Operational details after the primary totals", async () => {
@@ -272,7 +273,7 @@ describe("UsageDashboard", () => {
     const client = createMockClient(response);
     render(<UsageDashboard client={client} />);
 
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     const latency = screen.getByRole("region", { name: "Latency" });
     expect(latency).not.toBeVisible();
     await user.click(screen.getByText("Operational details"));
@@ -327,17 +328,14 @@ describe("UsageDashboard", () => {
     const { container } = render(<UsageDashboard client={client} />);
     expect(await screen.findByLabelText("daily activity")).toBeInTheDocument();
     const chart = container.querySelector(".usage-activity-chart");
-    expect(chart).toHaveAttribute("data-view", "daily");
+    expect(screen.getByRole("heading", { name: "Tokens a day" })).toBeInTheDocument();
     expect(chart?.querySelectorAll(".usage-activity-chart__bar")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Weekly" }));
     expect(screen.getByLabelText("weekly activity")).toBeInTheDocument();
-    expect(container.querySelector(".usage-activity-chart")).toHaveAttribute("data-view", "weekly");
+    expect(screen.getByRole("heading", { name: "Tokens a week" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cumulative" }));
     expect(screen.getByLabelText("cumulative activity")).toBeInTheDocument();
-    expect(container.querySelector(".usage-activity-chart")).toHaveAttribute(
-      "data-view",
-      "cumulative",
-    );
+    expect(screen.getByRole("heading", { name: "Tokens so far" })).toBeInTheDocument();
   });
 
   it("names each top consumer's kind in words rather than its internal type", async () => {
@@ -416,7 +414,7 @@ describe("UsageDashboard", () => {
     });
     render(<UsageDashboard client={client} />);
     const summary = await screen.findByRole("group", { name: "Summary totals" });
-    expect(summary.querySelectorAll(".usage-total")).toHaveLength(3);
+    expect(summary.querySelectorAll(".usage-figure")).toHaveLength(3);
     expect(screen.getByRole("group", { name: "Operational metrics" })).not.toBeVisible();
     fireEvent.click(screen.getByText("Operational details"));
     expect(screen.getByRole("group", { name: "Operational metrics" })).toBeVisible();
@@ -493,7 +491,7 @@ describe("UsageDashboard", () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     await user.click(screen.getByRole("button", { name: "Export usage" }));
     await user.click(await screen.findByRole("menuitem", { name: "Export CSV" }));
     const dialog = await screen.findByRole("dialog");
@@ -529,7 +527,7 @@ describe("UsageDashboard", () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     await user.click(screen.getByRole("button", { name: /Delete all usage data/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Delete all usage data?");
     await user.click(screen.getByRole("button", { name: "Delete all usage data" }));
@@ -541,7 +539,7 @@ describe("UsageDashboard", () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     await user.click(screen.getByRole("button", { name: /Delete older than 30 days/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
       "Delete usage data older than 30 days?",
@@ -554,10 +552,10 @@ describe("UsageDashboard", () => {
   it("keeps export a quiet toolbar menu and erasure off the old danger class", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
 
     const exportMenu = screen.getByRole("button", { name: "Export usage" });
-    expect(exportMenu.closest(".surface-toolbar")).not.toBeNull();
+    expect(exportMenu.closest(".usage-toolbar__end")).not.toBeNull();
     expect(screen.queryByRole("region", { name: "Export" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Delete older than 30 days/ })).not.toHaveClass(
       "usage-dashboard__danger",

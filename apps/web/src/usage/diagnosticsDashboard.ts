@@ -4,22 +4,20 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   type CanvasBarListBlock,
-  type CanvasChartBlock,
   type CanvasMetricBlock,
 } from "@octant/contracts/canvas";
 import { displayModelName } from "../providers/providerModelLabel";
-import { formatDay } from "./usageHistoryPresentation";
+import type { UsageColumn } from "./UsageColumnChart";
 
 /**
- * The Diagnostics dashboard as Canvas blocks, so it draws with the same
- * metric tiles, charts, and ranked bars as every other Octant visual: one
- * formatter, hover readings, and a disclosed table behind each chart. Built
- * from the host's report alone; a figure the host did not measure is left out
- * of a series rather than drawn as zero.
+ * What Turn health opens on, from the host's report alone: figures and ranked
+ * lists as artifact blocks, which bound and format them as every other visual,
+ * and the range day by day or hour by hour. A figure the host did not measure is
+ * left out rather than drawn as zero.
  */
 
 const SPARKLINE_POINTS = 60;
-const MAX_CHART_POINTS = 744;
+const MAX_TREND_POINTS = 744;
 const MAX_MODELS_CHARTED = 12;
 
 const CATEGORY_WORDS: Readonly<Record<TurnFailureFacts["category"], string>> = {
@@ -39,14 +37,19 @@ const CATEGORY_WORDS: Readonly<Record<TurnFailureFacts["category"], string>> = {
 export interface DiagnosticsDashboard {
   readonly headline: ReadonlyArray<CanvasMetricBlock>;
   readonly more: ReadonlyArray<CanvasMetricBlock>;
-  readonly turnsOverTime: CanvasChartBlock | undefined;
-  readonly troubledShareOverTime: CanvasChartBlock | undefined;
-  readonly firstTokenOverTime: CanvasChartBlock | undefined;
-  readonly speedOverTime: CanvasChartBlock | undefined;
+  /** How each day's or hour's turns ended, and how fast they went. */
+  readonly trend: ReadonlyArray<DiagnosticsTrendPoint>;
   readonly firstTokenByModel: CanvasBarListBlock | undefined;
   readonly speedByModel: CanvasBarListBlock | undefined;
   readonly failureCauses: CanvasBarListBlock | undefined;
   readonly toolFailures: CanvasBarListBlock | undefined;
+}
+
+/** One day or hour of the range. A reading nothing measured is left out, not zero. */
+export interface DiagnosticsTrendPoint extends UsageColumn {
+  readonly troubledShare: number;
+  readonly firstTokenSeconds: number | undefined;
+  readonly tokensPerSecond: number | undefined;
 }
 
 interface Figures {
@@ -244,91 +247,25 @@ export function diagnosticsDashboard(
     }),
   ].filter((block) => block !== undefined);
 
-  const buckets = report.trend.slice(-MAX_CHART_POINTS);
-  const span = report.bucket === "hour" ? "hour (UTC)" : "day";
-  // A short axis label in the page's one day style: "Nov 7", or "Nov 7 14h" for
-  // an hour, so ticks are not cut. A trend over more than one calendar year
-  // keeps the dated key, or two days a year apart would share a label and the
-  // stacked chart would refuse the series.
-  const firstKey = report.trend[0]?.key ?? "";
-  const lastKey = report.trend.at(-1)?.key ?? "";
-  const spansYears = firstKey.slice(0, 4) !== lastKey.slice(0, 4);
-  const tick = (key: string) =>
-    key.length > 10
-      ? `${formatDay(key.slice(0, 10))} ${key.slice(11, 13)}h`
-      : spansYears
-        ? key
-        : formatDay(key);
-  const turnsOverTime =
-    buckets.length === 0
-      ? undefined
-      : // The section above is "How turns ended"; the chart names what it
-        // stacks, as its neighbour names its share, rather than repeat it.
-        chart(
-          "turns-over-time",
-          "stacked-bar",
-          `Finished, stopped and failed, by ${span}`,
-          undefined,
-          [
-            series(
-              "finished",
-              "Finished",
-              buckets.map((bucket) => ({
-                x: tick(bucket.key),
-                y: bucket.finished,
-              })),
-            ),
-            // Finished, Stopped and Failed keep this order: the dashboard's
-            // stylesheet colours them success, quiet ink and danger by position.
-            series(
-              "stopped",
-              "Stopped",
-              buckets.map((bucket) => ({ x: tick(bucket.key), y: bucket.cancelled })),
-            ),
-            series(
-              "failed",
-              "Failed",
-              buckets.map((bucket) => ({ x: tick(bucket.key), y: bucket.failed })),
-            ),
-            // Turns still waiting for an answer are neither finished nor failed.
-            buckets.some(
-              (bucket) => bucket.turns > bucket.finished + bucket.failed + bucket.cancelled,
-            )
-              ? series(
-                  "other",
-                  "Still waiting",
-                  buckets.map((bucket) => ({
-                    x: tick(bucket.key),
-                    y: bucket.turns - bucket.finished - bucket.failed - bucket.cancelled,
-                  })),
-                )
-              : undefined,
-          ],
-        );
-  // With nothing failed or stopped the chart was an empty plot on a scale of its own.
-  const troubledShareOverTime = !buckets.some((bucket) => bucket.failed + bucket.cancelled > 0)
-    ? undefined
-    : chart("troubled-share", "bar", `Failed or stopped (%), by ${span}`, "number", [
-        series(
-          "troubled-share",
-          "Failed or stopped",
-          buckets.map((bucket) => ({
-            x: tick(bucket.key),
-            y: round(((bucket.failed + bucket.cancelled) / bucket.turns) * 100, "number"),
-          })),
-        ),
-      ]);
-
-  const ttftPoints = buckets.flatMap((bucket) =>
-    bucket.timeToFirstTokenP50Ms === undefined
-      ? []
-      : [{ x: tick(bucket.key), y: round(bucket.timeToFirstTokenP50Ms / 1_000, "duration") }],
-  );
-  const speedPoints = buckets.flatMap((bucket) =>
-    bucket.decodeTokensPerSecondP50 === undefined
-      ? []
-      : [{ x: tick(bucket.key), y: bucket.decodeTokensPerSecondP50 }],
-  );
+  const trendPoints = report.trend
+    .slice(-MAX_TREND_POINTS)
+    .map((bucket): DiagnosticsTrendPoint => ({
+      at: Date.parse(bucket.key),
+      parts: [
+        { key: "finished", value: bucket.finished },
+        { key: "stopped", value: bucket.cancelled, tone: "quiet" },
+        { key: "failed", value: bucket.failed, tone: "danger" },
+        // Turns still waiting for an answer are neither finished nor failed.
+        {
+          key: "waiting",
+          value: bucket.turns - bucket.finished - bucket.failed - bucket.cancelled,
+          tone: "wait",
+        },
+      ],
+      troubledShare: (bucket.failed + bucket.cancelled) / bucket.turns,
+      firstTokenSeconds: seconds(bucket.timeToFirstTokenP50Ms),
+      tokensPerSecond: bucket.decodeTokensPerSecondP50,
+    }));
 
   const models = [...report.models]
     .sort((left, right) => right.turns - left.turns)
@@ -380,25 +317,7 @@ export function diagnosticsDashboard(
   return {
     headline,
     more,
-    turnsOverTime,
-    troubledShareOverTime,
-    firstTokenOverTime:
-      ttftPoints.length === 0
-        ? undefined
-        : chart("first-token-over-time", "line", `Typical first token, by ${span}`, "duration", [
-            series("first-token", "First token, typical", ttftPoints),
-          ]),
-    speedOverTime:
-      speedPoints.length === 0
-        ? undefined
-        : chart(
-            "speed-over-time",
-            "line",
-            `Typical speed in tokens per second, by ${span}`,
-            "number",
-            [series("speed", "Speed, typical", speedPoints)],
-          ),
-    // Ranked bars keep a model's full name, which a grouped chart's axis cuts.
+    trend: trendPoints,
     firstTokenByModel:
       ttftModels.length === 0
         ? undefined
@@ -409,8 +328,8 @@ export function diagnosticsDashboard(
               value: round(row.p50 / 1_000, "duration"),
               secondaryValue: round(row.p95 / 1_000, "duration"),
             })),
-            "Typical, seconds",
-            "Slow, seconds",
+            "Typical",
+            "Slow",
             "neutral",
           ),
     speedByModel:
@@ -423,54 +342,19 @@ export function diagnosticsDashboard(
               value: row.p50,
               secondaryValue: row.p95,
             })),
-            "Typical, tokens per second",
-            "Fast, tokens per second",
+            "Typical",
+            "Fast",
             "neutral",
           ),
     failureCauses:
       failureRows.length === 0
         ? undefined
-        : barList("failure-causes", failureRows, "Failed turns", undefined, "neutral"),
+        : barList("failure-causes", failureRows, "Turns", undefined, "neutral"),
     toolFailures:
       toolRows.length === 0
         ? undefined
-        : barList("tool-failures", toolRows, "Calls that failed", "Calls", "neutral", "percent"),
+        : barList("tool-failures", toolRows, "Failed", "Calls", "neutral", "percent"),
   };
-}
-
-interface SeriesInput {
-  readonly seriesId: string;
-  readonly label: string;
-  readonly points: ReadonlyArray<{ readonly x: string; readonly y: number }>;
-}
-
-function chart(
-  id: string,
-  chartType: CanvasChartBlock["chartType"],
-  title: string,
-  format: CanvasChartBlock["format"],
-  chartSeries: ReadonlyArray<SeriesInput | undefined>,
-): CanvasChartBlock | undefined {
-  const present = chartSeries.flatMap((entry) => (entry === undefined ? [] : [entry]));
-  if (present.length === 0) return undefined;
-  const block = decoded({
-    blockId: `diagnostics-${id}`,
-    schemaVersion: CANVAS_SCHEMA_VERSION,
-    kind: "chart",
-    chartType,
-    title,
-    series: present,
-    ...(format === undefined ? {} : { format }),
-  });
-  return block?.kind === "chart" ? block : undefined;
-}
-
-function series(
-  seriesId: string,
-  label: string,
-  points: ReadonlyArray<{ readonly x: string; readonly y: number }>,
-): SeriesInput | undefined {
-  return points.length === 0 ? undefined : { seriesId, label, points };
 }
 
 function barList(

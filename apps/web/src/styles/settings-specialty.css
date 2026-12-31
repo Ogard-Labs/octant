@@ -313,28 +313,28 @@
   gap: 0;
 }
 
-.settings-view .usage-dashboard,
-.settings-view .provider-usage-history-workspace {
-  gap: 20px;
+/* Its parts stand as far apart as any page's sections. */
+.settings-view .usage-dashboard {
+  gap: var(--oct-settings-section-gap);
+}
+
+/* What says how the page itself is doing stands close over what it is about. */
+.settings-view .usage-dashboard > :is(p, .usage-dashboard__filters):not([hidden]) {
+  margin-bottom: calc(var(--oct-space-3) - var(--oct-settings-section-gap));
+}
+
+.settings-view .usage-dashboard > .usage-dashboard__unavailable-note {
+  margin-block: calc(var(--oct-space-3) - var(--oct-settings-section-gap)) 0;
 }
 
 .settings-view .usage-dashboard__filters {
-  padding: 12px 0;
-  border-top: 1px solid var(--oct-hairline);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.settings-view .usage-totals {
-  gap: 20px 36px;
-  padding: 4px 0 8px;
+  gap: var(--oct-space-3);
+  padding: 0 0 var(--oct-space-5);
+  border-bottom: 0;
 }
 
 .settings-view .usage-dashboard__section {
   gap: 0;
-}
-
-.settings-view .usage-dashboard__section-header {
-  padding: var(--oct-space-3) 0 8px;
 }
 
 @container settings-content (max-width: 720px) {

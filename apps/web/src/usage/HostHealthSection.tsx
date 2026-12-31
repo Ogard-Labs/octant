@@ -3,7 +3,7 @@ import type { HostHealthHistory, HostHealthSample } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 import { SettingsFold } from "../settings/primitives";
-import { DotColumns } from "../ui/DotColumns";
+import { UsageTrendStrip } from "./UsageTrendStrip";
 
 interface Metric {
   readonly id: string;
@@ -153,27 +153,30 @@ export function HostHealthSection(props: {
           </p>
           {/* Six charts are the page's longest part and a reading for when
               something went wrong, so they wait in a fold like the table. */}
-          <SettingsFold
-            className="turn-diagnostics__card turn-diagnostics__fold"
-            title="Show as charts"
-          >
-            <div className="host-health__grid">
+          <SettingsFold className="turn-diagnostics__fold" title="Show as charts">
+            <div className="usage-strips">
               {METRICS.map((metric) => (
-                <MetricStrip
+                <UsageTrendStrip
                   key={metric.id}
-                  metric={metric}
-                  samples={samples}
-                  when={props.shortWhen ?? props.when}
+                  label={metric.label}
+                  note={metric.note}
+                  readings={samples.flatMap((sample) => {
+                    const value = metric.value(sample);
+                    return value === undefined
+                      ? []
+                      : [{ when: (props.shortWhen ?? props.when)(sample.sampledAt), value }];
+                  })}
+                  words={metric.words}
                 />
               ))}
             </div>
           </SettingsFold>
-          <SettingsFold
-            className="turn-diagnostics__card turn-diagnostics__fold"
-            title="Show as a table"
-          >
+          <SettingsFold className="turn-diagnostics__fold" title="Show as a table">
             <div className="usage-table-scroll">
-              <table aria-label="Octant health" className="usage-table host-health__table">
+              <table
+                aria-label="Octant health"
+                className="usage-table usage-table--figures host-health__table"
+              >
                 <thead>
                   <tr>
                     <th scope="col">{history.resolution === "hour" ? "Hour" : "Minute"}</th>
@@ -209,54 +212,6 @@ export function HostHealthSection(props: {
         </>
       )}
     </SurfaceSection>
-  );
-}
-
-/** The rows of dots a measure's chart is tall. */
-const CHART_ROWS = 18;
-
-function MetricStrip(props: {
-  readonly metric: Metric;
-  readonly samples: ReadonlyArray<HostHealthSample>;
-  readonly when: (timestamp: string) => string;
-}) {
-  const readings = props.samples.flatMap((sample) => {
-    const value = props.metric.value(sample);
-    return value === undefined ? [] : [{ at: sample.sampledAt, value }];
-  });
-  const peak = readings.reduce<{ at: string; value: number } | undefined>(
-    (best, reading) => (best === undefined || reading.value > best.value ? reading : best),
-    undefined,
-  );
-  const [readAt, setReadAt] = useState<number>();
-  const read = readAt === undefined ? undefined : readings[readAt];
-  const words = (reading: { at: string; value: number }) =>
-    `${props.metric.words(reading.value)} · ${props.when(reading.at)}`;
-  return (
-    <figure className="host-health__metric">
-      <figcaption>
-        <span className="host-health__label">{props.metric.label}</span>
-        {/* The reading under the pointer stands where the peak does. */}
-        <span className="host-health__peak">
-          {read !== undefined
-            ? words(read)
-            : peak === undefined
-              ? "Unavailable"
-              : peak.value === 0
-                ? props.metric.words(0)
-                : `Peak ${words(peak)}`}
-        </span>
-      </figcaption>
-      <DotColumns
-        className="host-health__chart"
-        max={Math.max(1, peak?.value ?? 0)}
-        onRead={setReadAt}
-        read={read === undefined ? undefined : readAt}
-        rows={CHART_ROWS}
-        values={readings.map((reading) => reading.value)}
-      />
-      <p className="usage-workspace__note">{props.metric.note}</p>
-    </figure>
   );
 }
 

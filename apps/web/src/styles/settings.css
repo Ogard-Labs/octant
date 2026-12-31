@@ -227,6 +227,7 @@
    line under it from edge to edge. */
 .settings-view__page-bar {
   --octant-button-h: var(--oct-rail-button-h);
+  --octant-field-h: var(--oct-rail-button-h);
   display: flex;
   min-height: calc(var(--oct-pane-header-h) + 1px);
   flex-wrap: wrap;
@@ -337,6 +338,12 @@
    room for it, and holds its place while the page scrolls. */
 .settings-view__outline {
   display: none;
+}
+
+/* Usage is figures and charts beside each other, so it takes the wide column
+   as soon as the page holds it. */
+.settings-view__content:has(.settings-usage-stack) {
+  --oct-settings-reading-width: 880px;
 }
 
 @container settings-page (min-width: 1240px) {
@@ -4595,42 +4602,10 @@ html[data-octant-increased-contrast="true"]
   overflow: visible;
 }
 
-/* The read's state line rides in the 24px between the toolbar and Overview,
-   on one line, as it does on the standalone page. Drawn in flow, its empty
-   paragraph and the toolbar's own padding left about 60px of nothing above
-   Overview (maintainer request, 2026-11-29). */
 .settings-view .provider-history__content {
   width: 100%;
-  padding: var(--oct-space-6) 0 0;
-  gap: var(--oct-space-6);
-}
-
-/* Give a non-empty status line clean breathing room above Overview so it never
-   touches the section heading while keeping the compact 24px rhythm at rest. */
-.settings-view .provider-history__content:has(> .provider-history__status[data-holds="something"]) {
-  padding-top: calc(var(--oct-space-6) + var(--oct-space-5));
-}
-
-.settings-view .provider-history__status {
-  top: var(--oct-space-2);
-  inset-inline: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.settings-view .provider-history__header {
   padding: 0;
-  border-bottom: 0;
-}
-
-.settings-view .provider-history__totals.settings-panel__body {
-  gap: var(--oct-space-4);
-}
-
-.settings-view .provider-history__breakdown .provider-history__table-scroll {
-  margin-inline: calc(-1 * var(--oct-settings-row-inset));
-  padding-inline: var(--oct-settings-row-inset);
+  gap: var(--oct-settings-section-gap);
 }
 
 /* Provider limits is a SurfaceSection on the standalone Usage page; inside
@@ -4638,7 +4613,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .provider-limits > .oct-section-label,
 .settings-view .provider-limits > .surface-section__head > .oct-section-label {
   margin: 0;
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
 }

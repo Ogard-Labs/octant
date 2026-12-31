@@ -77,7 +77,7 @@ describe("host health on the Diagnostics page", () => {
     await userEvent.click(within(section).getByText("Show as charts"));
 
     const memory = chartOf(section, "Memory in use");
-    const chart = memory.querySelector(".host-health__chart") as HTMLElement;
+    const chart = memory.querySelector(".usage-strip__chart") as HTMLElement;
     expect(memory).toHaveTextContent("Peak 900 MB · 10:02");
     fireEvent.pointerMove(chart, { clientX: 0 });
     expect(memory).toHaveTextContent("200 MB · 10:01");
@@ -90,7 +90,7 @@ describe("host health on the Diagnostics page", () => {
     const client = { hostHealth: vi.fn(async () => history([sample(1), sample(2)])) };
     render(<HostHealthSection client={client} from={undefined} readKey={1} when={when} />);
     const section = await screen.findByRole("region", { name: "Octant health" });
-    const peakOf = (label: string) => chartOf(section, label).querySelector(".host-health__peak");
+    const peakOf = (label: string) => chartOf(section, label).querySelector(".usage-strip__peak");
     expect(peakOf("Event-loop stalls")).toHaveTextContent(/^0$/);
     expect(peakOf("Longest stall")).toHaveTextContent(/^0 ms$/);
   });
