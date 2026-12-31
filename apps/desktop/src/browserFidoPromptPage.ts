@@ -170,8 +170,6 @@ export const FIDO_PROMPT_HTML = `<!doctype html>
     opacity: 0.45;
     cursor: default;
   }
-  button.btn-quiet { background: transparent; }
-  button.btn-quiet:hover { background: var(--fill); }
   #use-touch-id { margin-inline-end: auto; }
   :focus-visible {
     outline: 2px solid color-mix(in srgb, var(--text) 62%, transparent);
@@ -224,8 +222,8 @@ export const FIDO_PROMPT_HTML = `<!doctype html>
     </div>
 
     <div class="footer">
-      <button id="use-touch-id" class="btn btn-quiet" type="button" hidden>Use Touch ID</button>
-      <button id="cancel" class="btn btn-quiet" type="button">Cancel</button>
+      <button id="use-touch-id" class="btn" type="button" hidden>Use Touch ID</button>
+      <button id="cancel" class="btn" type="button">Cancel</button>
       <button id="retry" class="btn" type="button" hidden>Try again</button>
       <button id="pin-submit" class="btn btn-primary" type="submit" form="pin-form" disabled hidden>Continue</button>
     </div>

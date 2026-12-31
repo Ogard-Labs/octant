@@ -221,8 +221,8 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
-/* The answers stand on the card's own bar, edge to edge: the way out with its
-   word at the question's edge, and the answers that proceed at the trailing
+/* The answers stand on the card's own bar, edge to edge, each a tile: the way
+   out at the question's edge, and the answers that proceed at the trailing
    one, wrapping onto a second row from there in a narrow pane. */
 .ask-card__answers {
   display: flex;
@@ -236,7 +236,7 @@
   background: var(--octant-panel-foot);
 }
 .ask-card__answers > [data-ask-answer="way-out"]:first-child {
-  margin-inline: calc(-1 * var(--oct-space-3) - 1px) auto;
+  margin-inline-end: auto;
 }
 /* Permission choices keep their reading and keyboard order at every width. In
    narrow cards the one-call pair share the first row and each longer choice
@@ -540,8 +540,8 @@
 .questionnaire__option-name {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--oct-space-1);
+  align-items: baseline;
+  gap: 0 var(--oct-space-2);
   min-width: 0;
 }
 .questionnaire__option .provider-question-card__option-label {

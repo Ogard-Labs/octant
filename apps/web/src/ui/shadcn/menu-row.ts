@@ -35,7 +35,7 @@ export const menuSeparator = "-mx-(--oct-menu-inset) my-1 h-px bg-border";
 
 /*
  * A list of two-line choice cards: each row leads with an optional semantic
- * icon, stacks the choice's name (+ optional pill badge) above its description,
+ * icon, stacks the choice's name (+ one quiet word) above its description,
  * and aligns the check on the chosen row's trailing edge.
  */
 export const menuChoiceList = "flex flex-col gap-px";

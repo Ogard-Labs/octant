@@ -156,8 +156,8 @@ describe("CanvasExportPanel", () => {
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Don't export", "ghost"],
-      ["Approve export", "solid"],
+      ["Don't export", "secondary"],
+      ["Approve export", "ask"],
     ]);
   });
 

@@ -1297,7 +1297,7 @@ describe("CoordinatorProposalCards", () => {
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "ghost"],
+      ["Decline", "secondary"],
       ["Use Builder instead", "secondary"],
       ["Review and approve", "ask"],
     ]);

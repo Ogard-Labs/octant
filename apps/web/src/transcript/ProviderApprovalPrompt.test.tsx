@@ -78,7 +78,7 @@ describe("provider approval prompt", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Deny", "ghost"],
+      ["Deny", "secondary"],
       ["Remember for this Project", "secondary"],
       ["Allow once", "ask"],
     ]);

@@ -102,8 +102,8 @@ describe("named command review", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Cancel command", "ghost"],
-      ["Deny", "ghost"],
+      ["Cancel command", "secondary"],
+      ["Deny", "secondary"],
       ["Approve one run", "ask"],
     ]);
   });

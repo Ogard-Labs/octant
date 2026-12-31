@@ -57,7 +57,7 @@ export {
 };
 
 export interface OctantMenuChoiceItemProps {
-  /** Quiet pill badge beside the label, e.g. "Recommended". */
+  /** One quiet word beside the label, e.g. "Recommended". */
   readonly badge?: ReactNode;
   /** The line under the name: what the choice does, in a few words. */
   readonly description?: ReactNode;
@@ -74,7 +74,7 @@ export interface OctantMenuChoiceItemProps {
 
 /**
  * One choice of an `OctantMenuChoiceList`: optional leading icon, stacked name
- * (+ optional badge) over its description, and a trailing check on the chosen
+ * (+ one quiet word) over its description, and a trailing check on the chosen
  * item. Picking it closes the menu and returns focus to the trigger.
  */
 export function OctantMenuChoiceItem(props: OctantMenuChoiceItemProps) {
@@ -107,7 +107,7 @@ export function OctantMenuChoiceItem(props: OctantMenuChoiceItemProps) {
           {props.badge === undefined ? null : (
             <>
               {" "}
-              <span className="inline-flex shrink-0 items-center rounded-sm bg-(--oct-fill-3) px-1 py-px text-[length:var(--oct-text-2xs)] font-medium leading-none text-muted-foreground">
+              <span className="shrink-0 text-[length:var(--oct-text-xs)] font-normal text-muted-foreground">
                 {props.badge}
               </span>
             </>

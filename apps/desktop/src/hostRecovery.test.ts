@@ -124,8 +124,8 @@ describe("host recovery", () => {
       ([, look, url]) => [decodeHostRecoveryAction(url ?? ""), look?.trim()],
     );
     expect(links).toEqual([
-      ["quit", "quiet"],
-      ["export", "quiet"],
+      ["quit", ""],
+      ["export", ""],
       ["restore", ""],
       ["retry", ""],
       ["rebuild", "primary"],

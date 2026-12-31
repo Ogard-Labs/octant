@@ -272,7 +272,7 @@ describe("the window that shows a failed start", () => {
     expect(quit).not.toHaveBeenCalled();
   });
 
-  it("draws the way forward solid after a quiet Quit, with the fix by hand folded above them", async () => {
+  it("draws the way forward solid after an ordinary Quit, with the fix by hand folded above them", async () => {
     const fake = fakeWindow();
     await showStartupFailureWindow({
       ready: async () => undefined,
@@ -286,9 +286,7 @@ describe("the window that shows a failed start", () => {
     });
     const html = fake.calls[0] ?? "";
 
-    const quit = html.indexOf(
-      `<a class="action quiet" href="${STARTUP_FAILURE_QUIT_URL}" autofocus>`,
-    );
+    const quit = html.indexOf(`<a class="action" href="${STARTUP_FAILURE_QUIT_URL}" autofocus>`);
     const forward = html.indexOf(
       `<a class="action primary" href="${STARTUP_FAILURE_ALTERNATIVE_URL}">Make it private</a>`,
     );

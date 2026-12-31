@@ -424,13 +424,6 @@ button.waiting-line__title::after {
   row-gap: 0;
 }
 
-.inbox-card .pending-request__recommended {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--oct-success-fg);
-}
-
 .inbox-card .pending-request__rule {
   flex-basis: 100%;
   border-top: 1px solid var(--oct-hairline);

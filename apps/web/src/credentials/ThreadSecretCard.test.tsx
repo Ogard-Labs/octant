@@ -69,7 +69,7 @@ describe("the secret card", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "ghost"],
+      ["Decline", "secondary"],
       ["Save securely", "ask"],
     ]);
     expect(input().compareDocumentPosition(save())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

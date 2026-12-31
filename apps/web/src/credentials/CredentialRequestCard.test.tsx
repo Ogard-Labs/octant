@@ -26,7 +26,7 @@ describe("credential card", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "ghost"],
+      ["Decline", "secondary"],
       ["Check access", "ask"],
     ]);
   });

@@ -118,7 +118,7 @@ describe("ExtensionToolApprovalPrompt", () => {
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "ghost"],
+      ["Decline", "secondary"],
       ["Always allow for these recipients", "secondary"],
       ["Allow once", "ask"],
     ]);

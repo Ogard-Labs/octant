@@ -44,8 +44,8 @@ const CHEVRON =
  * buttons stay in view.
  *
  * The buttons stand as a dialog's do, on a bar from edge to edge under one
- * hairline: the way out first and in words alone, and the one `primary` names,
- * the way forward, solid and last. A fix the person can make themselves (`byHand`) is
+ * hairline: the way out first, a quiet tile as in the app, and the one
+ * `primary` names, the way forward, solid and last. A fix the person can make themselves (`byHand`) is
  * folded between the reason and the buttons, in the reason's ink, so a shell
  * command never sits in the running text and opening it moves the buttons
  * down with the window's foot. Under the buttons in a grey 12px line it read
@@ -62,19 +62,11 @@ export function startupFailureDocument(input: {
   const action = input.action ?? { label: "Quit", url: STARTUP_FAILURE_QUIT_URL };
   const link = (
     button: { readonly label: string; readonly url: string },
-    look: "primary" | "quiet" | undefined,
+    look: "primary" | undefined,
     focus: boolean,
   ) =>
     `<a class="action${look === undefined ? "" : ` ${look}`}" href="${button.url}"${focus ? " autofocus" : ""}>${escapeHtml(button.label)}</a>`;
-  const actionLink = link(
-    action,
-    input.primary === "action"
-      ? "primary"
-      : input.primary === "alternative" && input.alternative !== undefined
-        ? "quiet"
-        : undefined,
-    true,
-  );
+  const actionLink = link(action, input.primary === "action" ? "primary" : undefined, true);
   const alternativeLink =
     input.alternative === undefined
       ? undefined
@@ -109,7 +101,6 @@ export function startupFailureDocument(input: {
   a.action { display: inline-flex; align-items: center; box-sizing: border-box; height: 28px;
     padding: 0 12px; border-radius: 6px;
     background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit; font-weight: 500; text-decoration: none; }
-  a.action.quiet { background: transparent; }
   a.action.primary { background: var(--ink); color: var(--page); }
   /* The app's one focus edge: 2px of the ink at 62%, inside the button, the
      solid one's in the page colour. The system ring was the accent, orange in

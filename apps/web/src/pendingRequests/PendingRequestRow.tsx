@@ -904,12 +904,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                       <span className="pending-request__choice-line">
                         <span className="pending-request__choice-label">{choice.label}</span>
                         {choice.recommended === true ? (
-                          <span className="oct-meta pending-request__recommended">
-                            {confirmChoice && !decisions ? (
-                              <Check aria-hidden="true" size={16} />
-                            ) : null}
-                            Recommended
-                          </span>
+                          <span className="oct-meta pending-request__recommended">Recommended</span>
                         ) : null}
                         {customAnswer && selectedChoice ? (
                           <span className="oct-meta decision-clear" aria-hidden="true">

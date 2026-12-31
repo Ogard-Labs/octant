@@ -92,7 +92,7 @@ describe("RoutineProposalPrompt", () => {
           button.getAttribute("data-variant"),
         ]),
     ).toEqual([
-      ["Dismiss Friday digest", "ghost"],
+      ["Dismiss Friday digest", "secondary"],
       ["Create automation", "ask"],
     ]);
   });

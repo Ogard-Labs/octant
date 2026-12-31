@@ -762,13 +762,13 @@ describe("one question at a time or all at once", () => {
         screen.getByRole("form", { name: "Questionnaire" }).querySelectorAll(".ask-card__answer"),
       ).map((answer) => [answer.textContent, answer.getAttribute("data-variant")]);
     expect(answers()).toEqual([
-      ["Dismiss", "ghost"],
+      ["Dismiss", "secondary"],
       ["Back", "secondary"],
       ["Next", "ask"],
     ]);
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(answers()).toEqual([
-      ["Dismiss", "ghost"],
+      ["Dismiss", "secondary"],
       ["Back", "secondary"],
       ["Send answers", "ask"],
     ]);

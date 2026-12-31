@@ -33,10 +33,10 @@ export function onFirstPress(answer: ButtonPress | undefined): ButtonPress {
 }
 
 /**
- * One answer to an ask (maintainer decision, 2026-12-26). The answer that
- * proceeds is the card's one primary button; a further choice (such as "Allow
- * for this session") is a grey one, and the way out is quiet, so the card says
- * at a glance which answer moves the work on.
+ * One answer to an ask (maintainer decision, 2026-12-31). Every answer is a
+ * tile of the same quiet fill, as in a dialog, and only the one that proceeds
+ * wears the colour of what waits, so the card says at a glance which answer
+ * moves the work on. The way out stands apart, at the question's edge.
  */
 export function AskAnswer(
   props: Omit<ComponentProps<typeof OctantButton>, "variant" | "size"> & {
@@ -64,7 +64,7 @@ export function AskAnswer(
       }
       size="default"
       type={rest.type ?? "button"}
-      variant={tone === "proceed" ? "ask" : tone === "quiet" ? "secondary" : "ghost"}
+      variant={tone === "proceed" ? "ask" : "secondary"}
     />
   );
 }

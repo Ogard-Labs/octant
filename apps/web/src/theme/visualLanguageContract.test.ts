@@ -415,15 +415,15 @@ describe("the visual language", () => {
     // that proceed at the trailing one, the last at least 72px wide.
     expect(bar).toMatch(/justify-content:\s*flex-end/);
     expect(cards).toMatch(
-      /\.ask-card__answers > \[data-ask-answer="way-out"\]:first-child \{\s*margin-inline: calc\(-1 \* var\(--oct-space-3\) - 1px\) auto;/,
+      /\.ask-card__answers > \[data-ask-answer="way-out"\]:first-child \{\s*margin-inline-end: auto;/,
     );
     expect(block(system, '.ask-card__answer[data-ask-answer="proceed"]')).toContain(
       "min-width: 72px",
     );
     // One primary answer: only the answer that proceeds wears the ember of what
-    // waits, a further choice is grey and the way out is quiet.
+    // waits. A further choice and the way out are the ordinary quiet button.
     expect(readFileSync(join(webRoot, "ui/base/AskAnswer.tsx"), "utf8")).toContain(
-      'variant={tone === "proceed" ? "ask" : tone === "quiet" ? "secondary" : "ghost"}',
+      'variant={tone === "proceed" ? "ask" : "secondary"}',
     );
     // An answer that cannot be given yet is the ordinary quiet held button,
     // never the ink fill faded (maintainer decision, 2026-12-18).

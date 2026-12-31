@@ -289,7 +289,7 @@ export function renderHostRecoveryDocument(
       : recoveryButtons(screen.actions)
           .map(
             (action) =>
-              `<a class="button${action === screen.actions[0] ? " primary" : action === "quit" || action === "export" ? " quiet" : ""}" href="${hostRecoveryActionUrl(action)}">${escapeHtml(ACTION_LABELS[action])}</a>`,
+              `<a class="button${action === screen.actions[0] ? " primary" : ""}" href="${hostRecoveryActionUrl(action)}">${escapeHtml(ACTION_LABELS[action])}</a>`,
           )
           .join("");
   const outcome =
@@ -320,7 +320,6 @@ p:last-child { margin-bottom: 0; }
 .button { display: inline-flex; align-items: center; box-sizing: border-box; height: 28px; padding: 0 10px;
   border-radius: 6px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit;
   font-weight: 500; text-decoration: none; }
-.button.quiet { background: transparent; }
 .button.primary { background: var(--ink); color: var(--page); }
 .button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style></head>
