@@ -5047,6 +5047,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {compare !== undefined ? (
           <OctantDialog
             label="Compare versions"
+            className="canvas-compare"
             labelledBy="canvas-compare-title"
             onClose={() => setCompare(undefined)}
             open
@@ -5064,7 +5065,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 onPickVersions={(earlierId, laterId) => void openComparePair(earlierId, laterId)}
               />
             ) : compare?.kind === "unavailable" ? (
-              <p className="canvas-compare__note">The earlier version is unavailable.</p>
+              <p className="artifact-panel__note">The earlier version is unavailable.</p>
             ) : null}
           </OctantDialog>
         ) : null}

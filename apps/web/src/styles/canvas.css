@@ -5518,7 +5518,7 @@
    fitting itself to the narrower column. A narrower Canvas, the 900-wide
    window's and the dock's, keeps the drawer laid over it as a sheet: sharing
    a 600px tab, a flow's screens drew at 55% with their words about 6px. */
-@container canvas-workspace-body (min-width: 960px) {
+@container canvas-workspace-body (min-width: 900px) {
   .canvas-workspace-tab__body[data-drawer="open"] > :not(.canvas-workspace-tab__drawer) {
     margin-right: clamp(300px, 40cqi, 360px);
   }
@@ -5979,30 +5979,43 @@
   font-style: italic;
 }
 
+/* Two versions side by side need the wide dialog. */
 .canvas-compare {
-  display: grid;
+  --octant-dialog-width: var(--oct-dialog-lg);
+}
+
+.canvas-compare__toolbar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--oct-space-2);
 }
 
-.canvas-compare__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* Earlier, arrow, later: one line, so the direction reads at a glance. */
+.canvas-compare__pickers {
   display: grid;
-  gap: var(--oct-space-1);
+  min-width: 0;
+  flex: 1 1 18rem;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 .canvas-compare__change {
-  display: flex;
-  gap: var(--oct-space-2);
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-3);
+  align-items: baseline;
+  padding-block: var(--oct-space-1);
+  color: var(--oct-fg);
   font-size: var(--oct-text-sm);
 }
 
 .canvas-compare__kind {
-  min-width: 64px;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--oct-text-xs);
   color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
 }
 
 .canvas-compare__change[data-change="added"] .canvas-compare__kind {
@@ -6013,10 +6026,37 @@
   color: var(--oct-danger-fg);
 }
 
-.canvas-compare__note {
+.canvas-compare__children {
+  grid-column: 2;
   margin: 0;
-  font-size: var(--oct-text-sm);
-  color: var(--oct-muted);
+  padding: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  list-style: none;
+}
+
+/* Each version keeps its own scroll, so a long page never pushes the list of
+   changes out of reach. */
+.canvas-compare__visual {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--oct-space-3);
+}
+
+.canvas-compare__pane {
+  min-width: 0;
+  max-height: 24rem;
+  overflow: auto;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-lg);
+}
+
+.canvas-compare__pane > h3 {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-3) 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* The agent's suggestion waiting above the Canvas: one line and its Review,

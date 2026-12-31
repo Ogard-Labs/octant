@@ -14,7 +14,7 @@ export function CanvasNetworkPanel(props: { readonly network: CanvasNetworkAcces
   const { network } = props;
   const allowed = network.allowed === true;
   return (
-    <section aria-label="Artifact network">
+    <section aria-label="Artifact network" className="artifact-panel">
       <OctantAlert
         action={
           <OctantSwitch
@@ -33,7 +33,7 @@ export function CanvasNetworkPanel(props: { readonly network: CanvasNetworkAcces
         Octant, your files, or your local network.
       </OctantAlert>
       {allowed ? (
-        <p>
+        <p className="artifact-panel__note">
           Run a prototype again for it to use the network. Turning this off stops its requests at
           once.
         </p>
