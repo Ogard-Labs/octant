@@ -310,9 +310,8 @@
 
 .unified-diff__comment td > div > * {
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--oct-fill-3);
   /* Clear of the file's heading, with its own line still in sight. */
   scroll-margin-block: 72px var(--oct-space-3);
   font-family: var(--oct-font-body);

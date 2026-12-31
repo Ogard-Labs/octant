@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: var(--oct-space-1);
   padding: 8px 12px;
-  border-top: 1px solid var(--octant-border-subtle);
+  border-top: 1px solid var(--octant-pane-line, var(--octant-border-subtle));
   color: var(--octant-text-muted);
   font-size: var(--oct-text-xs);
   box-sizing: border-box;
@@ -129,7 +129,7 @@
   align-items: stretch;
   gap: 8px;
   padding-block: var(--oct-space-2);
-  border-top: 1px solid var(--octant-border-subtle);
+  border-top: 1px solid var(--octant-pane-line, var(--octant-border-subtle));
 }
 
 .product-feedback__selection {

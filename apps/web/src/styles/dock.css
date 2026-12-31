@@ -1132,10 +1132,10 @@
   background: var(--octant-pane-fill);
 }
 
-/* The line is drawn above the tool, on the tile's top and left edges: the
-   edge it shares with the tile above or beside it is that tile's bottom or
-   right, which draws nothing, so two tiles never show two lines. A border, so
-   forced colours keeps it. */
+/* Two tools stand on one tone, so one quiet line parts them. It is drawn above
+   the tool, on the tile's top and left edges: the edge it shares with the tile
+   above or beside it is that tile's bottom or right, which draws nothing, so two
+   tiles never show two lines. A border, so forced colours keeps it. */
 .dock-tile::after {
   position: absolute;
   z-index: 3;
@@ -1147,8 +1147,12 @@
 
 @media (min-width: 681px) {
   .dock-tile::after {
-    border-top: 1px solid var(--octant-pane-line);
-    border-left: 1px solid var(--octant-pane-line);
+    border-top: 1px solid var(--oct-hairline);
+    border-left: 1px solid var(--oct-hairline);
+  }
+
+  html[data-octant-increased-contrast="true"] .dock-tile::after {
+    border-color: var(--octant-border-strong);
   }
 
   /* On the sheet the panel draws its own leading line from the top edge (see

@@ -11,8 +11,7 @@
 .code-review-pane__findings li {
   display: grid;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+  padding: var(--oct-space-3) var(--oct-space-4);
   font-size: var(--oct-text-detail);
 }
 
@@ -122,13 +121,6 @@
   height: auto;
   flex: 0 1 auto;
   overflow: auto;
-}
-
-.right-utility-dock__tool
-  .git-history__list--changes
-  .code-local-review
-  > .code-review-pane:has(> .code-review-pane__findings) {
-  border-top: 1px solid var(--oct-border);
 }
 
 .right-utility-dock__tool .git-history__list--changes .code-review-pane__findings {

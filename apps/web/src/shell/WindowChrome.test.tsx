@@ -366,7 +366,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".workspace-split")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize::before")).toContain(
-      "background: var(--octant-border);",
+      "background: var(--oct-hairline);",
     );
   });
 
@@ -1041,26 +1041,15 @@ describe("WindowChrome", () => {
     const systemStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
-    // Dense over a picture, so nothing shows through the text on it, and an ink
-    // wash on bare glass. Neither blurs: a blurred slab stood beside replies
-    // that lie flat on the page. Both keep
-    // the guards, so an opaque window draws the bubble's own colour.
-    const opaque =
+    // A wash of the ink in every window. It never blurs: a blurred slab stood
+    // beside replies that lie flat on the same sheet.
+    const bubble =
       /(?<=\} )\.turn-user \.bubble \{([^}]*)\}/.exec(
         readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8")
           .replace(/\/\*[\s\S]*?\*\//g, "")
           .replace(/\s+/g, " "),
       )?.[1] ?? "";
-    expect(opaque).toContain(
-      "--turn-bubble: color-mix(in srgb, var(--octant-surface-muted) 75%, var(--octant-workspace));",
-    );
-    expect(opaque).toContain("background: var(--turn-bubble);");
-    const asked =
-      'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])';
-    expect(systemStyles).toContain(
-      `@media (prefers-reduced-transparency: no-preference) { ${asked} .shell--app-backdrop .turn-user .bubble { background: color-mix(in srgb, var(--turn-bubble) 84%, transparent); } ` +
-        `${asked} .shell--material-translucent:not(.shell--app-backdrop) .turn-user .bubble { background: var(--octant-card); } }`,
-    );
+    expect(bubble).toContain("background: var(--oct-fill-3);");
     for (const [rule = ""] of systemStyles.matchAll(/[^{}]*\.turn-user \.bubble[^{}]*\{[^}]*\}/g)) {
       expect(rule).not.toMatch(/backdrop-filter|box-shadow/);
     }

@@ -1613,7 +1613,7 @@ strong {
 
 .workspace-split__resize::before {
   position: absolute;
-  background: var(--octant-border);
+  background: var(--oct-hairline);
   content: "";
   pointer-events: none;
 }
@@ -1644,6 +1644,7 @@ strong {
   height: 1px;
 }
 
+html[data-octant-increased-contrast="true"] .workspace-split__resize::before,
 .workspace-split__resize:hover::before {
   background: var(--octant-border-strong);
 }
