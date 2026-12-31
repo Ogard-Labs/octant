@@ -7,12 +7,13 @@
   z-index: 2;
 }
 
-/* A desk with nothing on it: one line and the way to start. */
+/* A desk with nothing on it: one line and the way to start, over the layer the
+   windows stand on. */
 .zen-surface__empty {
   position: absolute;
   top: 50%;
   left: 50%;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   max-width: calc(100% - 32px);
   align-items: center;
@@ -351,6 +352,11 @@
    time gives way to the answer. */
 .zen-el-body:has(> .zen-thread-element--live) {
   container: zen-conversation / size;
+}
+
+.zen-el .folder-workspace {
+  /* What the menu stands in: else it stood on the window's own title bar. */
+  position: relative;
 }
 
 .zen-thread-element__surface:not([data-shows]) .conversation-workspace__thread-actions {

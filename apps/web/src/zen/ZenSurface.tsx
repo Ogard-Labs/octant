@@ -1113,6 +1113,113 @@ export function ZenSurface(props: ZenSurfaceProps) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [closeTopPanel]);
 
+  // A terminal runs in the chosen thread's checkout and a browser in its browsing
+  // context, under that thread's authority. The person picks which one here instead
+  // of first having to focus a card they may not have pinned.
+  const toolTargets =
+    toolTarget === null ? null : (
+      <div
+        aria-label={
+          toolTarget === "terminal" ? "Choose where the terminal runs" : "Choose a browser"
+        }
+        className="zen-add-targets"
+        role="group"
+      >
+        {/* The Project itself comes first: a terminal at its root
+                        or its own browser, with no thread's authority. */}
+        {toolTarget === "terminal" && projectTerminal !== undefined ? (
+          <OctantButton
+            aria-label={`Add terminal for this Project, ${projectTerminal.name}`}
+            className="zen-add-target"
+            onClick={() => {
+              props.onAddProjectTerminal?.(projectTerminal.projectId);
+              setToolTarget(null);
+              setManualPanel(null);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <span className="zen-add-target__title">This Project</span>
+            <span className="zen-add-target__detail">
+              {projectTerminal.name} · a terminal at its root
+            </span>
+          </OctantButton>
+        ) : null}
+        {toolTarget === "terminal" && projectTerminal !== undefined
+          ? projectShellsToPickUp.map((shell) => {
+              const where = projectShellOpenedWhere(shell.openedFrom, "window");
+              return (
+                <OctantButton
+                  aria-label={`Pick up the ${projectTerminal.name} terminal opened ${where}`}
+                  className="zen-add-target"
+                  key={String(shell.terminalId)}
+                  onClick={() => {
+                    props.onPickUpProjectTerminal?.(projectTerminal.projectId, shell.terminalId);
+                    setToolTarget(null);
+                    setManualPanel(null);
+                  }}
+                  type="button"
+                  variant="ghost"
+                >
+                  <span className="zen-add-target__title">Running terminal</span>
+                  <span className="zen-add-target__detail">
+                    {projectTerminal.name} · opened {where}
+                  </span>
+                </OctantButton>
+              );
+            })
+          : null}
+        {toolTarget === "browser" && projectBrowser !== undefined ? (
+          <OctantButton
+            aria-label={`Add browser for this Project, ${projectBrowser.name}`}
+            className="zen-add-target"
+            onClick={() => {
+              props.onAddProjectBrowser?.(projectBrowser.projectId);
+              setToolTarget(null);
+              setManualPanel(null);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <span className="zen-add-target__title">This Project</span>
+            <span className="zen-add-target__detail">{projectBrowser.name} · its own browser</span>
+          </OctantButton>
+        ) : null}
+        <p className="zen-add__hint">
+          {(toolTarget === "terminal" ? projectTerminal : projectBrowser) === undefined
+            ? "Choose the thread it belongs to."
+            : "Or choose a thread."}
+        </p>
+        {toolCandidates.length === 0 ? (
+          <p className="zen-add__hint" role="status">
+            {toolTarget === "terminal"
+              ? "No thread can open a terminal yet. Start a thread in a Project with a checkout first."
+              : "Start a thread with folder access first."}
+          </p>
+        ) : (
+          toolCandidates.map((entry) => (
+            <OctantButton
+              className="zen-add-target"
+              key={String(entry.catalogRef)}
+              onClick={() => {
+                if (toolTarget === "terminal") props.onAddTerminal?.(entry.sourceContext);
+                else props.onAddBrowser?.(entry.sourceContext);
+                setToolTarget(null);
+                setManualPanel(null);
+              }}
+              type="button"
+              variant="ghost"
+            >
+              <span className="zen-add-target__title">{entry.title}</span>
+              <span className="zen-add-target__detail">
+                {entry.hostLabel} · {entry.projectLabel}
+              </span>
+            </OctantButton>
+          ))
+        )}
+      </div>
+    );
+
   return (
     <div
       aria-label="Zen workspace"
@@ -1525,6 +1632,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       onClick={() => setToolTarget(toolTarget === "terminal" ? null : "terminal")}
                       text="Terminal"
                     />
+                    {toolTarget === "terminal" ? toolTargets : null}
                     <AddOption
                       disabled={props.onAddBrowser === undefined && projectBrowser === undefined}
                       expanded={toolTarget === "browser"}
@@ -1533,121 +1641,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       onClick={() => setToolTarget(toolTarget === "browser" ? null : "browser")}
                       text="Browser"
                     />
+                    {toolTarget === "browser" ? toolTargets : null}
                   </div>
-                  {/* A terminal runs in the chosen thread's checkout and a browser in
-                    its browsing context, under that thread's authority. The person picks which one here instead of first
-                    having to focus a card they may not have pinned. */}
-                  {toolTarget === null ? null : (
-                    <div
-                      aria-label={
-                        toolTarget === "terminal"
-                          ? "Choose where the terminal runs"
-                          : "Choose a browser"
-                      }
-                      className="zen-add-targets"
-                      role="group"
-                    >
-                      {/* The Project itself comes first: a terminal at its root
-                        or its own browser, with no thread's authority. */}
-                      {toolTarget === "terminal" && projectTerminal !== undefined ? (
-                        <OctantButton
-                          aria-label={`Add terminal for this Project, ${projectTerminal.name}`}
-                          className="zen-add-target"
-                          onClick={() => {
-                            props.onAddProjectTerminal?.(projectTerminal.projectId);
-                            setToolTarget(null);
-                            setManualPanel(null);
-                          }}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <span className="zen-add-target__title">This Project</span>
-                          <span className="zen-add-target__detail">
-                            {projectTerminal.name} · a terminal at its root
-                          </span>
-                        </OctantButton>
-                      ) : null}
-                      {toolTarget === "terminal" && projectTerminal !== undefined
-                        ? projectShellsToPickUp.map((shell) => {
-                            const where = projectShellOpenedWhere(shell.openedFrom, "window");
-                            return (
-                              <OctantButton
-                                aria-label={`Pick up the ${projectTerminal.name} terminal opened ${where}`}
-                                className="zen-add-target"
-                                key={String(shell.terminalId)}
-                                onClick={() => {
-                                  props.onPickUpProjectTerminal?.(
-                                    projectTerminal.projectId,
-                                    shell.terminalId,
-                                  );
-                                  setToolTarget(null);
-                                  setManualPanel(null);
-                                }}
-                                type="button"
-                                variant="ghost"
-                              >
-                                <span className="zen-add-target__title">Running terminal</span>
-                                <span className="zen-add-target__detail">
-                                  {projectTerminal.name} · opened {where}
-                                </span>
-                              </OctantButton>
-                            );
-                          })
-                        : null}
-                      {toolTarget === "browser" && projectBrowser !== undefined ? (
-                        <OctantButton
-                          aria-label={`Add browser for this Project, ${projectBrowser.name}`}
-                          className="zen-add-target"
-                          onClick={() => {
-                            props.onAddProjectBrowser?.(projectBrowser.projectId);
-                            setToolTarget(null);
-                            setManualPanel(null);
-                          }}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <span className="zen-add-target__title">This Project</span>
-                          <span className="zen-add-target__detail">
-                            {projectBrowser.name} · its own browser
-                          </span>
-                        </OctantButton>
-                      ) : null}
-                      <p className="zen-add__hint">
-                        {(toolTarget === "terminal" ? projectTerminal : projectBrowser) ===
-                        undefined
-                          ? "Choose the thread it belongs to."
-                          : "Or choose a thread."}
-                      </p>
-                      {toolCandidates.length === 0 ? (
-                        <p className="zen-add__hint" role="status">
-                          {toolTarget === "terminal"
-                            ? "No thread can open a terminal yet. Start a thread in a Project with a checkout first."
-                            : "Start a thread with folder access first."}
-                        </p>
-                      ) : (
-                        toolCandidates.map((entry) => (
-                          <OctantButton
-                            className="zen-add-target"
-                            key={String(entry.catalogRef)}
-                            onClick={() => {
-                              if (toolTarget === "terminal")
-                                props.onAddTerminal?.(entry.sourceContext);
-                              else props.onAddBrowser?.(entry.sourceContext);
-                              setToolTarget(null);
-                              setManualPanel(null);
-                            }}
-                            type="button"
-                            variant="ghost"
-                          >
-                            <span className="zen-add-target__title">{entry.title}</span>
-                            <span className="zen-add-target__detail">
-                              {entry.hostLabel} · {entry.projectLabel}
-                            </span>
-                          </OctantButton>
-                        ))
-                      )}
-                    </div>
-                  )}
                 </PageSection>
 
                 <PageSection label="On this desk">

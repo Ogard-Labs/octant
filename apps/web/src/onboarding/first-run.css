@@ -566,6 +566,11 @@ button.first-run__fact-action {
   field-sizing: content;
 }
 
+html[data-octant-increased-contrast="true"] .first-run__box {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+
 .first-run__box > textarea::placeholder {
   color: var(--oct-meta);
 }

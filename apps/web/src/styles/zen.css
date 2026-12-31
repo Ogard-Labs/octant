@@ -106,7 +106,8 @@
    thread's name over its Project and mode. */
 .zen-add-targets {
   display: grid;
-  padding-inline-start: var(--oct-space-6);
+  /* Under the name of the row that opened them. */
+  padding-inline-start: calc(var(--oct-icon-md) + var(--oct-space-3));
 }
 
 /* ─── floating chrome anchors ──────────────────────────────────────────
