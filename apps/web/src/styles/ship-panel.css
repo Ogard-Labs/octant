@@ -92,20 +92,23 @@
   color: var(--oct-meta);
 }
 
-.ship-panel__details dl {
+.ship-panel__facts {
   display: grid;
   gap: var(--oct-space-2);
   margin: 0;
+}
+
+.ship-panel__details .ship-panel__facts {
   padding-block: var(--oct-space-1);
   padding-inline-start: var(--oct-space-6);
 }
 
-.ship-panel__details dt {
+.ship-panel__facts dt {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
-.ship-panel__details dd {
+.ship-panel__facts dd {
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--oct-font-mono);

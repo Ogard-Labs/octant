@@ -357,7 +357,8 @@ export function ShipPanel(props: ShipPanelProps) {
             This makes the change visible to people outside this computer, and no checkpoint here
             undoes that.
           </p>
-          <ShipDetails
+          {/* What is approved is in view, whole, and never behind a press. */}
+          <ShipFacts
             facts={[
               ["Commit", plan.revision],
               ["Built files", plan.artifactDigest],
@@ -472,22 +473,31 @@ export function ShipPanel(props: ShipPanelProps) {
   );
 }
 
+type ShipFactList = ReadonlyArray<readonly [name: string, value: string]>;
+
 /** The full names behind a delivery's short line, for a person who checks them. */
-function ShipDetails(props: { readonly facts: ReadonlyArray<readonly [string, string]> }) {
+function ShipFacts(props: { readonly facts: ShipFactList }) {
+  return (
+    <dl className="ship-panel__facts">
+      {props.facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The same, folded, where nothing waits for an answer. */
+function ShipDetails(props: { readonly facts: ShipFactList }) {
   return (
     <OctantCollapsible
       className="ship-panel__details"
       summary="Details"
       summaryClassName="ship-panel__details-summary"
     >
-      <dl>
-        {props.facts.map(([name, value]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <ShipFacts facts={props.facts} />
     </OctantCollapsible>
   );
 }

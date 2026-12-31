@@ -109,7 +109,7 @@ describe("delivering to somewhere you own", () => {
     );
     expect(screen.getByText(/no checkpoint here/i)).toBeVisible();
     expect(screen.getByRole("button", { name: "Approve delivery" })).toBeVisible();
-    await userEvent.click(screen.getByText("Details"));
+    // What is approved is in view by itself, never folded away.
     expect(screen.getByText(revision)).toBeVisible();
     expect(screen.getByText(digest)).toBeVisible();
     expect(screen.getByText("run-1")).toBeVisible();
