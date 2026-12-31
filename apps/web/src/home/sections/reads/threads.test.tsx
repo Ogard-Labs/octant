@@ -656,7 +656,7 @@ describe("Handovers on Home", () => {
     });
     const section = await findSection("Handovers");
     const button = await within(section).findByRole("button", {
-      name: /Continue from checkpoint \(\d\d:09\)/,
+      name: /Continue from checkpoint \(\d\d:09( [AP]M)?\)/,
     });
     expect(within(section).getByText(item.title)).toBeVisible();
     expect(section).toHaveTextContent(new Date(item.takenAt).toLocaleDateString());

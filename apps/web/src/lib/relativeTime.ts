@@ -1,4 +1,4 @@
-import { interfaceLocale } from "../theme/interfaceLocale";
+import { formatDateTime } from "../theme/timestampFormat";
 
 /**
  * "just now", "4m ago", "3h ago", "2d ago": the compact age a board card or
@@ -34,7 +34,8 @@ export function elapsedLabel(since: string, now: number = Date.now()): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-export const absoluteTimeFormatter = new Intl.DateTimeFormat(interfaceLocale, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+/** The app's one full date and time, on the clock the person chose in Appearance. */
+export const absoluteTimeFormatter = {
+  format: (at: Date | number): string =>
+    formatDateTime(at, { dateStyle: "medium", timeStyle: "short" }),
+} as const;
