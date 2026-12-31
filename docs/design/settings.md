@@ -112,40 +112,45 @@ narrower Settings the search and the page's tabs do its work.
 
 ## Groups and pages
 
-**Appearance** opens on **Theme**: Dark, Light and System, each shown as what it
-gives, and System says which it follows now. **Accent** keeps the selected
-colour in view, also one that is not among the first. **Theme accent** shows and
-restores the preset's own colour. The row's sentence says what the chosen accent
-does, follow the theme or replace its own colour. **All colors** reveals the
-full palette. Custom seed swatches keep their hex readouts and a one-click
-Reset. **Transparency** is one choice of Off, Sidebar and Window, whose sentence
-says what shows through now.
+**Appearance** is chosen by eye, and what is chosen first stands first: the
+theme, the scenery, the glass and the accent, then density and depth, then
+**Colors** and accessibility (maintainer decision, 2026-12-30).
 
-A background is chosen by eye, from a still of what each kind gives, drawn by
-that background's own renderer: **None**, **Pictures**, **Your photo**,
-**Pixels** and **Flowing**. **None** gives the plain page and keeps
-every other choice, and picking a tile again brings back what it last drew
-([Application ground](application-ground.md)). What tunes the chosen one stands
-in one **Adjust** fold, and a renderer loads when its tile is first drawn.
+- **The theme** is three pictures of a small window, **System**, **Light** and
+  **Dark**, each in the colours its own preset paints, over the scenery in use
+  and with as much glass as the window has. They show what every choice below
+  them makes, so the page needs no sample of its own.
+- **Scenery** is a tile for each landscape, **Your photo** and **None**, each a
+  still drawn by the renderer the window uses. **More backgrounds** is a fold
+  with the rest, the drawn ones and the picture catalogue, and its closed row
+  names the one in use. **None** gives the plain page and keeps every other
+  choice, and picking a tile again brings back what it last drew ([Application
+  ground](application-ground.md)). The rows under the tiles are only the ones
+  the chosen background can use: **Dots**, **Strength**, **Motion**, **Show
+  behind** and the **Effect** fold. The ring says which tile is in use, so no
+  saved mark stands beside a set of pictures.
+- **Glass** is one slider, from none to the thinnest coat the text on it can
+  stand, and its sentence says what shows through now or why nothing can.
+  **Glass area** is the sidebar or the whole window, and is there while there
+  is glass.
+- **Accent** keeps the selected colour in view, also one that is not among the
+  first. **Theme accent** shows and restores the preset's own colour. The row's
+  sentence says what the chosen accent does, follow the theme or replace its own
+  colour. **All colors** reveals the full palette. Custom seed swatches keep
+  their hex readouts and a one-click Reset.
 
-A live workspace preview shows what the choices make, at the current interface
-and reading sizes. New interfaces start at 14px. Keep saved sizes, weights,
-density and font choices, including a saved 13px size. Editor, terminal and
-transcript sizes stay independent. The sample has the parts the real workspace
-has, in the same order. It follows the real theme, scheme, transparency and
-background as they are chosen, and draws the chosen background with the renderer
-the window uses, so what is seen is what the workspace gets. A person chooses
-which screen it shows (**Start screen** or **Thread**) and its size, and it has
-no Light, Dark or Glass switch of its own. Reduced transparency and increased
-contrast keep the sample opaque. In a narrow preview, start with the
-conversation so the saved controls are in reach. **Full preview** expands the
-sample without saving a preference. **Compact preview** folds it back. The fonts
-are set on the Text tab alone, so one choice has one place. Sidebar's Thread
-rows editor is the sidebar dialog's editor on the page. The preview shows Sample
-or Your threads, and the editor has Compact, Default and Detailed layouts, +
-Spacer, Row height, Copy from the other list and Reset. The preview shares the
-sidebar row, typography and density. A disabled suggestion switch names the
-setting that enables it in the same row, including for keyboard and touch users.
+Every slider in Settings is one row of dots, filled up to where it stands, with
+its value at the row's end.
+
+New interfaces start at 14px. Keep saved sizes, weights, density and font
+choices, including a saved 13px size. Editor, terminal and transcript sizes stay
+independent, and the fonts are set on the Text tab alone, so one choice has one
+place. Sidebar's Thread rows editor is the sidebar dialog's editor on the page.
+The preview shows Sample or Your threads, and the editor has Compact, Default
+and Detailed layouts, + Spacer, Row height, Copy from the other list and Reset.
+The preview shares the sidebar row, typography and density. A disabled
+suggestion switch names the setting that enables it in the same row, including
+for keyboard and touch users.
 
 The list of pages is in groups, and a screen reader hears each group's name. It
 is short enough to read at a glance. Which pages it holds is a description and
@@ -215,9 +220,9 @@ focus itself.
 - **General** holds your identity, app updates, whether the desktop app keeps
   running and opens at login, what the quit shortcut asks, and the default
   folder. The background service is on This computer.
-- **Appearance** holds the theme, the window's glass, the background (its kinds,
-  the live preview, its Adjust fold and where it shows), accessibility, and
-  theme import and export.
+- **Appearance** holds the theme, the scenery (what it is, how it is drawn and
+  where it shows), the window's glass, the accent, density and depth, the colors
+  (presets, contrast, style and the theme file), and accessibility.
 - **Text** holds Typography (the interface, code and terminal fonts) and Reading
   (transcript text size and width).
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
@@ -741,8 +746,8 @@ row says who is signed in, its detail page offers sign out and sign in again,
 and its configuration fixes the base URL and asks for no key. The instances,
 commands, and credentials are the same on every page. A setting lives on the
 page of the thing it changes, and a moved setting keeps answering links to its
-old page. Appearance holds the look (theme, window glass, accessibility and the
-background), Text typography and reading, and Sidebar five groups: **Layout**
+old page. Appearance holds the look (theme, scenery, glass, colors and
+accessibility), Text typography and reading, and Sidebar five groups: **Layout**
 (width, the icon rail and plan usage at its foot), **Thread list** (Headings in
 the thread list, off by default; **Thread groups** ([Thread
 groups](workspace.md#thread-groups), off until the person turns it on or chooses
@@ -773,14 +778,10 @@ comes with a switch that is off, such as the two under Thread groups, or one on
 another tab, as Usage's preferences are while Requests is in front. A page of
 one place says nothing in view and keeps the scope for a screen reader.
 
-The background's starter pictures are one fold, whose closed row names the
-picture in use, and what tunes it stands in **Adjust**. The starter set menu
-gains a "From plugins" group, each entry named with its plugin, while installed,
-trusted and enabled plugins offer grounds; a pick is copied and saved once.
-Importing a theme file whose photo is not on this computer leaves the photo out
-and says so in one line under the import buttons. A Pixels ground showing
-another scene drops the dead photo quietly, since it draws no photo. Rows in
-Settings are `SettingRow`; rows everywhere else are `surface-row`. A row has a
+Importing a theme file whose photo is not on this
+computer leaves the photo out and says so in one line under the import buttons.
+A drawn background showing another scene drops the dead photo quietly, since it
+draws no photo. Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. A row has a
 sentence only when its label and control do not already say it, and never one
 that restates them. **Details** (`more`) is for a whole further fact with a
 consequence, never for one clause that belongs in the sentence or nowhere. It is
@@ -1396,9 +1397,9 @@ General's **What a check sends** says what an update check sends. Text's **Code
 typography**, **Terminal typography** and each **Custom font stack** are folds,
 and so is Appearance's **Theme file**. A pasted theme that is refused (not JSON,
 too large or not a theme) says why under the field, which is marked invalid,
-until the text changes. **Reset theme** acts, like theme import and export on
-the same page, on the whole theme: the look, the background and the fonts. It
-acts at once and offers **Undo** in the window's notice ("Theme reset"), which
+until the text changes. **Reset theme** stands beside Appearance's title and
+acts, like theme import and export on the same page, on the whole theme: the
+look, the background and the fonts. It acts at once and offers **Undo** in the window's notice ("Theme reset"), which
 puts the whole theme back as it was. Installed skills and collision diagnostics
 scroll within a bounded collection while search, counts, and Show all stay in
 reach.
@@ -1411,13 +1412,13 @@ other part that leaves the computer: it runs only on a button press, says it sen
 hash, and copies the result, so the host never contacts that service again by
 itself.
 
-Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
+**Colors** has the light and the dark preset and a continuous **Contrast** slider (`0–100`, default `50`)
 for built-in presets that softens or sharpens borders, controls, and muted text
 while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
 cards and opaque composer. Increased contrast disables this slider. Density and
 [Depth](../../DESIGN.md#depth) are described in [DESIGN.md:
 Appearance](../../DESIGN.md#appearance). Settings saved before Depth existed are
-Flat. Changing depth leaves layout, density and transparency intact. A Custom
+Flat. Changing depth leaves layout, density and glass intact. A Custom
 preset per mode has no slider: it starts with readable Ground, Ink and Accent
 seeds and has a contrast step of Soft, Standard or Firm. A refused edit shows
 the failing role, a colour sample and its contrast ratio while keeping the last

@@ -380,6 +380,7 @@ const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "app-background-character-pattern": "app-background",
   "app-background-character-density": "app-background",
   "app-background-character-speed": "app-background",
+  "app-background-photo-opacity": "app-background-strength",
   "computer-use-permission-actions": "computer-use-setup",
   "harness-computer": "orchestration-computer",
   "thread-provider-icons": "sidebar-activity-rows",

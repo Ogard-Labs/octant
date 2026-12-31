@@ -10,12 +10,16 @@ import {
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
 import {
+  LANDSCAPE_DOTS,
   currentAppBackground,
+  landscapeDots,
+  landscapeOf,
   resolveAppBackground,
   type CurrentAppBackground,
+  type LandscapeDots,
 } from "@octant/domain/theme-policy";
-import { Check, Image as ImageIcon, X } from "../ui/icons";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { Image as ImageIcon, X } from "../ui/icons";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
 import { SliderField } from "./SliderField";
@@ -37,39 +41,42 @@ export interface AppBackgroundSettingsProps {
   readonly background: AppBackground;
   /** Increased contrast hides the ground; the row says so instead of pretending. */
   readonly increasedContrast?: boolean;
+  /** In Mono a landscape is drawn in greys, on its tile as well. */
+  readonly mono?: boolean;
   /** A deep link landed on this setting; the first control takes focus. */
   readonly focused?: boolean;
   readonly library?: BackgroundImageLibrary | undefined;
-  /** The window as the choices leave it, under the tiles that change it most. */
-  readonly preview?: ReactNode;
   readonly onChange: (next: AppBackground) => void;
 }
 
-type Choice = "builtin" | "photo" | "pixels" | "flowing" | "none";
-type GroundKind = Exclude<Choice, "none">;
-
-/** A ground saved as the retired dot pattern draws nothing, and says so. */
-function choiceFor(kind: CurrentAppBackground["kind"]): Choice {
-  return kind === "theme" ? "none" : kind;
-}
+/** What a tile chooses: a scene of the pixel ground, or one of the other grounds. */
+type Choice = AppBackgroundScene | "photo" | "flowing" | "builtin" | "none";
+type GroundKind = "builtin" | "photo" | "pixels" | "flowing";
 
 const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp";
 const PHOTO_ADDED = "Photo added.";
 const PHOTO_REMOVED = "Photo removed.";
 const LIMITS = "PNG, JPEG or WebP, up to 8 MB and 4096×4096.";
 
-/** Every ground there is, in the order the tiles stand. */
-const SOURCES = [
-  { id: "none", label: "None" },
-  { id: "builtin", label: "Pictures" },
+/** The scenery on the page itself, in the order the tiles stand. */
+const SCENERY = [
+  { id: "ridges", label: "Ridges" },
+  { id: "dunes", label: "Dunes" },
+  { id: "aurora", label: "Aurora" },
+  { id: "fjord", label: "Fjord" },
   { id: "photo", label: "Your photo" },
-  { id: "pixels", label: "Pixels" },
+  { id: "none", label: "None" },
+] as const satisfies ReadonlyArray<{ id: Choice; label: string }>;
+
+/** What More backgrounds draws, before its pictures. */
+const DRAWN = [
+  { id: "burst", label: "Burst" },
+  { id: "drift", label: "Drift" },
   { id: "flowing", label: "Flowing" },
+  { id: "picture", label: "Two-tone photo" },
 ] as const satisfies ReadonlyArray<{ id: Choice; label: string }>;
 
 type BuiltinPresetId = (typeof ZEN_BUILTIN_BACKGROUNDS)[number]["id"];
-
-const FIRST_PICTURE: BuiltinPresetId = ZEN_BUILTIN_BACKGROUNDS[0].id;
 
 const NO_PHOTO: BackgroundImageFetcher = () =>
   Promise.reject(new Error("No photo library is available."));
@@ -84,6 +91,12 @@ const GROUP_TITLES: Readonly<Record<(typeof CATALOG_GROUPS)[number], string>> = 
   abstract: "Abstract",
 };
 
+/** What the tiles say is chosen. A ground saved as the retired dot pattern draws nothing. */
+function choiceFor(background: CurrentAppBackground): Choice {
+  if (background.kind === "theme") return "none";
+  return background.kind === "pixels" ? (background.scene ?? "drift") : background.kind;
+}
+
 /**
  * The badge under a tile is the one place a background says it moves, so a
  * title that already ends in "animated" drops it rather than saying it twice
@@ -93,13 +106,14 @@ function presetName(title: string): string {
   return title.replace(/\s+animated$/i, "");
 }
 
-/** How the ground in use is printed and whether it moves. */
+/** How the ground in use is printed, how strongly, and whether it moves. */
 function printOf(background: AppBackground): AppBackgroundPrint {
   return {
     ...(background.effect === undefined ? {} : { effect: background.effect }),
     effectCell: background.effectCell,
     effectTones: background.effectTones,
     ...(background.motion === undefined ? {} : { motion: background.motion }),
+    ...(background.strength === undefined ? {} : { strength: background.strength }),
   };
 }
 
@@ -193,16 +207,13 @@ function requiredPhotoId(background: AppBackground): string | undefined {
     : undefined;
 }
 
-/** What the pixel ground can draw; a row saved before scenes existed shows Drift. */
-const SCENES = [
-  { id: "ridges", label: "Ridges" },
-  { id: "burst", label: "Burst" },
-  { id: "drift", label: "Drift" },
-  { id: "picture", label: "Your picture" },
-] as const satisfies ReadonlyArray<{ id: AppBackgroundScene; label: string }>;
+/** A scene drawn in the theme's ink opens at the bolder four shades those are drawn for. */
+const INK_TONES = 4;
 
-/** A fresh pixel ground opens on Ridges at the bolder four shades the scenes are drawn for. */
-const FIELD_TONES = 4;
+/** Whether the pixel ground draws one of the scenes in the theme's ink. */
+function drawnInInk(background: AppBackground): boolean {
+  return background.kind === "pixels" && landscapeOf(background.scene) === undefined;
+}
 
 /** The effect a row shows: a photo saved before the choice existed reads its dither switch. */
 function currentEffect(background: AppBackground): AppBackgroundEffect {
@@ -218,70 +229,71 @@ function currentEffect(background: AppBackground): AppBackgroundEffect {
  */
 function dialsFor(kind: GroundKind, background: AppBackground) {
   const { [kind]: own, ...others } = knownGrounds(background);
-  const { effect: _effect, motion: _motion, remembered: _remembered, ...rest } = carry(background);
+  const {
+    effect: _effect,
+    motion: _motion,
+    strength: _strength,
+    remembered: _remembered,
+    ...rest
+  } = carry(background);
+  // How strongly a landscape is drawn is its own, not another ground's.
+  const { strength: _landscapes, ...inUse } = printOf(background);
   const dials = {
     ...rest,
-    ...(own?.print ?? printOf(background)),
+    ...(own?.print ?? inUse),
     ...(Object.keys(others).length === 0 ? {} : { remembered: others }),
   };
-  if (own !== undefined) return dials;
-  const untouched = DEFAULT_THEME_SETTINGS.appBackground;
   // Another strength says a photo was shown before its print was remembered.
-  if (kind === "photo" && dials.photoOpacity === untouched.photoOpacity) {
-    return { ...dials, effect: "none" as const, photoOpacity: 100 as AppBackgroundPercent };
-  }
-  if (kind === "pixels") {
-    return {
-      ...dials,
-      scene: dials.scene ?? ("ridges" as const),
-      effectTones: dials.effectTones === untouched.effectTones ? FIELD_TONES : dials.effectTones,
-    };
-  }
-  return dials;
+  const untouched = DEFAULT_THEME_SETTINGS.appBackground.photoOpacity;
+  return own === undefined && kind === "photo" && dials.photoOpacity === untouched
+    ? { ...dials, effect: "none" as const, photoOpacity: 100 as AppBackgroundPercent }
+    : dials;
 }
 
 /**
  * The ground a tile draws, which is the one choosing it brings: as the person
  * last had it, or as it starts. Undefined for a photo until there is one.
  */
-function groundFor(kind: GroundKind, background: AppBackground): AppBackground | undefined {
-  const dials = dialsFor(kind, background);
-  const { builtin, photo, pixels } = knownGrounds(background);
-  switch (kind) {
-    case "builtin":
-      return { ...dials, kind, presetId: builtin?.presetId ?? FIRST_PICTURE };
-    case "photo": {
-      const backgroundId = photo?.backgroundId ?? pixels?.backgroundId;
-      return backgroundId === undefined ? undefined : { ...dials, kind, backgroundId };
-    }
-    case "pixels":
-      return pixels?.backgroundId === undefined
-        ? { ...dials, kind }
-        : { ...dials, kind, backgroundId: pixels.backgroundId };
-    case "flowing":
-      return { ...dials, kind };
-  }
-}
-
-/**
- * The pixel ground in another scene. Your picture prints the photo it had, else
- * the one the person last used as a ground, and is undefined until there is one.
- */
-function sceneFor(scene: AppBackgroundScene, background: AppBackground): AppBackground | undefined {
+function groundFor(
+  choice: Exclude<Choice, "builtin" | "none">,
+  background: AppBackground,
+): AppBackground | undefined {
   const { photo, pixels } = knownGrounds(background);
+  if (choice === "flowing") return { ...dialsFor(choice, background), kind: choice };
+  if (choice === "photo") {
+    const backgroundId = photo?.backgroundId ?? pixels?.backgroundId;
+    return backgroundId === undefined
+      ? undefined
+      : { ...dialsFor(choice, background), kind: choice, backgroundId };
+  }
+  // The photo printed in two tones is the one it had, else the one last used as a ground.
   const backgroundId =
-    pixels?.backgroundId ?? (scene === "picture" ? photo?.backgroundId : undefined);
-  if (scene === "picture" && backgroundId === undefined) return undefined;
+    pixels?.backgroundId ?? (choice === "picture" ? photo?.backgroundId : undefined);
+  if (choice === "picture" && backgroundId === undefined) return undefined;
+  const dials = dialsFor("pixels", background);
+  // The shades a landscape was saved with are not a choice: it draws in its own.
+  const printedBefore = pixels !== undefined && landscapeOf(background.scene) === undefined;
+  const bolder =
+    landscapeOf(choice) === undefined &&
+    !printedBefore &&
+    dials.effectTones === DEFAULT_THEME_SETTINGS.appBackground.effectTones;
   return {
-    ...carry(background),
+    ...dials,
+    ...(bolder ? { effectTones: INK_TONES } : {}),
     kind: "pixels",
-    scene,
+    scene: choice,
     ...(backgroundId === undefined ? {} : { backgroundId }),
   };
 }
 
-/** The pixel field is always printed, so it offers only the two prints. */
-const FIELD_EFFECTS = [
+/** A scene in the theme's ink is always printed, so it offers only the two prints. */
+const INK_EFFECTS = [
+  { id: "pixelate", label: "Pixelate" },
+  { id: "dither", label: "Dither" },
+] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
+
+const EFFECTS = [
+  { id: "none", label: "Off" },
   { id: "pixelate", label: "Pixelate" },
   { id: "dither", label: "Dither" },
 ] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
@@ -290,28 +302,30 @@ type Motion = "still" | "wave";
 
 /** Whether a drawn ground moves, as the row shows it: it does unless a person chose Still. */
 function currentMotion(background: AppBackground): Motion {
-  if (background.motion === "still") return "still";
-  return "wave";
+  return background.motion === "still" ? "still" : "wave";
 }
 
-const EFFECTS = [
-  { id: "none", label: "Off" },
-  { id: "pixelate", label: "Pixelate" },
-  { id: "dither", label: "Dither" },
-] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
+const DOTS = [
+  { id: "fine", label: "Fine" },
+  { id: "medium", label: "Medium" },
+  { id: "coarse", label: "Coarse" },
+] as const satisfies ReadonlyArray<{ id: LandscapeDots; label: string }>;
+
+/** Fainter than this a landscape is a smudge; None is the way to have nothing. */
+const FAINTEST = 10;
 
 /**
- * The background on Settings › Appearance: a tile for each ground, drawn by
- * the renderer that draws it behind Octant, then what the chosen one is made
- * of (the picture catalog, the photo library) and one Adjust fold with
- * where it shows and how it is drawn.
+ * Scenery on Settings › Appearance: a tile for each landscape, your photo and
+ * none, drawn by the renderer that draws them in Octant; More backgrounds with
+ * the ones in the theme's own ink and the picture catalog; then how the chosen
+ * one is drawn and where it shows.
  */
 export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const background = currentAppBackground(props.background);
-  // Choosing "Photo" shows the photo controls; the setting itself only
-  // changes once a photo exists, because a photo ground without a photo is
-  // nothing.
-  const [choice, setChoice] = useState<Choice>(choiceFor(background.kind));
+  const saved = choiceFor(background);
+  // Choosing a photo shows the photo controls; the setting itself only changes
+  // once a photo exists, because a photo ground without a photo is nothing.
+  const [choice, setChoice] = useState<Choice>(saved);
   const [photos, setPhotos] = useState<ReadonlyArray<SidebarBackgroundMetadata>>([]);
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -320,26 +334,20 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const lightScheme = useLightScheme();
   const library = props.library;
-  const field = background.kind === "pixels";
-  const scene: AppBackgroundScene = (field ? background.scene : undefined) ?? "drift";
+  const landscape = landscapeOf(background.kind === "pixels" ? background.scene : undefined);
+  const inInk = drawnInInk(background);
   const selectedId = requiredPhotoId(background) ?? null;
   const selectedPresetId = background.kind === "builtin" ? background.presetId : null;
   const selectedPreset = ZEN_BUILTIN_BACKGROUNDS.find((preset) => preset.id === selectedPresetId);
-  const [catalogOpen, setCatalogOpen] = useState(false);
-  const showPhoto =
-    choice === "photo" ||
-    selectedId !== null ||
-    (choice === "pixels" && field && scene === "picture");
-  const showBuiltin = choice === "builtin" || selectedPresetId !== null;
-  const showDials = choiceFor(background.kind) !== "none";
+  const showPhoto = choice === "photo" || choice === "picture";
   const picture = background.kind === "builtin" || background.kind === "photo";
   const savedEffect = currentEffect(background);
-  // The pixel field has two prints; it dithers unless it was told to pixelate.
-  const effect: AppBackgroundEffect = field && savedEffect !== "pixelate" ? "dither" : savedEffect;
-  const printed = (picture && effect !== "none") || field;
+  // A scene in ink has two prints; it dithers unless it was told to pixelate.
+  const effect: AppBackgroundEffect = inInk && savedEffect !== "pixelate" ? "dither" : savedEffect;
+  const printed = (picture && effect !== "none") || inInk;
   const motion = currentMotion(background);
-  // A printed picture is still, so only a drawn ground offers Motion.
-  const moves = (field && scene !== "picture") || background.kind === "flowing";
+  // A printed picture is still, and so is a landscape.
+  const moves = (inInk && saved !== "picture") || background.kind === "flowing";
   // A photo dithered before the effect choice existed prints at 2 px and 4
   // colours. Choosing an effect or moving one slider saves an explicit effect,
   // which retires that legacy reading, so the values it stood for are saved
@@ -350,8 +358,8 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const printTones = legacyPrint ? 4 : background.effectTones;
 
   useEffect(() => {
-    setChoice(choiceFor(background.kind));
-  }, [background.kind]);
+    setChoice(saved);
+  }, [saved]);
 
   useEffect(() => {
     if (!showPhoto || library === undefined) return;
@@ -411,39 +419,29 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         () => true,
       )
       .then((kept) => {
-        if (press !== latestChoice.current || shown.current.kind !== background.kind) return;
+        if (press !== latestChoice.current || choiceFor(shown.current) !== saved) return;
         // A dial may have moved while the library was read.
         const now = ground(shown.current);
-        if (now === undefined) return;
-        if (kept) {
-          props.onChange(now);
-        } else if (now.kind === "pixels") {
-          const { backgroundId: _gone, ...rest } = now;
-          props.onChange(rest);
-        }
+        if (kept && now !== undefined) props.onChange(now);
       });
   };
 
-  const choose = (kind: Choice) => {
-    setChoice(kind);
-    // The tile shows a picture, so a click on it draws that one, and the
-    // catalog opens beside it for another, unless None had put it aside.
-    if (kind === "builtin" && !(background.kind === "none" && background.previous?.kind === kind)) {
-      setCatalogOpen(true);
-    }
-    bring((from) => (kind === "none" ? plainAppBackground(from) : groundFor(kind, from)));
+  const choose = (next: Exclude<Choice, "builtin">) => {
+    setChoice(next);
+    bring((from) => (next === "none" ? plainAppBackground(from) : groundFor(next, from)));
   };
 
   const pickBuiltin = (presetId: BuiltinPresetId) => {
+    latestChoice.current += 1;
     setStatus(undefined);
     props.onChange({ ...dialsFor("builtin", background), kind: "builtin", presetId });
   };
 
-  // Under the pixel ground a photo is the Picture scene's, printed in two
-  // tones; anywhere else it is a photo ground.
+  // Under Two-tone photo a photo is printed in the theme's ink; anywhere else it
+  // is a photo ground.
   const withPhoto = (backgroundId: SidebarBackgroundMetadata["id"]): AppBackground =>
-    choice === "pixels" && field
-      ? { ...carry(background), kind: "pixels", scene: "picture", backgroundId }
+    choice === "picture"
+      ? { ...dialsFor("pixels", background), kind: "pixels", scene: "picture", backgroundId }
       : { ...dialsFor("photo", background), kind: "photo", backgroundId };
 
   const pick = (photo: SidebarBackgroundMetadata) => {
@@ -472,9 +470,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     }
   };
 
-  const setPhotoOpacity = (value: number) => {
+  const setStrength = (value: number) => {
     const percent = Math.round(Math.min(100, Math.max(0, value))) as AppBackgroundPercent;
-    props.onChange({ ...background, photoOpacity: percent });
+    props.onChange(
+      landscape === undefined
+        ? { ...background, photoOpacity: percent }
+        : { ...background, strength: percent },
+    );
   };
 
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -497,87 +499,111 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   const current = photos.find((photo) => String(photo.id) === selectedId);
   const fetcher = library?.fetch ?? NO_PHOTO;
-  const shownWhere =
-    background.scope === "everywhere" ? "Shows on everything" : "Shows on start screens";
-  const effectName = (field ? FIELD_EFFECTS : EFFECTS).find((option) => option.id === effect);
-  const adjustState = [
-    field ? SCENES.find((option) => option.id === scene)?.label : undefined,
-    (picture && effect !== "none") || field ? effectName?.label : undefined,
-    shownWhere,
-  ]
-    .filter((part) => part !== undefined)
-    .join(" · ");
+  const more =
+    DRAWN.find((option) => option.id === saved)?.label ??
+    (selectedPreset === undefined ? undefined : presetName(selectedPreset.title));
+  const effects = inInk ? INK_EFFECTS : EFFECTS;
+  const tile = (option: { readonly id: Exclude<Choice, "builtin">; readonly label: string }) => (
+    <GroundTile
+      fetcher={fetcher}
+      // Chosen without a photo, it draws none until one is picked, so its tile
+      // shows no other ground's photo.
+      ground={
+        option.id === "none" ||
+        (option.id === "picture" && saved === "picture" && selectedId === null)
+          ? undefined
+          : groundFor(option.id, background)
+      }
+      key={option.id}
+      label={option.label}
+      missingPhoto={option.id === "photo" || option.id === "picture"}
+      mono={props.mono === true}
+      value={option.id}
+    />
+  );
 
   return (
-    <SettingsSection className="settings-app-background" title="Background">
+    <SettingsSection
+      className="settings-app-background"
+      description={
+        saved === "none" || (landscape !== undefined && background.scope === "welcome")
+          ? "Drawn in dots behind the message box. The sun rises when something waits for you."
+          : background.scope === "everywhere"
+            ? "Drawn behind everything in the window."
+            : "Drawn behind your start screens and under short threads."
+      }
+      title="Scenery"
+    >
       <div className="setgroup">
         <SettingRow
           focused={props.focused === true}
-          label="Background"
+          label="Scenery"
           labelledBySection
           scope="app"
           settingId="app-background"
         >
           <OctantRadioGroup
-            aria-label="Application background"
+            aria-label="Scenery"
             className="settings-ground-tiles"
             onValueChange={(next) => {
-              const source = SOURCES.find((option) => option.id === next);
+              const source = SCENERY.find((option) => option.id === next);
               if (source !== undefined) choose(source.id);
             }}
             value={choice}
           >
-            {SOURCES.map((source) => (
-              <GroundTile
-                fetcher={fetcher}
-                ground={source.id === "none" ? undefined : groundFor(source.id, background)}
-                key={source.id}
-                label={source.label}
-                missingPhoto={source.id === "photo"}
-                value={source.id}
-              />
-            ))}
+            {SCENERY.map(tile)}
           </OctantRadioGroup>
           {props.increasedContrast === true ? (
             <p className="settings-app-background__note">Hidden while Increased contrast is on.</p>
           ) : null}
-          {props.preview}
         </SettingRow>
-        {showBuiltin ? (
-          // The catalog folds into a row that names the picture in use: open
-          // on every visit, its five groups were the tallest thing in Settings.
-          <SettingsFold
-            className="settings-app-background__catalog"
-            onOpenChange={setCatalogOpen}
-            open={catalogOpen}
-            state={selectedPreset === undefined ? undefined : presetName(selectedPreset.title)}
-            title="All pictures"
-          >
-            {CATALOG_GROUPS.map((group) => {
-              const presets = ZEN_BUILTIN_BACKGROUNDS.filter((preset) => preset.group === group);
-              return (
-                <div className="settings-app-background__group" key={group}>
-                  <h3 className="settings-app-background__group-title">{GROUP_TITLES[group]}</h3>
-                  <OctantRadioGroup
-                    aria-label={`${GROUP_TITLES[group]} pictures`}
-                    className="settings-app-background__preset-grid"
-                    onValueChange={(next) => {
-                      const preset = presets.find((candidate) => candidate.id === next);
-                      if (preset !== undefined) pickBuiltin(preset.id);
-                    }}
-                    value={selectedPresetId ?? ""}
-                  >
-                    {presets.map((preset) => (
-                      <OctantRadioGroupItem
-                        aria-label={preset.title}
-                        className="settings-app-background__preset"
-                        key={preset.id}
-                        value={preset.id}
-                        variant="bare"
-                      >
+        {/* What the page's six do not cover, behind one row that names the one in use. */}
+        <SettingsFold
+          className="settings-app-background__catalog"
+          settingId="app-background-scene"
+          state={more ?? "Rays, streaks, flowing color and pictures"}
+          title="More backgrounds"
+        >
+          <div className="settings-app-background__group">
+            <h3 className="settings-app-background__group-title">Drawn</h3>
+            <OctantRadioGroup
+              aria-label="Drawn backgrounds"
+              className="settings-ground-tiles"
+              onValueChange={(next) => {
+                const drawn = DRAWN.find((option) => option.id === next);
+                if (drawn !== undefined) choose(drawn.id);
+              }}
+              value={choice}
+            >
+              {DRAWN.map(tile)}
+            </OctantRadioGroup>
+          </div>
+          {CATALOG_GROUPS.map((group) => {
+            const presets = ZEN_BUILTIN_BACKGROUNDS.filter((preset) => preset.group === group);
+            return (
+              <div className="settings-app-background__group" key={group}>
+                <h3 className="settings-app-background__group-title">{GROUP_TITLES[group]}</h3>
+                <OctantRadioGroup
+                  aria-label={`${GROUP_TITLES[group]} pictures`}
+                  className="settings-ground-tiles"
+                  onValueChange={(next) => {
+                    const preset = presets.find((candidate) => candidate.id === next);
+                    if (preset !== undefined) pickBuiltin(preset.id);
+                  }}
+                  value={selectedPresetId ?? ""}
+                >
+                  {presets.map((preset) => (
+                    <OctantRadioGroupItem
+                      aria-label={preset.title}
+                      className="settings-ground-tile"
+                      key={preset.id}
+                      value={preset.id}
+                      variant="bare"
+                    >
+                      <span className="settings-ground-tile__page">
                         <img
                           alt={`${preset.title} preview`}
-                          className="settings-app-background__preset-thumb"
+                          className="settings-ground-tile__picture"
                           loading="lazy"
                           src={
                             "stillSrc" in preset
@@ -587,33 +613,22 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                                 : preset.src
                           }
                         />
-                        <span className="settings-app-background__preset-name">
-                          {presetName(preset.title)}
-                        </span>
-                        {/* A tile takes the room its picture and name need. An
-                            empty caption line under every still tile stretched
-                            the chosen tile's ground far below its name. */}
+                      </span>
+                      <span className="settings-ground-tile__label">
+                        {presetName(preset.title)}
                         {preset.motion === "animated" ? (
-                          <span
-                            aria-hidden="true"
-                            className="settings-app-background__preset-motion"
-                          >
+                          <span aria-hidden="true" className="settings-ground-tile__motion">
                             Animated
                           </span>
                         ) : null}
-                        {selectedPresetId === preset.id ? (
-                          <span aria-hidden="true" className="settings-app-background__preset-mark">
-                            <Check size={12} />
-                          </span>
-                        ) : null}
-                      </OctantRadioGroupItem>
-                    ))}
-                  </OctantRadioGroup>
-                </div>
-              );
-            })}
-          </SettingsFold>
-        ) : null}
+                      </span>
+                    </OctantRadioGroupItem>
+                  ))}
+                </OctantRadioGroup>
+              </div>
+            );
+          })}
+        </SettingsFold>
         {showPhoto ? (
           <>
             <SettingRow
@@ -700,104 +715,102 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
             {status}
           </p>
         )}
-        {showDials ? (
+        {landscape === undefined ? null : (
+          <SettingRow label="Dots" scope="app" settingId="app-background-dots">
+            <OctantToggleGroup<LandscapeDots>
+              aria-label="Dots"
+              onValueChange={([dots]) => {
+                if (dots === undefined) return;
+                props.onChange({ ...background, effectCell: LANDSCAPE_DOTS[dots] });
+              }}
+              value={[landscapeDots(background.effectCell)]}
+            >
+              {DOTS.map((option) => (
+                <OctantToggleGroupItem key={option.id} value={option.id}>
+                  {option.label}
+                </OctantToggleGroupItem>
+              ))}
+            </OctantToggleGroup>
+          </SettingRow>
+        )}
+        {landscape === undefined && background.kind !== "photo" ? null : (
+          <SettingRow label="Strength" scope="app" settingId="app-background-strength">
+            <SliderField
+              aria-label="Strength"
+              className="settings-view__range"
+              format={(value) => `${String(value)}%`}
+              max={100}
+              min={landscape === undefined ? 0 : FAINTEST}
+              onChange={(event) => setStrength(Number(event.currentTarget.value))}
+              step={1}
+              value={
+                landscape === undefined ? background.photoOpacity : (background.strength ?? 100)
+              }
+            />
+          </SettingRow>
+        )}
+        {moves ? (
+          <SettingRow
+            description="Wave drifts slowly while you use the window."
+            label="Motion"
+            scope="app"
+            settingId="app-background-motion"
+          >
+            <OctantToggleGroup<Motion>
+              aria-label="Background motion"
+              onValueChange={([next]) => {
+                if (next !== undefined) props.onChange({ ...background, motion: next });
+              }}
+              value={[motion]}
+            >
+              <OctantToggleGroupItem value="still">Still</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="wave">Wave</OctantToggleGroupItem>
+            </OctantToggleGroup>
+          </SettingRow>
+        ) : null}
+        {saved === "none" ? null : (
+          <SettingRow label="Show behind" scope="app" settingId="app-background-scope">
+            <OctantToggleGroup<AppBackground["scope"]>
+              aria-label="Where the background shows"
+              onValueChange={([scope]) => {
+                if (scope !== undefined) props.onChange({ ...background, scope });
+              }}
+              value={[background.scope]}
+            >
+              <OctantToggleGroupItem value="welcome">
+                {landscape === undefined ? "Start screens" : "Message box"}
+              </OctantToggleGroupItem>
+              <OctantToggleGroupItem value="everywhere">Everything</OctantToggleGroupItem>
+            </OctantToggleGroup>
+          </SettingRow>
+        )}
+        {picture || inInk ? (
           <SettingsFold
             className="settings-app-background__adjust"
-            state={adjustState}
-            title="Adjust"
+            state={effects.find((option) => option.id === effect)?.label}
+            title="Effect"
           >
-            <SettingRow
-              description="With Start screens, a short thread keeps it under the text."
-              label="Show behind"
-              scope="app"
-              settingId="app-background-scope"
-            >
-              <OctantToggleGroup<AppBackground["scope"]>
-                aria-label="Where the background shows"
-                onValueChange={([scope]) => {
-                  if (scope !== undefined) props.onChange({ ...background, scope });
+            <SettingRow label="Effect" scope="app" settingId="app-background-effect">
+              <OctantToggleGroup<AppBackgroundEffect>
+                aria-label="Background effect"
+                onValueChange={([next]) => {
+                  if (next === undefined) return;
+                  // The size and the shades stay as they are, so a print
+                  // comes back as it was once another has been tried.
+                  const sizes = legacyPrint
+                    ? { effectCell: printCell, effectTones: printTones }
+                    : {};
+                  props.onChange({ ...background, ...sizes, effect: next });
                 }}
-                value={[background.scope]}
+                value={[effect]}
               >
-                <OctantToggleGroupItem value="welcome">Start screens</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="everywhere">Everything</OctantToggleGroupItem>
+                {effects.map((option) => (
+                  <OctantToggleGroupItem key={option.id} value={option.id}>
+                    {option.label}
+                  </OctantToggleGroupItem>
+                ))}
               </OctantToggleGroup>
             </SettingRow>
-            {/* Scene belongs to the pixel ground: once another ground is chosen
-              it goes, even before a picture is picked for it. */}
-            {field && choice === "pixels" ? (
-              <SettingRow label="Scene" scope="app" settingId="app-background-scene">
-                <OctantRadioGroup
-                  aria-label="Pixel ground scene"
-                  className="settings-ground-tiles settings-ground-tiles--scenes"
-                  onValueChange={(next) => {
-                    const chosen = SCENES.find((option) => option.id === next);
-                    if (chosen === undefined) return;
-                    bring((from) => sceneFor(chosen.id, from) ?? { ...from, scene: chosen.id });
-                  }}
-                  value={scene}
-                >
-                  {SCENES.map((option) => (
-                    <GroundTile
-                      fetcher={fetcher}
-                      // Chosen without a photo, Your picture draws none until one
-                      // is picked, so its tile shows no other ground's photo.
-                      ground={
-                        option.id === "picture" && scene === "picture" && selectedId === null
-                          ? undefined
-                          : sceneFor(option.id, background)
-                      }
-                      key={option.id}
-                      label={option.label}
-                      missingPhoto={option.id === "picture"}
-                      value={option.id}
-                    />
-                  ))}
-                </OctantRadioGroup>
-              </SettingRow>
-            ) : null}
-            {background.kind === "photo" ? (
-              <SettingRow
-                label="Photo strength"
-                scope="app"
-                settingId="app-background-photo-opacity"
-              >
-                <SliderField
-                  aria-label="Photo strength"
-                  className="settings-view__range"
-                  max={100}
-                  min={0}
-                  onChange={(event) => setPhotoOpacity(Number(event.currentTarget.value))}
-                  step={1}
-                  format={(value) => `${String(value)}%`}
-                  value={background.photoOpacity}
-                />
-              </SettingRow>
-            ) : null}
-            {picture || field ? (
-              <SettingRow label="Effect" scope="app" settingId="app-background-effect">
-                <OctantToggleGroup<AppBackgroundEffect>
-                  aria-label="Background effect"
-                  onValueChange={(value) => {
-                    const next = value[0];
-                    if (next === undefined) return;
-                    // The size and the shades stay as they are, so a print
-                    // comes back as it was once another has been tried.
-                    const sizes = legacyPrint
-                      ? { effectCell: printCell, effectTones: printTones }
-                      : {};
-                    props.onChange({ ...background, ...sizes, effect: next });
-                  }}
-                  value={[effect]}
-                >
-                  {(field ? FIELD_EFFECTS : EFFECTS).map((option) => (
-                    <OctantToggleGroupItem key={option.id} value={option.id}>
-                      {option.label}
-                    </OctantToggleGroupItem>
-                  ))}
-                </OctantToggleGroup>
-              </SettingRow>
-            ) : null}
             {printed ? (
               <SettingRow label="Pixel size" scope="app" settingId="app-background-effect-cell">
                 <SliderField
@@ -819,7 +832,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 />
               </SettingRow>
             ) : null}
-            {(picture && effect === "dither") || field ? (
+            {(picture && effect === "dither") || inInk ? (
               <SettingRow
                 description="Fewer looks bolder."
                 label="Colors"
@@ -829,7 +842,6 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 <SliderField
                   aria-label="Colors"
                   className="settings-view__range"
-                  format={(value) => `${String(value)} shades`}
                   max={16}
                   min={2}
                   onChange={(event) =>
@@ -845,26 +857,6 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 />
               </SettingRow>
             ) : null}
-            {moves ? (
-              <SettingRow
-                description="Wave drifts slowly while you use the window."
-                label="Motion"
-                scope="app"
-                settingId="app-background-motion"
-              >
-                <OctantToggleGroup<Motion>
-                  aria-label="Background motion"
-                  onValueChange={(value) => {
-                    const next = value[0];
-                    if (next !== undefined) props.onChange({ ...background, motion: next });
-                  }}
-                  value={[motion]}
-                >
-                  <OctantToggleGroupItem value="still">Still</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="wave">Wave</OctantToggleGroupItem>
-                </OctantToggleGroup>
-              </SettingRow>
-            ) : null}
           </SettingsFold>
         ) : null}
       </div>
@@ -872,13 +864,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   );
 }
 
-/** A tile is about a quarter of a start screen, so its cells are drawn finer. */
+/** A tile is about a tenth of a start screen, so its cells are drawn finer. */
 const TILE_CELL = 2;
 
 /**
  * One ground to choose, drawn small by the renderer that draws it behind
- * Octant, on the page's own colour with a composer's outline at its foot. It
- * holds one frame: six moving pictures side by side say nothing more.
+ * Octant. It holds one frame, whole and at full strength: six pictures side by
+ * side are there to tell apart.
  */
 function GroundTile(props: {
   readonly value: string;
@@ -886,6 +878,7 @@ function GroundTile(props: {
   readonly ground: AppBackground | undefined;
   /** Draws a picture's outline while there is no photo to show. */
   readonly missingPhoto?: boolean;
+  readonly mono: boolean;
   readonly fetcher: BackgroundImageFetcher;
 }) {
   // A photo that has left the library draws nothing, so the outline stands in for
@@ -912,7 +905,14 @@ function GroundTile(props: {
   const resolved =
     props.ground === undefined
       ? undefined
-      : resolveAppBackground({ ...DEFAULT_THEME_SETTINGS, appBackground: props.ground }, true);
+      : resolveAppBackground(
+          {
+            ...DEFAULT_THEME_SETTINGS,
+            ...(props.mono ? { style: "mono" as const } : {}),
+            appBackground: props.ground,
+          },
+          true,
+        );
   return (
     <OctantRadioGroupItem
       aria-label={props.label}
@@ -925,17 +925,14 @@ function GroundTile(props: {
           <AppBackdrop
             fetcher={read}
             placement="sample"
-            resolved={{
-              ...resolved,
-              effect: {
-                ...resolved.effect,
-                cell: TILE_CELL,
-              },
-            }}
+            resolved={
+              resolved.landscape === undefined
+                ? { ...resolved, effect: { ...resolved.effect, cell: TILE_CELL } }
+                : { ...resolved, landscape: { ...resolved.landscape, strength: 1 } }
+            }
           />
         )}
         {outlined ? <ImageIcon size={16} /> : null}
-        <span className="settings-ground-tile__composer" />
       </span>
       <span aria-hidden="true" className="settings-ground-tile__label">
         {props.label}

@@ -521,6 +521,7 @@ import {
 import type { ActiveWorkWaiting } from "./activeWork/activeWorkRows";
 import { SubagentProvidersProvider } from "./agents/subagentProviders";
 import { AppBackdrop } from "./theme/AppBackdrop";
+import type { Scenery } from "./theme/Scenery";
 import { useThreadUtilityPresentation } from "./shell/useThreadUtilityPresentation";
 import {
   checkoutThreadActivity,
@@ -1511,12 +1512,21 @@ function LaunchedShell(
     props.projectWindowCapability,
     sidebarBackgroundFetcher,
   );
-  // One ground, drawn in one place: under each start screen when its scope
-  // is the welcome, or once under the whole shell when it is everywhere.
+  // A landscape is part of the stage its threads stand on (theme/Scenery.tsx).
+  const scenery = useMemo<Scenery | undefined>(
+    () =>
+      resolvedAppBackground?.landscape === undefined || resolvedAppBackground.scope !== "welcome"
+        ? undefined
+        : { landscape: resolvedAppBackground.landscape, effect: resolvedAppBackground.effect },
+    [resolvedAppBackground],
+  );
+  // Any other ground is drawn in one place: under each start screen when its
+  // scope is the welcome, or once under the whole shell when it is everywhere.
   const welcomeBackdrop = useMemo(
     () =>
       resolvedAppBackground === undefined ||
       resolvedAppBackground.kind === "none" ||
+      resolvedAppBackground.landscape !== undefined ||
       resolvedAppBackground.scope !== "welcome" ? undefined : (
         <AppBackdrop
           fetcher={sidebarBackgroundFetcher}
@@ -13192,6 +13202,7 @@ function LaunchedShell(
                   },
                 })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
+            {...(scenery === undefined ? {} : { scenery })}
             {...(props.availableFonts === undefined
               ? {}
               : { availableFonts: props.availableFonts })}

@@ -2934,7 +2934,7 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   overflow: auto;
   overscroll-behavior: contain;
   /* Start fading at the same point even as the scrollport extends. This
-     also softens the text on native windows that omit the backdrop blur. */
+     also softens the text where an engine draws no backdrop blur. */
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -4788,8 +4788,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 /* A picture greys the box it runs behind, so over one the hint keeps the
    stronger ink. */
-.shell-frame:has(
-    > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
+:is(
+    .workspace[data-octant-scenery],
+    .shell-frame:has(
+      > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
+    )
   )
   .composer-input {
   --composer-hint: var(--octant-text-secondary);
@@ -5036,6 +5039,10 @@ html[data-octant-reduced-motion="true"]
   margin-top: var(--oct-space-1);
   padding-inline: var(--oct-composer-inset);
 }
+/* A pill over a ground (surface.css), and a wash of the same shape on a page. */
+.composer-row[data-start] > div > button {
+  border-radius: var(--oct-radius-pill);
+}
 .composer-row__where,
 .composer-row__how {
   display: flex;
@@ -5045,6 +5052,10 @@ html[data-octant-reduced-motion="true"]
 }
 .composer-row__where {
   flex: 1 1 0;
+}
+/* With no place to name it holds the room and draws nothing. */
+.composer-row[data-start] > .composer-row__where:empty {
+  visibility: hidden;
 }
 .composer-row__how {
   flex: 0 1 auto;
@@ -5414,11 +5425,20 @@ html[data-octant-reduced-motion="true"]
    and never as words (`--octant-foot-blur`). It starts opaque, so an engine
    without backdrop filters keeps a readable field, and stays opaque under
    reduced transparency, increased contrast and forced colours. Meta on it is
-   the secondary ink, the quietest that reads over any picture. */
+   the secondary ink, the quietest that reads over any picture. What a start
+   screen sets under its box takes it too where a ground is drawn
+   (surface.css). */
 .thread-composer__surface,
 .thread-pill,
 .ask-card:not(.canvas-choice *),
-.follow-up-card {
+.follow-up-card,
+.shell-frame:has(> .app-backdrop)
+  :is(
+    .composer-row[data-start] > .composer-row__where,
+    .composer-row[data-start] > .composer-row__how,
+    .code-home__project-setup,
+    .new-thread-foot__open
+  ) {
   --oct-meta: var(--octant-text-secondary);
   background-color: var(--oct-composer-tint);
 }
@@ -5442,7 +5462,14 @@ html[data-octant-reduced-motion="true"]
         .thread-composer__surface,
         .thread-pill,
         .ask-card:not(.canvas-choice *),
-        :is(.thread-composer, .remote-workspace__proposals) .follow-up-card
+        :is(.thread-composer, .remote-workspace__proposals) .follow-up-card,
+        .shell-frame:has(> .app-backdrop)
+          :is(
+            .composer-row[data-start] > .composer-row__where,
+            .composer-row[data-start] > .composer-row__how,
+            .code-home__project-setup,
+            .new-thread-foot__open
+          )
       ) {
       background-color: color-mix(
         in srgb,

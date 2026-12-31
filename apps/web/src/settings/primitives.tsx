@@ -572,6 +572,12 @@ export const SettingsOutlineRegistration = createContext<
 
 export interface SettingsSectionProps {
   readonly title: string;
+  /**
+   * Reads the title out and lists it under "On this page" without drawing it,
+   * where what the section holds says it by itself: three pictures of a window,
+   * each with its theme's name.
+   */
+  readonly titleHidden?: boolean;
   readonly description?: ReactNode;
   /** A section may be only its label and description, as when a feature is unavailable. */
   readonly children?: ReactNode;
@@ -630,6 +636,7 @@ export interface SettingsCollapse {
  */
 export function SettingsSection({
   title,
+  titleHidden = false,
   description,
   children,
   id,
@@ -698,7 +705,7 @@ export function SettingsSection({
           )}
         </div>
       ) : actions === undefined && badge === undefined ? (
-        <h2 id={titleId}>
+        <h2 className={titleHidden ? "sr-only" : undefined} id={titleId}>
           {mark === undefined ? null : (
             <span aria-hidden="true" className="settings-section-mark">
               {mark}

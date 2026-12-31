@@ -448,7 +448,7 @@ describe("the visual language", () => {
     // One expression in one place: the card and the pill take it, and no sheet
     // sets a second width or a width per window for a card at a thread's foot.
     expect(cards).toMatch(
-      /\.ask-stack > :not\(\.thread-pill, \.visually-hidden\) \{\s*width: var\(--oct-foot-width\);\s*margin-inline: auto;\s*\}/,
+      /\.ask-stack > :not\(\.thread-pill, \.visually-hidden, \.scenery\) \{\s*width: var\(--oct-foot-width\);\s*margin-inline: auto;\s*\}/,
     );
     expect(system).toMatch(/\.thread-pill \{[^}]*max-width: var\(--oct-foot-width\);/);
     // The stack's inset is what is left beside the composer, never the card's own width.
@@ -486,7 +486,7 @@ describe("the visual language", () => {
     // Hidden, never unmounted: what the person half wrote is still in it
     // (maintainer decision, 2026-12-23).
     expect(cards).toMatch(
-      /\.ask-stack\[data-folded\] > :not\(\.thread-pill, \.visually-hidden\) \{\s*display: none;\s*\}/,
+      /\.ask-stack\[data-folded\] > :not\(\.thread-pill, \.visually-hidden, \.scenery\) \{\s*display: none;\s*\}/,
     );
     // The line, and only the line, stands 8px above the composer and 24px under
     // the transcript, as every pill there does (maintainer decision,
@@ -520,7 +520,7 @@ describe("the visual language", () => {
     // The message box's glass and one hairline, 30px high with round ends, as
     // wide as its words, and nothing under it.
     expect(css).toMatch(
-      /\n\.thread-composer__surface,\n\.thread-pill,\n\.ask-card:not\(\.canvas-choice \*\),\n\.follow-up-card \{[^}]*background-color: var\(--oct-composer-tint\);/,
+      /\n\.thread-composer__surface,\n\.thread-pill,\n\.ask-card:not\(\.canvas-choice \*\),\n\.follow-up-card,\n[^{}]*\{[^}]*background-color: var\(--oct-composer-tint\);/,
     );
     const pill = rule(".thread-pill");
     for (const declaration of [

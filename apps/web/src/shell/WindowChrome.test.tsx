@@ -978,7 +978,10 @@ describe("WindowChrome", () => {
     const washes = [...flattened.matchAll(/([^{}]*)\{[^{}]*var\(--octant-start-wash\)[^{}]*\}/g)];
     expect(washes.map((match) => match[1]?.trim())).toEqual([
       '.shell--app-backdrop.shell-frame .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])::before',
+      // A landscape's is the question's own, and ends before it reaches that row.
+      ".welcome__heading::before",
     ]);
+    expect(washes[1]?.[0]).toMatch(/radial-gradient\( closest-side, .* transparent \);/);
     // The stage starts a step under the window's top, so the wash comes in
     // over that row; at full strength there it left the step as a line.
     expect(washes[0]?.[0]).toContain(
@@ -998,8 +1001,8 @@ describe("WindowChrome", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
     // Dense over a picture, so nothing shows through the text on it, and an ink
-    // wash on bare glass. Neither blurs: the desktop window draws no blur, and
-    // a blurred slab stood beside replies that lie flat on the page. Both keep
+    // wash on bare glass. Neither blurs: a blurred slab stood beside replies
+    // that lie flat on the page. Both keep
     // the guards, so an opaque window draws the bubble's own colour.
     const opaque =
       /(?<=\} )\.turn-user \.bubble \{([^}]*)\}/.exec(

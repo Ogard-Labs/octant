@@ -229,6 +229,7 @@ const CoordinatorWorkerAskRows = lazy(() =>
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
+import { onlyStartScreens, SceneryContext, StageScenery } from "../theme/Scenery";
 import {
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
@@ -1203,6 +1204,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     return facts;
   }, [checkoutThreadNavigation, projectNamesById]);
 
+  const scenery = useContext(SceneryContext);
   const keptViews = useWorkspaceViewStore(
     workspaceContentStorageKey(
       props.projectServerUrl ?? globalThis.location?.origin ?? "",
@@ -1243,7 +1245,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
               {...(props.welcomeGround === true && onlyStartScreens(props.layout)
                 ? { "data-octant-start-only": "true" }
                 : {})}
+              {...(scenery === undefined ? {} : { "data-octant-scenery": "true" })}
             >
+              <StageScenery layout={props.layout} />
               {inlineNotice ? null : contextToast()}
               <SplitWorkspace
                 key={JSON.stringify(props.workspace.contextByMode[props.mode])}
@@ -1433,15 +1437,8 @@ function newThreadTab(
  * `ShellFrame`), and it is shown only while every pane holds a start screen:
  * a thread beside one paints its own fill over it. The stage exists only while
  * a ground is configured, so a person who chose "None" keeps the exact page
- * they had.
+ * they had. A landscape is the stage's own (`StageScenery`) and needs none.
  */
-function onlyStartScreens(layout: WorkspaceLayoutNode): boolean {
-  if (layout.kind === "split") {
-    return onlyStartScreens(layout.first) && onlyStartScreens(layout.second);
-  }
-  return layout.surface.kind === "welcome" || layout.surface.kind === "draft-thread";
-}
-
 function onWelcomeGround(surface: WorkspaceTab, hasGround: boolean, content: ReactNode) {
   if (!hasGround) return content;
   if (surface.kind !== "welcome" && surface.kind !== "draft-thread") return content;

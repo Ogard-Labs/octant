@@ -1874,18 +1874,14 @@ describe("App", () => {
     expect(document.querySelector(".shell")).not.toHaveClass("shell-frame--standalone");
     fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
     await user.click(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Window",
+      within(screen.getByRole("group", { name: "Glass area" })).getByRole("button", {
+        name: "Whole window",
       }),
     );
     await waitFor(() =>
       expect(document.querySelector(".shell")).toHaveClass("shell--material-translucent"),
     );
-    await user.click(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Off",
-      }),
-    );
+    fireEvent.change(screen.getByRole("slider", { name: "Glass" }), { target: { value: "0" } });
     await waitFor(() => expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("opaque"));
     await leaveSettings(user);
     expect(document.querySelector(".shell")).toHaveClass("shell--material-opaque");
@@ -3616,13 +3612,13 @@ describe("App", () => {
     await screen.findByRole("searchbox", { name: "Search settings" });
 
     // Search is navigation: typing "material" shows a result list, and
-    // selecting the Transparency result deep-links to Appearance.
+    // selecting the Glass result deep-links to Appearance.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "material");
     const listbox = await screen.findByRole("listbox", { name: "Settings search results" });
     listbox.focus();
     fireEvent.keyDown(listbox, { key: "ArrowDown" });
     fireEvent.keyDown(listbox, { key: "Enter" });
-    expect(screen.getByRole("group", { name: "Transparency" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Glass setting" })).toBeVisible();
     expect(
       screen.queryByRole("heading", { level: 2, name: "Your identity" }),
     ).not.toBeInTheDocument();

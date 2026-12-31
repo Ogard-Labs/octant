@@ -1261,6 +1261,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-appearance",
     render: () => (
       <SettingsView
+        glassOffNote="Glass is off because macOS Reduce transparency is on."
         initialDeepLink={{ section: "appearance" }}
         nativeBoundsAvailable
         onResetLayout={noop}
@@ -1306,11 +1307,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // A dark picture behind the preview's question, and the neutral desktop its
-    // sidebar lets through.
+    // One of Octant's own pictures in use: the fold it stands in names it, and
+    // the theme cards show it in both schemes.
     id: "settings-background-picture",
     render: () => (
       <SettingsView
+        glassOffNote="Glass is off because macOS Reduce transparency is on."
         initialDeepLink={{ section: "appearance", setting: "app-background" }}
         nativeBoundsAvailable
         onResetLayout={noop}
@@ -1333,10 +1335,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // The pixel ground's Adjust fold, open, on a scene of its own.
+    // A drawn scene in use, with its Effect fold open.
     id: "settings-background-custom",
     render: () => (
       <SettingsView
+        glassOffNote="Glass is off because macOS Reduce transparency is on."
         initialDeepLink={{ section: "appearance", setting: "app-background" }}
         nativeBoundsAvailable
         onResetLayout={noop}

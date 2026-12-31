@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { AppBackgroundScene } from "@octant/contracts/theme";
+import { AppBackgroundLandscape } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
 import type { ResolvedAppBackground } from "@octant/domain";
 import { contrastRatio } from "@octant/theme/color";
 import { mixHex, paintedRoles, workspaceSurfaces } from "@octant/theme/contrast";
 import { resolveThemePresetTokens, THEME_PRESETS } from "@octant/theme";
 import { describe, expect, it } from "vitest";
+import { printLandscape } from "./landscape";
 import {
   builtinTones,
   readingVeil,
@@ -121,10 +122,10 @@ describe("the veil a thread, a page and Settings are read on", () => {
     expect(readingVeil(night, DARK, [0, 0, 255, 255])).toBeGreaterThan(readingVeil(night, DARK));
   });
 
-  it("has a veil for every ground Octant draws, each thinner than a strong picture's", () => {
+  it("has a veil for every moving ground, each thinner than a strong picture's", () => {
     const drawn: ReadonlyArray<ResolvedAppBackground> = [
       { ...GROUND, kind: "flowing" },
-      ...AppBackgroundScene.literals.map((scene) => ({
+      ...(["burst", "drift", "picture"] as const).map((scene) => ({
         ...GROUND,
         kind: "pixels" as const,
         scene,
@@ -137,6 +138,43 @@ describe("the veil a thread, a page and Settings are read on", () => {
       }
     }
   });
+
+  it.each(AppBackgroundLandscape.literals)(
+    "keeps a page's quietest ink at 4.5:1 over all but a fiftieth of %s, in every theme",
+    (kind) => {
+      const behind = (strength: number): ResolvedAppBackground => ({
+        ...GROUND,
+        kind: "pixels",
+        scene: kind,
+        landscape: { kind, strength, grey: false },
+      });
+      const tones = (dark: boolean) =>
+        tonesOf(
+          printLandscape({
+            kind,
+            pose: "whole",
+            dark,
+            grey: false,
+            width: 1200,
+            height: 720,
+            composed: 720,
+            cell: 3,
+            levels: 8,
+          }).rgba,
+        );
+      const drawn = { dark: tones(true), light: tones(false) };
+      for (const { theme, ...read } of PAGES) {
+        const [darkest, , , brightest] = drawn[read.mode];
+        const veil = readingVeil(behind(1), read);
+        expect(
+          reads(read, read.mode === "dark" ? brightest : darkest, veil),
+          `${theme} at ${String(veil)}%`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      // Drawn fainter, more of it may come through the page.
+      expect(readingVeil(behind(0.5), DARK)).toBeLessThan(readingVeil(behind(1), DARK));
+    },
+  );
 });
 
 describe("a picture's tones", () => {

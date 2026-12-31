@@ -17,8 +17,11 @@ describe("SliderField", () => {
 
     // A label, a track, and a 12px thumb told a person nothing about whether
     // they had set 40 or 60, and gave them no way back to what they had.
-    expect(screen.getByRole("slider", { name: "Pattern opacity" })).toHaveValue("42");
+    const slider = screen.getByRole("slider", { name: "Pattern opacity" });
+    expect(slider).toHaveValue("42");
     expect(screen.getByText("42%")).toBeVisible();
+    // The readout is drawn beside the control, so a screen reader hears it from it.
+    expect(slider).toHaveAttribute("aria-valuetext", "42%");
   });
 
   it("reads the number plainly when the field has no unit", () => {

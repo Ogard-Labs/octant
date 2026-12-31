@@ -1,0 +1,147 @@
+/* The landscape behind the message box (docs/design/application-ground.md). It
+   lies on the stage's own fill and under everything written on it, so no pane
+   needs to know it is there. */
+.scenery {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scenery > canvas {
+  position: absolute;
+  /* The picture is wider than its box, so its light can stand where it should. */
+  max-width: none;
+  opacity: 0;
+  image-rendering: pixelated;
+  transition: opacity var(--oct-motion-ground-in) var(--oct-ease-standard);
+}
+
+.scenery > canvas[data-ready="true"] {
+  opacity: var(--oct-scenery-strength, 1);
+}
+
+/* A band as tall as a resting message box and the room over it. */
+.scenery--foot {
+  height: 150px;
+}
+
+.scenery--foot > canvas {
+  bottom: 0;
+}
+
+.scenery--start > canvas,
+.scenery--home > canvas,
+.scenery--ask > canvas {
+  top: 0;
+}
+
+/* From 681px the stage's own layer keeps the picture over the stage's fill, and
+   every pane is clear. A narrow window is one flat page: there the stage keeps
+   it, and the panes that paint the page go clear over it. */
+@media (max-width: 680px) {
+  .workspace[data-octant-scenery] {
+    isolation: isolate;
+  }
+
+  .workspace[data-octant-scenery]
+    :is(
+      .conversation-workspace,
+      .folder-workspace,
+      .checkout-workspace,
+      .draft-thread,
+      .folderless-welcome,
+      .folder-composer-adapter,
+      .checkout-composer-adapter
+    ) {
+    background: transparent;
+  }
+
+  /* The thread is set in from the window's edges there, and the light over a
+     card runs on to them. */
+  .workspace[data-octant-scenery] .thread-activity-frame {
+    overflow: clip;
+    overflow-clip-margin: var(--oct-space-6);
+  }
+}
+
+/* A start screen's words stand higher where a landscape stands under them, and
+   the picture begins a step under their last line. Both read the one distance,
+   so neither moves when the box grows with what is typed: it grows out over the
+   picture. */
+.workspace[data-octant-scenery] {
+  --oct-start-top: max(min(8vh, 64px), round(24vh - 48px, 1px));
+}
+
+.workspace[data-octant-scenery] .welcome {
+  --oct-welcome-top: var(--oct-start-top);
+}
+
+.scenery--start {
+  top: calc(var(--oct-start-top) + 268px);
+}
+
+/* The way to the tour is the one thing that stands on the picture itself, so it
+   takes the glass of what stands at a thread's foot. */
+.workspace[data-octant-scenery] .new-thread-foot > .thread-pill {
+  padding: 0;
+}
+
+.workspace[data-octant-scenery] .new-thread-foot > .thread-pill > button {
+  height: 100%;
+  padding-inline: var(--oct-space-3);
+  border-radius: inherit;
+}
+
+/* A quiet Home's picture begins under its last words, and in the page's lower
+   half. The sentence an empty one says stands higher to leave it room. */
+.scenery--home {
+  top: max(48%, calc(var(--oct-home-end, 0px) + var(--oct-space-12)));
+}
+
+.scenery--home:not([hidden]) + .home-page .surface-page-empty {
+  top: calc(30% - 88px);
+}
+
+/* From over the card down to the pane's foot. The sun stands clear of the card
+   while the thread leaves room over it (shortThread.ts says how much); a thread
+   that fills its pane keeps the picture to a hem, so no word stands on it. */
+.scenery--ask {
+  inset: auto var(--oct-ask-out, 0 0 0);
+  height: calc(var(--oct-ask-h, 0px) + max(28px, var(--oct-light-room, 0px)));
+  transition: height var(--oct-motion-panel) var(--oct-ease-standard);
+}
+
+.scenery--ask > canvas[data-ready="true"] {
+  animation: oct-light-rises var(--oct-motion-ground-in) var(--oct-ease-motion);
+}
+
+/* Folded away, or answered. */
+.ask-stack[data-folded] > .scenery--ask > canvas {
+  opacity: 0;
+}
+
+.scenery--ask[data-sets="true"] > canvas {
+  animation: oct-light-sets var(--oct-motion-ground-in) var(--oct-ease-standard) both;
+}
+
+@keyframes oct-light-rises {
+  from {
+    opacity: 0;
+    transform: translateY(96px);
+  }
+}
+
+@keyframes oct-light-sets {
+  to {
+    opacity: 0;
+    transform: translateY(96px);
+  }
+}
+
+@media (forced-colors: active) {
+  .scenery {
+    display: none;
+  }
+}

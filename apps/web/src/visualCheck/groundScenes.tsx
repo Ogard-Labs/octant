@@ -5,7 +5,7 @@ import {
   type SidebarVibrancyMode,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import type { WorkspaceTab } from "@octant/contracts/shell";
+import type { WorkspaceLayoutNode, WorkspaceTab } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import {
   enforceSidebarBackgroundAccessibility,
@@ -22,6 +22,7 @@ import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { usePrefersReducedMotion } from "../shell/useShellPresentation";
 import { WindowControls } from "../shell/WindowControls";
 import { AppBackdrop } from "../theme/AppBackdrop";
+import { StageScenery } from "../theme/Scenery";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
   agentRunClient,
@@ -62,6 +63,12 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
  */
 const THREAD_PANE_KIND = "thread" satisfies WorkspaceTab["kind"];
 const START_PANE_KIND = "draft-thread" satisfies WorkspaceTab["kind"];
+const START_LAYOUT: WorkspaceLayoutNode = {
+  kind: "pane",
+  nodeId: "ground-start" as never,
+  paneId: "ground-start" as never,
+  surface: { id: "ground-start", kind: START_PANE_KIND } as never,
+};
 
 /** The photo a person uploaded, read from a picture that ships in the repo. */
 const PHOTO_ID = "00000000-0000-4000-8000-000000000901";
@@ -162,7 +169,8 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "strong",
     column: "start",
   },
-  // The pixel ground, each scene, in its two prints.
+  // The drawn grounds: a moving scene, then each landscape, where it is a start
+  // screen's own picture and where it stands behind everything.
   {
     id: "ground-pixels",
     background: { kind: "pixels", scene: "drift", ...welcome },
@@ -171,15 +179,27 @@ const GROUNDS: ReadonlyArray<Ground> = [
   },
   {
     id: "ground-pixels-start",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
+    background: { kind: "pixels", scene: "ridges", ...welcome },
     glass: "off",
     column: "start",
   },
   {
-    id: "ground-pixels-ridges-pixelate-everywhere",
-    background: { kind: "pixels", scene: "ridges", effect: "pixelate", ...everywhere },
+    id: "ground-pixels-aurora",
+    background: { kind: "pixels", scene: "aurora", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-dunes-everywhere",
+    background: { kind: "pixels", scene: "dunes", effectCell: 5, ...everywhere },
     glass: "off",
     column: "page",
+  },
+  {
+    id: "ground-pixels-fjord-everywhere",
+    background: { kind: "pixels", scene: "fjord", ...everywhere },
+    glass: "off",
+    column: "start",
   },
   {
     id: "ground-pixels-burst-strong",
@@ -240,13 +260,13 @@ const GROUNDS: ReadonlyArray<Ground> = [
   // there for the gutters beside the column to show much).
   {
     id: "thread-ground-everywhere",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "off",
     column: "thread",
   },
   {
     id: "thread-ground-everywhere-subtle",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "subtle",
     column: "thread",
     environment: true,
@@ -267,17 +287,18 @@ const GROUNDS: ReadonlyArray<Ground> = [
   },
   {
     id: "float-ground-pixels-glass-model-picker",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "strong",
     column: "thread",
     modelPicker: true,
   },
   // Home with nothing to list: the ground stands free under and beside the
-  // plan's limits, over a dark photo behind everything and under Glass too,
-  // and no crest of Ridges runs through the sentence of an empty one.
+  // plan's limits, over a dark photo behind everything and under Glass too. A
+  // landscape stands under the last words, also where they are the sentence of
+  // an empty one.
   {
     id: "ground-pixels-quiet-home",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
+    background: { kind: "pixels", scene: "ridges", ...welcome },
     glass: "off",
     column: "quiet-home",
   },
@@ -295,7 +316,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
   },
   {
     id: "ground-pixels-empty-home",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
+    background: { kind: "pixels", scene: "ridges", ...welcome },
     glass: "off",
     column: "empty-home",
   },
@@ -304,7 +325,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
   // with no ground. A ground shows here only where it is behind everything.
   {
     id: "cards-ground-pixels-strong",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "strong",
     column: "home",
   },
@@ -324,7 +345,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
   // The fallbacks a person or the system can ask for.
   {
     id: "ground-reduced-transparency",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "strong",
     column: "start",
     reducedTransparency: true,
@@ -383,6 +404,8 @@ async function groundSettled(ground: Ground, resolved: ResolvedAppBackground): P
     if (url !== null) await decoded(url);
   } else if (resolved.kind === "builtin" || resolved.kind === "photo") {
     await drawn(".app-backdrop__photo[data-photo-ready='true']");
+  } else if (resolved.landscape !== undefined && resolved.scope === "welcome") {
+    await drawn(".scenery > canvas[data-ready='true']");
   } else if (resolved.kind === "pixels") {
     await drawn(".app-backdrop__pixels[data-ready='true']");
   } else if (resolved.kind === "flowing") {
@@ -511,7 +534,9 @@ function Column(props: {
       </>
     );
   }
-  const onStage = props.resolved.kind !== "none" && props.resolved.scope === "welcome";
+  const starts = props.resolved.kind !== "none" && props.resolved.scope === "welcome";
+  const landscape = starts && props.resolved.landscape !== undefined;
+  const onStage = starts && !landscape;
   const { column } = props.ground;
   return (
     <div className="primary-workspace-layer">
@@ -527,7 +552,9 @@ function Column(props: {
         className="workspace"
         hidden={column !== "start"}
         {...(onStage ? { "data-octant-start-only": "true" } : {})}
+        {...(landscape ? { "data-octant-scenery": "true" } : {})}
       >
+        <StageScenery layout={START_LAYOUT} />
         <div className="workspace-root">
           <section
             aria-label="Workspace pane: New thread"
@@ -565,6 +592,7 @@ function GroundScene(props: {
   const glass = hostGlass(props.ground);
   const shown = resolved.kind !== "none";
   const behindEverything = shown && resolved.scope === "everywhere";
+  const { landscape } = resolved;
   const backdrop = (placement: "welcome" | "shell") => (
     <AppBackdrop fetcher={photoFetcher} placement={placement} resolved={resolved} />
   );
@@ -579,7 +607,11 @@ function GroundScene(props: {
               },
             }
           : {})}
-        {...(shown && !behindEverything ? { welcomeGround: backdrop("welcome") } : {})}
+        {...(!shown || behindEverything
+          ? {}
+          : landscape === undefined
+            ? { welcomeGround: backdrop("welcome") }
+            : { scenery: { landscape, effect: resolved.effect } })}
         chrome={<header className="window-chrome" />}
         contextSidebarWidth={360}
         material={glass ? "translucent" : "opaque"}

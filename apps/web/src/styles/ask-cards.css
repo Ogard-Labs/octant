@@ -31,7 +31,7 @@
    is `--oct-foot-width`, which the folded line and the notice pill take as
    their widest. It follows the stack, never the window, and has no breakpoint:
    in a narrow pane the card keeps 16px inside the composer at each side. */
-.ask-stack > :not(.thread-pill, .visually-hidden) {
+.ask-stack > :not(.thread-pill, .visually-hidden, .scenery) {
   width: var(--oct-foot-width);
   margin-inline: auto;
 }
@@ -40,7 +40,7 @@
 .ask-stack[data-folded] {
   container-type: inline-size;
 }
-.ask-stack[data-folded] > :not(.thread-pill, .visually-hidden) {
+.ask-stack[data-folded] > :not(.thread-pill, .visually-hidden, .scenery) {
   display: none;
 }
 /* The line stands 8px above the composer and 24px under the transcript, as

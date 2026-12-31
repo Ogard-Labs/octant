@@ -334,11 +334,15 @@ describe("octantSettingsRegistry", () => {
     expect(outside).toEqual([]);
   });
 
-  it("counts a row as part of another only on two pages, and only of a row that stands there", () => {
+  it("counts a row as part of another only on three pages, and only of a row that stands there", () => {
     const withParts = octantSettingsRegistry.sections.filter((section) =>
       section.settings.some((setting) => setting.partOf !== undefined),
     );
-    expect(withParts.map((section) => section.id)).toEqual(["orchestration", "remote-access"]);
+    expect(withParts.map((section) => section.id)).toEqual([
+      "appearance",
+      "orchestration",
+      "remote-access",
+    ]);
     const wholes = new Set<string>();
     for (const section of withParts) {
       const standing = new Set(
@@ -351,6 +355,7 @@ describe("octantSettingsRegistry", () => {
       }
     }
     expect([...wholes]).toEqual([
+      "glass-tint",
       "review-flows-limits",
       "remote-setup-checks",
       "paired-computers-code",
@@ -387,24 +392,24 @@ describe("octantSettingsRegistry", () => {
     const ids = (id: string) =>
       octantSettingsRegistry.sections.find((s) => s.id === id)?.settings.map((s) => String(s.id));
     expect(ids("appearance")?.filter((id) => !id.startsWith("app-background"))).toEqual([
-      "sidebar-material",
-      "glass-tint",
       "appearance.scheme.mode",
-      "appearance.scheme.light-preset",
-      "appearance.scheme.dark-preset",
-      "appearance.scheme.contrast",
-      "appearance.custom",
+      "reset-appearance",
+      "glass-tint",
+      "sidebar-material",
+      "appearance.scheme.accent",
       "appearance.density",
       "appearance.depth",
+      "appearance.scheme.light-preset",
+      "appearance.scheme.dark-preset",
+      "appearance.custom",
+      "appearance.scheme.contrast",
       "appearance.scheme.style",
-      "appearance.accessibility.increased-contrast",
       "appearance.theme-import-export",
-      "reset-appearance",
-      "appearance.scheme.accent",
+      "appearance.accessibility.increased-contrast",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
     ]);
-    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(9);
+    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(10);
     expect(ids("text")?.filter((id) => !id.startsWith("appearance.typography."))).toEqual([
       "transcript-text-size",
       "transcript-width",

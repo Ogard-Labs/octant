@@ -3680,6 +3680,14 @@ CREATE INDEX validation_evidence_authority_idx
       DELETE FROM projection_checkpoints WHERE projection_name = 'extensions';
     `,
   },
+  {
+    version: 157,
+    name: "accept_landscape_backgrounds",
+    // Changes no table. The theme's application background gains three scenes
+    // and `strength`. An older build refuses both; advancing the version makes
+    // that build refuse the store instead of calling it damaged.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

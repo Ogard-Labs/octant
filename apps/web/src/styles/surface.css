@@ -975,8 +975,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    tried first (the pane colour at 94%, the sidebar's colour at 72% under a
    veil, and a blur of the ground behind it) and each left the ground's cells
    and streaks standing behind a pull request's title, the Environment rows
-   and a tool's bar: the desktop window draws no backdrop blur, and a few per
-   cent of a bright cell is still a pattern behind 12px text. The variables
+   and a tool's bar: a few per cent of a bright cell is still a pattern behind
+   12px text. The variables
    are set on the pane itself because the shell resolves its own pane fill
    where it is declared. */
 .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
@@ -1052,6 +1052,18 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
           var(--oct-rail-w),
         currentColor calc(var(--oct-rail-w) + var(--oct-space-6))
       );
+  }
+}
+
+/* A narrow window's toolbar row is the page's own, so the ground comes in under
+   it: a light page met the sky in a hard line there. */
+@media (max-width: 680px) {
+  .shell-frame > .app-backdrop[data-placement="shell"] {
+    --oct-ground-head: linear-gradient(
+      to bottom,
+      transparent var(--oct-toolbar-h),
+      currentColor calc(var(--oct-toolbar-h) + 2 * var(--oct-pane-header-h))
+    );
   }
 }
 
@@ -1238,7 +1250,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .app-backdrop__pixels[data-ready="true"] {
-  opacity: 1;
+  opacity: var(--oct-scenery-strength, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1530,6 +1542,42 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   pointer-events: none;
 }
 
+/* A landscape has its sky behind the question and its sun under the message box
+   (landscapePrint.ts), and a wash as tall as the column greyed the sun. There
+   the wash is the question's own, wherever the window's height puts it, and too
+   short to reach the row over the stage. */
+.shell--app-backdrop.shell-frame:has(
+    > .app-backdrop[data-scene]:not(
+        [data-scene="burst"],
+        [data-scene="drift"],
+        [data-scene="picture"]
+      )
+  )
+  .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]) {
+  &::before {
+    content: none;
+  }
+
+  .welcome__heading {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .welcome__heading::before {
+    position: absolute;
+    z-index: -1;
+    inset: -128px 0;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--octant-start-wash) 84%, transparent),
+      color-mix(in srgb, var(--octant-start-wash) 50%, transparent) 60%,
+      transparent
+    );
+    content: "";
+    pointer-events: none;
+  }
+}
+
 /* On the stage the question stands under the top row, and the wash with it. */
 @media (min-width: 681px) {
   .shell--app-backdrop.shell-frame {
@@ -1555,44 +1603,70 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    width of a stroke in the page colour lifts the letters off the ground
    without the wash's dark stain on the glass.
 
-   The same glow holds the other words the start screen sets straight on the
-   ground, in either material: the note under the question and the way to the
-   tour. Under Glass Strong, Ridges' full-strength
-   dither ran straight under the headers of the list that then stood under the
-   composer (maintainer request, 2026-11-29). Home's list stands on
-   its own page, which hides the ground, and a Home with nothing to list keeps
-   the ground clear of its words. Nothing else is covered, blurred or
-   recoloured: the ground keeps its strength around the letters. */
-.shell--app-backdrop.shell-frame :is(.welcome__question, .welcome__status, .new-thread-foot) {
+   The same glow holds the note under the question, in either material. Home's
+   list stands on its own page, which hides the ground, and a Home with nothing
+   to list keeps the ground clear of its words. Nothing else is covered, blurred
+   or recoloured: the ground keeps its strength around the letters. */
+.shell--app-backdrop.shell-frame :is(.welcome__question, .welcome__status) {
   text-shadow:
     0 0 var(--oct-space-1) var(--octant-stage-page),
     0 0 var(--oct-space-3) var(--octant-stage-page);
 }
 
-/* A button starts with no shadow, so the Project's name in the question and
-   the way to the tour ask for the line's own. */
-.shell--app-backdrop.shell-frame :is(.welcome__question, .new-thread-foot) button {
+/* A button starts with no shadow, so the Project's name in the question asks
+   for the line's own. */
+.shell--app-backdrop.shell-frame .welcome__question button {
   text-shadow: inherit;
 }
 
-/* The line under the box says where and how the thread runs, in a quiet ink,
-   and it stands past the calm the question has. No glow carries a quiet ink over
-   a bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. So it
-   lies on a soft strip of the page, whichever setting put the ground there, and
-   steps its ink up as a page does (below). What a draft still needs before it
-   can be sent stands lower still, on a strip of its own. */
-.shell-frame:has(> .app-backdrop) :is(.composer-row[data-start], .code-home__project-setup) {
+/* Under the box a start screen says where and how the thread runs, what a
+   draft still needs and the way to the tour. No glow carries a quiet ink over a
+   bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. Over a
+   ground each stands in a pill of the box's own glass (octant.css), at the box's
+   edges. */
+.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
+  padding-inline: 0;
+}
+
+.shell-frame:has(> .app-backdrop)
+  :is(
+    .composer-row[data-start] > .composer-row__where,
+    .composer-row[data-start] > .composer-row__how,
+    .code-home__project-setup,
+    .new-thread-foot__open
+  ) {
+  --octant-text-muted: var(--octant-text-secondary);
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  max-width: 100%;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-lg);
+  color: var(--octant-text-secondary);
+}
+
+.shell-frame:has(> .app-backdrop) .new-thread-foot__open {
+  height: 30px;
+  padding-inline: var(--oct-space-3);
+}
+
+/* Behind start screens a landscape begins under this line, and a box that grows
+   with what is typed takes the line out over it. There it lies on a soft strip
+   of the page and steps its ink up as a page does. */
+.workspace[data-octant-scenery] :is(.composer-row[data-start], .code-home__project-setup) {
   position: relative;
   isolation: isolate;
 }
 
-.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
+.workspace[data-octant-scenery] .composer-row[data-start] {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
 }
 
-.shell-frame:has(> .app-backdrop)
-  :is(.composer-row[data-start], .code-home__project-setup)::before {
+.workspace[data-octant-scenery] :is(.composer-row[data-start], .code-home__project-setup)::before {
   position: absolute;
   z-index: -1;
   inset: var(--oct-space-1) calc(-1 * var(--oct-space-2)) 0;

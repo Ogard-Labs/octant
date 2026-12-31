@@ -115,6 +115,21 @@ describe("the card every ask is drawn on", () => {
     expect(screen.getByRole("group", { name: "Only one" })).not.toHaveTextContent(/of \d/);
   });
 
+  it("has what stands behind it only while something asks, shown or folded", async () => {
+    const behind = <i data-testid="behind" />;
+    const stack = (asks: boolean) => (
+      <AskStack behind={behind}>{asks ? <Card label="Only one" /> : null}</AskStack>
+    );
+    const { rerender } = render(stack(false));
+    expect(screen.queryByTestId("behind")).toBeNull();
+    rerender(stack(true));
+    expect(screen.getByTestId("behind")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Fold this request" }));
+    expect(screen.getByTestId("behind")).toBeInTheDocument();
+    rerender(stack(false));
+    expect(screen.queryByTestId("behind")).toBeNull();
+  });
+
   it("shows one request across nested groups and keeps the visible request as others arrive or leave", async () => {
     const user = userEvent.setup();
     const stack = (first: boolean, last: boolean) => (

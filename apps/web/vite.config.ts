@@ -47,6 +47,7 @@ const domTestFilesWithoutJsx = [
   "src/shell/useShellPresentation.test.ts",
   "src/theme/appBackdropFlowing.test.ts",
   "src/theme/appBackdropPrint.test.ts",
+  "src/theme/landscapePrint.test.ts",
   "src/thread/threadExport.test.ts",
   "src/voice/voiceRecorder.test.ts",
   "src/folder/useFolderThreadNavigation.test.ts",

@@ -243,14 +243,23 @@ export type AppBackgroundEffect = typeof AppBackgroundEffect.Type;
 export const AppBackgroundMotion = Schema.Literals(["still", "pulse", "wave"]);
 export type AppBackgroundMotion = typeof AppBackgroundMotion.Type;
 
+/** A place drawn in dots, in colours of its own: a thread stands at its foot. */
+export const AppBackgroundLandscape = Schema.Literals(["ridges", "dunes", "aurora", "fjord"]);
+export type AppBackgroundLandscape = typeof AppBackgroundLandscape.Type;
+
 /**
- * What the pixel ground draws. Ridges are layered horizon lines with a sun
- * glow on the horizon, Burst is a soft radial burst of rays toward a corner,
- * Drift is diagonal streaks, and Picture prints a person's photo in the same
- * two tones. Absent on a pixel ground saved before scenes existed, which
- * resolves to Drift, the nearest to the drifting field those rows drew.
+ * What the pixel ground draws: one of the landscapes, or in the theme's own ink
+ * Burst, a soft radial burst of rays toward a corner, Drift, diagonal streaks,
+ * and Picture, a person's photo in two tones. Absent on a pixel ground saved
+ * before scenes existed, which resolves to Drift, the nearest to the drifting
+ * field those rows drew.
  */
-export const AppBackgroundScene = Schema.Literals(["ridges", "burst", "drift", "picture"]);
+export const AppBackgroundScene = Schema.Literals([
+  ...AppBackgroundLandscape.literals,
+  "burst",
+  "drift",
+  "picture",
+]);
 export type AppBackgroundScene = typeof AppBackgroundScene.Type;
 
 /** CSS pixels per effect cell, and colour steps per channel for dither. */
@@ -289,6 +298,8 @@ const AppBackgroundPrint = Schema.Struct({
   effectCell: AppBackgroundEffectCell.pipe(Schema.withDecodingDefaultType(Effect.succeed(3))),
   effectTones: AppBackgroundEffectTones.pipe(Schema.withDecodingDefaultType(Effect.succeed(8))),
   motion: Schema.optional(AppBackgroundMotion),
+  /** How strongly a landscape is drawn. Absent, it is drawn whole. */
+  strength: Schema.optional(AppBackgroundPercent),
 });
 export type AppBackgroundPrint = typeof AppBackgroundPrint.Type;
 
@@ -373,10 +384,9 @@ const CharactersAppBackground = Schema.Struct({
 });
 
 /**
- * The pixel ground: square cells in the theme's own ink at a few ordered-dither
- * levels, with the accent as one glow, drawn as a built-in scene (ridges,
- * burst, drift) or as a person's photo in the same two tones. The effect cell
- * and tones size it.
+ * The pixel ground: square cells at a few ordered-dither levels. A landscape has
+ * colours of its own; Burst, Drift and a person's photo are drawn in the theme's
+ * ink with one glow. The effect cell and tones size it.
  */
 const PixelsAppBackground = Schema.Struct({
   kind: Schema.Literal("pixels"),
@@ -433,11 +443,10 @@ export const AppBackground = Schema.Union([
 export type AppBackground = typeof AppBackground.Type;
 
 // The retired pattern kind still decodes so older rows load. A new install
-// opens on the Ridges pixel ground on welcome screens: layered silver crests
-// with a subtle accent horizon glow that keeps the sky behind the heading
-// empty, calms behind the composer, and switches to Plain in one click. Rows
-// saved since the ground existed carry their own choice, "none" included, so
-// this reaches fresh installs and Reset only.
+// opens on the Ridges landscape: it stands under New thread's words and along
+// the foot of a thread, and None takes it away in one click. Rows saved since
+// the ground existed carry their own choice, "none" included, so this reaches
+// fresh installs and Reset only.
 export const DEFAULT_APP_BACKGROUND: AppBackground = Schema.decodeSync(
   AppBackground,
   STRICT_DECODE_OPTIONS,

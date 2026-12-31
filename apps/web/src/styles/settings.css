@@ -474,6 +474,12 @@
   }
 }
 
+/* A row of pictures answers with its ring. The tick would stand alone in the
+   gutter, level with nothing. */
+.settings-view .setrow[data-saved="true"]:has(> .setrow-control > .settings-ground-tiles)::after {
+  content: none;
+}
+
 /* The name stands over the search icon and the rows' icons. */
 .settings-view__list-head {
   display: flex;
@@ -939,7 +945,7 @@
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
-.setrow:has(> .setrow-control .settings-ground-tiles) {
+.setrow:has(> .setrow-control > .settings-ground-tiles) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -959,7 +965,7 @@
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
   > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
-.setrow:has(> .setrow-control .settings-ground-tiles) > .setrow-control {
+.setrow:has(> .setrow-control > .settings-ground-tiles) > .setrow-control {
   grid-column: 1;
   grid-row: auto;
   justify-self: stretch;
@@ -1716,7 +1722,7 @@
 .settings-disclosure--section > summary {
   width: 100%;
   justify-content: space-between;
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h, 56px);
   padding-block: 12px;
   border-top: 1px solid var(--oct-hairline);
 }
@@ -1745,12 +1751,12 @@
    card for one line, an indented chevron line, a bold category head) made one
    control read as five different ones. */
 .setfold > .setfold__head {
-  min-height: calc(var(--oct-settings-section-row-h, 52px) - var(--oct-space-2));
+  min-height: calc(var(--oct-settings-section-row-h, 56px) - var(--oct-space-2));
   padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
-  color: var(--octant-text-primary);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
 }
 
@@ -1979,10 +1985,10 @@
 /* A row can be named by a person's own words or by an address (a memory, a
    website), so a word longer than the column breaks inside it. */
 .setrow-label {
-  color: var(--octant-text-primary);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
   overflow-wrap: anywhere;
 }
@@ -2213,400 +2219,6 @@ textarea.settings-view__text-input {
   border: 0;
 }
 
-/* The sample uses the same row renderer and reading scale as the workspace. */
-.settings-appearance-preview {
-  container-type: inline-size;
-  overflow: hidden;
-  background: var(--oct-settings-card-fill);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-}
-
-.settings-appearance-preview__bar,
-.settings-appearance-preview__request,
-.settings-appearance-preview__strip,
-.settings-appearance-preview__where,
-.settings-appearance-preview__tabs,
-.settings-appearance-preview__tabs > span,
-.settings-appearance-preview__inspector > span {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  font-size: var(--oct-text-detail);
-}
-
-.settings-appearance-preview__bar {
-  flex-wrap: wrap;
-  min-height: 42px;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  color: var(--oct-fg);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.settings-appearance-preview__expand {
-  display: none;
-  margin-inline-start: auto;
-}
-
-/* Keep the sample's aliases local: they are resolved from the theme being
-   edited, which the window paints a moment later. */
-.settings-appearance-preview__body {
-  --oct-meta: var(--oct-muted);
-  --oct-wash-selected: var(--workspace-tool-selected);
-  --oct-hairline: color-mix(in srgb, var(--oct-wash-ink) 12%, transparent);
-  display: grid;
-  grid-template-columns: 28% minmax(0, 1fr) 28%;
-  color: var(--oct-fg);
-  background: var(--octant-workspace-base);
-  overflow-wrap: anywhere;
-}
-
-.settings-appearance-preview__body[data-view="start"] {
-  grid-template-columns: 28% minmax(0, 1fr);
-}
-
-.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]) {
-  background: var(--preview-wallpaper);
-}
-
-.settings-appearance-preview__body[data-glass="sidebar"]
-  .settings-appearance-preview__conversation {
-  background: var(--octant-workspace-base);
-}
-
-.settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__conversation {
-  background: color-mix(in srgb, var(--octant-workspace-base) var(--preview-ground), transparent);
-}
-
-.settings-appearance-preview__threads {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-  gap: 2px;
-  padding: var(--oct-space-2);
-  border-inline-end: 1px solid var(--oct-hairline);
-  background: var(--octant-sidebar);
-}
-
-/* The sample's own padding is the list's room; the sidebar's gutter around a
-   thread list would let the drawing's ground show beside it. */
-.settings-appearance-preview__threads.project-nav {
-  margin: 0;
-}
-
-.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"])
-  .settings-appearance-preview__threads {
-  background: color-mix(in srgb, var(--octant-sidebar) var(--preview-ground), transparent);
-}
-
-.settings-appearance-preview__conversation {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-4);
-}
-
-.settings-appearance-preview__conversation > :not(.app-backdrop) {
-  position: relative;
-  z-index: 1;
-}
-
-/* The start screen as New thread stands: the question a third of the way down,
-   the composer under it, and the foot left to the background. */
-.settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__conversation {
-  min-height: 260px;
-  align-content: start;
-  gap: var(--oct-space-4);
-  padding-inline: max(var(--oct-space-4), 14%);
-  padding-block: 56px 60px;
-}
-
-.settings-appearance-preview__question {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-label);
-  text-align: center;
-}
-
-/* What is seen here is what the workspace gets, so the ground takes the ramps
-   and the clearing New thread gives it, at the sample's size (surface.css). Shown
-   behind start screens, a picture keeps a quarter of its strength in an oval round
-   the question and the composer, and a drawn ground a fifth down their column
-   (appBackdropColumn.ts). Behind everything it keeps its strength and the column
-   lies on a wash of the page. */
-.settings-appearance-preview__conversation .app-backdrop {
-  --preview-column: linear-gradient(currentColor, currentColor);
-  z-index: -1;
-}
-
-.settings-appearance-preview__conversation[data-ground-scope="everywhere"] .app-backdrop {
-  --oct-ground-fade: var(--oct-ground-foot);
-}
-
-.settings-appearance-preview__body[data-view="start"]
-  .settings-appearance-preview__conversation[data-ground-scope="everywhere"]:has(
-    > .app-backdrop
-  )::before {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  background: radial-gradient(
-    ellipse 54% 74% at 50% 45%,
-    color-mix(in srgb, var(--octant-workspace-base) 84%, transparent),
-    color-mix(in srgb, var(--octant-workspace-base) 50%, transparent) 60%,
-    transparent 100%
-  );
-  content: "";
-  pointer-events: none;
-}
-
-.settings-appearance-preview__body[data-view="start"]
-  .settings-appearance-preview__conversation[data-ground-scope="everywhere"]
-  .settings-appearance-preview__question {
-  text-shadow:
-    0 0 var(--oct-space-1) var(--octant-workspace-base),
-    0 0 var(--oct-space-3) var(--octant-workspace-base);
-}
-
-.settings-appearance-preview__body[data-view="start"]
-  .settings-appearance-preview__conversation[data-ground-scope="welcome"]
-  .app-backdrop {
-  --preview-column: radial-gradient(
-    ellipse 62% 72% at 50% 45%,
-    color-mix(in srgb, currentColor 24%, transparent) 42%,
-    color-mix(in srgb, currentColor 40%, transparent) 70%,
-    currentColor 100%
-  );
-}
-
-.settings-appearance-preview__body[data-view="start"]
-  .settings-appearance-preview__conversation[data-ground-scope="welcome"]
-  .app-backdrop[data-octant-app-backdrop="pixels"] {
-  --preview-column: linear-gradient(
-    to right,
-    currentColor,
-    color-mix(in srgb, currentColor 20%, transparent) 20% 80%,
-    currentColor
-  );
-}
-
-.settings-appearance-preview__conversation .app-backdrop > * {
-  mask-image: var(--oct-ground-fade), var(--preview-column);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
-}
-
-/* Behind a thread the picture steps back under the reading veil, by the veil's
-   own share. */
-.settings-appearance-preview__body[data-view="thread"] .app-backdrop {
-  opacity: calc(100% - var(--octant-reading-surface-keep, 82%));
-}
-
-.settings-appearance-preview__prose {
-  margin: 0;
-  max-width: 42ch;
-  font-family: var(--oct-font-transcript);
-  font-size: var(--oct-transcript-font-size);
-  line-height: var(--oct-line-reading);
-  color: var(--oct-fg);
-  overflow-wrap: anywhere;
-}
-
-.settings-appearance-preview__request,
-.settings-appearance-preview__composer {
-  padding: var(--oct-space-3);
-  background: var(--oct-composer-tint);
-  border-radius: var(--oct-radius-lg);
-  outline: 1px solid var(--oct-hairline-strong);
-  outline-offset: -1px;
-}
-
-.settings-appearance-preview__request {
-  margin-top: var(--oct-space-1);
-}
-
-.settings-appearance-preview__mark {
-  flex: none;
-  color: var(--oct-held-mark);
-}
-
-/* The message box in small: the prompt over one row. */
-.settings-appearance-preview__composer {
-  container: appearance-sample-composer / inline-size;
-  display: grid;
-  gap: var(--oct-space-3);
-  overflow: hidden;
-  color: var(--oct-muted);
-}
-
-.settings-appearance-preview__strip > svg {
-  flex: none;
-  margin-inline-end: auto;
-}
-
-/* What a start screen's line says stands under the box, not in it. */
-.settings-appearance-preview__where {
-  padding-inline: var(--oct-space-3);
-  color: var(--oct-muted);
-}
-
-/* A name is cut at its end when the row is short, the access level never. */
-.settings-appearance-preview__part {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-composer-mark-gap);
-  min-width: 0;
-}
-
-.settings-appearance-preview__part > svg,
-.settings-appearance-preview__part > .project-mark {
-  flex: none;
-}
-
-.settings-appearance-preview__part > span:last-child {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-appearance-preview__part[data-part="model"] {
-  flex: 0 1 auto;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-}
-
-.settings-appearance-preview__send {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
-}
-
-/* Short of room, the reasoning goes first, as in the composer's own row. */
-@container appearance-sample-composer (max-width: 440px) {
-  .settings-appearance-preview__part[data-part="level"] {
-    display: none;
-  }
-}
-
-.settings-appearance-preview__body[data-glass="window"]
-  :is(.settings-appearance-preview__request, .settings-appearance-preview__composer) {
-  background: color-mix(in srgb, var(--oct-composer-tint) var(--octant-foot-glass), transparent);
-}
-
-.settings-appearance-preview__inspector {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
-  border-inline-start: 1px solid var(--oct-hairline);
-  background: var(--octant-workspace-base);
-}
-
-.settings-appearance-preview__inspector > span {
-  margin-inline: var(--oct-space-3);
-}
-
-.settings-appearance-preview__tabs {
-  flex-wrap: wrap;
-  padding: var(--oct-space-1);
-  border-bottom: 1px solid var(--oct-hairline);
-  color: var(--oct-meta);
-  background: var(--octant-workspace-base);
-}
-
-.settings-appearance-preview__tabs > span {
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-fg);
-  background: var(--workspace-tool-selected);
-}
-
-.settings-appearance-preview__tabs svg {
-  color: var(--oct-accent-fg);
-}
-
-@container (width <= max(680px, 48em)) {
-  .settings-appearance-preview__body {
-    grid-template-columns: minmax(0, 1fr) minmax(184px, 35%);
-  }
-
-  .settings-appearance-preview__threads {
-    grid-column: 1 / -1;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--oct-hairline);
-  }
-
-  .settings-appearance-preview__threads > :not([data-active="true"]) {
-    display: none;
-  }
-}
-
-@container (width <= max(460px, 33em)) {
-  .settings-appearance-preview__body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__conversation {
-    padding-inline: var(--oct-space-4);
-  }
-
-  .settings-appearance-preview__inspector {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: var(--oct-space-2);
-    border-inline-start: 0;
-    border-top: 1px solid var(--oct-hairline);
-    padding-bottom: var(--oct-space-2);
-  }
-
-  .settings-appearance-preview__tabs {
-    grid-column: 1 / -1;
-  }
-}
-
-/* Stack the full sample only on request. The saved scheme stays within reach
-   on a short window even beside the list of pages. */
-@container (width <= max(680px, 48em)) {
-  .settings-appearance-preview__expand {
-    display: inline-flex;
-  }
-
-  .settings-appearance-preview__body[data-expanded="false"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-appearance-preview__body[data-expanded="false"]
-    :is(.settings-appearance-preview__threads, .settings-appearance-preview__inspector) {
-    display: none;
-  }
-
-  .settings-appearance-preview__body[data-expanded="false"]
-    .settings-appearance-preview__conversation {
-    padding: var(--oct-space-3);
-  }
-
-  .settings-appearance-preview__body[data-expanded="false"] .settings-appearance-preview__prose {
-    font-size: var(--oct-type-row-label);
-    line-height: var(--oct-line-label);
-  }
-
-  .settings-appearance-preview__body[data-expanded="false"]
-    :is(.settings-appearance-preview__request, .settings-appearance-preview__composer) {
-    padding-block: var(--oct-space-2);
-  }
-}
-
 .settings-theme-editor__scheme-section {
   container: appearance-scheme / inline-size;
   grid-template-columns: minmax(0, 1fr);
@@ -2641,26 +2253,6 @@ textarea.settings-view__text-input {
   line-height: var(--oct-line-label);
   font-variant-numeric: tabular-nums;
   text-align: right;
-}
-
-/* A readout with its unit as a word ("16 shades") widens every slot in its
-   group, so the tracks there still end on one edge, and the readouts there
-   start at their tracks: ending at the edge, Background's "3 px" stood 60px
-   from its track. */
-.setgroup:has(.settings-view__slider-value[data-readout="wide"]) .settings-view__slider-value {
-  min-width: 9ch;
-  text-align: start;
-}
-
-/* A quiet neutral desktop behind the sample window, two soft shapes on grey, so
-   what Sidebar and Window let through is legible in every theme and the sample
-   lends the sidebar no hue of its own. */
-/* ui-style-exception: fixed-scheme */
-.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]) {
-  --preview-wallpaper:
-    radial-gradient(circle at 12% 18%, #e4e6ea 0%, transparent 46%),
-    radial-gradient(circle at 70% 88%, #2b2e34 0%, transparent 56%),
-    linear-gradient(135deg, #a6aab2 0%, #6b7079 52%, #3f434a 100%);
 }
 
 /* A labelled control inside a group is a row of that group, so it takes the
@@ -3664,22 +3256,18 @@ html[data-octant-increased-contrast="true"]
   margin-top: var(--oct-space-3);
 }
 
-/* Background: a tile for each ground, drawn by the renderer that draws it
-   behind Octant, then the picture catalog or the photo library of the chosen
-   one, and an Adjust fold. The tiles wear the Transparency cards' ring. */
+/* Appearance's pictures to choose from: the window in each theme, and a tile
+   for each scenery, drawn by the renderer that draws it in Octant. The chosen
+   one has a ring of ink a step off it, and its name in ink. */
 .settings-ground-tiles {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--oct-space-3);
 }
 
-.settings-ground-tiles--scenes {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
 /* The bare button draws no ground of its own; its one step of padding is room
-   for the focus edge, and the margin gives the step back to the grid. */
+   for the ring and the focus edge, and the margin gives it back to the grid. */
 .settings-ground-tile {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3688,13 +3276,13 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
   margin: calc(-1 * var(--oct-space-1));
   padding: var(--oct-space-1);
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   align-content: start;
   justify-items: stretch;
   border-radius: var(--oct-radius-md);
   color: var(--oct-muted);
   font-weight: var(--oct-weight-regular);
-  text-align: start;
+  text-align: center;
 }
 
 .settings-ground-tile__page {
@@ -3703,77 +3291,13 @@ html[data-octant-increased-contrast="true"]
   display: grid;
   overflow: hidden;
   place-items: center;
-  aspect-ratio: 16 / 10;
-  border-radius: var(--oct-radius-sm);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  aspect-ratio: 8 / 5;
+  border-radius: var(--oct-radius-md);
   background: var(--octant-workspace-base);
 }
 
-/* The composer's outline at the foot says the tile is a start screen, so None
-   reads as an empty page and not as a tile that failed to draw. */
-.settings-ground-tile__composer {
-  position: absolute;
-  inset-inline: 22%;
-  bottom: 12%;
-  z-index: 1;
-  height: 14%;
-  border: 1px solid var(--oct-hairline-strong);
-  border-radius: 3px;
-  background: var(--oct-composer-tint, var(--octant-card));
-}
-
-/* The names keep off the preview by the step every row keeps to its hairline. */
-.settings-ground-tiles ~ .settings-appearance-preview {
-  margin-top: var(--oct-space-4);
-}
-
-.settings-ground-tile__label {
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-}
-
-.settings-ground-tile:hover {
-  color: var(--oct-fg);
-}
-
-.settings-ground-tile:hover .settings-ground-tile__page {
-  outline-color: var(--oct-hairline-strong);
-}
-
-.settings-ground-tile[aria-checked="true"] {
-  color: var(--oct-fg-strong);
-}
-
-.settings-ground-tile[aria-checked="true"] .settings-ground-tile__page {
-  outline: 2px solid var(--octant-accent);
-  outline-offset: 0;
-}
-
-:root[data-octant-style="mono"]
-  .settings-ground-tile[aria-checked="true"]
-  .settings-ground-tile__page {
-  outline-color: var(--oct-fg-strong);
-}
-
-.settings-ground-tile[aria-checked="true"] .settings-ground-tile__label {
-  font-weight: var(--oct-weight-medium);
-}
-
-/* Theme: the window in each theme, wide enough to read as a window. System
-   parts one tile between the two on a slant. */
-.settings-ground-tiles--themes {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.settings-ground-tile__page.settings-theme-tile {
-  place-items: stretch;
-  aspect-ratio: 5 / 2;
-  border-radius: var(--oct-radius-md);
-}
-
-/* Its windows are opaque and cover the tile's own hairline. */
-.settings-theme-tile::after {
+/* Its edge, over what is drawn in it. */
+.settings-ground-tile__page::after {
   position: absolute;
   inset: 0;
   border: 1px solid var(--oct-hairline-strong);
@@ -3781,47 +3305,162 @@ html[data-octant-increased-contrast="true"]
   content: "";
 }
 
-.settings-ground-tile__now {
+.settings-ground-tile__label {
+  position: relative;
+  justify-self: center;
+  font-size: var(--oct-text-xs);
+  line-height: 1.3;
+}
+
+.settings-ground-tile__picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Under the name of a picture that moves; its tile holds one frame. */
+.settings-ground-tile__motion {
+  display: block;
   color: var(--oct-meta);
   font-weight: var(--oct-weight-regular);
 }
 
-.settings-theme-tile__window {
+/* The mark hangs before the name, so choosing moves no word. */
+.settings-ground-tile__label > svg {
+  position: absolute;
+  inset-block-start: calc(50% - 6px);
+  inset-inline-end: calc(100% + var(--oct-space-2));
+}
+
+.settings-ground-tile:hover {
+  color: var(--oct-fg);
+}
+
+.settings-ground-tile[aria-checked="true"] {
+  color: var(--oct-fg-strong);
+}
+
+.settings-ground-tile[aria-checked="true"] .settings-ground-tile__page {
+  outline: 2px solid var(--oct-fg-strong);
+  outline-offset: 2px;
+}
+
+.settings-ground-tile[aria-checked="true"] .settings-ground-tile__label {
+  font-weight: var(--oct-weight-medium);
+}
+
+/* Theme: a window in each theme, set into its scenery so the picture shows
+   over it, beside it and through its glass. System draws two halves. */
+.settings-ground-tiles--themes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--oct-space-4);
+}
+
+/* The pictures stand on the page itself, with no line over them. */
+.settings-view
+  .settings-card-section--open:is(.settings-theme-editor__scheme-section, .settings-app-background)
+  > .setgroup {
+  border-top: 0;
+}
+
+.settings-view
+  .settings-card-section--open:is(.settings-theme-editor__scheme-section, .settings-app-background)
+  > .setgroup
+  > .setrow:first-child {
+  padding-top: var(--oct-space-1);
+}
+
+/* The rows under Scenery and the ones for the glass, the accent and the density
+   are one group. They are two sections for a screen reader and for a link. */
+.settings-theme-editor > .settings-theme-editor__look {
+  margin-top: calc(-1 * var(--oct-space-6));
+}
+
+.settings-ground-tile__page.settings-theme-tile {
+  place-items: stretch;
+  aspect-ratio: 7 / 4;
+}
+
+.settings-theme-tile__half {
   position: relative;
-  display: grid;
   grid-area: 1 / 1;
-  grid-template-columns: 10% 23% minmax(0, 1fr);
-  background: var(--swatch-page);
+  overflow: hidden;
+  background: var(--octant-app-background);
 }
 
-.settings-theme-tile__window + .settings-theme-tile__window {
-  clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+.settings-theme-tile__half + .settings-theme-tile__half {
+  clip-path: inset(0 0 0 50%);
 }
 
-.settings-theme-tile__rail,
+/* The light stands to the right of the middle and a little higher than the
+   window's own, so it comes up over the small window's edge. */
+.settings-theme-tile__half > .app-backdrop {
+  inset: -14% -44% 0 0;
+}
+
+.settings-theme-tile__half[data-scheme="dark"] .app-backdrop__builtin {
+  background-image: var(--app-backdrop-image, none);
+}
+
+.settings-theme-tile__half[data-scheme="light"] .app-backdrop__builtin {
+  background-image: var(--app-backdrop-image-light, var(--app-backdrop-image, none));
+}
+
+.settings-theme-tile__window {
+  color: var(--octant-text-primary);
+  position: absolute;
+  inset: 16% -12% -10% 14%;
+  display: grid;
+  grid-template-columns: 24% minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: var(--oct-radius-sm);
+  box-shadow: var(--octant-shadow-pop);
+}
+
+.settings-theme-tile__sidebar,
+.settings-theme-tile__page {
+  display: grid;
+  align-content: start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-2);
+}
+
 .settings-theme-tile__sidebar {
-  border-inline-end: 1px solid var(--swatch-edge);
   background: var(--swatch-sidebar);
 }
 
-.settings-theme-tile__composer {
-  align-self: end;
-  justify-self: center;
-  width: 46%;
-  height: 20%;
-  margin-block-end: 16%;
-  border: 1px solid var(--swatch-edge);
-  border-radius: var(--oct-radius-sm);
-  background: var(--swatch-card);
+.settings-theme-tile__page {
+  padding-inline: var(--oct-space-4);
+  background: var(--swatch-page);
+}
+
+.settings-theme-tile:is([data-glass="sidebar"], [data-glass="window"])
+  .settings-theme-tile__sidebar {
+  background: color-mix(in srgb, var(--swatch-sidebar) var(--swatch-coat), transparent);
+  backdrop-filter: blur(9px);
+}
+
+.settings-theme-tile[data-glass="window"] .settings-theme-tile__page {
+  background: color-mix(in srgb, var(--swatch-page) var(--swatch-coat), transparent);
+  backdrop-filter: blur(9px);
+}
+
+/* Lines of text, in the theme's own ink. */
+.settings-theme-tile__window > * > span {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.2;
 }
 
 @container settings-content (width <= max(520px, 36em)) {
-  .settings-ground-tiles:not(.settings-ground-tiles--scenes) {
+  .settings-ground-tiles:not(.settings-ground-tiles--themes) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .settings-ground-tiles--scenes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .settings-ground-tiles--themes {
+    gap: var(--oct-space-3);
   }
 }
 
@@ -3846,111 +3485,6 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: 1.35;
-}
-
-/* A background picker shows backgrounds: an even grid of 16:10 stills, six
-   to a row in the card. A tile is its still, its name on the one or two lines
-   it needs, and the word Animated where the picture moves, and it takes no
-   more room than those: a second name line and a caption line kept empty
-   under every tile put 50px of nothing between a row and the next group. */
-.settings-app-background__preset-grid {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: var(--oct-space-4) var(--oct-space-3);
-  align-items: start;
-  max-width: 100%;
-}
-
-/* The tile is the bare button: it draws no ground of its own in any state.
-   The ghost recipe's hover and focus fill covered the tile's whole box, which
-   was taller than what it held, so the fill ran far below the name. The
-   recipe's control height and side padding are a text button's: the tile
-   takes its height from its still and name. Its one step of padding is room
-   for the focus edge, which is drawn inside a control's box: with none it ran
-   through the first letter of the name. The margin gives the step back, so a
-   still keeps its place on the grid. */
-.settings-app-background__preset {
-  position: relative;
-  display: grid;
-  height: auto;
-  min-width: 0;
-  margin: calc(-1 * var(--oct-space-1));
-  padding: var(--oct-space-1);
-  gap: 2px;
-  align-content: start;
-  justify-items: stretch;
-  border-radius: var(--oct-radius-md);
-  color: var(--octant-text-secondary);
-  font-weight: var(--oct-weight-regular);
-  white-space: normal;
-  text-align: left;
-}
-
-/* Every state is drawn on the still and the name. A hairline keeps a pale
-   still's edge on a pale page; it darkens under the pointer. */
-.settings-app-background__preset-thumb {
-  display: block;
-  width: 100%;
-  margin-bottom: var(--oct-space-1);
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  border-radius: var(--oct-radius-sm);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
-.settings-app-background__preset:hover {
-  color: var(--octant-text-primary);
-}
-
-.settings-app-background__preset:hover .settings-app-background__preset-thumb {
-  outline-color: var(--oct-hairline-strong);
-}
-
-/* The picture in use wears the accent ring on its still and its name in the
-   primary ink. The ring hugs the still, so the focus edge stands clear of it. */
-.settings-app-background__preset[aria-checked="true"] {
-  color: var(--octant-text-primary);
-}
-
-.settings-app-background__preset[aria-checked="true"] .settings-app-background__preset-thumb {
-  outline: 2px solid var(--octant-accent);
-  outline-offset: 0;
-}
-
-.settings-app-background__preset[aria-checked="true"] .settings-app-background__preset-name {
-  font-weight: var(--oct-weight-medium);
-}
-
-.settings-app-background__preset-name {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-  white-space: normal;
-}
-
-.settings-app-background__preset-motion {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
-  line-height: 1.3;
-}
-
-.settings-app-background__preset-mark {
-  position: absolute;
-  top: calc(var(--oct-space-1) + 6px);
-  right: calc(var(--oct-space-1) + 6px);
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-accent);
-  color: var(--octant-accent-foreground);
 }
 
 /* The photo in use is a small frame beside the upload button; the photos on
@@ -4457,7 +3991,7 @@ html[data-octant-increased-contrast="true"]
   > .setgroup
   > .setgroup-note
   + .setrow {
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h, 56px);
   padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
   border-top: 0;
 }
@@ -4466,7 +4000,7 @@ html[data-octant-increased-contrast="true"]
   .settings-card-section--open
   > .settings-fact-list
   > .settings-fact-list__row {
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h, 56px);
   padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
   border-top: 0;
 }
@@ -4589,7 +4123,7 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .settings-card-section--open > .settings-disclosure > summary {
   width: 100%;
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h, 56px);
 }
 
 .settings-view .settings-card-section--open > .settings-disclosure > .settings-disclosure__body {
@@ -4753,7 +4287,7 @@ html[data-octant-increased-contrast="true"]
   .settings-card-section--open
   > .setgroup
   > .settings-view__field {
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h, 56px);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 0;
 }
@@ -4875,7 +4409,7 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   gap: 0 var(--oct-space-3);
   min-width: 0;
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h, 56px);
   padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
   border-top: 0;
 }
@@ -5565,7 +5099,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view
   .settings-card-section--open
   > .settings-section-head.settings-section-head--collapsible {
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h, 56px);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 1px solid var(--oct-hairline);
 }
@@ -6107,7 +5641,7 @@ html[data-octant-increased-contrast="true"]
    a 12px note were three more looks of it. */
 .settings-view .setempty,
 .settings-view .settings-card-section--open > .setgroup > .setempty {
-  min-height: calc(var(--oct-settings-section-row-h, 52px) - var(--oct-space-2));
+  min-height: calc(var(--oct-settings-section-row-h, 56px) - var(--oct-space-2));
   margin: 0;
   padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset)
     var(--oct-settings-row-pad, var(--oct-space-3))

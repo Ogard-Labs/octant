@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts/theme";
 import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { overridesForAccent } from "./accentSwatches";
-import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
+import { ResetTheme, ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
 import type { ThemeController } from "./useThemeController";
 
 function controller(): ThemeController {
@@ -34,7 +34,7 @@ function controller(): ThemeController {
 
 /** The blocks each page's half of the theme editor draws. */
 const BLOCKS_BY_PART = [
-  ["look", ["Theme", "Accessibility", "Import or export theme"]],
+  ["look", ["Theme", "Glass, accent and density", "Colors", "Accessibility"]],
   ["text", ["Typography"]],
 ] as const;
 
@@ -75,9 +75,7 @@ describe("ThemeAppearanceEditor", () => {
   it("resets the theme at once and offers to put the person's own back", () => {
     const theme = controller();
     const mine = { ...DEFAULT_THEME_SETTINGS, mode: "dark" as const, depth: "raised" as const };
-    const view = render(
-      <ThemeAppearanceEditor part="look" controller={{ ...theme, settings: mine, draft: mine }} />,
-    );
+    const view = render(<ResetTheme controller={{ ...theme, settings: mine, draft: mine }} />);
     fireEvent.click(screen.getByRole("button", { name: "Reset theme" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(theme.reset).toHaveBeenCalledOnce();
@@ -88,7 +86,7 @@ describe("ThemeAppearanceEditor", () => {
     threadRestUndoStore.dismiss();
 
     // A theme that is already Octant's own has nothing to put back.
-    view.rerender(<ThemeAppearanceEditor part="look" controller={theme} />);
+    view.rerender(<ResetTheme controller={theme} />);
     fireEvent.click(screen.getByRole("button", { name: "Reset theme" }));
     expect(threadRestUndoStore.current()).toBeUndefined();
   });
@@ -213,17 +211,35 @@ describe("ThemeAppearanceEditor", () => {
       [
         ...tiles
           .getByRole("radio", { name })
-          .querySelectorAll<HTMLElement>(".settings-theme-tile__window"),
+          .querySelectorAll<HTMLElement>(".settings-theme-tile__half"),
       ].map((each) => each.style.getPropertyValue("--swatch-page"));
     expect(painted("Dark")).toEqual(["#131417"]);
     expect(painted("Light")).toEqual(["#fdfcf9"]);
     // System is both, parted.
-    expect(painted("System")).toEqual(["#131417", "#fdfcf9"]);
+    expect(painted("System")).toEqual(["#fdfcf9", "#131417"]);
     expect(tiles.getByRole("radio", { name: "Dark" })).toBeChecked();
 
     tiles.getByRole("radio", { name: "Dark" }).focus();
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{ArrowLeft}");
     expect(theme.applyPatch).toHaveBeenCalledWith({ mode: "light" });
+  });
+
+  it("shows each theme's window in the scenery a person chose, with the glass theirs has", () => {
+    const theme = controller();
+    const draft = {
+      ...DEFAULT_THEME_SETTINGS,
+      appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, scene: "fjord" as const },
+    };
+    const shown = (glassArea: "off" | "window") => (
+      <ThemeAppearanceEditor controller={{ ...theme, draft }} glassArea={glassArea} part="look" />
+    );
+    const { rerender } = render(shown("off"));
+    const light = screen.getByRole("radio", { name: "Light" });
+    const page = () => light.querySelector<HTMLElement>(".settings-theme-tile");
+    expect(light.querySelector(".app-backdrop")).toHaveAttribute("data-scene", "fjord");
+    expect(page()).toHaveAttribute("data-glass", "off");
+    rerender(shown("window"));
+    expect(page()).toHaveAttribute("data-glass", "window");
   });
 
   it("keeps the current accent available when the full palette is folded away", async () => {

@@ -4,8 +4,9 @@ import "./home-ground.css";
  * A quiet Home is open to the ground, and the ground keeps clear of what is
  * written on it: one shape from the stage's top edge down past the last section,
  * and one around the sentence an empty Home says in its middle
- * (docs/design/application-ground.md). The stylesheet draws both; only the page
- * knows where its words end, so the ground is told here.
+ * (docs/design/application-ground.md). A landscape stands under the last words
+ * instead. The stylesheet draws them all; only the page knows where its words
+ * end, so the ground is told here.
  *
  * Returns what takes the mark off again.
  */
@@ -13,6 +14,7 @@ export function watchHomeGround(columns: HTMLElement): () => void {
   const page = columns.closest<HTMLElement>(".home-page");
   const frame = columns.closest<HTMLElement>(".shell-frame");
   if (page === null || frame === null) return () => undefined;
+  const picture = () => page.parentElement?.querySelector<HTMLElement>(":scope > .scenery--home");
   let marked: HTMLElement | null = null;
   let sizes: ResizeObserver | undefined;
   const unmark = () => {
@@ -23,6 +25,15 @@ export function watchHomeGround(columns: HTMLElement): () => void {
     marked = null;
   };
   const measure = () => {
+    const note = columns.querySelector(".surface-empty");
+    const written = columns.getBoundingClientRect();
+    const landscape = picture();
+    if (landscape) {
+      const end = note === null ? written.bottom : note.getBoundingClientRect().bottom;
+      const from = page.getBoundingClientRect().top;
+      landscape.style.setProperty("--oct-home-end", `${String(Math.round(end - from))}px`);
+      landscape.hidden = false;
+    }
     const ground = frame.querySelector<HTMLElement>(":scope > .app-backdrop");
     if (ground !== marked) unmark();
     if (ground === null) return;
@@ -32,8 +43,6 @@ export function watchHomeGround(columns: HTMLElement): () => void {
       sizes?.observe(ground);
     }
     const origin = ground.getBoundingClientRect();
-    const note = columns.querySelector(".surface-empty");
-    const written = columns.getBoundingClientRect();
     // Written once: a drawn ground draws itself again for each change of it.
     const over = note === null ? "home" : "home-note";
     if (ground.dataset["over"] !== over) ground.dataset["over"] = over;
@@ -57,12 +66,14 @@ export function watchHomeGround(columns: HTMLElement): () => void {
   // A ground chosen in Settings, and the sentence once every read has answered.
   const parts = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(measure);
   parts?.observe(frame, { childList: true });
+  if (page.parentElement !== null) parts?.observe(page.parentElement, { childList: true });
   parts?.observe(columns, { childList: true });
   const scroller = columns.closest(".surface__body");
   scroller?.addEventListener("scroll", measure, { passive: true });
   return () => {
     parts?.disconnect();
     scroller?.removeEventListener("scroll", measure);
+    picture()?.setAttribute("hidden", "");
     unmark();
     sizes?.disconnect();
   };

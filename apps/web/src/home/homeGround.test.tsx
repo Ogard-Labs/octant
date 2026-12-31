@@ -4,12 +4,20 @@ import { liesUnderHome, readContentColumns } from "../theme/appBackdropColumn";
 import { HomeColumns } from "./HomeColumns";
 import { watchHomeGround } from "./homeGround";
 
-function Home(props: { readonly quiet: boolean; readonly side: boolean }) {
+function Home(props: {
+  readonly quiet: boolean;
+  readonly side: boolean;
+  readonly landscape?: boolean;
+}) {
   return (
     <div className="shell-frame">
-      <div className="app-backdrop" data-placement="welcome">
-        <canvas />
-      </div>
+      {props.landscape ? (
+        <div className="scenery scenery--home" hidden />
+      ) : (
+        <div className="app-backdrop" data-placement="welcome">
+          <canvas />
+        </div>
+      )}
       <div className="home-page">
         <HomeColumns
           empty={
@@ -36,7 +44,9 @@ function layOut() {
   ) {
     if (this.matches(".app-backdrop, canvas")) return box(280, 0, 1160, 900);
     if (this.matches(".home-columns")) return box(480, 160, 760, 200);
+    if (this.matches(".surface-empty")) return box(480, 160, 760, 280);
     if (this.matches(".surface-empty > p")) return box(760, 400, 200, 40);
+    if (this.matches(".home-page")) return box(280, 40, 1160, 860);
     return box(0, 0, 0, 0);
   });
 }
@@ -65,6 +75,29 @@ describe("the background behind a quiet Home", () => {
       rerender(<Home quiet={false} side />);
       expect(ground.dataset["over"]).toBeUndefined();
       expect(at("left") + at("note-x")).toBe("");
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it("is a landscape under the page's last words, and none while the page has work to list", () => {
+    const rects = layOut();
+    try {
+      const { container, rerender, unmount } = render(<Home landscape quiet side />);
+      const picture = container.querySelector<HTMLElement>(".scenery--home")!;
+      const end = () => picture.style.getPropertyValue("--oct-home-end");
+      expect([picture.hidden, end()]).toEqual([false, "320px"]);
+
+      // An empty Home's last words are the sentence in its middle.
+      rerender(<Home landscape quiet side={false} />);
+      expect([picture.hidden, end()]).toEqual([false, "400px"]);
+
+      rerender(<Home landscape quiet={false} side />);
+      expect(picture.hidden).toBe(true);
+      rerender(<Home landscape quiet side />);
+      expect(picture.hidden).toBe(false);
+      unmount();
+      expect(picture.hidden).toBe(true);
     } finally {
       rects.mockRestore();
     }

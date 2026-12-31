@@ -3,8 +3,8 @@ import { groundClock } from "./appBackdropClock";
 import {
   columnFloor,
   columnShare,
-  hasHeadingOver,
   isDarkPage,
+  parseColor,
   readContentColumns,
   readSidebarColumns,
   stageOver,
@@ -12,11 +12,13 @@ import {
 } from "./appBackdropColumn";
 import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
 import { createScene, type SceneKind, type SceneSample } from "./appBackdropScenes";
+import { groundGlow } from "./groundGlow";
 
 /**
  * The pixel ground: a scene or a photo drawn as square cells, one canvas pixel
  * per cell scaled up without smoothing, in the theme's ink at a few
- * ordered-dither levels with the accent for one glow. A scene drifts unless it
+ * ordered-dither levels with one glow in the accent, or in the warm colour of
+ * what waits where the accent is ink. A scene drifts unless it
  * was asked to be still; a photo is still. Nothing here answers a click.
  */
 
@@ -30,14 +32,6 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((value)
  */
 const DARK_PAGE = { ink: 0.5, accent: 0.72 } as const;
 const LIGHT_PAGE = { ink: 0.4, accent: 0.36 } as const;
-/**
- * Ridges is the one scene meant to be a picture rather than a texture: crisp
- * crests at near full ink, filled slopes, and a sun that saturates to the
- * accent. It carries its own peak opacities above the field caps. The light
- * page stays a little lighter, since dark ink on pale paper reads louder.
- */
-const RIDGES_DARK_PAGE = { ink: 0.96, accent: 1 } as const;
-const RIDGES_LIGHT_PAGE = { ink: 0.8, accent: 0.72 } as const;
 /** A scene drifts at fifteen frames a second. */
 const FRAME_MS = 1000 / 15;
 /** The backing store never exceeds this ratio, however dense the display. */
@@ -192,26 +186,6 @@ export function samplePicture(
   };
 }
 
-/**
- * A computed colour as numbers: `rgb(…)`/`rgba(…)`, which computed styles
- * return, or `#rgb`/`#rrggbb`, which the theme's accent property holds.
- */
-export function parseColor(value: string): readonly [number, number, number] | undefined {
-  const rgb = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(value);
-  if (rgb !== null) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim());
-  if (hex === null || hex[1] === undefined) return undefined;
-  const digits =
-    hex[1].length === 3
-      ? hex[1]
-          .split("")
-          .map((digit) => digit + digit)
-          .join("")
-      : hex[1];
-  const channel = (at: number) => Number.parseInt(digits.slice(at, at + 2), 16);
-  return [channel(0), channel(2), channel(4)];
-}
-
 /** What the pixel ground prints: a built-in scene, or a photo. */
 export type PixelPrintSource =
   | { readonly scene: SceneKind; readonly seed?: number }
@@ -268,7 +242,6 @@ export function runPixelPrint(
   let page: { readonly ink: number; readonly accent: number } = DARK_PAGE;
   const sample: SceneSample = { ink: 0, glow: 0 };
   const toned: Toned = { accent: false, alpha: 0 };
-  const ridges = "scene" in source && source.scene === "ridges";
   const stage = stageOver(canvas);
 
   // The ink and accent only move when the theme rewrites the root element,
@@ -276,15 +249,8 @@ export function runPixelPrint(
   const readTheme = (): boolean => {
     const style = getComputedStyle(canvas);
     const nextInk = parseColor(style.color) ?? [128, 128, 128];
-    const nextAccent = parseColor(style.getPropertyValue("--octant-accent").trim()) ?? nextInk;
-    const dark = isDarkPage(nextInk);
-    const nextPage = ridges
-      ? dark
-        ? RIDGES_DARK_PAGE
-        : RIDGES_LIGHT_PAGE
-      : dark
-        ? DARK_PAGE
-        : LIGHT_PAGE;
+    const nextAccent = parseColor(groundGlow(style) ?? "") ?? nextInk;
+    const nextPage = isDarkPage(nextInk) ? DARK_PAGE : LIGHT_PAGE;
     const changed =
       nextInk[0] !== ink[0] ||
       nextInk[1] !== ink[1] ||
@@ -342,7 +308,7 @@ export function runPixelPrint(
     sceneRows = Math.max(1, Math.min(rows, Math.ceil(visibleHeight / cell)));
     scene =
       "scene" in source
-        ? createScene(source.scene, columns, sceneRows, source.seed, lead, hasHeadingOver(canvas))
+        ? createScene(source.scene, columns, sceneRows, source.seed, lead)
         : undefined;
     // It is calmed behind the start screen's content column, across its full
     // height, and behind the sidebar.
@@ -385,26 +351,14 @@ export function runPixelPrint(
           sample.ink = (darkPage ? brightness : 1 - brightness) ** 1.6 * (darkPage ? 0.8 : 0.45);
           sample.glow = picture.glow[index] ?? 0;
         }
-        // Limit the printed crests under the controls. Dimming before
-        // dithering still lets individual cells reach full ink at two shades.
         const calm = shares[column] ?? 1;
-        const density = ridges ? 1 : calm;
-        toneCell(
-          sample.ink * density,
-          sample.glow * density,
-          levels,
-          dithered,
-          column,
-          row,
-          page,
-          toned,
-        );
+        toneCell(sample.ink * calm, sample.glow * calm, levels, dithered, column, row, page, toned);
         const color = toned.accent ? accent : ink;
         const at = (row * columns + column) * 4;
         out[at] = color[0];
         out[at + 1] = color[1];
         out[at + 2] = color[2];
-        out[at + 3] = Math.round(255 * toned.alpha * (ridges ? calm : 1));
+        out[at + 3] = Math.round(255 * toned.alpha);
       }
     }
     gridContext.putImageData(pixels, 0, 0);

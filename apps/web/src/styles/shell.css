@@ -86,10 +86,9 @@
    than 90% in dark and 92% in light, so the window stays glass rather than
    nearly opaque; the theme provider writes it per level, and the fallbacks are
    the dark defaults. No pane paints another coat: stacked they made about 93%.
-   Everything that sits on them is an ink wash with no blur: the packaged
-   window's material is not re-blurred by a backdrop filter, so a blur here lays
-   a second copy of the coat under the surface. A picture's veil is the one
-   place a further tint is kept, so what lies over the picture stays readable. */
+   Everything that lies flat on them is an ink wash with no blur: nothing
+   sharp is behind it to calm. A picture's veil is the one place a further tint
+   is kept, so what lies over the picture stays readable. */
 /* Sidebar-only transparency: let the desktop show softly behind the icon rail
    and sidebar at the person's chosen Opacity while the workspace stays
    solid and opaque (maintainer request, 2026-12-07). */
@@ -144,8 +143,8 @@
 }
 
 /* Over a ground in the desktop app a card is near opaque even under Glass: a
-   4% ink wash let the ground read through the text on it, and the
-   packaged window has no blur to calm it, full screen included. The card keeps
+   4% ink wash let the ground read through the text on it, and a card on a page has no blur of
+   its own to calm it. The card keeps
    its one step of ink, mixed into the page colour at 94%. */
 html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
@@ -2996,9 +2995,14 @@ html[data-octant-density="compact"]
      toolbar row, and the window paints the page's ground from edge to edge. Its
      panes are clear everywhere, so with the window opaque the layer paints the
      page over a picture; under Glass both rows stay clear, or the page's coat
-     would lie there twice. */
+     would lie there twice. A ground behind everything shows here as in a wider
+     window, under the veil every page lays over it. */
   .shell-frame > .workspace-layer {
     background: var(--octant-panel-surface);
+  }
+
+  .shell--app-backdrop.shell-frame > .workspace-layer {
+    background: transparent;
   }
 
   .shell-frame > .sidebar {

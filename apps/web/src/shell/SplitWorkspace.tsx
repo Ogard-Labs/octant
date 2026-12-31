@@ -412,6 +412,7 @@ function WorkspaceSplitResize(props: {
       <span className="sr-only">Resize split</span>
       <OctantSlider
         aria-label="Resize split"
+        bare
         className="workspace-split__resize-input"
         max={0.8}
         min={0.2}

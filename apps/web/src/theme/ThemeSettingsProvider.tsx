@@ -97,7 +97,8 @@ export function glassCoat(
  */
 const GROUND_VEIL_SHARE = 55;
 const GROUND_CEILING = { light: 92, dark: 90 } as const;
-const GLASS_TINT_CEILING = 90;
+/** The thickest coat a person can choose, in percent. */
+export const GLASS_TINT_CEILING = 90;
 
 export function glassGround(mode: "light" | "dark", coat: number, chosen = false): number {
   const ceiling = chosen && mode === "light" ? 100 : GROUND_CEILING[mode];

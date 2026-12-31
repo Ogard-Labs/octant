@@ -3528,6 +3528,8 @@ describe("FolderWorkspace", () => {
         const user = userEvent.setup();
         const { requestClient, host } = mount();
         await send(user, "Later.", "Queue for the next turn");
+        // The queue stays a pill while a card asks: its messages are a click away.
+        await user.click(await screen.findByRole("button", { name: "Show queued messages" }));
         const button = await screen.findByRole("button", { name: "Send queued message 1 now" });
         expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ timing: "next-turn" });
         const queued = host.snapshot({
@@ -3540,7 +3542,11 @@ describe("FolderWorkspace", () => {
           reason: "not-editable",
         }));
         await user.click(button);
-        await screen.findByText(/refused this queue change/);
+        await waitFor(() =>
+          expect(screen.getByRole("region", { name: "Message queue" })).toHaveTextContent(
+            /refused this queue change/,
+          ),
+        );
         expect(requestClient.execute).not.toHaveBeenCalled();
         expect(host.execute).toHaveBeenCalledTimes(2);
         expect(host.execute.mock.calls[1]?.[0]).toMatchObject({

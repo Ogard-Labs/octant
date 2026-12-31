@@ -94,11 +94,16 @@ describe("what a layout may not break", () => {
     }
   });
 
-  it("paints a slider's track in the strong divider role, which holds 3:1 on a card in dark and light", () => {
+  it("paints the dots a slider has not reached in the strong divider role, which holds 3:1 on a card in dark and light", () => {
+    expect(rule(components, ".octant-slider-field::before")).toMatch(
+      /linear-gradient\(\s*90deg,\s*var\(--oct-slider-ink\) var\(--oct-slider-x\),\s*var\(--octant-divider-strong\) 0\s*\)/,
+    );
+    // Forced colours paint no mask, so the browser's own track stands in.
+    const forced = components.slice(
+      components.indexOf(".octant-slider-field::before {\n    display: none;"),
+    );
     for (const track of ["-webkit-slider-runnable-track", "-moz-range-track"]) {
-      expect(rule(components, `.octant-slider::${track}`)).toMatch(
-        /background:\s*var\(--octant-divider-strong\)/,
-      );
+      expect(forced).toContain(`.octant-slider::${track} {\n    border: 1px solid ButtonText;`);
     }
   });
 

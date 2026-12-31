@@ -178,7 +178,7 @@ function samplePullRequest(
  * that Project's letters in its own colour, which follows from the id; without
  * one it draws the folder of a thread with no Project.
  */
-export const SAMPLE_PREVIEW_PROJECTS = {
+const SAMPLE_PREVIEW_PROJECTS = {
   octant: { projectId: "10000000-0000-4000-8000-000000000001", projectName: "Octant" },
   website: { projectId: "10000000-0000-4000-8000-000000000002", projectName: "Website" },
   docs: { projectId: "10000000-0000-4000-8000-000000000003", projectName: "Docs" },
@@ -277,7 +277,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   },
 ];
 
-export function SidebarRowPreviewList(props: {
+function SidebarRowPreviewList(props: {
   readonly layout: SidebarRowLayout;
   readonly view: SidebarRowLayoutView;
   readonly count?: number;

@@ -240,8 +240,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
   text-wrap: wrap;
 }
 
-/* Reduced transparency and increased contrast take the frost off a browser's
-   floats; the desktop app's are solid already (styles.css). */
+/* Reduced transparency and increased contrast take the frost off every float. */
 html[data-octant-reduced-transparency="true"]
   :is(
     .octant-dialog__popup,
@@ -1954,40 +1953,75 @@ html[data-octant-window-inactive="true"] .octant-checkbox:is(:checked, :indeterm
   border-color: var(--octant-divider-strong);
 }
 
-/* The thumb for the owned slider recipe. `appearance: none` removes the one the
-   browser drew, so each engine's thumb pseudo-element has to be named — they
-   cannot be combined into one selector list, because an engine drops the whole
-   rule when it does not recognise a selector in it. */
+/* A slider is a row of dots with a thumb on it: two-pixel squares three pixels
+   apart, in the accent up to the thumb and in the strong divider past it. The
+   dots leave a gap around the thumb rather than stand under a ring in the page's
+   colour, which showed as a disc on glass. */
+.octant-slider-field {
+  --oct-slider-ink: var(--primary);
+  --oct-slider-x: calc(8px + (100% - 16px) * var(--oct-slider-at, 0));
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+}
+.octant-slider-field::before {
+  position: absolute;
+  inset: calc(50% - 4px) 0 auto;
+  height: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--oct-slider-ink) var(--oct-slider-x),
+    var(--octant-divider-strong) 0
+  );
+  mask-image:
+    radial-gradient(circle 11px at var(--oct-slider-x) 50%, transparent 97%, var(--oct-fg)),
+    linear-gradient(90deg, var(--oct-fg) 2px, transparent 0),
+    linear-gradient(var(--oct-fg) 2px, transparent 0);
+  mask-size:
+    100% 100%,
+    3px 3px,
+    3px 3px;
+  mask-composite: intersect;
+  content: "";
+  pointer-events: none;
+}
+.octant-slider-field[data-disabled="true"]::before {
+  opacity: var(--oct-disabled-opacity);
+}
+
+/* `appearance: none` removes the thumb the browser drew, so each engine's own
+   has to be named. They cannot be combined into one selector list, because an
+   engine drops the whole rule when it does not recognise a selector in it. */
 .octant-slider {
+  position: relative;
   block-size: 24px;
   background: transparent;
 }
 .octant-slider::-webkit-slider-runnable-track {
   block-size: 4px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-divider-strong);
+  background: transparent;
 }
 .octant-slider::-moz-range-track {
   block-size: 4px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-divider-strong);
+  background: transparent;
 }
 .octant-slider::-webkit-slider-thumb {
   appearance: none;
-  margin-top: -5px;
-  inline-size: 14px;
-  block-size: 14px;
+  margin-top: -6px;
+  inline-size: 16px;
+  block-size: 16px;
   border-radius: 50%;
-  background: var(--primary);
-  border: 2px solid var(--background);
+  background: var(--oct-slider-ink, var(--primary));
   cursor: grab;
 }
 .octant-slider::-moz-range-thumb {
-  inline-size: 14px;
-  block-size: 14px;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 0;
   border-radius: 50%;
-  background: var(--primary);
-  border: 2px solid var(--background);
+  background: var(--oct-slider-ink, var(--primary));
   cursor: grab;
 }
 .octant-slider:active::-webkit-slider-thumb {
@@ -1996,12 +2030,11 @@ html[data-octant-window-inactive="true"] .octant-checkbox:is(:checked, :indeterm
 .octant-slider:active::-moz-range-thumb {
   cursor: grabbing;
 }
-/* Behind another window the thumb's fill is the control hover, which in dark
-   is close to the card under it: the disc showed only where it crossed the
-   track. It takes the track's ink as its edge. The desktop host alone sets
-   the attribute, so only its engine's thumb is named. */
-html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
-  border-color: var(--octant-divider-strong);
+/* Behind another window the accent steps down to the control hover, which in
+   dark is close to the card under it, so the thumb and its dots take a quiet
+   ink. The desktop host alone sets the attribute. */
+html[data-octant-window-inactive="true"] .octant-slider-field {
+  --oct-slider-ink: var(--oct-meta);
 }
 @media (pointer: coarse) {
   .octant-slider {
@@ -2020,6 +2053,9 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
   .octant-checkbox::after {
     border-color: HighlightText;
   }
+  .octant-slider-field::before {
+    display: none;
+  }
   .octant-slider::-webkit-slider-runnable-track {
     border: 1px solid ButtonText;
     background: Field;
@@ -2030,11 +2066,9 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
   }
   .octant-slider::-webkit-slider-thumb {
     background: Highlight;
-    border-color: Canvas;
   }
   .octant-slider::-moz-range-thumb {
     background: Highlight;
-    border-color: Canvas;
   }
 }
 

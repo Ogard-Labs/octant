@@ -324,6 +324,8 @@ interface AskStackStore {
   readonly subscribe: (listener: () => void) => () => void;
   readonly place: (element: HTMLElement) => AskPlace;
   readonly reorder: () => void;
+  /** Whether anything asks, shown or folded. */
+  readonly asks: () => boolean;
   /** The request standing on the folded line; undefined while the cards show. */
   readonly folded: () => FoldedAsk | undefined;
   /** Shows the cards again. The person's own press moves focus to the card. */
@@ -410,6 +412,7 @@ function createAskStackStore(): AskStackStore {
       };
     },
     place: (element) => places.get(element),
+    asks: () => ordered.length > 0,
     reorder,
     folded: () => folded,
     open(focus) {
@@ -461,6 +464,8 @@ export function useAskPlace(root: RefObject<HTMLElement | null>): AskPlace {
  */
 export function AskStack(props: {
   readonly children: ReactNode;
+  /** What stands behind the cards while something asks. */
+  readonly behind?: ReactNode;
   readonly className?: string;
   readonly label?: string;
   /**
@@ -474,6 +479,7 @@ export function AskStack(props: {
   store.current ??= createAskStackStore();
   const root = useRef<HTMLDivElement>(null);
   const current = store.current;
+  const asks = useSyncExternalStore(current.subscribe, current.asks, NOTHING_ASKS);
   const folded = useSyncExternalStore(current.subscribe, current.folded, NOT_FOLDED);
   useLayoutEffect(() => current.open(false), [current, props.opening]);
   useLayoutEffect(() => markHolds(root.current), []);
@@ -498,6 +504,7 @@ export function AskStack(props: {
         role="group"
         {...(folded === undefined ? {} : { "data-folded": "true" })}
       >
+        {asks ? props.behind : null}
         {props.children}
         {folded === undefined ? null : (
           <FoldedRequest ask={folded} onOpen={() => current.open(true)} />
@@ -507,6 +514,7 @@ export function AskStack(props: {
   );
 }
 
+const NOTHING_ASKS = () => false;
 const NOT_FOLDED = () => undefined;
 
 /**

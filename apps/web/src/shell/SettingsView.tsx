@@ -42,8 +42,6 @@ import {
 } from "@octant/contracts";
 import {
   DEFAULT_APP_BACKGROUND,
-  GLASS_TINT_FLOOR,
-  GLASS_TINT_RESTS,
   decodeSidebarBackgroundPresetId,
   decodeThemeHexColor,
   type SidebarBackground,
@@ -190,7 +188,6 @@ import {
 } from "../settings/registry";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { settingsPageOf, settingsPath } from "../settings/settingsPages";
-import { AppearancePreview } from "../theme/AppearancePreview";
 import { currentSettingsLink } from "../settings/movedSettings";
 import {
   AgentAutomationSettings,
@@ -211,10 +208,12 @@ import { WebSearchSettingsView } from "../settings/WebSearchSettingsView";
 import { DesktopLeaseSettings } from "../settings/DesktopLeaseSettings";
 import { DesktopSpendCapSettings } from "../settings/DesktopSpendCapSettings";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
+import { GlassSettings, glassAreaOf } from "../settings/GlassSettings";
 import { ManagedToolsSettingsView } from "../settings/ManagedToolsSettingsView";
 import { UserProfileSettingsView } from "../profile/UserProfileSettingsView";
 import {
   ScopeIndicator,
+  SettingAnchor,
   SettingRow,
   SettingsEmptyRow,
   SettingsFold,
@@ -264,7 +263,7 @@ import { modelRolePickerGroups, modelRoleProviderOptions } from "../harness/mode
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { LOCAL_HOST_ID } from "@octant/contracts";
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
-import { ThemeAppearanceEditor } from "../theme/ThemeAppearanceEditor";
+import { ResetTheme, ThemeAppearanceEditor } from "../theme/ThemeAppearanceEditor";
 import { AppUpdateSettings } from "../settings/AppUpdateSettings";
 import { BrowserCapturesSetting } from "../settings/BrowserCapturesSetting";
 import { DataFolderSettings } from "../settings/DataFolderSettings";
@@ -505,7 +504,7 @@ const SECTION_PATHS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obje
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
   general: "Your profile, updates, and where Octant keeps files.",
   notifications: "What Octant tells you, on this computer and on your phone.",
-  appearance: "Theme, colors, transparency, and what is drawn behind your work.",
+  appearance: "Theme, scenery, glass, and colors.",
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
@@ -1104,6 +1103,17 @@ export function SettingsView(props: SettingsViewProps) {
                       </p>
                     ) : null}
                   </div>
+                  {hasQuery ||
+                  route.activeSection !== "appearance" ||
+                  props.themeController === undefined ? null : (
+                    <SettingAnchor
+                      className="settings-view__header-action"
+                      focused={route.focusedSetting === settingId("reset-appearance")}
+                      settingId="reset-appearance"
+                    >
+                      <ResetTheme controller={props.themeController} />
+                    </SettingAnchor>
+                  )}
                 </header>
                 {hasQuery ? null : (
                   <SettingsPageParts
@@ -3292,36 +3302,19 @@ function settingAvailability(
 }
 
 /**
- * Settings › Appearance: the colours, the window's material and what is drawn
+ * Settings › Appearance: the colours, the window's glass and what is drawn
  * behind the work. How text is set is on Text.
  */
-type TransparencyScope = "off" | "sidebar" | "window";
-
-const TRANSPARENCY_WORDS: Readonly<Record<TransparencyScope, string>> = {
-  off: "Nothing of your desktop shows through.",
-  sidebar: "Your desktop shows through the sidebar.",
-  window: "Your desktop shows through the whole window.",
-};
-
 function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
   const isAvailable = settingAvailability("appearance", capabilities);
-  const sidebarBackground =
-    props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground;
-  // Simple scope choice: solid (Off), translucent sidebar + rail only (Sidebar),
-  // or translucent whole window (Window), paired with one Opacity slider.
-  // A window that cannot draw it shows Off, which is what the person sees, and
-  // keeps the saved choice for one that can.
-  const glassUnavailable = props.glassUnavailable === true;
-  const transparency: TransparencyScope =
-    glassUnavailable ||
-    props.settings.sidebarMaterial !== "system" ||
-    sidebarBackground.vibrancyMode === "off"
-      ? "off"
-      : props.settings.workspaceMaterial === "system"
-        ? "window"
-        : "sidebar";
-  const themeDraft = props.themeController?.draft ?? props.themeController?.settings;
-  const resolvedMode =
+  const theme = props.themeController;
+  const themeDraft = theme?.draft ?? theme?.settings;
+  const glass = {
+    settings: props.settings,
+    sidebarBackground: theme?.draft?.sidebarBackground ?? props.settings.sidebarBackground,
+    unavailable: props.glassUnavailable === true,
+  };
+  const mode =
     themeDraft === undefined
       ? "dark"
       : resolveEffectiveThemeMode(
@@ -3329,120 +3322,26 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
           typeof window !== "undefined" &&
             window.matchMedia?.("(prefers-color-scheme: dark)").matches === true,
         );
-  const minOpacity = GLASS_TINT_FLOOR[resolvedMode];
-  // Until a person moves the slider it shows the mode's default opacity.
-  const opacity = Math.max(
-    minOpacity,
-    themeDraft?.glassTint ??
-      GLASS_TINT_RESTS[resolvedMode][
-        sidebarBackground.vibrancyMode === "strong" ? "strong" : "subtle"
-      ],
-  );
-  const applyTransparencyScope = (selected: TransparencyScope) => {
-    props.onSettingsChange({
-      sidebarMaterial: selected === "off" ? "opaque" : "system",
-      workspaceMaterial: selected === "window" ? "system" : "opaque",
-    });
-    const nextVibrancy: SidebarVibrancyMode = selected === "off" ? "off" : "subtle";
-    if (nextVibrancy === sidebarBackground.vibrancyMode) return;
-    const next = { ...sidebarBackground, vibrancyMode: nextVibrancy };
-    if (props.themeController !== undefined) {
-      void props.themeController.applyPatch({ sidebarBackground: next });
-    } else {
-      props.onSettingsChange({ sidebarBackground: next });
-    }
-  };
-  // The row's one sentence: what shows through, or why nothing does. The
-  // stylesheet knows when a chosen scope is not drawn, and swaps the two. As a
-  // line of its own the reason fell out of the row, under its control.
-  const offNote = props.glassOffNote ?? glassOffNote(null, false);
-  const transparencyWords = glassUnavailable ? (
-    offNote
-  ) : transparency === "off" ? (
-    TRANSPARENCY_WORDS.off
-  ) : (
-    <>
-      <span className="settings-view__effective-words">{TRANSPARENCY_WORDS[transparency]}</span>
-      <span className="settings-view__effective-note" data-visible-when-material="opaque">
-        {offNote}
-      </span>
-    </>
-  );
-  const windowSection = () => (
-    <SettingsSection title="Window">
-      <div className="setgroup">
-        {isAvailable("sidebar-material") ? (
-          <SettingRow
-            description={transparencyWords}
-            focused={focusedSetting === settingId("sidebar-material")}
-            label="Transparency"
-            scope="app"
-            settingId="sidebar-material"
-          >
-            <OctantToggleGroup<TransparencyScope>
-              aria-label="Transparency"
-              onValueChange={([scope]) => {
-                if (scope !== undefined && scope !== transparency) applyTransparencyScope(scope);
-              }}
-              value={[transparency]}
-            >
-              <OctantToggleGroupItem value="off">Off</OctantToggleGroupItem>
-              <OctantToggleGroupItem disabled={glassUnavailable} value="sidebar">
-                Sidebar
-              </OctantToggleGroupItem>
-              <OctantToggleGroupItem disabled={glassUnavailable} value="window">
-                Window
-              </OctantToggleGroupItem>
-            </OctantToggleGroup>
-          </SettingRow>
-        ) : null}
-        {isAvailable("glass-tint") &&
-        transparency !== "off" &&
-        props.themeController !== undefined ? (
-          <SettingRow
-            description="Lower lets more of the desktop through."
-            focused={focusedSetting === settingId("glass-tint")}
-            label="Opacity"
-            scope="app"
-            settingId="glass-tint"
-          >
-            <SliderField
-              aria-label="Opacity"
-              className="settings-view__range"
-              format={(value) => `${String(value)}%`}
-              max={90}
-              min={minOpacity}
-              onChange={(event) => {
-                void props.themeController?.applyPatch({
-                  glassTint: Number(event.currentTarget.value),
-                });
-              }}
-              step={1}
-              value={opacity}
-            />
-          </SettingRow>
-        ) : null}
-      </div>
-    </SettingsSection>
-  );
-  const theme = props.themeController;
+  const glassRows = isAvailable("glass-tint") ? (
+    <GlassSettings
+      {...glass}
+      focusedSetting={focusedSetting}
+      mode={mode}
+      offNote={props.glassOffNote ?? glassOffNote(null, false)}
+      onSettingsChange={(patch) => void props.onSettingsChange(patch)}
+      theme={theme}
+    />
+  ) : undefined;
   // A change made before the theme has been read has no draft to join and
-  // would be dropped without a word, so the background's controls wait for it.
-  const background =
-    theme?.draft === undefined || !isAvailable("app-background") ? null : (
+  // would be dropped without a word, so the scenery's controls wait for it.
+  const scenery =
+    theme?.draft === undefined || !isAvailable("app-background") ? undefined : (
       <AppBackgroundSettings
         background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
         focused={focusedSetting === settingId("app-background")}
         increasedContrast={theme.draft.increasedContrast === true}
         library={props.backgroundImageLibrary}
-        preview={
-          <AppearancePreview
-            draft={theme.draft}
-            glass={transparency}
-            mode={resolvedMode}
-            photoFetcher={props.backgroundImageLibrary?.fetch}
-          />
-        }
+        mono={theme.draft.style === "mono"}
         onChange={(appBackground) => {
           void theme.applyPatch({ appBackground });
         }}
@@ -3451,18 +3350,17 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
   return (
     <section aria-label="Appearance" className="settings-section-stack" id="settings-appearance">
       {theme === undefined ? (
-        windowSection()
+        <SettingsSection title="Glass">
+          <div className="setgroup">{glassRows}</div>
+        </SettingsSection>
       ) : (
         <ThemeAppearanceEditor
-          afterScheme={
-            <>
-              {windowSection()}
-              {background}
-            </>
-          }
           controller={theme}
+          glass={glassRows}
+          glassArea={glassAreaOf(glass)}
           part="look"
           photoLibrary={props.backgroundImageLibrary}
+          scenery={scenery}
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
         />
       )}

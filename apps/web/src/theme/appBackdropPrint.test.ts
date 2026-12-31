@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  parseColor,
-  printLevel,
-  runPixelPrint,
-  toTwoTone,
-  toneCell,
-  type Toned,
-} from "./appBackdropPrint";
+import { parseColor } from "./appBackdropColumn";
+import { printLevel, runPixelPrint, toTwoTone, toneCell, type Toned } from "./appBackdropPrint";
 
 describe("pixel ground frame pacing", () => {
   afterEach(() => {
@@ -54,7 +48,7 @@ describe("pixel ground frame pacing", () => {
 
     const stop = runPixelPrint(
       canvas,
-      { scene: "ridges" },
+      { scene: "drift" },
       { kind: "dither", cell: 4, levels: 4 },
       true,
     );
@@ -134,6 +128,21 @@ function stubCanvas() {
   return { draws, canvas, putImageData };
 }
 
+/** How much ink a picture has between two of its columns, on average over its cells. */
+function inkBetween(
+  image: { readonly data: ArrayLike<number>; readonly width: number; readonly height: number },
+  from: number,
+  to: number,
+): number {
+  let ink = 0;
+  for (let row = 0; row < image.height; row += 1) {
+    for (let column = from; column < to; column += 1) {
+      ink += image.data[(row * image.width + column) * 4 + 3] ?? 0;
+    }
+  }
+  return ink / (image.height * (to - from));
+}
+
 describe("the pixel ground's lifecycle", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -141,7 +150,7 @@ describe("the pixel ground's lifecycle", () => {
     document.body.replaceChildren();
   });
 
-  it.each([2, 4])("keeps bright crests out of the centred prompt even with %i shades", (levels) => {
+  it.each([2, 4])("keeps a scene faint behind the centred prompt even with %i shades", (levels) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const { canvas, putImageData } = stubCanvas();
     canvas.style.color = "white";
@@ -150,30 +159,21 @@ describe("the pixel ground's lifecycle", () => {
     );
     const stop = runPixelPrint(
       canvas,
-      { scene: "ridges" },
+      { scene: "drift" },
       { kind: "dither", cell: 4, levels },
       false,
     );
     vi.advanceTimersByTime(5000);
     stop();
     const image = putImageData.mock.calls[0]?.[0];
-    if (!image) throw new Error("Expected a painted landscape");
-    // Measure the composer and suggestions, with the open sky and foreground excluded.
-    let centre = 0;
-    let edge = 0;
-    for (let y = 75; y < 120; y += 1) {
-      for (let x = 0; x < image.width; x += 1) {
-        const alpha = image.data[(y * image.width + x) * 4 + 3] ?? 0;
-        if (x >= 60 && x < 240) centre = Math.max(centre, alpha);
-        if (x < 25 || x >= 275) edge = Math.max(edge, alpha);
-      }
-    }
-    expect(centre).toBeGreaterThan(0);
-    expect(centre).toBeLessThanOrEqual(51);
-    expect(edge).toBeGreaterThan(160);
+    if (!image) throw new Error("Expected a painted scene");
+    const prompt = inkBetween(image, 60, 240);
+    const beside = (inkBetween(image, 0, 25) + inkBetween(image, 275, 300)) / 2;
+    expect(prompt).toBeGreaterThan(0);
+    expect(prompt).toBeLessThan(beside / 8);
   });
 
-  it("draws a scene whole in a Zen space, with no calm down its middle and no hole in its sky", () => {
+  it("draws a scene whole in a Zen space, with no calm down its middle", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const { canvas, putImageData } = stubCanvas();
     canvas.style.color = "white";
@@ -184,36 +184,25 @@ describe("the pixel ground's lifecycle", () => {
     vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
       DOMRect.fromRect({ width: 1200, height: 720 }),
     );
-    /** The strongest ink of the middle's crests, and all the ink in the sky over it. */
+    /** How much ink the scene has down its middle, and at its edges. */
     const drawn = (placement: "welcome" | "zen") => {
       ground.dataset["placement"] = placement;
       const stop = runPixelPrint(
         canvas,
-        { scene: "ridges" },
+        { scene: "drift" },
         { kind: "dither", cell: 4, levels: 8 },
         false,
       );
       vi.advanceTimersByTime(600);
       stop();
       const image = putImageData.mock.calls.at(-1)?.[0];
-      if (!image) throw new Error("Expected a painted landscape");
-      let crests = 0;
-      let sky = 0;
-      for (let row = 0; row < image.height; row += 1) {
-        for (let column = 110; column < 190; column += 1) {
-          const alpha = image.data[(row * image.width + column) * 4 + 3] ?? 0;
-          if (row >= 90) crests = Math.max(crests, alpha);
-          else if (row >= 65 && row < 80) sky += alpha;
-        }
-      }
-      return { crests, sky };
+      if (!image) throw new Error("Expected a painted scene");
+      return { middle: inkBetween(image, 110, 190), edge: inkBetween(image, 275, 300) };
     };
     const newThread = drawn("welcome");
     const zen = drawn("zen");
-    expect(newThread.crests).toBeLessThanOrEqual(51);
-    expect(newThread.sky).toBe(0);
-    expect(zen.crests).toBeGreaterThan(160);
-    expect(zen.sky).toBeGreaterThan(0);
+    expect(zen.middle).toBeGreaterThan(newThread.middle * 5);
+    expect(zen.edge).toBe(newThread.edge);
   });
 
   it.each([
@@ -228,7 +217,7 @@ describe("the pixel ground's lifecycle", () => {
     const start = () => {
       const stop = runPixelPrint(
         canvas,
-        { scene: "ridges" },
+        { scene: "drift" },
         { kind: "dither", cell: 4, levels: 8 },
         false,
       );
@@ -350,27 +339,29 @@ describe("the pixel ground's lifecycle", () => {
     });
     const stop = runPixelPrint(
       canvas,
-      { scene: "ridges" },
+      { scene: "drift" },
       { kind: "dither", cell: 4, levels: 8 },
       false,
     );
-    /** The strongest ink of the last picture between two window columns. */
-    const inkOf = (left: number, right: number) => {
+    const latest = () => {
       const image = putImageData.mock.calls.at(-1)?.[0];
-      if (!image) throw new Error("Expected a painted landscape");
-      const strip: number[] = [];
-      for (let row = 0; row < image.height; row += 1) {
-        for (let column = left / 4; column < right / 4; column += 1) {
-          strip.push(image.data[(row * image.width + column) * 4 + 3] ?? 0);
-        }
-      }
-      return strip;
+      if (!image) throw new Error("Expected a painted scene");
+      return image;
     };
-    const beside = () => inkOf(1392, 1440);
+    /** How much ink the last picture has in 48px of the window from `left`. */
+    const inkAt = (left: number) => inkBetween(latest(), left / 4, left / 4 + 12);
+    /** Every cell of the last picture at the window's right edge. */
+    const beside = () => {
+      const { data, height, width } = latest();
+      return Array.from({ length: height }, (_, row) =>
+        Array.from(data.slice((row * width + 348) * 4, (row * width + 360) * 4)),
+      );
+    };
     vi.advanceTimersByTime(600);
     const onNewThread = beside();
-    expect(Math.max(...onNewThread)).toBeGreaterThan(160);
-    expect(Math.max(...inkOf(400, 412))).toBeGreaterThan(160);
+    // Faint behind the words, whole at the edge past them.
+    expect(inkAt(1392)).toBeGreaterThan(inkAt(700) * 20);
+    const wordsWide = { left: inkAt(340), right: inkAt(1240) };
 
     // A quiet Home comes over it, and New thread again.
     newThread.hidden = true;
@@ -389,7 +380,8 @@ describe("the pixel ground's lifecycle", () => {
     vi.advanceTimersByTime(200);
     expect(putImageData).toHaveBeenCalledTimes(4);
     expect(beside()).toEqual(onNewThread);
-    expect(Math.max(...inkOf(408, 412))).toBeLessThan(80);
+    expect(inkAt(340)).toBeLessThan(wordsWide.left / 2);
+    expect(inkAt(1240)).toBeGreaterThan(wordsWide.right * 2);
     stop();
     vi.unstubAllGlobals();
   });

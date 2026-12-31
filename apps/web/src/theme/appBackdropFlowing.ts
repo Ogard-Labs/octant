@@ -8,11 +8,11 @@ import {
 } from "@octant/theme/flowing-background";
 import { groundClock } from "./appBackdropClock";
 import { watchDisplayPixelRatio } from "./appBackdropPhoto";
-import { cssColorToHex } from "./cssColorHex";
+import { groundGlow } from "./groundGlow";
 
 /**
- * Flowing ground: a full-window colour field whose stops come from the theme
- * accent. The GPU path is one fragment shader at half resolution and thirty
+ * Flowing ground: a full-window colour field whose stops come from the theme's
+ * one light (groundGlow.ts). The GPU path is one fragment shader at half resolution and thirty
  * frames a second; hosts without WebGL2 get a few blurred radial gradients
  * that use the same stops. Neither path answers the cursor.
  */
@@ -141,8 +141,7 @@ function themeMode(): FlowingPaletteMode {
 }
 
 function readAccentHex(element: HTMLElement): string {
-  const css = getComputedStyle(element).getPropertyValue("--octant-accent").trim();
-  return cssColorToHex(css) ?? "#5b9cf5";
+  return groundGlow(getComputedStyle(element)) ?? "#5b9cf5";
 }
 
 function easeMix(t: number): number {

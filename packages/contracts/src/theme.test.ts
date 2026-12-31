@@ -628,12 +628,27 @@ describe("application background contracts", () => {
       effect: "pixelate",
       motion: "wave",
     });
-    for (const scene of ["ridges", "burst", "drift", "picture"] as const) {
+    for (const scene of [
+      "ridges",
+      "dunes",
+      "aurora",
+      "fjord",
+      "burst",
+      "drift",
+      "picture",
+    ] as const) {
       expect(decodeAppBackground({ kind: "pixels", scene })).toMatchObject({
         kind: "pixels",
         scene,
       });
     }
+    // One saved before a strength could be chosen names none and is drawn whole.
+    expect(decodeAppBackground({ kind: "pixels", strength: 60 })).toEqual({
+      kind: "pixels",
+      ...tuning,
+      strength: 60,
+    });
+    expect(() => decodeAppBackground({ kind: "pixels", strength: 140 })).toThrow();
     expect(
       decodeAppBackground({
         kind: "pixels",
@@ -705,7 +720,7 @@ describe("application background contracts", () => {
 
   it("replays settings written before the application background existed as the plain page", () => {
     expect(decodeThemeSettings(validSettings).appBackground).toEqual({ kind: "none", ...tuning });
-    // A fresh install opens on the Ridges pixel ground on welcome screens.
+    // A fresh install opens on the Ridges landscape.
     expect(DEFAULT_THEME_SETTINGS.appBackground).toEqual(DEFAULT_APP_BACKGROUND);
     expect(DEFAULT_APP_BACKGROUND).toMatchObject({
       kind: "pixels",

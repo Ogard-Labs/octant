@@ -15,6 +15,7 @@ import { setEnvironmentCardHost } from "./environmentCardHost";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
+import { SceneryContext, type Scenery } from "../theme/Scenery";
 
 export interface ShellFrameProps {
   readonly children?: ReactNode;
@@ -74,6 +75,8 @@ export interface ShellFrameProps {
    * only while a start screen is open, running under the sidebar too.
    */
   readonly welcomeGround?: ReactNode;
+  /** The landscape the stage and its pages stand on, in place of such a ground. */
+  readonly scenery?: Scenery;
   readonly typography?: ThemeTypography;
   readonly theme?: ThemeSettings;
   readonly availableFonts?: ReadonlyArray<string>;
@@ -455,7 +458,7 @@ export function ShellFrame(props: ShellFrameProps) {
               inert={props.sidebarDrawerOpen === true || undefined}
               ref={workspaceLayerRef}
             >
-              {props.workspace}
+              <SceneryContext value={props.scenery}>{props.workspace}</SceneryContext>
             </div>
             {/*
               Where the Environment card floats when no thread pane in focus

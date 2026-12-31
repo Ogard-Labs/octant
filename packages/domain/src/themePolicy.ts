@@ -1,4 +1,5 @@
 import {
+  AppBackgroundLandscape,
   DEFAULT_APP_BACKGROUND,
   type AppBackground,
   type AppBackgroundEffect,
@@ -130,17 +131,47 @@ export interface ResolvedAppBackground {
   };
   /** What the pixel ground draws; absent for every other ground. */
   readonly scene?: AppBackgroundScene;
+  /**
+   * The landscape among those scenes, how strongly it is drawn (0..1), and
+   * whether in greys: it has colours of its own, and Mono asks for none.
+   */
+  readonly landscape?: {
+    readonly kind: AppBackgroundLandscape;
+    readonly strength: number;
+    readonly grey: boolean;
+  };
   /** 0..1, ready for the renderer. */
   readonly photoOpacity: number;
   readonly scope: "welcome" | "everywhere";
   readonly coversSidebar: boolean;
 }
 
-// The ground is a picture, printed plain or through one still effect, dithered
-// pixels, flowing colour, or nothing. It used to carry a drawn dot pattern that
-// could drift, roll in waves, or pulse; that read as noise behind the work and
-// is gone, and so is a field of pulsing characters. Nothing answers a click. A
-// drawn ground stops moving under reduced motion. Rows that chose the pattern
+/** The three sizes a landscape's dots are printed in, in pixels. */
+export const LANDSCAPE_DOTS = { fine: 2, medium: 3, coarse: 5 } as const;
+export type LandscapeDots = keyof typeof LANDSCAPE_DOTS;
+
+/** The shades each of a landscape's colours is printed in: fewer show as bands across its sky. */
+const LANDSCAPE_SHADES = 8;
+
+/** The size a saved cell stands for: one chosen for another ground takes the nearest. */
+export function landscapeDots(cell: number): LandscapeDots {
+  if (cell <= LANDSCAPE_DOTS.fine) return "fine";
+  return cell <= LANDSCAPE_DOTS.medium ? "medium" : "coarse";
+}
+
+/** The landscape a scene is, or undefined for one drawn in the theme's ink. */
+export function landscapeOf(
+  scene: AppBackgroundScene | undefined,
+): AppBackgroundLandscape | undefined {
+  return AppBackgroundLandscape.literals.find((kind) => kind === scene);
+}
+
+// The ground is a landscape, a picture, printed plain or through one still
+// effect, dithered pixels, flowing colour, or nothing. It used to carry a drawn
+// dot pattern that could drift, roll in waves, or pulse; that read as noise
+// behind the work and is gone, and so is a field of pulsing characters. Nothing
+// answers a click. A landscape is as still as a picture, and any other drawn
+// ground stops moving under reduced motion. Rows that chose the pattern
 // ("theme") still decode and resolve to the plain page, and their pattern and
 // motion dials are read by nothing.
 // Increased contrast turns the ground off: a printed picture behind the page
@@ -210,17 +241,33 @@ export function resolveAppBackground(
       background.scene === undefined || (background.scene === "picture" && !picture)
         ? "drift"
         : background.scene;
+    const landscape = landscapeOf(scene);
     return {
       ...tuning,
       effect: { ...effect, kind: effect.kind === "pixelate" ? "pixelate" : "dither" },
       scene,
+      ...(landscape === undefined
+        ? {}
+        : {
+            // Always dots: what was chosen for another ground's print is kept for that one.
+            effect: {
+              kind: "dither",
+              cell: LANDSCAPE_DOTS[landscapeDots(effect.cell)],
+              levels: LANDSCAPE_SHADES,
+            },
+            landscape: {
+              kind: landscape,
+              strength: (background.strength ?? 100) / 100,
+              grey: settings.style === "mono",
+            },
+          }),
       kind: "pixels",
       backgroundId: picture ? String(background.backgroundId) : null,
       backgroundUrl: null,
       backgroundStillUrl: null,
       backgroundLightUrl: null,
       // A photo printed in dots is as still as any other print.
-      backgroundAnimated: fieldMoves && !picture,
+      backgroundAnimated: fieldMoves && !picture && landscape === undefined,
     };
   }
   if (background.kind === "flowing") {

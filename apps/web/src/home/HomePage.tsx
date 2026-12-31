@@ -21,6 +21,7 @@ import { waitingRequestCount } from "./homeOutline";
 import { HomeSectionsView, type HomeArranging } from "./sections/HomeSectionsView";
 import { HomeWidgetGallery } from "./sections/HomeWidgetGallery";
 import type { HomeReadSources } from "./sections/reads/sources";
+import { HomeScenery } from "../theme/Scenery";
 
 export interface HomePageProps {
   readonly sources: HomeReadSources;
@@ -150,7 +151,7 @@ export function HomePage(props: HomePageProps) {
             onChange: (source) => change({ ...choices, activity: { ...activity, source } }),
           },
   };
-  return (
+  const page = (
     <Surface
       ariaLabel="Home"
       className="home-page"
@@ -277,5 +278,11 @@ export function HomePage(props: HomePageProps) {
         <p className="home-page__scope oct-meta">{props.scope}</p>
       )}
     </Surface>
+  );
+  return (
+    <>
+      <HomeScenery />
+      {page}
+    </>
   );
 }

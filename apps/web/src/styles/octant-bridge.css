@@ -342,7 +342,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
-   navigation and menu rows from 32px to 28px, the Settings section row from 52px to
+   navigation and menu rows from 32px to 28px, the Settings section row from 56px to
    44px (and a row's padding with it), a list page's row by the same 8px, and
    the thread's gutter from 40px to 32px. Controls stay 28px: density changes room,
    never what is pressed. The values hang on properties so a feature stylesheet
@@ -361,7 +361,7 @@ html[data-octant-density="compact"] {
 html[data-octant-density="spacious"] {
   --oct-nav-row-h: 36px;
   --oct-thread-gutter: 48px;
-  --oct-settings-section-row-h: 60px;
+  --oct-settings-section-row-h: 64px;
   --oct-settings-row-pad: 16px;
   --oct-list-row-step: 8px;
   --oct-list-row-pad: 12px;

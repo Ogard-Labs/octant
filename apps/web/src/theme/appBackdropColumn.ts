@@ -27,6 +27,26 @@ export interface ContentColumn {
   readonly right: number;
 }
 
+/**
+ * A computed colour as numbers: `rgb(…)`/`rgba(…)`, which computed styles
+ * return, or `#rgb`/`#rrggbb`, which the theme's accent property holds.
+ */
+export function parseColor(value: string): readonly [number, number, number] | undefined {
+  const rgb = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(value);
+  if (rgb !== null) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim());
+  if (hex === null || hex[1] === undefined) return undefined;
+  const digits =
+    hex[1].length === 3
+      ? hex[1]
+          .split("")
+          .map((digit) => digit + digit)
+          .join("")
+      : hex[1];
+  const channel = (at: number) => Number.parseInt(digits.slice(at, at + 2), 16);
+  return [channel(0), channel(2), channel(4)];
+}
+
 /** Whether the ink is light, which is how a ground tells a dark page from a pale one. */
 export function isDarkPage(ink: readonly [number, number, number]): boolean {
   return 0.2126 * ink[0] + 0.7152 * ink[1] + 0.0722 * ink[2] > 140;
@@ -89,11 +109,6 @@ function groundOf(canvas: HTMLElement): HTMLElement | null {
 /** Whether a quiet Home, which has no box and no heading in its middle, is over the ground. */
 export function liesUnderHome(canvas: HTMLElement): boolean {
   return groundOf(canvas)?.dataset["over"] !== undefined;
-}
-
-/** Whether a scene keeps its sky empty for a heading: a quiet Home and a Zen space have none there. */
-export function hasHeadingOver(canvas: HTMLElement): boolean {
-  return !liesUnderHome(canvas) && groundOf(canvas)?.dataset["placement"] !== "zen";
 }
 
 /**

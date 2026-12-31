@@ -1317,9 +1317,9 @@ thread](#new-thread): one question and one composer. With no Project it asks
 "What are we building today?"; with one chosen it asks "What should we build in
 **Octant**?", where the name is the Project's picker. A surface that has fixed
 its Project names it the same way without a picker. A long name is shortened and
-stays whole for assistive technology. **None** as the background's Source on
-Settings › Appearance gives the plain page, and picking a source again brings
-back what it last drew ([Application ground](application-ground.md)). An empty
+stays whole for assistive technology. What is drawn behind the page is chosen
+in Settings › Appearance ([Application ground](application-ground.md)), and
+**None** there gives the plain page. An empty
 Code Project conversation renders the same headline, and outside sessions
 discovered in the folder appear in a quiet, dismissible strip above the
 composer.

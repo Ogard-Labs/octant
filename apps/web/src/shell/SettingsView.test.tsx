@@ -2376,56 +2376,6 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
   });
 
-  it("sets Transparency from one control: Off makes the window solid, Sidebar limits translucency to the sidebar, and Window extends it to the whole window", async () => {
-    const user = userEvent.setup();
-    const onSettingsChange = vi.fn();
-    const { rerender } = renderSettings({ onSettingsChange });
-    navigateTo("Appearance");
-
-    const transparency = screen.getByRole("group", { name: "Transparency" });
-    expect(within(transparency).getByRole("button", { name: "Sidebar" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(transparency).getByRole("button", { name: "Window" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "system",
-    });
-
-    await user.click(within(transparency).getByRole("button", { name: "Off" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "opaque",
-      workspaceMaterial: "opaque",
-    });
-
-    rerender(
-      <SettingsView
-        nativeBoundsAvailable
-        onResetLayout={vi.fn()}
-        onResetNativeBounds={vi.fn()}
-        onSearchChange={vi.fn()}
-        onSettingsChange={onSettingsChange}
-        search=""
-        settings={{
-          ...defaultShellSettings(),
-          sidebarMaterial: "opaque",
-          workspaceMaterial: "opaque",
-        }}
-        sidebarVibrancySupported={false}
-      />,
-    );
-    const solid = screen.getByRole("group", { name: "Transparency" });
-    expect(within(solid).getByRole("button", { name: "Off" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(solid).getByRole("button", { name: "Sidebar" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "opaque",
-    });
-  });
   it("toggles the sidebar's More row and says what it holds", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
@@ -2490,77 +2440,6 @@ describe("SettingsView", () => {
     );
   });
 
-  it("says in the row what the chosen Transparency lets through", () => {
-    renderSettings();
-    navigateTo("Appearance");
-    const row = screen.getByRole("group", { name: "Transparency setting" });
-    expect(row).toHaveTextContent("Your desktop shows through the sidebar.");
-  });
-
-  it("shows the default opacity until a person drags the slider, and saves the chosen value", () => {
-    const applyPatch = vi.fn(async () => true);
-    renderSettings({
-      themeController: { draft: { ...DEFAULT_THEME_SETTINGS, mode: "dark" }, applyPatch } as never,
-    });
-    navigateTo("Appearance");
-    const opacity = screen.getByRole("slider", { name: "Opacity" });
-    expect(opacity).toHaveValue("74");
-    fireEvent.change(opacity, { target: { value: "60" } });
-    expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 60 });
-  });
-
-  it("starts the light opacity where the slider paints what the window already shows", () => {
-    renderSettings({
-      themeController: {
-        draft: { ...DEFAULT_THEME_SETTINGS, mode: "light" },
-        applyPatch: vi.fn(async () => true),
-      } as never,
-    });
-    navigateTo("Appearance");
-    expect(screen.getByRole("slider", { name: "Opacity" })).toHaveValue("65");
-  });
-
-  it("enables vibrancy on the theme when turning on Window transparency", async () => {
-    const user = userEvent.setup();
-    const applyPatch = vi.fn(async () => true);
-    const onSettingsChange = vi.fn();
-    renderSettings({
-      onSettingsChange,
-      settings: {
-        ...defaultShellSettings(),
-        sidebarMaterial: "opaque",
-        workspaceMaterial: "opaque",
-      },
-      themeController: {
-        draft: {
-          ...DEFAULT_THEME_SETTINGS,
-          sidebarBackground: {
-            ...DEFAULT_THEME_SETTINGS.sidebarBackground,
-            vibrancyMode: "off",
-          },
-        },
-        applyPatch,
-      } as never,
-    });
-    navigateTo("Appearance");
-
-    await user.click(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Window",
-      }),
-    );
-
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "system",
-    });
-    expect(applyPatch).toHaveBeenCalledWith({
-      sidebarBackground: {
-        ...DEFAULT_THEME_SETTINGS.sidebarBackground,
-        vibrancyMode: "subtle",
-      },
-    });
-  });
   it("edits each view's sidebar thread rows on the page and writes them through the shell settings patch", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
@@ -2601,39 +2480,16 @@ describe("SettingsView", () => {
     );
   });
 
-  it("keeps a saved transparency scope while exposing the generic effective opaque fallback note", () => {
-    const { rerender } = renderSettings();
+  it("draws Glass on Appearance for the window it is in, with the reason that window has none", () => {
+    renderSettings({ glassUnavailable: true });
     navigateTo("Appearance");
-
-    expect(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Sidebar",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
-    const note = screen.getByText(
-      "Transparency is off because a browser window cannot be see-through.",
+    // Glass is the window's own setting, so it does not wait for the theme.
+    expect(screen.getByRole("group", { name: "Glass setting" })).toHaveTextContent(
+      "Glass is off because a browser window cannot be see-through.",
     );
-    expect(note).toHaveClass("settings-view__effective-note");
-    expect(note).toHaveAttribute("data-visible-when-material", "opaque");
-    // It is the row's own sentence, so the row keeps its two columns.
-    const row = screen.getByRole("group", { name: "Transparency setting" });
-    expect(note.closest(".setrow-hint")).not.toBeNull();
-    expect(row.querySelector(".setrow-control")).not.toContainElement(note);
-
-    rerender(
-      <SettingsView
-        nativeBoundsAvailable
-        onResetLayout={vi.fn()}
-        onResetNativeBounds={vi.fn()}
-        onSearchChange={vi.fn()}
-        onSettingsChange={vi.fn()}
-        search=""
-        settings={{ ...defaultShellSettings(), sidebarMaterial: "opaque" }}
-        sidebarVibrancySupported={false}
-      />,
-    );
-    expect(screen.queryByText(/^Glass is off because/)).not.toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Glass" })).toBeDisabled();
   });
+
   it("shows the effective fallback note for reduced transparency and unsupported backdrop", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
@@ -2799,14 +2655,6 @@ describe("SettingsView", () => {
     expect(components).toMatch(
       /\.octant-number-stepper \{[^}]*grid-template-columns:\s*30px minmax\(0, 1fr\) auto 30px;/,
     );
-  });
-
-  it("previews conversation type at the current reading size and line height", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-    const prose = styles.match(/\.settings-appearance-preview__prose\s*\{([^}]*)\}/)?.[1];
-    expect(prose).toContain("font-family: var(--oct-font-transcript)");
-    expect(prose).toContain("font-size: var(--oct-transcript-font-size)");
-    expect(prose).toContain("line-height: var(--oct-line-reading)");
   });
 
   it("draws every preference section as a label over rows on the page, and boxes only a group that asks for one", () => {
@@ -3132,7 +2980,7 @@ describe("SettingsView", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("opens Appearance on the background's source for a link written when Background was a page", () => {
+  it("opens Appearance on Scenery for a link written when Background was a page", () => {
     renderSettings({
       initialDeepLink: { section: "background", setting: "app-background" },
       themeController: {
@@ -3142,8 +2990,8 @@ describe("SettingsView", () => {
     });
 
     expectOpen("Appearance");
-    expect(screen.getAllByRole("heading", { name: "Background" })).toHaveLength(1);
-    const tiles = screen.getByRole("radiogroup", { name: "Application background" });
+    expect(screen.getAllByRole("heading", { name: "Scenery" })).toHaveLength(1);
+    const tiles = screen.getByRole("radiogroup", { name: "Scenery" });
     expect(tiles).toContainElement(document.activeElement as HTMLElement);
   });
 
@@ -3209,10 +3057,10 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
     expect(headings()).toEqual([
       "Theme",
-      "Window",
-      "Background",
+      "Scenery",
+      "Glass, accent and density",
+      "Colors",
       "Accessibility",
-      "Import or export theme",
     ]);
     expect(screen.queryByRole("button", { name: "Open Text" })).toBeNull();
     navigateTo("Text");
@@ -4537,9 +4385,9 @@ describe("SettingsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     expect(screen.getByRole("switch", { name: "Stream replies" })).toHaveClass("octant-switch");
     navigateTo("Sidebar");
-    expect(screen.getByRole("slider", { name: "Sidebar width" })).toHaveClass(
-      "settings-view__range",
-    );
+    expect(
+      screen.getByRole("slider", { name: "Sidebar width" }).closest(".octant-slider-field"),
+    ).toHaveClass("settings-view__range");
     expect(screen.queryByRole("group", { name: "Mode switcher" })).toBeNull();
     navigateTo("This computer");
     expect(screen.getByRole("button", { name: "Reset pane layout" })).toHaveClass(

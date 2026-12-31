@@ -132,7 +132,7 @@ Every other role is painted as written: the workspace, the fills, the borders, t
 strong, reading and faint inks, the accent, the status surfaces and the palette.
 
 _Why._ A theme's fills and lines are chosen against its workspace colour, so that is
-the colour they stand on, in every Transparency setting
+the colour they stand on, at every setting of Glass
 ([The page and what is painted](../../DESIGN.md#colour-roles-and-surfaces)).
 
 The stylesheet fallback holds the painted values of the default theme, so `tokens.css`

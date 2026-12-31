@@ -1,4 +1,4 @@
-import type { AppBackgroundScene } from "@octant/contracts/theme";
+import type { AppBackgroundLandscape } from "@octant/contracts/theme";
 import type { ResolvedAppBackground } from "@octant/domain";
 import { parseHexColor, relativeLuminance } from "@octant/theme/color";
 
@@ -45,19 +45,26 @@ const READABLE = 4.5;
 const ROOM = { dark: { broad: 18, peak: 33 }, light: { broad: 29, peak: 46 } } as const;
 
 /**
- * What Octant draws itself is as bright as its ink and the theme's accent make
- * it, so each scene has one veil, set by the same room in the theme where it is
- * brightest. Ridges' crests are drawn in nearly the whole ink, and a crest is a
- * line that runs through words, so it has less room than a shade that lies under
- * them.
+ * What Octant draws from the theme's own ink is as bright as that ink and the
+ * light it carries, so each of these has one veil, set by the same room in the
+ * theme where it is brightest.
  */
-const SCENE_VEILS: Readonly<Record<AppBackgroundScene, VeilByMode>> = {
+const SCENE_VEILS = {
   drift: { dark: 40, light: 40 },
   burst: { dark: 42, light: 40 },
-  ridges: { dark: 78, light: 70 },
   picture: { dark: 75, light: 40 },
-};
+} as const satisfies Readonly<Record<string, VeilByMode>>;
 const FLOWING_VEIL: VeilByMode = { dark: 64, light: 40 };
+
+/** The landscapes' tones, read with `pictureTones` as they are drawn behind a whole window. */
+const LANDSCAPE_TONES: Readonly<
+  Record<AppBackgroundLandscape, { readonly dark: PictureTones; readonly light: PictureTones }>
+> = {
+  ridges: { dark: [22, 22, 156, 190], light: [165, 165, 211, 223] },
+  dunes: { dark: [23, 23, 111, 146], light: [148, 148, 202, 215] },
+  aurora: { dark: [20, 20, 145, 186], light: [157, 157, 229, 238] },
+  fjord: { dark: [21, 21, 145, 182], light: [127, 127, 215, 229] },
+};
 
 /**
  * The built-in pictures' tones, read with `pictureTones` when each was added.
@@ -104,7 +111,14 @@ export function readingVeil(
   tones?: PictureTones,
 ): number {
   if (ground.kind === "flowing") return FLOWING_VEIL[page.mode];
-  if (ground.kind === "pixels") return SCENE_VEILS[ground.scene ?? "drift"][page.mode];
+  if (ground.landscape !== undefined) {
+    const { kind, strength } = ground.landscape;
+    return pictureVeil(LANDSCAPE_TONES[kind][page.mode], page, strength);
+  }
+  if (ground.kind === "pixels") {
+    const scene = ground.scene === "burst" || ground.scene === "picture" ? ground.scene : "drift";
+    return SCENE_VEILS[scene][page.mode];
+  }
   const shown =
     page.mode === "light" && ground.backgroundLightUrl !== null
       ? ground.backgroundLightUrl

@@ -1093,7 +1093,7 @@ export function useShellController(options: ShellControllerOptions) {
         committedShell.current = next;
         setAuthoritative({ ...next, settings });
       }
-      const result = await sendWithNewField(client, settings, withoutHiddenDisplays, (sent) =>
+      const result = await sendWithNewField(client, settings, [withoutHiddenDisplays], (sent) =>
         client.execute({
           kind: "replace-settings",
           windowId: options.windowId,

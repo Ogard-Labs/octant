@@ -22,9 +22,11 @@ export interface AppBackdropProps {
   /** Reads a photo through the window's authenticated background route. */
   readonly fetcher: BackgroundImageFetcher;
   readonly placement: AppBackdropPlacement;
+  /** The scheme a sample stands for, where that is not the window's own. */
+  readonly scheme?: "light" | "dark";
 }
 
-export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) {
+export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdropProps) {
   const photoCanvas = useRef<HTMLCanvasElement>(null);
   const pixelsCanvas = useRef<HTMLCanvasElement>(null);
   const flowingRoot = useRef<HTMLDivElement>(null);
@@ -38,7 +40,8 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
   // A built-in printed through an effect is drawn on the canvas from its
   // still frame, like a photo, or from its light print in a light window; left
   // plain it stays a CSS image, which keeps an animated preset moving.
-  const lightScheme = useLightScheme();
+  const windowIsLight = useLightScheme();
+  const lightScheme = scheme === undefined ? windowIsLight : scheme === "light";
   const printedBuiltinUrl =
     resolved.kind === "builtin" && resolved.effect.kind !== "none"
       ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundStillUrl)
@@ -149,6 +152,30 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     };
   }, [veiled, veil]);
 
+  const landscape = resolved.landscape;
+  useEffect(() => {
+    const canvas = pixelsCanvas.current;
+    if (landscape === undefined || canvas === null) return;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void import("./landscapePrint")
+      .then(({ fillWithLandscape }) => {
+        if (!cancelled) stop = fillWithLandscape(canvas, landscape, resolved.effect, !lightScheme);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [
+    landscape?.kind,
+    landscape?.strength,
+    landscape?.grey,
+    lightScheme,
+    resolved.effect.cell,
+    resolved.effect.levels,
+  ]);
+
   const pixels = resolved.kind === "pixels";
   const scene = resolved.scene;
   useEffect(() => {
@@ -156,13 +183,11 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     if (!pixels || canvas === null) return;
     // A Picture scene draws nothing until its photo has been read.
     const printed =
-      scene === "picture"
-        ? photo === null
-          ? undefined
-          : { picture: { source: photo.source, size: photo.size } }
-        : scene === undefined
-          ? undefined
-          : { scene };
+      scene === "burst" || scene === "drift"
+        ? { scene }
+        : scene === "picture" && photo !== null
+          ? { picture: { source: photo.source, size: photo.size } }
+          : undefined;
     if (printed === undefined) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
@@ -231,8 +256,6 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
       className="app-backdrop"
       data-octant-app-backdrop={resolved.kind}
       data-placement={placement}
-      // The pixel ground's scene, so a surface over it can tell Ridges, whose
-      // bands keep their strength behind the start screen's column.
       {...(pixels && scene !== undefined ? { "data-scene": scene } : {})}
     >
       {builtinUrl === null ? null : (

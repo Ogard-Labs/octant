@@ -336,15 +336,21 @@ describe("application background policy", () => {
       ...resolvedDefaults,
       kind: "pixels",
       scene: "ridges",
+      landscape: { kind: "ridges", strength: 1, grey: false },
       backgroundId: null,
-      backgroundAnimated: true,
+      backgroundAnimated: false,
       scope: "everywhere",
       coversSidebar: true,
       photoOpacity: 0.4,
       effect: { kind: "dither", cell: 3, levels: 8 },
     });
+    // A field that was a texture and not a place still moves, unless Still held it.
+    const drift = { ...saved, scene: "drift" as const };
+    expect(resolveAppBackground({ ...baseSettings, appBackground: drift }).backgroundAnimated).toBe(
+      true,
+    );
     expect(
-      resolveAppBackground({ ...baseSettings, appBackground: { ...saved, motion: "still" } })
+      resolveAppBackground({ ...baseSettings, appBackground: { ...drift, motion: "still" } })
         .backgroundAnimated,
     ).toBe(false);
   });
@@ -441,11 +447,44 @@ describe("application background policy", () => {
       ...baseSettings,
       appBackground: { ...baseSettings.appBackground, kind: "pixels", ...extra } as never,
     });
-    expect(resolveAppBackground(pixels({ scene: "ridges" }))).toMatchObject({
-      kind: "pixels",
-      scene: "ridges",
-      backgroundId: null,
+    for (const landscape of ["ridges", "dunes", "aurora", "fjord"] as const) {
+      expect(resolveAppBackground(pixels({ scene: landscape, motion: "wave" }))).toMatchObject({
+        kind: "pixels",
+        scene: landscape,
+        landscape: { kind: landscape, strength: 1, grey: false },
+        backgroundId: null,
+        // It is a still picture, whatever motion was saved with it.
+        backgroundAnimated: false,
+      });
+    }
+    const quiet = pixels({ scene: "dunes", strength: 45 });
+    expect(resolveAppBackground({ ...quiet, style: "mono" }).landscape).toEqual({
+      kind: "dunes",
+      strength: 0.45,
+      grey: true,
     });
+    // Always dots, in one of three sizes. What was chosen for another ground is
+    // kept in the saved row and takes the nearest size here.
+    for (const [effectCell, cell] of [
+      [2, 2],
+      [3, 3],
+      [4, 5],
+      [5, 5],
+      [14, 5],
+    ] as const) {
+      const printed = { effect: "pixelate", effectCell, effectTones: 4 };
+      expect(resolveAppBackground(pixels({ scene: "fjord", ...printed })).effect).toEqual({
+        kind: "dither",
+        cell,
+        levels: 8,
+      });
+      expect(resolveAppBackground(pixels({ scene: "burst", ...printed })).effect).toEqual({
+        kind: "pixelate",
+        cell: effectCell,
+        levels: 4,
+      });
+    }
+    expect(resolveAppBackground(pixels({ scene: "burst" })).landscape).toBeUndefined();
     expect(resolveAppBackground(pixels({ scene: "picture", backgroundId: photoId }))).toMatchObject(
       { scene: "picture", backgroundId: photoId },
     );

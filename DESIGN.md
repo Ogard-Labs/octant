@@ -93,7 +93,7 @@ Where everyday work starts from. Each file that owns a screen marks its own.
 - **Answering.** Every card that asks looks the same, stands above the message box and is narrower than it, and none is filled with a colour (2026-12-03, 2026-12-08, 2026-12-27). One button denies, with an optional reason (2026-12-30).
 - **Reading.** Tool calls stand where they happened (2026-12-29). What the thread has in hand is a row of pills above the box (2026-12-26). Suggestions stand only there, and are answered with New thread, Do it here or Skip (2026-12-27).
 - **Pages** have one title size, one header order, one toolbar with one Filter button, and lists one centred column (2026-12-23, 2026-12-26). What a row offers shows under the pointer or the keyboard (2026-12-27). The app's notices stand in one stack at the top centre (2026-12-10).
-- **The look.** Transparency is one choice, Off, Sidebar or Window, with an opacity (2026-12-07), and a background shows behind every page alike (2026-12-27). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
+- **The look.** Glass is one slider, for the sidebar or the whole window, and the scenery is a picture drawn in dots, with a strength (2026-12-30). A background behind everything shows behind every page alike (2026-12-27). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
 
 ## Voice and words
 
@@ -134,7 +134,7 @@ The material the look is made of. A design round may change every value here. Th
 
 ### Colour roles and surfaces
 
-Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in `apps/web/src/styles.css`, and painted as the theme wrote them, whatever Transparency is (maintainer decision, 2026-12-26). Only two things move: the sidebar is kept visibly darker than the page, and a text role too faint for its surface is lifted until it reads. A colour the person set is painted as they set it.
+Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in `apps/web/src/styles.css`, and painted as the theme wrote them, whatever Glass is (maintainer decision, 2026-12-26). Only two things move: the sidebar is kept visibly darker than the page, and a text role too faint for its surface is lifted until it reads. A colour the person set is painted as they set it.
 
 | Role                                   | Variable                                                | Use                                                                                                                                                        |
 | -------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -197,7 +197,7 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 
 ### Translucency
 
-One **Transparency** choice (Off, Sidebar or Window) and an **Opacity** (maintainer request, 2026-12-07).
+One **Glass** slider, from none to the thinnest coat the words on it can stand, and a **Glass area**: the sidebar or the whole window (maintainer decisions, 2026-12-07 and 2026-12-30).
 
 - **The host decides whether it is on.** It is off under Reduce transparency, high contrast and thermal pressure, on a system without the material and in a browser. Settings then says why, in one sentence. The renderer thins its ground only on the host's word (`html[data-octant-host-vibrancy="active"]`), so an unpainted window never shows. The host follows those system settings as they change.
 - **The material is the platform's own:** Liquid Glass on macOS 26 and later through Octant's own module with public AppKit alone, the older sidebar material before that, and Mica on Windows 11 (maintainer decisions, 2026-11-28). A Mac window whose glass module cannot be loaded or attached keeps the older sidebar material. A system without one gets an opaque window and no imitation.
@@ -322,7 +322,7 @@ One indicator, declared once in `octant.css`: a 2px inset edge in the ink on `:f
 
 ### Appearance
 
-What a person can change is in [Settings: Appearance](docs/design/settings.md): mode, preset, a custom theme from three seeds and a contrast step, accent, style, depth, transparency, density, faces and sizes, background, and the accessibility switches. Everything above is computed from those choices.
+What a person can change is in [Settings: Appearance](docs/design/settings.md): mode, preset, a custom theme from three seeds and a contrast step, accent, style, depth, glass, density, faces and sizes, scenery, and the accessibility switches. Everything above is computed from those choices.
 
 **Density** is Comfortable, Compact or Spacious and reaches every list (maintainer decision, 2026-12-28). It changes a row's height and padding from one place (`octant-bridge.css`), never a control's size or a type role. Under a finger, Compact keeps the Comfortable height. When it changes, the first thread in view in the sidebar stays where it stood.
 
@@ -578,8 +578,8 @@ What a thread shows is in [Thread view](docs/design/thread-view.md).
 
 - **New thread** is the question, the box under it, and the line of where and how the thread runs. Nothing else stands there but the one row a new Code thread offers its templates behind, and nothing below the question moves when something is added to it.
 - **Home** is flat: headings over rows that thin lines divide (maintainer decision, 2026-12-23). A section with nothing in it takes no space, and no number is drawn at zero.
-- **The ground** stands behind the start screens by default, and behind every page where the person chose that. A quiet Home shows it too, clear of its words (maintainer decision, 2026-12-23). Its kinds and their controls are in [Application ground](docs/design/application-ground.md).
-- **Rules for every ground.** It is drawn behind the content and hidden from assistive technology. It takes no pointer and answers no click, stops while it is out of sight, and waits for idle time. Text never sits on it bare. Reduced motion holds a still frame, and increased contrast turns it off.
+- **The landscape** is a picture in dots behind the message box, taller under a start screen's words and a quiet Home's (maintainer decisions, 2026-12-23 and 2026-12-30). Its light comes up behind a card that asks and goes down when it is answered, so the thread that waits is the one place where the sun is up. A person can choose another ground, or one behind every page. The kinds and their controls are in [Application ground](docs/design/application-ground.md).
+- **Rules for every ground.** It is drawn behind the content and hidden from assistive technology. It takes no pointer and answers no click, stops while it is out of sight, and waits for idle time. Text never sits on it bare: what stands on it has a veil or the foot's glass. Reduced motion holds a still frame, and increased contrast turns it off.
 
 ### Guided tour
 
