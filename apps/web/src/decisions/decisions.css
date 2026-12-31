@@ -65,7 +65,7 @@
 }
 
 /* In the panel what waits is read straight on the ground, on the panel's own
-   two edges, with one line between two of them. */
+   two edges, apart by room. */
 .decisions-view__group {
   gap: var(--oct-space-4);
 }
@@ -78,7 +78,7 @@
 
 .inbox-card.decisions-view__card + .inbox-card.decisions-view__card {
   padding-block-start: var(--oct-space-4);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .decisions-view__card {
@@ -133,7 +133,7 @@
   gap: var(--oct-space-1) var(--oct-space-3);
   margin: 0;
   padding-block: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
   overflow-wrap: anywhere;
 }
 

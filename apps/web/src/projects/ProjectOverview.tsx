@@ -700,7 +700,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
         </>
       )}
       {tabsInBar ? null : <div className="project-overview__strip">{tabs}</div>}
-      <section className="project-overview" data-project-type={props.project.type}>
+      <section className="project-overview oct-under-bar" data-project-type={props.project.type}>
         {connectionStale ? (
           <OctantAlert
             layout="row"

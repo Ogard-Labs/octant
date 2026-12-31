@@ -383,7 +383,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
           />
         </SurfaceHead>
         <div className="pr-page__frame">
-          <div className="pr-page__list">
+          <div className="pr-page__list oct-under-bar">
             <SurfaceTools label="Issue controls">
               <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
                 <Search aria-hidden="true" size={16} />

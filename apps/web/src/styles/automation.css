@@ -786,7 +786,8 @@
   justify-content: space-between;
   gap: var(--oct-space-2) var(--oct-space-4);
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-surface-gutter);
-  border-block-start: 1px solid var(--oct-hairline);
+  border-block-start: 1px solid var(--oct-part-line);
+  background: var(--oct-fill-4);
 }
 
 .automation-editor__actions {
@@ -868,10 +869,12 @@
 .routine-calendar__grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--oct-space-1);
+  padding-inline: calc(var(--oct-surface-gutter) - var(--oct-space-2));
 }
 
 .routine-calendar__weekdays {
-  border-block-end: 1px solid var(--oct-hairline);
+  border-block-end: 1px solid var(--oct-part-line);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
@@ -880,8 +883,11 @@
   padding: var(--oct-space-1) var(--oct-space-2);
 }
 
+/* A month is its days on one quiet tone with room between them, no grid of
+   lines. The first column's words start where the page's do. */
 .routine-calendar__grid {
   flex: 1 0 auto;
+  padding-block-end: var(--oct-space-2);
   grid-auto-rows: minmax(96px, 1fr);
 }
 
@@ -891,25 +897,13 @@
   flex-direction: column;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1);
-  border-block-end: 1px solid var(--oct-hairline);
-  border-inline-end: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
-.routine-calendar__day:nth-child(7n) {
-  border-inline-end: 0;
-}
-
-.routine-calendar__day:nth-last-child(-n + 7) {
-  border-block-end: 0;
-}
-
-/* The first column's words start where the page's do. */
-.routine-calendar__weekdays > span:first-child {
-  padding-inline-start: var(--oct-surface-gutter);
-}
-
-.routine-calendar__day:nth-child(7n + 1) {
-  padding-inline-start: calc(var(--oct-surface-gutter) - var(--oct-space-1));
+.routine-calendar__day[data-in-month="false"] {
+  background: none;
 }
 
 .routine-calendar__day-number {
@@ -925,7 +919,7 @@
 }
 
 .routine-calendar__day[data-today="true"] {
-  background: var(--oct-wash-hover);
+  background: var(--oct-fill-2);
 }
 
 .routine-calendar__day[data-today="true"] .routine-calendar__day-number {

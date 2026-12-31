@@ -404,7 +404,7 @@ button.waiting-line__title::after {
 
 .inbox-card .pending-request__rule {
   flex-basis: 100%;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   margin-block: var(--oct-space-2);
 }
 

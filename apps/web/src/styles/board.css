@@ -29,14 +29,20 @@
 }
 
 .code-board .board[data-grouping="status"] .board-col + .board-col {
-  border-inline-start: 1px solid var(--oct-hairline);
+  border-inline-start: 1px solid var(--oct-part-line);
+}
+
+/* The heads read as one strip across the lanes, so a head lies over the line
+   that parts its lane when lines are asked for. */
+.code-board .board[data-grouping="status"] .board-col + .board-col > .board-col-head {
+  margin-inline-start: -1px;
 }
 
 .code-board .board[data-grouping="status"] .board-col-head {
   padding-inline: var(--oct-surface-gutter);
 }
 
-/* Between two lines a card reaches past its lane's name, as a row's wash does. */
+/* A card reaches past its lane's name, as a row's wash does. */
 .code-board .board[data-grouping="status"] .board-col-body {
   padding: var(--oct-space-2);
 }
@@ -62,6 +68,10 @@
 
   .code-board .board[data-grouping="status"] .board-col + .board-col {
     border-inline-start: 0;
+  }
+
+  .code-board .board[data-grouping="status"] .board-col + .board-col > .board-col-head {
+    margin-inline-start: 0;
   }
 
   .code-board .board[data-grouping="status"] .board-col[data-empty="true"] .board-col-body {
@@ -465,7 +475,7 @@ ul.board-col-body {
   align-items: flex-start;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-surface-gutter);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .code-board__filters-bar legend,
@@ -525,12 +535,13 @@ ul.board-col-body {
 /* An off chip has no check and centres its mark and words in the width the
    check (12px and its 4px gap) takes when on, half on each side, so turning
    one off moves none of its neighbours; an empty check slot read as a gap
-   before the mark. It keeps the chip's edge as a quiet hairline, so its mark
+   before the mark. It keeps a quiet fill, so its mark
    stands inside a chip as the others' do: with no edge the mark read as
    indented 17px past the Status label above it. */
 .code-board__status-option input:not(:checked) + span {
   padding-inline: var(--oct-space-4);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+  background: var(--oct-fill-4);
+  box-shadow: inset 0 0 0 1px var(--oct-part-line);
 }
 
 .code-board__status-option input:not(:checked) + span .code-board__status-check {
@@ -627,7 +638,7 @@ ul.board-col-body {
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-2) var(--oct-surface-gutter);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 /* Keep overflow inside the pane, even for a long branch or a large diff.

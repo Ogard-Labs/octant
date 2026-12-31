@@ -546,14 +546,14 @@ export function ThreadBoardBody<
   useLayoutEffect(() => onEmptyLanes(emptyLanes), [emptyLanes, onEmptyLanes]);
   if (props.board.status === "loading") {
     return (
-      <div className="code-board__body">
+      <div className="code-board__body oct-under-bar">
         <OctantEmpty eyebrow={props.copy.eyebrow} state="loading" title="Loading board" />
       </div>
     );
   }
   if (view === undefined) {
     return (
-      <div className="code-board__body">
+      <div className="code-board__body oct-under-bar">
         <OctantEmpty
           eyebrow={props.copy.eyebrow}
           message={
@@ -608,7 +608,7 @@ export function ThreadBoardBody<
         };
   return (
     <div
-      className="code-board__body"
+      className="code-board__body oct-under-bar"
       data-grouping={props.grouping}
       data-layout={props.layout}
       {...held.pointerHandlers}

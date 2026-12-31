@@ -199,7 +199,7 @@
 
 .code-pr-review__section {
   padding: 16px 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .code-pr-review__section-header {
@@ -299,7 +299,7 @@
 
 .code-pr-review__diff-notes .code-line-notes {
   padding: var(--oct-space-3) 0 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   border-bottom: 0;
 }
 

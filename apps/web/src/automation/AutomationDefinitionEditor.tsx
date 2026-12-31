@@ -441,7 +441,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         {editing ? "Edit automation" : "New automation"}
       </h2>
 
-      <div className="automation-editor__fields">
+      <div className="automation-editor__fields oct-under-bar">
         <div className="automation-editor__field">
           <label htmlFor={ids.name}>Name</label>
           <OctantInput

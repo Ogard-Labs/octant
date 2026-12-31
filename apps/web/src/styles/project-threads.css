@@ -16,7 +16,7 @@
 /* The list, or the line that stands in for it, sits in the page's card. */
 .project-overview__threads > :not(.project-overview__threads-header) {
   padding: var(--oct-space-2) var(--oct-space-4);
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
   background: var(
     --project-overview-card-fill,
@@ -917,7 +917,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-width: 0;
   gap: var(--oct-space-1) var(--oct-space-4);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
   background: var(--project-overview-card-fill);
 }
@@ -960,12 +960,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   margin: 0;
 }
 
-/* The Settings section card: one hairline, the card radius, rows divided by
-   a hairline inset from its edges. It never clips, because rows open menus. */
+/* The Settings section card: one quiet tone at the card radius, its rows apart
+   by room. It never clips, because rows open menus. */
 .project-overview__card {
   min-width: 0;
   overflow: visible;
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
   background: var(--project-overview-card-fill);
 }
@@ -981,7 +981,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   top: 0;
   right: var(--oct-space-4);
   left: var(--oct-space-4);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   content: "";
 }
 
@@ -1079,8 +1079,8 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   gap: var(--oct-space-3);
   margin-top: 24px;
   padding: 16px 0 var(--oct-space-5);
-  border-top: 1px solid var(--oct-border);
-  border-bottom: 1px solid var(--oct-border);
+  border-top: 1px solid var(--oct-part-line);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .project-provider-policy__header {
@@ -1134,7 +1134,7 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   padding: var(--oct-space-2) var(--oct-space-3);
   color: var(--octant-text-primary);
   background: var(--octant-control);
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
 }

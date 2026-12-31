@@ -1,5 +1,5 @@
 /* The Pull requests destination: one list from edge to edge, and beside it the
-   request a person opens. Quiet and flat: a wash for the open row and one line
+   request a person opens. Quiet and flat: a wash for the open row, and room
    between the panes. The widths belong to containers, not the window, so the
    page reads the same beside a wide or a narrow sidebar. */
 
@@ -125,7 +125,7 @@
 
 /* The line parts the notice from what follows it, so it needs something to follow. */
 .pr-page__sign-in:not(:last-child) {
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .pr-page__sign-in-head {
@@ -176,7 +176,7 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  border-inline-start: 1px solid var(--oct-hairline);
+  border-inline-start: 1px solid var(--oct-part-line);
 }
 
 /* One column under 760px: the list or the pull request, with the bar's Back
@@ -228,7 +228,7 @@
   min-height: var(--oct-pane-header-h);
   align-items: center;
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-row-out);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .pr-detail__tabs .pr-detail__bar {
@@ -484,8 +484,8 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
-/* The scroller: what the request says, and beside it how it stands. The line
-   between them runs from the bar to the foot. */
+/* The scroller: what the request says, and beside it how it stands. Room
+   parts them, and a line from the bar to the foot with more contrast. */
 .pr-detail__body {
   display: grid;
   overflow: hidden auto;
@@ -895,12 +895,13 @@
 .pr-detail__side {
   grid-area: side;
   min-width: 0;
-  border-inline-start: 1px solid var(--oct-hairline);
+  border-inline-start: 1px solid var(--oct-part-line);
 }
 
 .pr-detail__status {
   position: sticky;
-  top: 0;
+  /* Its own room at the top is as tall as the page's fade under the bar. */
+  top: var(--oct-space-2);
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
@@ -975,7 +976,8 @@
   flex: none;
   gap: var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-surface-gutter);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
+  background: var(--oct-fill-4);
 }
 
 .pr-detail__foot-row {
@@ -1011,7 +1013,7 @@
   gap: var(--oct-space-1);
   padding: var(--oct-space-2) 0;
   overflow: auto;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
   overflow-wrap: anywhere;
 }
 
@@ -1341,7 +1343,7 @@
 
   .pr-detail__side {
     margin-block-end: var(--oct-space-4);
-    border-block: 1px solid var(--oct-hairline);
+    border-block: 1px solid var(--oct-part-line);
     border-inline-start: 0;
   }
 

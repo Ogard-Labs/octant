@@ -30,9 +30,10 @@
   overflow: auto;
 }
 
-/* The one line under the page's bar, as under every other page's. */
+/* The page parts its bar from what scrolls by fading out under it. The line is
+   there for a person who asks for more contrast. */
 .workspace-pane[data-surface-kind="project"] > .workspace-pane__header {
-  box-shadow: 0 1px 0 var(--oct-hairline);
+  box-shadow: 0 1px 0 var(--oct-part-line);
 }
 
 .workspace-pane__project-tabs,
@@ -76,7 +77,7 @@
 .project-overview__strip {
   flex: none;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 /* What stands over the parts: a stale page, and how a change went. */
@@ -142,8 +143,8 @@
   padding-block-end: var(--oct-space-1);
 }
 
-/* Wide enough, where the Project lives stands beside the list, and the line
-   between the two runs from the bar to the pane's foot. */
+/* Wide enough, where the Project lives stands beside the list, apart by
+   room from the bar to the pane's foot. */
 @container project-page (min-width: 880px) {
   .project-overview[data-project-type]:not([data-project-type="chat"])
     .project-overview__threads-part {
@@ -156,7 +157,7 @@
   }
 
   .project-overview__threads-part > .project-overview__repo {
-    border-inline-start: 1px solid var(--oct-hairline);
+    border-inline-start: 1px solid var(--oct-part-line);
   }
 }
 
@@ -251,8 +252,7 @@
 }
 
 /* The planner, Starting workers and Show workers are the three parts of the
-   Planner and workers panel: a title row, one-line help and the control, each
-   part under a hairline. One column that may shrink under its content: a
+   Planner and workers panel: a title row, one-line help and the control. One column that may shrink under its content: a
    planner thread's long title must not widen the panel. */
 .project-overview[data-project-type] .code-project-planner {
   display: grid;
@@ -263,7 +263,7 @@
 
 .project-overview[data-project-type] .code-project-planner + .code-project-planner {
   padding-block-start: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* The planner and Starting workers: a short help line, then the one control. */
@@ -331,8 +331,8 @@
   gap: 0;
 }
 
-/* Setting rows are parted by a hairline, as Settings' own are; the bar over them
-   starts the part, so the first and the last draw none at its edges. */
+/* Setting rows are parted by room, as Settings' own are. The bar over them starts
+   the part, so with lines on the first and the last draw none at its edges. */
 .project-overview[data-project-type] .project-overview__card {
   border: 0;
   border-radius: 0;
@@ -341,7 +341,7 @@
 
 .project-overview[data-project-type] .project-overview-inspector {
   padding-inline: 0;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .project-overview[data-project-type] .project-overview-inspector:last-child {
@@ -364,7 +364,7 @@
 .project-overview[data-project-type]
   .project-overview__mode-rows:not(:last-child)
   > .project-overview-inspector {
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 /* The place is there on every Code Project's page, so a group holding only an
@@ -972,8 +972,9 @@
   gap: var(--oct-space-2);
   margin: 0;
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .project-hooks__rule > label:not(.project-actions__preparation) {

@@ -11,8 +11,8 @@
    heights, two label sizes, and one row whose label stood 9px right of its
    head because it kept the button recipe's padding (measured 2026-11-25). */
 
-/* The table stands on the page's own ground with plain rules, as the Linear
-   list and the thread lists do: a white box with its own border made the one
+/* The table stands on the page's own ground, as the Linear list and the
+   thread lists do: a white box with its own border made the one
    table look unlike every other list (review, 2026-12-18). */
 
 /* The words stand on the pane's edge, under the title, and a row's wash reaches
@@ -33,10 +33,10 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* The column heads are the table's one bar, as a part's heading is a list's. */
+/* The column heads are told by their ink and their size alone. A bar is a
+   part's heading, and a table has one head for all of it. */
 .surface-table__head {
   min-height: var(--oct-space-8);
-  background: var(--oct-fill-4);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
