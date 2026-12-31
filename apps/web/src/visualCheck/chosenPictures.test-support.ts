@@ -26,7 +26,8 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "shell-project-page-light-1280",
   "shell-panel-tabs-light-1280",
   "shell-panel-split-light-1600",
-  "shell-environment-pinned-light-1280",
+  "shell-environment-full-pinned-light-1280",
+  "shell-environment-full-dark-1280",
   "shell-browser-cards-light-1280",
   "shell-notices-stack-light-1280",
   "threads-side-by-side-light-1600",
@@ -117,7 +118,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   // Pull requests and issues.
   "pull-request-side-panel-light-1280",
   "pull-request-side-panel-dark-1280",
-  "pull-request-redraft-light-1280",
   "pull-requests-gitlab-light-1280",
   "issues-page-light-1280",
   "issues-page-light-760",

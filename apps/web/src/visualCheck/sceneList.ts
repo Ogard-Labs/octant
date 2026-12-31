@@ -758,6 +758,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Environment pinned to the thread: the flush column on the pane's line,
   // beside `shell-open-no-rail`, which draws the same window's unpinned card.
   { id: "shell-environment-pinned", waitFor: OPEN_IN_MENU },
+  // Environment with everything it can hold, as the card and as the column.
+  { id: "shell-environment-full", narrow: true, waitFor: ".environment-subagents__time" },
+  { id: "shell-environment-full-pinned", waitFor: ".environment-subagents__time" },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-environment-browser-cards", waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },

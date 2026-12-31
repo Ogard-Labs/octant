@@ -118,6 +118,7 @@ import {
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
 } from "./shellFixtures";
+import { BUSY_THREAD, BusyThreadSources } from "./busyThreadFixtures";
 import { OPEN_IN_MENU } from "./sceneList";
 import { desktopBehindGlass } from "./groundScenes";
 import {
@@ -189,6 +190,8 @@ interface ShellWindow {
   readonly environmentPinned?: boolean;
   /** The thread's checkout is on a server, so Environment names that and offers Git there. */
   readonly serverThread?: boolean;
+  /** The thread has worked for weeks: Environment with everything it can hold. */
+  readonly busyThread?: boolean;
   /** The pane shows the open Project's own page instead of the thread. */
   readonly projectPage?: boolean;
   /**
@@ -631,6 +634,32 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     desktop: true,
     dock: "environment",
     projectAction: true,
+    environmentPinned: true,
+  },
+  {
+    // Environment with everything it can hold: two pull requests on their way
+    // in and 42 that are not, issues, changes, five servers, and agents at
+    // work, waiting and done. Taller than the window, so the list scrolls
+    // under the card's own head.
+    id: "shell-environment-full",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    briefThread: true,
+    busyThread: true,
+  },
+  {
+    // The same pinned, as the column beside the thread.
+    id: "shell-environment-full-pinned",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    briefThread: true,
+    busyThread: true,
     environmentPinned: true,
   },
   {
@@ -1162,6 +1191,7 @@ function ShellWindowScene(props: {
       tab={SHELL_THREAD}
       threadMove={{ hostName: "Studio", isThisComputer: true }}
       usageDashboardClient={CLIENTS.usage}
+      {...(props.window.busyThread === true ? BUSY_THREAD : {})}
       {...(PLAN_ACCOUNT === undefined ? {} : { workerProviderInstanceId: PLAN_ACCOUNT })}
     >
       {props.thread}
@@ -1171,6 +1201,8 @@ function ShellWindowScene(props: {
     <ServerCodeProjectsContext.Provider value={THREAD_SERVER_PROJECT}>
       {checkoutEnvironment}
     </ServerCodeProjectsContext.Provider>
+  ) : props.window.busyThread === true ? (
+    <BusyThreadSources>{checkoutEnvironment}</BusyThreadSources>
   ) : (
     checkoutEnvironment
   );
