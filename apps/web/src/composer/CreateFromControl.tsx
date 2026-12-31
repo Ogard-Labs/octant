@@ -141,14 +141,14 @@ export function CreateFromControl(
       {tabs.length < 2 ? null : (
         <div
           aria-label="Create from"
-          className="segmented create-from-popup__tabs"
+          className="create-from-popup__tabs"
           onKeyDown={moveWithinTabList}
           role="tablist"
         >
           {tabs.map((tab) => (
             <OctantButton
               aria-selected={activeTab === tab.id}
-              className="segment"
+              className="create-from-popup__tab"
               key={tab.id}
               onClick={() => props.onTabChange(tab.id)}
               role="tab"

@@ -246,8 +246,28 @@
    "hideous"). Here nothing is painted and no line is drawn: the bar's ground is
    the page's, unbroken, and the rows fade out as they pass under it. */
 .surface--headed {
+  container: surface-page / inline-size;
   height: 100%;
   min-height: 0;
+}
+
+/* The page's whole width. What is narrower inside it has given the difference
+   to a scroll bar's lane: 11px where bars keep a lane, nothing where they float
+   over the page. So the header's last tool and the rows end on one line, a
+   row's reach from the pane's end, with either kind. */
+@property --oct-page-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.surface--headed > :is(.surface__head, .surface__body) {
+  --oct-page-w: 100cqi;
+}
+
+.surface--headed > .surface__head {
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 
 /* The page's bar: the window's top row. */
@@ -338,15 +358,15 @@ html[data-octant-increased-contrast="true"]
   padding: 0;
 }
 
-/* The scroll bar's lane stands at the pane's end, so the room there is a row's
-   reach alone and the two sides look alike. */
+/* A scroll bar's lane at the pane's end is part of the gutter there. */
 .surface__body > .surface__inner {
   width: auto;
   flex: 0 0 auto;
   align-self: stretch;
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-surface-row-out) var(--oct-space-8)
-    var(--oct-surface-gutter);
+  padding: var(--oct-space-3)
+    max(var(--oct-surface-row-out), calc(var(--oct-surface-gutter) + 100% - var(--oct-page-w)))
+    var(--oct-space-8) var(--oct-surface-gutter);
 }
 
 /* A page's empty line: one box, the body under the title row, just above its
@@ -417,6 +437,10 @@ html[data-octant-increased-contrast="true"]
     max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));
   animation: none;
   background-color: transparent;
+}
+
+.surface--headed > .surface__head .surface-header {
+  padding-inline-end: max(0px, calc(var(--oct-space-2) + 100% - var(--oct-page-w)));
 }
 
 /* A nested page's Back. The glyph, not the button's empty corner, sits on the

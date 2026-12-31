@@ -3408,21 +3408,32 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   min-height: 0;
 }
 
+/* Tabs, drawn on the tray every choice of a few stands on. */
 .create-from-popup__tabs {
+  display: flex;
   flex: 0 0 auto;
   align-self: stretch;
-  margin: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1);
+  margin: var(--oct-space-1);
+  padding: 2px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-tray);
 }
 
-.create-from-popup__tabs > .segment {
+.create-from-popup__tab {
   flex: 1 1 0;
   height: 24px;
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
+  color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
 }
 
-.create-from-popup__tabs > .segment[aria-selected="true"] {
-  background: var(--oct-fill-2);
+.create-from-popup__tab:hover {
+  color: var(--oct-fg);
+}
+
+.create-from-popup__tab[aria-selected="true"] {
+  background: var(--oct-tray-thumb);
+  box-shadow: var(--oct-tray-thumb-shadow);
   color: var(--oct-fg);
 }
 

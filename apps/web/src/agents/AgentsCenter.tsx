@@ -435,7 +435,6 @@ function AgentsCenterViewToggle(props: {
   return (
     <OctantToggleGroup<AgentsCenterView>
       aria-label="View"
-      className="agents-center__filters segmented"
       onValueChange={(value) => {
         const selected = value[0];
         if (selected !== undefined) props.onViewChange(selected);
@@ -447,7 +446,6 @@ function AgentsCenterViewToggle(props: {
           {...(props.narrow === true && filter.shortLabel !== undefined
             ? { "aria-label": filter.label }
             : {})}
-          className="agents-center__filter segment"
           key={filter.value}
           value={filter.value}
         >

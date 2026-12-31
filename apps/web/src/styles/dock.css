@@ -2095,7 +2095,9 @@ html[data-octant-increased-contrast="true"] .bottom-utility-panel::after {
   flex: none;
   margin: max(var(--octant-dialog-part-margin, var(--oct-space-4)), var(--oct-space-1))
     calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset));
-  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-dialog-inset);
+  /* The 1px edge is taken off the sides, so its words start where the body's do. */
+  padding: var(--oct-space-2) calc(var(--oct-space-2) - 1px) var(--oct-space-2)
+    calc(var(--oct-dialog-inset) - 1px);
   border: 1px solid transparent;
   border-block-start-color: var(--octant-panel-foot-line);
   border-end-start-radius: var(--oct-radius-xl);

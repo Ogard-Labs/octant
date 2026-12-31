@@ -596,7 +596,7 @@
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fill-3);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-type-meta);
+  font-size: var(--oct-text-detail);
   text-overflow: ellipsis;
 }
 
@@ -2259,23 +2259,6 @@
 .settings-view__field > span:first-child {
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
-}
-
-/* A row's trailing control is one size on every page. Measured 1440x900: the
-   select, input and text area classes drew 12.92px on Appearance, Chat, Code
-   and Octant Harness while the same controls on Memory and Host drew 14px, and
-   plain recipe fields drew 15.08px. Every Settings field and select reads at
-   the detail size, the one buttons already use. The plain recipe selectors
-   carry no weight from the page's own class, so a field with a size of its
-   own (the list's search field) keeps it. */
-.settings-view__select,
-.settings-view__text-input,
-.settings-view__textarea,
-:where(.settings-view) input[data-slot="input"],
-:where(.settings-view) input[role="combobox"],
-:where(.settings-view) textarea[data-slot="textarea"],
-.settings-view .octant-number-stepper__input {
-  font-size: var(--oct-text-detail);
 }
 
 /* A picker chooses from a known list, so it takes the column. Free text does

@@ -1,6 +1,6 @@
 import { sideWithRoom } from "../ui/base/popupSide";
 
-/** The room between what stands at a thread's foot and a popup opened above it. */
+/** The room between the message box, with what is joined to it, and a popup. */
 const COMPOSER_POPUP_GAP = 8;
 
 /** The offset a popup keeps from its button where the button is not in a composer. */
@@ -22,16 +22,30 @@ function cardsOver(surface: Element): number {
   );
 }
 
+/** How far the row joined to the box reaches under it: where a new thread runs. */
+function rowUnder(surface: Element): number {
+  const frame = surface.closest(".composer-frame")?.getBoundingClientRect();
+  return frame === undefined
+    ? 0
+    : Math.max(0, Math.round(frame.bottom - surface.getBoundingClientRect().bottom));
+}
+
 /**
- * How far above the message box a popup of that height opens: 8px over the
- * cards joined to the box, so that it covers none of them. Where the window has
- * no room for it there, 8px over the box.
+ * How far from the message box a popup of that height opens: 8px clear of what
+ * is joined to the box on that side, the cards over it or the row under it, so
+ * that it covers none of it. Where the window has no room for it there, 8px from
+ * the box.
  */
-export function composerBoxOffset(surface: Element | null, height: number): number {
+export function composerBoxOffset(
+  surface: Element | null,
+  height: number,
+  side: "top" | "bottom" = "top",
+): number {
   if (surface === null) return COMPOSER_POPUP_GAP;
-  const cards = cardsOver(surface);
-  const room = surface.getBoundingClientRect().top - cards - 2 * COMPOSER_POPUP_GAP;
-  return COMPOSER_POPUP_GAP + (height <= room ? cards : 0);
+  const box = surface.getBoundingClientRect();
+  const joined = side === "top" ? cardsOver(surface) : rowUnder(surface);
+  const beside = side === "top" ? box.top : window.innerHeight - box.bottom;
+  return COMPOSER_POPUP_GAP + (height <= beside - joined - 2 * COMPOSER_POPUP_GAP ? joined : 0);
 }
 
 /**

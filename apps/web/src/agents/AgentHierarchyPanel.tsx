@@ -169,7 +169,6 @@ export function AgentHierarchyPanel(props: {
     hosted !== undefined || onViewChange === undefined || !anythingToArrange ? undefined : (
       <OctantToggleGroup<AgentHierarchyView>
         aria-label="View"
-        className="segmented"
         onValueChange={(value) => {
           const selected = value[0];
           if (selected !== undefined) onViewChange(selected);
@@ -177,7 +176,7 @@ export function AgentHierarchyPanel(props: {
         value={[props.view ?? "list"]}
       >
         {VIEWS.map((view) => (
-          <OctantToggleGroupItem className="segment" key={view.value} value={view.value}>
+          <OctantToggleGroupItem key={view.value} value={view.value}>
             {view.label}
           </OctantToggleGroupItem>
         ))}

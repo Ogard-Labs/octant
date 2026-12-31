@@ -48,26 +48,6 @@
   min-width: 0;
 }
 
-/* The view switch rides the .segmented/.segment recipe; the rules here only
-   translate its button idiom (aria-pressed) to this markup's radio-in-label
-   idiom. */
-.automation-center__view {
-  cursor: default;
-}
-
-.automation-center__view:has(input:checked) {
-  background: var(--oct-fg-soft);
-  color: var(--oct-fg);
-}
-
-.automation-center__view input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 /* The list is one table: the routine (its kind, name and plain schedule), its
    last seven runs, when it runs next, its state, switch and a "…" menu. Every row
    shares the head's columns, and the trailing columns have fixed widths, so a

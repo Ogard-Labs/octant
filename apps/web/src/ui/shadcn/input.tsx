@@ -22,7 +22,7 @@ export type InputProps = ComponentProps<"input"> & {
 const frameRecipe = cn("h-(--octant-field-h,round(2rem,2px)) px-2 py-1", fieldPaint);
 
 const fieldRecipe = cn(
-  "w-full min-w-0 text-base text-foreground outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-(--oct-space-5) file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm",
+  "w-full min-w-0 text-[length:var(--oct-text-detail)] text-foreground outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-(--oct-space-5) file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 pointer-coarse:text-base",
   fieldHint,
 );
 

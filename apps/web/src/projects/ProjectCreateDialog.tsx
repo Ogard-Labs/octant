@@ -676,7 +676,6 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         <div className="project-dialog__source">
           <OctantToggleGroup<"folder" | "github">
             aria-label="Project source"
-            className="project-dialog__source-track segmented"
             onValueChange={(value) => {
               const selected = value[0];
               if (selected !== undefined) {
@@ -686,11 +685,11 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             }}
             value={[source]}
           >
-            <OctantToggleGroupItem className="segment" value="folder">
+            <OctantToggleGroupItem value="folder">
               <FolderOpen aria-hidden="true" size={16} />
               Folder
             </OctantToggleGroupItem>
-            <OctantToggleGroupItem className="segment" value="github">
+            <OctantToggleGroupItem value="github">
               {/* Cloned from GitHub, so not the folder's glyph a second time. */}
               <Download aria-hidden="true" size={16} />
               GitHub

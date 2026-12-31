@@ -32,7 +32,7 @@ export function ComboboxInput({
   return (
     <ComboboxPrimitive.Input
       className={cn(
-        "h-full min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-foreground outline-none selection:bg-primary selection:text-primary-foreground disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)",
+        "h-full min-w-0 flex-1 bg-transparent px-2 py-1 text-[length:var(--oct-text-detail)] text-foreground outline-none selection:bg-primary selection:text-primary-foreground pointer-coarse:text-base disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)",
         fieldHint,
         className,
       )}

@@ -115,7 +115,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
   const reasonIdPrefix = useId();
   const selectedId = props.value ?? uncontrolledValue;
   const selectedOption = props.options.find((option) => option.id === selectedId);
-  const popupAlign = props.popupAlign ?? (inSettings ? "end" : undefined);
+  const popupAlign = props.popupAlign ?? (inSettings ? "end" : "start");
 
   useEffect(() => {
     if (props.value !== undefined) return undefined;
@@ -173,7 +173,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
               Add endpoint's dialog opened its list underneath, out of reach. */}
           <SelectPositioner
             alignItemWithTrigger={false}
-            {...(popupAlign === undefined ? {} : { align: popupAlign })}
+            align={popupAlign}
             className="z-[var(--oct-z-popup)] outline-none window-no-drag"
             sideOffset={4}
           >

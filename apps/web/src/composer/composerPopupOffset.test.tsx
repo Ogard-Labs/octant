@@ -60,6 +60,18 @@ describe("composerPopupOffset", () => {
     expect(composerBoxOffset(surface, top - 234 - 15)).toBe(8);
   });
 
+  it("opens under the row a new thread's box carries, and under the box alone where the window ends", () => {
+    const { surface } = composerWithButton();
+    const frame = document.createElement("div");
+    frame.className = "composer-frame";
+    frame.append(surface);
+    document.body.append(frame);
+    place(surface, 100, 110);
+    place(frame, 100, 146);
+    expect(composerBoxOffset(surface, 270, "bottom")).toBe(36 + 8);
+    expect(composerBoxOffset(surface, window.innerHeight - 100 - 146 - 15, "bottom")).toBe(8);
+  });
+
   it("keeps 4px from a button outside a thread's composer", () => {
     const button = document.createElement("button");
     document.body.append(button);

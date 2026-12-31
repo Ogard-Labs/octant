@@ -528,25 +528,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
               {workflowsEnabled ? (
                 <OctantToggleGroup<AutomationSection>
                   aria-label="Choose a page"
-                  className="automation-center__sections segmented"
                   onValueChange={(value) => {
                     const next = value[0];
                     if (next !== undefined) setSection(next);
                   }}
                   value={[section]}
                 >
-                  <OctantToggleGroupItem
-                    className="automation-center__section segment"
-                    value="routines"
-                  >
-                    Automations
-                  </OctantToggleGroupItem>
-                  <OctantToggleGroupItem
-                    className="automation-center__section segment"
-                    value="workflows"
-                  >
-                    Workflows
-                  </OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="routines">Automations</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="workflows">Workflows</OctantToggleGroupItem>
                 </OctantToggleGroup>
               ) : null}
             </>
@@ -701,25 +690,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     </FilterMenu>
                     <OctantToggleGroup<typeof view>
                       aria-label="Choose a view"
-                      className="automation-center__views segmented"
                       onValueChange={(value) => {
                         const next = value[0];
                         if (next !== undefined) setView(next);
                       }}
                       value={[view]}
                     >
-                      <OctantToggleGroupItem
-                        className="automation-center__view segment"
-                        value="list"
-                      >
-                        List
-                      </OctantToggleGroupItem>
-                      <OctantToggleGroupItem
-                        className="automation-center__view segment"
-                        value="calendar"
-                      >
-                        Calendar
-                      </OctantToggleGroupItem>
+                      <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
+                      <OctantToggleGroupItem value="calendar">Calendar</OctantToggleGroupItem>
                     </OctantToggleGroup>
                   </SurfaceTools>
                 )}

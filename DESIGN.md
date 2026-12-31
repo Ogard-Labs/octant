@@ -367,7 +367,7 @@ One adapter for each kind of control, in `apps/web/src/ui/base`. The gallery sho
 
 ### Fields
 
-`OctantField` keeps a label, a description and an error with their control. Every placeholder is the same hint ink: readable, and well under a typed value. A field is a fill with no line round it. Its edge comes with the focus, a refused value, increased contrast and forced colours, and its fill never changes. An error stands under its own field.
+`OctantField` keeps a label, a description and an error with their control. Every placeholder is the same hint ink: readable, and well under a typed value. A field is a fill with no line round it. Its edge comes with the focus, a refused value, increased contrast and forced colours, and its fill never changes. What is typed and what is chosen have one size, the row label's, and grow only under a finger. An error stands under its own field.
 
 ### OctantCard
 

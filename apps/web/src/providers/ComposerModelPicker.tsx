@@ -1492,8 +1492,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         sideOffset={({ positioner, side }) =>
           overBox
             ? composerBoxOffset(
-                side === "top" ? composerBox(pickerElement.current) : null,
+                composerBox(pickerElement.current),
                 positioner.height,
+                side === "top" ? "top" : "bottom",
               )
             : 4
         }
