@@ -3129,13 +3129,20 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   box-shadow: 0 0 0 2px var(--octant-focus-ring);
 }
 
-/* A provider's logo is a mark like every other glyph: its shape says whose it
-   is, and it takes the ink of the words beside it. In its owner's orange,
-   Claude's read as a thread that waits for the person. */
+/* A provider's logo has its owner's colour. One that is black or white by
+   design takes the ink of the words beside it, and Mono draws every logo so. */
 .provider-glyph {
   flex: 0 0 auto;
   display: inline-block;
   vertical-align: middle;
+}
+
+:root[data-octant-style="colour"] .provider-glyph[data-coloured] {
+  color: var(--provider-glyph-color);
+}
+
+.file-glyph {
+  flex: none;
 }
 
 .provider-glyph--monogram {

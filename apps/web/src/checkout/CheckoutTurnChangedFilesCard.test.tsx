@@ -235,9 +235,9 @@ describe("the files a checkout turn changed", () => {
     );
 
     const kinds = [...container.querySelectorAll(".checkout-turn-files__icon")].map((icon) =>
-      icon.getAttribute("data-file-kind"),
+      icon.getAttribute("data-file-mark"),
     );
-    expect(kinds).toEqual(["typescript", "style", "document"]);
+    expect(kinds).toEqual(["typescript", "css", "markdown"]);
     expect(container).not.toHaveTextContent(/Checkout-only observation/i);
 
     await user.click(screen.getByRole("button", { name: "Undo" }));

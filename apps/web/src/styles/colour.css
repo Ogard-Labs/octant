@@ -13,6 +13,44 @@
   --oct-colour-accent: var(--octant-palette-purple, currentColor);
 }
 
+/* One of the palette's hues by its name, for whatever carries one: a file's
+   mark, a kind of artifact, a drawn miniature. Mono leaves it out. */
+:root[data-octant-style="colour"] [data-hue="red"] {
+  --hue: var(--octant-palette-red);
+}
+:root[data-octant-style="colour"] [data-hue="orange"] {
+  --hue: var(--octant-palette-orange);
+}
+:root[data-octant-style="colour"] [data-hue="yellow"] {
+  --hue: var(--octant-palette-yellow);
+}
+:root[data-octant-style="colour"] [data-hue="green"] {
+  --hue: var(--octant-palette-green);
+}
+:root[data-octant-style="colour"] [data-hue="teal"] {
+  --hue: var(--octant-palette-teal);
+}
+:root[data-octant-style="colour"] [data-hue="blue"] {
+  --hue: var(--octant-palette-blue);
+}
+:root[data-octant-style="colour"] [data-hue="purple"] {
+  --hue: var(--octant-palette-purple);
+}
+:root[data-octant-style="colour"] [data-hue="pink"] {
+  --hue: var(--octant-palette-pink);
+}
+
+/* A file's mark. It is a solid shape and needs less contrast than the palette's
+   words do, so on a light page it is lifted out of the browns that yellow and
+   orange are there. */
+:root[data-octant-style="colour"] .file-glyph[data-hue] {
+  --file-mark: var(--hue);
+  color: var(--file-mark);
+}
+:root[data-octant-style="colour"][data-octant-theme-mode="light"] .file-glyph[data-hue] {
+  --file-mark: oklch(from var(--hue) calc(l + 0.09) calc(c * 1.25) h);
+}
+
 /* State belongs to the reference. A failing check beside an open request
    uses its own mark and cannot change the request's colour. */
 :root [data-forge-state="open"],

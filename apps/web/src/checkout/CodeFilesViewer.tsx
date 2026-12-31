@@ -423,7 +423,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         {files.map((file, index) => (
           <PanelTab
             dirty={dirtyMarks.has(String(file.path))}
-            icon={<FileGlyph name={pathBasename(file.path)} />}
+            icon={<FileGlyph path={file.path} />}
             id={display.enabled ? `file-${index}` : String(file.path)}
             key={file.path}
             label={tabLabel(file.path)}
@@ -448,7 +448,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
           const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
           return (
             <PanelTab
-              icon={<FileGlyph name={pathBasename(tab.answer.path)} />}
+              icon={<FileGlyph path={tab.answer.path} />}
               id={display.enabled ? `host-${index}` : id}
               key={id}
               label={tabLabel(tab.answer.path)}

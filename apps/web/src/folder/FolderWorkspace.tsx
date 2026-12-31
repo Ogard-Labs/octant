@@ -138,7 +138,8 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { FileText, Layers, X } from "../ui/icons";
+import { FileGlyph } from "../checkout/FileGlyph";
+import { Layers, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -4574,7 +4575,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           <ul className="folder-workspace__file-list">
                             {row.wrote.paths.map((path) => (
                               <li className="folder-workspace__file" key={path}>
-                                <FileText aria-hidden="true" size={16} />
+                                <FileGlyph path={path} />
                                 <span>{path}</span>
                               </li>
                             ))}

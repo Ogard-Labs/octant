@@ -3,7 +3,8 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 import { ThreadReferenceChip } from "../../threadReferences/ThreadReferenceChip";
 import { useThreadReferences } from "../../threadReferences/useThreadReferences";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { FileText, Layers } from "../../ui/icons";
+import { FileGlyph } from "../../checkout/FileGlyph";
+import { Layers } from "../../ui/icons";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../../ui/InlineReference";
 import {
   CanvasInlineReferencesContext,
@@ -66,7 +67,7 @@ function FileInlineReference(props: {
       type="button"
       variant="bare"
     >
-      <InlineReferenceFace glyph={<FileText aria-hidden="true" size={16} />} label={props.name} />
+      <InlineReferenceFace glyph={<FileGlyph path={props.path} />} label={props.name} />
     </OctantButton>
   );
 }

@@ -169,15 +169,22 @@
   color: var(--oct-muted);
 }
 
-/* One 16px lead per row: a folder, open or closed and solid, or a file's own
-   glyph in the same quiet ink. Names at one level share one left edge, and
-   what tells a row apart is its shape, never a colour. */
+/* One 16px lead per row: a folder's arrow, which turns as it opens, or the
+   file's own mark. Names at one level share one left edge. */
 .code-file-explorer__lead {
   display: inline-flex;
   flex: 0 0 16px;
   align-items: center;
   justify-content: center;
   color: var(--oct-meta);
+}
+
+.code-file-explorer__arrow {
+  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
+}
+
+.code-file-explorer__entry[aria-expanded="true"] .code-file-explorer__arrow {
+  transform: rotate(90deg);
 }
 
 .code-file-explorer__folder {
@@ -324,14 +331,21 @@
   width: 100%;
   min-height: 40px;
   align-items: center;
-  justify-content: space-between;
   gap: var(--oct-space-4);
   padding-block: var(--oct-space-2);
   text-align: left;
 }
 
+/* The name follows its mark, and the size ends the row. */
+.work-files-panel__mark {
+  flex: none;
+  margin-inline-end: calc(var(--oct-space-2) - var(--oct-space-4));
+  color: var(--oct-meta);
+}
+
 .work-files-panel__row .oct-row-detail {
   flex: none;
+  margin-inline-start: auto;
   max-width: 55%;
   overflow: hidden;
   font-variant-numeric: tabular-nums;

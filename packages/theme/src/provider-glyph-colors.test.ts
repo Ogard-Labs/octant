@@ -125,7 +125,9 @@ describe("a provider's colour in the history chart", () => {
         PROVIDER_USAGE_COLOR_FALLBACKS[provider] ?? PROVIDER_GLYPH_COLOR_FALLBACKS[provider];
       if (mark === undefined) throw new Error(`${provider} has no mark colour`);
       const turned = Math.abs(hexToOklch(shadeOf(provider, mode)).h - hexToOklch(mark).h);
-      expect(turned, provider).toBeLessThanOrEqual(2);
+      // Nearer its own terracotta, Claude's shade meets Codex's green with
+      // red-green colour blindness.
+      expect(turned, provider).toBeLessThanOrEqual(provider === "claude" ? 13 : 2);
     }
   });
 });

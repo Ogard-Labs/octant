@@ -7,7 +7,7 @@ import type {
   CodeRelativePath,
 } from "@octant/contracts/checkout-threads";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { Folder, FolderOpen, RefreshCw, Search, X } from "../ui/icons";
+import { ChevronRight, RefreshCw, Search, X } from "../ui/icons";
 import {
   useEffect,
   useLayoutEffect,
@@ -386,7 +386,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           variant="bare"
         >
           <span aria-hidden="true" className="code-file-explorer__lead">
-            {open ? <FolderOpen weight="fill" /> : <Folder weight="fill" />}
+            <ChevronRight className="code-file-explorer__arrow" size={16} />
           </span>
           <MiddleTruncatedText
             className="code-file-explorer__folder"
@@ -428,7 +428,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           variant="bare"
         >
           <span aria-hidden="true" className="code-file-explorer__lead">
-            <FileGlyph name={name} />
+            <FileGlyph path={name} />
           </span>
           <FileName name={pathBasename(shown)} />
           {parentHint === undefined ? null : (

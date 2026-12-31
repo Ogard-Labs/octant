@@ -120,7 +120,7 @@ export function FolderlessCitedFilesViewer(props: FolderlessCitedFilesViewerProp
       <PanelTabStrip className="code-files-viewer__tabs" label="Open files" selectedId={activeHost}>
         {hostFiles.map((tab, index) => (
           <PanelTab
-            icon={<FileGlyph name={pathBasename(tab.answer.path)} />}
+            icon={<FileGlyph path={tab.answer.path} />}
             id={display.enabled ? `host-${index}` : tab.answer.path}
             key={tab.answer.path}
             label={pathBasename(display.text(tab.answer.path))}
