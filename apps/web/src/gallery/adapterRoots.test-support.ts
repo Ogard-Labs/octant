@@ -86,6 +86,7 @@ export const ADAPTER_ROOTS: Readonly<Record<string, AdapterRoot>> = {
   OctantMenuSeparator: { selector: '[data-slot="dropdown-menu-separator"]', portalled: true },
   OctantMenuIconSlot: { selector: '[data-slot="menu-icon-slot"]', portalled: true },
   OctantNumberStepper: { selector: ".octant-number-stepper" },
+  OctantNumberFieldBox: { selector: ".octant-number-field__box" },
   OctantSplitButton: { selector: ".octant-split-button" },
   OctantPopover: { selector: '[data-slot="popover-trigger"]' },
   OctantPreviewCard: { selector: '[data-slot="preview-card-trigger"]' },

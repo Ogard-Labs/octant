@@ -414,7 +414,7 @@ export interface SettingsViewProps {
   readonly archivedWorktreesClient?: ArchivedWorktreesClient;
   readonly diskCleanupClient?: DiskCleanupClient;
   readonly personMemoryClient?: PersonMemoryClient;
-  /** Your instructions for Octant, under Your identity. */
+  /** Settings › Agent instructions: your instructions for Octant. */
   readonly octantInstructionsClient?: OctantInstructionsClient;
   /** Settings › Computers & devices › Public links; absent where the host has no such surface. */
   readonly canvasClient?: Pick<CanvasClient, "publicLinkSettings" | "setPublicLinkSettings">;

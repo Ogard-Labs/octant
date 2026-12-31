@@ -880,7 +880,8 @@ describe("SettingsView", () => {
     expect(
       [...(header?.querySelectorAll("svg") ?? [])].map((glyph) => glyph.closest("button")),
     ).toEqual([screen.getByRole("button", { name: "Back to Settings" })]);
-    expect(header?.querySelectorAll("p")).toHaveLength(1);
+    // No line explains the page under its title.
+    expect(header?.querySelectorAll("p")).toHaveLength(0);
     // Text has one section here: too few for an index to save any scrolling.
     expect(document.querySelectorAll(".settings-card-section")).toHaveLength(1);
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
@@ -1179,9 +1180,11 @@ describe("SettingsView", () => {
 
   it("holds the profile on General and what Octant tells you on Notifications", () => {
     renderSettings();
-    expect(screen.getByRole("heading", { name: "Your identity" })).toBeVisible();
-    expect(screen.getByLabelText("Name")).toBeVisible();
-    expect(screen.getByLabelText("Name").closest("details")).toBeNull();
+    // The profile is one row at the top, under no heading of its own.
+    const profileRow = screen.getByRole("group", { name: "Your profile setting" });
+    expect(profileRow.closest("details")).toBeNull();
+    expect(within(profileRow).getByRole("button", { name: "Edit" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Updates" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Desktop notifications" })).toBeNull();
     const pages = screen.getByRole("navigation", { name: "Settings sections" });
@@ -1199,7 +1202,11 @@ describe("SettingsView", () => {
         <SettingsView {...props} />
       </HostPlatformContext.Provider>,
     );
-    expect(screen.getByText("Everything is optional and kept on this computer.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Kept on this computer, and used as the author of commits when Git has none.",
+      ),
+    ).toBeVisible();
     unmount();
 
     render(
@@ -1207,7 +1214,9 @@ describe("SettingsView", () => {
         <SettingsView {...props} />
       </HostPlatformContext.Provider>,
     );
-    expect(screen.getByText("Everything is optional and kept on this Mac.")).toBeVisible();
+    expect(
+      screen.getByText("Kept on this Mac, and used as the author of commits when Git has none."),
+    ).toBeVisible();
   });
 
   it("promises no use of a Linux computer's own apps on the Computer use page", () => {
@@ -1216,11 +1225,6 @@ describe("SettingsView", () => {
         <SettingsView {...defaultProps()} initialDeepLink={{ section: "computer-use" }} />
       </HostPlatformContext.Provider>,
     );
-    expect(
-      screen.getByText(
-        "Let agents use apps and disposable desktops, and keep the simulator tools current.",
-      ),
-    ).toBeVisible();
     expect(screen.getByRole("group", { name: "Computer use setting" })).toHaveTextContent(
       "Lets you and agents use disposable desktops here.",
     );
@@ -3180,7 +3184,7 @@ describe("SettingsView", () => {
     );
     navigateTo("General");
     expect(page.queryByRole("heading", { name: "Computer resources" })).not.toBeInTheDocument();
-    expect(page.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Your identity");
+    expect(page.getByRole("group", { name: "Your profile setting" })).toBeVisible();
   });
 
   it("applies a pending deep link from another app surface and reports it consumed", () => {

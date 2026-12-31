@@ -71,7 +71,7 @@ function Buttons() {
       ))}
       <Specimen
         adapters={["OctantButton"]}
-        props={`variant="outline" size="icon-xs | icon-sm | icon"`}
+        props={`variant="secondary" size="icon-xs | icon-sm | icon"`}
         note="the recipe's own icon sizes; the shell icon button follows"
       >
         <div className="gallery-row">
@@ -385,6 +385,21 @@ function Fields() {
           min={10}
           onChange={setStepperAtMin}
           value={stepperAtMin}
+        />
+      </Specimen>
+      <Specimen
+        adapters={["OctantNumberFieldBox"]}
+        props={`field suffix="px"`}
+        note="a Settings row's number: the unit inside the box, no buttons"
+      >
+        <OctantNumberStepper
+          field
+          label="Reading width"
+          max={24}
+          min={8}
+          onChange={setStepper}
+          suffix="px"
+          value={stepper}
         />
       </Specimen>
       <StateRow

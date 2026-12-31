@@ -328,8 +328,9 @@ edited in **Settings › Sidebar › Thread rows** and from **Customize thread r
 list's own menu. Provider marks can be hidden without changing a row's height or
 indentation.
 
-Both doors open one editor: the view tabs, a preview with **Sample** and **Your threads**
-(the threads the sidebar lists), the presets (**Compact**, **Default**, **Detailed**), the
+Both doors open one editor, drawn as plain rows with no boxes round its parts: the view
+tabs, a preview with **Sample** and **Your threads** (the threads the sidebar lists), the
+presets (**Compact**, **Default**, **Detailed**), the
 Top, Middle, Bottom and Hidden lines, **Row height**, then **Copy from …** the other view and
 **Reset**. Settings search finds the tabs as "Activity rows" and "Projects rows". What is
 stored keeps the words it was saved under: the list's layout has the key `activity`, and the

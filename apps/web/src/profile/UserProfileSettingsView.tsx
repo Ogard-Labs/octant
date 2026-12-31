@@ -55,7 +55,7 @@ export function UserProfileSettingsView(props: UserProfileSettingsViewProps) {
     <>
       <SettingRow
         accessibleLabel="Your profile"
-        description={`Used as the author of commits when Git has none. Kept on ${computer}.`}
+        description={`Kept on ${computer}, and used as the author of commits when Git has none.`}
         focused={linked}
         label={
           draft.displayName === undefined ? (
