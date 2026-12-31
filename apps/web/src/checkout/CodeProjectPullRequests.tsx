@@ -1042,7 +1042,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 </OctantButton>
               )
             }
-            icon={<GitPullRequest size={dock ? 16 : 24} />}
             {...noRemoteCopy(
               unconnectedProjects.map((project) => project.projectName),
               gitlabShown,
