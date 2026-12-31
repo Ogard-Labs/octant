@@ -25,6 +25,7 @@ import {
   type EditorTypographyProjection,
 } from "@octant/theme/typography";
 import {
+  CHANGED_LINE_FILL,
   DEFAULT_EDITOR_COLORS,
   LIGHT_SEARCH_HIT,
   type EditorColorProjection,
@@ -66,6 +67,12 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
     lineHeight: typography.lineHeight,
     fontLigatures: typography.fontLigatures,
     minimap: { enabled: false },
+    // The numbers take the room they need and the fold marks' lane holds the
+    // changed lines' mark too, so the code starts near the edge the line over
+    // it has.
+    lineNumbersMinChars: 2,
+    lineDecorationsWidth: 6,
+    padding: { top: 4, bottom: 12 },
     // The current line's box marks where typing goes; drawn on an editor
     // without focus it boxed line 1 of every file just opened.
     renderLineHighlightOnlyWhenFocus: true,
@@ -167,6 +174,7 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
       : { command: LINE_ATTRIBUTION_COMMAND, label: LINE_ATTRIBUTION_ACTION },
   );
   const debugDecorations = editor.createDecorationsCollection();
+  const changedLines = editor.createDecorationsCollection();
   const disposeGutter =
     options.onToggleBreakpoint === undefined
       ? undefined
@@ -225,6 +233,7 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
       cursor?.dispose();
       references?.dispose();
       debugDecorations.clear();
+      changedLines.clear();
       change.dispose();
       if (bridge !== undefined) {
         editorBridges.delete(editor);
@@ -277,6 +286,17 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
       editor.revealRangeInCenterIfOutsideViewport(range);
     },
     setDebugDecorations: (decorations) => debugDecorations.set(debugDecorationsFor(decorations)),
+    setChangedLines: (lines) => {
+      changedLines.set(
+        lines.map((range) => ({
+          range: new monaco.Range(range.start, 1, range.end, 1),
+          options: {
+            linesDecorationsClassName: "code-changed-line",
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        })),
+      );
+    },
   } satisfies MonacoAdapterSession;
 };
 
@@ -801,9 +821,17 @@ function applyEditorColors(colors: EditorColorProjection): void {
   appliedEditorColors = colors;
   monaco.editor.defineTheme(OCTANT_EDITOR_THEME, {
     base: colors.mode === "light" ? "vs" : "vs-dark",
-    inherit: true,
-    rules: [],
+    // Monaco's own rules name single languages, and the narrower rule wins.
+    inherit: false,
+    rules: codeRules(colors),
     colors: {
+      ...Object.fromEntries(
+        BRACKET_LEVELS.map((level) => [
+          `editorBracketHighlight.foreground${String(level)}`,
+          colors.foreground,
+        ]),
+      ),
+      "editorBracketHighlight.unexpectedBracket.foreground": colors.error,
       "editor.background": colors.background,
       "editor.foreground": colors.foreground,
       "editorGutter.background": colors.background,
@@ -831,13 +859,57 @@ function applyEditorColors(colors: EditorColorProjection): void {
       "scrollbarSlider.activeBackground": colors.scrollbarThumbHover,
       focusBorder: colors.focusBorder,
       "editorError.foreground": colors.error,
-      // A fifth of the role, not the role itself: diff text is read on it.
-      "diffEditor.insertedTextBackground": `${colors.inserted}33`,
-      "diffEditor.removedTextBackground": `${colors.removed}33`,
+      // A share of the role, not the role itself: diff text is read on it.
+      "diffEditor.insertedTextBackground": `${colors.inserted}${CHANGED_LINE_ALPHA}`,
+      "diffEditor.removedTextBackground": `${colors.removed}${CHANGED_LINE_ALPHA}`,
       ...(colors.mode === "light" ? lightFindColors(colors.foreground) : {}),
     },
   });
   monaco.editor.setTheme(OCTANT_EDITOR_THEME);
+}
+
+const CHANGED_LINE_ALPHA = Math.round(CHANGED_LINE_FILL * 255).toString(16);
+
+/** Monaco colours brackets by how deep they stand; Octant leaves them in the text's ink. */
+const BRACKET_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+
+/**
+ * One reading for every language: its own words, its text, what is named and
+ * plain values each have a hue, comments step back, and the rest is the text's
+ * ink. A rule covers the narrower tokens under it, so `string` is `string.ts`.
+ */
+function codeRules(colors: EditorColorProjection): monaco.editor.ITokenThemeRule[] {
+  const draw = (foreground: string, ...tokens: ReadonlyArray<string>) =>
+    tokens.map((token) => ({ token, foreground }));
+  return [
+    ...draw(colors.codeKeyword, "keyword", "meta", "metatag"),
+    ...draw(colors.codeString, "string", "regexp", "attribute.value", "variable.md"),
+    ...draw(colors.codeName, "type", "tag", "key", "namespace", "string.key"),
+    ...draw(
+      colors.codeValue,
+      "number",
+      "constant",
+      "annotation",
+      "predefined",
+      "variable.predefined",
+      "attribute.name",
+      "attribute.value.number",
+      "attribute.value.unit",
+      "attribute.value.hex",
+      "keyword.json",
+    ),
+    // A style sheet's values are words of its text, as its selectors are its names.
+    ...draw(
+      colors.foreground,
+      "attribute.value.css",
+      "attribute.value.less",
+      "attribute.value.scss",
+    ),
+    ...draw(colors.codeComment, "comment"),
+    ...draw(colors.error, "invalid"),
+    { token: "strong", fontStyle: "bold" },
+    { token: "emphasis", fontStyle: "italic" },
+  ];
 }
 
 /**
@@ -956,6 +1028,21 @@ export async function colorizeCode(
     );
   if (language === undefined) return undefined;
   installMonacoEnvironment();
+  installJsonColors();
   applyEditorColors(colors);
   return monaco.editor.colorize(code, language.id, { tabSize: 2 });
+}
+
+let jsonColorsInstalled = false;
+
+/** Monaco reads JSON only once a JSON file is open, so a reply's stayed plain until then. */
+function installJsonColors(): void {
+  if (jsonColorsInstalled) return;
+  jsonColorsInstalled = true;
+  monaco.languages.registerTokensProviderFactory("json", {
+    create: async () => {
+      const json = await import("monaco-editor/languages/features/json/tokenization.js");
+      return json.createTokenizationSupport(true);
+    },
+  });
 }

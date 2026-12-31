@@ -52,8 +52,9 @@ about behaviour, permission or data is marked in the text below.
   (2026-12-08).
 - Several workers started in one turn are one line in the transcript, and those
   that work or wait are a pill above the message box (2026-12-28).
-- The file tool is called Files, and each kind of file has its own mark and
-  colour (2026-12-10).
+- The file tool is called Files, and each kind of file has its own mark
+  (2026-12-10). The marks share one quiet ink, and folders have folder marks
+  (2026-12-30).
 - The live Browser card keeps one place, and several pages share one card
   (2026-12-27).
 - In a paired browser one tool at a time opens beside the thread, or under it
@@ -2492,8 +2493,8 @@ nothing.
 Work's Files previews offer Edit for plain text and Source for Markdown. The
 person may switch Markdown between Preview, Source and Split; switching views
 keeps the editor model and its undo history. Code keeps its file editor and adds
-a file breadcrumb and a Problems list whose rows reveal the reported range in
-the current file.
+the [line over the file](workspace-presentation.md#file-editors) and a Problems
+list whose rows reveal the reported range in the current file.
 
 Work edits apply only to existing ordinary files, including files in an
 approved extra folder. Saved artifact versions, attachments, PDFs and
@@ -2528,28 +2529,32 @@ In a Code thread a file opens inside the **Files tool**, in the dock beside the
 thread, and a plain click never replaces the thread with a Code file tab. It
 lists the whole bound folder, and a file opens through a host-minted target id
 and opaque reference, never a path; a forgotten or cross-Project token resolves
-to nothing. The tool shows the open files as tabs, a breadcrumb of the open
-file's path, the editor, and the file tree with a filter. In every folder the
-folders come first and the files after them. Filtering keeps the ancestors of
-each match open. Folders folded in the results stay folded for that query only.
+to nothing. The tool shows the open files as tabs, one
+[line over the open file](workspace-presentation.md#file-editors), the editor,
+and the file tree with a filter. In every folder the folders come first and the
+files after them. A folder that holds one folder and nothing else shares that
+folder's row, as `apps/web/src`, unless the listing is incomplete. Filtering
+keeps the ancestors of each match open. Folders folded in the results stay folded for that query only.
 Each changed row keeps its Git letter beside the name and names the change on
 hover and keyboard focus. When open files share a name, their tabs and close
-controls use paths and the editor keeps the path visible even for a file at the
-root. Local Office and PDF choices open in Document and leave editor tabs
+controls use paths and the line over the file says its whole path. Local Office and PDF choices open in Document and leave editor tabs
 intact. For other files a single click on a tree row previews the file in one
 tab that the next single click replaces, and that tab looks different from a
 kept one; a double click on the row or the tab, or an edit, keeps the tab. In a
-narrow tool the tree and the editor take turns: choosing a file closes the tree.
+narrow tool the file has the room and the tree stands over it while the person
+asks for it. Choosing a file, in the tree, on its tab or in a reply, sends the
+tree away, and once there is room for both the tree is as it was left.
 The row a person presses stays under the pointer while a file opens, so a double
 click lands on one row: the first file opens at once and its tab follows half a
 second later, and a second click that lands elsewhere still counts for the row
-the first one hit. Save is offered only while the buffer is dirty. Open
+the first one hit. Save is offered only while the buffer is dirty. **Review**
+opens Review at the file, for a file that differs from the last commit. Open
 externally, Commands, Find, Replace, Format, Go to line, Outline, Send selection
 to agent, Editor settings, Find references in checkout, Preview rename, Find
 quick fixes and **Open in main area** are actions of the tool, with Monaco's own
 shortcuts unchanged. Open in main area is the only way to open a file as a
 workspace Code file tab, which has the same actions. Long lines wrap until the
-person turns that off in Editor settings. A line over the code says that a
+person turns that off in Editor settings. A line under the code says that a
 language server is starting, stopped or found problems; when it found none there
 is no line, and only a screen reader is told. The editor marks its current line
 only while it has the keyboard. Markdown (`.md`, `.markdown`), HTML (`.html`,
@@ -2563,7 +2568,12 @@ metadata notice; on a local desktop window for a local checkout that notice
 offers **Open in default app** through the existing desktop file-open bridge
 (without requiring a configured external code editor), while a paired browser or
 remote session keeps the plain notice with no desktop-open button. A changed
-file ends in **M** (modified) or **A** (added) from the host's Git observation.
+file ends in **M** (modified) or **A** (added) from the host's Git observation,
+and the open one says how many lines were added and removed since the last
+commit and marks the added ones beside their numbers. A file the last commit
+does not have marks none, since every line is new. A change longer than 256 KB
+is Review's alone to show. Refresh stands beside the filter and comes with the
+pointer or the keyboard, since the tree follows the folder by itself.
 The row's accessible name includes the full relative path and the change in
 words. Keyboard focus or hover reveals both in a tooltip without moving the
 tree, selecting the file or opening it. An incomplete tree says so.

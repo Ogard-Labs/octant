@@ -1585,6 +1585,14 @@ function RemoteCheckoutConversation(
               key={activeThread.id}
               listingClient={listingClient}
               onClose={() => setTool(undefined)}
+              {...(showGit
+                ? {
+                    onReviewFile: (path: string) =>
+                      chooseTool("review", () =>
+                        setReviewRequest({ checkoutId: activeThread.checkoutId, path }),
+                      ),
+                  }
+                : {})}
               {...(citedRequest === undefined ? {} : { requestedFile: citedRequest })}
             />
           ) : null}

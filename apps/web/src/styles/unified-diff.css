@@ -8,17 +8,7 @@
   --unified-diff-removed: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-4);
-  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-6);
-}
-
-.unified-diff--virtualized {
-  gap: 0;
-}
-
-.unified-diff__file-gap {
-  flex: none;
-  height: var(--oct-space-4);
+  padding: 0 0 var(--oct-space-6);
 }
 
 .unified-diff__spacer {
@@ -26,11 +16,12 @@
   border: 0;
 }
 
+/* Diffs run edge to edge, each file under its own heading. The heading stays
+   at the top while the file's lines pass under it, so the file must not
+   scroll by itself: `overflow: hidden` would hold the heading in its place. */
 .unified-diff__file {
-  overflow: hidden;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  overflow: clip;
+  border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
   contain: style;
 }
 
@@ -44,9 +35,14 @@
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
   padding: 0 var(--oct-space-4);
-  border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
-  background: var(--octant-sidebar-fill, var(--oct-bg));
+  /* Solid: the file's own lines pass right under it. */
+  background: var(--octant-panel-opaque, var(--oct-bg));
   font-size: var(--oct-text-xs);
+}
+
+/* A file put away is its heading alone, over the line under every file. */
+.unified-diff__file-header:not(:last-child) {
+  border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 
 /* The file's own fold: its whole height is the target, its glyph on the
@@ -134,38 +130,33 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The columns have fixed widths, so no row that enters or leaves has them
+   measured again, and the code of every file starts in the same place, also
+   when a file beside it is put away. */
 .unified-diff__table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-line-diff);
 }
 
-/* Virtualized diffs swap rows on every scroll tick; fixed table layout avoids
-   re-measuring every column width as lines enter and leave the window. */
 .unified-diff--virtualized .unified-diff__table {
-  table-layout: fixed;
   contain: layout style;
 }
 
-/* Two line numbers, the sign, and the code, which takes the rest. Each width
-   counts the cell's own padding. */
-.unified-diff--virtualized col:nth-child(-n + 2) {
-  width: calc(5.5ch + 2 * var(--oct-space-2));
+/* Two line numbers, as wide as the longest in the list, then the sign, and the
+   code takes the rest. Each width counts the cell's own padding. */
+.unified-diff__table col:nth-child(-n + 2) {
+  width: calc(var(--unified-diff-digits, 4) * 1ch + 2 * var(--oct-space-2));
 }
 
-.unified-diff--virtualized col:nth-child(3) {
+.unified-diff__table col:nth-child(3) {
   width: calc(3ch + var(--oct-space-2) + 2px);
 }
 
-.unified-diff--virtualized .unified-diff__code {
-  overflow: hidden;
-}
-
 .unified-diff__number {
-  width: 1%;
-  min-width: 3.5ch;
   padding: 0 var(--oct-space-2);
   color: var(--oct-meta);
   text-align: right;
@@ -174,7 +165,6 @@
 }
 
 .unified-diff__marker {
-  width: 1%;
   padding: 0 2px 0 var(--oct-space-2);
   color: var(--oct-meta);
   text-align: center;
@@ -183,6 +173,7 @@
 }
 
 .unified-diff__code {
+  overflow: hidden;
   padding: 0 var(--oct-space-3) 0 var(--oct-space-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -256,23 +247,6 @@
   font-size: var(--oct-text-xs);
 }
 
-/* Diffs run edge to edge, each file under its sticky header. */
-.unified-diff {
-  gap: 0;
-  padding: 0 0 var(--oct-space-6);
-}
-
-.unified-diff__file {
-  border: 0;
-  border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
-  border-radius: 0;
-  background: transparent;
-}
-
-.unified-diff__file-gap {
-  height: 0;
-}
-
 .unified-diff__line[aria-current="location"] {
   outline: 1px solid var(--octant-accent);
   outline-offset: -1px;
@@ -289,15 +263,15 @@
 
   /* With one number to a row the sign and the code move a column over, and
      the fourth column holds nothing. */
-  .unified-diff--virtualized col:nth-child(2) {
+  .unified-diff__table col:nth-child(2) {
     width: calc(3ch + var(--oct-space-2) + 2px);
   }
 
-  .unified-diff--virtualized col:nth-child(3) {
+  .unified-diff__table col:nth-child(3) {
     width: auto;
   }
 
-  .unified-diff--virtualized col:nth-child(4) {
+  .unified-diff__table col:nth-child(4) {
     width: 0;
   }
 }

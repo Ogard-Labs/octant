@@ -650,9 +650,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "files-pane",
     narrow: true,
-    open: "button[aria-label^='package.json']",
-    // Monaco renders plain text while its JSON tokenizer loads.
-    waitFor: ".code-editor-pane .monaco-editor .view-line span[class^='mtk']:not(.mtk1)",
+    // Monaco renders plain text while its tokenizer loads, and the changed
+    // lines are marked once the host has answered.
+    waitFor: ".code-files-viewer:has(.code-changed-line) .view-line span[class^='mtk']:not(.mtk1)",
   },
   { id: "review-pane", narrow: true },
   { id: "thread-auto-fix-offer", narrow: true },

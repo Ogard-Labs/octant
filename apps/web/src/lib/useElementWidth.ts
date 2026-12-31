@@ -27,3 +27,23 @@ export function useElementWidth(
   }, [target, place]);
   return width;
 }
+
+/** Whether the element is narrower than a limit. It renders again only as the limit is crossed. */
+export function useNarrowerThan(target: RefObject<HTMLElement | null>, limit: number): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const element = target.current;
+    if (element === null) return undefined;
+    const read = () => {
+      const { width } = element.getBoundingClientRect();
+      // A hidden element has no width, and is as it was when it was last seen.
+      if (width > 0) setNarrow(width < limit);
+    };
+    read();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [limit, target]);
+  return narrow;
+}

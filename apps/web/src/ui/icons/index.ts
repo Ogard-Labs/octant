@@ -76,6 +76,8 @@ import {
   fileDiff16,
   fileDirectory16,
   fileDirectory24,
+  fileDirectoryFill16,
+  fileDirectoryOpenFill16,
   fileDirectorySymlink16,
   filter16,
   flag16,
@@ -353,12 +355,17 @@ export const FileText = /* @__PURE__ */ makeIcon("file-text", { 16: fileText16 }
 export const Filter = /* @__PURE__ */ makeIcon("filter", { 16: filter16 });
 export const Flag = /* @__PURE__ */ makeIcon("flag", { 16: flag16 });
 export const FlaskConical = /* @__PURE__ */ makeIcon("flask-conical", { 16: beaker16 });
-export const Folder = /* @__PURE__ */ makeIcon("folder", {
-  16: fileDirectory16,
-  24: fileDirectory24,
-});
+export const Folder = /* @__PURE__ */ makeIcon(
+  "folder",
+  { 16: fileDirectory16, 24: fileDirectory24 },
+  { 16: fileDirectoryFill16 },
+);
 export const FolderInput = /* @__PURE__ */ makeIcon("folder-input", { 16: fileDirectorySymlink16 });
-export const FolderOpen = /* @__PURE__ */ makeIcon("folder-open", { 16: folderOpen16 });
+export const FolderOpen = /* @__PURE__ */ makeIcon(
+  "folder-open",
+  { 16: folderOpen16 },
+  { 16: fileDirectoryOpenFill16 },
+);
 export const FolderPlus = /* @__PURE__ */ makeIcon("folder-plus", {
   16: folderPlus16,
   24: folderPlus24,

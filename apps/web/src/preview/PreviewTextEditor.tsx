@@ -4,6 +4,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewTarget, PreviewTextReply } from "@octant/contracts/previews";
+import { editorAddress } from "../checkout/editorAddress";
 import { createEditorDraftStore, type EditorDraftStore } from "../editor/editorDraftStore";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -257,7 +258,10 @@ export function PreviewTextEditor(props: {
               <Editor
                 ariaLabel={`Editor for ${display.text(props.target.displayName)}`}
                 language={language}
-                modelUri={`octant-text:/${props.target.hostId}/${props.target.projectId}/${source.fileKey}`}
+                modelUri={editorAddress(
+                  `octant-text:/${props.target.hostId}/${props.target.projectId}/${source.fileKey}`,
+                  props.target.displayName,
+                )}
                 value={draft}
                 readOnly={busy}
                 onChange={change}

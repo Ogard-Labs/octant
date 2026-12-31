@@ -1,7 +1,14 @@
 import { DEFAULT_THEME_SETTINGS, decodeThemeSemanticOverrideEntry } from "@octant/contracts/theme";
 import { describe, expect, it } from "vitest";
-import { INCREASED_CONTRAST_TEXT, resolveEditorColorProjection } from "./editorColors";
+import { contrastRatio } from "./color";
+import { mixHex } from "./contrast";
+import {
+  CHANGED_LINE_FILL,
+  INCREASED_CONTRAST_TEXT,
+  resolveEditorColorProjection,
+} from "./editorColors";
 import { resolveEffectiveTokens } from "./fallback";
+import { THEME_PRESETS } from "./presets";
 
 describe("editor color projection", () => {
   it("paints the editor on the page itself, with the window's ink and floats", () => {
@@ -88,6 +95,58 @@ describe("editor color projection", () => {
         ),
       ).scrollbarThumb,
     ).toBe("#6a6a6a");
+  });
+
+  it("keeps code readable on the page, on the caret's line and on a changed one, in every theme", () => {
+    const quietest = THEME_PRESETS.flatMap((preset) =>
+      (["light", "dark"] as const).flatMap((mode) =>
+        [false, true].flatMap((increasedContrast) => {
+          const colors = resolveEditorColorProjection(
+            resolveEffectiveTokens(
+              {
+                ...DEFAULT_THEME_SETTINGS,
+                mode,
+                lightPresetId: preset.id,
+                darkPresetId: preset.id,
+              },
+              false,
+            ),
+            { increasedContrast },
+          );
+          const grounds = {
+            page: colors.background,
+            // The caret's line is the control's colour at half strength.
+            caret: mixHex(colors.background, colors.lineHighlight.slice(0, 7), 0.5),
+            added: mixHex(colors.background, colors.inserted, CHANGED_LINE_FILL),
+            removed: mixHex(colors.background, colors.removed, CHANGED_LINE_FILL),
+          };
+          return (
+            ["codeKeyword", "codeString", "codeName", "codeValue", "codeComment"] as const
+          ).flatMap((role) =>
+            Object.entries(grounds).map(([ground, colour]) => ({
+              where: `${preset.id} ${mode} ${role} on ${ground}`,
+              ratio: contrastRatio(colors[role], colour),
+            })),
+          );
+        }),
+      ),
+    ).filter(({ ratio }) => ratio < 4.5);
+    expect(quietest).toEqual([]);
+  });
+
+  it("tells code's four hues apart, and strengthens them under increased contrast", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const resolved = resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode }, false);
+      const colors = resolveEditorColorProjection(resolved);
+      const strong = resolveEditorColorProjection(resolved, { increasedContrast: true });
+      const hues = ["codeKeyword", "codeString", "codeName", "codeValue"] as const;
+      expect(new Set([...hues.map((hue) => colors[hue]), colors.foreground]).size).toBe(5);
+      for (const hue of hues) {
+        expect(contrastRatio(strong[hue], strong.background), hue).toBeGreaterThan(
+          contrastRatio(colors[hue], colors.background),
+        );
+      }
+    }
   });
 
   it("falls back to the mode's default for a role a theme does not carry", () => {

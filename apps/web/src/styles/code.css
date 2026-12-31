@@ -126,9 +126,14 @@
   margin: 0;
   padding: 0 var(--oct-space-4) var(--oct-space-1);
   background: var(--octant-workspace);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   opacity: 0;
+}
+
+/* Under a file it stands where the line over the file and its foot begin. */
+.code-editor-pane > .terminal-leave-hint {
+  padding-inline: calc(var(--oct-space-1) * 4.5);
 }
 
 /* Share the reserved exit hint line, so focus never resizes a running shell. */
@@ -382,23 +387,59 @@
 }
 
 /* What the host's language server says about this file: starting, off,
-   refused, stopped (with Retry), or the problem count. One quiet line that
-   wraps at pane and dock widths rather than pushing the editor down far. */
+   refused, stopped (with Retry), or its problems, which open upwards into the
+   code's room. */
+.code-editor-pane__foot {
+  display: flex;
+  max-height: min(40%, 24rem);
+  flex: none;
+  flex-direction: column;
+  overflow: auto;
+  border-top: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.code-editor-pane__foot > p {
+  margin: 0;
+  padding: var(--oct-space-2) calc(var(--oct-space-1) * 4.5);
+}
+
 .code-editor-pane__language {
   display: flex;
   min-width: 0;
+  min-height: 36px;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  padding: var(--oct-space-1) calc(var(--oct-space-1) * 4.5);
 }
 
 .code-editor-pane__language p {
   min-width: 0;
   margin: 0;
+}
+
+.code-editor-pane__problems > summary {
+  min-height: 36px;
+  padding-inline: calc(var(--oct-space-1) * 4.5);
+}
+
+.code-editor-pane__problems ul {
+  margin: 0;
+  padding: 0 var(--oct-space-2) var(--oct-space-2);
+  list-style: none;
+}
+
+/* A long message wraps under its own line number. */
+.code-editor-pane__problems button {
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
 }
 
 /* Reference results own their overflow; the editor and sibling panes keep their scrollers. */
@@ -450,6 +491,11 @@
 .code-editor-pane > .code-editor-pane__editor {
   min-height: 220px;
   flex: 1;
+}
+
+/* In a low pane the code gives way, so its foot stays in sight. */
+.code-editor-pane[data-foot="true"] > .code-editor-pane__editor {
+  min-height: 0;
 }
 
 /* Changed-file list beside the two-sided comparison of the selected file. */
@@ -1473,67 +1519,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   gap: var(--oct-space-2);
 }
 
-/* The editor's own header, drawn only where no dock tile hosts its actions:
-   the path's row with one cluster of icon buttons at its end, on one line at
-   every width; the path gives way first. Save stands at the cluster's left
-   end, so the buttons beside it keep their places when it appears. */
-.code-editor-pane__head {
-  display: flex;
-  min-width: 0;
-  min-height: 32px;
-  flex: none;
-  align-items: center;
-  padding-inline-end: var(--oct-space-2);
-}
-
-.code-editor-pane__head > .code-editor-pane__crumbs {
-  flex: 1 1 auto;
-}
-
-.code-editor-pane__head > .code-editor-pane__actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-/* The path in muted ink, with the checkout and the posture at its end. The row
-   is one line at every width; the path gives way first. */
-.code-editor-pane__crumbs {
-  display: flex;
-  min-width: 0;
-  height: 36px;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-space-3);
-  padding: 0 var(--oct-space-4);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-/* The path leads to the file: its name is the one strong word in the line. */
-.code-editor-pane__path > :last-child {
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
-}
-
-.code-editor-pane__path {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.code-editor-pane__crumb-note {
-  min-width: 0;
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-inline-start: auto;
-  white-space: nowrap;
-}
-
 /* Review: one toolbar row, one status row, then the changed files beside the
    diffs. The switch (when this pane draws its own row) stands left and the
    diff's controls right; the status row carries the counts and the quiet
@@ -1663,11 +1648,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   color: var(--oct-danger-fg);
 }
 
-.code-diff-pane__file-status[data-change="modified"] {
-  color: var(--octant-warning-text);
-}
-
-.code-diff-pane__file-status[data-change="renamed"] {
+/* The usual change is quiet: ember is for what waits for the person. */
+.code-diff-pane__file-status:is([data-change="modified"], [data-change="renamed"]) {
   color: var(--oct-meta);
 }
 

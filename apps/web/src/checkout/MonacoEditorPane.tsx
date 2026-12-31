@@ -8,6 +8,7 @@ import { MAX_CODE_LINE_ATTRIBUTION_LINES } from "@octant/contracts/code-operatio
 import "../styles/code-editor-readonly.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { pathBasename } from "../lib/fileName";
+import { editorAddress } from "./editorAddress";
 import { modelUri, registerFilesCloseEntry, type FilesCloseEntry } from "./filesCloseGuard";
 import { CodeSelectionReview, selectionPrompt } from "./CodeSelectionReview";
 import type { MonacoTextSelection } from "./MonacoEditorAdapter";
@@ -49,8 +50,10 @@ import {
 } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
-import { Ellipsis, ExternalLink, Save } from "../ui/icons";
+import { Ellipsis } from "../ui/icons";
+import { FileChangeCounts } from "./FileChangeMark";
+import { FileHead } from "./FileHead";
+import { lineCountOf, type FileLineChange } from "./fileLineChanges";
 import {
   MonacoEditorAdapter,
   type MonacoEditorControls,
@@ -181,11 +184,15 @@ export interface MonacoEditorPaneProps {
   /** Offers "Open in main area" in the file menu: the file as a workspace tab. */
   readonly onOpenInMainArea?: () => void;
   /**
-   * True when a file tab strip right above this pane already names the file,
-   * so a top-level file does not repeat its bare filename in a stacked
-   * sub-header bar directly underneath the tab strip.
+   * Whether the tab right above names this file and no other by its name alone,
+   * so the line over the file is its folder. Absent in a tab of its own, where
+   * the line is the whole path and the branch it is read on.
    */
   readonly tabShowsFileName?: boolean;
+  /** How the file differs from the last commit. */
+  readonly change?: FileLineChange | undefined;
+  /** Shows the file's changes in Review. Given only while it has some. */
+  readonly onReview?: (() => void) | undefined;
   /** Language-service timing, for tests. */
   readonly languageTiming?: { readonly debounceMs?: number; readonly pollMs?: number };
 }
@@ -247,6 +254,7 @@ export function MonacoEditorPane(props: MonacoEditorPaneProps) {
         client={props.client}
         file={props.file}
         key={`${props.file.threadId}:${props.file.checkoutId}:${props.file.fileId}`}
+        tabShowsFileName={props.tabShowsFileName}
         {...(props.onOpenInDefaultApp === undefined
           ? {}
           : { onOpenInDefaultApp: props.onOpenInDefaultApp })}
@@ -880,6 +888,8 @@ function AvailableEditor(
   // line does not say it a second time above it.
   const problemsListed = fileDiagnostics !== undefined && fileDiagnostics.length > 0;
   const countedByList = problemsListed && language.state.kind === "ready" && !approvalAsked;
+  const languageReported =
+    (languageStatus !== undefined && !countedByList) || languageNotice !== undefined;
 
   // Breakpoints are this window's state for the thread, shared with the Run
   // and debug panel, which sends them at Start and while a session runs.
@@ -958,6 +968,7 @@ function AvailableEditor(
     },
     [debugKey, path, debugStore, debugObservation],
   );
+  const footed = languageReported || problemsListed || breakpointNotice !== undefined;
   // The panel's launch file proposals fill `${file}` from the file the person
   // last had in front of them.
   useEffect(() => {
@@ -969,8 +980,30 @@ function AvailableEditor(
   const languageOn =
     props.client.readLanguage !== undefined && props.client.syncLanguageDocument !== undefined;
   const editorReady = loadState.kind === "ready";
-  const menuItems = [
-    { id: "commands", label: "Commands", disabled: !editorReady },
+  // Where the file can go, then what is done in its text, then what its
+  // language server knows, then the editor itself.
+  const placeItems = [
+    ...(props.onOpenExternalEditor === undefined
+      ? []
+      : [{ id: "open-external", label: "Open externally" }]),
+    ...(props.onOpenInMainArea === undefined
+      ? []
+      : [{ id: "open-main", label: "Open in main area" }]),
+    ...(props.onReview === undefined ? [] : [{ id: "review", label: "Review changes" }]),
+  ];
+  const menuItems: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly disabled?: boolean;
+    readonly startsGroup?: boolean;
+  }> = [
+    ...placeItems,
+    {
+      id: "commands",
+      label: "Commands",
+      disabled: !editorReady,
+      startsGroup: placeItems.length > 0,
+    },
     { id: "find", label: "Find", disabled: !editorReady },
     { id: "replace", label: "Replace", disabled: !editorReady || !writable },
     { id: "format", label: "Format", disabled: !editorReady || !writable },
@@ -978,10 +1011,6 @@ function AvailableEditor(
     ...(props.client.readLanguage === undefined
       ? []
       : [{ id: "outline", label: "Outline", disabled: !editorReady }]),
-    ...(props.onAddSelectionToThread === undefined
-      ? []
-      : [{ id: "send-selection", label: "Send selection to agent", disabled: !editorReady }]),
-    { id: "settings", label: "Editor settings", disabled: !editorReady },
     ...(languageOn
       ? [
           {
@@ -996,9 +1025,10 @@ function AvailableEditor(
     ...(readLineAttribution === undefined
       ? []
       : [{ id: "line-attribution", label: LINE_ATTRIBUTION_ACTION, disabled: !editorReady }]),
-    ...(props.onOpenInMainArea === undefined
+    ...(props.onAddSelectionToThread === undefined
       ? []
-      : [{ id: "open-main", label: "Open in main area" }]),
+      : [{ id: "send-selection", label: "Send selection to agent", disabled: !editorReady }]),
+    { id: "settings", label: "Editor settings", disabled: !editorReady, startsGroup: true },
   ];
   const runMenuItem = (id: string) => {
     const controls = editorControls.current;
@@ -1028,6 +1058,10 @@ function AvailableEditor(
         return void controls?.run(LINE_ATTRIBUTION_COMMAND);
       case "open-main":
         return props.onOpenInMainArea?.();
+      case "open-external":
+        return openExternal();
+      case "review":
+        return props.onReview?.();
     }
   };
   const openExternal = () =>
@@ -1035,88 +1069,81 @@ function AvailableEditor(
       .onOpenExternalEditor?.()
       .then(() => setMessage("Opened in the configured external editor."))
       .catch(() => setMessage("Octant could not open the configured external editor."));
-  // Save stands only while there is something to save, at the cluster's left
-  // end so the buttons beside it do not move when it appears.
+  // Save stands only while there is something to save, at the start of the
+  // controls, so the ones after it do not move when it appears.
   const showSave = writable && (dirty || saving);
   const saveDisabled = saving || conflict !== undefined || loadState.kind !== "ready";
   const saveNow = () => void (editorSave.current?.() ?? save());
-  const barItems: ReadonlyArray<DockBarItem> = [
-    ...(showSave
-      ? [
-          {
-            kind: "button" as const,
-            id: "save",
-            label: `Save ${shownPath}`,
-            title: "Save",
-            icon: Save,
-            onSelect: saveNow,
-            disabled: saveDisabled,
-          },
-        ]
-      : []),
-    ...(props.onOpenExternalEditor === undefined
-      ? []
-      : [
-          {
-            kind: "button" as const,
-            id: "open-external",
-            label: `Open ${shownPath} externally`,
-            title: "Open externally",
-            icon: ExternalLink,
-            onSelect: openExternal,
-          },
-        ]),
-    {
-      kind: "menu" as const,
-      id: "file-actions",
-      order: 3,
-      label: "File actions",
-      icon: Ellipsis,
-      items: menuItems,
-      onSelect: runMenuItem,
-    },
-  ];
-  // Hosted in a dock tile the actions stand in the tile's bar; shown on its own
-  // (a workspace tab, Files with no tile around it) they end the path's row.
-  const placement = useDockBarControls(barItems);
-  const hasNestedPath = props.file.path.includes("/");
-  const hasExtraControls = !writable || previewKind !== undefined;
-  const repeatFileNameSuppressed = props.tabShowsFileName === true && !hasNestedPath;
-  const showHostedCrumbs = !repeatFileNameSuppressed || hasExtraControls;
-  const crumbs = (
-    <nav aria-label="File location" className="code-editor-pane__crumbs">
-      {repeatFileNameSuppressed ? null : (
-        <span className="code-editor-pane__path" title={shownPath}>
-          {shownPath.split("/").map((part, index) => (
-            <span key={index}>
-              {index > 0 ? <span aria-hidden="true"> / </span> : null}
-              {part}
-            </span>
-          ))}
-        </span>
+  const inOwnTab = props.tabShowsFileName === undefined;
+  const counts =
+    props.change?.kind !== "added"
+      ? props.change
+      : loadState.kind === "ready"
+        ? { additions: lineCountOf(loadState.text), deletions: 0 }
+        : undefined;
+  const head = (
+    <FileHead
+      notes={
+        writable ? [] : [props.readOnly === true ? "Read only on this device" : "Plan · read-only"]
+      }
+      path={shownPath}
+      tabShowsFileName={props.tabShowsFileName === true}
+      {...(inOwnTab
+        ? { within: display.text(props.checkoutLabel ?? String(checkoutId).slice(0, 8)) }
+        : {})}
+    >
+      {counts === undefined ? null : (
+        <FileChangeCounts additions={counts.additions} deletions={counts.deletions} />
       )}
-      {!writable ? (
-        <span className="code-editor-pane__crumb-note">
-          {props.readOnly === true ? "Read only on this device" : "Plan · read-only"}
-        </span>
+      {showSave ? (
+        <OctantButton
+          aria-label={`Save ${shownPath}`}
+          disabled={saveDisabled}
+          onClick={saveNow}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Save
+        </OctantButton>
       ) : null}
-      {/* The checkout names where the path is: beside no path, its branch
-          stood alone before Preview and Source and named nothing. */}
-      {repeatFileNameSuppressed ? null : (
-        <span className="code-editor-pane__crumb-note">
-          {display.text(props.checkoutLabel ?? String(checkoutId).slice(0, 8))}
-        </span>
-      )}
       {previewKind === undefined ? null : (
         <RenderedFileModeToggle mode={viewMode} onChange={setViewMode} />
       )}
-    </nav>
+      {props.onReview === undefined ? null : (
+        <OctantButton
+          className="file-head__review"
+          onClick={props.onReview}
+          size="sm"
+          title="Review this file's changes"
+          type="button"
+          variant="secondary"
+        >
+          Review
+        </OctantButton>
+      )}
+      <OctantMenu
+        items={menuItems.map((item) => ({
+          label: item.label,
+          value: item.id,
+          ...(item.disabled === true ? { disabled: true } : {}),
+          ...(item.startsGroup === true ? { startsGroup: true } : {}),
+        }))}
+        onValueChange={runMenuItem}
+        selectionMode="action"
+        trigger={<Ellipsis aria-hidden="true" size={16} />}
+        triggerClassName="shell-icon-button"
+        triggerLabel="File actions"
+        value=""
+      />
+    </FileHead>
   );
 
   return (
     <section
       aria-label={`Code editor for ${shownPath}`}
       className="code-editor-pane"
+      data-foot={footed ? "true" : undefined}
       onPointerLeave={() => attributionHoverStore.set(undefined)}
       ref={paneRef}
       onFocus={(event) => {
@@ -1130,53 +1157,8 @@ function AvailableEditor(
         else if (language.state.kind === "off") retryLanguage();
       }}
     >
-      {/* When hosted under a Files tab strip, omit the stacked sub-header for
-          top-level files that add neither a nested directory path nor extra
-          read-only/preview controls, so the bare filename is never repeated. */}
-      {placement !== undefined ? (
-        showHostedCrumbs ? (
-          crumbs
-        ) : null
-      ) : (
-        <header className="code-editor-pane__head">
-          <h1 className="sr-only">{shownPath}</h1>
-          {crumbs}
-          <div className="code-editor-pane__actions">
-            {showSave ? (
-              <OctantIconButton
-                disabled={saveDisabled}
-                label={`Save ${shownPath}`}
-                onClick={saveNow}
-                type="button"
-              >
-                <Save aria-hidden="true" size={16} />
-              </OctantIconButton>
-            ) : null}
-            {props.onOpenExternalEditor === undefined ? null : (
-              <OctantIconButton
-                label={`Open ${shownPath} externally`}
-                onClick={openExternal}
-                type="button"
-              >
-                <ExternalLink aria-hidden="true" size={16} />
-              </OctantIconButton>
-            )}
-            <OctantMenu
-              items={menuItems.map((item) => ({
-                label: item.label,
-                value: item.id,
-                ...(item.disabled === true ? { disabled: true } : {}),
-              }))}
-              onValueChange={runMenuItem}
-              selectionMode="action"
-              trigger={<Ellipsis aria-hidden="true" size={16} />}
-              triggerClassName="shell-icon-button"
-              triggerLabel="File actions"
-              value=""
-            />
-          </div>
-        </header>
-      )}
+      {inOwnTab ? <h1 className="sr-only">{shownPath}</h1> : null}
+      {head}
 
       {conflict !== undefined ? (
         <OctantAlert className="code-editor-pane__warning" tone="warning">
@@ -1271,10 +1253,20 @@ function AvailableEditor(
       )}
 
       {message !== undefined ? (
-        /* ui-boundary-exception: compact-status */
-        <p role={message === "Saved" ? "status" : "alert"}>{message}</p>
+        // A save and an unsaved edit are seen in the tab's dot and the Save
+        // button. Said in a row they pushed the code down at the first letter.
+        message === "Saved" ? (
+          <p className="visually-hidden" role="status">
+            {message}
+          </p>
+        ) : (
+          /* ui-boundary-exception: compact-status */
+          <p role="alert">{message}</p>
+        )
       ) : dirty && conflict === undefined ? (
-        <p role="status">Unsaved changes</p>
+        <p className="visually-hidden" role="status">
+          Unsaved changes
+        </p>
       ) : null}
 
       {allClear ? (
@@ -1282,42 +1274,6 @@ function AvailableEditor(
           {languageStatusText(language.state)}
         </p>
       ) : null}
-      {(languageStatus === undefined || countedByList) && languageNotice === undefined ? null : (
-        <div className="code-editor-pane__language" data-state={language.state.kind}>
-          {languageStatus === undefined || countedByList ? null : (
-            <p role="status">{languageStatus}</p>
-          )}
-          {languageRetry ? (
-            <OctantButton onClick={retryLanguage} size="sm" type="button" variant="secondary">
-              Retry
-            </OctantButton>
-          ) : null}
-          {approvalAsked ? (
-            <>
-              <OctantButton
-                disabled={approving}
-                onClick={() => approveLanguage("checkout")}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Allow in this checkout
-              </OctantButton>
-              <OctantButton
-                disabled={approving}
-                onClick={() => approveLanguage("project")}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Allow in this Project
-              </OctantButton>
-            </>
-          ) : null}
-          {languageNotice === undefined ? null : <p role="status">{languageNotice}</p>}
-        </div>
-      )}
-
       {!languageOn || editAction === undefined ? null : (
         <CodeEditPreviews
           key={`${referenceKey}:${editAction}`}
@@ -1412,28 +1368,6 @@ function AvailableEditor(
               })}
         />
       )}
-      {!problemsListed ? null : (
-        <OctantCollapsible
-          className="code-editor-pane__references"
-          summary={countedByList ? languageStatus : `Problems (${String(fileDiagnostics.length)})`}
-        >
-          <ul>
-            {fileDiagnostics.map((diagnostic, index) => (
-              <li key={index}>
-                <OctantButton
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
-                >
-                  {diagnostic.range.start.line + 1}: {diagnostic.message}
-                </OctantButton>
-              </li>
-            ))}
-          </ul>
-        </OctantCollapsible>
-      )}
-      {breakpointNotice === undefined ? null : <p role="status">{breakpointNotice}</p>}
-
       {agentSelection === undefined ? null : (
         <CodeSelectionReview
           selection={agentSelection.selection}
@@ -1497,7 +1431,7 @@ function AvailableEditor(
             languageMarkers={languageMarkers}
             reveal={reveal}
             {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
-            modelUri={modelUri(props.file.checkoutId, props.file.fileId)}
+            modelUri={editorAddress(draftKey, props.file.path)}
             {...(props.client.readLanguage === undefined ||
             props.client.syncLanguageDocument === undefined
               ? {}
@@ -1537,6 +1471,7 @@ function AvailableEditor(
             onReadySave={(save) => {
               editorSave.current = save;
             }}
+            changedLines={props.change?.kind === "modified" ? props.change.lines : undefined}
             debugDecorations={debugDecorations}
             onToggleBreakpoint={toggleBreakpoint}
             readOnly={!writable}
@@ -1544,6 +1479,70 @@ function AvailableEditor(
           />
         )
       ) : null}
+      {/* What is found in the text stands under it: a line over the code would
+          push it down while it is being written. */}
+      {!footed ? null : (
+        <footer className="code-editor-pane__foot">
+          {!languageReported ? null : (
+            <div className="code-editor-pane__language" data-state={language.state.kind}>
+              {languageStatus === undefined || countedByList ? null : (
+                <p role="status">{languageStatus}</p>
+              )}
+              {languageRetry ? (
+                <OctantButton onClick={retryLanguage} size="sm" type="button" variant="secondary">
+                  Retry
+                </OctantButton>
+              ) : null}
+              {approvalAsked ? (
+                <>
+                  <OctantButton
+                    disabled={approving}
+                    onClick={() => approveLanguage("checkout")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Allow in this checkout
+                  </OctantButton>
+                  <OctantButton
+                    disabled={approving}
+                    onClick={() => approveLanguage("project")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Allow in this Project
+                  </OctantButton>
+                </>
+              ) : null}
+              {languageNotice === undefined ? null : <p role="status">{languageNotice}</p>}
+            </div>
+          )}
+          {breakpointNotice === undefined ? null : <p role="status">{breakpointNotice}</p>}
+          {!problemsListed ? null : (
+            <OctantCollapsible
+              className="code-editor-pane__problems"
+              summary={
+                countedByList ? languageStatus : `Problems (${String(fileDiagnostics.length)})`
+              }
+            >
+              <ul>
+                {fileDiagnostics.map((diagnostic, index) => (
+                  <li key={index}>
+                    <OctantButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
+                    >
+                      {diagnostic.range.start.line + 1}: {diagnostic.message}
+                    </OctantButton>
+                  </li>
+                ))}
+              </ul>
+            </OctantCollapsible>
+          )}
+        </footer>
+      )}
       {readLineAttribution === undefined || loadState.kind !== "ready" ? null : (
         <LiveLineAttributionPopover
           store={attributionHoverStore}
@@ -1628,6 +1627,7 @@ function ImageFilePane(props: {
   readonly checkoutLabel?: string | undefined;
   readonly client: Pick<CheckoutThreadClient, "content">;
   readonly file: Extract<CodeEditorFileProjection, { readonly state: "image" }>;
+  readonly tabShowsFileName?: boolean | undefined;
   readonly onOpenInDefaultApp?: () => Promise<void>;
 }) {
   const display = useFileDisplay();
@@ -1656,20 +1656,18 @@ function ImageFilePane(props: {
 
   return (
     <section aria-label={`Image preview for ${shownPath}`} className="code-editor-pane">
-      <nav aria-label="File location" className="code-editor-pane__crumbs">
-        <span className="code-editor-pane__path" title={shownPath}>
-          {shownPath.split("/").map((part, index) => (
-            <span key={index}>
-              {index > 0 ? <span aria-hidden="true"> / </span> : null}
-              {part}
-            </span>
-          ))}
-        </span>
-        <span className="code-editor-pane__crumb-note">Read only</span>
-        <span className="code-editor-pane__crumb-note">
-          {display.text(props.checkoutLabel ?? String(props.file.checkoutId).slice(0, 8))}
-        </span>
-      </nav>
+      <FileHead
+        notes={["Read only"]}
+        path={shownPath}
+        tabShowsFileName={props.tabShowsFileName === true}
+        {...(props.tabShowsFileName === undefined
+          ? {
+              within: display.text(
+                props.checkoutLabel ?? String(props.file.checkoutId).slice(0, 8),
+              ),
+            }
+          : {})}
+      />
       {load.kind === "loading" ? <p role="status">Loading image…</p> : null}
       {load.kind === "unavailable" ? (
         <OctantAlert tone="warning">

@@ -2057,8 +2057,20 @@ behind another acts on that first press.
 
 ## File editors
 
-File editors have one Editor settings disclosure. The primary Save and the unsaved/saving/error
-state stay visible above the source. Source/preview switching retains selection
+One line stands over an open file, in Files, in a file's own tab and over a file a
+reply mentions. It says the folder the file is in, or the whole path where no tab
+says the name, and ends in how many lines were added and removed since the last
+commit, **Review**, **Save** while something is unsaved, and the file's menu,
+which also holds Open externally and Editor settings. A narrow file gives up the
+counts first and then Review, which the menu holds too. The line keeps its height
+whatever it says, so the code never moves while the person types. Unsaved work is
+the dot on the tab and the Save button, and is said aloud to a screen reader. A
+save that failed says so in words. What a language server reports stands in one
+line under the code, and its problems open upwards from there.
+
+The lines the last commit does not have carry a dotted green mark between their
+number and the code. Code has [one set of colours](../../DESIGN.md#colour-roles-and-surfaces)
+in an editor, in Review, in a reply and in an artifact. Source/preview switching retains selection
 and undo. Conflicts show a bounded disk-versus-draft comparison
 with explicit keep-draft or discard actions. A selection proposal or replacement
 review stays a separate disclosure with its own before/after
@@ -2304,8 +2316,9 @@ refresh that re-reads the comparison, findings and checks. It also says:
 
 The list of changed files takes the diff to a file, and shows the full path on hover or
 keyboard focus. Side by side shows one file at a time. Each file has its own head, which folds its
-lines, and a
-file asked for by name opens. The head names the change in words (New, Changed, Deleted,
+lines and stays at the top while they pass under it. A
+file asked for by name, there or from Files, opens with its head at the top of the list. The code
+starts in the same place in every file and keeps it when another file is folded. The head names the change in words (New, Changed, Deleted,
 Renamed), and its mode in words when it matters (Made executable, Symlink), never git's text. The
 file's actions are Open, Attribute lines, Discard and Provider checkpoint, with
 Continue on phone in its menu. Added and removed lines keep their signs, line numbers and original

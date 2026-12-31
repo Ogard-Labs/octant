@@ -300,33 +300,6 @@
   color: var(--oct-muted);
 }
 
-/* Under Colour, edited-file glyphs match the Files explorer's semantic hues
-   paired with each kind's shape; under Mono and Increased contrast they stay
-   muted ink. */
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="typescript"],
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="document"] {
-  color: var(--octant-palette-blue, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="javascript"] {
-  color: var(--octant-palette-yellow, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="data"],
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="git"] {
-  color: var(--octant-palette-orange, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="style"] {
-  color: var(--octant-palette-purple, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="image"] {
-  color: var(--octant-palette-pink, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="shell"] {
-  color: var(--octant-palette-green, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="package"] {
-  color: var(--octant-palette-red, currentColor);
-}
-
 .checkout-turn-files__path {
   display: flex;
   justify-content: flex-start;

@@ -932,12 +932,7 @@ describe("the side panel's stylesheet", () => {
   it("leaves Browser navigation independent of compact tool headers", () => {
     const rail = dockStylesheet.match(/\.right-utility-dock__tool\s+:is\(([^)]*)\)\s*\{([^}]*)\}/);
     expect(rail).not.toBeNull();
-    for (const toolbar of [
-      ".code-file-explorer__head",
-      ".code-delivery-pane__toolbar",
-
-      ".side-chat__header",
-    ]) {
+    for (const toolbar of [".code-delivery-pane__toolbar", ".side-chat__header"]) {
       expect(rail?.[1]).toContain(toolbar);
     }
     expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);

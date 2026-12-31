@@ -90,6 +90,12 @@ export interface MonacoDebugDecorations {
   readonly stoppedLine?: number;
 }
 
+/** Whole lines, one-based, both ends in the range. */
+export interface MonacoLineRange {
+  readonly start: number;
+  readonly end: number;
+}
+
 export interface MonacoTextSelection {
   readonly text: string;
   readonly startOffset: number;
@@ -116,6 +122,8 @@ export interface MonacoAdapterSession {
   readonly setLanguageMarkers?: (markers: ReadonlyArray<MonacoEditorMarker> | undefined) => void;
   readonly revealRange?: (range: MonacoEditorRange) => void;
   readonly setDebugDecorations?: (decorations: MonacoDebugDecorations) => void;
+  /** Marks in the margin the lines the last commit does not have. */
+  readonly setChangedLines?: (lines: ReadonlyArray<MonacoLineRange>) => void;
 }
 
 export interface MonacoAdapterRuntime {
@@ -223,6 +231,8 @@ export interface MonacoEditorAdapterProps {
   readonly onReadySave?: (save: (() => Promise<void>) | undefined) => void;
   readonly onAddSelectionToThread?: (selection: MonacoTextSelection) => void;
   readonly debugDecorations?: MonacoDebugDecorations;
+  /** See {@link MonacoAdapterSession.setChangedLines}. */
+  readonly changedLines?: ReadonlyArray<MonacoLineRange> | undefined;
   readonly onToggleBreakpoint?: (lineNumber: number) => void;
   readonly readOnly: boolean;
   readonly typography?: EditorTypographyProjection;
@@ -424,6 +434,8 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
         if (reveal !== undefined) mounted.revealRange?.(reveal.range);
         const debug = latestProps.current.debugDecorations;
         if (debug !== undefined) mounted.setDebugDecorations?.(debug);
+        const changed = latestProps.current.changedLines;
+        if (changed !== undefined) mounted.setChangedLines?.(changed);
       })
       .catch(() => {
         if (!disposed) setRuntimeUnavailable(true);
@@ -462,6 +474,9 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
       session.current?.setDebugDecorations?.(props.debugDecorations);
     }
   }, [props.debugDecorations]);
+  useEffect(() => {
+    session.current?.setChangedLines?.(props.changedLines ?? []);
+  }, [props.changedLines]);
 
   return (
     <>

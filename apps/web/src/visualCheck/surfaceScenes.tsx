@@ -131,6 +131,7 @@ import {
   browserFindHostBridge,
   browserLivePageClient,
   FILES_VIEW,
+  OPEN_FILE_PATH,
   filesController,
   filesListingClient,
   REVIEW_PROJECTION,
@@ -1546,7 +1547,10 @@ function TerminalScene() {
   );
 }
 
-/** The checkout's tree beside an open file; the scene opens package.json from the tree. */
+/** The file a reply cited, which the tool opens as it is drawn. */
+const FILES_REQUEST = { file: { path: OPEN_FILE_PATH } };
+
+/** A changed file open beside the checkout's tree, which opens its folders down to it. */
 function FilesScene() {
   return (
     <ToolPane label="Files">
@@ -1558,6 +1562,8 @@ function FilesScene() {
           client: filesListingClient(),
         }}
         onOpenInMainArea={noop}
+        onReviewFile={noop}
+        requestedFile={FILES_REQUEST}
         view={FILES_VIEW}
       />
     </ToolPane>
