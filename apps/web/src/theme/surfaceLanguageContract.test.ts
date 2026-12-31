@@ -94,7 +94,7 @@ describe("surface language", () => {
     }
   });
 
-  it("draws the Artifacts and Automations lists as the one page table", () => {
+  it("draws the Automations list as the one page table", () => {
     expect(read("styles/surface-table.css")).toContain("var(--surface-table-columns)");
     // The table loads with the pages that draw it, not with the window.
     expect(read("styles/surface.css")).not.toContain(".surface-table");
@@ -103,11 +103,6 @@ describe("surface language", () => {
     // hand-drawn copies had three row heights and two label sizes, so a page's
     // own head, row and open button may place themselves and nothing more.
     const pages = [
-      {
-        markup: "artifacts/ArtifactTableRow.tsx",
-        sheet: "styles/artifacts.css",
-        own: [".artifact-table__head", ".artifact-table-row", ".artifact-table-row__open"],
-      },
       {
         markup: "automation/AutomationCenter.tsx",
         sheet: "styles/automation.css",

@@ -1,5 +1,4 @@
 import type { ArtifactSyncStatus as SyncStatus } from "@octant/contracts/artifact-library";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface ArtifactSyncStatusProps {
@@ -14,16 +13,16 @@ export interface ArtifactSyncStatusProps {
 /**
  * What sync has left to resolve for one artifact, under its card.
  *
- * The badge carries the state in words, not colour: "Two versions" until the
- * person keeps one or merges them, and "Deleted on <computer>" while a
- * deletion elsewhere is all that is left. Nothing is shown when it is current.
+ * The state is in words: "Two versions", in the ink of what waits, until the
+ * person keeps one or merges them, and "Deleted on <computer>" while a deletion
+ * elsewhere is all that is left. Nothing is shown when it is current.
  */
 export function ArtifactSyncStatus(props: ArtifactSyncStatusProps) {
   if (props.status === undefined || props.status === "current") return null;
   if (props.status === "two-versions") {
     return (
       <span className="artifact-card__sync">
-        <OctantStatusChip tone="neutral">Two versions</OctantStatusChip>
+        <span className="artifact-card__sync-word">Two versions</span>
         {props.onChoose === undefined ? null : (
           <OctantButton
             aria-label={`Choose between the two versions of ${props.title}`}
@@ -40,9 +39,9 @@ export function ArtifactSyncStatus(props: ArtifactSyncStatusProps) {
   }
   return (
     <span className="artifact-card__sync">
-      <OctantStatusChip tone="neutral">
+      <span className="oct-meta">
         {props.deletedOn === undefined ? "Deleted elsewhere" : `Deleted on ${props.deletedOn}`}
-      </OctantStatusChip>
+      </span>
       {props.onRestore === undefined ? null : (
         <OctantButton
           aria-label={`Restore ${props.title}`}

@@ -23,7 +23,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArtifactCard } from "../artifacts/ArtifactCard";
-import { ArtifactTableRow } from "../artifacts/ArtifactTableRow";
+import { artifactColumns, ArtifactTableRow } from "../artifacts/ArtifactTableRow";
 import { ClaudePageCard } from "../artifacts/ClaudePageCard";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
@@ -98,11 +98,13 @@ export function ArtifactDockList(props: {
   const fromThread = props.threadCanvasIds ?? NO_CANVASES;
   const own = props.entries.filter((entry) => fromThread.has(String(entry.canvasId)));
   const rest = props.entries.filter((entry) => !fromThread.has(String(entry.canvasId)));
+  const columns = { ...artifactColumns(rest), tags: false };
   const rows = (
-    <div className="artifact-table artifact-table--dock">
-      <ul aria-label="In this Project" className="surface-table__rows">
+    <div className="artifact-list__pane">
+      <ul aria-label="In this Project" className="page-list artifact-list">
         {rest.map((entry) => (
           <ArtifactTableRow
+            columns={columns}
             key={String(entry.canvasId)}
             entry={entry}
             observedAt={props.observedAt}

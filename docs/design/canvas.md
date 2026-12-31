@@ -3731,10 +3731,12 @@ in a window that offers it; a paired device shows neither. A window that can
 start nothing shows no New.
 
 An empty library offers those things as start tiles, each with a
-[miniature](#miniatures). File mirroring is offered once an artifact exists, or
-while
-somebody has chosen a mirror for the host or a Project; before that there is
-nothing to copy, and the host's own default folder is not a choice.
+[miniature](#miniatures). File mirroring is one line in the page's foot: what is
+chosen now, and **Configure**, which opens its settings there. It is offered once
+an artifact exists, or while somebody has chosen a mirror for the host or a
+Project; before that there is nothing to copy, and the host's own default folder
+is not a choice. A Project that is no longer mirrored is named there without
+opening anything. **Mirror to a folder** is sent with its folder, never before.
 
 The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
@@ -3746,7 +3748,8 @@ rather than in a tab. A Chat Canvas outside every
 Project opens there too: its tab names the Project as `null`. An open artifact
 has the one bar every Canvas has, with **All artifacts** as the way back, at
 every width. A held Share says why. Its list is the library's List, and keeps
-the name and the sync mark however narrow the dock is.
+the name, the age, who else can open it and the sync state however narrow the
+dock is.
 
 The page opens grouped by Project, because that is how a person comes back to
 their work; **All** is the flat reading, **Shared** the live shares, and **By
@@ -3759,14 +3762,20 @@ name), kind, Project, mode, and tag — travels in the query, and the host
 applies it; a Project filter is a Project question, so an entry that names
 no Project matches none of them.
 
-A card or a row names the artifact, its Project and its tags, and offers adding
-a tag, **Export…** and **Versions…** while it is pointed at or holds focus. The
-preview shows what the artifact holds: figures fill the picture, and a design is
+In the grid the picture is the tile, and under it stand the artifact's name on
+one line, then its kind and when it was edited. A row of the list says the same
+in columns, and a column no artifact on the page fills is left out for every row.
+The Project is named once by its heading, and on the tile or row only where no
+heading names it. An artifact that nobody else can open says nothing about it;
+**Shared**, with its mark, stands there as soon as somebody else can. Its tags
+stand under a tile or in a row's column. Its ⋯ offers adding a tag, **Export…**
+and **Versions…** while it is pointed at or holds focus. The preview shows what the artifact holds: figures fill the picture, and a design is
 drawn as what its frame shows first, its headings in words and its lines,
 buttons, fields and pictures as marks, read from its markup without running it.
 No words in a preview run into others or past what they belong to. A Canvas that
-wears a look is pictured in that look, and a preview never outshines the title
-that names it, also in dark. An artifact the host drew nothing for shows a
+wears a look is pictured in that look, and one that wears none is drawn on the
+window's own paper in the window's inks. A look's light paper is dimmed in a dark
+window, so a preview never outshines the title that names it. An artifact the host drew nothing for shows a
 miniature of its kind. Tags that do not fit are counted, and the count opens
 them all. A search or filter that matches nothing keeps the header, the search
 and the filters, and says so with **Clear search**, or **Clear filters** when

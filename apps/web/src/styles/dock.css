@@ -2037,7 +2037,7 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
 }
 /* A panel is one card wide, so a full picture would push the next one out of
    sight. */
-.dock-artifacts__grid .artifact-card__preview {
+.dock-artifacts__grid .artifact-card__picture {
   aspect-ratio: 2 / 1;
 }
 

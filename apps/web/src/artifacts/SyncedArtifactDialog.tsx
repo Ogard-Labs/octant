@@ -1,3 +1,4 @@
+import { ArtifactPreview } from "./ArtifactPreview";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ArtifactSyncedDetail,
@@ -112,15 +113,7 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
                 {candidates.map((version) => (
                   <li className="synced-artifact__choice" key={String(version.versionId)}>
                     <span aria-hidden="true" className="synced-artifact__preview">
-                      {version.preview === undefined ? (
-                        <span className="artifact-card__preview-fallback">{version.title}</span>
-                      ) : (
-                        // The host's own drawing; the contract refuses script before it travels.
-                        <span
-                          className="artifact-card__preview-svg"
-                          dangerouslySetInnerHTML={{ __html: version.preview.markup }}
-                        />
-                      )}
+                      <ArtifactPreview markup={version.preview?.markup} />
                     </span>
                     <span className="oct-row-label">{version.title}</span>
                     <span className="oct-meta">
@@ -356,14 +349,12 @@ function PublicationChoices(props: {
             {props.versions.find((held) => String(held.versionId) === String(version.versionId))
               ?.preview === undefined ? null : (
               <span aria-hidden="true" className="synced-artifact__preview">
-                <span
-                  className="artifact-card__preview-svg"
-                  dangerouslySetInnerHTML={{
-                    __html:
-                      props.versions.find(
-                        (held) => String(held.versionId) === String(version.versionId),
-                      )?.preview?.markup ?? "",
-                  }}
+                <ArtifactPreview
+                  markup={
+                    props.versions.find(
+                      (held) => String(held.versionId) === String(version.versionId),
+                    )?.preview?.markup
+                  }
                 />
               </span>
             )}
