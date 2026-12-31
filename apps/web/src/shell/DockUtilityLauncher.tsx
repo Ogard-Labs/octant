@@ -58,7 +58,7 @@ export interface DockUtilityLauncherProps {
   readonly onOpen: (surface: RightUtilityDockSurfaceId) => void;
   readonly surfaces: ReadonlyArray<DockUtilityLauncherSurface>;
   readonly references?: ReadonlyArray<DockUtilityLauncherReference> | undefined;
-  /** What is going on in a tool now ("3 open", "running"), said in its row. */
+  /** What is going on in a tool now ("3 open", "Running"), said in its row. */
   readonly states?: DockToolStates;
   readonly trigger?: ReactElement;
   /** The side panel's tabs' tools, first to last: they lead the menu in that order. */

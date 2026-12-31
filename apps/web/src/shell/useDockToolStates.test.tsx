@@ -93,7 +93,7 @@ describe("the launcher's live words", () => {
     const launcher = screen.getByRole("region", { name: "Open a tool" });
     const tool = (name: string) => within(launcher).getByRole("button", { name });
     await waitFor(() => expect(tool("Review 4 files")).toBeVisible());
-    expect(tool("Terminal running")).toBeVisible();
+    expect(tool("Terminal Running")).toBeVisible();
     expect(tool("Tasks 2 open")).toBeVisible();
     expect(tool("Agents 2 working")).toBeVisible();
     // A tool with nothing going on says nothing.
