@@ -2032,8 +2032,10 @@
 
 /* First on its page it has the bar's own line right over it. */
 .settings-view .settings-section-stack > .setgroup:first-child:not(.setfold__body .setgroup),
-.settings-view .settings-section-stack > .settings-card-section:first-child > .setgroup:first-child,
-.settings-view .settings-section-stack > .setpage-empty:first-child {
+.settings-view
+  .settings-section-stack
+  > .settings-card-section:first-child
+  > .setgroup:first-child {
   border-top: 0;
 }
 
@@ -5769,16 +5771,16 @@ html[data-octant-increased-contrast="true"]
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* A page with nothing on it yet (`SettingsEmptyPage`): one tall row between
-   two hairlines with the page's own mark, what the page gives, and its one
-   button. */
+/* A page with nothing on it yet (`SettingsEmptyPage`): one tall row under
+   the bar's own line, with the page's own mark, what the page gives, and its
+   one button. */
 .setpage-empty {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-3);
   padding-block: var(--oct-space-5);
-  border-block: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .setpage-empty__mark {
