@@ -42,7 +42,7 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
  * Text and controls the card must not cover besides the one it points at: the
  * rail's buttons and the account row, which sit where a card beside the foot of
  * the sidebar would otherwise land, and the first words a fresh window shows
- * (the sidebar's "No threads yet" and the start screen's question), which the
+ * (the sidebar's empty line and the start screen's question), which the
  * first two cards covered, and the composer, whose top row the Projects card
  * covered at 900 wide. A notice stands over the card, so the card keeps clear
  * of one: a failure that arrived during the tour covered the card's Close

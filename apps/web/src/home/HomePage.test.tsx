@@ -117,7 +117,6 @@ describe("the Home page", () => {
     );
     expect(sectionOrder()).toEqual([]);
     const quiet = container.querySelector<HTMLElement>(".home-columns[data-quiet]");
-    expect(within(quiet!).getByText("Nothing new right now")).toBeVisible();
     expect(
       within(quiet!).getByText(
         "Threads that need you, work or finish show here, from every Project.",
@@ -137,7 +136,7 @@ describe("the Home page", () => {
         recentWork: { ...homeSources().recentWork, listedInSidebar },
       }),
     });
-    expect(await screen.findByText("Nothing new right now")).toBeVisible();
+    expect(await screen.findByText(/^Threads that need you, work or finish/)).toBeVisible();
     expect(screen.queryByText("Nothing here yet")).toBeNull();
   });
 
