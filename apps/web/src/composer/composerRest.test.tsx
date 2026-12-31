@@ -33,22 +33,26 @@ afterEach(() => {
 function Pane(props: {
   readonly rest?: ComposerRest | undefined;
   readonly composer?: Partial<ThreadComposerProps>;
+  /** The pane without its box. */
+  readonly bare?: boolean;
 }) {
   return (
     <ComposerRestContext.Provider value={props.rest}>
       <section aria-label="Thread">
         <div className="transcript-scroll" data-testid="words" />
         <div data-testid="card" />
-        <ThreadComposer
-          ariaLabel="Message box"
-          input={<textarea aria-label="Message" className="composer-input" />}
-          presentation="follow-up"
-          row={{
-            attach: <button type="button">Attach</button>,
-            actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
-          }}
-          {...props.composer}
-        />
+        {props.bare === true ? null : (
+          <ThreadComposer
+            ariaLabel="Message box"
+            input={<textarea aria-label="Message" className="composer-input" />}
+            presentation="follow-up"
+            row={{
+              attach: <button type="button">Attach</button>,
+              actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
+            }}
+            {...props.composer}
+          />
+        )}
       </section>
       <button type="button">Another thread</button>
     </ComposerRestContext.Provider>
@@ -141,6 +145,14 @@ describe("the words over a box that opens and closes", () => {
     expect(room()).toBe("");
     rerender(<Pane rest={elsewhere} />);
     expect(room()).toBe(`${String(WHOLE - LINE)}px`);
+  });
+
+  it("get the room back when the box itself goes and its pane stays", () => {
+    const { rerender } = render(<Pane rest={elsewhere} />);
+    expect(room()).toBe(`${String(WHOLE - LINE)}px`);
+    rerender(<Pane bare rest={elsewhere} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(room()).toBe("");
   });
 
   it("have the box, and what stands on it, glide to its new place", () => {

@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
 import { OctantAlert } from "../../../ui/base/OctantAlert";
 import { OctantButton } from "../../../ui/base/OctantButton";
+import { useTimestampFormat } from "../../../theme/ThemeSettingsProvider";
+import { formatClockTime } from "../../../theme/timestampFormat";
 import type { HomeReadSources } from "./sources";
 
 type Checkpoint = Extract<PersonalMoveResult, { status: "checkpoints" }>["items"][number];
@@ -17,11 +19,11 @@ export default function ContinueCheckpoint({
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const time = new Date(item.takenAt).toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
+  const time = formatClockTime(
+    item.takenAt,
+    { hour: "2-digit", minute: "2-digit" },
+    useTimestampFormat(),
+  );
   async function start() {
     if (pending) return;
     setPending(true);

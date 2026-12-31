@@ -238,13 +238,13 @@ export function connectLibraryRoomWords({
       return undefined;
     case "low":
       return {
-        title: "Little room left on Octant Connect",
+        title: "Little room left",
         state: "Nearly full",
-        detail: `${connectLibrarySizeWords(Math.max(0, mostBytes - bytes))} is left for your artifacts. After that, new versions wait on the computer that made them.`,
+        detail: `${connectLibrarySizeWords(Math.max(0, mostBytes - bytes))} is left on Octant Connect. After that, new versions wait on the computer that made them.`,
       };
     case "full":
       return {
-        title: "No room left on Octant Connect",
+        title: "No room left",
         state: "Full",
         detail:
           "What does not fit waits on the computer that made it. Delete an artifact from Octant Connect to make room.",

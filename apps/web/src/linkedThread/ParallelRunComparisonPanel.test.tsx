@@ -79,10 +79,10 @@ describe("comparing what parallel attempts produced", () => {
     const outcome = decodeCodeRunOutcome({ ...reviewedRun, changedPaths: paths });
     panel({ comparison: compareParallelRuns([{ threadId: "a", label: "A", outcome }]) });
     expect(screen.queryByText("src/file-6.ts")).toBeNull();
-    screen.getByRole("button", { name: "Show 2 more files" }).focus();
+    screen.getByRole("button", { name: "Show 2 more" }).focus();
     await user.keyboard("{Enter}");
     expect(screen.getByText("src/file-6.ts")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Show fewer files" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Show fewer" })).toHaveFocus();
   });
 
   it("asks before merging into the Project's checkout", async () => {

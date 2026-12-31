@@ -1604,12 +1604,10 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     const hints = Array.from(list.querySelectorAll("kbd")).map((hint) => hint.textContent);
     expect(hints).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7", "⌘8", "⌘9"]);
 
-    await user.click(within(list).getByRole("button", { name: "Show 6 more models" }));
+    await user.click(within(list).getByRole("button", { name: "Show 6 more" }));
     expect(within(list).getAllByRole("option")).toHaveLength(30);
     expect(list.querySelectorAll("kbd")).toHaveLength(9);
-    expect(
-      within(list).queryByRole("button", { name: /Show .* more models?/ }),
-    ).not.toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: /Show .* more/ })).not.toBeInTheDocument();
     await waitFor(() =>
       expect(within(list).getByRole("option", { name: "Model 25" })).toHaveFocus(),
     );
@@ -2025,9 +2023,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     expect(search).toHaveFocus();
     expect(search).toHaveValue("l1");
     // A search lists every match without a fold.
-    expect(
-      within(list).queryByRole("button", { name: /Show .* more models?/ }),
-    ).not.toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: /Show .* more/ })).not.toBeInTheDocument();
   });
 
   it("walks the rows with the arrows and returns to the search field from the first", async () => {
@@ -2073,7 +2069,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       expect(within(before).getByRole("group", { name: "Effort" })).toBeVisible();
       expect(within(before).getByRole("group", { name: "Service tier" })).toBeVisible();
     }
-    await user.click(within(menu).getByRole("button", { name: "Show 6 more models" }));
+    await user.click(within(menu).getByRole("button", { name: "Show 6 more" }));
     expect(settings()).toBe(before);
   });
 });

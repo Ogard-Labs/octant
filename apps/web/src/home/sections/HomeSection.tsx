@@ -20,6 +20,8 @@ import {
 } from "../../checkout/PullRequestActionsMenu";
 import { pullRequestLabel } from "../../checkout/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
+import { useTimestampFormat } from "../../theme/ThemeSettingsProvider";
+import { formatClockTime } from "../../theme/timestampFormat";
 import { useMinuteTick } from "../../polling/useMinuteTick";
 import { ProjectMark, ProjectNamed } from "../../projects/ProjectMark";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
@@ -450,7 +452,9 @@ function todayAt(hour: number): Date {
  */
 function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: HomeWidgetSeries }) {
   const { chart, series } = props;
-  const hourLabel = useMemo(() => new Intl.DateTimeFormat(undefined, { hour: "numeric" }), []);
+  const timestampFormat = useTimestampFormat();
+  const hourLabel = (hour: number) =>
+    formatClockTime(todayAt(hour), { hour: "numeric" }, timestampFormat);
   const currentHour = useMinuteTick().getHours();
   const [focusedHour, setFocusedHour] = useState<number>();
   const values = chart.hours[series];
@@ -482,7 +486,7 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
         {HOURS.map((hour) => {
           const value = values[hour] ?? 0;
           const unit = series === "turns" && value === 1 ? "turn" : SERIES_WORDS[series];
-          const detail = `${hourLabel.format(todayAt(hour))} · ${value} ${unit}`;
+          const detail = `${hourLabel(hour)} · ${value} ${unit}`;
           return (
             <OctantTooltip
               key={hour}
@@ -510,7 +514,7 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
       <div aria-hidden="true" className="home-chart__axis">
         {TICKS.map((hour) => (
           <span className="home-chart__tick" key={hour}>
-            {hourLabel.format(todayAt(hour))}
+            {hourLabel(hour)}
           </span>
         ))}
       </div>
@@ -525,7 +529,7 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
         <tbody>
           {HOURS.map((hour) => (
             <tr key={hour}>
-              <th scope="row">{hourLabel.format(todayAt(hour))}</th>
+              <th scope="row">{hourLabel(hour)}</th>
               <td>{values[hour] ?? 0}</td>
             </tr>
           ))}

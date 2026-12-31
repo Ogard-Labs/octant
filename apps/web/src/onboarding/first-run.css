@@ -202,8 +202,10 @@ html[data-octant-first-run] .welcome {
   margin: 0;
 }
 
+/* The first line stands where a single line does, also when more follow it. */
 .first-run__intro > p:first-child {
   flex: 1 1 0;
+  margin-block: var(--oct-space-1);
 }
 
 .first-run__intro > button {
@@ -589,6 +591,11 @@ html[data-octant-increased-contrast="true"] .first-run__box {
 .first-run__options {
   --oct-settings-row-inset: 0px;
   border-block-end: 1px solid var(--oct-hairline);
+}
+
+/* With nothing to offer here, no line and no gap either. */
+.first-run__options:empty {
+  display: none;
 }
 
 .first-run__options > .first-run__optional {

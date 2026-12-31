@@ -190,7 +190,7 @@ describe("the Groups view", () => {
     expect(region("Pinned").getByText("Pinned priority")).toBeVisible();
     expect(region("Ungrouped").getByText("Loose brainstorm")).toBeVisible();
     // Eight rows, then the rest behind Show more. A working thread stays on its shelf.
-    expect(screen.getByRole("button", { name: "Show more (2)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show 2 more" })).toBeVisible();
     expect(screen.queryByText("Running build")).toBeNull();
 
     const header = screen.getByRole("button", { name: "Collapse Release prep" });

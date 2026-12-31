@@ -19,6 +19,9 @@ export const ComposerRestContext = createContext<ComposerRest | undefined>(undef
 /** The line's own height, as composer-rest.css draws it. */
 const LINE_HEIGHT = 40;
 
+/** On the pane, not the box: the transcript beside the box reads it. */
+const REST_ROOM = "--oct-composer-rest-room";
+
 /**
  * Whether the message box is one line now. It is whole while its pane is the one
  * in use or something in it has the focus, and it changes only once a press has
@@ -34,6 +37,7 @@ export function useComposerRest(
   const [within, setWithin] = useState(false);
   const whole = useRef<number>(undefined);
   const drawn = useRef(false);
+  const pane = useRef<HTMLElement | null>(null);
   const resting = useAfterPress(mayRest && !within, (next) => {
     if (!next) return;
     whole.current = box.current?.offsetHeight;
@@ -52,6 +56,7 @@ export function useComposerRest(
     const first = !drawn.current;
     drawn.current = true;
     if (composer === null || surface === null) return;
+    pane.current = composer.parentElement;
     if (resting) {
       const prompt = surface.querySelector<HTMLElement>(".composer-input");
       if (prompt !== null) prompt.scrollTop = 0;
@@ -70,6 +75,8 @@ export function useComposerRest(
     giveRoom(composer, 0);
     settle(composer, surface.offsetHeight - LINE_HEIGHT);
   }, [box, frame, resting]);
+  // The room stands on the pane, which can outlive this box.
+  useLayoutEffect(() => () => void pane.current?.style.removeProperty(REST_ROOM), []);
   return {
     resting,
     onFocus: () => {
@@ -86,8 +93,8 @@ export function useComposerRest(
 function giveRoom(composer: HTMLElement | null, room: number): void {
   const thread = composer?.parentElement;
   if (thread === null || thread === undefined) return;
-  if (room > 0) thread.style.setProperty("--oct-composer-rest-room", `${String(room)}px`);
-  else thread.style.removeProperty("--oct-composer-rest-room");
+  if (room > 0) thread.style.setProperty(REST_ROOM, `${String(room)}px`);
+  else thread.style.removeProperty(REST_ROOM);
 }
 
 /** Moves the box, and whatever stands on it, to its new place from where it stood. */

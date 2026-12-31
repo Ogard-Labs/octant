@@ -37,6 +37,8 @@ function listen(): void {
   );
   window.addEventListener("pointerup", () => endPress(CLICK_WAIT_MS), true);
   window.addEventListener("pointercancel", () => endPress(0), true);
+  // A context menu takes the pointer: its pointerup may never reach the page.
+  window.addEventListener("contextmenu", () => pressed && endPress(CLICK_WAIT_MS), true);
   // The click ends the press: whatever it does has been done by the next task.
   window.addEventListener(
     "click",

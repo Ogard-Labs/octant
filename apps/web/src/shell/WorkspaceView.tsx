@@ -1002,6 +1002,8 @@ export interface WorkspaceViewProps {
   readonly onOpenImageSettings?: () => void;
   /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
   readonly onOpenConnectorSettings?: () => void;
+  /** Opens Settings where public links to artifacts are turned on. */
+  readonly onOpenPublicLinkSettings?: () => void;
   readonly onOpenSettings?: () => void;
   /** Opens Settings on the Orchestration section when available. */
   readonly onOpenOrchestrationSettings?: () => void;
@@ -3710,6 +3712,7 @@ function renderNonCodeTab(
           {...(props.onOpenSettings === undefined
             ? {}
             : { onOpenConnectSettings: props.onOpenSettings })}
+          onOpenPublicLinkSettings={props.onOpenPublicLinkSettings}
           {...(props.imageGenerationClient === undefined
             ? {}
             : { imageResults: props.imageGenerationClient })}

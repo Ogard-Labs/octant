@@ -327,6 +327,8 @@ export interface CanvasWorkspaceTabProps {
   readonly connectHub?: HubAdministrationBridge | undefined;
   /** Opens Settings › Computers & devices › Octant Connect. */
   readonly onOpenConnectSettings?: (() => void) | undefined;
+  /** Opens Settings › Computers & devices › Public links. */
+  readonly onOpenPublicLinkSettings?: (() => void) | undefined;
   /**
    * The pictures the Canvas's thread generated, which `/` in the text editor
    * may place as an image block. Absent, the editor offers no picture.
@@ -3729,6 +3731,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         canvasId={props.tab.canvasId}
         headSequence={headSequence}
         onList={publicShares}
+        onOpenSettings={props.onOpenPublicLinkSettings}
         {...(props.client.revokePublicShare === undefined
           ? {}
           : { onRevoke: props.client.revokePublicShare })}
@@ -5012,6 +5015,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 {...(updateLink === undefined ? {} : { updateLink })}
                 {...(exportTarget === undefined ? {} : { startTarget: exportTarget })}
                 publicLinks={publicShares !== undefined}
+                onOpenPublicLinkSettings={props.onOpenPublicLinkSettings}
                 offers={exportOffers}
                 refreshing={exportRefresh === "loading"}
                 {...(exportRefresh === "failed"

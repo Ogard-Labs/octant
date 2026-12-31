@@ -127,6 +127,19 @@ it("keeps the current model separate from the access button and preserves the fi
   expect(options.onPressModel).toHaveBeenCalledOnce();
 });
 
+it("draws Stop as a quiet tile in Send's place, the same size and with its own action", async () => {
+  const onStop = vi.fn();
+  await draw({ busy: true, onChangeText: vi.fn(), onStop, onSubmit: vi.fn(), value: "" });
+  const stop = host.querySelector<HTMLElement>('[data-testid="mobile-composer-stop"]');
+  expect(host.querySelector('[data-testid="mobile-composer-send"]')).toBeNull();
+  const look = getComputedStyle(stop!);
+  expect([look.width, look.height]).toEqual(["34px", "34px"]);
+  // A fill seen through, not the solid one Send wears.
+  expect(look.backgroundColor).toMatch(/^rgba\(.*,\s*0\.08\d*\)$/u);
+  act(() => stop!.click());
+  expect(onStop).toHaveBeenCalledOnce();
+});
+
 it("leaves room above the keys for a long draft, keeps Queue and Stop separate and restores the draft height", async () => {
   const options = {
     value: "A long message\n".repeat(12),

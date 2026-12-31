@@ -41,6 +41,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { publicLinkEnds } from "./publicLinkEnds";
+import { PublicLinksOff } from "./PublicLinksOff";
 import type { CanvasExportFolderState } from "./useCanvasExportFolder";
 import "../styles/canvas.css";
 
@@ -73,6 +74,8 @@ export interface CanvasExportPanelProps {
   readonly startTarget?: string;
   /** Whether this host can publish links at all, so a missing Public link means it is off. */
   readonly publicLinks?: boolean;
+  /** Opens Settings where public links are turned on. */
+  readonly onOpenPublicLinkSettings?: (() => void) | undefined;
   /** An Update from Share may replace only this public link. */
   readonly updateLink?: string;
   /** Closes the dialog without exporting; absent, the form offers no Cancel. */
@@ -757,8 +760,7 @@ function ExportForm(props: CanvasExportPanelProps) {
               frames === undefined &&
               !targets.some((target) => String(target.targetId) === "public-link") ? (
                 <p className="artifact-panel__note" data-testid="canvas-export-no-public-link">
-                  Public links are off. Turn them on in Settings › Computers &amp; devices › Public
-                  links.
+                  <PublicLinksOff mayTurnOn onOpenSettings={props.onOpenPublicLinkSettings} />
                 </p>
               ) : null}
               {/* The menu names every destination; under it stand only the ones

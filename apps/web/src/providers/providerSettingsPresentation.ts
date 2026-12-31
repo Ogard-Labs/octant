@@ -16,7 +16,7 @@ import {
 import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { isAcpAgentInstance } from "@octant/domain";
 import { thisComputerName } from "../platform";
-import { interfaceLocale } from "../theme/interfaceLocale";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export const capabilityLabels: ReadonlyArray<
   readonly [
@@ -138,11 +138,6 @@ export function ownReviewerLabel(
   if (capabilities.harnessAutoReview !== "unsupported") return undefined;
   return "None. Octant Shield reviews at Auto.";
 }
-
-export const probeTimestampFormatter = new Intl.DateTimeFormat(interfaceLocale, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 export function readinessLabel(value: ProviderObservedState["readiness"]): string {
   return value === "unauthenticated" ? "Authentication required" : titleCase(value);
@@ -474,7 +469,7 @@ export function providerProcessFailureSummary(
 }
 
 export function formatProbeTimestamp(value: string): string {
-  return probeTimestampFormatter.format(new Date(value));
+  return absoluteTimeFormatter.format(new Date(value));
 }
 
 /** Whether the latest scan found this instance's own runtime on the host. */

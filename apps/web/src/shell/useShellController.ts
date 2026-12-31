@@ -331,10 +331,14 @@ export function useShellController(options: ShellControllerOptions) {
   const requestGeneration = useRef(0);
   const bootstrapTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const committedShell = useRef<AuthoritativeShell | undefined>(undefined);
-  /** The pane whose activation is on its way to the host, with the answer to come. */
-  const askedPane = useRef<{ readonly paneId: string; readonly answer: Promise<boolean> }>(
-    undefined,
-  );
+  /**
+   * The last change on its way to the host that can move the pane in use, with the
+   * answer to come. It names the pane only where the person asked for that pane.
+   */
+  const askedPane = useRef<{
+    readonly paneId: string | undefined;
+    readonly answer: Promise<boolean>;
+  }>(undefined);
   const mutationQueue = useRef<Promise<void>>(settledMutationQueue);
   const activeLoad = useRef<Promise<void> | undefined>(undefined);
   const mounted = useRef(true);
@@ -573,6 +577,15 @@ export function useShellController(options: ShellControllerOptions) {
       () => undefined,
     );
     if (mutation.kind === "workspace") {
+      const asked = {
+        paneId:
+          mutation.intent.kind === "activate-pane" ? String(mutation.intent.paneId) : undefined,
+        answer: queued,
+      };
+      askedPane.current = asked;
+      void mutationQueue.current.then(() => {
+        if (askedPane.current === asked) askedPane.current = undefined;
+      });
       setPaneChanges((count) => count + 1);
       void mutationQueue.current.then(() => setPaneChanges((count) => count - 1));
     }
@@ -1190,14 +1203,9 @@ export function useShellController(options: ShellControllerOptions) {
       return true;
     }
     markInteraction("renderer", "pane-activation-requested");
-    const answer = enqueueMutation({
+    const committed = await enqueueMutation({
       kind: "workspace",
       intent: { kind: "activate-pane", paneId },
-    });
-    const request = { paneId: String(paneId), answer };
-    askedPane.current = request;
-    const committed = await answer.finally(() => {
-      if (askedPane.current === request) askedPane.current = undefined;
     });
     if (committed) markInteractionAfterPaint("pane-activation");
     return committed;

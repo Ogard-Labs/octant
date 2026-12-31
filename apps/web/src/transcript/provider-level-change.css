@@ -2,19 +2,92 @@
    well as a gated call, and scrolls inside the card past a few screens of
    text, so the answer buttons stay in reach.
    It takes keyboard focus to scroll, and wears the shared focus edge. */
-.provider-level-change__plan {
+.provider-level-change__well {
+  position: relative;
   flex: 1 1 100%;
   min-width: 0;
-  max-height: 18rem;
-  margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  overflow: auto;
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fill-3);
+}
+
+/* Its line keeps its room at the plan's end, so reaching it moves nothing. */
+.provider-level-change__more {
+  height: var(--oct-space-6);
+  margin: 0;
+  padding-inline: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-space-6);
+}
+
+.provider-level-change__more:empty {
+  border-top-color: transparent;
+}
+
+/* Copy stands over the well's corner, in room the text leaves free, so it
+   stays in reach while the plan scrolls. */
+.provider-level-change__well > .approval-row__well-copy {
+  position: absolute;
+  inset-block-start: calc(var(--oct-space-3) - 2px);
+  inset-inline-end: var(--oct-space-2);
+}
+
+.provider-level-change__plan {
+  box-sizing: border-box;
+  max-height: 18rem;
+  padding: var(--oct-space-3);
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-3));
+  overflow: auto;
+  border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
+  user-select: text;
+}
+
+/* The field for what should change stands whole under a shorter plan. */
+.provider-level-change__well:has(+ .provider-approval__decline-reason)
+  > .provider-level-change__plan {
+  max-height: 12rem;
+}
+
+/* Where a drawing would leave something out, the plan stands as it was written. */
+.provider-level-change__plan[data-as-written="true"] {
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-detail);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The card is smaller than the transcript, so its document takes the interface's
+   row size, and a heading is a label over its part, not a title. */
+.provider-level-change__plan > .thread-rich-text {
+  --oct-transcript-font-size: var(--oct-text-sm);
+  --oct-text-reply-h1: var(--oct-text-sm);
+  --oct-text-reply-h2: var(--oct-text-sm);
+  --oct-text-reply-h3: var(--oct-text-sm);
+  gap: var(--oct-space-2);
+}
+
+/* Nothing in a plan may stand outside what can be read, so code and tables
+   break inside the card instead of scrolling sideways. */
+.provider-level-change__plan :is(.code-block__pre, .code-block__pre code) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.provider-level-change__plan :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+.provider-level-change__plan .code-block__language {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.provider-level-change__plan hr {
+  width: 100%;
+  margin: var(--oct-space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--oct-hairline);
 }
