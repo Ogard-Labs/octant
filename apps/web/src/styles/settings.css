@@ -2032,7 +2032,10 @@
 
 /* First on its page it has the bar's own line right over it. */
 .settings-view .settings-section-stack > .setgroup:first-child:not(.setfold__body .setgroup),
-.settings-view .settings-section-stack > .settings-card-section:first-child > .setgroup:first-child {
+.settings-view
+  .settings-section-stack
+  > .settings-card-section:first-child
+  > .setgroup:first-child {
   border-top: 0;
 }
 
