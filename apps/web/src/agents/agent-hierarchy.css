@@ -594,6 +594,11 @@
   min-width: 0;
 }
 
+/* The way to the asker starts on the line's own edge where it wraps. */
+.child-requests__asker > button {
+  padding-inline: 0;
+}
+
 /* Over a question card the lines start where the card's words do. */
 .child-requests > :is(.child-requests__asker, .oct-meta) {
   padding-inline: var(--oct-space-4);

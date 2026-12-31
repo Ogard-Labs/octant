@@ -19,6 +19,7 @@ import { checkoutDebugThreadKey, CodeDebugWindowState } from "../debug/codeDebug
 import { RunDebugPanel } from "../debug/RunDebugPanel";
 import { VitalsView } from "../dockModules/VitalsModule";
 import { ThreadTaskBoard } from "../dockModules/ThreadTaskBoard";
+import { DockBarContext, type DockBarHost } from "../shell/dockBarControls";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { drawn } from "./surfaceScenes";
 import { VISUAL_NOW } from "./fixtures";
@@ -253,6 +254,8 @@ const checkoutLine = (path: string, line: number) => ({
   column: 1,
 });
 
+const DOCK_BAR: DockBarHost = { placement: "side", set: noop };
+
 function Debug(props: { readonly paused: boolean }) {
   const key = checkoutDebugThreadKey(String(THREAD), String(CHECKOUT));
   const store = new CodeDebugWindowState();
@@ -261,14 +264,17 @@ function Debug(props: { readonly paused: boolean }) {
     store.setSession(key, { sessionId: decodeCodeDebugSessionId(id(21)), name: ORDER_PAGE.name });
   }
   return (
-    <RunDebugPanel
-      checkoutId={CHECKOUT}
-      client={DEBUG_CLIENT}
-      onOpenFile={noop}
-      pollMs={{ running: 60_000, stopped: 60_000 }}
-      store={store}
-      threadId={THREAD}
-    />
+    // The side panel's own bar holds the tool's name and its buttons, as in the app.
+    <DockBarContext.Provider value={DOCK_BAR}>
+      <RunDebugPanel
+        checkoutId={CHECKOUT}
+        client={DEBUG_CLIENT}
+        onOpenFile={noop}
+        pollMs={{ running: 60_000, stopped: 60_000 }}
+        store={store}
+        threadId={THREAD}
+      />
+    </DockBarContext.Provider>
   );
 }
 

@@ -10,7 +10,7 @@ import {
 import { SubagentStatusIcon, subagentRoleWord, subagentStatusWord } from "./subagentStatus";
 import { subagentLatestLine, subagentModelLabel, subagentName } from "./threadSubagents";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Bot, Square } from "../ui/icons";
+import { Bot, Stop } from "../ui/icons";
 import "./agent-list-row.css";
 
 /** "3 working, 2 waiting, 1 finished": how a thread's agents stand, over their rows. */
@@ -162,7 +162,7 @@ export function AgentListRow(props: {
           type="button"
           variant="ghost"
         >
-          <Square aria-hidden="true" size={12} />
+          <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantButton>
       )}
     </div>

@@ -502,7 +502,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             <ul className="tool-rows">
               {reading.passedFiles.map((file) => (
                 <li className="tool-row" key={file.file}>
-                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <StatusMark state={{ glyph: "check-circle", tone: "positive" }} />
                   <span className="tool-row__name" title={file.file}>
                     {file.file}
                   </span>
@@ -527,7 +527,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             <ul className="tool-rows">
               {reading.passedTests.map((test, index) => (
                 <li className="tool-row" key={`${String(index)}:${test.name}`}>
-                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <StatusMark state={{ glyph: "check-circle", tone: "positive" }} />
                   <span className="tool-row__name" title={test.name}>
                     {test.name}
                   </span>
@@ -643,7 +643,7 @@ function outcomeMark(
 ): Pick<StatusPresentation, "glyph" | "tone"> | undefined {
   if (result?.state === "failed") return { glyph: "x-circle", tone: "negative" };
   if (result?.state !== "completed") return undefined;
-  if (result.verdict === "passed") return { glyph: "check", tone: "positive" };
+  if (result.verdict === "passed") return { glyph: "check-circle", tone: "positive" };
   return result.verdict === "failed" ? { glyph: "x-circle", tone: "negative" } : undefined;
 }
 

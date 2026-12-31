@@ -24,8 +24,9 @@
   text-overflow: ellipsis;
 }
 
-/* The Terminal's folder line is its foot, set off from the output by a hairline. */
-.right-utility-dock .terminal-status {
+/* The Terminal's folder line is its foot, set off from the output by a hairline.
+   With no folder to name there is no foot, and no line over an empty strip. */
+.right-utility-dock .terminal-status:has(> .terminal-status__folder) {
   padding-top: var(--oct-space-1);
   border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
 }

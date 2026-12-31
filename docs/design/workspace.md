@@ -1032,7 +1032,8 @@ where a coordinator and its workers appear.
   **Idle** (nothing runs and nothing is new, or its latest turn met a usage
   limit), **In review** (a pull request of its own is still open) and
   **Settled** (folded). A closed or merged pull request alone does not put a
-  worker in Settled, and stays visible on the row. A group with no worker is not
+  worker in Settled, and stays visible on the row. A group opens with the heading
+  bar a tool's parts have, its count after its name. A group with no worker is not
   drawn. Each row has the title, the model (with the same fallback or chosen
   note as the Agents dock's worker row), the [review
   flow](coordinator-threads.md#a-workers-review-flow) it was started with when
@@ -4160,7 +4161,8 @@ activity and can be stopped. Opening Navigator is what creates the conversation,
 if the host has none, and puts it on the configured model; the composer names
 that model and offers no other, and **Change model** opens the setting. Its head
 holds its chosen avatar, which opens the Avatar setting, its name, read replies
-aloud, Change model and Close, and the caret starts in the composer. Closed, the
+aloud, Change model and Close, and the caret starts in the composer. It stands in
+the window's top row as a thread's does, before the first message too. Closed, the
 main workspace surface only hides: its conversation keeps following a reply
 still on its way, and it opens again where it was, the draft in its composer
 included. The thread menu is not offered, because Navigator's conversation is

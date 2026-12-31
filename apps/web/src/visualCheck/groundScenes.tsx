@@ -15,6 +15,7 @@ import {
 import type { ReactNode } from "react";
 import { AgentsCenter } from "../agents/AgentsCenter";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { holdThreadEnvironmentCardHost } from "../shell/environmentCardHost";
 import { FloatingEnvironment } from "../shell/FloatingEnvironment";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
@@ -550,29 +551,33 @@ function Column(props: {
   readonly environment: ReactNode;
 }) {
   if (props.ground.column === "thread") {
-    // The dock is the workspace layer's second column, beside the panes.
+    // Environment stands inside the thread's pane, so both share the thread's veil.
     return (
-      <>
-        <div className="primary-workspace-layer">
-          <main className="workspace">
-            <div className="workspace-root">
-              <section
-                aria-label="Workspace pane: Fix composer focus after send"
-                className="workspace-pane"
-                data-active="true"
-                data-focused="false"
-                data-header="false"
-                data-surface-kind={THREAD_PANE_KIND}
-              >
-                <div className="workspace-pane__panel">{props.thread}</div>
-              </section>
-            </div>
-          </main>
-        </div>
-        {props.ground.environment === true ? (
-          <FloatingEnvironment onClose={noop}>{props.environment}</FloatingEnvironment>
-        ) : null}
-      </>
+      <div className="primary-workspace-layer">
+        <main className="workspace">
+          <div className="workspace-root">
+            <section
+              aria-label="Workspace pane: Fix composer focus after send"
+              className="workspace-pane"
+              data-active="true"
+              data-focused="false"
+              data-header="false"
+              data-surface-kind={THREAD_PANE_KIND}
+            >
+              <div className="workspace-pane__panel">{props.thread}</div>
+              {props.ground.environment === true ? (
+                <>
+                  <div
+                    className="workspace-pane__environment"
+                    ref={holdThreadEnvironmentCardHost}
+                  />
+                  <FloatingEnvironment onClose={noop}>{props.environment}</FloatingEnvironment>
+                </>
+              ) : null}
+            </section>
+          </div>
+        </main>
+      </div>
     );
   }
   const starts = props.resolved.kind !== "none" && props.resolved.scope === "welcome";

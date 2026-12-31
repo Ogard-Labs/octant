@@ -70,18 +70,17 @@
   display: flex;
   flex: 0 0 320px;
   flex-direction: column;
-  gap: var(--oct-space-8);
+  gap: var(--oct-space-5);
   width: 320px;
   min-width: 0;
   min-height: 0;
-  padding: var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-space-4);
   overflow-y: auto;
   border-inline-start: 1px solid var(--oct-hairline);
   background: var(--oct-bg);
-}
 
-.coordinator-workers-panel[data-view="graph"] {
-  gap: var(--oct-space-6);
+  /* Its heading bars stand as far from the panel's edge as every tool's do. */
+  --oct-surface-row-out: var(--oct-space-2);
 }
 
 /* Full-pane Workers -> Graph fills the pane while keeping the conversation
@@ -125,9 +124,9 @@
 
 .coordinator-workers-panel__header h2 {
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
 }
 
 .coordinator-workers-panel__empty {
@@ -141,20 +140,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
   min-width: 0;
-}
-
-.coordinator-workers-panel__section h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  margin: 0;
-  padding-bottom: var(--oct-space-1);
-  border-bottom: 1px solid var(--oct-hairline);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-type-meta);
-  font-weight: var(--oct-weight-medium);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--oct-leading-body);
 }
 
 .coordinator-workers-panel__section ul {

@@ -345,7 +345,7 @@
   .page-list
     > li:is(:hover, :focus-within, [data-selected="true"], :has([aria-busy="true"]))
     .page-row:has(> :is(.settle-thread, .page-row__actions--quiet))
-    .page-row__meta {
+    .page-row__meta:not(.artifact-row__kind) {
     opacity: 0;
   }
 }

@@ -78,6 +78,7 @@ import {
   Plus,
   RefreshCw,
   Square,
+  Stop,
   Terminal,
   Type,
   RotateCcw,
@@ -2371,7 +2372,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           personRecording
             ? {
                 disabled: capturing,
-                icon: <Square aria-hidden="true" size={16} />,
+                icon: <Stop aria-hidden="true" size={16} weight="fill" />,
                 label: stopRecordingLabel,
                 value: "record-stop",
               }
@@ -2933,7 +2934,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             }
             type="button"
           >
-            <Square aria-hidden="true" size={16} />
+            <Stop aria-hidden="true" size={16} weight="fill" />
           </OctantIconButton>
         )}
         {!showsTrailing("status") ? null : (

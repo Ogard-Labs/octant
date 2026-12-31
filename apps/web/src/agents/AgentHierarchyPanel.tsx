@@ -160,6 +160,12 @@ export function AgentHierarchyPanel(props: {
       : [],
   );
   const asking = rows.filter(subagentWaitsOnPerson).length;
+  // The note says who waits on the person, so the count leaves them out.
+  const waitingElsewhere = Math.max(0, itemCount(sections.waiting) - asking);
+  const askingWords =
+    asking === 1 ? "1 is waiting for you" : `${String(asking)} are waiting for you`;
+  const othersToCount =
+    itemCount(sections.working) + waitingElsewhere + itemCount(sections.finished) > 0;
   const viewSwitch =
     hosted !== undefined || onViewChange === undefined || !anythingToArrange ? undefined : (
       <OctantToggleGroup<AgentHierarchyView>
@@ -187,18 +193,16 @@ export function AgentHierarchyPanel(props: {
       {rows.length > 0 ? (
         <ToolHead
           actions={viewSwitch}
-          title={agentCounts({
-            working: itemCount(sections.working),
-            waiting: itemCount(sections.waiting),
-            finished: itemCount(sections.finished),
-          })}
-          {...(asking === 0
-            ? {}
-            : {
-                note:
-                  asking === 1 ? "1 is waiting for you" : `${String(asking)} are waiting for you`,
-                noteTone: "held" as const,
-              })}
+          title={
+            asking > 0 && !othersToCount
+              ? askingWords
+              : agentCounts({
+                  working: itemCount(sections.working),
+                  waiting: waitingElsewhere,
+                  finished: itemCount(sections.finished),
+                })
+          }
+          {...(asking > 0 && othersToCount ? { note: askingWords, noteTone: "held" as const } : {})}
         />
       ) : viewSwitch === undefined ? null : (
         <ToolHead actions={viewSwitch} title={workersHeadline(workers)} />
