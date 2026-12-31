@@ -473,7 +473,10 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                           {pictureSource === undefined ? null : (
                             <CanvasPictureThumb read={pictureSource.read} source={entry} />
                           )}
-                          <span className="canvas-generator__picture-name">
+                          <span
+                            className="canvas-generator__picture-name"
+                            title={pictureLabel(entry)}
+                          >
                             {pictureLabel(entry)}
                           </span>
                           {entry.projectName === undefined ? null : (

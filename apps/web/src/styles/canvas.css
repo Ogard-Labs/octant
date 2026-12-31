@@ -3451,10 +3451,22 @@
   flex: none;
 }
 
-/* The parts chosen are the box's facts and stand on one ground each; the
-   picker that adds another stays quiet beside them. */
-.canvas-comments__targets > span[aria-hidden] + span > button {
+/* The parts chosen are the box's facts and stand on one ground each, in one
+   shape whether the part is picked again or taken off; the picker that adds
+   another has that shape and a quieter ground. */
+.canvas-comments__targets > span[aria-hidden] + span > button,
+.canvas-comments__part,
+.canvas-comments__targets .canvas-comments__add-part {
   min-width: 0;
+  min-height: 24px;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-1) 0 var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+}
+
+.canvas-comments__targets > span[aria-hidden] + span > button,
+.canvas-comments__part {
   background: var(--octant-control);
   color: var(--oct-fg);
 }
@@ -3466,12 +3478,7 @@
 
 .canvas-comments__part {
   display: flex;
-  min-width: 0;
   align-items: center;
-  padding-inline-start: var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-control);
-  color: var(--oct-fg);
 }
 
 .canvas-comments__submit {
@@ -3987,11 +3994,17 @@
     top: calc(159.5px - var(--oct-space-2));
     right: var(--oct-space-2);
     transform: translateY(-100%);
-    padding: 2px;
+    gap: 0;
     border: 1px solid var(--oct-border);
     border-radius: var(--oct-radius-md);
     background: var(--oct-surface);
     transition: opacity var(--oct-motion-fast) ease;
+  }
+
+  /* A tool fills the plate to its edge, so the ground it takes under the
+     pointer is the plate itself and never a second box inside it. */
+  .canvas-deck__tools > button {
+    border-radius: calc(var(--oct-radius-md) - 1px);
   }
 
   .canvas-deck__slide:not(:hover, :focus-within)
@@ -4891,7 +4904,8 @@
   fill: var(--oct-muted);
   font-size: var(--oct-text-xs);
   stroke: var(--oct-bg);
-  stroke-width: 3;
+  stroke-width: 6;
+  stroke-linejoin: round;
   paint-order: stroke;
 }
 
@@ -6300,12 +6314,15 @@
   gap: var(--oct-space-2);
 }
 
+/* A notice has no box of its own, so it starts at the changes' edge. */
 .canvas-suggestion-review__message {
   margin: var(--oct-space-2) 0 0;
+  padding-inline: 0;
 }
 
 .canvas-suggestion-review__replaced {
   margin: 0 0 var(--oct-space-2);
+  padding-inline: 0;
 }
 
 .canvas-suggestion-review__count {

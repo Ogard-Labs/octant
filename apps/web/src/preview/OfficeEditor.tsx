@@ -189,10 +189,10 @@ export function OfficeEditorScope(props: {
 function FileText(props: { readonly label: string; readonly text: string }) {
   return (
     <OctantField>
-      <p className="oct-meta">{props.label}</p>
+      <p className="oct-meta font-medium">{props.label}</p>
       <p
         aria-label={props.label}
-        className="document-text-well max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere"
+        className="document-text-well document-text-well--field max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere"
         role="region"
         tabIndex={0}
       >
@@ -442,7 +442,7 @@ function ReviewOfficeEdit({
             <FileText label="Original" text={field.value} />
             {current !== undefined && <FileText label="Current file" text={current} />}
             <OctantField>
-              <OctantFieldLabel className="oct-meta font-normal" htmlFor={fieldId}>
+              <OctantFieldLabel className="oct-meta" htmlFor={fieldId}>
                 Proposed change
               </OctantFieldLabel>
               <OctantTextarea
