@@ -23,7 +23,6 @@ import {
 import { PageSection } from "../surface/PageSection";
 import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
 import { StatusMark } from "../ui/StatusMark";
-import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
@@ -109,7 +108,6 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
       ) : (
         <div className="surface-page-empty">
           <OctantEmpty
-            icon={<Bot size={24} />}
             layout="line"
             title={
               notes.length === 0

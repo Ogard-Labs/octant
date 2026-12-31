@@ -20,16 +20,7 @@ import type {
   GithubIssueStateFilter,
   GithubRepositoryRow,
 } from "@octant/contracts";
-import {
-  Check,
-  ChevronDown,
-  CircleCheck,
-  Issue,
-  CircleSlash,
-  Folder,
-  Layers,
-  Search,
-} from "../ui/icons";
+import { Check, ChevronDown, CircleCheck, Issue, CircleSlash, Layers, Search } from "../ui/icons";
 import "../checkout/pull-request-page.css";
 import { GitHubRepositoryPicker } from "../checkout/GitHubRepositoryPicker";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
@@ -810,7 +801,6 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             </OctantButton>
           }
           detail="Repositories your threads have used appear here."
-          icon={<Folder size={24} />}
           layout="line"
           title="Choose a repository to read its issues"
         />
@@ -880,7 +870,6 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                       ? "Issues opened in this repository are listed here."
                       : "Issues opened in the repositories you work in are listed here."
                   }
-                  icon={<Issue size={24} />}
                   layout="line"
                   title={
                     stateFilter === "open"

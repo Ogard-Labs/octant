@@ -268,20 +268,15 @@
 .endpoint-mark {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-bg);
+  width: 24px;
+  height: 24px;
   color: var(--oct-fg-2);
 }
 
-/* In a flow that asks which kind, the mark stands plain beside its name. */
+/* In a flow that asks which kind, the mark is as wide as its drawing. */
 .endpoint-flow .endpoint-mark {
   width: auto;
   height: auto;
-  border: 0;
-  background: none;
 }
 
 .endpoint-row__text {

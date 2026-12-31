@@ -118,10 +118,14 @@
   min-width: 0;
   gap: var(--oct-space-1);
   padding-block: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-hairline);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   overflow-wrap: anywhere;
+}
+
+/* The line parts the notice from what follows it, so it needs something to follow. */
+.pr-page__sign-in:not(:last-child) {
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .pr-page__sign-in-head {

@@ -7,7 +7,6 @@ import { PageSection } from "../surface/PageSection";
 import { threadBoardGroupLabel, threadBoardGroupNote } from "../threadBoard/threadBoardGrouping";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { Bot } from "../ui/icons";
 import { ActiveWorkRowItem, type ActiveWorkViewProps } from "./ActiveWorkView";
 import {
   activeWorkAsk,
@@ -127,11 +126,7 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
     return (
       <section aria-label="Active work" className="active-work-digest active-work-digest--whole">
         {parts.length > 0 || asking ? null : (
-          <OctantEmpty
-            icon={<Bot size={24} />}
-            layout="line"
-            title="Nothing is running and nothing waits for you"
-          />
+          <OctantEmpty layout="line" title="Nothing is running and nothing waits for you" />
         )}
         {parts.map(({ group, rows }, index) => (
           <PageSection

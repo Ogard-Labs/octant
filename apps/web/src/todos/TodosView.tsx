@@ -19,7 +19,6 @@ import {
   CircleSlash,
   Ellipsis,
   Pencil,
-  SquareCheck,
   Trash2,
   Undo2,
 } from "../ui/icons";
@@ -389,7 +388,7 @@ export function TodosView(props: TodosPageProps) {
           // to suggest the line stands where the list would, and that part under it.
           suggestions === null ? (
             <div className="surface-page-empty">
-              <OctantEmpty icon={<SquareCheck size={24} />} layout="line" title="No to-dos yet" />
+              <OctantEmpty layout="line" title="No to-dos yet" />
             </div>
           ) : (
             <p className="todos-page__note" role="status">

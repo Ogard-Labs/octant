@@ -170,9 +170,15 @@
 .diagnostics-dashboard__change .cmetric-delta {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
   color: var(--oct-fg);
+  font-family: inherit;
+  font-size: inherit;
   font-variant-numeric: tabular-nums;
+}
+
+/* The number carries its sign, so an arrow would say the same thing twice. */
+.diagnostics-dashboard__change .cmetric-delta > svg {
+  display: none;
 }
 
 .diagnostics-dashboard__change .cmetric-delta.bad {
