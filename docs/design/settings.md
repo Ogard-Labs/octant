@@ -125,8 +125,9 @@ narrower Settings the search and the page's tabs do its work.
 
 Every page is drawn one way. It has one title size and no line under the title
 that explains the page; only a page of another computer's settings says there
-whose they are. A section is a heading and its rows, closed by one line, with
-32px to the next. At the default interface size a field, menu, choice or button
+whose they are. A section is a heading and its rows with room between them and no
+line, and 40px to the next (maintainer decision, 2026-12-31). The lines come back
+with increased contrast and forced colors. At the default interface size a field, menu, choice or button
 is 32px high (the long lists of keys and limits keep 28px) and a switch is 34 by
 20px. A select's list hangs from the select's end, so the controls' edge holds,
 and is as wide as its longest choice and never narrower than the select; a list
@@ -2107,7 +2108,7 @@ supports it. Its sources are named for what a person reads: **Spending** is the
 providers' own history on this computer, with cost. **Requests** shows the
 requests and tokens Octant counted itself. **Turn health** shows how turns went.
 In Settings the three are tabs in the page's bar, with the tab's own tools at
-its end, and each opens on its figures in columns parted by hairlines, on an
+its end, and each opens on its figures in columns parted by room, on an
 880px column. The last column holds what is
 left of the plan where a provider has reported it: the account closest to
 running out, a meter for each window, from the reading the app already has.

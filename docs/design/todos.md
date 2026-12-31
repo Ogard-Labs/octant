@@ -255,8 +255,8 @@ A to-do may be started again; each start adds a link.
   from it), **With an agent** (started), **Done**, and **Dropped** while Show
   dropped is on. An empty part is left out. Done stays folded until it is
   opened, since the page is for what is left.
-- **Quick add.** The first row of the page, as wide as the bars under it with
-  one line below it, "# tag" and "@ Project" at its end until something is typed
+- **Quick add.** The first row of the page, as wide as the bars under it and on
+  a field's quiet fill, "# tag" and "@ Project" at its end until something is typed
   and a quiet Add there after. Enter adds
   the to-do on top. `#word` adds a tag and `@name` picks a Project by name: the
   Project whose name, without spaces and ignoring case, is the word, or the only
