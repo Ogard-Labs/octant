@@ -879,10 +879,9 @@ function TroubledTurnSection(props: {
       <p className="usage-workspace__note">
         The newest turns that failed, were stopped, were cut off, had a tool fail, or retried.
       </p>
-      {/* One line a cell: the thread takes what the other columns leave, and
-          a long thread, model or reason ends in an ellipsis with the whole
-          text in the tooltip. A narrow window scrolls the table inside its
-          group. */}
+      {/* One line a cell: the thread and the reason take what the other
+          columns leave, and a long thread, model or reason ends in an ellipsis
+          with the whole text in the tooltip. */}
       <div className="usage-table-scroll">
         <table aria-label="Turns to investigate" className="usage-table turn-diagnostics__troubled">
           <thead>
@@ -892,8 +891,6 @@ function TroubledTurnSection(props: {
               <th scope="col">Model</th>
               <th scope="col">Outcome</th>
               <th scope="col">Reason</th>
-              <th scope="col">Tool failures</th>
-              <th scope="col">Retries</th>
               <th scope="col">
                 <span className="sr-only">Open</span>
               </th>
@@ -902,7 +899,7 @@ function TroubledTurnSection(props: {
           <tbody>
             {turns.map((turn, index) => {
               const subjectType = SUBJECT_TYPE[turn.mode];
-              const reason = display.label(failureWords(turn.failure));
+              const reason = reasonWords(turn, display.label);
               return (
                 <tr key={`${turn.threadId}/${turn.endedAt}/${index}`}>
                   <th scope="row">
@@ -920,8 +917,6 @@ function TroubledTurnSection(props: {
                   <td className="turn-diagnostics__reason" title={reason}>
                     {reason}
                   </td>
-                  <td>{turn.toolFailures}</td>
-                  <td>{turn.retries}</td>
                   <td>
                     {props.onOpenSubject === undefined ? null : (
                       <OctantButton
@@ -1020,8 +1015,27 @@ function withField<K extends "mode" | "providerInstanceId">(
   return next;
 }
 
-function failureWords(failure: TurnFailureFacts | undefined): string {
-  if (failure === undefined) return "—";
+/** Why a turn is listed: how it failed, then the tools that failed and the tries it took. */
+function reasonWords(
+  turn: TurnDiagnosticsReport["troubledTurns"][number],
+  masked: (text: string) => string,
+): string {
+  const { failure, retries, toolFailures } = turn;
+  const reasons = [
+    ...(failure === undefined ? [] : [masked(failureWords(failure))]),
+    ...(toolFailures === 0
+      ? []
+      : [
+          `${toolFailures.toLocaleString("en")} tool ${toolFailures === 1 ? "failure" : "failures"}`,
+        ]),
+    ...(retries === 0
+      ? []
+      : [`${retries.toLocaleString("en")} ${retries === 1 ? "retry" : "retries"}`]),
+  ];
+  return reasons.length === 0 ? "—" : reasons.join(" · ");
+}
+
+function failureWords(failure: TurnFailureFacts): string {
   const process =
     failure.process === undefined
       ? ""

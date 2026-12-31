@@ -232,6 +232,15 @@ describe("the Diagnostics page", () => {
     expect(onOpenSubject).toHaveBeenCalledWith("thread.text", folderlessThread);
   });
 
+  it("says why each turn is listed, and counts nothing that did not happen", async () => {
+    mount(async () => troubledReport);
+
+    const turns = await screen.findByRole("table", { name: "Turns to investigate" });
+    const [, failed, finished] = within(turns).getAllByRole("row");
+    expect(within(failed!).getByText(/Too many requests, slow down\.$/)).toBeInTheDocument();
+    expect(within(finished!).getByText("1 tool failure")).toBeInTheDocument();
+  });
+
   it("says a speed no turn measured is unavailable rather than zero", async () => {
     mount(async () =>
       report([turn({ metrics: { precision: "unavailable", wallMs: 1_000 }, usage: undefined })]),

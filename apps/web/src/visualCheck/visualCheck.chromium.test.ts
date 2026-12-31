@@ -526,14 +526,16 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
             expect(glass.clear.filter).toContain("blur(");
             expect(glass.clear.overlap).toBeGreaterThan(0);
           }
-          // With reduced transparency nothing of the artwork shows through the box.
+          // Over artwork the box is glass: a tone of its own, and what lies behind it soft.
           if (shot.scene === "thread-ground-everywhere") {
-            const fill = await page.evaluate(() => {
+            const glass = await page.evaluate(() => {
               const field = document.querySelector(".thread-composer__surface");
               if (!field) throw new Error("Missing composer over artwork");
-              return getComputedStyle(field).backgroundColor;
+              const { backdropFilter, backgroundColor } = getComputedStyle(field, "::before");
+              return { backdropFilter, backgroundColor };
             });
-            expect(fill).toMatch(/^(?:rgb\([^/]+\)|color\(srgb [^/]+\))$/);
+            expect(glass.backdropFilter).toContain("blur(");
+            expect(glass.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
           }
           return actual;
         });

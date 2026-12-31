@@ -269,9 +269,8 @@
 
 /* Turns to investigate keeps each cell to one line: a date in three lines, a
    model id broken at its hyphen and a two-line header read as a ragged list.
-   The thread takes what the other columns leave, at least 120px, and a long
-   reason or model ends in an ellipsis; the tooltip holds the whole text. A
-   window too narrow for that scrolls the table inside its group. */
+   The thread and the reason share what the other columns leave, and what is
+   too long ends in an ellipsis; the tooltip holds the whole text. */
 .settings-view .settings-usage-stack .turn-diagnostics__troubled :is(th, td) {
   white-space: nowrap;
 }
@@ -289,14 +288,10 @@
   text-overflow: ellipsis;
 }
 
-.turn-diagnostics__troubled .turn-diagnostics__thread {
-  width: 100%;
+.turn-diagnostics__troubled :is(.turn-diagnostics__thread, .turn-diagnostics__reason) {
+  width: 50%;
   min-width: 120px;
   max-width: 0;
-}
-
-.turn-diagnostics__troubled .turn-diagnostics__reason {
-  max-width: 200px;
 }
 
 .turn-diagnostics__troubled .turn-diagnostics__model {
