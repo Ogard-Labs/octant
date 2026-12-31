@@ -211,11 +211,16 @@
 }
 
 .memory-entry-dialog__original {
-  margin: 0 0 var(--oct-space-4);
-  padding: var(--oct-space-3);
-  color: var(--oct-muted);
-  background: var(--oct-surface-warm);
-  border-left: 2px solid var(--oct-border);
+  margin: 0 0 var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  color: var(--oct-fg-2);
+  background: var(--oct-fill-4);
+  border-radius: var(--oct-radius-md);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-leading-snug);
+}
+
+/* The kind stands over the form and is one of its fields. */
+.memory-entry-dialog > label {
+  margin-block-end: var(--oct-space-3);
 }

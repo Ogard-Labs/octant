@@ -486,16 +486,12 @@ const FLOAT_BLUR_SUBJECT =
   /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:workspace-disclosure|octant-dialog__popup|octant-sheet__popup|project-dialog|folder-picker|octant-preview-card|guided-tour__card|thread-info__panel|palette|toast)(?![\w-])/;
 const FLOAT_BLUR = /^(?:var\(\s*--octant-float-blur\s*\)|none)$/;
 
-// A dialog is as wide as one of three tokens (DESIGN.md, "OctantDialog"). Twenty
+// A dialog is as wide as one of four tokens (DESIGN.md, "OctantDialog"). Twenty
 // widths a few pixels apart made each dialog look like it came from another
 // app, so a new width is a new reason, and it is written down here.
-const DIALOG_WIDTH_TOKEN = /^var\(\s*--oct-dialog-(?:sm|md|lg)\s*\)$/;
+const DIALOG_WIDTH_TOKEN = /^var\(\s*--oct-dialog-(?:sm|md|lg|xl)\s*\)$/;
 /** The dialogs with a width of their own, by the class that sets it, and why. */
 export const DIALOG_WIDTH_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
-  [".thread-snooze", "a short list of times beside the row it belongs to"],
-  [".sidebar-row-layout-dialog", "its rows wrap at the same chip as on the Sidebar settings page"],
-  [".attachment-file-dialog--pdf", "a PDF page at its reading size"],
-  [".pr-lightbox", "a picture as large as the window allows"],
   [".canvas-deck-player", "a deck presented over the whole window"],
   [".canvas-design-player", "a design played over the whole window"],
   [".image-preview-dialog", "a picture as large as the window allows"],
@@ -525,10 +521,10 @@ function dialogWidthProblem(value: string, selector: string): string | undefined
   if (DIALOG_WIDTH_TOKEN.test(value.trim())) return undefined;
   return selectorCompounds(selector).every(hasOwnDialogWidth)
     ? undefined
-    : `--octant-dialog-width ${value} on ${selector} is not --oct-dialog-sm, --oct-dialog-md or --oct-dialog-lg`;
+    : `--octant-dialog-width ${value} on ${selector} is not --oct-dialog-sm, -md, -lg or -xl`;
 }
 
-/** A width set past the variable: the shared popup's cap beats it, or it beats the three widths. */
+/** A width set past the variable: the shared popup's cap beats it, or it beats the four widths. */
 function dialogFrameProblem(property: string, value: string, selector: string): string | undefined {
   if (!/\d(?:px|rem|em|vw)\b/.test(value) || value.includes("--octant-dialog-width")) {
     return undefined;

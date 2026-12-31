@@ -1330,9 +1330,10 @@ describe("ProviderSettingsView", () => {
       resolve(process.cwd(), "src/providers/wizard/add-provider-wizard.css"),
       "utf8",
     );
-    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(600px/);
-    expect(styles).toMatch(/--octant-dialog-width:\s*var\(--oct-dialog-md\)/);
-    expect(styles).toMatch(/\.add-provider-wizard__body\s*\{[^}]*overflow-y:\s*auto/);
+    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(520px/);
+    // Its width and its scrolling body are the shared form's.
+    expect(dialog).toHaveClass("octant-form-dialog");
+    expect(dialog.querySelector(".octant-form-dialog__body")).not.toBeNull();
   });
 
   it("adds nothing when the wizard is cancelled before the details are submitted", async () => {

@@ -13,7 +13,7 @@ import type {
   ExtensionCommandFailure,
   ExtensionProjectPinListing,
 } from "@octant/contracts/extension-rpc";
-import { Check, Monitor, Search, X } from "../ui/icons";
+import { Check, Monitor, Search } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -41,6 +41,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -776,10 +777,10 @@ function logoInkStyle(connectorId: string): CSSProperties {
   } as CSSProperties;
 }
 
-export function LibraryMark(props: { readonly item: LibraryItem; readonly large?: boolean }) {
+export function LibraryMark(props: { readonly item: LibraryItem }) {
   const { item } = props;
   // Logos fill the tile. The fallback server icon keeps its native 16px size.
-  const size = props.large === true ? 24 : 20;
+  const size = 20;
   const logo = item.connectorId === undefined ? undefined : CONNECTOR_LOGOS[item.connectorId];
   let mark: ReactNode;
   if (item.providerLogo !== undefined) {
@@ -808,10 +809,7 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
     mark = <Monitor aria-hidden="true" size={16} />;
   }
   return (
-    <span
-      className={`library__mark${props.large === true ? " library__mark--large" : ""}`}
-      data-logo={logo === undefined ? "none" : "mark"}
-    >
+    <span className="library__mark" data-logo={logo === undefined ? "none" : "mark"}>
       {mark}
     </span>
   );
@@ -1045,7 +1043,7 @@ function ConnectorAccessControl({
               The connection changed. Choose access again.
             </p>
           ) : null}
-          <div className="library-detail__actions" role="group" aria-labelledby={title}>
+          <div className="library-detail__options" role="group" aria-labelledby={title}>
             {CONNECTOR_ACCESS_CHOICES.map(({ mode, label }) => (
               <OctantButton
                 aria-pressed={!view.needsConfirmation && view.mode === mode}
@@ -1150,6 +1148,7 @@ function LibraryDetail(props: LibraryDetailProps) {
   const catalogEntry = item.connectorId === undefined ? undefined : connectorById(item.connectorId);
   const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
   const keyErrorId = `${titleId}-key-error`;
+  const keyFormId = `${titleId}-key-form`;
   const authority = item.authority;
   const abilities = item.abilities;
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
@@ -1193,6 +1192,10 @@ function LibraryDetail(props: LibraryDetailProps) {
     setKeyMissing(false);
     void props.onConnect(secret).then((ok) => ok && setKey(""));
   };
+  const takesKey =
+    connector &&
+    props.canConnect &&
+    (item.connectorAuth?.kind === "key" || item.connectorAuth?.kind === "command");
   return (
     <OctantDialog
       className="library-detail"
@@ -1202,28 +1205,23 @@ function LibraryDetail(props: LibraryDetailProps) {
       open
       restoreFocus={props.restoreFocus}
     >
-      <header className="library-detail__head">
-        <LibraryMark item={item} large />
-        <div className="library-detail__title">
-          <h2 className="octant-dialog__title" id={titleId}>
-            {item.name}
-          </h2>
-          <p className="library-detail__meta">
+      <OctantDialogHeader
+        description={
+          <>
             {item.source}
             {item.provider === "Every provider" ? "" : ` · ${item.provider}`}
             {item.version === undefined ? "" : ` · ${item.version}`}
-          </p>
-        </div>
-        <OctantButton
-          aria-label="Close"
-          onClick={props.onClose}
-          size="icon-sm"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </header>
+          </>
+        }
+        onClose={props.onClose}
+        title={
+          <span className="library-detail__title">
+            <LibraryMark item={item} />
+            {item.name}
+          </span>
+        }
+        titleId={titleId}
+      />
       {item.summary === undefined ? null : (
         <p className="library-detail__summary">{item.summary}</p>
       )}
@@ -1458,20 +1456,21 @@ function LibraryDetail(props: LibraryDetailProps) {
           ) : null}
         </>
       ) : null}
-      {connector &&
-      (item.connectorAuth?.kind === "key" || item.connectorAuth?.kind === "command") &&
-      props.canConnect ? (
+      {takesKey &&
+      (item.connectorAuth?.kind === "key" || item.connectorAuth?.kind === "command") ? (
         <form
           aria-label={`${item.name} key`}
           className="library-detail__key"
+          id={keyFormId}
           noValidate
           onSubmit={submitKey}
         >
+          <label htmlFor={`${keyFormId}-field`}>{keyLabel}</label>
           <OctantInput
             aria-describedby={keyMissing ? keyErrorId : undefined}
             aria-invalid={keyMissing || undefined}
-            aria-label={keyLabel}
             autoComplete="off"
+            id={`${keyFormId}-field`}
             {...display.field(
               key,
               (value) => {
@@ -1485,9 +1484,6 @@ function LibraryDetail(props: LibraryDetailProps) {
             spellCheck={false}
             type="password"
           />
-          <OctantButton disabled={props.connecting} type="submit">
-            {props.connecting ? "Connecting…" : "Connect"}
-          </OctantButton>
           {keyMissing ? (
             <OctantFieldError id={keyErrorId}>
               {item.connectorAuth.kind === "command"
@@ -1538,7 +1534,22 @@ function LibraryDetail(props: LibraryDetailProps) {
           />
         </Suspense>
       )}
-      <footer className="library-detail__actions">
+      <OctantDialogFooter
+        className="library-detail__foot"
+        reason={
+          localSetup
+            ? props.localHost
+              ? "Adds this local server, trusts it and turns it on after this confirmation."
+              : "Add the local server from the Octant window on that computer."
+            : connector
+              ? props.localHost
+                ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation."
+                : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
+              : ref === undefined
+                ? "Review the server details before adding it."
+                : "Approvals you chose to remember count here too."
+        }
+      >
         {item.connection?.catalogSetupChanged === true && props.canConnect ? (
           <OctantButton
             disabled={locked}
@@ -1556,6 +1567,11 @@ function LibraryDetail(props: LibraryDetailProps) {
             type="button"
           >
             {props.connecting ? "Adding…" : "Add local server"}
+          </OctantButton>
+        ) : null}
+        {takesKey ? (
+          <OctantButton disabled={props.connecting} form={keyFormId} type="submit">
+            {props.connecting ? "Connecting…" : "Connect"}
           </OctantButton>
         ) : null}
         {connector &&
@@ -1603,20 +1619,7 @@ function LibraryDetail(props: LibraryDetailProps) {
             Open MCP servers
           </OctantButton>
         ) : null}
-      </footer>
-      <p className="library-detail__foot oct-meta">
-        {localSetup
-          ? props.localHost
-            ? "Adds this local server, trusts it and turns it on after this confirmation."
-            : "Add the local server from the Octant window on that computer."
-          : connector
-            ? props.localHost
-              ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation."
-              : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
-            : ref === undefined
-              ? "Review the server details before adding it."
-              : "Approvals you chose to remember count here too."}
-      </p>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

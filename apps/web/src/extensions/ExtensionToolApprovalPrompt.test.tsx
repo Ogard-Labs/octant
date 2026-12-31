@@ -120,7 +120,7 @@ describe("ExtensionToolApprovalPrompt", () => {
     ).toEqual([
       ["Decline", "ghost"],
       ["Always allow for these recipients", "secondary"],
-      ["Allow once", "solid"],
+      ["Allow once", "ask"],
     ]);
     await user.click(
       within(card).getByRole("button", { name: "Always allow for these recipients" }),

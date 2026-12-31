@@ -8,7 +8,6 @@
 
 .octant-form-dialog.coordinator-model-routing {
   --octant-dialog-width: var(--oct-dialog-lg);
-  --octant-dialog-height: 720px;
 }
 
 /* The form dialog's body, with room between its two parts. It keeps one height
@@ -44,7 +43,7 @@
 .coordinator-model-routing__heading {
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -54,19 +53,15 @@
 
 .coordinator-model-routing__note {
   margin: var(--oct-space-1) 0 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
 }
 
-/* One role is one row of the table. A hairline parts it from the role above. */
+/* One role is one row of the table, parted from the next by room. */
 .coordinator-model-routing__role {
   display: grid;
   gap: var(--oct-space-2);
   padding-block: var(--oct-space-3);
-}
-
-.coordinator-model-routing__role + .coordinator-model-routing__role {
-  border-top: 1px solid var(--oct-hairline);
 }
 
 /* Wide enough for "Choose for this coordinator": at 15rem it ended in an
@@ -84,10 +79,6 @@
   align-items: center;
   gap: var(--oct-space-2);
   padding-block: var(--oct-space-2);
-}
-
-.coordinator-model-routing__row + .coordinator-model-routing__row {
-  border-top: 1px solid var(--oct-hairline);
 }
 
 /* Said in words, a flows row keeps the role rows' columns over it. */

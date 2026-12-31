@@ -1,18 +1,9 @@
 /* GitHub repository onboarding: single-repository and multi-profile bulk
    managed-clone confirmation, progress, and recovery dialogs. */
 
-/* The frame's two-column width (DESIGN.md, OctantDialog): the list to tick
-   and the queue of what was ticked side by side. A fixed top, so the dialog
-   grows downward as repositories are ticked and the queue fills; centred, its
-   top jumped from y252 to y239 to y226. Its height stops at the frame's 640
-   or the window's foot, and the body scrolls inside it. */
+/* The list to tick and the queue of what was ticked side by side. */
 .project-dialog.project-dialog--wide {
   --octant-dialog-width: var(--oct-dialog-lg);
-  --github-bulk-top: max(0px, calc(50vh - 224px));
-
-  align-self: flex-start;
-  max-height: min(640px, calc(100vh - 48px - var(--github-bulk-top)));
-  margin-top: var(--github-bulk-top);
 }
 
 .github-onboarding {
@@ -30,29 +21,29 @@
 }
 
 .github-onboarding__body {
+  --octant-dialog-part-margin: 0px;
+
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
   min-width: 0;
-  font-size: var(--oct-text-sm);
   color: var(--oct-fg);
 }
 
-/* In Add Project the GitHub steps keep one height, the picker's with its
-   list at its fullest (the list changes while the person types), so the
-   dialog neither jumps between steps nor shrinks as a search narrows; the
-   answers stand at its foot. */
-.project-dialog:not(.project-dialog--wide) > .github-onboarding__body {
-  min-height: 404px;
+/* The GitHub steps keep one height, the picker's with its list at its fullest
+   (the list changes while the person types), so the dialog neither jumps
+   between steps nor shrinks as a search narrows; the answers stand at its foot. */
+.project-dialog > .github-onboarding__body {
+  min-height: min(404px, calc(100vh - 160px));
 }
-.project-dialog:not(.project-dialog--wide) > .github-onboarding__body > .octant-dialog__actions {
+.project-dialog > .github-onboarding__body > .octant-dialog__actions {
   margin-top: auto;
 }
 
 .github-onboarding__heading {
   margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
 }
 
 .github-onboarding__facts {
@@ -86,9 +77,6 @@
   gap: var(--oct-space-2);
 }
 
-/* The clone picker's footer: Cancel, then the step, on the dialog's right
-   edge, under a hairline that runs across both columns, so it reads as the
-   dialog's footer and not the queue's. */
 .github-onboarding__body [role="alert"] {
   margin: 0;
   line-height: var(--oct-leading-snug);
@@ -118,6 +106,7 @@
 .github-bulk__columns {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  flex: 1 1 auto;
   gap: var(--oct-space-4);
   align-items: start;
 }
@@ -132,7 +121,7 @@
 
 .github-bulk__queue {
   padding-inline-start: var(--oct-space-3);
-  border-inline-start: 1px solid var(--oct-border);
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 /* Side by side, the dialog keeps one height: the queue has room for the
@@ -213,28 +202,23 @@
   overflow-y: auto;
 }
 
+/* A repository and what is said or set about it: a row, 12px clear of the
+   next. */
 .github-bulk__item,
 .github-bulk__plan-row {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
   min-width: 0;
-}
-
-.github-bulk__item--error {
-  border-color: var(--oct-danger-fg);
+  padding-block: var(--oct-space-1);
 }
 
 .github-bulk__item-repo {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: var(--oct-weight-regular);
-  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
 }
 
 .github-bulk__item-controls {
@@ -285,6 +269,6 @@
     padding-inline-start: 0;
     padding-top: var(--oct-space-3);
     border-inline-start: none;
-    border-top: 1px solid var(--oct-border);
+    border-top: 1px solid var(--oct-hairline);
   }
 }

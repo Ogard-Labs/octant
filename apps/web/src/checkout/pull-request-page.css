@@ -1975,8 +1975,7 @@
 }
 
 .octant-dialog__popup.pr-lightbox {
-  --octant-dialog-width: min(960px, 92vw);
-  --octant-dialog-height: min(760px, 88vh);
+  --octant-dialog-width: var(--oct-dialog-xl);
   padding: 0;
   overflow: hidden;
 }
@@ -1984,8 +1983,7 @@
 .pr-lightbox__frame {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  width: 100%;
-  height: 100%;
+  max-height: calc(100vh - 48px);
   min-height: 0;
 }
 
@@ -1994,7 +1992,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-4);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-dialog-inset);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
@@ -2010,7 +2008,7 @@
   overflow: hidden;
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

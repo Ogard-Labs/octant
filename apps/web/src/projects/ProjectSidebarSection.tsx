@@ -3608,11 +3608,12 @@ function ProjectViewFilterMenu(props: {
         onClose={() => setRangeOpen(false)}
         restoreFocus={triggerRef}
       >
-        <h2 className="octant-dialog__title" id={rangeTitleId}>
-          Custom activity range
-        </h2>
-
-        <OctantField className="gap-1 px-2 py-1">
+        <div className="octant-dialog__header">
+          <h2 className="octant-dialog__title" id={rangeTitleId}>
+            Custom activity range
+          </h2>
+        </div>
+        <OctantField className="mb-3 gap-1">
           <OctantFieldLabel>From</OctantFieldLabel>
           <OctantInput
             aria-describedby={activityRangeError === undefined ? undefined : activityRangeErrorId}
@@ -3633,7 +3634,7 @@ function ProjectViewFilterMenu(props: {
             value={props.filters.activityRange?.from ?? ""}
           />
         </OctantField>
-        <OctantField className="gap-1 px-2 py-1">
+        <OctantField className="gap-1">
           <OctantFieldLabel>To</OctantFieldLabel>
           <OctantInput
             aria-describedby={activityRangeError === undefined ? undefined : activityRangeErrorId}
@@ -3656,7 +3657,7 @@ function ProjectViewFilterMenu(props: {
         </OctantField>
         {activityRangeError === undefined ? null : (
           /* ui-boundary-exception: inline-field-error */
-          <p className="px-2 pb-1 text-sm text-destructive" id={activityRangeErrorId} role="alert">
+          <p className="mt-1 text-xs text-destructive" id={activityRangeErrorId} role="alert">
             {activityRangeError}
           </p>
         )}

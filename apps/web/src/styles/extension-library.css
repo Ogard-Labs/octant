@@ -220,12 +220,6 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   border-radius: var(--oct-radius-md);
 }
 
-.library__mark--large {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--oct-radius-md);
-}
-
 /* A connector with no licensed mark gets a two-letter tile, set a step
    quieter than a logo so the page never mixes loud and silent tiles. */
 .library__mark[data-logo="none"] {
@@ -283,35 +277,35 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 /* Detail */
 
 .library-detail {
+  /* The shared popup caps a width set here at its own default. */
+  --octant-dialog-width: var(--oct-dialog-md);
+  --octant-dialog-part-margin: 0px;
+
   display: grid;
   gap: var(--oct-space-4);
-  /* The shared popup caps a width set here at its 420px default. */
-  --octant-dialog-width: var(--oct-dialog-md);
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
 }
 
-.library-detail__head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+/* The mark stands beside the name in the name's ink, with no tile of its own. */
+.library-detail__title {
+  display: flex;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
 }
 
-.library-detail__meta,
+.library-detail__title .library__mark {
+  flex: none;
+  width: auto;
+  height: auto;
+  align-self: center;
+  border: 0;
+  background: none;
+}
+
 .library-detail__summary {
   margin: 0;
-}
-
-.library-detail__meta {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.library-detail__summary {
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
-  line-height: 1.5;
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 .library-detail__cols {
@@ -352,13 +346,6 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   text-underline-offset: 3px;
 }
 
-.library-detail__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-}
-
 .library-detail__options {
   display: flex;
   flex-wrap: wrap;
@@ -390,8 +377,12 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   grid-column: 1 / -1;
 }
 
-.library-detail__foot {
-  margin: 0;
+/* Where the window cannot show the whole detail the bar comes after what it
+   says, so nobody presses Connect before what it allows has passed. */
+@container scroll-state(scrollable: y) {
+  .library-detail > .library-detail__foot {
+    position: static;
+  }
 }
 
 .library__steps {
@@ -505,13 +496,24 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 }
 
 .library-detail__key {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
 }
 
-.library-detail__key > .oct-meta,
-.library-detail__key > [data-slot="field-error"] {
-  grid-column: 1 / -1;
+.library-detail__key > input {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.library-detail__key > :is(label, .oct-meta, [data-slot="field-error"]) {
+  flex: 1 0 100%;
+}
+
+.library-detail__key > label {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }

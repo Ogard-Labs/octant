@@ -855,23 +855,9 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   background: var(--oct-wash-pressed);
 }
 
-/* Keep errors and both actions in reach even with a long Project list. */
-.project-dialog.code-project-views__editor {
-  --octant-dialog-height: 640px;
+.code-project-views__editor {
   container-type: inline-size scroll-state;
-  display: flex;
-  flex-direction: column;
   overflow-wrap: anywhere;
-}
-
-.project-dialog.code-project-views__editor form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.code-project-views__editor .octant-dialog__actions {
-  flex-shrink: 0;
 }
 
 /* The heading already identifies the view. Keep the verb and Cancel together
@@ -891,44 +877,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .code-project-views__fields {
   display: grid;
-  min-height: 2lh;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
-  overflow: auto;
-  padding: var(--oct-space-1);
-  margin: calc(-1 * var(--oct-space-1));
-  margin-top: var(--oct-space-2);
-  container-type: scroll-state;
-  scroll-padding-block: var(--oct-space-4);
-}
-
-@container scroll-state(scrollable: top) {
-  .code-project-views__fields::before {
-    content: "";
-    position: sticky;
-    top: calc(-1 * var(--oct-space-1));
-    height: var(--oct-space-4);
-    margin-bottom: calc(-1 * (var(--oct-space-4) + var(--oct-space-2)));
-    background: linear-gradient(var(--octant-float), transparent);
-    pointer-events: none;
-  }
-}
-
-@container scroll-state(scrollable: bottom) {
-  .code-project-views__fields::after {
-    content: "";
-    position: sticky;
-    bottom: calc(-1 * var(--oct-space-1));
-    height: var(--oct-space-4);
-    margin-top: calc(-1 * (var(--oct-space-4) + var(--oct-space-2)));
-    background: linear-gradient(transparent, var(--octant-float));
-    pointer-events: none;
-  }
-}
-
-.code-project-views__editor .callout--row {
-  flex-wrap: nowrap;
-  padding-inline: 0;
+  gap: var(--oct-space-3);
 }
 
 .code-project-views__sharing-hint {
@@ -1516,7 +1466,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-where-dialog__body {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
 }
 
 /* Review: one toolbar row, one status row, then the changed files beside the

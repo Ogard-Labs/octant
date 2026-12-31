@@ -497,39 +497,23 @@
 
 .octant-dialog__popup.context-inspector-dialog {
   --octant-dialog-width: var(--oct-dialog-md);
-  --octant-dialog-height: min(86vh, 40rem);
-
-  display: grid;
-  height: min(var(--octant-dialog-height), calc(100vh - 48px));
-  padding: 0;
-  overflow: hidden;
+  --octant-dialog-height: 40rem;
 }
 
 .context-inspector {
-  display: grid;
-  width: 100%;
-  height: 100%;
+  display: flex;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr);
-  color: var(--octant-text-primary);
+  flex: 1 1 auto;
+  flex-direction: column;
 }
 
-.context-inspector__header,
 .context-inspector__section-heading,
-.context-entry-card > header,
-.context-inspector__header-actions,
-.context-entry-card__actions {
+.context-entry-card > header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-}
-
-.context-inspector__header {
-  min-height: 48px;
-  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-space-4);
-  border-bottom: 1px solid var(--octant-float-line);
+  gap: var(--oct-space-2);
 }
 
 .context-inspector__section h3,
@@ -546,36 +530,11 @@
 }
 
 .context-inspector__compaction {
-  margin: 2px 0 0;
+  margin: 0 0 var(--oct-space-2);
 }
 
 .context-inspector__scroll {
-  min-width: 0;
-  min-height: 0;
-  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.context-inspector__section {
-  font-size: var(--oct-text-xs);
-}
-
-.context-inspector__section + .context-inspector__section {
-  margin-top: var(--oct-space-4);
-}
-
-/* Each part opens with the heading bar every list has. */
-.context-inspector__section > h3,
-.context-inspector__section-heading {
-  display: flex;
-  min-height: 32px;
-  box-sizing: border-box;
-  align-items: center;
-  margin-inline: calc(-1 * var(--oct-space-2));
-  padding-inline: var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
+  --octant-form-gap: var(--oct-space-6);
 }
 
 .context-inspector__section h3 {
@@ -592,10 +551,8 @@
 .context-inspector__health {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 0 var(--oct-space-2);
-  margin: var(--oct-space-2) 0 0;
-  font-size: var(--oct-text-xs);
+  margin: var(--oct-space-1) 0 0;
 }
 
 .context-inspector__facts,
@@ -624,22 +581,17 @@
   color: var(--octant-text-muted);
 }
 
-/* What the plan holds is a list with a hairline between its entries. */
-.context-inspector__entries,
+/* A part of the context is a block by the room round it, not by a box. */
+.context-inspector__entries {
+  display: grid;
+  gap: var(--oct-space-4);
+  margin-top: 8px;
+}
+
 .context-latest-sent__entries {
   display: grid;
-  margin-top: var(--oct-space-1);
-}
-
-.context-inspector__entries > *,
-.context-latest-sent__entries > * {
-  min-width: 0;
-  padding-block: var(--oct-space-3);
-}
-
-.context-inspector__entries > * + *,
-.context-latest-sent__entries > * + * {
-  border-top: 1px solid var(--octant-float-line);
+  gap: var(--oct-space-4);
+  margin-top: var(--oct-space-4);
 }
 
 .context-latest-sent__entries h4 {
@@ -653,6 +605,7 @@
 }
 
 .context-entry-card__actions {
+  display: flex;
   justify-content: flex-start;
   gap: var(--oct-space-1);
   margin-top: var(--oct-space-2);
@@ -664,11 +617,7 @@
     width: min(320px, calc(100vw - 12px));
   }
 
-  .context-inspector__header {
-    align-items: flex-start;
-  }
-
-  .context-inspector__header-actions {
+  .context-entry-card__actions {
     flex-direction: column;
     align-items: stretch;
   }

@@ -6,11 +6,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
-  /* Said as the shared dialog's variable: a width set here loses to the
-     shared popup's own cap, and the dialog opened at the 420px default. */
   --octant-dialog-width: var(--oct-dialog-md);
-  max-height: calc(100dvh - 2rem);
-  overflow-y: auto;
 }
 
 .rewind-dialog__detail,
@@ -31,8 +27,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-border);
+  padding-top: var(--oct-space-1);
 }
 
 .rewind-dialog__group {
@@ -55,10 +50,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 10rem;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);

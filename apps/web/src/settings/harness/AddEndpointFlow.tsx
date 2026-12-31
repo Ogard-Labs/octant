@@ -325,7 +325,7 @@ const FlowActionsSlot = createContext<HTMLElement | null>(null);
 function FlowActions(props: { readonly children: ReactNode }) {
   const slot = useContext(FlowActionsSlot);
   if (slot !== null) return createPortal(props.children, slot);
-  return <div className="endpoint-flow__actions">{props.children}</div>;
+  return <div className="octant-dialog__actions">{props.children}</div>;
 }
 
 function FlowSteps(props: {
@@ -342,10 +342,7 @@ function FlowSteps(props: {
           data-state={position < index ? "done" : position === index ? "current" : "next"}
           key={entry.step}
         >
-          <span aria-hidden="true" className="endpoint-flow__step-number">
-            {position + 1}
-          </span>
-          <span className="endpoint-flow__step-name">{entry.name}</span>
+          {entry.name}
         </li>
       ))}
     </ol>
@@ -1585,7 +1582,7 @@ function CatalogueStep(props: ModelsStepProps) {
       {list}
       {local ? (
         catalogue.length === 0 && !checking ? (
-          <div className="endpoint-flow__actions">
+          <div className="octant-dialog__actions">
             <OctantButton
               onClick={() => void props.onProbe(instance.id, { quiet: true })}
               size="sm"

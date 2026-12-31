@@ -410,10 +410,9 @@
   display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
 }
 
 .extensions-settings__instruction-review pre {
@@ -1072,7 +1071,6 @@
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--oct-space-2) var(--oct-space-3);
   margin: 0;
-  font-size: var(--oct-text-sm);
 }
 
 .member-install__facts dt {
@@ -1108,8 +1106,8 @@
 .member-install__command {
   min-width: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
@@ -1121,7 +1119,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--oct-text-sm);
 }
 
 .member-install__steps li {

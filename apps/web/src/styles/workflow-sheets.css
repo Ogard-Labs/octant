@@ -1,12 +1,6 @@
-/* The review and Reauthorize sheets: a head, a scrolling body and a foot, laid
-   out inside the sheet's own frame. Paint comes from the design tokens; type
-   sizes are tokens, never px, so the sheet scales with the interface size. */
-.workflow-sheet {
-  --octant-dialog-part-margin: 0px;
-  display: flex;
-  flex-direction: column;
-}
-
+/* The review and Reauthorize sheets are laid out as a form dialog is: the title,
+   a body that scrolls, the answers on the shared bar. Type sizes are tokens,
+   never px, so the sheet scales with the interface size. */
 /* The sheet is as tall as what it holds, up to the window, and its body
    scrolls past that, so the foot sits under the last section rather than a
    band of empty sheet lower. A review reads as one column of sentences, so
@@ -15,6 +9,7 @@
   width: min(var(--oct-dialog-lg), 100%);
   height: auto;
   max-height: min(1000px, 100%);
+  padding: var(--oct-dialog-inset);
 }
 
 /* A narrow window takes the shared sheet's margin away. This sheet keeps a
@@ -31,28 +26,8 @@
   }
 }
 
-.workflow-sheet__head {
-  flex: none;
-  padding: var(--oct-space-3) var(--oct-dialog-inset);
-  border-block-end: 1px solid var(--oct-hairline);
-}
-
-/* The answers' bar, as a dialog's: a shade of its own under one line. */
-.workflow-sheet__foot {
-  flex: none;
-  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-dialog-inset);
-  border-block-start: 1px solid var(--oct-hairline);
-  background: var(--octant-panel-foot);
-}
-
 .workflow-sheet__body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--oct-space-4);
-  min-height: 0;
-  padding: var(--oct-space-4) var(--oct-dialog-inset);
-  overflow: auto;
+  --octant-form-gap: var(--oct-space-4);
 }
 
 .workflow-sheet__section {
@@ -64,8 +39,8 @@
 
 .workflow-sheet__section > h3 {
   margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -97,9 +72,8 @@
   max-height: 22rem;
   padding: var(--oct-space-3);
   overflow: auto;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface-warm);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -143,19 +117,17 @@
   content: "+" / "";
 }
 
-/* The removed and the added lines are one block: one edge round both, the
+/* The removed and the added lines are one block: one shape round both, the
    tints meeting with no gap, as the shared diff draws a change. Two boxes 8px
    apart read as two files. */
 .workflow-sheet__diff-block {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
+  border-radius: var(--oct-radius-md);
 }
 
 .workflow-sheet__diff-block > .workflow-sheet__code {
-  border: 0;
   border-radius: 0;
 }
 
@@ -178,8 +150,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
-  font-size: var(--oct-text-detail);
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
 .workflow-sheet__pairs {
@@ -196,7 +169,7 @@
 }
 
 .workflow-sheet__pair > dt {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .workflow-sheet__pair > dd {
@@ -208,8 +181,8 @@
 .workflow-sheet__lead {
   margin: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  line-height: var(--oct-leading-snug);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 .workflow-sheet__command {
@@ -261,8 +234,8 @@
 }
 
 .workflow-sheet__details-summary {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
   cursor: default;
 }
 

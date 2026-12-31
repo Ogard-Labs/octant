@@ -1,14 +1,9 @@
 /* The folders one pick added, each with what the host did with it. */
 .add-folders__list {
   display: grid;
-  gap: var(--oct-space-1);
-  max-height: 320px;
-  margin: var(--oct-space-3) 0 0;
-  padding: var(--oct-space-1);
-  overflow: auto;
+  margin: var(--oct-space-2) 0 0;
+  padding: 0;
   list-style: none;
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
 }
 
 .add-folders__row {
@@ -17,14 +12,12 @@
   align-items: center;
   gap: var(--oct-space-2);
   min-height: 32px;
-  padding: 0 var(--oct-space-2);
 }
 
 .add-folders__name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: var(--oct-text-sm);
 }
 
 .add-folders__failure {
@@ -34,5 +27,5 @@
   justify-content: flex-end;
   gap: var(--oct-space-2);
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
 }

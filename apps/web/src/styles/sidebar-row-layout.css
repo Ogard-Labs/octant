@@ -3,14 +3,9 @@
    for each part of a row, one for Row height, and Copy from and Reset. Only the
    frame differs. The dialog's body scrolls between its title and its answers;
    the preview keeps its height there instead of shrinking to one row, as it did
-   when the body ran out of room. At 760px the dialog's lines are as wide as the
-   page's, so a line wraps at the same chip in both. */
+   when the body ran out of room. */
 .sidebar-row-layout-dialog {
-  --octant-dialog-width: 760px;
-  --octant-dialog-height: 860px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  --octant-dialog-width: var(--oct-dialog-lg);
 }
 
 .sidebar-row-layout-dialog__body,
@@ -22,19 +17,8 @@
 }
 
 .sidebar-row-layout-dialog__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding-inline-end: var(--oct-space-1);
-}
-
-/* A long editor keeps its answers on a bar with the hairline over it, so a
-   short window scrolls the body under them. */
-.sidebar-row-layout-dialog .octant-dialog__actions {
-  flex: none;
-  margin-top: 0;
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  --octant-form-gap: 0px;
+  container-type: inline-size scroll-state;
 }
 
 .sidebar-row-layout-bar {

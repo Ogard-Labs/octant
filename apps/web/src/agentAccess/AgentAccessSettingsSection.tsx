@@ -705,7 +705,7 @@ function GrantForm(props: {
   return (
     // On the shared dialog frame, 560px wide for a form, so its fields stand
     // in two columns and the whole grant shows without scrolling at a desktop
-    // size. At 420px one column ran past the 640px cap and scrolled.
+    // size.
     <OctantDialog
       className="settings-form-dialog agent-grant-dialog"
       describedBy={descriptionId}
@@ -885,7 +885,6 @@ function GrantForm(props: {
               Also allow a direct key, for clients that can only reach a web address
             </label>
           </fieldset>
-          <span aria-hidden="true" className="agent-grant-form__more" />
         </OctantFieldGroup>
         <OctantDialogFooter {...(valid ? {} : { reason: heldReason, reasonId: `${id}-reason` })}>
           <OctantButton
