@@ -1,4 +1,5 @@
 import { frosted, type Frosted } from "./frost";
+import { greyAcross } from "./readingVeil";
 
 /**
  * A person's photo behind the welcome screen is either printed through an
@@ -227,7 +228,23 @@ export function frostPhoto(
 export interface DecodedPhoto {
   readonly source: CanvasImageSource;
   readonly size: PhotoSize;
+  /** How light it is as a whole, from 0 to 255; undefined where no canvas could read it. */
+  readonly light?: number;
   readonly release: () => void;
+}
+
+/** So few pixels across are enough to say how light a photo is as a whole. */
+const LIGHT_SAMPLE = 32;
+
+function lightness(source: CanvasImageSource): { readonly light?: number } {
+  const sheet = document.createElement("canvas");
+  sheet.width = LIGHT_SAMPLE;
+  sheet.height = LIGHT_SAMPLE;
+  const context = sheet.getContext("2d", { willReadFrequently: true });
+  if (context === null) return {};
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, 0, 0, LIGHT_SAMPLE, LIGHT_SAMPLE);
+  return { light: greyAcross(context.getImageData(0, 0, LIGHT_SAMPLE, LIGHT_SAMPLE).data) };
 }
 
 /**
@@ -243,6 +260,7 @@ export async function decodePhoto(blob: Blob, width?: number): Promise<DecodedPh
     return {
       source: bitmap,
       size: { width: bitmap.width, height: bitmap.height },
+      ...lightness(bitmap),
       release: () => bitmap.close(),
     };
   }
@@ -261,6 +279,7 @@ export async function decodePhoto(blob: Blob, width?: number): Promise<DecodedPh
   return {
     source: image,
     size: { width: image.naturalWidth, height: image.naturalHeight },
+    ...lightness(image),
     release: () => URL.revokeObjectURL(url),
   };
 }

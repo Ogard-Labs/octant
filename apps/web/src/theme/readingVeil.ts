@@ -48,6 +48,29 @@ export function frostVeil(
   return Math.ceil(100 - (100 - veil) * strength);
 }
 
+/** How light a photo may be as a whole in a dark window, and how dark in a light one, in greys. */
+const PHOTO_LIMIT = { dark: 96, light: 150 } as const;
+
+/**
+ * How strongly a person's photo is drawn behind the window: as strongly as they
+ * chose, less what would glare. At full strength a snow field stood as two white
+ * walls beside a dark thread, and a night sky as two black ones beside a light
+ * one. Such a photo is brought towards the page until it is no lighter, or no
+ * darker, than the window can carry; every other is drawn as it is. `light` is how
+ * light it is as a whole, in greys, where that is known.
+ */
+export function photoStrength(
+  chosen: number,
+  light: number | undefined,
+  { mode, page }: Pick<ReadingPage, "mode" | "page">,
+): number {
+  if (light === undefined) return chosen;
+  const from = greyOf(luminance(page));
+  const carried = Math.abs(PHOTO_LIMIT[mode] - from) / Math.max(1, Math.abs(light - from));
+  const glares = mode === "dark" ? light > PHOTO_LIMIT.dark : light < PHOTO_LIMIT.light;
+  return glares ? chosen * Math.min(1, carried) : chosen;
+}
+
 interface VeilByMode {
   readonly dark: number;
   readonly light: number;
@@ -79,8 +102,8 @@ function greyOf(lightness: number): number {
   return grey === -1 ? 255 : grey;
 }
 
-/** The tones of RGBA pixels: each the grey as light as what it stands for. */
-export function tonesOf(pixels: Uint8ClampedArray): PictureTones {
+/** How much light each of these RGBA pixels gives. */
+function lightOf(pixels: Uint8ClampedArray): Float32Array {
   const light = new Float32Array(pixels.length / 4);
   for (let index = 0; index < light.length; index += 1) {
     const at = index * 4;
@@ -89,6 +112,18 @@ export function tonesOf(pixels: Uint8ClampedArray): PictureTones {
       0.7152 * (LINEAR[pixels[at + 1] ?? 0] ?? 0) +
       0.0722 * (LINEAR[pixels[at + 2] ?? 0] ?? 0);
   }
+  return light;
+}
+
+/** How light RGBA pixels are as a whole: the average of the greys as light as each. */
+export function greyAcross(pixels: Uint8ClampedArray): number {
+  const light = lightOf(pixels);
+  return light.reduce((sum, value) => sum + greyOf(value), 0) / Math.max(1, light.length);
+}
+
+/** The tones of RGBA pixels: each the grey as light as what it stands for. */
+export function tonesOf(pixels: Uint8ClampedArray): PictureTones {
+  const light = lightOf(pixels);
   light.sort();
   const tone = (share: number): number =>
     greyOf(light[Math.min(light.length - 1, Math.floor(light.length * share))] ?? 0);

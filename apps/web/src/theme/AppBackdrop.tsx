@@ -11,7 +11,7 @@ import type { DecodedPhoto } from "./appBackdropPhoto";
 import type { Frosted } from "./frost";
 import type { FilledLandscape } from "./landscapePrint";
 import { useStageIsOpen } from "./openStage";
-import { frostVeil, readingVeil } from "./readingVeil";
+import { frostVeil, photoStrength, readingVeil } from "./readingVeil";
 import { SomethingWaitsContext } from "./somethingWaits";
 import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
@@ -148,7 +148,14 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
   // so the stylesheet lays both where something is read (ground.css).
   const readingPage = useReadingPage();
   const [frost, setFrost] = useState<Frosted>();
-  const frostStrength = resolved.kind === "photo" ? resolved.photoOpacity : 1;
+  // A built-in fills the ground the way its plain picture does, and so does a
+  // photo on Zen's desk, where nothing stands on a page beside it.
+  const drawnStrength =
+    resolved.kind !== "photo"
+      ? 1
+      : placement === "zen"
+        ? resolved.photoOpacity
+        : photoStrength(resolved.photoOpacity, photo?.light, readingPage);
   const frostsPhoto = veiled && resolved.kind !== "pixels" && resolved.kind !== "flowing";
   const hasFrost = frostsPhoto || (veiled && resolved.landscape !== undefined);
   useEffect(() => {
@@ -158,14 +165,14 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     void import("./appBackdropPhoto")
       .then(({ frostPhoto }) => {
         if (cancelled) return;
-        stop = frostPhoto(photo, { strength: frostStrength, page: readingPage.page }, setFrost);
+        stop = frostPhoto(photo, { strength: drawnStrength, page: readingPage.page }, setFrost);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
       stop?.();
     };
-  }, [frostStrength, frostsPhoto, photo, readingPage.page]);
+  }, [drawnStrength, frostsPhoto, photo, readingPage.page]);
   const seen = hasFrost ? frost : undefined;
   const veil =
     seen === undefined
@@ -345,9 +352,7 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
           data-effect={resolved.effect.kind}
           data-photo-ready={photo !== null}
           ref={photoCanvas}
-          // A photo sits under the page at its own strength; a built-in fills
-          // the ground the way its plain CSS image does.
-          style={{ opacity: photoId === null ? 1 : resolved.photoOpacity }}
+          style={{ opacity: drawnStrength }}
         />
       )}
     </div>

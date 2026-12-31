@@ -133,7 +133,9 @@
 .shell--app-backdrop.shell-frame .workspace-pane::before {
   position: absolute;
   z-index: -1;
-  grid-area: 1 / 1 / -1 / 2;
+  /* From the pane's own edges, over the room a start screen without a header
+     keeps at its top. */
+  grid-area: auto / 1 / auto / 2;
   inset: calc(-1 * var(--oct-sheet-rise)) 0 0;
   background: var(--octant-page-sheet);
   content: "";

@@ -1012,16 +1012,13 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* The stage under Glass. A start screen keeps the window's glass under its
-   ground, whichever setting put the ground there. Shown only behind start
-   screens, the ground painted the theme's opaque page under itself, so the one
-   screen with a picture was also the one black slab in a window of glass; shown
-   behind everything it lay on the bare glass, where a field of light cells
-   over a bright desktop is barely there. The same start screen looked like two
-   different apps (maintainer report, 2026-11-16). Now both lay one veil under
-   the ground, half a second coat of the window's own tint, in the pane's fill
-   layer: dark enough for the cells to read, clear enough to stay glass, and
-   the same in either setting. A person or a system that asked for less
-   transparency keeps the opaque page. */
+   ground: the ground painted the theme's opaque page under itself, so the one
+   screen with a picture was also the one black slab in a window of glass
+   (maintainer report, 2026-11-16). It lays one veil there instead, half a second
+   coat of the window's own tint, in the pane's fill layer: dark enough for the
+   picture to read, clear enough to stay glass. A person or a system that asked
+   for less transparency keeps the opaque page. A picture behind the whole window
+   stands on the page and has sheets of its own (ground.css). */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent.shell-frame {
   --oct-stage-veil: color-mix(in srgb, var(--octant-veil-surface) 50%, transparent);
@@ -1034,7 +1031,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent.shell-frame:has(> .app-backdrop):has(
+  .shell--material-translucent.shell-frame:has(> .app-backdrop[data-placement="welcome"]):has(
     main.workspace[data-octant-start-only]:not([hidden]),
     .home-columns[data-quiet]
   )
@@ -1049,7 +1046,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     --oct-ground-page: var(--octant-stage-page);
   }
 
-  .shell--material-translucent.shell-frame:has(> .app-backdrop):has(
+  .shell--material-translucent.shell-frame:has(> .app-backdrop[data-placement="welcome"]):has(
       main.workspace[data-octant-start-only]:not([hidden]),
       .home-columns[data-quiet]
     )
@@ -1185,7 +1182,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     content: none;
   }
 
-  .shell-frame:not(.shell--material-translucent):has(
+  .shell-frame:not(.shell--material-translucent, .shell--app-backdrop):has(
       main.workspace[data-octant-short-thread]:not([hidden])
     )
     > .workspace-layer::before {
