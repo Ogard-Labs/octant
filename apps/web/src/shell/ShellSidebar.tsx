@@ -28,6 +28,7 @@ import {
 } from "./contributionRegistry";
 import { useFirstPartyPluginsEffective } from "./firstPartyPluginsEffective";
 import { IconButton } from "./IconButton";
+import { setSettingsListPlace } from "./settingsListPlace";
 import { SidebarBackgroundLayer, type BackgroundFetcher } from "./SidebarBackgroundLayer";
 import {
   SidebarSearchField,
@@ -154,6 +155,12 @@ export interface ShellSidebarProps {
   };
   /** The host's own key for Settings; absent where no key opens it. */
   readonly settingsShortcut?: string;
+  /**
+   * Whether Settings is open beside this sidebar. Its list of pages then stands
+   * in the threads' place. Absent on a sidebar that gives it none, as a phone's
+   * drawer does.
+   */
+  readonly settingsBeside?: boolean | undefined;
 }
 
 export function ShellSidebar(props: ShellSidebarProps) {
@@ -378,6 +385,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // its filters over the results said something the results did not do. Its
   // slot stays mounted, so the list keeps its tools for when search ends.
   const scopeOverRows = besideRail === null && !searching;
+  // The list that floats beside a rail alone is the threads', whatever is open.
+  const givesSettingsPlace = props.settingsBeside !== undefined && props.rail === undefined;
+  const settingsStands = givesSettingsPlace && props.settingsBeside === true;
   const scopeRow = (
     <div className="sidebar__head-row sidebar__head-scope" hidden={searching}>
       <div className="sidebar__head-scope-slot" data-octant-sidebar-scope ref={scopePlace} />
@@ -414,7 +424,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
             fetcher={props.backgroundFetcher}
           />
         ) : null}
-        <div className="sidebar__primary">
+        {/* Kept out of sight while Settings' pages are listed, so the scroll,
+            the folds and a typed search are there again afterwards. */}
+        <div className="sidebar__primary" hidden={settingsStands}>
           <div className="sidebar__content" data-octant-sidebar-content ref={contentRef}>
             {props.environments === undefined || props.environments.hostStates.length < 2 ? null : (
               <EnvironmentFilter
@@ -539,10 +551,20 @@ export function ShellSidebar(props: ShellSidebarProps) {
           </div>
         </div>
         {props.projectsDirectory === undefined ? null : (
-          <section aria-label="Projects sidebar" className="sidebar__projects-pane">
+          <section
+            aria-label="Projects sidebar"
+            className="sidebar__projects-pane"
+            hidden={settingsStands}
+          >
             {props.projectsDirectory}
           </section>
         )}
+        {givesSettingsPlace ? (
+          <div className="sidebar__settings" hidden={!settingsStands}>
+            <div className="sidebar__settings-list" ref={setSettingsListPlace} />
+            {settingsStands && besideRail === null ? <SidebarProfile {...accountProps} /> : null}
+          </div>
+        ) : null}
       </aside>
     </SidebarScopeSlotContext.Provider>
   );

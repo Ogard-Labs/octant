@@ -24,7 +24,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
+import { useSettingsListPlace } from "./settingsListPlace";
 import { settleSettingsRail } from "./settingsRailScroll";
 import type { SkillRootStatus } from "@octant/contracts/extension-rpc";
 import { ArrowLeft, Check, Search, X } from "../ui/icons";
@@ -630,12 +631,15 @@ export function SettingsView(props: SettingsViewProps) {
       props.lastPage?.current === undefined,
   );
   if (pendingDeepLink !== undefined && indexShown) setIndexShown(false);
+  // Beside the sidebar the list stands in it, where the threads were.
+  const listPlace = useSettingsListPlace();
   const listColumn = useRef<HTMLDivElement>(null);
   const pageColumn = useRef<HTMLDivElement>(null);
   const listTitle = useRef<HTMLHeadingElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const navigationScroll = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const keyboardInList = useRef<HTMLElement | null>(null);
   // A model endpoint's detail sub-page, which brings its own heading.
   const [harnessEndpoint, setHarnessEndpoint] = useState<string>();
   // A Provider catalog entry's setup sub-page, which brings its own heading.
@@ -829,6 +833,17 @@ export function SettingsView(props: SettingsViewProps) {
     (row ?? listTitle.current)?.focus();
   };
 
+  // Hiding or showing the sidebar moves the list to another part of the window.
+  // The control that had the keyboard there has it afterwards.
+  useLayoutEffect(() => {
+    const left = keyboardInList.current;
+    if (left === null || left.isConnected) return;
+    const rows = navigationScroll.current?.querySelectorAll<HTMLElement>(".setnav-item") ?? [];
+    const same = [...rows].find((row) => row.textContent === left.textContent);
+    const landing = isDrawn(listColumn.current) ? (same ?? searchInput.current) : pageTitle.current;
+    landing?.focus({ preventScroll: true });
+  }, [listPlace]);
+
   const focusSearch = useCallback(() => {
     if (!isDrawn(listColumn.current)) flushSync(() => setIndexShown(true));
     searchInput.current?.focus();
@@ -967,17 +982,19 @@ export function SettingsView(props: SettingsViewProps) {
     : (settingsPageOf(route.activeSection)?.label ?? "Settings");
   useLayoutEffect(() => {
     if (navigationScroll.current !== null) settleSettingsRail(navigationScroll.current);
-  }, [route.activeSection]);
+  }, [route.activeSection, listPlace]);
   // Escape goes one step at a time: what is open closes itself, then the
   // search clears, then Settings leaves. It is read here and not from the
-  // window, so a key pressed in the sidebar beside it leaves Settings alone.
+  // window, so a key pressed in the rail beside it leaves Settings alone.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const target = event.target;
     // A dialog or a menu a page opened stands outside this element, though its
-    // keys arrive here, and it closes itself.
-    if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
+    // keys arrive here, and it closes itself. The list is Settings' own part,
+    // also where it stands in the sidebar.
+    if (!(target instanceof Element)) return;
+    if (![event.currentTarget, listColumn.current].some((part) => part?.contains(target))) return;
     if (target.closest(ESCAPE_OWNERS) !== null) return;
     if (props.search !== "") {
       flushSync(() => props.onSearchChange(""));
@@ -991,10 +1008,65 @@ export function SettingsView(props: SettingsViewProps) {
     event.stopPropagation();
   };
 
+  const identity =
+    props.hostBridge?.applicationIdentity === undefined ? null : (
+      <ApplicationIdentity productName={props.hostBridge.applicationIdentity.productName} />
+    );
+  const list = (
+    <div
+      className="settings-view__list"
+      data-place={listPlace === null ? undefined : "sidebar"}
+      onBlur={() => {
+        keyboardInList.current = null;
+      }}
+      onFocus={(event) => {
+        keyboardInList.current = event.target;
+      }}
+      ref={listColumn}
+    >
+      {listPlace === null ? (
+        <div className="settings-view__list-head">
+          <h2 className="settings-view__list-title" ref={listTitle} tabIndex={-1}>
+            Settings
+          </h2>
+          {identity}
+        </div>
+      ) : (
+        // The field's own words and the pages under it already show where the
+        // person is, so here the name is only heard.
+        <h2 className="sr-only" ref={listTitle} tabIndex={-1}>
+          Settings
+        </h2>
+      )}
+      <SettingsSearchField
+        inputRef={searchInput}
+        onChange={props.onSearchChange}
+        onOpenFirst={openFirstResult}
+        value={props.search}
+      />
+      <div className="settings-view__navigation-scroll" ref={navigationScroll} tabIndex={-1}>
+        <SettingsNavigation
+          activeSection={route.activeSection}
+          onSelect={(sectionId) =>
+            showPage(() => {
+              if (hasQuery) props.onSearchChange("");
+              route.openSection(sectionId);
+            })
+          }
+          sections={navItems}
+        />
+      </div>
+      {listPlace === null || identity === null ? null : (
+        <div className="settings-view__list-foot">{identity}</div>
+      )}
+    </div>
+  );
+
   return (
     <section
       aria-label="Settings"
       className="settings-view"
+      data-list={listPlace === null ? undefined : "sidebar"}
       data-view={hasQuery ? "search" : indexShown ? "index" : "page"}
       onKeyDown={onKeyDown}
       // A press on a page's text or its empty ground keeps the keyboard in
@@ -1003,34 +1075,7 @@ export function SettingsView(props: SettingsViewProps) {
       tabIndex={-1}
     >
       <div className="settings-view__columns">
-        <div className="settings-view__list" ref={listColumn}>
-          <div className="settings-view__list-head">
-            <h2 className="settings-view__list-title" ref={listTitle} tabIndex={-1}>
-              Settings
-            </h2>
-            {props.hostBridge?.applicationIdentity === undefined ? null : (
-              <ApplicationIdentity productName={props.hostBridge.applicationIdentity.productName} />
-            )}
-          </div>
-          <SettingsSearchField
-            inputRef={searchInput}
-            onChange={props.onSearchChange}
-            onOpenFirst={openFirstResult}
-            value={props.search}
-          />
-          <div className="settings-view__navigation-scroll" ref={navigationScroll} tabIndex={-1}>
-            <SettingsNavigation
-              activeSection={route.activeSection}
-              onSelect={(sectionId) =>
-                showPage(() => {
-                  if (hasQuery) props.onSearchChange("");
-                  route.openSection(sectionId);
-                })
-              }
-              sections={navItems}
-            />
-          </div>
-        </div>
+        {listPlace === null ? list : createPortal(list, listPlace)}
         <div className="settings-view__page" ref={pageColumn}>
           <div className="settings-view__page-bar">
             {/* A slot of fixed size, so the mark arriving and leaving moves

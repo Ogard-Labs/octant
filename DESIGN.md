@@ -88,7 +88,7 @@ Calm, clean and consistent, with depth from tone, light and texture instead of b
 Where everyday work starts from. Each file that owns a screen marks its own.
 
 - **The sidebar** has three views, Activity, Projects and Groups, with the saved Project views in a row over the list, and Working, Snoozed and Settled docked at the foot. A thread's row says its Project and state, its title, then its computer and linked work, and says the state once (2026-12-26 to 2026-12-28).
-- **The window.** The rail and the list share one ground, and nothing draws a frame round the page (2026-12-03, 2026-12-10). Settings is a page beside them (2026-12-23). Environment floats unless it is pinned (2026-12-27).
+- **The window.** The rail and the list share one ground, and nothing draws a frame round the page (2026-12-03, 2026-12-10). Settings is a page beside them (2026-12-23), and the list of its pages stands where the threads do (2026-12-30). Environment floats unless it is pinned (2026-12-27).
 - **Starting.** There is one Home, which is read and not written in. New thread is a blank page whose box holds only what the message needs (2026-12-27).
 - **Answering.** Every card that asks looks the same, stands above the message box and is narrower than it, and none is filled with a colour (2026-12-03, 2026-12-08, 2026-12-27). One button denies, with an optional reason (2026-12-30).
 - **Reading.** Tool calls stand where they happened (2026-12-29). What the thread has in hand is a row of pills above the box (2026-12-26). Suggestions stand only there, and are answered with New thread, Do it here or Skip (2026-12-27).
@@ -481,7 +481,7 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 - What is on, trusted, protected or allowed stays readable while a section is folded. A section that holds a remembered approval, a refusal or a removed protection opens by itself. Search and deep links open the fold that holds their row and focus it (maintainer request, 2026-11-11).
 - A row that matters only while the row above it is on stands a step in and is quiet while that row is off.
 - What is on or off is a switch, except where turning on is a review the person goes through first. What adds to a list is its last row. A form's **Save** is off until something in it has changed.
-- A long page has its own tabs or a list of its sections in the margin, and neither moves the page. Settings has no close: it is a page, and any other place leaves it.
+- A long page has its own tabs or a list of its sections in the margin, and neither moves the page. Settings has no close: it is a page, and any other place leaves it. The list of its pages stands in the sidebar, in the threads' place and in their form.
 
 ### Dialogs and sheets
 

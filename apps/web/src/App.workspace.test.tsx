@@ -260,8 +260,9 @@ describe("App", () => {
     await waitFor(() => expect(palette.contains(document.activeElement)).toBe(true));
   });
 
-  it("stands beside the threads: a row, a place and a shortcut leave it, and Back returns to what it covered", async () => {
+  it("lists its pages where the threads were: Escape, a place and a shortcut leave it, and Back returns to what it covered", async () => {
     const user = userEvent.setup();
+    const shell = checkoutShellBootstrap();
     render(
       <App
         folderlessThreadClient={chats()}
@@ -270,12 +271,16 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(checkoutShellBootstrap())}
+        shellClient={client({
+          ...shell,
+          settings: { ...shell.settings, sidebarCollapsedPresentation: "always" },
+        })}
       />,
     );
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
     // Read again at each use: the list is drawn anew as the window's first reads land.
-    const row = () => sidebar.getByRole("button", { name: /Older chat/ });
+    const row = () => sidebar.queryByRole("button", { name: /Older chat/ });
+    const pages = () => sidebar.queryByRole("navigation", { name: "Settings sections" });
     await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     await screen.findByRole("region", { name: "Workspace pane: Older chat" });
     // The thread's composer loads on demand and takes focus on mount. Under CI
@@ -285,12 +290,15 @@ describe("App", () => {
     expect(row()).toHaveAttribute("aria-current", "page");
     const settings = () => screen.queryByRole("region", { name: "Settings" });
 
-    // The thread it covers is still open, and its row no longer looks it.
+    // The thread it covers is still open. Settings' pages stand where its row
+    // was, and the search among them has the keyboard.
+    expect(pages()).toBeNull();
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(row()).toBeVisible();
-    expect(row()).not.toHaveAttribute("aria-current");
+    expect(row()).toBeNull();
+    expect(pages()).toBeVisible();
+    expect(sidebar.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
     expect(screen.queryByRole("region", { name: "Workspace pane: Older chat" })).toBeNull();
     expect(screen.getByRole("button", { name: /^Account menu/ })).toHaveAttribute(
       "aria-current",
@@ -307,12 +315,7 @@ describe("App", () => {
     expect(panes()).not.toHaveAttribute("hidden");
     expect(screen.getByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Account menu/ })).toHaveFocus();
-
-    // A thread's row.
-    await openSettingsFromSidebar(user);
-    await screen.findByRole("region", { name: "Settings" });
-    await user.click(row());
-    expect(settings()).toBeNull();
+    expect(pages()).toBeNull();
     expect(row()).toHaveAttribute("aria-current", "page");
 
     // A place, and then Settings over that place.
@@ -363,8 +366,10 @@ describe("App", () => {
     await user.click(await screen.findByText("Theme file"));
     const field = await screen.findByRole("textbox", { name: "Theme JSON" });
     await user.type(field, "Half a sentence");
-    await user.click(sidebar.getByRole("button", { name: /Older chat/ }));
+    await leaveSettings(user);
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    await user.click(sidebar.getByRole("button", { name: /Older chat/ }));
+    await screen.findByRole("region", { name: "Workspace pane: Older chat" });
 
     await openSettingsFromSidebar(user);
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();

@@ -14,6 +14,7 @@ import {
   type ThreadSearchContentHit,
   type ThreadSearchThread,
 } from "./threadSearchViewModel";
+import { useSettingsListPlace } from "./settingsListPlace";
 import { useSidebarSearchListing } from "./SidebarThreadSearch";
 import type { TranscriptSearchAnswer } from "./useTranscriptSearch";
 
@@ -80,6 +81,70 @@ describe("ShellSidebar", () => {
     expect(container.querySelector("[data-octant-sidebar-background]")).toBeNull();
     rerender(<ShellSidebar {...props} backgroundCoveredByWorkspace={false} />);
     expect(container.querySelector("[data-octant-sidebar-background]")).not.toBeNull();
+  });
+
+  it("gives Settings' pages the threads' place while Settings is beside it, and has the threads back as they were", () => {
+    const place = vi.fn();
+    function Place() {
+      place(useSettingsListPlace());
+      return null;
+    }
+    const sidebar = (
+      settingsBeside: boolean | undefined,
+      props: Partial<Parameters<typeof ShellSidebar>[0]> = {},
+    ) => (
+      <>
+        <ShellSidebar
+          onAddFolder={vi.fn()}
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          projectSection={
+            <nav aria-label="Project threads">
+              <button type="button">Fix the build</button>
+            </nav>
+          }
+          railBeside
+          settings={defaultShellSettings()}
+          settingsBeside={settingsBeside}
+          {...props}
+        />
+        <Place />
+      </>
+    );
+    const { container, rerender } = render(sidebar(false));
+    const threads = screen.getByRole("navigation", { name: "Project threads" });
+    const slot = container.querySelector<HTMLElement>(".sidebar__settings");
+    // The place is known before Settings opens, so its first page can use it.
+    expect(place).toHaveBeenLastCalledWith(container.querySelector(".sidebar__settings-list"));
+    expect(slot).not.toBeVisible();
+    expect(threads).toBeVisible();
+
+    rerender(sidebar(true));
+    expect(slot).toBeVisible();
+    expect(threads).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Fix the build" })).toBeNull();
+    // The rail beside it holds the person's face; without one the face is here,
+    // since its menu is what opened Settings.
+    expect(within(slot!).queryByRole("button", { name: /^Account menu/ })).toBeNull();
+    rerender(sidebar(true, { railBeside: false }));
+    expect(within(slot!).getByRole("button", { name: /^Account menu/ })).toBeVisible();
+
+    // The same elements, so what was scrolled, folded or typed there stands.
+    rerender(sidebar(false));
+    expect(screen.getByRole("navigation", { name: "Project threads" })).toBe(threads);
+    expect(slot).not.toBeVisible();
+
+    // The Projects page's own list gives way too.
+    const projectsDirectory = <nav aria-label="Projects">All Projects</nav>;
+    rerender(sidebar(false, { projectsDirectory }));
+    expect(screen.getByRole("region", { name: "Projects sidebar" })).toBeVisible();
+    rerender(sidebar(true, { projectsDirectory }));
+    expect(screen.queryByRole("region", { name: "Projects sidebar" })).toBeNull();
+
+    // A phone's drawer and the list that floats beside a rail give no place.
+    rerender(sidebar(undefined));
+    expect(container.querySelector(".sidebar__settings")).toBeNull();
+    expect(place).toHaveBeenLastCalledWith(null);
   });
 
   it("renders the Projects collection as a dedicated sidebar pane", () => {

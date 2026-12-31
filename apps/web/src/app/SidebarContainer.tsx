@@ -290,6 +290,7 @@ export interface SidebarContainerProps {
     readonly view: "working" | "completed";
     readonly sequence: number;
   };
+  readonly settingsBeside: ShellSidebarProps["settingsBeside"];
   readonly sidebarRail: boolean;
   readonly sidebarRailBeside: boolean;
   /** The update card at the sidebar's foot; the rail never draws it. */
@@ -1071,6 +1072,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             }
           : {})}
         railBeside={sidebarRailBeside}
+        settingsBeside={props.settingsBeside}
         {...(settingsShortcut === undefined ? {} : { settingsShortcut })}
         {...(whatsNew.card === undefined
           ? {}

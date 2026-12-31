@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 
 // Where focus only passes through: what opened it had focus before.
 const PASSING_FOCUS =
-  '.settings-layer, [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
+  '.settings-layer, .sidebar__settings-list, [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
 
 export type SettingsReturnOverlay = "zen" | "usage" | undefined;
 

@@ -8,6 +8,8 @@ The maintainer's wishes about how Settings looks and is ordered. Decisions about
 behaviour, permission and data stand in the text below.
 
 - Settings is as see-through as every other page (2026-12-27).
+- The list of its pages stands where the threads do, and the threads are back
+  when it closes (2026-12-30).
 - A page holds the settings of one question. No page is endless, and none is
   made for one or two settings (2026-11-26).
 - No page is named after the built-in harness, since such settings reach every
@@ -25,31 +27,41 @@ behaviour, permission and data stand in the text below.
 
 ## Settings beside the threads
 
-Settings is a page in the window's stage, like the Inbox: the rail and the
-sidebar stay beside it and keep working (maintainer decision, 2026-12-23). It
-has two parts, the list of its pages and the open page. Settings is a region
-named **Settings**, not a dialog: no scrim, no focus trap, and no close button
-of its own.
+Settings is a page in the window's stage, like the Inbox, and the rail beside it
+keeps working (maintainer decision, 2026-12-23). It has two parts, the list of
+its pages and the open page. The list stands in the sidebar, in the threads'
+place and in their form: the search on top, then the pages (maintainer decision,
+2026-12-30). The threads stay behind it as they were, with their scroll, their
+folds and what was typed in their search. Settings is a region named
+**Settings**, not a dialog: no scrim, no focus trap, and no close button of its
+own.
+
+Where no sidebar stands beside it, hidden or a phone's drawer, the list is in
+the page itself. Hiding or showing the sidebar moves the list, and the control
+that had the keyboard keeps it. Where no rail stands beside the list, the
+person's face is at its foot as it is under the threads, since that is what
+opened it.
 
 **Opening.** Settings opens from the account menu, the command palette, a link
 to a page or a row, and in the desktop app from the application menu. It opens
 on the page last used in this window, else on General; a link opens its own page
 and row, and a menu still open anywhere in the window closes. While it is open
 the rail marks the account face, whose menu holds Settings, and no destination
-or thread row as the current place. Focus goes to the row a link names, else to
+as the current place. Focus goes to the row a link names, else to
 the search field, or in one column to the title, so a phone's keyboard stays
 down.
 
-**Leaving.** A thread row, a place in the rail or the sidebar, New thread,
-Home and every other shortcut that shows something leave Settings and go there.
-Escape and the window's Back go back to what Settings was opened over, with
-focus on the control that opened it: a thread with its draft and selection, a
-page, Zen or the Usage page. Settings is a step in the
+**Leaving.** A place in the rail and every shortcut that shows something, New
+thread and Home among them, leave Settings and go there. The shortcut for the
+threads' search opens the search window, since the field it otherwise goes to is
+out of sight. Escape and the window's Back go back to what Settings was opened
+over, with focus on the control that opened it: a thread with its draft and
+selection, a page, Zen or the Usage page. Settings is a step in the
 [window's history](workspace-presentation.md#icon-rail-and-window-controls), so
-Forward opens it again. Escape works only while focus is inside Settings, and a
-press on a page's words or empty ground keeps it there: it closes an open menu,
-list or dialog, then clears a search, then leaves. A send
-that finishes by itself never takes the person out of Settings.
+Forward opens it again. Escape works only while focus is in Settings, its list in
+the sidebar included, and a press on a page's words or empty ground keeps it
+there: it closes an open menu, list or dialog, then clears a search, then leaves.
+A send that finishes by itself never takes the person out of Settings.
 
 **What it covers.** The threads under Settings stay as they are: drafts,
 panels and running tools keep their place, out of sight and out of reach. A
@@ -77,10 +89,11 @@ field goes on showing after they were saved are not unsaved: the row's own Saved
 mark says so, and a form that keeps showing what it saved marks itself with
 `data-text-saved`.
 
-**Width.** How much room Settings has depends on the sidebar, the side panel and
-a split, so its layout follows Settings' own width, never the window's. The open
-page gets the larger part and a readable column. Where there is no room for
-both, the two take turns: the list is Settings' index, and a page replaces it
+**Width.** With its list in the sidebar the open page has the rest of the window
+and a readable column in it. With the list in the page, how much room there is
+depends on the side panel and a split, so the layout follows Settings' own width,
+never the window's, and the open page gets the larger part. Where there is no
+room for both, the two take turns: the list is Settings' index, and a page replaces it
 with **Back to Settings** before its title. Settings then opens on its index
 until a page has been used in this window. A search shows the field with its
 results under it and no index. Making Settings wider or narrower keeps the page,

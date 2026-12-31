@@ -1818,6 +1818,16 @@
   grid-template-columns: max(236px, 16.875rem) minmax(0, 1fr);
 }
 
+/* The list's shape stands in the sidebar, so the page has the frame alone and
+   no width at which the two would take turns. */
+.settings-loading[data-list="sidebar"] {
+  container-name: none;
+}
+
+.settings-loading[data-list="sidebar"] > .settings-loading__columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .settings-loading__rail,
 .settings-loading__page {
   display: flex;
@@ -1830,6 +1840,11 @@
 .settings-loading__rail {
   padding: var(--oct-space-4);
   border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+}
+
+.settings-loading__rail[data-place="sidebar"] {
+  padding: var(--oct-space-3) var(--oct-nav-inset);
+  border: 0;
 }
 
 .settings-loading__page {

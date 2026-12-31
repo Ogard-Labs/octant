@@ -2748,7 +2748,10 @@ function LaunchedShell(
   );
   const [threadSearchFocusRequest, setThreadSearchFocusRequest] = useState(0);
   useThreadSearchShortcut(() => {
-    if (!presentedSidebarCollapsed && !zen.active && !usageOpen)
+    // Under Settings the sidebar lists its pages, and the field finds those.
+    const threadsListed =
+      !presentedSidebarCollapsed && (sidebarIsDrawer || !controller.settingsOpen);
+    if (threadsListed && !zen.active && !usageOpen)
       setThreadSearchFocusRequest((request) => request + 1);
     else openThreadSearch();
   });
@@ -13248,6 +13251,7 @@ function LaunchedShell(
                     sidebarBackgroundFetcher={sidebarBackgroundFetcher}
                     sidebarFilterQuery={sidebarFilterQuery}
                     {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
+                    settingsBeside={sidebarIsDrawer ? undefined : controller.settingsOpen}
                     sidebarRail={sidebarRail}
                     sidebarRailBeside={sidebarRailBeside}
                     whatsNew={whatsNew}

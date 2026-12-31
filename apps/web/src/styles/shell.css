@@ -876,6 +876,36 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex-direction: column;
 }
 
+/* Settings' list of pages, in the threads' place while Settings is open. It
+   has the threads' own insets, so the search and every row stand where theirs
+   did. */
+.sidebar__settings {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 0 var(--oct-space-3) var(--oct-space-2);
+}
+
+.shell--rail-beside.shell-frame > .sidebar > .sidebar__settings {
+  padding-inline-start: var(--oct-space-1);
+}
+
+.sidebar__settings-list {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.sidebar__primary[hidden],
+.sidebar__projects-pane[hidden],
+.sidebar__settings[hidden] {
+  display: none;
+}
+
 .sidebar--projects {
   flex-direction: row;
 }

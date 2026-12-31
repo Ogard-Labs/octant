@@ -1,8 +1,9 @@
-/* Settings is a page in the window's stage: its page list and the open page,
-   side by side, beside the sidebar and the threads. How much room it has
-   depends on the sidebar, the panels and a split, so its own width decides
-   whether the two share it and the window's never does. A container cannot
-   ask about itself, so what it lays out is one element inside it.
+/* Settings is a page in the window's stage. Its list of pages stands in the
+   sidebar, in the threads' place. With no sidebar beside it the list is here,
+   next to the open page. How much room the two have depends on the panels and
+   a split, so Settings' own width decides whether they share it and the
+   window's never does. A container cannot ask about itself, so what it lays
+   out is one element inside it.
 
    The frame clips rather than hides its overflow: a box with overflow hidden
    can still be scrolled by scrollIntoView, and a section jump slid the whole
@@ -54,8 +55,18 @@
   overflow-clip-margin: var(--octant-stage-top, 0px);
 }
 
-/* The page list stands on the page's own ground with one line after it. On
-   the sidebar's it read as a second sidebar beside the first. */
+/* The list stands in the sidebar: the page has the frame alone, and no width
+   at which the two would take turns. */
+.settings-view[data-list="sidebar"] {
+  container-name: none;
+}
+
+.settings-view[data-list="sidebar"] > .settings-view__columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* With no sidebar beside it, the list stands on the page's own ground with one
+   line after it. */
 .settings-view__list {
   /* The list is chrome like the sidebar: a drag across it must not select the
      section labels. Its own search field opts back in. */
@@ -70,6 +81,23 @@
   overflow: clip;
   border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
   --settings-list-inset: var(--oct-space-2);
+}
+
+/* In the sidebar it has the threads' place whole, on the sidebar's ground and
+   between the sidebar's own insets. */
+.settings-view__list[data-place="sidebar"] {
+  --settings-list-inset: 0px;
+  flex: 1 1 auto;
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+
+/* What the application is, where it is not the ordinary one. */
+.settings-view__list-foot {
+  display: flex;
+  flex: 0 0 auto;
+  padding: var(--oct-space-2) var(--oct-nav-inset);
 }
 
 /* With the sidebar hidden the window's controls float over this corner, and
@@ -184,6 +212,8 @@
 .settings-view__page {
   position: relative;
   display: grid;
+  /* The page's own width, wherever the list stands. */
+  container: settings-page / inline-size;
   min-width: 0;
   min-height: 0;
   grid-template-rows: var(--settings-window-row, var(--oct-pane-header-h)) minmax(0, 1fr);
@@ -307,7 +337,7 @@
   display: none;
 }
 
-@container settings-frame (min-width: 1480px) {
+@container settings-page (min-width: 1240px) {
   .settings-view__content {
     /* A wide window has the room: the rows keep their text on one line. */
     --oct-settings-reading-width: 880px;
@@ -487,7 +517,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-inline: calc(var(--settings-list-inset) + var(--oct-space-2)) var(--settings-list-inset);
+  padding-inline: calc(var(--settings-list-inset) + var(--oct-nav-inset)) var(--settings-list-inset);
 }
 
 .settings-view__list-title {
@@ -513,6 +543,13 @@
   border: 0;
 }
 
+/* Level with Home, the first face of the rail beside it, as the threads'
+   search is. */
+.settings-view__list[data-place="sidebar"] > .settings-view__field--search {
+  min-height: var(--oct-rail-face-h);
+  margin-block: 0 var(--oct-space-1);
+}
+
 .settings-view__field.settings-view__field--search[hidden] {
   display: none;
 }
@@ -532,30 +569,32 @@
 .settings-view__search-icon {
   position: absolute;
   z-index: 1;
-  left: 8px;
-  color: var(--octant-text-muted);
+  inset-inline-start: var(--oct-nav-inset);
+  color: var(--oct-meta);
   pointer-events: none;
 }
 
-/* The search is a row of the list until it is used, as the sidebar's is: its
-   glyph and words stand on the rows' own edges, on no face of its own. */
+/* The search is the threads' own: a filled field that is always drawn, with
+   its glyph and its words over the rows' icons and names. */
 .settings-view__search-input {
   width: 100%;
   min-height: 32px;
-  padding: 4px 36px;
+  padding-block: var(--oct-space-1);
+  padding-inline: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2) - 1px) 48px;
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: transparent;
+  background: var(--oct-fill-3);
   font-family: var(--oct-font-display);
-  font-size: var(--octant-ui-font-size);
+  font-size: var(--oct-type-meta);
+  text-overflow: ellipsis;
 }
 
-.settings-view__search-input:is(:hover, :focus-visible, :not(:placeholder-shown)) {
-  background: var(--oct-fill-4);
+.settings-view__search-input:hover {
+  background: var(--oct-fill-2);
 }
 
-.settings-view__search-input:focus-visible {
-  border-color: var(--input);
+.settings-view__search-input::placeholder {
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 .settings-view
@@ -567,27 +606,20 @@
   appearance: none;
 }
 
-/* The shortcut that focuses the field, quiet at rest and revealed on hover or
-   focus so the search input stays calm and uncluttered. */
+/* The key that finds a setting, in the field while it is empty. */
 .settings-view__search-shortcut {
   position: absolute;
-  right: var(--oct-space-2);
-  opacity: 0;
+  inset-inline-end: var(--oct-nav-inset);
+  color: var(--oct-fg-faint);
   pointer-events: none;
 }
 
-.settings-view__field--search:is(:hover, :focus-within) .settings-view__search-shortcut {
-  opacity: 0.72;
-}
-
-.settings-view__search-clear {
+/* Clear stands in the field's end, 24px inside its 32px. */
+.settings-view__field--search > button.settings-view__search-clear {
+  --oct-rail-button-h: 24px;
   position: absolute;
   z-index: 1;
-  right: 3px;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
+  inset-inline-end: var(--oct-space-1);
 }
 
 /* "Back to Settings", before a page's title where the page has replaced the
@@ -604,7 +636,7 @@
    well enough for the eye. */
 .settings-navigation {
   display: grid;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-3);
   font-family: var(--oct-font-display);
 }
 
@@ -631,15 +663,18 @@
 
 /* Product navigation is edge-aligned. The shared button recipe centers its
    contents, so this scoped rule must own the final alignment instead of
-   relying on utility ordering. */
+   relying on utility ordering. The icons and the names stand in the two
+   columns the search's glyph and words have over them. */
 .settings-navigation .setnav-item {
   min-height: var(--oct-nav-row-h);
   justify-content: flex-start;
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-nav-inset);
 }
 
-/* Keep the names distinct from their quieter icons. */
-.settings-navigation .setnav-item:not(:hover, :focus-visible, [aria-current="page"]) {
-  color: var(--oct-muted);
+/* The names are read, so they stand in the reading ink over quieter icons. */
+.settings-navigation .setnav-item:not([aria-current="page"]) {
+  color: var(--oct-fg);
 }
 
 .settings-navigation .setnav-item[aria-current="page"] {
@@ -648,12 +683,12 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.settings-navigation .setnav-item[aria-current="page"] > .icon {
-  color: currentColor;
+.settings-navigation .setnav-item > .icon {
+  color: var(--oct-meta);
 }
 
-.settings-navigation .setnav-item > .icon {
-  color: var(--octant-text-muted);
+.settings-navigation .setnav-item[aria-current="page"] > .icon {
+  color: currentColor;
 }
 
 /* Under 920px the page list and the page take turns: the list is Settings'
@@ -721,13 +756,13 @@
     min-height: calc(var(--oct-nav-row-h) + var(--oct-space-1));
   }
 
-  /* Its words stand on the title's edge; only a row's wash reaches past. */
+  /* Its icons stand on the title's edge; only a row's wash reaches past. */
   .settings-navigation {
-    margin-inline: calc(-1 * var(--oct-space-2));
+    margin-inline: calc(-1 * var(--oct-nav-inset));
   }
 
   .settings-view__field.settings-view__field--search {
-    margin-inline: calc(var(--settings-list-inset) - var(--oct-space-2));
+    margin-inline: calc(var(--settings-list-inset) - var(--oct-nav-inset));
   }
 
   /* A search still shows its field above what it found, so there is nothing
@@ -752,10 +787,18 @@
   }
 }
 
-/* A phone's page keeps its text off the edges and no more. */
+/* A phone's page keeps its text off the edges and no more, and so does a page
+   as narrow beside the sidebar. */
 @container settings-frame (max-width: 560px) {
   .settings-view__columns,
   .settings-view--paired > .settings-view__content-inner {
+    --oct-settings-gutter: var(--oct-space-5);
+  }
+}
+
+@container settings-page (max-width: 560px) {
+  .settings-view__page-bar,
+  .settings-view__content {
     --oct-settings-gutter: var(--oct-space-5);
   }
 }

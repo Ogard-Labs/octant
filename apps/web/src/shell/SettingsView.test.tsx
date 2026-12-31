@@ -21,7 +21,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement, useState } from "react";
+import { createElement, useState, type ReactNode } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsPastFirstRun } from "../App.test-fixtures";
@@ -31,6 +31,7 @@ import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { settingsPageOf } from "../settings/settingsPages";
 import { HostPlatformContext } from "../platform";
 import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-support";
+import { setSettingsListPlace } from "./settingsListPlace";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -127,6 +128,21 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
     ...overrides,
   };
   return { props, ...render(<SettingsView {...props} />) };
+}
+
+/** The window's own order: the sidebar with its place, then what stands beside it. */
+function BesideSidebar(props: { readonly sidebar?: boolean; readonly children?: ReactNode }) {
+  return (
+    <>
+      {props.sidebar === false ? null : (
+        <aside aria-label="Threads">
+          <div ref={setSettingsListPlace} />
+          <button type="button">A place</button>
+        </aside>
+      )}
+      <main>{props.children}</main>
+    </>
+  );
 }
 
 const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
@@ -1002,6 +1018,65 @@ describe("SettingsView", () => {
     answered.preventDefault();
     fireEvent(screen.getByRole("main"), answered);
     expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("stands with its list in the sidebar's place, where the search has the keyboard and Escape still leaves", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    const { rerender } = render(<BesideSidebar />);
+    rerender(
+      <BesideSidebar>
+        <SettingsView
+          {...defaultProps()}
+          hostBridge={{ applicationIdentity: { productName: "Octant Nightly" } } as never}
+          onBack={onBack}
+          visit={1}
+        />
+      </BesideSidebar>,
+    );
+    const place = within(screen.getByRole("complementary", { name: "Threads" }));
+    const view = within(screen.getByRole("region", { name: "Settings" }));
+    const search = place.getByRole("searchbox", { name: "Search settings" });
+    expect(search).toHaveFocus();
+    expect(place.getByRole("heading", { level: 2, name: "Settings" })).toHaveClass("sr-only");
+    expect(place.getByText("Nightly")).toBeVisible();
+    // One list, and the page has Settings to itself.
+    expect(view.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+    expect(view.queryByRole("searchbox")).toBeNull();
+
+    await user.click(place.getByRole("button", { name: "Threads" }));
+    expect(view.getByRole("heading", { level: 1, name: "Threads" })).toBeVisible();
+    expect(place.getByRole("button", { name: "Threads" })).toHaveAttribute("aria-current", "page");
+
+    // The keys of what else the sidebar holds are not Settings' own.
+    place.getByRole("button", { name: "A place" }).focus();
+    await user.keyboard("{Escape}");
+    expect(onBack).not.toHaveBeenCalled();
+    search.focus();
+    await user.keyboard("{Escape}");
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the keyboard on the same control when the sidebar is hidden and shown", async () => {
+    const user = userEvent.setup();
+    const window = (sidebar: boolean) => (
+      <BesideSidebar sidebar={sidebar}>
+        <SettingsView {...defaultProps()} visit={1} />
+      </BesideSidebar>
+    );
+    const { rerender } = render(<BesideSidebar />);
+    rerender(window(true));
+    const view = within(screen.getByRole("region", { name: "Settings" }));
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+    rerender(window(false));
+    expect(view.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+
+    await user.tab();
+    await user.keyboard("{ArrowDown}");
+    expect(view.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    rerender(window(true));
+    expect(view.queryByRole("button", { name: "Appearance" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
   });
 
   it("puts focus in the search field when it opens beside its page list", () => {

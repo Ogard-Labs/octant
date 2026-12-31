@@ -1249,6 +1249,7 @@ function ShellWindowScene(props: {
                 : {})}
               railBeside={sidebarRailBeside}
               settings={settings}
+              settingsBeside={settingsOpen}
               {...(props.window.sidebarRows === "headings"
                 ? {
                     whatsNew: {
