@@ -268,6 +268,14 @@
   scrollbar-gutter: stable;
 }
 
+/* A page's foot: one line of state, under a line that runs from edge to edge as
+   the bar's does. */
+.surface__foot {
+  flex: 0 0 auto;
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  border-top: 1px solid var(--oct-hairline);
+}
+
 .surface__head > .surface__inner {
   width: 100%;
   padding: 0;
@@ -344,9 +352,11 @@
 .surface__head .surface-header {
   position: static;
   margin: 0;
-  /* With the sidebar hidden the window's own controls stand first in the
+  /* The first line stands at one height whether or not another comes under it.
+     With the sidebar hidden the window's own controls stand first in the
      stage's top row, and the title starts after them (shell.css). */
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1)
+  padding: calc((var(--oct-surface-header-h) - var(--oct-rail-button-h)) / 2) var(--oct-space-2)
+    calc((var(--oct-surface-header-h) - var(--oct-rail-button-h)) / 2)
     max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));
   animation: none;
   background-color: transparent;
@@ -376,8 +386,9 @@
 }
 
 /* The line of state, on the title's own line in the quiet ink. It gives up its
-   room first, and in a narrow pane it takes the line under the title rather
-   than lose its end: at 420px the Inbox read "2 threads are waiting o…". */
+   room first, and in a narrow pane it takes a line of its own under the name and
+   the buttons rather than lose its end: at 420px the Inbox read "2 threads are
+   waiting o…". */
 .surface-header__detail {
   overflow: hidden;
   color: var(--oct-meta);
@@ -390,10 +401,18 @@
 
 @container surface-head (width < 592px) {
   .surface-header__copy {
-    flex-wrap: wrap;
+    display: contents;
+  }
+
+  .surface-header__copy > .oct-page-title {
+    min-width: 0;
+    flex: 1 1 120px;
+    line-height: var(--oct-rail-button-h);
   }
 
   .surface-header__detail {
+    order: 1;
+    flex: 1 0 100%;
     white-space: normal;
   }
 }
@@ -432,7 +451,6 @@
   .surface-header__tools:not(:empty) {
     order: 1;
     flex: 1 0 100%;
-    padding-block-end: var(--oct-space-1);
     padding-inline-end: var(--oct-space-2);
   }
 
@@ -1965,14 +1983,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     clip-path: inset(50%);
     white-space: nowrap;
   }
-}
-
-/* The one line that says which Projects the page's numbers cover, at the
-   pane's foot under a line of its own. */
-.home-page__scope {
-  margin: auto calc(var(--oct-surface-row-out) * -1) 0 calc(var(--oct-surface-gutter) * -1);
-  padding: var(--oct-space-2) var(--oct-surface-gutter);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 /* What stands under the header is laid out by the page's own width, never the

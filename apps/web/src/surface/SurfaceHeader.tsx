@@ -23,6 +23,11 @@ export interface SurfaceProps {
    * dark bar across the page.
    */
   readonly header?: ReactNode;
+  /**
+   * One line that is true of the whole page, such as which Projects its numbers
+   * cover. It stays in view under what scrolls.
+   */
+  readonly foot?: ReactNode;
   readonly bodyRef?: Ref<HTMLDivElement>;
   readonly children: ReactNode;
 }
@@ -61,6 +66,7 @@ export function Surface(props: SurfaceProps) {
           </div>
         </SurfaceToolsPlace>
       )}
+      {props.foot === undefined ? null : <div className="surface__foot oct-meta">{props.foot}</div>}
     </Landmark>
   );
 }

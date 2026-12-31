@@ -43,7 +43,11 @@ describe("Surface", () => {
 
   it("keeps a page's header out of what scrolls, so rows are cut where it ends", () => {
     const { container } = render(
-      <Surface ariaLabel="Inbox" header={<SurfaceHeader title="Inbox" />}>
+      <Surface
+        ariaLabel="Inbox"
+        foot="Counted for harbor only."
+        header={<SurfaceHeader title="Inbox" />}
+      >
         <ul className="surface-list">
           <li>Fix composer focus after send</li>
         </ul>
@@ -60,6 +64,10 @@ describe("Surface", () => {
     expect(heading.compareDocumentPosition(scrolled as Element)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    // So is its line of state, which stays in view under the rows.
+    const foot = screen.getByText("Counted for harbor only.");
+    expect(page).toContainElement(foot);
+    expect(scrolled).not.toContainElement(foot);
   });
 
   it("reads in one order: Back, title, detail, what is shown, freshness, Refresh, then the page's action", () => {

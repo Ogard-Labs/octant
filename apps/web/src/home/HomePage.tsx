@@ -155,6 +155,7 @@ export function HomePage(props: HomePageProps) {
     <Surface
       ariaLabel="Home"
       className="home-page"
+      foot={arranging ? undefined : props.scope}
       header={
         arranging ? (
           <>
@@ -274,9 +275,6 @@ export function HomePage(props: HomePageProps) {
           )
         }
       />
-      {arranging || props.scope === undefined ? null : (
-        <p className="home-page__scope oct-meta">{props.scope}</p>
-      )}
     </Surface>
   );
   return (
