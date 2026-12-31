@@ -790,7 +790,8 @@ function AvailableDiff(
                 })}
           >
             <strong>
-              {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
+              {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"}
+              <span className="code-diff-pane__changed"> changed</span>
             </strong>
             {totals === undefined ? null : (
               <>
@@ -812,16 +813,14 @@ function AvailableDiff(
               ? null
               : ` · ${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} not shown`}
           </span>
-          <span className="code-diff-pane__trail">
-            {props.statusTrail}
-            {props.info === undefined ? null : (
-              <OctantIconButton className="code-diff-pane__info" label={props.info}>
-                <Info aria-hidden="true" size={16} />
-              </OctantIconButton>
-            )}
-          </span>
+          <span className="code-diff-pane__trail">{props.statusTrail}</span>
         </div>
         <span className="code-diff-pane__end">
+          {props.info === undefined ? null : (
+            <OctantIconButton label={props.info}>
+              <Info aria-hidden="true" size={16} />
+            </OctantIconButton>
+          )}
           {toolbarSlot === undefined && !barHosted ? controls : null}
           {props.onCommit === undefined || files.length === 0 ? null : (
             <OctantButton onClick={props.onCommit} type="button" variant="secondary">

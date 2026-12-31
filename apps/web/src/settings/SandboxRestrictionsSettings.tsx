@@ -728,21 +728,18 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                             : " Agents can then do whatever that service can do, also outside the Project. Other local services stay blocked."}
                         </p>
                       ) : null}
+                      {/* The refusal first and the widest grant before the narrowest, as on
+                          the notice in the thread. */}
                       <div className="settings-view__actions">
+                        <OctantButton
+                          disabled={busy}
+                          variant="secondary"
+                          onClick={() => void change({ kind: "keep-blocked", denialId: denial.id })}
+                        >
+                          Keep blocked
+                        </OctantButton>
                         {denial.grantable ? (
                           <>
-                            <OctantButton
-                              disabled={busy}
-                              onClick={() =>
-                                void change({
-                                  kind: "grant-denial",
-                                  denialId: denial.id,
-                                  duration: "session",
-                                })
-                              }
-                            >
-                              Allow for this session
-                            </OctantButton>
                             <OctantButton
                               disabled={busy}
                               variant="secondary"
@@ -756,15 +753,21 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                             >
                               Remember for this Project
                             </OctantButton>
+                            <OctantButton
+                              disabled={busy}
+                              variant="secondary"
+                              onClick={() =>
+                                void change({
+                                  kind: "grant-denial",
+                                  denialId: denial.id,
+                                  duration: "session",
+                                })
+                              }
+                            >
+                              Allow for this session
+                            </OctantButton>
                           </>
                         ) : null}
-                        <OctantButton
-                          disabled={busy}
-                          variant="ghost"
-                          onClick={() => void change({ kind: "keep-blocked", denialId: denial.id })}
-                        >
-                          Keep blocked
-                        </OctantButton>
                       </div>
                     </div>
                   ))}
