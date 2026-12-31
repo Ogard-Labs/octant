@@ -48,7 +48,9 @@ describe("the Context row", () => {
     const row = screen.getByRole("button", { name: "Context, 34 percent used" });
     expect(row).toHaveTextContent("34%");
     expect(row).toHaveAttribute("title", "34% of the context window used");
-    expect(row.querySelector(".environment-context__bar > span")).toHaveStyle({ width: "34%" });
+    expect(
+      row.querySelector<HTMLElement>(".dot-meter")?.style.getPropertyValue("--dot-meter-share"),
+    ).toBe("0.34");
     expect(row).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("68K of 200K tokens")).toBeNull();
     await user.click(row);
@@ -88,7 +90,7 @@ describe("the Context row", () => {
     render(<Context fallback={{ limits: [], contextTokens: 5_000 }} />);
     const row = screen.getByTitle("This provider does not report a context window.");
     expect(row).toHaveTextContent(/^Context\s*Not reported$/);
-    expect(row.querySelector(".environment-context__bar")).toBeNull();
+    expect(row.querySelector(".dot-meter")).toBeNull();
     expect(screen.queryByText("5K used")).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
   });
@@ -112,7 +114,7 @@ describe("the Context row", () => {
     const row = screen.getByTitle(why);
     expect(row).toBeVisible();
     expect(row).toHaveTextContent(`Context${value}`);
-    expect(row.querySelector(".environment-context__bar")).toBeNull();
+    expect(row.querySelector(".dot-meter")).toBeNull();
     expect(screen.queryByText(/0%/)).toBeNull();
   });
 

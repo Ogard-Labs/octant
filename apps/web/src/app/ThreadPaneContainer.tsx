@@ -976,7 +976,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           subjectKey: `${contextSubject.aggregateType}:${contextSubject.aggregateId}`,
                         })}
                   >
-                    <ComposerContextMeterShortcut />
+                    {/* A thread behind a page has no meter to open a card from. */}
+                    {props.threadsCovered ? null : <ComposerContextMeterShortcut />}
                     <ThreadStatsDetailDialog />
                     <WorkspaceView
                       threadHeader={threadHeader}

@@ -1,6 +1,7 @@
 import { isThreadStream } from "@octant/contracts/thread-route";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { DotMeter } from "../ui/DotMeter";
 import { UsageName, usageKindLabel, useUsageModelFilter } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { displayModelName } from "../providers/providerModelLabel";
@@ -614,9 +615,10 @@ function RateMeter(props: { readonly label: string; readonly ratio: number | und
   if (props.ratio === undefined) return <span data-unavailable="true">Unavailable</span>;
   const percent = formatCacheHit(props.ratio);
   return (
-    <>
-      <meter aria-label={props.label} max={1} min={0} value={props.ratio} /> <span>{percent}</span>
-    </>
+    <span className="usage-rate">
+      <DotMeter className="usage-rate__meter" label={props.label} share={props.ratio} />
+      <span>{percent}</span>
+    </span>
   );
 }
 

@@ -842,14 +842,15 @@ in Settings › Sidebar › Plan usage: a ring
 round the account face (the default), a Usage button above the face, or
 neither. The account menu's Usage row stays in all three.
 
-The ring shows the account and window that stop work
-first, across every account: a window at its limit before any with room, else
-the one with the least left. A spent window never looks like a full one. With no account reporting
+The ring is drawn in dots, in the text's ink, and shows the account and window
+that stop work first, across every account: a window at its limit before any with
+room, else the one with the least left. A spent window is a faint ring in the held
+tone, so it never looks like a full one. With no account reporting
 a window there is no ring, because an empty ring would
 claim a limit nobody reported. The face's accessible description names the
 account and gives each window's share left and next reset when reported. Pointing at the face or
 focusing it opens the card for the account the
-ring shows: every window, its share left ("limit reached" for a spent one), its
+ring shows: every window, its share left ("Limit reached" for a spent one), its
 reset, and the reading's age when it is hours old. Pressing the face opens the account menu,
 whose Usage row names the account and share the ring shows and opens Settings › Usage, where
 every account stands. The Usage button stands whether or not an account reports a reading and

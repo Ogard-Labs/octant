@@ -85,8 +85,6 @@
 /* Position/anchoring comes from OctantPopover's floating positioner
    (side="top" align="end"); width and padding are this surface's own. */
 .context-window-popover {
-  --context-window-track: color-mix(in oklab, var(--oct-fg) 10%, var(--octant-floating));
-
   width: min(320px, calc(100vw - 24px));
   padding: 12px;
   color: var(--octant-text-primary);
@@ -224,21 +222,11 @@
 }
 
 .context-window-popover__meter {
-  display: flex;
-  width: 100%;
-  height: 4px;
-  gap: 1px;
   margin-top: 8px;
-  overflow: hidden;
-  background: var(--context-window-track);
-  border-radius: var(--oct-radius-pill);
 }
 
-.context-window-popover__meter > span {
-  min-width: 2px;
-  height: 100%;
-  flex: 0 0 var(--context-window-meter-size);
-  background: var(--context-window-tone);
+.context-window-popover__meter .dot-meter__part {
+  --dot-meter-part: var(--context-window-tone);
 }
 
 .context-window-popover__source {
@@ -265,12 +253,23 @@
   white-space: nowrap;
 }
 
+/* The name has the room the figures leave, and gives way before the card does. */
 .context-window-popover__legend th {
+  width: 100%;
+  max-width: 0;
+  text-align: left;
+}
+
+.context-window-popover__part {
   display: flex;
-  min-width: 0;
   align-items: center;
   gap: 8px;
-  text-align: left;
+}
+
+.context-window-popover__part-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .context-window-popover__legend td {
@@ -285,18 +284,12 @@
 
 .context-window-popover__swatch,
 .context-entry-card__swatch {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  background: var(--context-window-tone);
-  border-radius: 2px;
+  --dot-mark-ink: var(--context-window-tone);
 }
 
-/* Free space is the bar's empty track, so its swatch is the track too, drawn
-   with a hairline so an almost-ground square still reads as a square. */
+/* Free space is the meter's faint dots, so its mark is those too. */
 .context-window-popover__legend tr[data-kind="free"] .context-window-popover__swatch {
-  background: var(--context-window-track);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+  --dot-mark-ink: color-mix(in oklab, var(--oct-meta) 30%, transparent);
 }
 
 .context-entry-card__category {
@@ -306,7 +299,6 @@
 }
 
 .context-window-popover__qualifier {
-  margin-left: 4px;
   color: var(--octant-text-secondary);
 }
 
@@ -473,36 +465,10 @@
 }
 
 /* A window's share is a quantity, and a number alone makes the reader compare
-   percentages in their head. Each limit carries the same thin bar the
-   context window has, so one glance ranks them. */
+   percentages in their head. Each limit carries the meter the context window
+   has, so one glance ranks them. */
 .context-window-popover__limit-meter {
-  display: block;
-  height: 4px;
   margin-top: 4px;
-  overflow: hidden;
-  background: var(--context-window-track);
-  border-radius: var(--oct-radius-pill);
-}
-
-/* Limit bars fill in the palette's blue, so a glance at the panel tells how
-   much is used without reading each figure; near takes the strong ink and
-   spent the held ink, since only a reached limit waits on the person. */
-.context-window-popover__limit-meter > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--octant-palette-blue, var(--oct-fg));
-  border-radius: inherit;
-  transform-origin: left center;
-  transition: transform var(--oct-motion-base) var(--oct-ease-motion);
-}
-
-.context-window-popover__limit[data-level="near"] .context-window-popover__limit-meter > span {
-  background: var(--oct-fg-strong);
-}
-
-.context-window-popover__limit[data-level="spent"] .context-window-popover__limit-meter > span {
-  background: var(--octant-warning-text);
 }
 
 .context-window-popover__limit[data-level="near"] .context-window-popover__limit-value,
@@ -511,7 +477,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .context-window-popover__limit-meter > span,
   .context-window-popover__chevron {
     transition: none;
   }

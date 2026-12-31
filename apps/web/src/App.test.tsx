@@ -5209,6 +5209,13 @@ describe("App", () => {
 
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Right sidebar" })).toBeNull();
+
+    // Home covers the thread, so the shortcut has no card to open over it.
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" }, { timeout: 5_000 });
+    await user.keyboard("{Control>}{Shift>}u{/Shift}{/Control}");
+    expect(screen.queryByRole("dialog", { name: "Context window" })).toBeNull();
   });
 
   it("resumes the focused pane's context after Settings uncovers it", async () => {

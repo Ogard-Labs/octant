@@ -381,7 +381,9 @@ utilisation, and **Battery**. It names the machine the figures are about ("This
 computer", or "This server") and says how fresh they are. A reading this machine
 does not have is left out. A share of the machine also shows the last minutes.
 Memory and disk space say what is left, and that they are nearly full from 90%.
-An idle machine's few bytes do not fill the scale of a rate. Nothing moves when
+An idle machine's few bytes do not fill the scale of a rate. What a rate sends or
+reads stands over one line and what it receives or writes hangs under it, on one
+scale. Nothing moves when
 the first readings arrive: a figure that is not known yet is a dash, never zero,
 and a chart says **Collecting readings…** until it has them and **Not reported**
 when three samples have brought it nothing. Each reading other than the two

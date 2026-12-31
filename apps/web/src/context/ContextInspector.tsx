@@ -22,6 +22,7 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantCard } from "../ui/base/OctantCard";
 import { displayModelName } from "../providers/providerModelLabel";
 import { useSettingsDisplay } from "../privacy/displayMask";
+import "../ui/dots.css";
 import "./context.css";
 
 const numberFormat = new Intl.NumberFormat("en");
@@ -295,7 +296,7 @@ function ContextEntryCard(props: {
             className="context-entry-card__category"
             data-tone={contextCategoryTone(props.entry.category)}
           >
-            <span aria-hidden="true" className="context-entry-card__swatch" />
+            <span aria-hidden="true" className="context-entry-card__swatch dot-mark" />
             {contextCategoryLabel(props.entry.category)}
           </span>
           <h4>{props.entry.label}</h4>

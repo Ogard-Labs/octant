@@ -1,9 +1,7 @@
 /* The rail's one usage ring, round the person's face, and its card, loaded
-   after the window. The arc takes the provider's hue, set on the frame as
-   `--rail-usage-hue`; a provider with none keeps the meta ink, so its healthy
-   plan is as quiet as the rail's icons. Only a reached limit takes the warning
-   ink, on the track, whatever the provider. The 32px ring is centred in the
-   36px face. Its 2px stroke stands 2px clear of the 24px avatar. */
+   after the window. The ring is dots: what is left in the text's ink, the rest
+   faint. Only a reached limit takes the ink of what waits, on every dot and held
+   back. The 32px ring is centred in the 36px face and clear of the 24px avatar. */
 .rail-usage-ring__frame {
   position: absolute;
   inset: 0;
@@ -17,26 +15,22 @@
   width: 32px;
   height: 32px;
   fill: none;
-  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-width: 2.1;
   transform: rotate(-90deg);
 }
 
 .rail-usage-ring__track {
-  stroke: color-mix(in oklab, var(--oct-wash-ink) 12%, transparent);
+  stroke: color-mix(in oklab, var(--oct-meta) 40%, transparent);
+  stroke-dasharray: 0 1;
 }
 
 .rail-usage-ring__arc {
-  stroke: var(--rail-usage-hue, color-mix(in oklab, var(--oct-fg) 50%, transparent));
-  stroke-linecap: round;
+  stroke: var(--oct-fg);
 }
 
 .rail-usage-ring[data-level="near"] .rail-usage-ring__arc {
-  stroke: var(--rail-usage-hue, var(--oct-fg-strong));
-}
-
-/* Mono keeps the glyphs but not the hues: the ring goes back to the inks. */
-:root[data-octant-style="mono"] .rail-usage-ring {
-  --rail-usage-hue: initial;
+  stroke: var(--oct-fg-strong);
 }
 
 /* Held back, so an empty ring cannot read as a full one. */
@@ -80,7 +74,6 @@
 }
 
 .rail-usage-card__window {
-  --rail-usage-level: color-mix(in oklab, var(--oct-fg) 50%, transparent);
   display: grid;
   gap: var(--oct-space-1);
 }
@@ -107,19 +100,4 @@
 
 .rail-usage-card__window:not([data-level="ok"]) .rail-usage-card__left {
   color: var(--rail-usage-level);
-}
-
-.rail-usage-card__bar {
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-wash-ink) 12%, transparent);
-}
-
-.rail-usage-card__bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--rail-usage-level);
 }

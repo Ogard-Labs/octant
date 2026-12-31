@@ -142,15 +142,10 @@
   text-align: end;
 }
 .provider-history__swatch {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--usage-series-color);
+  --dot-mark-ink: var(--usage-series-color);
 }
 /* A part is drawn in its provider's own hue (`--usage-series-hue`, from the
-   theme package). Providers without one share the grey, which is hatched, so
+   theme package). Providers without one share the grey, which is checked, so
    grey is never all that tells them from the rest. */
 .provider-history [data-series] {
   --usage-series-color: var(--usage-series-hue, var(--oct-meta));
@@ -159,17 +154,9 @@
     var(--usage-ink) var(--usage-series-step),
     var(--usage-ink-ground)
   );
-  --usage-dot-hatch: linear-gradient(
-      135deg,
-      var(--usage-series-color) 25%,
-      transparent 25% 50%,
-      var(--usage-series-color) 50% 75%,
-      transparent 75%
-    )
-    1px 0 / 4px 4px;
 }
-/* Without hue a part is one of three steps of the ink, solid or hatched: six
-   looks for six parts, so any two that meet differ in the step or the hatch. */
+/* Without hue a part is one of three steps of the ink, whole or checked: six
+   looks for six parts, so any two that meet differ in the step or the check. */
 .provider-history {
   --usage-ink: var(--oct-fg-strong);
   --usage-ink-ground: var(--octant-workspace-base);
@@ -189,16 +176,11 @@
 :root[data-octant-style="mono"] .provider-history [data-series] {
   --usage-series-color: var(--usage-series-ink);
 }
-/* The dot of a hatched part is a pixel larger all round and has a ring, or its
-   few lines read as a stroke instead of a dot. */
+/* A checked part's mark is checked too. */
 .provider-history__swatch[data-series="other"],
 :root[data-octant-style="mono"]
   .provider-history__swatch:is([data-series="oh-my-pi"], [data-series="pi"]) {
-  width: 10px;
-  height: 10px;
-  margin: -1px;
-  background: var(--usage-dot-hatch);
-  box-shadow: inset 0 0 0 1px var(--usage-series-color);
+  mask: var(--dot-mark-check);
 }
 .provider-history__chart {
   margin: 0;
@@ -235,15 +217,16 @@
    height it gave its own edge as the baseline and hung them 4px lower. */
 .provider-history__missing::before {
   display: inline-block;
-  width: 1.25em;
-  margin-inline-end: var(--oct-space-1);
-  border-top: 1px dashed var(--oct-muted);
+  width: 17px;
+  height: 2px;
+  margin-inline-end: var(--oct-space-2);
+  background: linear-gradient(90deg, var(--oct-muted) 2px, transparent 0) 0 0 / 5px 2px;
   vertical-align: middle;
   content: "";
 }
 .provider-history__open > svg {
   display: inline-block;
-  margin-inline-end: var(--oct-space-1);
+  margin-inline-end: var(--oct-space-2);
   vertical-align: baseline;
 }
 /* Only the plot: the disclosure's chevron is an svg inside the same figure and
@@ -258,9 +241,11 @@
   font-family: var(--oct-font-body);
   font-size: var(--oct-type-meta);
 }
-.provider-history__grid-line {
-  stroke: var(--oct-hairline);
-  stroke-width: 1;
+/* Its squares stand on whole pixels, and stay square. */
+.provider-history__segment,
+.provider-history__open-end,
+.provider-history__check path {
+  shape-rendering: crispEdges;
 }
 .provider-history__segment {
   fill: var(--usage-series-color);
@@ -268,17 +253,10 @@
 .provider-history__segment[data-series="other"],
 :root[data-octant-style="mono"]
   .provider-history__segment:is([data-series="oh-my-pi"], [data-series="pi"]) {
-  fill: var(--usage-series-hatch) var(--usage-series-color);
+  fill: var(--usage-series-check) var(--usage-series-color);
 }
-.provider-history__hatch path {
-  fill: none;
-  stroke: var(--usage-series-color);
-  stroke-width: 1.5;
-}
-/* The bar has one round top, however thin the part that ends it: 4px, and less
-   on a bar so narrow that 4px would make its end a point. */
-.provider-history__parts {
-  clip-path: inset(0 round var(--usage-bar-round) var(--usage-bar-round) 0 0) fill-box;
+.provider-history__check path {
+  fill: var(--usage-series-color);
 }
 /* The other days step back while one is read. */
 .provider-history__bar[data-quiet="true"] {
@@ -290,17 +268,14 @@
 }
 .provider-history__gap {
   stroke: var(--oct-muted);
-  stroke-width: 1;
-  stroke-dasharray: 2 4;
+  stroke-width: 2;
+  stroke-dasharray: 2 3;
 }
-/* A day with a cost nobody can give ends in the outline of one more part. */
+/* A day with a cost nobody can give has no top: it dissolves upwards. */
 .provider-history__open-end {
-  fill: none;
-  stroke: var(--oct-muted);
-  stroke-width: 1;
-  stroke-dasharray: 1;
+  fill: var(--oct-muted);
 }
-/* Under forced colours the parts are the steps and hatches of Mono, in the
+/* Under forced colours the parts are the steps and checks of Mono, in the
    system's own ink, and the chart's other marks take that ink too. */
 @media (forced-colors: active) {
   .provider-history {
@@ -311,24 +286,24 @@
     --usage-series-color: var(--usage-series-ink);
   }
   .provider-history__swatch {
-    forced-color-adjust: none;
+    background: var(--usage-series-color);
   }
   .provider-history__swatch:is([data-series="oh-my-pi"], [data-series="pi"]) {
-    width: 10px;
-    height: 10px;
-    margin: -1px;
-    background: var(--usage-dot-hatch);
-    box-shadow: inset 0 0 0 1px var(--usage-series-color);
+    mask: var(--dot-mark-check);
   }
   .provider-history__segment:is([data-series="oh-my-pi"], [data-series="pi"]) {
-    fill: var(--usage-series-hatch) var(--usage-series-color);
+    fill: var(--usage-series-check) var(--usage-series-color);
   }
-  .provider-history__zero {
+  .provider-history__zero,
+  .provider-history__open-end {
     fill: CanvasText;
   }
-  .provider-history__gap,
-  .provider-history__open-end {
+  .provider-history__gap {
     stroke: CanvasText;
+  }
+  .provider-history__missing::before {
+    background: linear-gradient(90deg, CanvasText 2px, transparent 0) 0 0 / 5px 2px;
+    forced-color-adjust: none;
   }
 }
 .provider-history__reading {
@@ -394,18 +369,6 @@
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
 }
-.provider-history__token-bar {
-  display: flex;
-  gap: 2px;
-  height: 8px;
-  overflow: hidden;
-  border-radius: var(--oct-radius-pill);
-}
-/* A sliver still shows; the legend beside it carries the figure. */
-.provider-history__token-bar > span {
-  flex-basis: 0;
-  min-width: 2px;
-}
 .provider-history__tokens ul {
   display: flex;
   flex-wrap: wrap;
@@ -421,33 +384,24 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2);
 }
-.provider-history__token-swatch {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--oct-radius-pill);
-  border: 1px dashed var(--oct-border);
+/* A type's ink, for its stretch of the meter and for its mark in the legend. */
+.provider-history__tokens [data-kind] {
+  --dot-mark-ink: var(--dot-meter-part);
 }
-.provider-history__tokens [data-token="input"] {
-  background: var(--octant-palette-blue);
-  border: 0;
+.provider-history__tokens [data-kind="input"] {
+  --dot-meter-part: var(--octant-palette-blue);
 }
-.provider-history__tokens [data-token="cache-read"] {
-  background: var(--octant-palette-teal);
-  border: 0;
+.provider-history__tokens [data-kind="cache-read"] {
+  --dot-meter-part: var(--octant-palette-teal);
 }
-.provider-history__tokens [data-token="cache-write"].provider-history__token-swatch,
-.provider-history__tokens [data-token="cache-write"] {
-  background: var(--octant-palette-purple);
-  border: 0;
+.provider-history__tokens [data-kind="cache-write"] {
+  --dot-meter-part: var(--octant-palette-purple);
 }
-.provider-history__tokens [data-token="other-input"] {
-  background: var(--oct-border);
-  border: 0;
+.provider-history__tokens [data-kind="other-input"] {
+  --dot-meter-part: var(--oct-fg-faint);
 }
-.provider-history__tokens [data-token="output"] {
-  background: var(--octant-palette-orange);
-  border: 0;
+.provider-history__tokens [data-kind="output"] {
+  --dot-meter-part: var(--octant-palette-orange);
 }
 .provider-history__section-heading {
   display: flex;

@@ -33,7 +33,6 @@ import {
   CalendarClock,
   ChevronRight,
   Issue,
-  CircleX,
   Folder,
   Forward,
   GitBranch,
@@ -41,8 +40,11 @@ import {
   MessageSquare,
   Pin,
   Radio,
+  StateFailed,
   type IconComponent,
 } from "../../ui/icons";
+import { DOT_GRID_FINE, dotBar, dotRows } from "../../ui/dotBar";
+import { DotMeter, DotMeterPace } from "../../ui/DotMeter";
 import { StatusGlyph } from "../../ui/StatusGlyph";
 import { homeListMetaLine } from "../homeListModel";
 import { factLine } from "../../surface/factLine";
@@ -78,7 +80,7 @@ const KIND_GLYPHS: { readonly [Glyph in HomeRowKindGlyph]: IconComponent } = {
   computer: Monitor,
   automation: CalendarClock,
   handover: Forward,
-  "check-failed": CircleX,
+  "check-failed": StateFailed,
   repository: Folder,
   branch: GitBranch,
   pin: Pin,
@@ -372,8 +374,8 @@ function HomeCountLine(props: { readonly count: HomeCount }) {
 
 /**
  * How much of a plan's window is left, as the rail's account card draws it:
- * the window and what is left, one track, and when it resets. The words
- * carry the standing, so the track's warning ink is never the only sign.
+ * the window and what is left, one meter, and when it resets. The words
+ * carry the standing, so the meter's ink is never the only sign.
  */
 function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
   const { meter } = props;
@@ -403,21 +405,18 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
         )}
         <span className="home-meter__standing">{meter.standing}</span>
       </span>
-      <span className="home-meter__track">
-        <span className="home-meter__fill" style={{ width: `${String(percent)}%` }} />
+      <DotMeter level={meter.level} share={percent / 100}>
         {meter.pace === undefined || meter.pace <= 0.02 || meter.pace >= 0.98 ? null : (
-          <span
-            aria-hidden="true"
-            className="home-meter__pace"
-            style={{ insetInlineStart: `${String(Math.round(meter.pace * 100))}%` }}
-          />
+          <DotMeterPace share={meter.pace} />
         )}
-      </span>
+      </DotMeter>
     </div>
   );
 }
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+/** How many rows of dots the busiest hour has. */
+const HOUR_ROWS = 35;
 const TICKS = [0, 6, 12, 18];
 
 /** What each series counts, after the headline figure. */
@@ -500,8 +499,8 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
                 tabIndex={hour === (focusedHour ?? currentHour) ? 0 : -1}
               >
                 <span
-                  className="home-chart__bar"
-                  style={{ height: `${String((value / highest) * 100)}%` }}
+                  className="home-chart__bar dot-bar"
+                  style={dotBar(DOT_GRID_FINE, dotRows(value / highest, HOUR_ROWS))}
                 />
               </span>
             </OctantTooltip>

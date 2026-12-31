@@ -18,6 +18,17 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/prov
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { ChevronDown, ChevronUp, Download, Filter, RefreshCw, Trash2 } from "../ui/icons";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { usageChartTicks } from "@octant/domain/usage-history-presentation";
+import { useElementWidth } from "../lib/useElementWidth";
+import { dotBarPath, dotRows } from "../ui/dotBar";
+import {
+  USAGE_DATE_ROOM,
+  USAGE_PLOT_HEIGHT,
+  usageBarLeft,
+  usageDatePlace,
+  usagePlot,
+} from "./usageChartPlot";
+import { UsageScale } from "./UsageScale";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -919,6 +930,17 @@ interface ActivitySectionProps {
   }>;
 }
 
+/** The room over the plot for the figure of its highest step. */
+const ACTIVITY_TOP = 8;
+const ACTIVITY_BASELINE = ACTIVITY_TOP + USAGE_PLOT_HEIGHT;
+const ACTIVITY_COLUMNS = 27;
+
+/**
+ * Tokens for each day, week or running total, as bars of dots over the table
+ * that gives the same figures. Up to a week's worth is labelled bar by bar;
+ * past that the axis names the ends and the middle, and pointing at a bar
+ * reads it out over the plot.
+ */
 function ActivityChart({
   series,
   view,
@@ -926,97 +948,124 @@ function ActivityChart({
   readonly series: ActivitySectionProps["series"];
   readonly view: ActivityView;
 }) {
+  const chart = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(chart) ?? 700;
+  const [readLabel, setReadLabel] = useState<string>();
   const first = series[0];
   const last = series.at(-1);
   if (first === undefined || last === undefined) return null;
-  const peak = Math.max(...series.map((point) => point.input + point.output));
-  const chartWidth = 480;
-  const plotHeight = 76;
+  const steps = usageChartTicks(Math.max(...series.map((point) => point.input + point.output)));
+  const top = steps.at(-1) ?? 1;
   // The ledger returns only populated UTC buckets. Position them by date
   // without allocating a row for every day in a long, sparse history.
   const start = Date.parse(first.label);
   const interval = (view === "weekly" ? 7 : 1) * 86_400_000;
   const slot = (day: string) => (Date.parse(day) - start) / interval;
   const count = slot(last.label) + 1;
-  const slotWidth = chartWidth / count;
-  const barWidth = Math.min(28, slotWidth * 0.85);
-  const dense = count > 4;
-  const ticks = dense
+  const plot = usagePlot(width, count, ACTIVITY_COLUMNS);
+  const dense = count > 7 || plot.band < USAGE_DATE_ROOM;
+  const dated = dense
     ? [0, Math.floor(count / 2), count - 1]
     : Array.from({ length: count }, (_, index) => index);
-  const reports = new Set(series.map((point) => point.label));
+  const reports = new Map(series.map((point) => [point.label, point]));
   const missing = count - reports.size;
+  const read = readLabel === undefined ? undefined : reports.get(readLabel);
 
   return (
-    <div className="usage-activity-chart" data-view={view}>
+    <div
+      ref={chart}
+      aria-hidden="true"
+      className="usage-activity-chart"
+      data-view={view}
+      onPointerLeave={() => setReadLabel(undefined)}
+    >
       <div className="usage-activity-chart__meta">
-        <span className="oct-meta">Total tokens</span>
-        {dense && missing > 0 ? (
-          <span className="oct-meta">
+        <span>Total tokens</span>
+        {read !== undefined ? (
+          <span>
+            {`${formatDay(read.label)} · ${formatNumber(read.input + read.output)} tokens · ${String(read.requests)} ${read.requests === 1 ? "request" : "requests"}`}
+          </span>
+        ) : dense && missing > 0 ? (
+          <span>
             No report for {missing} {view === "weekly" ? "week" : "day"}
             {missing === 1 ? "" : "s"}
           </span>
         ) : null}
-        <span className="oct-meta usage-activity-chart__peak">Peak {formatNumber(peak)}</span>
       </div>
-      <div className="usage-activity-chart__plot" data-dense={dense}>
-        <svg
-          aria-hidden="true"
-          className="usage-activity-chart__svg"
-          preserveAspectRatio="none"
-          viewBox={`0 0 ${String(chartWidth)} ${String(plotHeight)}`}
-        >
-          <line
-            className="usage-activity-chart__guide"
-            x1={0}
-            x2={chartWidth}
-            y1={plotHeight / 2}
-            y2={plotHeight / 2}
+      <svg
+        className="usage-activity-chart__plot"
+        height={ACTIVITY_BASELINE + (dense ? 28 : 46)}
+        width={width}
+      >
+        <UsageScale
+          baseline={ACTIVITY_BASELINE}
+          figure={(step) => formatNumber(step)}
+          plot={plot}
+          steps={steps}
+        />
+        {series.map((point) => {
+          const total = point.input + point.output;
+          const left = usageBarLeft(plot, slot(point.label));
+          return (
+            <g
+              className="usage-activity-chart__bar"
+              data-quiet={(read !== undefined && point !== read) || undefined}
+              key={point.label}
+            >
+              {/* A reported zero is a reading, so it stands as a line; a day
+                  nobody reported has nothing. */}
+              {total === 0 ? (
+                <rect
+                  className="usage-activity-chart__zero"
+                  height={2}
+                  width={plot.bar}
+                  x={left}
+                  y={ACTIVITY_BASELINE - 2}
+                />
+              ) : (
+                <path
+                  d={dotBarPath(plot.grid, dotRows(total / top, plot.rows), plot.columns)}
+                  transform={`translate(${String(left)} ${String(ACTIVITY_BASELINE)})`}
+                />
+              )}
+            </g>
+          );
+        })}
+        {/* A day's place is as tall as the plot, so a low bar is as easy to point at. */}
+        {series.map((point) => (
+          <rect
+            className="usage-activity-chart__day"
+            height={USAGE_PLOT_HEIGHT}
+            key={point.label}
+            onPointerEnter={() => setReadLabel(point.label)}
+            width={plot.band}
+            x={plot.start + slot(point.label) * plot.band}
+            y={ACTIVITY_TOP}
           />
-          <line
-            className="usage-activity-chart__baseline"
-            x1={0}
-            x2={chartWidth}
-            y1={plotHeight - 0.5}
-            y2={plotHeight - 0.5}
-          />
-          {series.map((point) => {
-            const total = point.input + point.output;
-            const height =
-              total === 0 ? 2 : Math.max(4, Math.round((total / peak) * (plotHeight - 4)));
-            const x = slot(point.label) * slotWidth + (slotWidth - barWidth) / 2;
-            const y = plotHeight - height;
-            return (
-              <rect
-                className={
-                  total === 0
-                    ? "usage-activity-chart__bar usage-activity-chart__bar--empty"
-                    : "usage-activity-chart__bar"
-                }
-                height={height}
-                key={point.label}
-                rx={2}
-                width={barWidth}
-                x={x}
-                y={y}
-              >
-                <title>{`${formatDay(point.label)}: ${formatNumber(total)} tokens (${String(point.requests)} requests)`}</title>
-              </rect>
-            );
-          })}
-        </svg>
-        <div className="usage-activity-chart__axis">
-          {ticks.map((index) => {
-            const day = new Date(start + index * interval).toISOString().slice(0, 10);
-            return (
-              <span key={day} style={{ left: `${((index + 0.5) / count) * 100}%` }}>
+        ))}
+        {dated.map((index) => {
+          const day = new Date(start + index * interval).toISOString().slice(0, 10);
+          const point = reports.get(day);
+          const place = usageDatePlace(plot, index, count - 1);
+          return (
+            <g key={day}>
+              {dense ? null : (
+                <text
+                  className="usage-activity-chart__value"
+                  data-missing={point === undefined || undefined}
+                  y={ACTIVITY_BASELINE + 24}
+                  {...place}
+                >
+                  {point === undefined ? "No report" : formatNumber(point.input + point.output)}
+                </text>
+              )}
+              <text y={ACTIVITY_BASELINE + (dense ? 24 : 42)} {...place}>
                 {formatDay(day)}
-                {!dense && !reports.has(day) ? <small>No report</small> : null}
-              </span>
-            );
-          })}
-        </div>
-      </div>
+              </text>
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }

@@ -18,55 +18,28 @@ import {
   usageChartTicks as roundTicks,
 } from "@octant/domain/usage-history-presentation";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { DOT_GRID, DOT_OPEN_END_ROWS, dotBarPath, dotOpenEndPath } from "../ui/dotBar";
+import { USAGE_PLOT_HEIGHT, usageBarLeft, usageDatePlace, usagePlot } from "./usageChartPlot";
+import { UsageScale } from "./UsageScale";
 
-const PLOT_START = 64;
-const PLOT_TOP = 36;
 const BASELINE = 204;
-const MAX_BAR = 34;
-/** The page's ground between two parts of a day's bar. */
-const BAR_GAP = 2;
-/** How far the open end of a bar reaches over what is known of the day. */
-const OPEN_END = 9;
+const PLOT_TOP = BASELINE - USAGE_PLOT_HEIGHT;
+const MAX_COLUMNS = 9;
 const OPEN_WORDS = "Some costs unknown";
-const barRound = (width: number) => Math.min(4, width / 4);
 
 /** A part's own hue, for the stylesheet to draw as the theme's style asks. */
 function seriesStyle(part: HistorySeries): CSSProperties {
   return { "--usage-series-hue": historySeriesHue(part) } as CSSProperties;
 }
 
-/** The dot that names a part of the chart, in the colour and the texture it is drawn in. */
+/** What names a part of the chart, in the colour and the texture it is drawn in. */
 export function HistorySwatch(props: { readonly part: HistorySeries }) {
   return (
     <span
-      className="provider-history__swatch"
+      className="provider-history__swatch dot-mark"
       data-series={props.part}
       style={seriesStyle(props.part)}
       aria-hidden="true"
-    />
-  );
-}
-
-/**
- * The end of a bar whose day has a cost nobody can give: the dashed outline of
- * one more part, with no bottom edge. It says there is more, not how much.
- */
-function OpenEnd(props: {
-  readonly left: number;
-  readonly bottom: number;
-  readonly width: number;
-}) {
-  const { left, bottom, width } = props;
-  const round = Math.max(0, barRound(width) - 0.5);
-  const side = OPEN_END - 0.5 - round;
-  const across = width - 1 - 2 * round;
-  const length = 2 * side + across + Math.PI * round;
-  return (
-    <path
-      className="provider-history__open-end"
-      d={`M${left + 0.5} ${bottom}v${-side}a${round} ${round} 0 0 1 ${round} ${-round}h${across}a${round} ${round} 0 0 1 ${round} ${round}v${side}`}
-      // An odd number of pieces, so the dashes start and end alike on both sides.
-      pathLength={2 * Math.round(length / 5) + 1}
     />
   );
 }
@@ -93,7 +66,7 @@ export function ProviderUsageHistoryChart(props: {
 }) {
   const display = useSettingsDisplay();
   // useId yields characters a url(#…) reference cannot carry.
-  const hatchId = `usage-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
+  const checkId = `usage-check-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const chart = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(700);
   /** The day being read, by pointer or keyboard. */
@@ -122,7 +95,6 @@ export function ProviderUsageHistoryChart(props: {
       </figure>
     );
   }
-  const plotEnd = Math.max(PLOT_START + 1, width - 36);
   const rows = props.data?.days ?? [];
   const days = props.data === undefined ? [] : calendarDays(props.data);
   const reported = new Set(rows.map((row) => row.day));
@@ -181,11 +153,15 @@ export function ProviderUsageHistoryChart(props: {
   );
   const top = ticks[ticks.length - 1] ?? 1;
   const gaps = missingRuns(days, reported);
-  const band = (plotEnd - PLOT_START) / Math.max(days.length, 1);
-  // Whole pixels, so a narrow bar and the ground beside it stay sharp.
-  const bar = Math.max(1, Math.round(Math.min(MAX_BAR, band * 0.7)));
-  const x = (index: number) => PLOT_START + (index + 0.5) * band;
-  const y = (value: number) => BASELINE - (value / top) * (BASELINE - PLOT_TOP);
+  const plot = usagePlot(width, days.length, MAX_COLUMNS);
+  const { band, bar, columns, grid, start: plotStart } = plot;
+  const lastDay = days.length - 1;
+  /** The days whose date is written under the plot. */
+  const dated = [
+    0,
+    ...(days.length < 5 || plot.end < 220 ? [] : [Math.floor(lastDay / 2)]),
+    lastDay,
+  ];
   const label = (value: number) =>
     props.metric === "tokens" ? `${value.toLocaleString("en")} tokens` : dollars(value);
   const readings = (index: number) =>
@@ -264,38 +240,27 @@ export function ProviderUsageHistoryChart(props: {
                 (part) => (
                   <pattern
                     key={part}
-                    id={`${hatchId}-${part}`}
-                    className="provider-history__hatch"
+                    id={`${checkId}-${part}`}
+                    className="provider-history__check"
                     data-series={part}
                     style={seriesStyle(part)}
                     patternUnits="userSpaceOnUse"
-                    width={4}
-                    height={4}
+                    width={2 * grid.pitch}
+                    height={2 * grid.pitch}
                   >
-                    <path d="M-1 1l2-2M0 4l4-4M3 5l2-2" />
+                    <path
+                      d={`M0 ${grid.pitch}h${grid.square}v${grid.square}h-${grid.square}zM${grid.pitch} 0h${grid.square}v${grid.square}h-${grid.square}z`}
+                    />
                   </pattern>
                 ),
               )}
             </defs>
-            {ticks.map((tick) => (
-              <g key={tick}>
-                <line
-                  className="provider-history__grid-line"
-                  x1={PLOT_START}
-                  x2={plotEnd}
-                  y1={y(tick)}
-                  y2={y(tick)}
-                />
-                <text
-                  className="provider-history__tick"
-                  x={PLOT_START - 10}
-                  y={y(tick) + 4}
-                  textAnchor="end"
-                >
-                  {axisValue(tick, props.metric)}
-                </text>
-              </g>
-            ))}
+            <UsageScale
+              plot={plot}
+              baseline={BASELINE}
+              steps={ticks}
+              figure={(step) => axisValue(step, props.metric)}
+            />
             {/* A gap is a dotted stretch of the baseline: filled to the plot's
                 height it was the heaviest shape in the chart. */}
             {gaps.map((gap) => (
@@ -303,26 +268,27 @@ export function ProviderUsageHistoryChart(props: {
                 key={gap.from}
                 aria-hidden="true"
                 className="provider-history__gap"
-                x1={PLOT_START + gap.from * band}
-                x2={PLOT_START + (gap.to + 1) * band}
-                y1={BASELINE}
-                y2={BASELINE}
+                x1={plotStart + gap.from * band}
+                x2={plotStart + (gap.to + 1) * band}
+                y1={BASELINE + 0.5}
+                y2={BASELINE + 0.5}
               />
             ))}
             {readIndex < 0 ? null : (
               <rect
                 className="provider-history__reading"
-                x={PLOT_START + readIndex * band}
+                x={plotStart + readIndex * band}
                 y={PLOT_TOP}
                 width={band}
-                height={BASELINE - PLOT_TOP}
+                height={USAGE_PLOT_HEIGHT}
               />
             )}
             {bars.map((day, index) => {
               if (day === undefined) return null;
-              const left = Math.round(x(index) - bar / 2);
-              const segments = stackSegments(day.parts, top);
-              const summit = segments[segments.length - 1]?.y;
+              const left = usageBarLeft(plot, index);
+              const segments = stackSegments(day.parts, top, plot.rows);
+              const summit = segments[segments.length - 1];
+              const at = (row: number) => `translate(${left} ${BASELINE - row * grid.pitch})`;
               return (
                 <g
                   key={days[index]}
@@ -330,44 +296,36 @@ export function ProviderUsageHistoryChart(props: {
                   data-quiet={(readIndex >= 0 && readIndex !== index) || undefined}
                   aria-hidden="true"
                 >
-                  <g
-                    className="provider-history__parts"
-                    style={
-                      { "--usage-bar-round": `${day.open ? 0 : barRound(bar)}px` } as CSSProperties
-                    }
-                  >
-                    {segments.map((segment) => (
-                      <rect
-                        key={segment.part}
-                        className="provider-history__segment"
-                        data-series={segment.part}
-                        style={
-                          {
-                            ...seriesStyle(segment.part),
-                            "--usage-series-hatch": `url(#${hatchId}-${segment.part})`,
-                          } as CSSProperties
-                        }
-                        x={left}
-                        y={segment.y}
-                        width={bar}
-                        height={segment.height}
-                      />
-                    ))}
-                    {day.zero && !day.open ? (
-                      <rect
-                        className="provider-history__zero"
-                        x={left}
-                        y={BASELINE - 2}
-                        width={bar}
-                        height={2}
-                      />
-                    ) : null}
-                  </g>
-                  {day.open ? (
-                    <OpenEnd
-                      left={left}
-                      bottom={summit === undefined ? BASELINE : summit - BAR_GAP}
+                  {segments.map((segment) => (
+                    <path
+                      key={segment.part}
+                      className="provider-history__segment"
+                      data-series={segment.part}
+                      data-rows={`${segment.foot}+${segment.rows}`}
+                      style={
+                        {
+                          ...seriesStyle(segment.part),
+                          "--usage-series-check": `url(#${checkId}-${segment.part})`,
+                        } as CSSProperties
+                      }
+                      d={dotBarPath(grid, segment.rows, columns)}
+                      transform={at(segment.foot)}
+                    />
+                  ))}
+                  {day.zero && !day.open ? (
+                    <rect
+                      className="provider-history__zero"
+                      x={left}
+                      y={BASELINE - 2}
                       width={bar}
+                      height={2}
+                    />
+                  ) : null}
+                  {day.open ? (
+                    <path
+                      className="provider-history__open-end"
+                      d={dotOpenEndPath(grid, columns)}
+                      transform={at(summit === undefined ? 0 : summit.foot + summit.rows)}
                     />
                   ) : null}
                 </g>
@@ -382,10 +340,10 @@ export function ProviderUsageHistoryChart(props: {
                   role="img"
                   aria-label={`${formatDay(day)}: ${readings(index)}`}
                   tabIndex={day === stopDay ? 0 : -1}
-                  x={PLOT_START + index * band}
+                  x={plotStart + index * band}
                   y={PLOT_TOP}
                   width={band}
-                  height={BASELINE - PLOT_TOP}
+                  height={USAGE_PLOT_HEIGHT}
                   onPointerEnter={() => setReading(day)}
                   onFocus={() => {
                     setStop(day);
@@ -396,29 +354,27 @@ export function ProviderUsageHistoryChart(props: {
                 />
               ))}
             </g>
-            {days.length === 0 ? null : (
-              <text x={x(0)} y={232} textAnchor="middle">
-                {formatDay(days[0] ?? "")}
+            {[...new Set(dated)].map((index) => (
+              <text key={index} y={232} {...usageDatePlace(plot, index, lastDay)}>
+                {formatDay(days[index] ?? "")}
               </text>
-            )}
-            {days.length < 5 || plotEnd - PLOT_START < 220 ? null : (
-              <text x={x(Math.floor((days.length - 1) / 2))} y={232} textAnchor="middle">
-                {formatDay(days[Math.floor((days.length - 1) / 2)] ?? "")}
-              </text>
-            )}
-            {days.length < 2 ? null : (
-              <text x={x(days.length - 1)} y={232} textAnchor="middle">
-                {formatDay(days[days.length - 1] ?? "")}
-              </text>
-            )}
+            ))}
           </svg>
           {hasGap || hasOpenDay || others.length > 1 ? (
             <p className="provider-history__legend">
               {hasGap ? <span className="provider-history__missing">No report</span> : null}
               {hasOpenDay ? (
                 <span className="provider-history__open">
-                  <svg width={12} height={OPEN_END} aria-hidden="true">
-                    <OpenEnd left={0} bottom={OPEN_END} width={12} />
+                  <svg
+                    width={4 * DOT_GRID.pitch - 1}
+                    height={DOT_OPEN_END_ROWS * DOT_GRID.pitch - 1}
+                    aria-hidden="true"
+                  >
+                    <path
+                      className="provider-history__open-end"
+                      d={dotOpenEndPath(DOT_GRID, 4)}
+                      transform={`translate(0 ${DOT_OPEN_END_ROWS * DOT_GRID.pitch})`}
+                    />
                   </svg>
                   {OPEN_WORDS}
                 </span>
@@ -496,32 +452,22 @@ function missingRuns(
 }
 
 /**
- * Where each part of a day's bar stands, from the baseline up. The ground
- * between two parts is cut from the upper one, or from the one under it when
- * the upper is too thin to give it, so the bar keeps its own height.
+ * The rows of dots each part of a day's bar has, from the baseline up. The day's
+ * sum decides where a part ends, so the bar is as tall as its day.
  */
 function stackSegments(
   parts: ReadonlyArray<{ readonly part: HistorySeries; readonly value: number }>,
   top: number,
-): ReadonlyArray<{ readonly part: HistorySeries; readonly y: number; readonly height: number }> {
-  const segments: Array<{ part: HistorySeries; y: number; height: number }> = [];
+  plotRows: number,
+): ReadonlyArray<{ readonly part: HistorySeries; readonly foot: number; readonly rows: number }> {
   let sum = 0;
-  let below = BASELINE;
-  for (const { part, value } of parts) {
+  let foot = 0;
+  return parts.map(({ part, value }) => {
     sum += value;
-    // A part that was reported is never thinner than a line.
-    const y = Math.min(below - 1, Math.round(BASELINE - (sum / top) * (BASELINE - PLOT_TOP)));
-    const segment = { part, y, height: below - y };
-    const under = segments[segments.length - 1];
-    if (under !== undefined) {
-      if (segment.height > BAR_GAP) segment.height -= BAR_GAP;
-      else if (under.height > BAR_GAP) {
-        under.y += BAR_GAP;
-        under.height -= BAR_GAP;
-      }
-    }
-    segments.push(segment);
-    below = y;
-  }
-  return segments;
+    // A part that was reported has a row, however small it is.
+    const rows = Math.max(1, Math.round((sum / top) * plotRows) - foot);
+    const segment = { part, foot, rows };
+    foot += rows;
+    return segment;
+  });
 }

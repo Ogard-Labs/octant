@@ -4570,6 +4570,10 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .provider-limits__list {
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+/* On an account's own card the limits are one part among others. */
+.settings-view .provider-limits--compact .provider-limits__list {
   border-top: 1px solid var(--oct-hairline);
 }
 

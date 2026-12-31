@@ -312,9 +312,10 @@ describe("SidebarRail", () => {
       const onOpen = vi.fn();
       const pinned = [project("p1", "Harbor", onOpen)];
       const { rerender } = render(rail({ placement: "beside", pinned }));
-      await user.click(screen.getByRole("button", { name: "Harbor" }));
+      const tile = screen.getByRole("button", { name: "Harbor" });
+      await user.click(tile);
       expect(onOpen).toHaveBeenCalledOnce();
-      expect(screen.getByText("HA")).toBeInTheDocument();
+      expect(tile.querySelector(".project-mark")).not.toBeNull();
       rerender(rail({ placement: "collapsed", pinned }));
       expect(screen.getByRole("button", { name: "Harbor" })).toBeInTheDocument();
     });

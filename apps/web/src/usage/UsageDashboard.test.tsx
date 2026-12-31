@@ -298,18 +298,27 @@ describe("UsageDashboard", () => {
     const { container } = render(<UsageDashboard client={createMockClient({ ...base, byDay })} />);
     await screen.findByLabelText("daily activity");
     const chart = container.querySelector(".usage-activity-chart");
-    expect(chart).toHaveTextContent("No report");
-    expect(chart).toHaveTextContent("Jul 23");
-    expect(
-      Array.from(
-        chart?.querySelectorAll<HTMLElement>(".usage-activity-chart__axis > span") ?? [],
-      ).map((tick) => tick.style.left),
-    ).toEqual(["12.5%", "37.5%", "62.5%", "87.5%"]);
-    const bars = Array.from(chart?.querySelectorAll("rect.usage-activity-chart__bar") ?? []);
-    expect(
-      bars.map((bar) => Number(bar.getAttribute("x")) + Number(bar.getAttribute("width")) / 2),
-    ).toEqual([60, 180, 420]);
-    expect(bars[1]).toHaveClass("usage-activity-chart__bar--empty");
+    const texts = (selector: string) => Array.from(chart?.querySelectorAll(selector) ?? []);
+    // Every day has its place, a quarter of the plot each, and the unreported
+    // one says so where the others have their figure.
+    const dates = texts("text").filter((text) => /^Jul \d+$/.test(text.textContent ?? ""));
+    expect(dates.map((date) => date.textContent)).toEqual(["Jul 21", "Jul 22", "Jul 23", "Jul 24"]);
+    const places = dates.map((date) => Number(date.getAttribute("x")));
+    expect(new Set(places.slice(1).map((place, index) => place - places[index]!)).size).toBe(1);
+    const values = texts(".usage-activity-chart__value");
+    expect(values.map((value) => value.getAttribute("data-missing"))).toEqual([
+      null,
+      null,
+      "true",
+      null,
+    ]);
+    expect([values[1]?.textContent, values[2]?.textContent]).toEqual(["0", "No report"]);
+    const bars = texts(".usage-activity-chart__bar");
+    expect(bars.map((bar) => bar.querySelector(".usage-activity-chart__zero") !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 
   it("renders daily, weekly, and cumulative activity views with an activity bar chart", async () => {

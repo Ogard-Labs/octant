@@ -180,32 +180,14 @@
 }
 
 .home-preview__track {
-  overflow: hidden;
-  height: 4px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fill-2);
   grid-column: 1 / -1;
-}
-
-.home-preview__track > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--oct-accent);
 }
 
 .home-preview__bars {
   display: flex;
-  height: 52px;
+  height: 51px;
   align-items: flex-end;
   gap: 4px;
-}
-
-.home-preview__bars > span {
-  min-height: 2px;
-  flex: 1 1 0;
-  border-radius: 2px 2px 0 0;
-  background: var(--oct-accent);
 }
 
 .home-preview__count > strong {

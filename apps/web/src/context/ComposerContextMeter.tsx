@@ -4,15 +4,7 @@ import { providerLimitWindowLabel, providerLimitWindowName } from "@octant/clien
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { ProviderUsageReporting } from "@octant/contracts";
 import { ChevronDown, ChevronRight, Gauge } from "../ui/icons";
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
@@ -48,6 +40,7 @@ import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
 import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
 import { useComposerPopupOffset } from "../composer/composerPopupOffset";
 import { displayModelName } from "../providers/providerModelLabel";
+import { DotMeter } from "../ui/DotMeter";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -991,9 +984,9 @@ function UsageHeader(props: {
 }
 
 /**
- * One thin bar, one segment per reported part in the order the breakdown
- * lists them. Free space is not painted: it is the track the parts have not
- * reached, so the bar's empty length and the window's free room are the same
+ * One meter, one stretch of it per reported part in the order the breakdown
+ * lists them. Free space is not painted: it is the dots the parts have not
+ * reached, so the meter's empty length and the window's free room are the same
  * thing to the eye.
  */
 function SegmentBar(props: {
@@ -1002,33 +995,23 @@ function SegmentBar(props: {
   readonly segments: ReadonlyArray<ContextWindowSegment>;
 }) {
   return (
-    <span
-      aria-label={props.label}
-      aria-valuemax={100}
-      aria-valuemin={0}
-      aria-valuenow={Math.round(props.percent)}
+    <DotMeter
       className="context-window-popover__meter"
-      role="meter"
-    >
-      {props.segments
-        .filter(
-          (segment) =>
-            segment.kind !== "free" &&
-            segment.tokens !== undefined &&
-            segment.percent !== undefined &&
-            segment.percent > 0,
-        )
-        .map((segment) => (
-          <span
-            data-kind={segment.kind}
-            data-tone={segment.tone}
-            key={segment.key}
-            style={
-              { "--context-window-meter-size": `${String(segment.percent)}%` } as CSSProperties
-            }
-          />
-        ))}
-    </span>
+      label={props.label}
+      parts={props.segments.flatMap((segment) =>
+        segment.kind === "free" || segment.tokens === undefined || !(Number(segment.percent) > 0)
+          ? []
+          : [
+              {
+                key: segment.key,
+                kind: segment.kind,
+                share: Number(segment.percent) / 100,
+                tone: segment.tone,
+              },
+            ],
+      )}
+      share={props.percent / 100}
+    />
   );
 }
 
@@ -1051,18 +1034,22 @@ function SegmentLegend(props: { readonly segments: ReadonlyArray<ContextWindowSe
         {props.segments.map((segment) => (
           <tr data-kind={segment.kind} data-tone={segment.tone} key={segment.key}>
             <th scope="row">
-              <span aria-hidden="true" className="context-window-popover__swatch" />
-              <span>{segment.label}</span>
-              {segment.estimated === true ? (
-                <span
-                  className="context-window-popover__qualifier"
-                  {...(segment.accuracy === undefined
-                    ? {}
-                    : { title: contextAccuracyLabel(segment.accuracy) })}
-                >
-                  Estimated
+              <span className="context-window-popover__part">
+                <span aria-hidden="true" className="context-window-popover__swatch dot-mark" />
+                <span className="context-window-popover__part-name" title={segment.label}>
+                  {segment.label}
                 </span>
-              ) : null}
+                {segment.estimated === true ? (
+                  <span
+                    className="context-window-popover__qualifier"
+                    {...(segment.accuracy === undefined
+                      ? {}
+                      : { title: contextAccuracyLabel(segment.accuracy) })}
+                  >
+                    Estimated
+                  </span>
+                ) : null}
+              </span>
             </th>
             <td>{segment.tokens === undefined ? "Unknown" : compactTokens(segment.tokens)}</td>
             <td>
@@ -1150,21 +1137,13 @@ function LimitRow(props: {
         <span className="context-window-popover__limit-value">{limitValueText(props)}</span>
       </p>
       {props.percent === undefined ? null : (
-        <span
-          aria-label={`${props.label ?? props.name} left`}
-          aria-valuemax={100}
-          aria-valuemin={0}
-          aria-valuenow={props.percent}
-          aria-valuetext={`${String(props.percent)}% left${levelText}`}
+        <DotMeter
           className="context-window-popover__limit-meter"
-          role="meter"
-        >
-          <span
-            style={{
-              transform: `scaleX(${String(Math.max(0, Math.min(100, props.percent)) / 100)})`,
-            }}
-          />
-        </span>
+          label={`${props.label ?? props.name} left`}
+          level={props.level}
+          share={props.percent / 100}
+          valueText={`${String(props.percent)}% left${levelText}`}
+        />
       )}
     </div>
   );

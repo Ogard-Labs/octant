@@ -505,36 +505,16 @@ button.environment-link:active {
   height: var(--environment-icon-size);
 }
 
-/* Context: a thin bar between the name and the share, then the tokens and
-   what fills the window under the row. */
-.environment-context {
-  --context-window-track: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
+/* A share in a row: twenty columns of dots before the figure. */
+.environment-row__meter {
+  display: inline-block;
+  width: 60px;
+  margin-inline-end: var(--oct-space-2);
+  vertical-align: middle;
 }
 
-.environment-context__bar,
-.environment-context__meter {
-  display: flex;
-  height: 4px;
-  overflow: hidden;
-  background: var(--context-window-track);
-  border-radius: var(--oct-radius-pill);
-}
-
-/* On a short row the bar gives way, never the name: "Cont…" says nothing. */
-.environment-row__title:has(+ .environment-context__bar) {
-  flex: none;
-}
-
-.environment-context__bar {
-  min-width: 0;
-  flex: 1 1 0;
-  margin-inline: var(--oct-space-2);
-}
-
-.environment-context__bar > span {
-  background: var(--oct-fg);
-  border-radius: inherit;
-}
+/* Context: the share in its row, then the tokens and what fills the window
+   under it. */
 
 .environment-context__details {
   display: grid;
@@ -549,20 +529,16 @@ button.environment-link:active {
   font-variant-numeric: tabular-nums;
 }
 
-/* The shares already measure the full window. A minimum or a gap adds
-   usage to every small category and can clip the last one. */
-.environment-context__meter > span {
-  height: 100%;
-  flex: 0 0 auto;
-  background: var(--context-window-tone);
+.environment-context .dot-meter__part {
+  --dot-meter-part: var(--context-window-tone);
 }
 
-:root[data-octant-style="mono"] .environment-context__meter > span:not([data-tone]) {
-  background: var(--octant-text-secondary);
+:root[data-octant-style="mono"] .environment-context .dot-meter__part:not([data-tone]) {
+  --dot-meter-part: var(--octant-text-secondary);
 }
 
-:root[data-octant-style="colour"] .environment-context__meter > span:not([data-tone]) {
-  background: var(--oct-accent-fg);
+:root[data-octant-style="colour"] .environment-context .dot-meter__part:not([data-tone]) {
+  --dot-meter-part: var(--oct-accent-fg);
 }
 
 .environment-context__parts {
@@ -605,21 +581,6 @@ button.environment-link:active {
   min-width: 4ch;
   color: var(--oct-meta);
   text-align: right;
-}
-
-/* A bar is a drawing of colours a forced palette takes away; its outline and
-   the figure beside it stay. */
-@media (forced-colors: active) {
-  .environment-context__bar,
-  .environment-context__meter {
-    border: 1px solid CanvasText;
-  }
-
-  .environment-context__bar > span,
-  .environment-context__meter > span {
-    background: Highlight;
-    forced-color-adjust: none;
-  }
 }
 
 /* Agents: the ones at work first, then Previous agents with their run times

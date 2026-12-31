@@ -16,7 +16,7 @@ import { livePageOf, publishBrowserTabPage } from "./browserTabPages";
 import { noteBrowserPageStart } from "./browserPageStarts";
 import type { BrowserAgentAvailability } from "@octant/contracts";
 import { agentAvailabilityNote } from "./BrowserAgentStatus";
-import { useElementWidth } from "./useElementWidth";
+import { useElementWidth } from "../lib/useElementWidth";
 import { BrowserCredentialBindingControl } from "./BrowserCredentialBindingControl";
 import {
   BrowserAutomationClientFailure,

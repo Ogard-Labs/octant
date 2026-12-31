@@ -121,7 +121,7 @@ export type HomeFigure =
       readonly caption: string;
       /** How much of the window is left, from 0 to 1. */
       readonly left: number;
-      /** "60% left", or "limit reached". */
+      /** "60% left", or "Limit reached". */
       readonly standing: string;
       readonly level: "ok" | "near" | "spent";
       /** Share of the window's time still remaining (0 to 1), for an even-pace tick. */

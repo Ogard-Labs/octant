@@ -189,7 +189,7 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 
 **Pull requests and issues** take the host's own state colours (`--oct-pr-*`), so a state reads as it does there. The colour is for the state alone. Checks and reviews have marks of their own. Additions are green and deletions red, with their signs.
 
-**Palette.** Eight hues (`--octant-palette-*`) name Projects, kinds of artifact, providers and kinds of file in Files, always beside a word or a shape (maintainer decision, 2026-12-10). A provider's logo and its usage marks wear its own colour, and an ink logo still has a hue for its usage (maintainer requests, 2026-11-16 and 2026-12-09). Chart colours are in [Canvas visuals](docs/design/canvas-visuals.md).
+**Palette.** Eight hues (`--octant-palette-*`) name Projects, kinds of artifact, providers and kinds of file in Files, always beside a word or a shape (maintainer decision, 2026-12-10). A provider's logo wears its own colour, and so does its part of a chart where several providers stand in one bar. An ink logo still has a hue there (maintainer request, 2026-11-16). A meter is ink, whoever's limit it measures. Chart colours are in [Canvas visuals](docs/design/canvas-visuals.md).
 
 **Mono and custom themes.** Style is Colour or Mono. Colour starts with an ink accent. Mono makes what waits and the logos ink as well, and keeps the colours of what finished, failed and changed. It is a swatch among the accents (maintainer request, 2026-11-29). A custom theme overrides only roles that pass their contrast check, and everything above is computed from the roles, so a theme never writes a derived colour.
 
@@ -572,6 +572,18 @@ What a thread shows is in [Thread view](docs/design/thread-view.md).
 - **A name keeps its room.** What follows it on its line takes what the name leaves.
 - What appears on a row when it is pointed at uses a place that was kept for it.
 - **A page that compares facts down a column** is one table, `surface-table`, with the shared cells in `surface/SurfaceTableCells.tsx` (maintainer request, 2026-11-25). The head names the columns once. A cell with nothing to report is a dash with its reason for a screen reader. In a narrow pane the least important columns leave first.
+
+### Figures, meters and charts
+
+Every share and every chart is one drawing: small squares on whole pixels (maintainer decision, 2026-12-30). `DotMeter`, `DotColumns` and `dotBar.ts` in `apps/web/src/ui` draw it, and no feature draws a bar or a line of its own. The context ring in the message box is a plain line, since a ring of dots that small is the mark of work under way. A chart inside an artifact is the artifact's own drawing.
+
+- **A share is a row of dots with its figure in words beside it.** What there is stands in ink, stronger near a limit. A limit that is spent shows its empty room in the held tone, so nothing left never looks like all of it. No reading is one thin line of dots, never an empty meter.
+- **Readings over time are columns of dots,** whole at the top, where the value is read, and thinner towards the foot. A chart with more readings than columns keeps the highest of each, so a short peak never falls out.
+- **A chart has one scale,** with a few round figures at its end and none for zero. Two measures of one kind stand over and under one line. Never two scales in one chart.
+- **Ink first.** A meter or a chart of one thing is ink. Hue tells the parts of a whole apart, always with a legend, and a check does where the ink alone cannot.
+- **Unknown is never zero.** A zero has a mark on the line, a time nobody reported is a dotted gap, and a value known only in part dissolves at its top.
+- **The reading under the pointer or the keyboard** is said in words where a figure already stands, and nothing moves for it. A chart's readings are also a table, or its name says them.
+- **In forced colours** a meter keeps an outline, and every mark is drawn in the system's text colour.
 
 ### Tabs and segmented choices
 

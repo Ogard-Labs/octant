@@ -1,4 +1,5 @@
 import type { LocalUsageHistoryTokenTotals } from "@octant/contracts";
+import { DotMeter } from "../ui/DotMeter";
 import { compactTokens } from "./usageHistoryPresentation";
 
 interface TokenPart {
@@ -51,21 +52,25 @@ export function UsageTokenBar(props: { readonly totals: LocalUsageHistoryTokenTo
       <p className="provider-history__tokens-label">Tokens by type</p>
       {total === 0 ? null : (
         <div
-          className="provider-history__token-bar"
           role="img"
           aria-label={`Tokens by type: ${drawn
             .map((part) => `${part.label} ${compactTokens(part.value)}`)
             .join(", ")}`}
         >
-          {drawn.map((part) => (
-            <span data-token={part.key} key={part.key} style={{ flexGrow: part.value / total }} />
-          ))}
+          <DotMeter
+            parts={drawn.map((part) => ({
+              key: part.key,
+              kind: part.key,
+              share: part.value / total,
+            }))}
+            share={1}
+          />
         </div>
       )}
       <ul aria-label="Token types">
         {parts.map((part) => (
           <li key={part.key}>
-            <span className="provider-history__token-swatch" data-token={part.key} aria-hidden />
+            <span className="dot-mark" data-kind={part.key} aria-hidden />
             <span>{part.label}</span>
             {part.value === undefined ? null : <strong>{compactTokens(part.value)}</strong>}
             {/* The host withholds a partly measured total, so the count stands

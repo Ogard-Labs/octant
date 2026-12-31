@@ -432,10 +432,10 @@ describe("Needs you on Home", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Trip ideas", "Answer…"]);
-    // A question opens with its own glyph, and a text thread has no Project to name.
+    // Whatever is asked waits for the same person, so the mark is one; the
+    // buttons say what is wanted. A text thread has no Project to name.
     expect(typed.querySelector(".project-mark")).toBeNull();
-    expect(lead(typed)).toBeDefined();
-    expect(lead(typed)).not.toBe(lead(approval));
+    expect(lead(typed)).toBe(lead(approval));
     expect(within(card).getByText("3")).toBeInTheDocument();
     // Oldest waiting first.
     expect(

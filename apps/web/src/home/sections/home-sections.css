@@ -513,42 +513,13 @@
   background: var(--oct-wash-hover);
 }
 
-/* A meter: the window and what is left of it, one track with an optional
-   even-pace marker, and its reset. At zero the outline carries the warning
-   while the fill keeps the same scale as every other window. */
+/* A meter: the window and what is left of it, in dots with an optional
+   even-pace marker, and its reset. */
 .home-meter {
-  --home-meter-level: var(--oct-accent);
   display: grid;
   min-width: 0;
   gap: var(--oct-space-2);
   padding-top: var(--oct-space-3);
-}
-
-.home-meter[data-level="near"] {
-  --home-meter-level: color-mix(in oklab, var(--oct-danger-fg) 72%, var(--octant-warning-text));
-}
-
-.home-meter[data-level="spent"] {
-  --home-meter-level: var(--oct-danger-fg);
-}
-
-.home-meter:not([data-level="ok"]) .home-meter__standing {
-  color: var(--home-meter-level);
-  font-weight: var(--oct-weight-medium);
-}
-
-.home-meter[data-level="spent"] .home-meter__track {
-  outline: 1px solid var(--home-meter-level);
-  outline-offset: -1px;
-  background: transparent;
-}
-
-:root[data-octant-style="mono"] .home-meter {
-  --home-meter-level: color-mix(in oklab, var(--oct-fg) 54%, transparent);
-}
-
-:root[data-octant-style="mono"] .home-meter:not([data-level="ok"]) {
-  --home-meter-level: var(--oct-fg-strong);
 }
 
 .home-meter__head {
@@ -576,44 +547,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.home-meter__track {
-  position: relative;
-  display: block;
-  height: 6px;
-  border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
+.home-meter[data-level="near"] .home-meter__standing {
+  color: var(--oct-fg-strong);
 }
 
-.home-meter__fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--home-meter-level);
-}
-
-.home-meter__pace {
-  position: absolute;
-  inset-block: -2px;
-  width: 2px;
-  border-radius: 1px;
-  background: color-mix(in oklab, var(--oct-fg-strong) 65%, transparent);
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
-/* Forced colours paint every background the page's own, so the track is drawn
-   as an edge and what is left of it in the text's colour. */
-@media (forced-colors: active) {
-  .home-meter__track {
-    outline: 1px solid CanvasText;
-    outline-offset: -1px;
-  }
-
-  .home-meter__fill,
-  .home-meter__pace {
-    background: CanvasText;
-    forced-color-adjust: none;
-  }
+.home-meter[data-level="spent"] .home-meter__standing {
+  color: var(--octant-warning-text);
 }
 
 /* When the window comes back gives way before the account's name does. */
@@ -631,7 +570,6 @@
    the axis. */
 .home-chart {
   display: flex;
-  height: 160px;
   min-width: 0;
   flex-direction: column;
   gap: var(--oct-space-1);
@@ -656,8 +594,8 @@
 
 .home-chart__plot {
   display: flex;
-  min-height: 0;
-  flex: 1 1 0;
+  height: 106px;
+  flex: none;
   align-items: flex-end;
   gap: 2px;
   border-bottom: 1px solid var(--oct-hairline);
@@ -683,12 +621,6 @@
   inset-block: 0;
   inset-inline-start: 50%;
   border-inline-start: 2px dashed var(--oct-fg);
-}
-
-.home-chart__bar {
-  width: 100%;
-  border-radius: 3px 3px 0 0;
-  background: var(--oct-accent);
 }
 
 /* Four ticks under the hours they name, at the quarters of the day. */

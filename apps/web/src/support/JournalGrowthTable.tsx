@@ -5,6 +5,7 @@ import type { JournalGrowth } from "@octant/contracts";
 import { THREAD_SCOPE_LABEL } from "@octant/domain/thread-scope-labels";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { SettingsFold } from "../settings/primitives";
+import { DotColumns } from "../ui/DotColumns";
 
 /**
  * Journal events per aggregate kind over the last 14 days, with the journal's
@@ -65,12 +66,12 @@ export function JournalGrowthTable({
   const firstDay = growth.days[0];
   const lastDay = growth.days[growth.days.length - 1];
   const recent = growth.kinds.reduce((sum, entry) => sum + entry.total, 0);
-  // A column of lines that mostly draw the same shape (every event on the
+  // A column of charts that mostly draw the same shape (every event on the
   // last day, on a new data folder) says nothing a total does not, so it is
   // left out; the counts per day stay in each row's text.
   const shapes = new Map<string, number>();
   for (const entry of growth.kinds) {
-    const shape = sparklineShape(entry.counts);
+    const shape = daysShape(entry.counts);
     shapes.set(shape, (shapes.get(shape) ?? 0) + 1);
   }
   const showShape = Math.max(...shapes.values()) * 2 <= growth.kinds.length;
@@ -111,7 +112,13 @@ export function JournalGrowthTable({
                 </th>
                 {showShape ? (
                   <td>
-                    <Sparkline counts={entry.counts} />
+                    <DotColumns
+                      className="journal-growth__days"
+                      max={Math.max(1, ...entry.counts)}
+                      rows={DAYS_ROWS}
+                      values={entry.counts}
+                      width={DAYS_WIDTH}
+                    />
                     <span className="sr-only">{days}</span>
                   </td>
                 ) : null}
@@ -156,36 +163,16 @@ function kindName(kind: string): string {
   return words.length === 0 ? kind : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Two rows draw the same line when their counts are the same up to scale. */
-function sparklineShape(counts: ReadonlyArray<number>): string {
+/** Two rows draw the same chart when their counts are the same up to scale. */
+function daysShape(counts: ReadonlyArray<number>): string {
   const max = Math.max(1, ...counts);
   return counts.map((count) => (count / max).toFixed(2)).join(",");
 }
 
-/** A glance at the shape; the row's screen-reader text lists each day's count. */
-function Sparkline({ counts }: { readonly counts: ReadonlyArray<number> }) {
-  const width = 100;
-  const height = 20;
-  const pad = 2;
-  const max = Math.max(1, ...counts);
-  const points = counts
-    .map((count, index) => {
-      const x = counts.length <= 1 ? width / 2 : (index / (counts.length - 1)) * width;
-      const y = height - pad - (count / max) * (height - pad * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-  return (
-    <svg
-      aria-hidden="true"
-      className="sparkline"
-      preserveAspectRatio="none"
-      viewBox={`0 0 ${String(width)} ${String(height)}`}
-    >
-      <polyline className="chart-line" points={points} />
-    </svg>
-  );
-}
+/** Two columns of dots for each of the 14 days, a glance at the shape. The row's
+ *  screen-reader text lists each day's count. */
+const DAYS_WIDTH = 84;
+const DAYS_ROWS = 6;
 
 function formatCount(value: number): string {
   return value.toLocaleString("en-US");

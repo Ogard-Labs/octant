@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 
 /**
  * The element's rendered width, kept current while it resizes. It is undefined
@@ -12,7 +12,8 @@ export function useElementWidth(
   place?: string,
 ): number | undefined {
   const [width, setWidth] = useState<number>();
-  useEffect(() => {
+  // Read before the first paint, so nothing is drawn at a guessed width first.
+  useLayoutEffect(() => {
     const element = target.current;
     if (element === null || typeof ResizeObserver === "undefined") return undefined;
     const read = () => {

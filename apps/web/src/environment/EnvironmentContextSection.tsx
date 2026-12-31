@@ -6,6 +6,7 @@ import { composerContextReading } from "../context/composerContextMeterReading";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { compactTokenCount, type ContextWindowSegment } from "../context/contextInspectorModel";
 import { compactionOffer } from "../context/sessionCompactionPresentation";
+import { DotMeter } from "../ui/DotMeter";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Gauge } from "../ui/icons";
 import { EnvironmentItem, EnvironmentTile } from "./EnvironmentGroup";
@@ -55,16 +56,14 @@ export function EnvironmentContextSection(props: {
     <>
       <EnvironmentTile icon={Gauge} />
       <span className="environment-row__title">Context</span>
-      {share === undefined ? null : (
-        <span aria-hidden="true" className="environment-context__bar">
-          <span style={{ width: `${String(share)}%` }} />
-        </span>
-      )}
       <span className="environment-row__detail">
         {share === undefined ? (
           none?.value
         ) : (
-          <span className="environment-row__figure">{formatShare(share)}</span>
+          <>
+            <DotMeter className="environment-row__meter" share={share / 100} />
+            <span className="environment-row__figure">{formatShare(share)}</span>
+          </>
         )}
       </span>
     </>
@@ -154,22 +153,15 @@ function ContextWindowDetails(props: {
       </p>
       {segments.length === 0 ? null : (
         <>
-          <span
-            aria-label={`Context window used, ${props.label}`}
-            aria-valuemax={100}
-            aria-valuemin={0}
-            aria-valuenow={Math.round(share)}
-            className="environment-context__meter"
-            role="meter"
-          >
-            {segments.map((segment) => (
-              <span
-                data-tone={segment.tone}
-                key={segment.key}
-                style={{ flexBasis: `${String(segment.percent ?? 0)}%` }}
-              />
-            ))}
-          </span>
+          <DotMeter
+            label={`Context window used, ${props.label}`}
+            parts={segments.map((segment) => ({
+              key: segment.key,
+              share: (segment.percent ?? 0) / 100,
+              tone: segment.tone,
+            }))}
+            share={share / 100}
+          />
           <ul aria-label="What fills the context window" className="environment-context__parts">
             {segments.map((segment) => (
               <CategoryReading key={segment.key} segment={segment} />
@@ -186,7 +178,7 @@ function CategoryReading(props: { readonly segment: ContextWindowSegment }) {
   const tokens = segment.tokens === undefined ? undefined : compactTokenCount(segment.tokens);
   return (
     <li className="environment-context__part" data-tone={segment.tone}>
-      <span aria-hidden="true" className="context-window-popover__swatch" />
+      <span aria-hidden="true" className="context-window-popover__swatch dot-mark" />
       <span className="environment-context__part-name" title={segment.label}>
         {segment.label}
       </span>

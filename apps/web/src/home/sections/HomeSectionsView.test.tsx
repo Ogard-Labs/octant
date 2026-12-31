@@ -1097,12 +1097,14 @@ describe("Home's numbers", () => {
     const ok = meters.find((meter) => meter.getAttribute("data-level") === "ok");
     expect(spent).toBeDefined();
     expect(ok).toBeDefined();
-    expect(spent?.getAttribute("aria-valuetext")).toBe("limit reached");
+    expect(spent?.getAttribute("aria-valuetext")).toBe("Limit reached");
     expect(spent).toHaveAccessibleDescription(/Resets in/);
     expect(spent?.getAttribute("aria-valuenow")).toBe("0");
-    expect(spent?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("0%");
+    const drawn = (meter: HTMLElement | undefined) =>
+      meter?.querySelector<HTMLElement>(".dot-meter")?.style.getPropertyValue("--dot-meter-share");
+    expect(drawn(spent)).toBe("0");
     expect(ok?.getAttribute("aria-valuenow")).toBe("65");
-    expect(ok?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("65%");
+    expect(drawn(ok)).toBe("0.65");
   });
 
   const TURNS_CHART: HomeCustomWidget = {

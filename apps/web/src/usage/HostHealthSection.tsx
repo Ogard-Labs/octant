@@ -3,6 +3,7 @@ import type { HostHealthHistory, HostHealthSample } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 import { SettingsFold } from "../settings/primitives";
+import { DotColumns } from "../ui/DotColumns";
 
 interface Metric {
   readonly id: string;
@@ -211,6 +212,9 @@ export function HostHealthSection(props: {
   );
 }
 
+/** The rows of dots a measure's chart is tall. */
+const CHART_ROWS = 18;
+
 function MetricStrip(props: {
   readonly metric: Metric;
   readonly samples: ReadonlyArray<HostHealthSample>;
@@ -224,29 +228,33 @@ function MetricStrip(props: {
     (best, reading) => (best === undefined || reading.value > best.value ? reading : best),
     undefined,
   );
-  const maximum = Math.max(1, peak?.value ?? 0);
+  const [readAt, setReadAt] = useState<number>();
+  const read = readAt === undefined ? undefined : readings[readAt];
+  const words = (reading: { at: string; value: number }) =>
+    `${props.metric.words(reading.value)} · ${props.when(reading.at)}`;
   return (
     <figure className="host-health__metric">
       <figcaption>
         <span className="host-health__label">{props.metric.label}</span>
+        {/* The reading under the pointer stands where the peak does. */}
         <span className="host-health__peak">
-          {peak === undefined
-            ? "Unavailable"
-            : `Peak ${props.metric.words(peak.value)} · ${props.when(peak.at)}`}
+          {read !== undefined
+            ? words(read)
+            : peak === undefined
+              ? "Unavailable"
+              : peak.value === 0
+                ? props.metric.words(0)
+                : `Peak ${words(peak)}`}
         </span>
       </figcaption>
-      <ul aria-hidden="true" className="host-health__bars">
-        {readings.map((reading) => (
-          <li
-            className="host-health__bar"
-            key={reading.at}
-            style={{
-              height: `${Math.max(reading.value > 0 ? 4 : 1, (reading.value / maximum) * 100)}%`,
-            }}
-            title={`${props.when(reading.at)} · ${props.metric.words(reading.value)}`}
-          />
-        ))}
-      </ul>
+      <DotColumns
+        className="host-health__chart"
+        max={Math.max(1, peak?.value ?? 0)}
+        onRead={setReadAt}
+        read={read === undefined ? undefined : readAt}
+        rows={CHART_ROWS}
+        values={readings.map((reading) => reading.value)}
+      />
       <p className="usage-workspace__note">{props.metric.note}</p>
     </figure>
   );

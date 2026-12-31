@@ -1569,59 +1569,6 @@ one state. An opened skill says in one sentence whether it is in use and where
 it comes from; whether the person reviewed and trusted it, its size and its
 identifier live behind Details.
 
-The usage records open on requests, input, output, and how the tokens were
-counted (**Exact**, **Estimated**, **Corrected later**, **Out of date**, **Not
-counted**; the filter **Token count** uses the same words, and a kind of request
-is named in words too). A thread nothing was counted for says so across its row,
-and that it failed when it did; one missing figure is a dash. The Activity
-section draws a chart above the daily, weekly, or cumulative breakdown table. A
-missing report leaves a gap marked **No report**. A reported zero is a reading
-and keeps its mark. Every count on the Usage pages is written in one form. The
-thread table shares readings with Thread info. Input cache hit, speed, and first
-token are columns when measured. Opening a row lists that thread's turns.
-Reasoning, cache, execution time, and latency are in Operational details. The
-standalone Usage destination also exposes provider capacity independently of
-ledger loading. Each provider window leads with its remaining percentage and an
-accessible meter, followed by its reset countdown. Account, model, and
-provider-instance scopes remain distinct. An elapsed reset shows Awaiting
-updated limits until a fresh reading arrives; it never implies refilled
-capacity. On Usage each provider leads with a large share left, taken from its
-reading closest to running out and naming that window (and the account, where
-accounts pool; never an average), with an arrow when spending is ahead of or
-behind an even pace over the window. Each bar carries a pace marker where even
-spending would be now (on a bar of what is left, the elapsed share measured from
-the full end), and a forecast: what comes back and when ("+30% back in 1d 1h"),
-and whether the share left lasts until the reset or runs out about when, at the
-pace up to the reading. The forecast uses only the used share, the window's
-length as its name states it, its reset time and when it was read. A window with
-no reset shows neither; a window whose length is not named (monthly, overage,
-request and token buckets) gets only what comes back; a spent window and the
-first twentieth of a window get no pace; and a reading kept after a failed
-refresh, whether the host reported the failure or the refresh request itself
-failed, gets only the marker. The forecast works from the unrounded share; only
-what is shown is rounded down. A window the provider flags exhausted while extra
-usage is still allowed (pay as you go, overage) reads 0% left and is not called
-a limit reached. When the provider stops an account and flags every window, the
-headline names the window with the least left, and says No window reported full
-when each still has a share. No plan size, vendor usage endpoint or credential
-is involved. A provider with more than one account on this computer reads as one
-row: each limit window shows every account in it, ordered by which refills
-first, and names the soonest reset. There is no averaged share, since Octant
-does not know each account's plan size; an account with no reading for a window,
-including one that has not reported yet, is labelled No reading, never zero, and
-is not listed again under Not reporting limits; an account the provider says is
-spent says Limit reached, keeping the share a window still reports beside it
-("Limit reached · 60% of this window left"), since Codex flags the account
-rather than the window that ran out; a reading whose reset passed says Awaiting
-updated limits; and the row says each account is counted on its own, because
-Octant has no account identity to tell that two entries are one account. A
-provider pools only when it has a window to draw, so an account that reports
-only an account-wide limit keeps its own row and warning. Only accounts of one
-service pool: Claude Code, Codex, OpenCode, Devin and Mistral Vibe. Two
-OpenAI-compatible, Anthropic-compatible or Azure Foundry endpoints keep their
-own rows, since one protocol is often two services with their own quotas. Each
-account's full reading sits behind **Each account**.
-
 ## Skills & connectors, and Usage cards
 
 **Skills & connectors** has five tabs: **Connectors** (the curated catalog,
@@ -2139,17 +2086,67 @@ readings](provider-usage.md#context-and-usage-accounting) in a table, with
 **Show turns** and **Hide turns**. Turn costs distinguish estimates from
 provider reports.
 
+The usage records open on requests, input, output, and how the tokens were
+counted (**Exact**, **Estimated**, **Corrected later**, **Out of date**, **Not
+counted**; the filter **Token count** uses the same words, and a kind of request
+is named in words too). A thread nothing was counted for says so across its row,
+and that it failed when it did; one missing figure is a dash. The Activity
+section draws a chart above the daily, weekly, or cumulative breakdown table. A
+missing report leaves a gap marked **No report**. A reported zero is a reading
+and keeps its mark. Every count on the Usage pages is written in one form. The
+thread table shares readings with Thread info. Input cache hit, speed, and first
+token are columns when measured. Opening a row lists that thread's turns.
+Reasoning, cache, execution time, and latency are in Operational details.
+
 **Provider limits** is the third choice (`Limits`) beside `Cost` and `Tokens`
 under Spending, where a period does not apply, and pools a provider's accounts
 across this computer and directly paired computers that share their readings
-with this window. The **Environments** menu chooses which computers to show.
-Each quota window states its name, remaining share, pace trend and forecast,
-with an even-pace marker and the accounts' countdowns. Each account's full
-reading is behind **Each account**. The same sign-in on two computers counts
-twice because Octant does not match account identities across computers. A
-disconnected computer keeps its last reading marked **Stale** while the view is
-open. A missing reading is **Unavailable**. Refused access clears the computer's
-reading.
+with this window. The **Environments** menu chooses which computers to show. The
+same sign-in on two computers counts twice because Octant does not match account
+identities across computers. A disconnected computer keeps its last reading
+marked **Stale** while the view is open. A missing reading is **Unavailable**.
+Refused access clears the computer's reading.
+
+Each limit is one row in the same four places: its name, a
+[meter](../../DESIGN.md#figures-meters-and-charts) of what is left, that share
+in words, and when it resets, with the full date in the tooltip. Account, model,
+and provider-instance scopes remain distinct. An elapsed reset shows Awaiting
+updated limits until a fresh reading arrives; it never implies refilled
+capacity. On Usage each provider's heading ends with the reading closest to
+running out, naming that window (and the account, where accounts pool; never an
+average), with an arrow when spending is ahead of or behind an even pace over
+the window. A line through the meter marks where even spending would be now (on
+a meter of what is left, the elapsed share measured from the full end), and
+under it stands whether the share left lasts until the reset or runs out about
+when, at the pace up to the reading. The forecast uses only the used share, the
+window's length as its name states it, its reset time and when it was read. A
+window with no reset, or whose length is not named (monthly, overage, request
+and token buckets), shows neither; a spent window and the first twentieth of a
+window get no forecast; and a reading kept after a failed refresh, whether the
+host reported the failure or the refresh request itself failed, gets only the
+line. The forecast works from the unrounded share; only what is shown is rounded
+down. A window the provider flags exhausted while extra usage is still allowed
+(pay as you go, overage) reads 0% left and is not called a limit reached. When
+the provider stops an account and flags every window, the headline names the
+window with the least left, and says No window reported full when each still has
+a share. No plan size, vendor usage endpoint or credential is involved.
+
+A provider with more than one account on this computer reads as one: each limit
+window has a row for every account in it, ordered by which refills first. There
+is no averaged share, since Octant does not know each account's plan size; an
+account with no reading for a window, including one that has not reported yet,
+is labelled No reading, never zero, and is not listed again under Not reporting
+limits; an account the provider says is spent says Limit reached, keeping the
+share a window still reports under it ("60% of this window left"), since Codex
+flags the account rather than the window that ran out; a reading whose reset
+passed says Awaiting updated limits; and the heading says each account is
+counted on its own, because Octant has no account identity to tell that two
+entries are one account. A provider pools only when it has a window to draw, so
+an account that reports only an account-wide limit keeps its own row and
+warning. Only accounts of one service pool: Claude Code, Codex, OpenCode, Devin
+and Mistral Vibe. Two OpenAI-compatible, Anthropic-compatible or Azure Foundry
+endpoints keep their own rows, since one protocol is often two services with
+their own quotas. Each account's full reading sits behind **Each account**.
 
 Settings › Usage leads with Spending. Its preferences stand below, in
 **Preferences**, shown under Spending alone (under Requests where the host has
@@ -2189,9 +2186,9 @@ be told from every other provider's on every bundled theme, with red-green
 colour blindness too, since any two can meet ([Colour
 roles](../../DESIGN.md#colour-roles-and-surfaces)). Providers without a colour
 of their own share one part, named **Other** when there are several. Under Mono,
-increased contrast and forced colours the parts differ in ink or texture, the
-same for a provider in every period. Ticks start at zero and cover the largest
-day. A tick or cost under a cent keeps enough digits to distinguish it from
+increased contrast and forced colours the parts differ in ink or in a check, the
+same for a provider in every period. The scale covers the largest
+day. A figure or cost under a cent keeps enough digits to distinguish it from
 zero. Pointing at a day or focusing it shows its readings, and the plot never
 moves for it. The plot is one tab stop. The arrow keys, Home and End move
 between days, Escape closes the readout, and each day's mark is named with its
@@ -2244,7 +2241,8 @@ Retries, limits, and waits; Turns to investigate, whose Open button leaves Usage
 for that thread; Likely prompt-cache misses, worded as a likelihood; and Octant
 health, a restart note with **Show as charts** (memory in use, event-loop
 stalls, longest stall, slow database statements, request p95, database size,
-each with its peak and when) and **Show as a table**, both closed at first. A
+each with its peak and when, or the reading under the pointer) and **Show as a
+table**, both closed at first. A
 figure no turn measured is left out or reads Unavailable, never zero. A range
 with no turns says so. **Copy** takes the whole report as JSON for offline
 analysis. Whatever a table cuts is whole in its tooltip, and a table too wide

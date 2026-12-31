@@ -154,23 +154,9 @@
   color: var(--oct-muted);
 }
 
-.host-health__bars {
-  display: flex;
-  height: 56px;
-  align-items: flex-end;
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border-bottom: 1px solid var(--oct-border);
-  list-style: none;
-}
-
-.host-health__bar {
-  min-width: 1px;
-  flex: 1 1 0;
-  background: var(--oct-accent);
-  border-radius: 2px 2px 0 0;
+/* As tall as its rows of dots and the line under them, before it is measured too. */
+.host-health__chart {
+  height: 55px;
 }
 
 .diagnostics-dashboard__metrics {
