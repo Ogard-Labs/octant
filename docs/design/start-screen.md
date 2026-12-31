@@ -1251,7 +1251,7 @@ never name a thread.
 
 The [Inbox](workspace.md#inbox-page) lists each decision, waiting subagent and
 agent's own harness approval once. Subagent requests open in Agents and agent
-approvals in their thread. The **Needs you** tab opens one set of choices at a
+approvals in their thread. The **Threads** tab opens one set of choices at a
 time. Choosing an option previews it until **Reply** sends it. The filters
 (**All**, **Urgent**, **Decide**, **Stuck**, **Finished**, each with its count)
 narrow that tab. Urgent is the decisions marked urgent, Decide every decision,
@@ -1259,11 +1259,9 @@ proposal and workflow question, Stuck every other approval, question and waiting
 subagent, and Finished the [finished threads](workspace.md#inbox-finished) the
 Board lists. A filter with nothing stays in place with a count of 0, and its
 list says so in one line. Assigned GitHub and Linear work have their own tabs. A
-due follow-up shows under All only. The waiting items are grouped under their
-Project, with waits that belong to no Project under "No Project". A group
-holding an urgent item that is not deferred comes first, then the group that has
-waited longest; inside a group urgent items lead, then the oldest, then deferred
-ones, urgent or not. The choice lives in the open Inbox and is not remembered. A
+due follow-up shows under All only. The waiting items are one list, each naming
+its Project: urgent items lead, then the oldest, then deferred ones, urgent or
+not. The choice lives in the open Inbox and is not remembered. A
 finished turn is never counted by the page, the Inbox's tile or the dock badge.
 All lists it after the requests, with its own count, and its one-shot banner is
 unchanged. The list is read at a local window or a paired device, which reads
@@ -1275,9 +1273,9 @@ approval or sign-in card) as `WaitingAskRow`s: the thread, the Project, the
 wait, one line of what is asked and the detail its card shows. A row offers the
 ask's two plain answers only when the host marks it answerable in place, which
 the host does for no kind today because each ask's card shows more than its row
-(a Browser row names its profile and whether a terminal asked), and **Open
-thread** always; on Home these rows follow the requests in the same section, and
-the Inbox files them under their Project and counts them under All and Stuck,
+(a Browser row names its profile and whether a terminal asked), and otherwise
+**Answer…**, which opens the thread; on Home these rows follow the requests in the same section, and
+the Inbox lists them among the requests and counts them under All and Stuck,
 except a memory or routine proposal, which the person decides and Decide lists.
 Each ask's thread counts once toward the Inbox's count. Code's Board, the
 command palette and the Review page list requests only. What the list includes

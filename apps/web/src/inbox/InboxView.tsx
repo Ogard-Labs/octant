@@ -11,7 +11,7 @@ import type {
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { Issue, Filter, Inbox } from "../ui/icons";
+import { Issue } from "../ui/icons";
 import { pullRequestStateMark } from "../checkout/pullRequestState";
 import {
   useContext,
@@ -33,6 +33,7 @@ import {
   PairedDecisionCards,
 } from "../decisions/DecisionsView";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
+import { WaitingLine } from "../pendingRequests/WaitingLine";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
 import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
 import { workflowQuestionsForModes } from "../pendingRequests/workflowQuestionsForModes";
@@ -50,21 +51,20 @@ import {
   type PendingRequestRowEntry,
   type PendingRequestRowsSource,
 } from "../pendingRequests/usePendingRequestRows";
-import { Surface, SurfaceHeader, useAnsweredAt } from "../surface/SurfaceHeader";
+import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
+import { PageSection } from "../surface/PageSection";
+import { Surface, SurfaceHeader, SurfaceTools, useAnsweredAt } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
-import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useMinuteNow, useMinuteTick } from "../polling/useMinuteTick";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   assignedLinearIssueState,
   assignedWorkMeta,
   assignedWorkState,
   INBOX_FILTERS,
   assignedWorkSeenKey,
-  groupInboxByProject,
   inboxAskItem,
   inboxAttentionState,
   inboxFilterCounts,
@@ -73,6 +73,7 @@ import {
   inboxThreadKey,
   linearIssueSeenKey,
   matchesInboxFilter,
+  orderInboxWaiting,
   unseenAssignedItemCount,
   type InboxAttentionItem,
   type InboxFilter,
@@ -82,8 +83,7 @@ import { InboxFinishedSection, useInboxFinishedThreads } from "./InboxFinished";
 import { markInboxKeySeen, useSeenInboxKeys } from "./inboxSeen";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import type { SettleListed } from "../threadBoard/SettleThread";
-import { StatusMark } from "../ui/StatusMark";
-import { ProjectMark } from "../projects/ProjectMark";
+import { AskAnswer } from "../ui/base/AskAnswer";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { interfaceLocale } from "../theme/interfaceLocale";
 
@@ -158,25 +158,18 @@ export function InboxView(props: InboxViewProps) {
   const [linear, setLinear] = useState<LinearSection>({ kind: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [filter, setFilter] = useState<InboxFilter>(navigation?.position?.filter ?? "all");
-  const [filtersOpen, setFiltersOpen] = useState(navigation?.position?.filtersOpen ?? false);
-  // The bar Filter shows is named by Filter's aria-controls, one per tab.
-  const filtersId = useId();
-  // GitHub and Linear filter to what the person has not opened yet; Needs you
-  // keeps its own filters. Every tab has the same Filter beside its tabs.
+  // GitHub and Linear filter to what the person has not opened yet; Threads
+  // keeps its own filters. Every tab has the same Filter in the page's bar.
   const [unseenOnly, setUnseenOnly] = useState(false);
   const [chosenRequest, setChosenRequest] = useState(navigation?.position?.current);
-  const [tab, setTab] = useState("Needs you");
+  const [tab, setTab] = useState("Threads");
   const seenKeys = useSeenInboxKeys();
   const loadGithub = props.loadAssignedGithubWork;
   const loadLinear = props.loadAssignedLinearIssues;
   const activeTab =
     (tab === "GitHub" && loadGithub === undefined) || (tab === "Linear" && loadLinear === undefined)
-      ? "Needs you"
+      ? "Threads"
       : tab;
-  const filtersBarId = (label: string) => `${filtersId}-${label.replace(/\s+/g, "-")}`;
-  const filtersBarShown =
-    filtersOpen &&
-    (activeTab === "GitHub" ? "page" in github : activeTab === "Linear" ? "page" in linear : true);
   const githubUnseen = "page" in github ? unseenGithubSummary(github.page, seenKeys) : undefined;
   const githubUnseenCount =
     "page" in github
@@ -184,6 +177,15 @@ export function InboxView(props: InboxViewProps) {
       : 0;
   const linearUnseen =
     "page" in linear ? unseenAssignedItemCount([], linear.page.rows, seenKeys) : 0;
+
+  const assignedTotal =
+    activeTab === "GitHub"
+      ? "page" in github
+        ? github.page.items.length
+        : 0
+      : "page" in linear
+        ? linear.page.rows.length
+        : 0;
 
   useEffect(() => {
     if (loadGithub === undefined) return;
@@ -341,8 +343,7 @@ export function InboxView(props: InboxViewProps) {
       decisions === undefined ? [] : asks,
     ),
   ].filter((item) => access === undefined || !item.deferred);
-  // Open requests belong in their Project, next to the threads waiting for
-  // attention. Keep suggestions and snoozed items in their own sections.
+  // Suggestions and snoozed items have parts of their own under what waits.
   const sections =
     access === undefined || localUnavailable ? [] : decisionGroups(access.decisions, rows);
   const suggestions = sections.find(({ title }) => title === "Suggested")?.items.length ?? 0;
@@ -384,6 +385,7 @@ export function InboxView(props: InboxViewProps) {
   );
   const showFinished = filter === "all" || filter === "finished";
   const finishedCount = showFinished ? finished.threads.length : 0;
+  // Its own part names them "Other computers", so the first counts this one's.
   const pairedAsks = (paired?.asks.length ?? 0) + (paired?.waiting?.length ?? 0) > 0;
   const showSections = visibleSections.length > 0 || pairedAsks;
   const counts = {
@@ -391,12 +393,6 @@ export function InboxView(props: InboxViewProps) {
     all: requestCounts.all + pairedWaiting.length,
     stuck: requestCounts.stuck + pairedWaiting.length,
   };
-  // Suggested has a heading and a count of its own, so this heading counts what
-  // stands under it. Every filter still counts what it would list.
-  const standingUnder =
-    filter === "finished"
-      ? 0
-      : counts[filter] - (filter === "all" || filter === "decide" ? suggestions : 0);
   const quiet =
     counts.all === 0 && filter === "all" && !loading && !unavailable && !truncated && !showSections;
   // Read, with nothing to answer, while finished threads are listed: the page
@@ -410,15 +406,9 @@ export function InboxView(props: InboxViewProps) {
     ),
     ...(decisions?.projectNames ?? []),
   ]);
-  const groups = groupInboxByProject(
-    waiting.filter((item) => matchesInboxFilter(item, filter)),
-    projectNames,
-  );
-  // Only other computers ask: their rows are what Needs you counts.
-  const pairedAlone = groups.length === 0 && visibleSections.length === 0;
+  const listed = orderInboxWaiting(waiting.filter((item) => matchesInboxFilter(item, filter)));
   const choices = new Set(
-    groups
-      .flatMap((group) => group.items)
+    listed
       .filter((item) =>
         item.kind === "workflow"
           ? // A workflow question opens like a thread's question when the row
@@ -443,7 +433,7 @@ export function InboxView(props: InboxViewProps) {
       mode,
       threadId,
       ...(pairedHostId === undefined ? {} : { pairedHostId }),
-      position: { filter, filtersOpen, current, scrollTop: body.current?.scrollTop ?? 0 },
+      position: { filter, current, scrollTop: body.current?.scrollTop ?? 0 },
     });
   }
 
@@ -483,21 +473,36 @@ export function InboxView(props: InboxViewProps) {
       header={
         <SurfaceHeader
           actions={
-            <OctantButton
-              aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
-              aria-expanded={filtersOpen}
-              aria-label="Inbox filters"
-              className="inbox-page__filter"
-              onClick={() => setFiltersOpen(!filtersOpen)}
-              type="button"
-              variant="secondary"
-            >
-              <Filter aria-hidden="true" size={16} />
-              <span>Filter</span>
-              {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
-                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
-              )}
-            </OctantButton>
+            activeTab === "Threads" ? (
+              <FilterMenu count={filter === "all" ? 0 : 1} onReset={() => setFilter("all")}>
+                <FilterMenuGroup<InboxFilter>
+                  closeOnClick
+                  label="Show"
+                  onChange={setFilter}
+                  options={INBOX_FILTERS.filter(
+                    ({ id }) => id !== "finished" || props.finished !== undefined,
+                  ).map(({ id, label }) => ({ value: id, label, count: counts[id] }))}
+                  value={filter}
+                />
+              </FilterMenu>
+            ) : (
+              <FilterMenu count={unseenOnly ? 1 : 0} onReset={() => setUnseenOnly(false)}>
+                <FilterMenuGroup<"all" | "unseen">
+                  closeOnClick
+                  label="Show"
+                  onChange={(value) => setUnseenOnly(value === "unseen")}
+                  options={[
+                    { value: "all", label: "All", count: assignedTotal },
+                    {
+                      value: "unseen",
+                      label: "Unseen",
+                      count: activeTab === "GitHub" ? githubUnseenCount : linearUnseen,
+                    },
+                  ]}
+                  value={unseenOnly ? "unseen" : "all"}
+                />
+              </FilterMenu>
+            )
           }
           title="Inbox"
           {...(externalSectionsPresent || access !== undefined || finished.status !== "off"
@@ -528,67 +533,28 @@ export function InboxView(props: InboxViewProps) {
           if (typeof value === "string") setTab(value);
         }}
       >
-        {/* With no other source and nothing asked, the heading would stand over
-            nothing; the line under the title or the empty state says it. */}
-        <div
-          className="inbox-page__toolbar"
-          hidden={
-            !externalSectionsPresent &&
-            // Finished lists nothing that needs the person, and its rows stand
-            // under headings of their own.
-            (filter === "finished" ||
-              (!filtersOpen &&
-                (quiet ||
-                  (standingUnder === 0 && visibleSections.length > 0 && !unavailable && !loading))))
-          }
-        >
-          <OctantTabsList aria-label="Inbox sections">
-            <OctantTabsTab value="Needs you">
-              Needs you{" "}
-              {standingUnder === 0 ? null : <span className="oct-meta">{standingUnder}</span>}
-            </OctantTabsTab>
-            {loadGithub === undefined ? null : (
-              <InboxSourceTab count={githubUnseenCount} label="GitHub" unseen={githubUnseen} />
-            )}
-            {loadLinear === undefined ? null : (
-              <InboxSourceTab
-                count={linearUnseen}
-                label="Linear"
-                unseen={
-                  linearUnseen === 0
-                    ? undefined
-                    : `${linearUnseen} unseen assigned ${linearUnseen === 1 ? "issue" : "issues"}`
-                }
-              />
-            )}
-          </OctantTabsList>
-        </div>
-        <InboxCard
-          actions={
-            !filtersOpen ? null : (
-              <OctantToggleGroup<InboxFilter>
-                aria-label="Filter the Inbox"
-                className="inbox-card__filters"
-                onValueChange={(value) => {
-                  const next = INBOX_FILTERS.find((entry) => entry.id === value[0]);
-                  if (next !== undefined) setFilter(next.id);
-                }}
-                value={[filter]}
-              >
-                {INBOX_FILTERS.filter(
-                  ({ id }) => id !== "finished" || props.finished !== undefined,
-                ).map((entry) => (
-                  <OctantToggleGroupItem key={entry.id} value={entry.id}>
-                    {entry.label}
-                    <span className="oct-meta">{counts[entry.id]}</span>
-                  </OctantToggleGroupItem>
-                ))}
-              </OctantToggleGroup>
-            )
-          }
-          actionsId={filtersBarId("Needs you")}
-          label="Needs you"
-        >
+        {!externalSectionsPresent ? null : (
+          <SurfaceTools label="Inbox sources">
+            <OctantTabsList aria-label="Inbox sources">
+              <OctantTabsTab value="Threads">Threads</OctantTabsTab>
+              {loadGithub === undefined ? null : (
+                <InboxSourceTab count={githubUnseenCount} label="GitHub" unseen={githubUnseen} />
+              )}
+              {loadLinear === undefined ? null : (
+                <InboxSourceTab
+                  count={linearUnseen}
+                  label="Linear"
+                  unseen={
+                    linearUnseen === 0
+                      ? undefined
+                      : `${linearUnseen} unseen assigned ${linearUnseen === 1 ? "issue" : "issues"}`
+                  }
+                />
+              )}
+            </OctantTabsList>
+          </SurfaceTools>
+        )}
+        <InboxCard label="Threads">
           {localUnavailable ? (
             <OctantEmpty
               state="warning"
@@ -607,13 +573,12 @@ export function InboxView(props: InboxViewProps) {
               {OFFER_RESTART_NOTICE}
             </p>
           )}
-          {groups.length === 0 && !showSections && !unavailable && !loading && !truncated ? (
+          {listed.length === 0 && !showSections && !unavailable && !loading && !truncated ? (
             // The page is not empty: the finished threads stand right below, and
             // the line under the title says that nothing asks.
             finishedCount > 0 ? null : (
               <div className="surface-page-empty">
                 <OctantEmpty
-                  icon={<Inbox size={24} />}
                   layout="line"
                   {...(filter === "all"
                     ? { title: NOTHING_ASKED, detail: activeFilter?.empty ?? "" }
@@ -648,155 +613,119 @@ export function InboxView(props: InboxViewProps) {
                 />
               </div>
             )
-          ) : (
-            groups.map((group) => {
-              // One open question names its Project itself, so no heading does.
-              const headless =
-                group.items.length === 1 &&
-                group.items[0]?.key === current &&
-                group.projectKey !== "";
-              return (
-                <section
-                  aria-label={group.name}
-                  className="inbox-group"
-                  key={group.projectKey === "" ? "no-project" : group.projectKey}
-                >
-                  {headless ? null : (
-                    <h3 className="inbox-group__head">
-                      <ProjectMark
-                        name={group.name}
-                        {...(group.projectKey === "" ? {} : { projectId: group.projectKey })}
-                      />
-                      <span className="oct-row-label">{group.name}</span>
-                      {/* One group's count is the tab's own, said just above it. */}
-                      {groups.length === 1 ? null : (
-                        <span className="oct-meta">{group.items.length}</span>
-                      )}
-                      {group.urgentCount === 0 ? null : (
-                        <span className="oct-meta inbox-view__urgent">{`${group.urgentCount} urgent`}</span>
-                      )}
-                    </h3>
-                  )}
-                  <ul className="page-list">
-                    {group.items.map((item) =>
-                      item.kind === "request" ? (
-                        <li
-                          className={
-                            access
-                              ? "surface-row inbox-row decisions-view__card"
-                              : "surface-row inbox-row"
+          ) : listed.length === 0 ? null : (
+            <PageSection count={listed.length} label="Needs you">
+              <ul className="page-list">
+                {listed.map((item) =>
+                  item.kind === "request" ? (
+                    <li
+                      className={access ? "inbox-row decisions-view__card" : "inbox-row"}
+                      data-open={item.key === current || undefined}
+                      key={item.key}
+                    >
+                      {access ? (
+                        <DecisionRequestCard
+                          {...access}
+                          entry={item.entry}
+                          rows={rows}
+                          onShowChoices={
+                            item.key !== current && choices.has(item.key)
+                              ? () => setChosenRequest(item.key)
+                              : undefined
                           }
-                          data-open={item.key === current || undefined}
-                          key={item.key}
-                        >
-                          {access ? (
-                            <DecisionRequestCard
-                              {...access}
-                              entry={item.entry}
-                              projectInHeading={!headless}
-                              rows={rows}
-                              onShowChoices={
-                                item.key !== current && choices.has(item.key)
-                                  ? () => setChosenRequest(item.key)
-                                  : undefined
-                              }
-                            />
-                          ) : (
-                            <PendingRequestRow
-                              presentation="inbox"
-                              onShowChoices={
-                                item.key !== current && choices.has(item.key)
-                                  ? () => setChosenRequest(item.key)
-                                  : undefined
-                              }
-                              coordinatorTitle={decisions?.coordinatorTitles?.get(
-                                String(item.entry.request.threadId),
-                              )}
-                              onDefer={defer}
-                              now={decisions?.now ?? 0}
-                              onAnswer={answer}
-                              onOpenThread={(request) => decisions?.onOpenThread(request)}
-                              projectName={decisions?.projectNames.get(
-                                String(item.entry.request.projectId),
-                              )}
-                              request={item.entry.request}
-                              settled={item.entry.unlisted}
-                            />
-                          )}
-                        </li>
-                      ) : item.kind === "workflow" ? (
-                        <li
-                          className="surface-row inbox-row"
-                          data-open={item.key === current || undefined}
-                          key={item.key}
-                        >
-                          <WorkflowQuestionRow
-                            now={decisions?.now ?? 0}
-                            onAnswered={refresh}
-                            onShowChoices={
-                              item.key !== current && choices.has(item.key)
-                                ? () => setChosenRequest(item.key)
-                                : undefined
-                            }
-                            presentation="inbox"
-                            projectName={decisions?.projectNames.get(
-                              String(item.question.projectId),
-                            )}
-                            question={item.question}
-                          />
-                        </li>
-                      ) : item.kind === "ask" ? (
-                        <li className="surface-row inbox-row" key={item.key}>
-                          <WaitingAskRow
-                            ask={item.ask}
-                            now={decisions?.now ?? 0}
-                            onAnswer={
-                              canAnswerWaitingAsk(decisions?.askClients, item.ask)
-                                ? answerAsk
-                                : undefined
-                            }
-                            onOpenThread={(ask) => decisions?.onOpenAsk?.(ask)}
-                            projectName={
-                              item.ask.projectId === undefined
-                                ? undefined
-                                : decisions?.projectNames.get(String(item.ask.projectId))
-                            }
-                          />
-                        </li>
+                        />
                       ) : (
-                        <li className="surface-row inbox-row" key={item.key}>
-                          <div className="page-row">
-                            <OctantButton
-                              className="page-row__open"
-                              onClick={() => openThread(item.item.signal)}
-                              type="button"
-                              variant="bare"
-                            >
-                              <span className="page-row__title">
-                                {item.item.signal.title}
-                                {item.item.signal.detail === undefined ? null : (
-                                  <span className="oct-meta">{item.item.signal.detail}</span>
-                                )}
-                              </span>
-                              <span className="page-row__meta">
-                                <StatusMark state={inboxAttentionState(item.item)} />
-                                <span>{inboxAttentionState(item.item).label}</span>
-                              </span>
-                            </OctantButton>
-                          </div>
-                        </li>
-                      ),
-                    )}
-                  </ul>
-                </section>
-              );
-            })
+                        <PendingRequestRow
+                          presentation="inbox"
+                          onShowChoices={
+                            item.key !== current && choices.has(item.key)
+                              ? () => setChosenRequest(item.key)
+                              : undefined
+                          }
+                          coordinatorTitle={decisions?.coordinatorTitles?.get(
+                            String(item.entry.request.threadId),
+                          )}
+                          onDefer={defer}
+                          now={decisions?.now ?? 0}
+                          onAnswer={answer}
+                          onOpenThread={(request) => decisions?.onOpenThread(request)}
+                          projectName={decisions?.projectNames.get(
+                            String(item.entry.request.projectId),
+                          )}
+                          request={item.entry.request}
+                          settled={item.entry.unlisted}
+                        />
+                      )}
+                    </li>
+                  ) : item.kind === "workflow" ? (
+                    <li
+                      className="inbox-row"
+                      data-open={item.key === current || undefined}
+                      key={item.key}
+                    >
+                      <WorkflowQuestionRow
+                        now={decisions?.now ?? 0}
+                        onAnswered={refresh}
+                        onShowChoices={
+                          item.key !== current && choices.has(item.key)
+                            ? () => setChosenRequest(item.key)
+                            : undefined
+                        }
+                        presentation="inbox"
+                        projectName={decisions?.projectNames.get(String(item.question.projectId))}
+                        question={item.question}
+                      />
+                    </li>
+                  ) : item.kind === "ask" ? (
+                    <li className="inbox-row" key={item.key}>
+                      <WaitingAskRow
+                        ask={item.ask}
+                        presentation="inbox"
+                        now={decisions?.now ?? 0}
+                        onAnswer={
+                          canAnswerWaitingAsk(decisions?.askClients, item.ask)
+                            ? answerAsk
+                            : undefined
+                        }
+                        onOpenThread={(ask) => decisions?.onOpenAsk?.(ask)}
+                        projectName={
+                          item.ask.projectId === undefined
+                            ? undefined
+                            : decisions?.projectNames.get(String(item.ask.projectId))
+                        }
+                      />
+                    </li>
+                  ) : (
+                    <li className="inbox-row" key={item.key}>
+                      <WaitingLine
+                        answers={
+                          <AskAnswer
+                            movesStep
+                            onClick={() => openThread(item.item.signal)}
+                            tone="quiet"
+                          >
+                            {item.item.signal.reason === "follow-up-due" ? "Open" : "Answer…"}
+                          </AskAnswer>
+                        }
+                        line={item.item.signal.detail ?? inboxAttentionState(item.item).label}
+                        now={now}
+                        onOpen={() => openThread(item.item.signal)}
+                        projectId={item.item.signal.projectId}
+                        projectName={item.item.projectName}
+                        state={inboxAttentionState(item.item)}
+                        title={item.item.signal.title}
+                      />
+                    </li>
+                  ),
+                )}
+              </ul>
+            </PageSection>
           )}
           {access && (showSections || pairedUnavailable) ? (
-            <div className="decisions-view" data-alone={pairedAlone ? "true" : undefined}>
+            <div className="decisions-view">
               <DecisionSections {...access} groups={visibleSections} rows={rows} />
               {paired && (pairedAsks || pairedUnavailable) ? (
-                <PairedDecisionCards alone={pairedAlone} paired={paired} now={now} />
+                <PairedDecisionCards paired={paired} now={now} />
               ) : null}
             </div>
           ) : null}
@@ -812,21 +741,7 @@ export function InboxView(props: InboxViewProps) {
         </InboxCard>
         <div className="inbox-page__side">
           {loadGithub === undefined ? null : (
-            <InboxCard
-              actions={
-                !filtersOpen || !("page" in github) ? null : (
-                  <InboxSeenFilter
-                    label="Filter GitHub work"
-                    onChange={setUnseenOnly}
-                    total={github.page.items.length}
-                    unseen={githubUnseenCount}
-                    unseenOnly={unseenOnly}
-                  />
-                )
-              }
-              actionsId={filtersBarId("GitHub")}
-              label="GitHub"
-            >
+            <InboxCard label="GitHub">
               {github.kind === "loading" ? (
                 <InboxSkeletonRow label="Loading assigned work…" />
               ) : github.kind === "failed" ? (
@@ -859,7 +774,7 @@ export function InboxView(props: InboxViewProps) {
                           item.category === "issue" ? Issue : pullRequestStateMark(state.tone).Icon;
                         return (
                           <li
-                            className="surface-row inbox-row"
+                            className="inbox-row"
                             key={`${item.owner}/${item.name}#${item.number}`}
                           >
                             <a
@@ -901,21 +816,7 @@ export function InboxView(props: InboxViewProps) {
             </InboxCard>
           )}
           {loadLinear === undefined ? null : (
-            <InboxCard
-              actions={
-                !filtersOpen || !("page" in linear) ? null : (
-                  <InboxSeenFilter
-                    label="Filter Linear issues"
-                    onChange={setUnseenOnly}
-                    total={linear.page.rows.length}
-                    unseen={linearUnseen}
-                    unseenOnly={unseenOnly}
-                  />
-                )
-              }
-              actionsId={filtersBarId("Linear")}
-              label="Linear"
-            >
+            <InboxCard label="Linear">
               {linear.kind === "loading" ? (
                 <InboxSkeletonRow label="Loading assigned issues…" />
               ) : linear.kind === "failed" ? (
@@ -965,7 +866,7 @@ export function InboxView(props: InboxViewProps) {
                         const rowKey =
                           row.accountRef === undefined ? row.id : `${row.accountRef}:${row.id}`;
                         return (
-                          <li className="surface-row inbox-row" key={rowKey}>
+                          <li className="inbox-row" key={rowKey}>
                             <a
                               className="inbox-view__row inbox-view__row--work work-list__row"
                               data-unseen={seenKeys.has(key) ? undefined : "true"}
@@ -1052,8 +953,7 @@ function unseenGithubSummary(
 }
 
 /**
- * A source's tab counts its unseen rows, as Needs you counts its own: a count
- * on one tab and a dot on the next read as two kinds of news.
+ * A source's tab counts its unseen rows.
  */
 function InboxSourceTab(props: {
   readonly label: string;
@@ -1073,54 +973,16 @@ function InboxSourceTab(props: {
   );
 }
 
-/** GitHub's and Linear's filter: everything assigned, or only what is unseen. */
-function InboxSeenFilter(props: {
-  readonly label: string;
-  readonly total: number;
-  readonly unseen: number;
-  readonly unseenOnly: boolean;
-  readonly onChange: (unseenOnly: boolean) => void;
-}) {
-  return (
-    <OctantToggleGroup<"all" | "unseen">
-      aria-label={props.label}
-      className="inbox-card__filters"
-      onValueChange={(value) => {
-        if (value[0] !== undefined) props.onChange(value[0] === "unseen");
-      }}
-      value={[props.unseenOnly ? "unseen" : "all"]}
-    >
-      <OctantToggleGroupItem value="all">
-        All <span className="oct-meta">{props.total}</span>
-      </OctantToggleGroupItem>
-      <OctantToggleGroupItem value="unseen">
-        Unseen <span className="oct-meta">{props.unseen}</span>
-      </OctantToggleGroupItem>
-    </OctantToggleGroup>
-  );
-}
-
-function InboxCard(props: {
-  readonly label: string;
-  readonly actions?: ReactNode;
-  /** The id of the row that holds the actions, which the Filter button names. */
-  readonly actionsId?: string;
-  readonly children: ReactNode;
-}) {
+function InboxCard(props: { readonly label: string; readonly children: ReactNode }) {
   const headingId = useId();
   return (
     // The rows are the focus stops: a panel in the tab order took the first
     // Tab itself and ringed the whole list.
-    <OctantTabsPanel keepMounted={props.label === "Needs you"} tabIndex={-1} value={props.label}>
+    <OctantTabsPanel keepMounted={props.label === "Threads"} tabIndex={-1} value={props.label}>
       <section aria-labelledby={headingId} className="inbox-card">
         <h2 className="sr-only" id={headingId}>
           {props.label}
         </h2>
-        {props.actions ? (
-          <div className="inbox-card__head" id={props.actionsId}>
-            {props.actions}
-          </div>
-        ) : null}
         <div className="inbox-card__body">{props.children}</div>
       </section>
     </OctantTabsPanel>

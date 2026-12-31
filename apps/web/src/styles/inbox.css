@@ -2,72 +2,8 @@
   container: inbox-cards / inline-size;
 }
 
-.inbox-page__toolbar:not([hidden]) {
-  display: flex;
-  align-items: center;
-  min-height: var(--oct-space-8);
-  gap: var(--oct-space-1);
-}
-
-/* With no other source its one tab is the list's heading: the part's bar every
-   list has (surface.css). */
-.inbox-page__toolbar:has([role="tab"]:only-child) {
-  margin-inline: calc(var(--oct-surface-row-out) * -1);
-  padding-inline: var(--oct-surface-row-out);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
-}
-
-.inbox-page__toolbar [role="tablist"] {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: auto;
-  flex-wrap: wrap;
-}
-
-/* A tab keeps the recipe's 24px: at 30px it stood taller than the 28px
-   Filter on its own row. */
-.inbox-page__toolbar [role="tab"] {
-  gap: var(--oct-space-2);
-  font-size: var(--octant-ui-font-size);
-}
-
-/* A heading is not a control to pick. */
-.inbox-page__toolbar [role="tablist"] > [role="tab"]:only-child {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  /* No edge of its own either: its words start where the title's do. */
-  padding-inline: 0;
-  border-inline-width: 0;
-  background: transparent;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-strong);
-  pointer-events: none;
-}
-
-/* Filter is named, as on Artifacts; its dot marks a filter in use. */
-.inbox-page__filter {
-  position: relative;
-  flex: none;
-  gap: var(--oct-icon-gap);
-}
-
 .inbox-card {
   min-width: 0;
-}
-
-.inbox-card__head {
-  display: flex;
-  min-height: 28px;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-1) var(--oct-space-3);
-  /* The chips start under the tabs, on the content's left edge: 16px in, they
-     stood off the line the tabs above them start on. */
-  padding: 0 var(--oct-space-4) var(--oct-space-2) 0;
-  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 /* What stands under the heading starts on its words; a row's wash reaches past
@@ -78,36 +14,13 @@
   container: page-list / inline-size;
 }
 
-.inbox-card__body > :is(.page-section, .decisions-view) {
+.inbox-card__body > :is(.page-section, .decisions-view) + :is(.page-section, .decisions-view) {
   margin-block-start: var(--oct-space-4);
 }
 
 /* Its parts keep the page's own distance between sections. */
 .inbox-card__body > .decisions-view {
   gap: 0;
-}
-
-/* The only rows of Needs you stand right under its heading, as the others do. */
-.inbox-card__body > .decisions-view[data-alone="true"] {
-  margin-block-start: 0;
-}
-
-/* The filters are quiet chips: no track behind them, the chosen one takes the
-   control fill. */
-.inbox-card__filters {
-  flex-wrap: wrap;
-  padding: 0;
-  gap: 2px;
-  background: transparent;
-}
-
-.inbox-card__filters > [data-slot="toggle-group-item"] {
-  height: 24px;
-  padding-inline: var(--oct-space-2);
-  /* An item inside the group's padded track: the control corner less the
-     3px of padding, never below 2px. */
-  border-radius: max(2px, calc(var(--oct-radius-sm) - 3px));
-  font-size: var(--oct-text-xs);
 }
 
 .inbox-card__note {
@@ -131,39 +44,238 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* The rows are the list pages' own (page-list.css). One that holds its own
-   controls (a decision) keeps room above and under them. */
-.inbox-card .inbox-row {
+/* One thing that waits: its mark, its name over what it asks, then its Project,
+   its age and its answers in columns every row shares. */
+.waiting-line {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
+  grid-template-columns:
+    16px minmax(0, 1fr) 136px 48px
+    minmax(var(--waiting-line-answers, 152px), max-content);
+  align-items: center;
+  column-gap: var(--oct-space-4);
+  padding-block: var(--oct-list-row-pad, var(--oct-space-2));
+}
+
+.waiting-line__words {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+
+.waiting-line__name {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+}
+
+.waiting-line__name > .oct-meta {
+  flex: none;
+}
+
+/* A block, so a long name ends in an ellipsis; the bare button's own flex cut it mid-letter. */
+.waiting-line__title.waiting-line__title {
   display: block;
+  min-width: 0;
+  flex: 0 1 auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-snug);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The row opens its thread wherever no answer stands. */
+button.waiting-line__title::after {
+  position: absolute;
+  inset: 0;
+  inset-inline: calc(-1 * var(--oct-surface-row-out));
+  border-radius: var(--oct-radius-sm);
+  content: "";
+}
+
+.waiting-line__ask {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.waiting-line__ask[data-cut="true"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-line__ask > code {
+  color: var(--oct-fg-2);
+}
+
+.waiting-line__ask > .waiting-line__command {
+  margin-inline-start: var(--oct-space-2);
+}
+
+/* The rows stand on the list's own edges, a card's room is for one beside its thread. */
+.page-list > .inbox-row {
   padding-block: 0;
-  /* The list draws the line between rows, on the words' own two edges. A second
-     one on the row's box stood 12px outside them and curled at its corners. */
-  border-bottom: 0;
+  padding-inline: var(--oct-surface-row-out);
 }
 
-/* The open question is one bounded card: its words, its choices and Reply under
-   them, within reach of each other however wide the page is. */
+.waiting-line__project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-line__project .project-named {
+  --project-mark-size: 16;
+}
+
+.waiting-line__project .project-named > :is(.project-mark, .project-icon) {
+  margin-inline-end: var(--oct-space-2);
+}
+
+.waiting-line__age {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* Over the row's own press, so an answer is never taken for opening it. */
+.waiting-line__answers {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-1);
+}
+
+.waiting-line__answers :is(.pending-request__actions, .decision-end) {
+  align-items: center;
+  margin: 0;
+  padding: 0;
+}
+
+/* A narrow page keeps the two lines: the Project and the age end the name's. */
+@container inbox-cards (width < 720px) {
+  .waiting-line {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      "mark name project age answers"
+      ". ask ask ask answers";
+    align-content: center;
+    gap: 2px var(--oct-space-3);
+  }
+
+  .waiting-line > .status-mark {
+    grid-area: mark;
+  }
+
+  .waiting-line__words {
+    display: contents;
+  }
+
+  .waiting-line__name {
+    grid-area: name;
+  }
+
+  .waiting-line__ask {
+    grid-area: ask;
+  }
+
+  .waiting-line :is(.waiting-line__name, .waiting-line__ask) {
+    margin-inline-start: calc(-1 * var(--oct-space-1));
+  }
+
+  .waiting-line__project {
+    max-width: 136px;
+    grid-area: project;
+  }
+
+  .waiting-line__age {
+    grid-area: age;
+  }
+
+  .waiting-line > span:empty {
+    display: none;
+  }
+
+  .waiting-line__answers {
+    grid-area: answers;
+  }
+}
+
+/* Narrower still, they stand with the answers under what is asked. */
+@container inbox-cards (width < 480px) {
+  .waiting-line {
+    grid-template-columns: 16px auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "mark name name name"
+      ". ask ask ask"
+      ". project age answers";
+  }
+
+  .waiting-line__project,
+  .waiting-line__project:empty + .waiting-line__age {
+    margin-inline-start: calc(-1 * var(--oct-space-1));
+  }
+
+  .waiting-line__project:empty + .waiting-line__age {
+    grid-column: 2 / span 2;
+    text-align: start;
+  }
+}
+
+/* What was put off has one wide answer and its icons. */
+.page-section[aria-label="Later"] .waiting-line {
+  --waiting-line-answers: 224px;
+}
+
+/* What a row says under its line starts on its name. */
+.inbox-card .inbox-row .pending-request {
+  gap: 0;
+  padding: 0;
+}
+
+.inbox-card .inbox-row .pending-request > :not(.waiting-line) {
+  position: relative;
+  max-width: 720px;
+  margin-inline-start: var(--oct-space-6);
+}
+
+.inbox-card
+  .inbox-row
+  .pending-request:not([data-confirm-choice])
+  > :last-child:not(.waiting-line) {
+  margin-block-end: var(--oct-space-3);
+}
+
+.inbox-card .pending-request[data-kind="tool-approval"] > .pending-request__ask-detail {
+  font-family: var(--oct-font-mono);
+}
+
+.inbox-card .inbox-row .callout--row {
+  margin-block-end: var(--oct-space-2);
+}
+
+/* The open question grows out of its own row: a quiet fill as wide as the
+   list, its words and choices on the edge its name starts on. */
 .inbox-card .inbox-row.inbox-row[data-open] {
-  max-width: 680px;
-  margin: var(--oct-space-3) var(--oct-space-3) var(--oct-space-2);
-  padding: var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-card-surface);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  margin-block: 2px;
+  background: var(--oct-fill-4);
 }
 
-.inbox-card .inbox-row[data-open] + .inbox-row::before,
-.inbox-card .page-list > .inbox-row[data-open]::after {
-  content: none;
-}
-
-.inbox-card .inbox-row:has(> :not(.inbox-view__row, .page-row)) {
-  padding-block: calc(var(--oct-list-row-pad, var(--oct-space-2)) + var(--oct-space-1));
-}
-
-.inbox-card .inbox-row:has(.inbox-view__row:active) {
-  background: var(--oct-wash-pressed);
+.inbox-card .inbox-row[data-open] .pending-request {
+  padding-block-end: var(--oct-space-3);
 }
 
 /* height/min-height beat the button recipe's fixed h-9, which would clip a
@@ -184,40 +296,6 @@
   /* The button recipe never wraps; a long thread title must, in a narrow card. */
   white-space: normal;
   cursor: default;
-}
-
-.inbox-view__row .oct-row-label {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  overflow-wrap: anywhere;
-}
-
-/* The unseen dot sits on the title line so a scanning eye catches it without
-   the row shouting; opening the item clears it. */
-.inbox-view__row[data-unseen="true"] .oct-row-label::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--octant-accent-text, var(--oct-accent));
-  flex: none;
-}
-
-/* The agent's claim that waiting costs more soon, in the warning role. The
-   group head's count also carries .oct-meta, which would otherwise paint it grey. */
-.inbox-view__urgent,
-.inbox-view__urgent.oct-meta {
-  color: var(--octant-warning-text);
-}
-
-.inbox-group__head {
-  display: flex;
-  min-height: var(--oct-space-8);
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin: var(--oct-space-1) 0 0;
-  font: inherit;
 }
 
 /* An assigned-work row is the Issues and Pull requests row (work-list.css):
@@ -264,29 +342,11 @@
   background: var(--octant-accent-text, var(--oct-accent));
 }
 
-.inbox-view__row--work[data-unseen="true"] .oct-row-label::after {
-  content: none;
-}
-
-/* The open question fills its card. Every choice rule is scoped to the Inbox,
+/* Every choice rule is scoped to the Inbox,
    so other places that answer a request keep their own layout. */
 .inbox-card .pending-request[data-confirm-choice] {
   gap: var(--oct-space-3);
   padding: var(--oct-space-2) 0;
-}
-
-.inbox-card .pending-request__origin {
-  overflow: hidden;
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.inbox-card [data-confirm-choice] .pending-request__title {
-  font-size: var(--oct-text-detail);
-  color: var(--oct-muted);
-  font-weight: var(--oct-weight-regular);
 }
 
 .inbox-card
@@ -383,11 +443,6 @@
 }
 
 @container inbox-cards (max-width: 400px) {
-  .inbox-page__toolbar [role="tab"] {
-    padding-inline: var(--oct-space-1);
-    gap: var(--oct-space-1);
-  }
-
   .inbox-card
     .pending-request[data-confirm-choice]
     .pending-request__choice.pending-request__choice {

@@ -165,6 +165,11 @@
   content: "";
 }
 
+/* A row's state leads it, close to the name it is the state of. */
+.page-row__open > .status-mark {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+}
+
 .page-row__title {
   min-width: 0;
   flex: 1 1 auto;

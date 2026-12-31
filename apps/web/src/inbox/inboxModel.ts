@@ -166,7 +166,7 @@ export const INBOX_FILTERS: ReadonlyArray<{
 ];
 
 /**
- * One thing waiting on the person, ready to filter and group: a pending
+ * One thing waiting on the person, ready to filter and order: a pending
  * request (answered in place) or a thread's attention signal (opened).
  * `since` is when the wait began, which a signal does not record.
  */
@@ -278,20 +278,8 @@ export function inboxFilterCounts(
   };
 }
 
-export interface InboxProjectGroup {
-  /** Empty for waits that belong to no Project. */
-  readonly projectKey: string;
-  readonly name: string;
-  readonly items: ReadonlyArray<InboxWaitingItem>;
-  readonly urgentCount: number;
-}
-
-export const NO_PROJECT_NAME = "No Project";
-
 // Deferring takes a wait out of the active queue, urgent or not, until it comes back.
 const waitingRank = (item: InboxWaitingItem) => (item.deferred ? 2 : item.urgent ? 0 : 1);
-const activeUrgent = (group: InboxProjectGroup) =>
-  group.items.some((item) => item.urgent && !item.deferred);
 const oldestFirst = (left: number | undefined, right: number | undefined) =>
   (left ?? Number.POSITIVE_INFINITY) === (right ?? Number.POSITIVE_INFINITY)
     ? 0
@@ -299,46 +287,12 @@ const oldestFirst = (left: number | undefined, right: number | undefined) =>
       ? -1
       : 1;
 
-/**
- * Groups waits under their Project. Groups holding an active urgent wait lead,
- * then the group that has waited longest; inside a group urgent waits come
- * first, then the rest oldest first, then deferred ones, urgent or not.
- */
-export function groupInboxByProject(
+/** One list for every Project: urgent waits first, then the longest wait, then deferred ones. */
+export function orderInboxWaiting(
   items: ReadonlyArray<InboxWaitingItem>,
-  projectNames: ReadonlyMap<string, string>,
-): ReadonlyArray<InboxProjectGroup> {
-  const byProject = new Map<string, InboxWaitingItem[]>();
-  for (const item of items) {
-    // A Project this window cannot name joins the one No Project group rather
-    // than heading a second group under the same name.
-    const key =
-      item.projectKey !== undefined && projectNames.has(item.projectKey) ? item.projectKey : "";
-    byProject.set(key, [...(byProject.get(key) ?? []), item]);
-  }
-  const groups = [...byProject].map(([projectKey, members]): InboxProjectGroup => {
-    const sorted = members.toSorted(
-      (left, right) =>
-        waitingRank(left) - waitingRank(right) || oldestFirst(left.since, right.since),
-    );
-    return {
-      projectKey,
-      name: projectNames.get(projectKey) ?? NO_PROJECT_NAME,
-      items: sorted,
-      urgentCount: sorted.filter((item) => item.urgent).length,
-    };
-  });
-  const oldest = (group: InboxProjectGroup) =>
-    group.items.reduce<number | undefined>(
-      (best, item) =>
-        item.since !== undefined && (best === undefined || item.since < best) ? item.since : best,
-      undefined,
-    );
-  return groups.toSorted(
-    (left, right) =>
-      Number(activeUrgent(right)) - Number(activeUrgent(left)) ||
-      oldestFirst(oldest(left), oldest(right)) ||
-      left.name.localeCompare(right.name),
+): ReadonlyArray<InboxWaitingItem> {
+  return items.toSorted(
+    (left, right) => waitingRank(left) - waitingRank(right) || oldestFirst(left.since, right.since),
   );
 }
 

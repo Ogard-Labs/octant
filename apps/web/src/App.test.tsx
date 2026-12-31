@@ -3371,11 +3371,14 @@ describe("App", () => {
     const inbox = screen.getByRole("button", { name: /^Inbox/ });
     await user.click(inbox);
     expect(inbox).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
-    expect(screen.getByText(local.text)).toBeVisible();
+    // A row of the Inbox says the question and what led to it in one line.
+    const line = (text: string) => (_: string, element: Element | null) =>
+      element?.matches(".waiting-line__ask") === true && element.textContent.startsWith(text);
+    expect(await screen.findByText(line(otherThreadSuggestion.text))).toBeVisible();
+    expect(screen.getByText(line(local.text))).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    await user.click(screen.getByRole("button", { name: /Decide/ }));
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Decide/ }));
     await user.click(screen.getByRole("button", { name: otherThreadSuggestion.threadTitle }));
     expect(
       await screen.findByRole("region", {
@@ -3384,8 +3387,9 @@ describe("App", () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: /^Inbox/ })).not.toHaveAttribute("aria-current");
     await user.click(await screen.findByRole("button", { name: "Back to Inbox" }));
-    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
-    expect(screen.getByRole("button", { name: /Decide/, pressed: true })).toBeVisible();
+    expect(await screen.findByText(line(otherThreadSuggestion.text))).toBeVisible();
+    // The Inbox comes back as it was left, still narrowed.
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Forward" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("button", { name: "Back to Inbox" })).toBeNull();

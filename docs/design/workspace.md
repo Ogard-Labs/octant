@@ -3189,8 +3189,8 @@ nothing. The assigned-work read lists open items only. A draft pull request
 carries the search result's draft flag (optional, so an older host still
 decodes) and is named a draft; merged and closed cannot occur. Each source tab
 says how many of its rows are unseen. **Refresh Inbox** reads every source.
-Needs you filters by what waits; GitHub and Linear filter to **All** or
-**Unseen**. The rows are the focus stops, and Up and Down move between them; the
+**Filter** in the page's bar narrows the tab in view: Threads by what waits,
+GitHub and Linear to **All** or **Unseen**. The rows are the focus stops, and Up and Down move between them; the
 tab panel is no stop of its own. A Linear list cut at its first page says so and
 links to Linear for the rest.
 
@@ -3299,16 +3299,22 @@ is not counted on the Filter button and Reset filters leaves it.
 
 ### Inbox page
 
-The Inbox opens on **Needs you**, which holds requests alone. The threads that
+The Inbox opens on its **Threads** tab, where **Needs you** holds requests alone. The threads that
 came to an end are in a list of their own, [Finished](#inbox-finished). With
 nothing to answer and finished threads listed, the page says so and opens on
-Finished (maintainer decision, 2026-12-27). When only other computers ask, their rows are listed, each naming its
-computer. With neither it is an empty page with **Start a thread**. While
+Finished (maintainer decision, 2026-12-27). What other computers ask stands under **Other computers**
+with a count of its own, each row naming its computer. With neither it is an empty page with **Start a thread**. While
 anything waits, the page says how much of it is urgent, and how much waits is
 said once. The page says how old it is, with **Refresh Inbox**, when it reads
 anything beyond the window's own threads.
 
-Each connected source (**GitHub**, **Linear**) has a separate tab. Hover,
+Everything that waits is one row, whatever asked it: its state, the thread over
+what is asked, then the Project, the age and the answers, in columns that line
+up. The oldest wait stands first, after what is urgent, and no heading parts the
+Projects. A row that can be answered shows all that is asked, a long command
+under the row, and only the answer that proceeds has colour.
+
+Each connected source (**GitHub**, **Linear**) has a separate tab in the page's bar. Hover,
 keyboard focus and the tab's accessible name give the unseen count and reason.
 GitHub distinguishes review requests, assigned issues and pull request updates.
 Its pull request feed includes both assigned and authored work. Linear counts
@@ -3319,7 +3325,7 @@ own state name visible.
 
 **Needs you** carries the count of what asks something. Its filter narrows to
 what is urgent, what is a decision, what is stuck and what is finished, with
-counts, and applies only to Needs you. All lists the requests with the finished
+counts, and applies only to the Threads tab. All lists the requests with the finished
 threads and counts the requests; Finished lists the finished threads alone. The
 [triage order](start-screen.md#needs-you-across-surfaces) determines the first
 open question or decision with choices. Other such requests show their thread

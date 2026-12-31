@@ -18,7 +18,7 @@ across all threads, alongside other requests for attention.
   saved sidebar arrangement that names Decisions still loads, with that entry
   skipped.
 - **Inbox** gathers active requests across accessible Projects and modes.
-  Group requests by Project alongside waiting threads. Show earlier
+  List requests beside waiting threads, each row naming its Project. Show earlier
   unanswered decisions too. Match a request with its corresponding attention
   signal once. A workflow question belongs to its run and appears only here.
   The **Decide** filter includes structured decisions, proposals, workflow
@@ -83,8 +83,8 @@ across all threads, alongside other requests for attention.
 
 ## Cards
 
-**Open** holds structured requests in the panel. Inbox groups those requests by
-Project. A decision always names its thread, suggestions and paired requests
+**Open** holds structured requests in the panel. Inbox lists those requests as
+rows. A decision always names its thread, suggestions and paired requests
 included, and the whole title can be read. The panel stands beside its own
 thread, so its cards name neither the thread nor the Project. The panel says how
 many wait ("2 waiting for you", "Nothing waits for you"). Only a question or a
