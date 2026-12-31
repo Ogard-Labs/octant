@@ -1112,6 +1112,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg);
 }
 
+/* New thread's own edge beside it: unseen here, drawn where edges are. */
+.sidebar__list-menu > .code-project-views__filter {
+  border: 1px solid transparent;
+}
+
 /* Home takes the rail's current face. */
 .sidebar__find > button[aria-current="page"] {
   background: var(--oct-wash-selected);

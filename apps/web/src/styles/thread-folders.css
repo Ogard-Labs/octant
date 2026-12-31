@@ -14,6 +14,10 @@
   gap: var(--oct-space-1);
 }
 
+html[data-octant-increased-contrast="true"] .thread-folders {
+  --folder-line-ink: var(--octant-border-strong);
+}
+
 .thread-folders__empty {
   display: flex;
   flex-direction: column;
@@ -171,8 +175,8 @@
   top: 0;
   bottom: 0;
   left: var(--folder-line);
-  width: 1px;
-  background: var(--folder-line-ink);
+  /* A border and not a fill, so forced colours draw it as they do the arm. */
+  border-left: 1px solid var(--folder-line-ink);
   content: "";
   pointer-events: none;
 }
