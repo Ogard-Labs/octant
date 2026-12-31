@@ -1608,7 +1608,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 /* The usual change is quiet: ember is for what waits for the person. */
 .code-diff-pane__file-status:is([data-change="modified"], [data-change="renamed"]) {
-  color: var(--oct-meta);
+  color: var(--oct-muted);
 }
 
 /* The path as one left-to-right run, isolated from the box that cuts it. */

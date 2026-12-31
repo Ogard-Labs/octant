@@ -97,13 +97,14 @@ export function resolveEditorColorProjection(
       ? INCREASED_CONTRAST_TEXT[resolved.mode]
       : { foreground: role("text-primary"), mutedForeground: role("text-muted") };
   const page = role("workspace");
-  // Code is read on the page, on the caret's line and on a changed one.
-  const grounds = [
-    page,
-    mixHex(page, role("control"), 0.5),
-    mixHex(page, role("addition-text"), CHANGED_LINE_FILL),
-    mixHex(page, role("deletion-text"), CHANGED_LINE_FILL),
-  ];
+  // Code is read in a reply on the page and in a tool on the sidebar's tone,
+  // and there on the caret's line and on a changed one too.
+  const grounds = [page, role("sidebar")].flatMap((ground) => [
+    ground,
+    mixHex(ground, role("control"), 0.5),
+    mixHex(ground, role("addition-text"), CHANGED_LINE_FILL),
+    mixHex(ground, role("deletion-text"), CHANGED_LINE_FILL),
+  ]);
   const hues = CODE_HUES[resolved.mode];
   const hue = (name: keyof typeof hues): string =>
     readableAccent(

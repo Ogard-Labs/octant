@@ -476,7 +476,7 @@
   gap: var(--oct-space-2);
   min-height: 32px;
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
-  color: var(--oct-meta);
+  color: var(--oct-muted);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-line-meta);
