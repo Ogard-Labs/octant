@@ -259,7 +259,7 @@
   /* A long choice wraps between words; "Deny" never breaks to make room for it. */
   overflow-wrap: break-word;
 }
-@container decision (width < 31rem) {
+@container decision (width < 30rem) {
   .ask-card__answers:has(> [data-ask-answer="proceed"]):has(> [data-ask-answer="way-out"]) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -642,8 +642,23 @@
 html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked] {
   box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
 }
+html[data-octant-increased-contrast="true"] .questionnaire__body[data-more] {
+  mask-image: none;
+}
 @media (forced-colors: active) {
   .questionnaire__option[data-checked] {
-    outline: 1px solid Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* The dot in a chosen ring is a fill, as the checkbox's box is. */
+  .questionnaire__mark:is([data-checked], [data-checked] > *) {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .questionnaire__mark:is([data-checked], [data-checked] > *):not([data-shape="check"])::after {
+    background: HighlightText;
+  }
+  .questionnaire__body[data-more] {
+    mask-image: none;
   }
 }

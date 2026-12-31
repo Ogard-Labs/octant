@@ -354,11 +354,3 @@ html[data-octant-increased-contrast="true"] .work-list__row[aria-current="true"]
   width: 34%;
   height: var(--oct-text-xs);
 }
-
-/* The fill that marks the open row is dropped here. */
-@media (forced-colors: active) {
-  .work-list__row[aria-pressed="true"] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
-}

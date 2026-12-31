@@ -400,6 +400,7 @@
 }
 
 .pr-detail__split {
+  border-radius: var(--oct-radius-sm);
   display: inline-grid;
   grid-template-columns: minmax(0, 1fr) 42px;
   flex: none;
@@ -1567,6 +1568,23 @@
     margin-inline-end: calc(-1 * var(--oct-space-2));
   }
 
+  /* The buttons that stay under a finger leave no room for the number and the
+     fact on one line, where they were written over each other. */
+  @media (hover: none) {
+    .pr-page__watch-row:has(.pr-page__row-actions):has([data-lead])
+      > .work-list__row[aria-pressed] {
+      padding-block-end: calc(var(--oct-list-row-pad, var(--oct-space-2)) + var(--oct-space-5));
+    }
+
+    .pr-page__watch-row:has([data-lead]) .work-list__meta {
+      max-width: none;
+    }
+
+    .pr-page__watch-row:has(.pr-page__row-actions) .pr-page__row-facts {
+      inset-inline: var(--oct-space-8) auto;
+    }
+  }
+
   @media (hover: hover) {
     .pr-page__watch-row:is(:hover, :focus-within, :has([aria-expanded="true"])):has(
         .pr-page__row-actions
@@ -1765,6 +1783,11 @@
   .pr-detail__ask {
     outline: 1px solid ButtonText;
     outline-offset: -1px;
+  }
+
+  .pr-detail__split > button:last-of-type::before {
+    background: ButtonText;
+    forced-color-adjust: none;
   }
 
   .pr-detail__ask:focus-within {

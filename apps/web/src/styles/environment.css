@@ -374,6 +374,13 @@ button.environment-link:active {
   padding: 0;
 }
 
+/* One control, one frame: the first half's own clear border is drawn here. */
+@media (forced-colors: active) {
+  .environment-open-in > .shell-icon-button {
+    border-color: Canvas;
+  }
+}
+
 .environment-open-in > .environment-menu-trigger {
   width: 20px;
   border-inline-start: 1px solid var(--oct-hairline);

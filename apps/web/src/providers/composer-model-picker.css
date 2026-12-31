@@ -226,6 +226,13 @@
   font-weight: var(--oct-weight-medium);
 }
 
+/* Its clear border would box every row, and the chosen one is told by a line. */
+@media (forced-colors: active) {
+  .composer-model-picker__rail-item {
+    border-color: Canvas;
+  }
+}
+
 .composer-model-picker__rail-item--active > .composer-model-picker__mark {
   color: inherit;
 }
@@ -599,6 +606,13 @@
 .composer-model-picker__star--on,
 .composer-model-picker__star:focus-visible {
   opacity: 1;
+}
+
+/* Without a pointer there is no row in hand, so the star is always there. */
+@media (hover: none) {
+  .composer-model-picker__star {
+    opacity: 1;
+  }
 }
 
 .composer-model-picker__star:hover,

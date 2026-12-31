@@ -158,6 +158,12 @@
   background: var(--oct-wash-selected);
 }
 
+@media (forced-colors: active) {
+  .review-stage[data-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 .review-stage__name,
 .review-stage__by {
   max-width: 100%;

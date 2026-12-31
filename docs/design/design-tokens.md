@@ -217,6 +217,11 @@ window's stage, `--oct-window-row-h` (44px, that and the 2px above it,
 `--oct-control-height` and `-sm` (44 and 34px) are the touch sizes, not the
 desktop default.
 
+Under a finger (`pointer: coarse`) `--oct-row-h` and `--oct-menu-row-h` are 44px
+and `--oct-menu-row-two-h` 52px. A button keeps the size it is drawn at and gets
+a clear area 44px high around it. Icon tools side by side share the room between
+them, so each stays narrower than 44px and never answers for its neighbour.
+
 **Radius** ([Radii](../../DESIGN.md#radii)). `--oct-radius-sm` (6px) is a control,
 a row or a chip. `--oct-radius-md` (8px) is a container: a group, a well, a
 message. `--oct-radius-lg` (10px) is what floats, the message box and a card.
@@ -304,6 +309,12 @@ decision card paint are independent of this setting.
   the row under the pointer a lighter wash.
 - Forced colours drops every shadow, so a popup, card or chip takes a 1px
   system-colour border there; increased contrast takes the strong border.
+- A wash alone does not tell what is chosen in either mode. A chosen row, tab,
+  choice or tool, and the menu row in hand, takes a line: 2px of the system's
+  highlight colour in forced colours, 1px of the muted ink in increased
+  contrast. Keyboard focus is drawn apart from it.
+- In forced colours an icon takes its button's ink. A picture of a theme, a
+  scene or an artifact's look keeps its own colours, since they are what it shows.
 
 ### Density
 

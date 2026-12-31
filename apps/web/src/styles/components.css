@@ -453,8 +453,54 @@ html[data-octant-theme-mode="light"] {
 .oct-field:focus-visible {
   border-color: var(--input);
 }
-html[data-octant-increased-contrast="true"] .oct-field {
+html[data-octant-increased-contrast="true"]
+  :is(
+    .oct-field,
+    .sidebar-search__field,
+    .environment-open-in,
+    .sidebar__head-row > .shell-icon-button
+  ) {
   border-color: var(--octant-border-strong);
+}
+/* These have no border to colour, so the line is an outline and moves nothing. */
+html[data-octant-increased-contrast="true"]
+  :is(
+    [data-slot="toggle-group"],
+    .ask-fold:not(:focus-visible),
+    .pr-detail__split,
+    .pr-detail__ask:not(:focus-within),
+    .composer-field__actions
+      button:is([data-variant="default"], [data-variant="ink"]):not(:focus-visible)
+  ) {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+/* A folded request takes focus without the keyboard, and keeps its line then. */
+html[data-octant-increased-contrast="true"]:not([data-octant-input="keyboard"])
+  .ask-stack
+  > .ask-fold {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+/* What is chosen is a wash a step off its ground, too little on its own here:
+   the open page or thread, the tab in view, one of several choices, a tool that
+   is on. The line is the mark, so it takes an ink and not an edge's grey. The
+   keyboard's own edge stands over it. */
+html[data-octant-increased-contrast="true"]
+  :is(
+    :is(button, a, [role="treeitem"])[aria-current]:not([aria-current="false"]),
+    [role="tab"][aria-selected="true"],
+    [role="treeitem"][aria-selected="true"],
+    button[aria-pressed="true"]:not(
+        .octant-chip,
+        .picture-tile,
+        .chart-legend button,
+        .canvas-block__chart-legend-item
+      ),
+    [data-slot="toggle-group-item"][data-pressed]
+  ):not(:focus-visible) {
+  outline: 1px solid var(--octant-text-muted);
+  outline-offset: -1px;
 }
 
 /* A refused value keeps its danger edge in every state. The rules above sit
@@ -505,6 +551,22 @@ html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus {
   .canvas-choice .ask-card,
   .octant-chip {
     border: 1px solid CanvasText;
+  }
+  /* Buttons no box belongs to: one drawn as words, whose box would touch them,
+     and an answer that stands inside its choice's own edge. */
+  button[data-variant="link"],
+  .provider-question-card__choice > button[role="radio"] {
+    border-color: Canvas;
+  }
+  /* These have no border to spare, and a size that must not move. */
+  .board-card,
+  .octant-status-chip,
+  .artifact-tags__chip,
+  .ask-fold:not(:focus-visible),
+  html:not([data-octant-input="keyboard"]) .ask-stack > .ask-fold,
+  .tool-well {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 
   .octant-chip[aria-pressed="true"],
@@ -2138,6 +2200,94 @@ html[data-octant-window-inactive="true"] .octant-slider-field {
     block-size: 44px;
   }
 }
+/* A finger has 44px of every button, and the button looks as it did: what grows
+   is a clear area over it. A button with words grows up and down only, since its
+   neighbour in the row begins where it ends. A small tool takes 4px at each side
+   too, half the gap a row of tools has or more; one that stands alone takes all
+   it needs. A choice in a list is left out: the
+   next one touches it, so the row itself is made taller. The rule stands in the
+   base layer, so a button placed by its feature stays where that put it. */
+@layer base {
+  @media (pointer: coarse) {
+    :is(
+      button.octant-control-line,
+      button.shell-icon-button,
+      button.sidebar-navigation__thread-action,
+      button.sidebar-rail__button,
+      button.automation-row__menu-toggle,
+      button.code-project-views__filter,
+      button.todo-row__check,
+      button.work-pill__open,
+      button.pr-checks-trigger,
+      .octant-switch
+    ):not([role="option"], [role="radio"], [role="treeitem"], [data-slot="listbox-option"]) {
+      position: relative;
+    }
+    :is(button[data-size^="icon"], button.shell-icon-button, button.code-project-views__filter) {
+      --touch-side: min(0px, max(-4px, (100% - var(--oct-touch-min)) / 2));
+    }
+    :is(
+      button.sidebar-navigation__thread-action,
+      button.sidebar-rail__button,
+      button.automation-row__menu-toggle,
+      button.todo-row__check,
+      .octant-switch
+    ) {
+      --touch-side: min(0px, (100% - var(--oct-touch-min)) / 2);
+    }
+    :is(
+        button.octant-control-line,
+        button.shell-icon-button,
+        button.sidebar-navigation__thread-action,
+        button.sidebar-rail__button,
+        button.automation-row__menu-toggle,
+        button.code-project-views__filter,
+        button.todo-row__check,
+        button.work-pill__open,
+        button.pr-checks-trigger,
+        .octant-switch
+      ):not(
+        [role="option"],
+        [role="radio"],
+        [role="treeitem"],
+        [data-slot="listbox-option"]
+      )::after {
+      position: absolute;
+      inset: min(0px, (100% - var(--oct-touch-min)) / 2) var(--touch-side, 0px);
+      content: "";
+    }
+  }
+}
+/* What opens a whole row or a part of a page is as tall as the finger needs. */
+@media (pointer: coarse) {
+  /* A run of tabs that scrolls sideways cuts what stands out of it, so it takes
+     the room above and below itself, and gives it back outside. */
+  html
+    :is(
+      .pr-detail__bar-lead > [role="tablist"],
+      .dock-tile__lead .panel-tabs,
+      .side-panel-bar__tabs
+    ) {
+    height: var(--oct-touch-min);
+    margin-block: calc(-1 * var(--oct-space-2));
+    overflow-y: hidden;
+  }
+  html
+    :is(
+      .turn-activity__disclosure > summary,
+      .home-section__head,
+      .home-section__face,
+      .home-section__destination,
+      .page-section__fold,
+      .page-row__open,
+      .todo-row__open,
+      .sidebar-fold,
+      .review-file,
+      .questionnaire__option
+    ) {
+    min-height: var(--oct-touch-min);
+  }
+}
 @media (forced-colors: active) {
   /* The fill of an icon button that is on is dropped here, so it takes the
      system's selected colours, as a checked box does. A button with a tooltip
@@ -2150,17 +2300,52 @@ html[data-octant-window-inactive="true"] .octant-slider-field {
   }
   /* What is chosen is told by a fill too: the open page or thread in a list,
      the tab in view, one of several choices, the row the keyboard stands on in
-     a menu. Each already says so in an attribute, so one line in the system's
-     highlight colour covers them all. */
-  :is(button, a, [role="option"], [role="treeitem"]):is(
-    [aria-current]:not([aria-current="false"]),
-    [role="tab"][aria-selected="true"]
-  ),
-  [data-slot="toggle-group-item"][data-pressed],
-  [data-slot="radio-group-item"][data-checked],
-  .oct-menu-option[data-highlighted] {
+     a menu or a picker. Each already says so in an attribute, so one line in
+     the system's highlight colour covers them all. A chart's legend is left
+     out: there every series shown is a pressed button. The root adds the weight
+     that outranks the rules which hide a focus edge (octant.css): a menu's row
+     holds the focus, and lost its only mark to them. */
+  html:root
+    :is(
+      :is(button, a, [role="option"], [role="treeitem"]):is(
+        [aria-current]:not([aria-current="false"]),
+        [role="tab"][aria-selected="true"]
+      ),
+      [role="treeitem"][aria-selected="true"],
+      button[aria-pressed="true"]:not(
+          [data-size^="icon"],
+          .octant-chip,
+          .picture-tile,
+          .chart-legend button,
+          .canvas-block__chart-legend-item
+        ),
+      [data-slot="toggle-group-item"][data-pressed],
+      [data-slot="radio-group-item"][data-checked]:not(.decision-form *),
+      [data-slot="listbox-option"][data-active="true"],
+      .composer-model-picker__rail-item--active,
+      .composer-model-picker__row[data-selected="true"],
+      .oct-menu-option[data-highlighted]
+    ) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+
+    /* The keyboard on what is already chosen: a second line inside the first. */
+    &:focus-visible:not(.oct-menu-option) {
+      outline: 5px double Highlight;
+      outline-offset: -5px;
+    }
+  }
+  /* An icon names its own ink, which this mode leaves alone in a drawing: a
+     quiet grey or a state's hue would stand on whatever ground the system has.
+     It takes the colour of the words beside it, a selected button's included. */
+  svg[class*="octant-icon-"] {
+    color: inherit !important;
+  }
+  /* The browser marks a hit in its own two colours, but keeps how clear our
+     fill was: black words on a third of a yellow could not be read. */
+  mark {
+    background-color: Mark;
+    color: MarkText;
   }
   .octant-checkbox {
     border: 1px solid ButtonText;

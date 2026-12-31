@@ -3393,6 +3393,17 @@ html[data-octant-increased-contrast="true"]
   outline-offset: 2px;
 }
 
+/* The tile has the chosen line in forced colours, and the window drawn in it
+   keeps its colours: they are what a person chooses. */
+@media (forced-colors: active) {
+  .settings-ground-tile[aria-checked="true"] .settings-ground-tile__page {
+    outline-width: 0;
+  }
+  .settings-ground-tile__page {
+    forced-color-adjust: none;
+  }
+}
+
 .settings-ground-tile[aria-checked="true"] .settings-ground-tile__label {
   font-weight: var(--oct-weight-medium);
 }
