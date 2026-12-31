@@ -415,12 +415,21 @@
   overflow: hidden;
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* A picture is told from the next by its name, so the name has two lines. */
+.canvas-generator__picture-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .canvas-generator__picture-project {
   color: var(--oct-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The picture pickers: the thread's pictures, and the generator's references,

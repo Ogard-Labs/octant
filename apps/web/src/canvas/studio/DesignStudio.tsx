@@ -65,6 +65,7 @@ import {
   type StudioComputedPosition,
   type StudioPrototypeConnect,
 } from "./DesignArtboard";
+import { studioLayerCalled } from "./studioLayerRole";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
 import { useDesignStudioHost, type DesignStudioAgentOutcome } from "./designStudioHost";
@@ -1355,9 +1356,15 @@ export function DesignStudio({
               commitFrameOps(frameId, [{ op: "link", targetId: layerId, frameId: toFrameId }]);
             },
             onDrawing: handleLinkDrawing,
+            // A link is drawn from the open frame's selected layer.
+            calledLayer: (layerId) =>
+              studioLayerCalled(
+                layers.find((layer) => layer.id === layerId),
+                layerId,
+              ),
           }
         : undefined,
-    [commitFrameOps, entrances, handleLinkDrawing, prototypeOpen],
+    [commitFrameOps, entrances, handleLinkDrawing, layers, prototypeOpen],
   );
 
   const agentItems = useMemo(() => {
@@ -2212,6 +2219,7 @@ export function DesignStudio({
               <StudioPrototypePanel
                 activeFrameId={activeFrameId}
                 block={block}
+                layers={layers}
                 onLink={handleLinkLayer}
                 onSelectLayer={(frameId, layerId) => setSelection({ frameId, layerId })}
                 {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}

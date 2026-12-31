@@ -1478,19 +1478,31 @@
 .canvas-chart-drill__scroll {
   max-width: 100%;
   max-height: 16rem;
+  margin-top: var(--oct-space-1);
   overflow: auto;
 }
 
-.canvas-chart-drill__row-number {
+/* The rows are what a reading was drawn from, so they stand closer than the
+   rows of a table the artifact itself shows. */
+.canvas-chart-drill__scroll .ds-table :is(th, td) {
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.canvas-chart-drill__scroll .canvas-chart-drill__row-number {
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
-  font-weight: inherit;
+  font-weight: var(--oct-weight-regular);
 }
 
 /* A metric or table drawn from a sheet offers the rows behind it under the
    reading; a metric's rows open across its whole tile row. */
 .canvas-sheet-reading {
   margin-top: var(--oct-space-1);
+}
+
+/* Open rows belong to the reading over them, not to the tile that follows. */
+.canvas-metrics .canvas-sheet-reading[data-open] {
+  margin-bottom: var(--oct-space-4);
 }
 
 .canvas-metrics > .canvas-block:has(.canvas-sheet-reading[data-open]) {
@@ -3451,10 +3463,22 @@
   flex: none;
 }
 
-/* The parts chosen are the box's facts and stand on one ground each; the
-   picker that adds another stays quiet beside them. */
-.canvas-comments__targets > span[aria-hidden] + span > button {
+/* The parts chosen are the box's facts and stand on one ground each, in one
+   shape whether the part is picked again or taken off; the picker that adds
+   another has that shape and a quieter ground. */
+.canvas-comments__targets > span[aria-hidden] + span > button,
+.canvas-comments__part,
+.canvas-comments__targets .canvas-comments__add-part {
   min-width: 0;
+  min-height: 24px;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-1) 0 var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+}
+
+.canvas-comments__targets > span[aria-hidden] + span > button,
+.canvas-comments__part {
   background: var(--octant-control);
   color: var(--oct-fg);
 }
@@ -3466,12 +3490,7 @@
 
 .canvas-comments__part {
   display: flex;
-  min-width: 0;
   align-items: center;
-  padding-inline-start: var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-control);
-  color: var(--oct-fg);
 }
 
 .canvas-comments__submit {
@@ -3987,11 +4006,17 @@
     top: calc(159.5px - var(--oct-space-2));
     right: var(--oct-space-2);
     transform: translateY(-100%);
-    padding: 2px;
+    gap: 0;
     border: 1px solid var(--oct-border);
     border-radius: var(--oct-radius-md);
     background: var(--oct-surface);
     transition: opacity var(--oct-motion-fast) ease;
+  }
+
+  /* A tool fills the plate to its edge, so the ground it takes under the
+     pointer is the plate itself and never a second box inside it. */
+  .canvas-deck__tools > button {
+    border-radius: calc(var(--oct-radius-md) - 1px);
   }
 
   .canvas-deck__slide:not(:hover, :focus-within)
@@ -4891,7 +4916,8 @@
   fill: var(--oct-muted);
   font-size: var(--oct-text-xs);
   stroke: var(--oct-bg);
-  stroke-width: 3;
+  stroke-width: 6;
+  stroke-linejoin: round;
   paint-order: stroke;
 }
 
@@ -6300,12 +6326,15 @@
   gap: var(--oct-space-2);
 }
 
+/* A notice has no box of its own, so it starts at the changes' edge. */
 .canvas-suggestion-review__message {
   margin: var(--oct-space-2) 0 0;
+  padding-inline: 0;
 }
 
 .canvas-suggestion-review__replaced {
   margin: 0 0 var(--oct-space-2);
+  padding-inline: 0;
 }
 
 .canvas-suggestion-review__count {
@@ -6497,15 +6526,18 @@
   margin: 0;
 }
 
+/* The words over the document speak of the copy; the document starts under
+   them with its own name, the largest words here. */
 .canvas-share__snapshot-document {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
   font-size: var(--oct-text-xs);
 }
 
 .canvas-share__snapshot-document-title {
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-lg);
   margin: 0;
 }
 
@@ -6984,6 +7016,13 @@
     var(--oct-bg);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+/* A picture's name stands clear of the cross behind it, which struck it out. */
+.canvas-mockup__image > .canvas-mockup__label {
+  margin: calc(-1 * var(--oct-space-2));
+  padding: var(--oct-space-2);
+  background: var(--oct-bg);
 }
 
 .canvas-mockup__table {

@@ -15,7 +15,7 @@ import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { numberSameNames } from "../numberSameNames";
 import type { DesignStudioAgentOutcome } from "./designStudioHost";
-import { studioLayerRole, studioLayerWords } from "./studioLayerRole";
+import { studioLayerCalled, studioLayerRole, studioLayerWords } from "./studioLayerRole";
 import type { StudioMark, StudioMarkKind, StudioPick, StudioTool } from "./studioTypes";
 
 const MARK_TOOLS: ReadonlyArray<{
@@ -76,9 +76,7 @@ export function studioPickLabel(
     case "layer": {
       const layer = layerOf(pick.frameId, pick.layerId);
       if (layer === undefined) return "Deleted layer";
-      const kind = studioLayerRole(layer).name;
-      const words = studioLayerWords(layer);
-      return words === undefined ? kind : `${kind} · ${words}`;
+      return studioLayerCalled(layer, pick.layerId);
     }
     case "region": {
       const [first, ...further] = pick.layerIds;
@@ -324,16 +322,18 @@ export function StudioAskBar({
               ))}
             </div>
           )}
-          <OctantButton
-            aria-label={busy ? "Sending…" : "Send"}
-            data-testid="design-studio-ask-send"
-            disabled={busy || empty}
-            size="icon"
-            type="submit"
-            variant="default"
-          >
-            <ArrowUp aria-hidden="true" size={16} />
-          </OctantButton>
+          <div className="composer-field__actions">
+            <OctantButton
+              aria-label={busy ? "Sending…" : "Send"}
+              data-testid="design-studio-ask-send"
+              disabled={busy || empty}
+              size="icon"
+              type="submit"
+              variant="default"
+            >
+              <ArrowUp aria-hidden="true" size={16} />
+            </OctantButton>
+          </div>
         </div>
       </form>
       {status === undefined ? null : (

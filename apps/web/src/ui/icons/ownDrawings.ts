@@ -34,6 +34,13 @@ export const bot24: IconDrawing = {
   box: 24,
   line: "M12 2.75v4M5.25 7.25h13.5a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5.25a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2ZM.75 12v3M23.25 12v3M8.75 12v3M15.25 12v3",
 };
+// A camera as an outline: the family's own is solid, and stood out among
+// outlined marks. A drawing in fills, so a design can take its paths.
+export const camera16: IconDrawing = {
+  box: 16,
+  evenOdd: true,
+  fill: "M5.5 2h5l1.25 1.5h1.75A1.5 1.5 0 0 1 15 5v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 12.5V5a1.5 1.5 0 0 1 1.5-1.5h1.75ZM6.2 3.5 4.95 5H2.5v7.5h11V5h-2.45L9.8 3.5ZM8 5.75a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5Zm0 1.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z",
+};
 // Navigator: a solid head with a ball on its antenna, so it stands apart from
 // an agent's outlined one. Whole pixels throughout.
 export const navigatorBot16: IconDrawing = {

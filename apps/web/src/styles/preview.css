@@ -788,6 +788,14 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
   font-size: var(--oct-text-xs);
 }
 
+/* Over a field with the same text to edit, it is set as the field is, so the
+   texts compare line by line. */
+.document-text-well--field {
+  padding: var(--oct-space-2);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-label);
+}
+
 .preview-shell__document {
   display: flex;
   flex: 1 1 0;

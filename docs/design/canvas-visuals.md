@@ -246,8 +246,10 @@ labelled pickers; a cell they do not reach says so
 
 **Drilling into a reading.** Choosing a mark of a chart drawn from a sheet opens
 the rows behind its category with the chart, captioned with the category, the
-row count, and the sheet, with Close. The rows are a table that scrolls, with
-each row's number on the sheet and every value formatted as the grid formats it.
+row count, and the sheet, with Close. The rows are drawn as a table block draws
+its own, numbers at the right under their headings, and scroll where they are
+wider or longer than their room. Each row carries its number on the sheet and
+every value is formatted as the grid formats it.
 
 **Small multiples.** A line, area, or bar chart drawn as small multiples is a
 grid of equal charts, each titled by its series and drawn in that series' hue,

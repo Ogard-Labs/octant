@@ -1,6 +1,10 @@
 import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import type { CanvasDesignBlock, CanvasFlowTransition } from "@octant/contracts/canvas";
-import { canvasFlowTransitionName, readDesignFrameLinks } from "@octant/domain";
+import {
+  canvasFlowTransitionName,
+  readDesignFrameLinks,
+  type DesignLayerSummary,
+} from "@octant/domain";
 import {
   Bell,
   Calendar,
@@ -37,6 +41,7 @@ import { SectionMiniature } from "../CanvasMiniature";
 import { designFrameTheme } from "../blocks/designDocument";
 import type { DesignStudioAgentOutcome } from "./designStudioHost";
 import { STUDIO_SECTION_PATTERNS, studioIconMarkup } from "./studioAssets";
+import { studioLayerCalled } from "./studioLayerRole";
 
 const STUDIO_SIDE_TABS = [
   { id: "inspect", label: "Inspect" },
@@ -187,7 +192,9 @@ export function StudioAssetsPanel({
       <section className="design-studio__section" data-testid="design-studio-components">
         <div className="design-studio__section-header">
           <span className="oct-section-label">Components</span>
-          <span className="design-studio__section-count">{components.length}</span>
+          {components.length === 0 ? null : (
+            <span className="design-studio__section-count">{components.length}</span>
+          )}
         </div>
         {components.length === 0 ? (
           <p className="design-studio__panel-note">
@@ -410,12 +417,15 @@ const MOTION_OPTIONS: ReadonlyArray<{ readonly id: string; readonly label: strin
 export function StudioPrototypePanel({
   block,
   activeFrameId,
+  layers,
   selectedLayerId,
   onLink,
   onSelectLayer,
 }: {
   readonly block: CanvasDesignBlock;
   readonly activeFrameId: string;
+  /** The open frame's layers, which a link is named by. */
+  readonly layers: ReadonlyArray<DesignLayerSummary>;
   readonly selectedLayerId?: string;
   readonly onLink: (
     layerId: string,
@@ -434,6 +444,11 @@ export function StudioPrototypePanel({
         );
   const title = (frameId: string) =>
     block.frames.find((frame) => String(frame.frameId) === frameId)?.title ?? frameId;
+  const called = (layerId: string) =>
+    studioLayerCalled(
+      layers.find((layer) => layer.id === layerId),
+      layerId,
+    );
   const options = [
     { id: NO_LINK, label: "No link" },
     ...block.frames
@@ -443,9 +458,6 @@ export function StudioPrototypePanel({
   return (
     <div className="design-studio__side-content" data-testid="design-studio-prototype">
       <section className="design-studio__section">
-        <div className="design-studio__section-header">
-          <span className="oct-section-label">On click</span>
-        </div>
         {selectedLayerId === undefined ? (
           <p className="design-studio__panel-note">
             Select a layer, then choose the frame a click on it opens in Play.
@@ -456,13 +468,16 @@ export function StudioPrototypePanel({
           </p>
         ) : (
           <>
-            <OctantSelectField
-              aria-label={`Frame a click on #${selectedLayerId} opens`}
-              data-testid="design-studio-link-target"
-              onValueChange={(value) => onLink(selectedLayerId, value === NO_LINK ? null : value)}
-              options={options}
-              value={current?.frameId ?? NO_LINK}
-            />
+            <label className="design-studio__field">
+              <span>On click</span>
+              <OctantSelectField
+                aria-label={`Frame a click on ${called(selectedLayerId)} opens`}
+                data-testid="design-studio-link-target"
+                onValueChange={(value) => onLink(selectedLayerId, value === NO_LINK ? null : value)}
+                options={options}
+                value={current?.frameId ?? NO_LINK}
+              />
+            </label>
             {current === undefined ? (
               <p className="design-studio__panel-note">
                 Or drag the link handle on the layer to a frame.
@@ -491,7 +506,9 @@ export function StudioPrototypePanel({
       <section className="design-studio__section design-studio__section--grow">
         <div className="design-studio__section-header">
           <span className="oct-section-label">Links in this frame</span>
-          <span className="design-studio__section-count">{links.length}</span>
+          {links.length === 0 ? null : (
+            <span className="design-studio__section-count">{links.length}</span>
+          )}
         </div>
         {links.length === 0 ? (
           <p className="design-studio__panel-note">No layer in this frame links to another yet.</p>
@@ -500,13 +517,16 @@ export function StudioPrototypePanel({
             {links.map((link) => (
               <li key={link.layerId}>
                 <OctantButton
-                  className="design-studio__link-row design-studio__link-row--code"
+                  className="design-studio__link-row"
                   onClick={() => onSelectLayer(activeFrameId, link.layerId)}
                   size="sm"
                   type="button"
                   variant="ghost"
                 >
-                  {`#${link.layerId} → ${title(link.frameId)}${link.transition === undefined ? "" : ` · ${canvasFlowTransitionName(link.transition)}`}`}
+                  <span className="design-studio__row-label">{called(link.layerId)}</span>{" "}
+                  <span className="design-studio__row-meta">
+                    {`→ ${title(link.frameId)}${link.transition === undefined ? "" : ` · ${canvasFlowTransitionName(link.transition)}`}`}
+                  </span>
                 </OctantButton>
               </li>
             ))}

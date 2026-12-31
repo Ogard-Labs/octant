@@ -1,4 +1,8 @@
-import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  type CanvasId,
+  type CanvasVersionId,
+} from "@octant/contracts/canvas";
 import { CANVAS_SHARE_SCHEMA_VERSION } from "@octant/contracts/canvas-share";
 import type { CanvasShareOverview } from "@octant/contracts/canvas-share-access-log";
 import type {
@@ -518,6 +522,48 @@ describe("CanvasSharePanel", () => {
 
     fireEvent.click(screen.getByTestId("canvas-share-snapshot-close"));
     expect(screen.queryByTestId("canvas-share-snapshot-view")).toBeNull();
+  });
+
+  it.each([
+    ["Quarter orders", "true"],
+    ["Orders by region", null],
+  ])("says a snapshot's name once: a dashboard named %s", async (title, repeats) => {
+    const onOpen = vi.fn(
+      async () =>
+        ({
+          kind: "allowed",
+          document: {
+            ...exportDocument(),
+            schemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
+            title: "Quarter orders",
+            blocks: [
+              {
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                blockId: "open",
+                kind: "metric",
+                label: "Open orders",
+                value: 42,
+              },
+              {
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                blockId: "board",
+                kind: "dashboard",
+                title,
+                columns: 2,
+                cells: [{ blockId: "open" }],
+              },
+            ],
+          },
+          event: { eventId: "x" },
+        }) as never,
+    );
+    renderPanel({ overview: overview({ snapshots: [activeSnapshot()] }), onOpen });
+
+    fireEvent.click(screen.getByTestId(`canvas-share-open-${snapshotId}`));
+
+    const view = await screen.findByTestId("canvas-share-snapshot-view");
+    const board = view.querySelector('[data-block-kind="dashboard"]');
+    expect(board?.getAttribute("data-title-repeats")).toBe(repeats);
   });
 
   it("draws the generated images a snapshot carries, in an image block and in a design frame", async () => {

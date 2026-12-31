@@ -43,6 +43,7 @@ import {
 import { canvasDocumentDateLabel } from "@octant/domain/canvas-document-policy";
 import type { CanvasDeckBlock, CanvasFlowBlock } from "@octant/contracts/canvas";
 import { CanvasBlockRenderer } from "./blocks/CanvasBlock";
+import { blockTitleRepeats } from "./CanvasDocument";
 import { ImageBlock } from "./blocks/ImageBlock";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designDrawnInHere, type DesignRunRuntime } from "./blocks/designRunningFrame";
@@ -535,6 +536,10 @@ export function SharedSnapshotView(props: {
     [props.document.look],
   );
   const lookStyle = canvasDesignSystemStyle(look);
+  // A dashboard or deck named as the snapshot is says the name once, as in the
+  // live document.
+  const titleRepeats = (block: SharedBlock) =>
+    blockTitleRepeats(block as CanvasBlock, props.document) ? "true" : undefined;
   const setup = props.document.document;
   const figures = useMemo(
     () => new Map((setup?.figures ?? []).map((figure) => [String(figure.blockId), figure])),
@@ -551,6 +556,7 @@ export function SharedSnapshotView(props: {
         designRun={designRun}
         designAssets={designAssets}
         figure={figures.get(String(item.block.blockId))}
+        titleRepeats={titleRepeats(item.block)}
         key={item.block.blockId}
       />
     ) : item.kind === "flow" ? (
@@ -562,7 +568,12 @@ export function SharedSnapshotView(props: {
         />
       </section>
     ) : item.kind === "deck" ? (
-      <section key={item.deck.blockId} className="canvas-block" data-block-kind="deck">
+      <section
+        key={item.deck.blockId}
+        className="canvas-block"
+        data-block-kind="deck"
+        data-title-repeats={titleRepeats(item.deck)}
+      >
         <DeckBlock
           block={item.deck as CanvasDeckBlock}
           blocks={props.document.blocks as CanvasBlock[]}
@@ -571,7 +582,12 @@ export function SharedSnapshotView(props: {
         />
       </section>
     ) : (
-      <section key={item.dashboard.blockId} className="canvas-block" data-block-kind="dashboard">
+      <section
+        key={item.dashboard.blockId}
+        className="canvas-block"
+        data-block-kind="dashboard"
+        data-title-repeats={titleRepeats(item.dashboard)}
+      >
         <SharedDashboardFilters dashboard={item.dashboard}>
           {(filters, filtered) => (
             <DashboardBlock
@@ -744,6 +760,8 @@ function SnapshotBlock(props: {
   readonly designAssets: DesignAssetRuntime;
   /** The caption the share carries for a numbered figure or table. */
   readonly figure?: { readonly label: string; readonly caption: string } | undefined;
+  /** Set when the block's own title only says the snapshot's name again. */
+  readonly titleRepeats?: "true" | undefined;
 }) {
   const { block, figure } = props;
   // A metric or table drawn from a sheet carries the rows behind it, which
@@ -751,7 +769,11 @@ function SnapshotBlock(props: {
   const readingRows =
     block.kind === "metric" || block.kind === "table" ? block.sheetRows : undefined;
   return (
-    <section className="canvas-block" data-block-kind={block.kind}>
+    <section
+      className="canvas-block"
+      data-block-kind={block.kind}
+      data-title-repeats={props.titleRepeats}
+    >
       {block.kind === "image" && block.imageRef !== undefined ? (
         <ImageBlock block={block} runtime={props.designAssets} />
       ) : (

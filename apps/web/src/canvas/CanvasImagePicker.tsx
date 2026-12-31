@@ -139,7 +139,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
             id={`${fieldId}-alt`}
             maxLength={MAX_ALT_LENGTH}
             onChange={(event) => setAlt(event.target.value)}
-            placeholder="Read aloud to someone who cannot see it"
+            placeholder="Read aloud by a screen reader"
             value={alt}
           />
         </ArtifactField>
