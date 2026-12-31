@@ -30,6 +30,11 @@
   flex-shrink: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
+/* A saved review's bar ends on words, not on a button with room of its own, so
+   both its ends stand on the diff's edge. */
+.agent-review .git-history__toolbar {
+  padding-inline: var(--oct-space-4);
+}
 /* The one option of a comparison, on the same left edge as the text under it. */
 .git-history__whitespace {
   display: flex;
@@ -274,7 +279,8 @@
   display: grid;
   flex: none;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-3) var(--oct-space-3) var(--oct-space-2);
+  /* On the edge of the diff's own header and line numbers under it. */
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-2);
 }
 .git-history__commit-header h2 {
   margin: 0;
@@ -315,7 +321,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-4);
 }
 .git-history__compare > p {
   flex: 1 1 auto;
@@ -462,4 +468,7 @@
 .agent-review .git-history__commit-header,
 .agent-review .git-history__notice {
   overflow-wrap: anywhere;
+}
+.agent-review .git-history__notice {
+  padding-inline: var(--oct-space-4);
 }

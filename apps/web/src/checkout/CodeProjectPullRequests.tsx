@@ -34,7 +34,16 @@ import {
   X,
   type IconComponent,
 } from "../ui/icons";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import "./pull-request-page.css";
 import { SavedPullRequestViewsMenu } from "./SavedPullRequestViewsMenu";
 import {
@@ -1940,6 +1949,14 @@ function PullRequestRows(props: {
         const checksChip = row.state === "open" ? pullRequestChecksChip(row) : undefined;
         const review = row.state === "open" ? pullRequestReviewFact(row) : undefined;
         const reviewLeads = attention !== undefined && checksAttention === undefined;
+        // Its letters, and four more for the mark the checks carry.
+        const leadChars = reviewLeads
+          ? (review?.label.length ?? 0)
+          : checkRuns !== undefined && checkInfo !== undefined
+            ? checkInfo.pillLabel.length + 4
+            : checksChip === undefined
+              ? 0
+              : checksChip.label.length + (checksChip.state === undefined ? 0 : 4);
         const prAddress = pullRequestActions?.addressOf(identity);
         const watch =
           row.state === "closed" || row.state === "merged" ? undefined : props.onBabysit?.(row);
@@ -2060,6 +2077,7 @@ function PullRequestRows(props: {
           className: "pr-page__watch-row",
           "data-selected": selected ? "true" : undefined,
           "data-stack-join": stackJoin(stackItems, index),
+          style: { "--pr-lead-chars": leadChars } as CSSProperties,
         };
         if (pullRequestActions === undefined) {
           return (

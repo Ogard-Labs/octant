@@ -534,13 +534,29 @@
 }
 
 .context-inspector__scroll {
-  --octant-form-gap: var(--oct-space-6);
+  --octant-form-gap: var(--oct-space-4);
+}
+
+/* A part's heading is the slim bar every page's parts have. */
+.context-inspector__section > h3,
+.context-inspector__section > .context-inspector__section-heading {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  margin-inline: calc(-1 * var(--oct-space-3));
+  padding-inline: var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .context-inspector__section h3 {
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-strong);
+}
+
+.context-inspector__section > h3 + p {
+  margin: var(--oct-space-2) 0 0;
 }
 
 .context-inspector__section h4 {
@@ -552,21 +568,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--oct-space-2);
-  margin: var(--oct-space-1) 0 0;
 }
 
 .context-inspector__facts,
 .context-entry-card__facts {
   display: grid;
-  gap: var(--oct-space-1);
-  margin: var(--oct-space-2) 0 0;
+  margin: var(--oct-space-1) 0 0;
 }
 
 .context-inspector__facts > div,
 .context-entry-card__facts > div {
   display: grid;
-  grid-template-columns: minmax(105px, 0.8fr) minmax(0, 1.2fr);
-  gap: var(--oct-space-2);
+  min-height: 28px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--oct-space-4);
 }
 
 .context-inspector dt,
@@ -579,6 +595,12 @@
 
 .context-inspector dt {
   color: var(--octant-text-muted);
+}
+
+/* The values end on one edge, so the numbers compare down the list. */
+.context-inspector dd {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 /* A part of the context is a block by the room round it, not by a box. */

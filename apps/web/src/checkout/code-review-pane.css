@@ -63,11 +63,6 @@
   color: var(--oct-danger-fg);
 }
 
-.code-review-pane__findings li > .code-review-pane__provenance {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
 .code-review-pane__form-actions {
   display: flex;
   flex-wrap: wrap;

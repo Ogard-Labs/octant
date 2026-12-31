@@ -279,11 +279,11 @@
   background: var(--oct-wash-pressed);
 }
 
+/* The path cuts itself: its folder first, so the name stays whole. */
 .review-file__path {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1;
 }
 
 .review-file__counts {
@@ -298,6 +298,15 @@
   min-width: 0;
   margin-inline: calc(-1 * var(--oct-surface-gutter));
   border-top: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+}
+
+/* Its names and numbers start on the gutter the page's words keep. */
+.review-diff :is(.unified-diff__file-header, .unified-diff__gap td) {
+  padding-inline: var(--oct-surface-gutter);
+}
+
+.review-diff .unified-diff__table col:first-child {
+  width: calc(var(--unified-diff-digits, 4) * 1ch + var(--oct-surface-gutter) + var(--oct-space-1));
 }
 
 .review-snooze {

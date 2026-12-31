@@ -107,10 +107,12 @@ describe("delivering to somewhere you own", () => {
     await waitFor(() =>
       expect(screen.getByText(/Deliver 111111111111 to origin\/published/)).toBeVisible(),
     );
+    expect(screen.getByText(/no checkpoint here/i)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Approve delivery" })).toBeVisible();
+    await userEvent.click(screen.getByText("Details"));
     expect(screen.getByText(revision)).toBeVisible();
     expect(screen.getByText(digest)).toBeVisible();
-    expect(screen.getByText(/Build run run-1/)).toBeVisible();
-    expect(screen.getByText(/no checkpoint here/i)).toBeVisible();
+    expect(screen.getByText("run-1")).toBeVisible();
   });
 
   it("requests a host per-act approval for the exact reviewed plan before delivering", async () => {
@@ -199,7 +201,12 @@ describe("delivering to somewhere you own", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Run build" }));
 
-    await waitFor(() => expect(screen.getByText(/Watched build run-build-9/)).toBeVisible());
+    await waitFor(() =>
+      expect(screen.getByText("Watched the build of 111111111111")).toBeVisible(),
+    );
+    await userEvent.click(screen.getByText("Details"));
+    expect(screen.getByText("run-build-9")).toBeVisible();
+    expect(screen.getByText(digest)).toBeVisible();
     expect(observeBuild).toHaveBeenCalledWith({ targetId, threadId });
   });
 

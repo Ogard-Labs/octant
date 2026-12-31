@@ -241,10 +241,10 @@ describe("the workflow run detail", () => {
       const answer = workflowPausedRunFixture(reason, { validReset: true });
       renderDetail(answer);
       const first = (answer.run.admits ?? []).find((button) => button !== "cancel");
-      // At a limit the setting comes first: nothing goes on until it is raised.
+      // At a limit nothing goes on until it is raised, so no answer leads.
       expect(filledNames()).toEqual(
         reason === "limit"
-          ? ["Open Limits in Settings"]
+          ? []
           : first === undefined
             ? []
             : [workflowButtonLabel(first, answer.run.pause)],
@@ -382,10 +382,9 @@ describe("the workflow run detail", () => {
     await user.click(screen.getByRole("button", { name: "Open Limits in Settings" }));
     expect(first.onOpenLimits).toHaveBeenCalledOnce();
     // Raising the limit comes first, so Continue is not the filled button.
-    expect(screen.getByRole("button", { name: "Open Limits in Settings" })).toHaveAttribute(
-      "data-variant",
-      "default",
-    );
+    expect(
+      screen.getByRole("button", { name: "Open Limits in Settings" }).closest("p"),
+    ).toHaveTextContent(/Raise it to let the run go on\. Open Limits in Settings$/);
     expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
       "data-variant",
       "secondary",
@@ -709,9 +708,8 @@ describe("the workflow run detail", () => {
       threadsAwaitingPerson: new Set(["work:thread-fixture-1"]),
     });
     expect(screen.getByText("in its thread")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(
-      "Needs you in its thread",
-    );
+    // Where it asks is said once, at the run's head; the step has the way there.
+    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent("Needs you");
     await user.click(screen.getByRole("button", { name: "Open thread" }));
     expect(props.onOpenThread).toHaveBeenCalledWith({
       mode: "work",

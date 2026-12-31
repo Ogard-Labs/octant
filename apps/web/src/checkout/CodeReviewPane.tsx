@@ -259,18 +259,19 @@ function findingPlace(finding: CodeReviewFinding): string {
   return `${finding.path}, ${finding.anchor?.side === "original" ? "old " : ""}${lines}`;
 }
 
-function findingProvenanceText(finding: CodeReviewFinding): string | undefined {
+/** Who wrote a finding, in words, and the identifiers behind them for a tooltip. */
+function findingAuthor(
+  finding: CodeReviewFinding,
+): { readonly words: string; readonly ids: string } | undefined {
   if (finding.provenance.kind === "pull-request-reviewer") {
-    const effort =
-      finding.provenance.effort === undefined ? "" : ` (${finding.provenance.effort} effort)`;
-    const run =
-      finding.provenance.runId === undefined
-        ? ""
-        : ` · run ${finding.provenance.runId.slice(0, 8)}`;
-    return `Second-model reviewer · ${String(finding.provenance.modelId)}${effort} · head ${finding.provenance.headSha.slice(0, 7)}${run}`;
+    const { effort, headSha, modelId, runId } = finding.provenance;
+    return {
+      words: `Second-model reviewer · ${String(modelId)}${effort === undefined ? "" : ` (${effort} effort)`}`,
+      ids: `Read commit ${headSha.slice(0, 7)}${runId === undefined ? "" : `, run ${runId.slice(0, 8)}`}`,
+    };
   }
   if (finding.author.kind === "agent") {
-    return `Agent finding · session ${finding.author.sessionId}`;
+    return { words: "Agent review", ids: `Session ${finding.author.sessionId}` };
   }
   return undefined;
 }
@@ -461,7 +462,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
             const open = finding.state === "open";
             // Only an open finding is still weighed against the code.
             const staleAnchor = open && assessment?.anchorState === "outdated";
-            const provenanceText = findingProvenanceText(finding);
+            const author = findingAuthor(finding);
             return (
               <li key={finding.id} data-open={open ? "" : undefined}>
                 <div className="code-review-pane__finding-head">
@@ -491,20 +492,17 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                   {open ? null : (
                     <span>{finding.state === "resolved" ? "Resolved" : "Dismissed"}</span>
                   )}
-                  {finding.author.kind === "agent" ? <span>Agent review</span> : null}
+                  {author === undefined ? null : <span title={author.ids}>{author.words}</span>}
                   {staleAnchor ? <span>Code changed since</span> : null}
                   {finding.anchor?.revision.kind === "turn-capture" ? (
-                    <span>{`Turn capture ${finding.anchor.revision.version}`}</span>
+                    <span>{`Saved version ${finding.anchor.revision.version}`}</span>
                   ) : null}
                 </p>
-                {provenanceText === undefined ? null : (
-                  <p className="code-review-pane__provenance">{provenanceText}</p>
-                )}
                 {open ? (
                   <p>
                     {assessment?.explanation ??
                       (finding.anchor === undefined
-                        ? "Legacy finding: original comparison revision unrecorded."
+                        ? "Octant did not record which version this was written about."
                         : null)}
                   </p>
                 ) : null}

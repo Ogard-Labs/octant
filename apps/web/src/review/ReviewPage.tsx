@@ -887,7 +887,9 @@ function ChangedFiles(props: {
           {paths.map((path) => (
             <li key={path}>
               <span className="review-file__face">
-                <span className="review-file__path">{display.text(path)}</span>
+                <span className="review-file__path">
+                  <DiffPath path={display.text(path)} />
+                </span>
               </span>
             </li>
           ))}

@@ -818,18 +818,128 @@ ul.board-col-body {
   grid-row: 1;
 }
 
-/* A wide row says what the thread asks beside the thread, not under it. */
-@container thread-board (width >= 56rem) {
-  .code-board__list .issuerow:has(> .board-card-request) {
-    --issuerow-part-column: 1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--oct-space-6);
+.issuerow-extra {
+  display: contents;
+}
+
+/* A wide board is a table without lines: the title takes the room that is left,
+   and the Project, the branch, the agent and the age start at the same place in
+   every row of every part. */
+@container thread-board (width >= 64rem) {
+  .code-board__list .issuerow,
+  .code-board__list .issuerow:has(> .settle-thread) {
+    --issuerow-part-column: 1 / -1;
+    min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
+    grid-template-columns: minmax(0, 1fr) 136px 112px 136px 72px;
+    align-content: center;
+    column-gap: var(--oct-space-4);
+    padding-block: var(--oct-space-1);
+    padding-inline-end: var(--oct-space-3);
   }
 
-  .code-board__list .issuerow > .board-card-request {
+  .code-board__list .issuerow > .issuerow-main,
+  .code-board__list .issuerow:has(> .settle-thread) > .issuerow-main {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+  }
+
+  .code-board__list .issuerow:not(:has(.issuerow-extra)) > .issuerow-main {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .code-board__list .issuerow > .issuerow-meta {
+    display: contents;
+  }
+
+  .code-board__list .issuerow-extra {
+    display: flex;
+    min-width: 0;
+    grid-column: 1;
+    grid-row: 2;
+    gap: var(--oct-space-3);
+  }
+
+  .code-board__list .issuerow-extra > .fact {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--oct-space-1);
+  }
+
+  .code-board__list .issuerow :is(.issuerow-extra, [data-column]) {
+    color: var(--oct-meta);
+    font-family: var(--oct-font-display);
+    font-size: var(--oct-text-xs);
+    white-space: nowrap;
+  }
+
+  .code-board__list .issuerow [data-column] {
+    display: inline-flex;
+    min-width: 0;
+    grid-row: 1 / span 2;
+    align-items: center;
+    align-self: center;
+    gap: var(--oct-space-2);
+  }
+
+  .code-board__list .issuerow [data-column="project"] {
     grid-column: 2;
-    grid-row: 1 / span 4;
-    align-self: start;
+  }
+
+  .code-board__list .issuerow [data-column="place"] {
+    grid-column: 3;
+  }
+
+  .code-board__list .issuerow [data-column="agent"] {
+    grid-column: 4;
+  }
+
+  .code-board__list .issuerow [data-column="age"] {
+    grid-column: 5;
+    justify-self: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* What is asked stands under the thread that asks, at a reading width. */
+  .code-board__list .issuerow > .board-card-request {
+    max-width: 720px;
+  }
+
+  /* What a row offers takes the place of who runs it and its age, under the
+     pointer and the keyboard alone, so nothing moves when it comes. */
+  .code-board__list .issuerow:has(> .settle-thread) > .settle-thread {
+    position: absolute;
+    z-index: 1;
+    /* Placed in the row, not in a column of it. */
+    grid-area: auto;
+    inset-block-start: calc((var(--oct-row-two-h) + var(--oct-list-row-step, 0px)) / 2);
+    inset-inline-end: calc(var(--oct-space-12) * 2 - var(--oct-space-2));
+    transform: translateY(-50%);
+  }
+
+  .code-board__list .code-board__card-details summary {
+    inset-block-start: calc((var(--oct-row-two-h) + var(--oct-list-row-step, 0px)) / 2);
+    transform: translateY(-50%);
+  }
+
+  @media (hover: hover) {
+    .code-board__list
+      .issuerow:is(:hover, :focus-within)
+      .fact:is([data-column="agent"], [data-column="age"]),
+    .code-board__list
+      .issuerow:has(> .code-board__card-details[open])
+      .fact:is([data-column="agent"], [data-column="age"]) {
+      opacity: 0;
+    }
+  }
+
+  @media (hover: none) {
+    .code-board__list .issuerow,
+    .code-board__list .issuerow:has(> .settle-thread) {
+      padding-inline-end: calc(var(--oct-space-12) * 4);
+    }
   }
 }
 

@@ -30,10 +30,34 @@
   flex: 1 1 auto;
 }
 
-/* On a line of their own their first word stands under the page's name. */
-@container surface-head (width < 880px) {
+/* This bar holds more than any other, so it takes its second line earlier: the
+   tabs' first word stands under the page's name with a row's room between, and
+   the switch keeps the first line's end. */
+@container surface-head (width < 1040px) {
+  .surface-header__tools:has(> .surface-tools > .workflows__sections) {
+    order: 1;
+    flex: 1 0 100%;
+    padding-block-start: var(--oct-space-1);
+  }
+
   .surface-tools > .workflows__sections {
     margin-inline-start: calc(-1 * var(--oct-space-2));
+  }
+}
+
+/* Where two lines cannot hold every control, the Project and what it starts
+   take a third whole, under the search. */
+@container surface-head (width < 700px) {
+  .surface-tools:has(> .workflows__sections) {
+    flex-wrap: wrap;
+  }
+
+  .workflows__narrowing {
+    flex: 1 1 calc(100% - 12rem);
+  }
+
+  .workflows__narrowing > .surface-toolbar__search {
+    flex-grow: 1;
   }
 }
 

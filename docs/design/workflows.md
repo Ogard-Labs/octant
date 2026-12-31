@@ -1611,6 +1611,9 @@ only acts on the person's reviewed plan.
 The **Triggers** sheet shows the enabled revision's frozen commands, level
 and models as read-only, even when a saved Project action has since changed.
 **Review** lets the person enable a new revision with different choices.
+Each trigger is a row with its next step as a button and the rest in its menu.
+A watched thread is named by its title where the form has read it, else in
+words, never by its id.
 Saving triggers publishes a new trigger generation for the same revision.
 Equivalent triggers keep their source ID, occurrence keys, due
 position, checkpoint and activity window. Removed sources are archived.
@@ -1850,6 +1853,7 @@ workflow client over `/api/workflows`.
   on. The host names the overlay for every run, but one that has ended or is
   being stopped waits for nothing, so it reads as that (2026-12-28). A `turn` wait reads Needs you in its thread only when the window's pending
   requests list a request in that turn's own thread, and Working otherwise.
+  The run's head says where; its step reads Needs you beside **Open thread**.
 - **Run detail.** Opening a run moves neither the title nor the list. The detail
   goes from what the person came for to what a developer needs: the state and
   what the run needs from the person, then its steps with their agent position and thread,
@@ -1880,9 +1884,9 @@ workflow client over `/api/workflows`.
   repeat work. Stop run asks first too, because an ended run cannot go on, and says
   that nothing more of it runs. Reauthorize opens the sheet below. A paused run has
   one main action, the first the table above lists for its reason
-  (Continue where it is offered); at a limit that is
-  **Open Limits in Settings**, since the limit has to be raised first
-  (2026-12-28). For a Revoked run it is Reauthorize, whatever pause lies under it.
+  (Continue where it is offered). At a limit no answer leads: the limit has to be
+  raised first, and the sentence that says so ends with the link
+  **Open Limits in Settings**. For a Revoked run it is Reauthorize, whatever pause lies under it.
   Stop run is offered on any run that has not ended, apart from the others, and is never the
   main action. An open question is answered in place with one of its
   choices; a choice that needs a reason is off until

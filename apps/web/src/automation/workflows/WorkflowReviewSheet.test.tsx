@@ -138,7 +138,8 @@ describe("WorkflowReviewSheet", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Access" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Default model" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: /^More actions for / }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
     expect(onChangeTriggers).toHaveBeenCalledWith({
       expectedRevisionId: found.enabled.revisionId,
@@ -474,7 +475,7 @@ it("keeps the reviewed triggers and their generation through a model choice refr
       read={ready({ ...found, triggers: { ...view, generation: 2, items: [] } })}
     />,
   );
-  expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^More actions for / })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Review and enable" }));
   expect(props.onEnable).toHaveBeenCalledWith({
     sourceDigest: found.file.digest,
@@ -546,7 +547,8 @@ it("keeps standalone Save and Repair tied to the trigger generation shown when t
     onChangeTriggers,
     onRepairTriggers,
   });
-  await user.click(screen.getByRole("button", { name: "Remove" }));
+  await user.click(screen.getByRole("button", { name: /^More actions for / }));
+  await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
   rerender(
     <WorkflowReviewSheet
       {...props}

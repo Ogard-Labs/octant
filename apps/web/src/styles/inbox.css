@@ -49,16 +49,15 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* One thing that waits: its mark, its name over what it asks, then its Project,
-   its age and its answers in columns every row shares. */
+/* One thing that waits: its mark, its name over what it asks, its answers, then
+   its Project and its age in the columns every row of the page shares. The
+   answers stand before them: their widths differ, and nothing may move for it. */
 .waiting-line {
   position: relative;
   display: grid;
   min-width: 0;
   min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
-  grid-template-columns:
-    16px minmax(0, 1fr) 136px 48px
-    minmax(var(--waiting-line-answers, 152px), max-content);
+  grid-template-columns: 16px minmax(0, 1fr) max-content 152px 72px;
   align-items: center;
   column-gap: var(--oct-space-4);
   padding-block: var(--oct-list-row-pad, var(--oct-space-2));
@@ -138,6 +137,8 @@ button.waiting-line__title::after {
 }
 
 .waiting-line__project {
+  grid-column: 4;
+  grid-row: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -152,6 +153,8 @@ button.waiting-line__title::after {
 }
 
 .waiting-line__age {
+  grid-column: 5;
+  grid-row: 1;
   font-variant-numeric: tabular-nums;
   text-align: end;
   white-space: nowrap;
@@ -162,6 +165,8 @@ button.waiting-line__title::after {
   position: relative;
   z-index: 1;
   display: flex;
+  grid-column: 3;
+  grid-row: 1;
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-1);
@@ -173,16 +178,23 @@ button.waiting-line__title::after {
   padding: 0;
 }
 
-/* A narrow page keeps the two lines: the Project and the age end the name's, in
-   columns of their own here too, whatever answers a row has. */
+/* The columns close up where the finished rows' do. */
+@container page-list (width < 760px) {
+  .waiting-line {
+    grid-template-columns: 16px minmax(0, 1fr) max-content 112px 56px;
+  }
+}
+
+/* A narrow page keeps the two lines: the Project and the age end the name's, and
+   the answers stand under them, beside what is asked. */
 @container inbox-cards (width < 720px) {
   .waiting-line {
-    grid-template-columns: 16px minmax(0, 1fr) 104px 32px minmax(148px, max-content);
+    grid-template-columns: 16px minmax(0, 1fr) 112px 56px;
     grid-template-areas:
-      "mark name project age answers"
-      ". ask ask ask answers";
+      "mark name project age"
+      ". ask answers answers";
     align-content: center;
-    gap: 2px var(--oct-space-3);
+    gap: 2px var(--oct-space-4);
   }
 
   .waiting-line > .status-mark {
@@ -202,7 +214,7 @@ button.waiting-line__title::after {
   }
 
   .waiting-line :is(.waiting-line__name, .waiting-line__ask) {
-    margin-inline-start: calc(-1 * var(--oct-space-1));
+    margin-inline-start: calc(-1 * var(--oct-space-2));
   }
 
   .waiting-line__project {
@@ -219,6 +231,7 @@ button.waiting-line__title::after {
 
   .waiting-line__answers {
     grid-area: answers;
+    flex-wrap: wrap;
   }
 }
 
@@ -234,7 +247,7 @@ button.waiting-line__title::after {
 
   .waiting-line__project,
   .waiting-line__project:empty + .waiting-line__age {
-    margin-inline-start: calc(-1 * var(--oct-space-1));
+    margin-inline-start: calc(-1 * var(--oct-space-2));
   }
 
   .waiting-line__project:empty + .waiting-line__age {
@@ -243,9 +256,10 @@ button.waiting-line__title::after {
   }
 }
 
-/* What was put off has one wide answer and its icons. */
-.page-section[aria-label="Later"] .waiting-line {
-  --waiting-line-answers: 224px;
+/* One list, one height: where some of its rows have a second line, the rest
+   stand as tall. */
+.inbox-card .page-list:has(.page-row__title > .oct-meta) .page-row__open {
+  min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
 }
 
 /* What a row says under its line starts on its name. */
@@ -414,6 +428,7 @@ button.waiting-line__title::after {
   padding-top: 0;
 }
 
+/* Reply follows its choices on their own edge: at the far end it stood beside nothing. */
 .inbox-card .pending-request__reply {
-  margin-left: auto;
+  margin-inline-end: auto;
 }
