@@ -18,8 +18,10 @@
   gap: var(--oct-space-8);
 }
 
+/* The page scrolls, and a row's wash reaches past the column on both sides. */
 .turn-diagnostics[data-embedded="true"] {
   gap: var(--oct-space-8);
+  overflow: visible;
 }
 
 /* What narrows the page, in a row over it once Filters is pressed. */

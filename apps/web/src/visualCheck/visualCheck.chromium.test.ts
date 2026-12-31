@@ -526,13 +526,14 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
             expect(glass.clear.filter).toContain("blur(");
             expect(glass.clear.overlap).toBeGreaterThan(0);
           }
+          // With reduced transparency nothing of the artwork shows through the box.
           if (shot.scene === "thread-ground-everywhere") {
-            const controls = await page.evaluate(() => {
+            const fill = await page.evaluate(() => {
               const field = document.querySelector(".thread-composer__surface");
               if (!field) throw new Error("Missing composer over artwork");
-              return getComputedStyle(field).backgroundImage;
+              return getComputedStyle(field).backgroundColor;
             });
-            expect(controls).toContain("linear-gradient(");
+            expect(fill).toMatch(/^(?:rgb\([^/]+\)|color\(srgb [^/]+\))$/);
           }
           return actual;
         });
