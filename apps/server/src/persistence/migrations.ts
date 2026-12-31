@@ -3705,6 +3705,14 @@ CREATE INDEX validation_evidence_authority_idx
     // three before them.
     sql: "SELECT 1;",
   },
+  {
+    version: 160,
+    name: "accept_linked_pull_requests",
+    // Changes no table. A thread's record gains the pull requests a person
+    // linked to it by hand, which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of losing the thread.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

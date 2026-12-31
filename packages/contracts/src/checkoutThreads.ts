@@ -68,6 +68,17 @@ export const ThreadUnlinkedPullRequest = Schema.Struct({
   unlinkedAt: UtcTimestamp,
 });
 export type ThreadUnlinkedPullRequest = typeof ThreadUnlinkedPullRequest.Type;
+
+/** The most pull requests a thread keeps that a person linked to it by hand. */
+export const MAX_CHECKOUT_THREAD_LINKED_PULL_REQUESTS = 50;
+
+export const ThreadHandLinkedPullRequest = Schema.Struct({
+  owner: GithubRepositoryOwner,
+  repository: GithubRepositoryName,
+  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
+  linkedAt: UtcTimestamp,
+});
+export type ThreadHandLinkedPullRequest = typeof ThreadHandLinkedPullRequest.Type;
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 const brandedString = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -530,6 +541,17 @@ export const ThreadCheckoutFields = {
   unlinkedPullRequests: Schema.optional(
     Schema.Array(ThreadUnlinkedPullRequest).check(
       Schema.isMaxLength(MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS),
+    ),
+  ),
+  /**
+   * Pull requests a person linked to this thread by hand, each with when. A
+   * link lists the pull request as a read of it does, and is never the
+   * thread's own work on it. The newer of a link and an unlink of one pull
+   * request holds. Absent on every thread nobody linked one to.
+   */
+  linkedPullRequests: Schema.optional(
+    Schema.Array(ThreadHandLinkedPullRequest).check(
+      Schema.isMaxLength(MAX_CHECKOUT_THREAD_LINKED_PULL_REQUESTS),
     ),
   ),
   executionPolicy: ProviderExecutionPolicy,
@@ -1569,6 +1591,16 @@ export const CheckoutThreadCommand = Schema.Union([
     repository: GithubRepositoryName,
     number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
   }) /**
+   * A person links one pull request to the thread by hand: the thread lists it
+   * as one it read. Only a person may send it, as with the unlink.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.linkPullRequest),
+    ...CheckoutThreadCommandFields,
+    owner: GithubRepositoryOwner,
+    repository: GithubRepositoryName,
+    number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
+  }) /**
    * Hide the thread until `until`. The wake time is the first kind of wake
    * condition; the host refuses one that is not in the future.
    */,
@@ -2548,6 +2580,8 @@ export const CheckoutThreadNavigationRuntime = Schema.Struct({
   /** Only a supporting host reports these to its own person's window. */
   checkWaitSupported: Schema.optional(Schema.Literal(true)),
   checkWait: Schema.optional(CodeCheckWait),
+  /** Whether this window may link a pull request to the thread by hand. Absent from a host that cannot. */
+  pullRequestLinkSupported: Schema.optional(Schema.Literal(true)),
   threadId: ThreadId,
   executing: Schema.Boolean,
   /**
