@@ -48,6 +48,9 @@ function destinationIcon(id: string): IconComponent | undefined {
   // elsewhere, so no row in Go to stands without a glyph.
   if (id === "design-studio") return Palette;
   if (id === "archive") return Archive;
+  // Two views of the To-dos page.
+  if (id === "notes") return FileText;
+  if (id === "prompts") return MessageSquare;
   if (id === "decisions") return dockIcon(id);
   // The other destinations use the rail's own ids.
   return navigationIcon(id as SidebarNavigationDescriptorId);
@@ -108,6 +111,8 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
     case "workspace":
       if (first === "toggle-sidebar") return PanelLeft;
       if (first === "new-todo") return SquareCheck;
+      if (first === "new-note") return FileText;
+      if (first === "new-prompt") return MessageSquare;
       if (first === "navigator") return NavigatorAvatar;
       if (first === "context-usage") return Gauge;
       return undefined;

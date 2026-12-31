@@ -7,7 +7,7 @@ import { TodoListHostSettingsContext } from "./todoListHostSettingsContext";
 const THIS_HOST = "this-host";
 
 const FACT =
-  "One computer keeps your to-do list. Pair each window or phone directly with that computer to use the list.";
+  "One computer keeps your to-dos, notes and prompts. Pair each window or phone directly with it to use them.";
 
 /** Settings › Data & storage › To-dos: which computer keeps the person's list. */
 export function TodoListHostSettings(props: { readonly focusedSetting?: string | undefined }) {
@@ -47,12 +47,12 @@ export function TodoListHostSettings(props: { readonly focusedSetting?: string |
         <SettingRow
           description={
             locked
-              ? "This computer already keeps to-dos, so the list stays here. Moving it is not possible yet."
+              ? "This computer keeps your to-dos, notes and prompts, and they cannot be moved yet."
               : unpaired !== undefined
                 ? `Pair directly with ${unpaired.name} in Computers & devices to use the saved list.`
                 : computers.length === 0
                   ? "To keep the list on another computer, pair it in Computers & devices."
-                  : "The list can move only while this computer has no to-dos."
+                  : "The list can move only while it holds no to-dos, notes or prompts."
           }
           focused={props.focusedSetting === "todo-list-host"}
           label="Keep the list on"
