@@ -292,7 +292,7 @@ export type ThreadListItem =
       readonly row: MobileInboxRow;
       /** The last of its group, or just above the selected row, which draws its own edge. */
       readonly last: boolean;
-      /** Its heading already says Finished, so the row does not say it again. */
+      /** Its heading already says the state, so the row does not say it again. */
       readonly stateSaid?: true;
     }
   | {
@@ -302,8 +302,14 @@ export type ThreadListItem =
       readonly count: number;
     };
 
-/** The groups headed Finished: List's, and Activity's. */
-const FINISHED_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "finished"]);
+/** The groups whose heading is their rows' own state: Needs you and Finished, in every list. */
+const STATE_GROUPS: ReadonlySet<string> = new Set([
+  "needs-input",
+  "needs-attention",
+  "asking",
+  "ready-for-review",
+  "finished",
+]);
 
 /** The Status headings that offer Settle all: what is finished and unopened, and what is quiet. */
 const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idle"]);
@@ -374,7 +380,7 @@ export function flattenThreadGroups(
       });
     }
     if (group.folded) continue;
-    const stateSaid = label !== undefined && FINISHED_GROUPS.has(group.id);
+    const stateSaid = label !== undefined && STATE_GROUPS.has(group.id);
     group.rows.forEach((row, index) => {
       const next = group.rows[index + 1];
       items.push({

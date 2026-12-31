@@ -151,13 +151,12 @@ export function AutomationEditorScreen(props: {
           : { subtitle: formatScreenshotSafeLabel(hostLabel(hostId)) })}
       />
       {hostId === undefined ? (
-        <EmptyPlace icon="calendar-outline" text={AUTOMATIONS_COPY.noComputer} />
+        <EmptyPlace text={AUTOMATIONS_COPY.noComputer} />
       ) : read?.kind === "failed" ? (
         <EmptyPlace
           actions={[
             { label: AUTOMATIONS_COPY.retry, onPress: () => setAttempt((count) => count + 1) },
           ]}
-          icon="alert-circle-outline"
           text={`${AUTOMATIONS_COPY.choicesUnavailable} ${AUTOMATIONS_COPY.notRead[read.problem]}`}
         />
       ) : read === undefined || read.hostId !== hostId ? (
@@ -339,7 +338,6 @@ function AutomationForm(props: {
                 label={AUTOMATIONS_COPY.describeUse}
                 onPress={() => describe(request)}
                 testID="mobile-automation-describe-use"
-                tonal
               />
             </View>
             <ChipStrip contentContainerStyle={styles.suggestions}>

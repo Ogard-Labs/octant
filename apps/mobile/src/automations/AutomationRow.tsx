@@ -1,10 +1,11 @@
 import { memo, useMemo } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
-import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
+import { DotSpinner } from "../ui/StateDots";
+import { STATUS_GLYPH_ICONS, stateWordInk, statusInk } from "../ui/statusPresentation";
 import { Text } from "../ui/Text";
 import { automationRowText, type MobileAutomation } from "./automationsPresentation";
 import { tShared } from "../language/translate";
@@ -15,7 +16,7 @@ export function StateMark(props: { readonly state: StatusPresentation; readonly 
   const ink = statusInk(props.state.tone, colors);
   const size = props.size ?? 14;
   return props.state.glyph === "spinner" ? (
-    <ActivityIndicator color={ink} size="small" style={{ transform: [{ scale: size / 20 }] }} />
+    <DotSpinner color={ink} size={size} />
   ) : (
     <Icon color={ink} name={STATUS_GLYPH_ICONS[props.state.glyph]} size={size} />
   );
@@ -56,10 +57,6 @@ export const AutomationRow = memo(function AutomationRow(props: {
           paddingRight: space.md,
           paddingVertical: 10,
         },
-        separator: {
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
-        },
         text: { flex: 1, minWidth: 0, gap: 2 },
         title: { ...typography.rowLabel, color: colors.textPrimary },
         detail: { ...typography.detail, color: colors.textSecondary },
@@ -84,7 +81,7 @@ export const AutomationRow = memo(function AutomationRow(props: {
       ]}
       testID={`mobile-automation-${String(automation.summary.id)}`}
     >
-      <View style={[styles.main, props.last ? null : styles.separator]}>
+      <View style={styles.main}>
         <View style={styles.text}>
           <Text numberOfLines={2} style={styles.title}>
             {title}
@@ -96,7 +93,7 @@ export const AutomationRow = memo(function AutomationRow(props: {
             {words.state === undefined ? null : <StateMark state={words.state} />}
             <Text numberOfLines={2} style={styles.notes}>
               {words.state === undefined ? null : (
-                <Text style={{ color: statusInk(words.state.tone, colors) }}>
+                <Text style={{ color: stateWordInk(words.state.tone, colors) }}>
                   {tShared(words.state.label)}
                   {words.notes.length === 0 ? "" : " · "}
                 </Text>
@@ -110,7 +107,6 @@ export const AutomationRow = memo(function AutomationRow(props: {
             </Text>
           )}
         </View>
-        <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
       </View>
     </Pressable>
   );

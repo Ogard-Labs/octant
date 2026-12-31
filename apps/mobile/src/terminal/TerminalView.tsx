@@ -452,7 +452,7 @@ function KeyRow(props: {
   readonly onToggleFind: () => void;
 }) {
   const { colors } = useTheme();
-  const keyStyle = [styles.key, { backgroundColor: colors.control, borderColor: colors.hairline }];
+  const keyStyle = [styles.key, { backgroundColor: colors.control, borderColor: colors.edge }];
   const label = [styles.keyLabel, { color: colors.textPrimary }];
   return (
     <ScrollView

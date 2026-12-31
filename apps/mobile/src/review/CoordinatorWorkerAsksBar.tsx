@@ -230,10 +230,7 @@ export function CoordinatorWorkerAsksBar(props: {
     const parentTitle = formatScreenshotSafeLabel(parentCoordinator.title);
     return (
       <View
-        style={[
-          styles.strip,
-          { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
-        ]}
+        style={[styles.strip, { backgroundColor: colors.surface, borderColor: colors.edge }]}
         testID="mobile-worker-of-strip"
       >
         <View style={styles.stripLead}>
@@ -246,7 +243,7 @@ export function CoordinatorWorkerAsksBar(props: {
           accessibilityRole="button"
           hitSlop={8}
           onPress={() => props.onOpenThread(parentCoordinator)}
-          style={[styles.jumpButton, { borderColor: colors.hairlineStrong }]}
+          style={[styles.jumpButton, { backgroundColor: colors.control, borderColor: colors.edge }]}
           testID="mobile-worker-open-coordinator"
         >
           <Text style={[styles.jumpLabel, { color: colors.textPrimary }]}>
@@ -380,7 +377,7 @@ export function CoordinatorWorkerAsksBar(props: {
     return (
       <View
         key={inlineItem?.key ?? worker.threadId}
-        style={[styles.workerBlock, { borderTopColor: colors.hairline }]}
+        style={[styles.workerBlock, { borderTopColor: colors.edge }]}
         testID={`mobile-coordinator-worker-row-${worker.threadId}`}
       >
         <View style={styles.workerRow}>
@@ -407,7 +404,10 @@ export function CoordinatorWorkerAsksBar(props: {
             accessibilityLabel={t`Open worker ${workerTitle}`}
             accessibilityRole="button"
             onPress={() => props.onOpenThread(worker)}
-            style={[styles.jumpButton, { borderColor: colors.hairlineStrong }]}
+            style={[
+              styles.jumpButton,
+              { backgroundColor: colors.control, borderColor: colors.edge },
+            ]}
             testID={`mobile-coordinator-open-worker-${worker.threadId}`}
           >
             <Text style={[styles.jumpLabel, { color: colors.textPrimary }]}>
@@ -455,7 +455,7 @@ export function CoordinatorWorkerAsksBar(props: {
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.hairlineStrong },
+        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.edge },
       ]}
       testID="mobile-coordinator-workers-bar"
     >
@@ -478,7 +478,10 @@ export function CoordinatorWorkerAsksBar(props: {
                 accessibilityRole="button"
                 hitSlop={8}
                 onPress={() => stepRequest(-1)}
-                style={[styles.pagerButton, { borderColor: colors.hairlineStrong }]}
+                style={[
+                  styles.pagerButton,
+                  { backgroundColor: colors.control, borderColor: colors.edge },
+                ]}
                 testID="mobile-coordinator-ask-prev"
               >
                 <Icon color={colors.textPrimary} name="chevron-back" size={14} />
@@ -494,7 +497,10 @@ export function CoordinatorWorkerAsksBar(props: {
                 accessibilityRole="button"
                 hitSlop={8}
                 onPress={() => stepRequest(1)}
-                style={[styles.pagerButton, { borderColor: colors.hairlineStrong }]}
+                style={[
+                  styles.pagerButton,
+                  { backgroundColor: colors.control, borderColor: colors.edge },
+                ]}
                 testID="mobile-coordinator-ask-next"
               >
                 <Icon color={colors.textPrimary} name="chevron-forward" size={14} />

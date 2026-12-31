@@ -195,7 +195,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
         heading: { ...typography.caption, color: colors.textTertiary },
         row: {
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           borderRadius: radii.md,
           padding: space.sm,
           gap: 2,

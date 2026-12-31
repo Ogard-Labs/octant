@@ -21,7 +21,9 @@ import {
   CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES,
   CANVAS_SHARE_SCHEMA_VERSION,
   decodeCanvasPublicShareDocument,
+  defaultWorkspaceFrameTheme,
 } from "./shareKit.ts";
+import { VIEWER_CSS } from "./viewerStyles.ts";
 import { readShareConfig, type ShareConfig } from "./config.ts";
 import { RateLimiter, clientAddress } from "./rateLimit.ts";
 import { startShareService, type ShareService } from "./server.ts";
@@ -2319,6 +2321,25 @@ describe("design frame pages", () => {
     expect(page).not.toContain(image.data);
     expect(page).toContain('<!-- <img src="octant-asset:hero" alt=""> -->');
     expect(page).toContain("/* url(octant-asset:hero) */");
+  });
+
+  test("draws a design and the page round it in the app's default theme, light and dark", () => {
+    const page = renderDesignFramePage(
+      design({
+        schemaVersion: 30,
+        theme: "workspace",
+        frames: [{ frameId: "home", title: "Home", html: "<p>Sales</p>" }],
+      }) as never,
+      [],
+      () => "",
+    );
+    for (const scheme of ["light", "dark"] as const) {
+      const tokens = new Map<string, string>(defaultWorkspaceFrameTheme(scheme).tokens);
+      expect(page).toContain(`--oct-bg: ${tokens.get("--oct-bg")};`);
+      expect(VIEWER_CSS).toContain(`--bg: ${tokens.get("--oct-bg")};`);
+      expect(VIEWER_CSS).toContain(`--fg: ${tokens.get("--oct-fg")};`);
+    }
+    expect(VIEWER_CSS).not.toMatch(/@import|url\(|@font-face/);
   });
 
   test("draws a design's chart series in the app's colours, blue first, and none in the held orange", () => {

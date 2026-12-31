@@ -115,6 +115,23 @@ describe("host recovery", () => {
     expect(describeHostMaintenanceOutcome("rebuild", 0, "").status).toBe("repaired");
   });
 
+  it("puts the way out first and the screen's own first action last", () => {
+    const html = renderHostRecoveryDocument(
+      hostRecoveryScreenFor({ category: "recovery-required", message: "m" }),
+      { commandName: "octant", platform: "linux" },
+    );
+    const links = [...html.matchAll(/<a class="button([^"]*)" href="([^"]*)"/g)].map(
+      ([, look, url]) => [decodeHostRecoveryAction(url ?? ""), look?.trim()],
+    );
+    expect(links).toEqual([
+      ["quit", "quiet"],
+      ["export", "quiet"],
+      ["restore", ""],
+      ["retry", ""],
+      ["rebuild", "primary"],
+    ]);
+  });
+
   it("accepts only its own action links", () => {
     expect(decodeHostRecoveryAction(hostRecoveryActionUrl("rebuild"))).toBe("rebuild");
     expect(decodeHostRecoveryAction(hostRecoveryActionUrl("export"))).toBe("export");

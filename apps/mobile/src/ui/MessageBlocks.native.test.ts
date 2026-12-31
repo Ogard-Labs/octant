@@ -166,8 +166,8 @@ it("draws a block inside a quote or a deep list step in the theme, light and dar
     const block = replyMarkdownStyle(colors).codeBlock;
     expect(block?.backgroundColor).toBe(colors.surfaceSolid);
     expect(contrastRatio(block?.color ?? "", block?.backgroundColor ?? "")).toBeGreaterThan(4.5);
-    // Its edge shows against the fill, which the ordinary hairline did not in dark.
-    expect(contrastRatio(block?.borderColor ?? "", colors.surfaceSolid)).toBeGreaterThan(1.4);
+    // No line stands round it, so its fill has to show against the page.
+    expect(contrastRatio(block?.backgroundColor ?? "", colors.canvas)).toBeGreaterThan(1.05);
   }
 });
 

@@ -30,7 +30,7 @@ export function RoutineReceiptCard(props: {
           paddingHorizontal: space.md,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          borderColor: colors.edge,
           backgroundColor: colors.glassFillThin,
         },
         text: { flex: 1, minWidth: 0 },

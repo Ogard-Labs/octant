@@ -636,12 +636,25 @@ function approvalPaletteCss(palette: CodeOperationApprovalPalette | undefined): 
   // theme it resolved; a reported palette is absolute, so no media query.
   if (palette === undefined) {
     return (
-      ":root{color-scheme:light dark;--approval-bg:#ffffff;--approval-fg:#1c1b18;--approval-muted:#55524a;--approval-border:#e3e0d8;--approval-control:#efede6;--approval-hover:#e6e3da;--approval-primary:#1c1b18;--approval-primary-fg:#ffffff}\n" +
-      "@media(prefers-color-scheme:dark){:root{--approval-bg:#1e1f24;--approval-fg:#f4f3f0;--approval-muted:#aaaaae;--approval-border:#383940;--approval-control:#2d2e34;--approval-hover:#383940;--approval-primary:#f4f3f0;--approval-primary-fg:#1c1b18}}"
+      ":root{color-scheme:light dark;--approval-bg:#ffffff;--approval-fg:#1c1b18;--approval-muted:#55524a;--approval-border:#e3e0d8;--approval-control:#efede6;--approval-hover:#e6e3da;--approval-primary:#1c1b18;--approval-primary-fg:#ffffff;--approval-held:#a34a18}\n" +
+      "@media(prefers-color-scheme:dark){:root{--approval-bg:#1e1f24;--approval-fg:#f4f3f0;--approval-muted:#aaaaae;--approval-border:#383940;--approval-control:#2d2e34;--approval-hover:#383940;--approval-primary:#f4f3f0;--approval-primary-fg:#1c1b18;--approval-held:#f6b58a}}"
     );
   }
-  return `:root{color-scheme:${palette.mode};--approval-bg:${palette.surface};--approval-fg:${palette.text};--approval-muted:${palette.muted};--approval-border:${palette.border};--approval-control:${palette.control};--approval-hover:${palette.controlHover};--approval-primary:${palette.accent};--approval-primary-fg:${palette.accentForeground}}`;
+  return `:root{color-scheme:${palette.mode};--approval-bg:${palette.surface};--approval-fg:${palette.text};--approval-muted:${palette.muted};--approval-border:${palette.border};--approval-control:${palette.control};--approval-hover:${palette.controlHover};--approval-primary:${palette.accent};--approval-primary-fg:${palette.accentForeground};--approval-held:${palette.mode === "dark" ? "#f6b58a" : "#a34a18"}}`;
 }
+
+/**
+ * The app's mark of dots for what waits for the person, drawn here because the
+ * page loads nothing. The words beside it say the same.
+ */
+const NEEDS_YOU_MARK = `<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor">${[
+  0, 1, 2, 3, 4, 5, 6, 7, 8,
+]
+  .map(
+    (at) =>
+      `<rect x="${1 + (at % 3) * 4}" y="${1 + Math.floor(at / 3) * 4}" width="2" height="2"${at === 4 ? "" : ' opacity=".55"'}/>`,
+  )
+  .join("")}</svg>`;
 
 export function approvalViewHtml(palette?: CodeOperationApprovalPalette): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';"><title>Approve an action</title><style>
@@ -649,20 +662,18 @@ ${approvalPaletteCss(palette)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 *{box-sizing:border-box}html,body{height:100%;margin:0;background:transparent}
 body{color:var(--approval-fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',sans-serif}
-main{height:100%;display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid var(--approval-border);border-radius:12px;background:var(--approval-bg);box-shadow:0 12px 32px -16px rgb(0 0 0 / 40%);overflow:hidden}main:focus{outline:none}
-.content{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;flex:1}
-.heading{display:flex;align-items:flex-start;gap:10px}
-.heading-icon{flex:none;display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--approval-border);border-radius:8px;color:var(--approval-muted);font-size:16px;line-height:1}
-.heading-text{min-width:0}.eyebrow{color:var(--approval-muted);font-size:11px;font-weight:600;letter-spacing:.02em}
-h1{margin:2px 0 0;font-size:14px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+main{height:100%;display:flex;flex-direction:column;border:1px solid var(--approval-border);border-radius:12px;background:var(--approval-bg);box-shadow:0 12px 32px -16px rgb(0 0 0 / 40%);overflow:hidden}main:focus{outline:none}
+.content{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;flex:1;padding:12px 16px}
+.asks{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}.asks svg{flex:none;color:var(--approval-held)}
+h1{margin:0;font-size:15px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
 p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-#detail{color:var(--approval-muted)}
-details{color:var(--approval-muted);font-size:12px}summary{cursor:pointer}
-#identity,#digests{padding-top:8px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
-#queue:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}#queue-count{color:var(--approval-muted);font-size:12px}
-.actions{display:flex;justify-content:flex-end;gap:8px;flex-shrink:0;margin-top:auto;padding-top:10px;border-top:1px solid var(--approval-border)}
-button{border:1px solid var(--approval-border);border-radius:4px;padding:6px 12px;min-height:32px;background:var(--approval-control);color:inherit;font:inherit;cursor:pointer}button:hover{background:var(--approval-hover)}:focus-visible{outline:2px solid var(--approval-primary);outline-offset:2px}button:disabled{opacity:.75;cursor:default}#approve{border-color:transparent;background:var(--approval-primary);color:var(--approval-primary-fg)}
-</style></head><body><main id="approval" role="alertdialog" tabindex="-1" aria-labelledby="message" aria-describedby="detail" aria-live="polite"><div class="content"><div class="heading"><span class="heading-icon" aria-hidden="true">◉</span><div class="heading-text"><div class="eyebrow">Permission requested</div><h1 id="message">Preparing approval…</h1></div></div><p id="detail">Waiting for the host to describe this action.</p><details><summary>Show authority details</summary><p id="identity"></p><p id="digests"></p></details></div><nav id="queue" aria-label="Pending approvals" hidden><button id="previous" type="button">Previous</button><span id="queue-count" role="status"></span><button id="next" type="button">Next</button></nav><div class="actions"><button id="cancel" type="button">Cancel</button><button id="approve" type="button" disabled>Allow</button></div></main></body></html>`;
+#detail,details{color:var(--approval-muted)}
+summary{width:max-content;cursor:pointer}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:0;padding-top:8px;font-size:12px}.facts dt{color:var(--approval-muted)}.facts dd{margin:0;color:var(--approval-fg);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+#queue:not([hidden]){display:flex;align-items:center;gap:4px;flex-shrink:0;padding:0 8px 8px 16px}#queue-count{order:-1;margin-inline-end:auto;color:var(--approval-muted);font-size:12px}
+.actions{display:flex;justify-content:flex-end;gap:8px;flex-shrink:0;padding:8px;border-top:1px solid var(--approval-border);background:color-mix(in srgb,var(--approval-fg) 3%,transparent)}
+button{border:0;border-radius:6px;height:28px;padding:0 12px;background:var(--approval-control);color:inherit;font:inherit;font-weight:500;cursor:pointer}button:hover{background:var(--approval-hover)}#cancel,#queue button{background:transparent}#cancel:hover,#queue button:hover{background:var(--approval-control)}:focus-visible{outline:2px solid var(--approval-primary);outline-offset:2px;border-radius:6px}button:disabled{opacity:.6;cursor:default}#approve{background:var(--approval-primary);color:var(--approval-primary-fg)}#approve:focus-visible{outline-offset:2px}
+</style></head><body><main id="approval" role="alertdialog" tabindex="-1" aria-labelledby="message" aria-describedby="detail" aria-live="polite"><div class="content"><div class="asks">${NEEDS_YOU_MARK}Permission requested</div><h1 id="message">Preparing approval…</h1><p id="detail">Waiting for the host to describe this action.</p><details><summary>Show authority details</summary><dl id="identity" class="facts"></dl><dl id="digests" class="facts"></dl></details></div><nav id="queue" aria-label="Pending approvals" hidden><button id="previous" type="button">Previous</button><span id="queue-count" role="status"></span><button id="next" type="button">Next</button></nav><div class="actions"><button id="cancel" type="button">Cancel</button><button id="approve" type="button" disabled>Allow</button></div></main></body></html>`;
 }
 
 /** The window an approval view is placed in, in content coordinates. */

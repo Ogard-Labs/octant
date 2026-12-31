@@ -268,16 +268,6 @@ function limitedState(row: MobileInboxRow, now: Date, age: string): ThreadRowSta
   };
 }
 
-/** Two letters that stand for a Project beside its threads. */
-export function projectMonogram(name: string): string {
-  const words = name.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0);
-  const [first, second] = words;
-  if (first === undefined) return "";
-  return (
-    second === undefined ? first.slice(0, 2) : `${first.charAt(0)}${second.charAt(0)}`
-  ).toUpperCase();
-}
-
 /**
  * The words beside a row's pull-request glyph. The phone's icons have no
  * draft and no closed pull request, so both drew the open one's glyph and

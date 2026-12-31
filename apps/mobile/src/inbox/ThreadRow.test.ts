@@ -521,11 +521,12 @@ it("leaves the computer out where a list runs on one, and says it to a screen re
 });
 
 it("keeps the Project visible in the sidebar while the thread is working", async () => {
-  const host = await draw(row({ live: "working" }), true);
-  expect(host.textContent).toContain("OC");
+  const host = await draw(row({ live: "working", projectId: "p" }), true);
+  expect(byId(host, "mobile-thread-row-project-mark-code-t")).not.toBeNull();
   expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Working");
   expect(host.textContent).toContain("Studio Mac");
-  expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
+  // Eight turning dots, which the word beside them says aloud.
+  expect([...host.querySelectorAll("div")].some((box) => box.childElementCount === 8)).toBe(true);
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
     "Octant, Studio Mac",
   );
@@ -550,19 +551,19 @@ it("shows a settled thread as one line: its title and how long ago it settled", 
   );
 });
 
-it("draws the Project's own icon in place of its letters, where it has one", async () => {
-  const lettered = await draw(row({}));
-  expect(lettered.textContent).toContain("OC");
-  expect(byId(lettered, "mobile-thread-row-project-icon-code-t")).toBeNull();
+it("draws the Project's own icon in place of its landscape, where it has one", async () => {
+  const drawn = await draw(row({ projectId: "p" }));
+  expect(byId(drawn, "mobile-thread-row-project-mark-code-t")).not.toBeNull();
+  expect(byId(drawn, "mobile-thread-row-project-icon-code-t")).toBeNull();
   await act(async () => mounted?.root.unmount());
   mounted?.host.remove();
   mounted = null;
 
   picture.uri = "data:image/png;base64,iVBORw0KGgo=";
   try {
-    const pictured = await draw(row({}));
+    const pictured = await draw(row({ projectId: "p" }));
     expect(byId(pictured, "mobile-thread-row-project-icon-code-t")).not.toBeNull();
-    expect(pictured.textContent).not.toContain("OC");
+    expect(byId(pictured, "mobile-thread-row-project-mark-code-t")).toBeNull();
     // The picture adds nothing a screen reader needs: the row still names the Project.
     expect(byId(pictured, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
       "Octant",

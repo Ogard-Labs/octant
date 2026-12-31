@@ -192,7 +192,7 @@ function PendingOneUseCredentialCard(
           {linked ? t("Enter token manually") : t("Use 1Password reference")}
         </Text>
       </Pressable>
-      <View style={[styles.inputRow, { borderColor: colors.border }]}>
+      <View style={[styles.inputRow, { backgroundColor: colors.instrumentWell }]}>
         <TextInput
           accessibilityLabel={linked ? t("1Password field reference") : card.label}
           autoCapitalize="none"
@@ -509,7 +509,6 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
     paddingHorizontal: mobileSpacing.sm,
   },
@@ -524,7 +523,6 @@ const styles = StyleSheet.create({
   },
   quiet: {
     minHeight: 36,
-    alignItems: "center",
     justifyContent: "center",
   },
   settled: {

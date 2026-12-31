@@ -35,7 +35,7 @@ import { Icon } from "../ui/Icon";
 import { useKeyboardHeight } from "../ui/KeyboardRoom";
 import { ShownAskContext } from "./AskSlot";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { AskCard, AskCardHead } from "./AskCard";
+import { AskAnswers, AskCard, AskCardHead } from "./AskCard";
 import { t, tShared } from "../language/translate";
 
 /**
@@ -404,7 +404,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
               styles.question,
               paged || editing || questionIndex === 0
                 ? null
-                : { borderTopColor: colors.border, ...styles.divided },
+                : { borderTopColor: colors.edge, ...styles.divided },
             ]}
           >
             {question.header === undefined ||
@@ -483,7 +483,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                     placeholderTextColor={colors.textSecondary}
                     style={[
                       styles.input,
-                      { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                      { color: colors.textPrimary, backgroundColor: colors.instrumentWell },
                     ]}
                     value={entry?.written ?? ""}
                   />
@@ -621,7 +621,10 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
           onChangeText={(comment) => update((current) => ({ ...current, comment }))}
           placeholder={MOBILE_COPY.workQuestionComment}
           placeholderTextColor={colors.textSecondary}
-          style={[styles.input, { color: colors.textPrimary, borderColor: colors.hairlineStrong }]}
+          style={[
+            styles.input,
+            { color: colors.textPrimary, backgroundColor: colors.instrumentWell },
+          ]}
           value={draft.comment}
         />
       ) : (
@@ -639,47 +642,39 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
       )}
       {props.watchingOnly ? null : (
         <>
-          <View style={styles.actions}>
-            {editing ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={finishEditing}
-                style={[styles.quiet, styles.leading]}
-              >
-                <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
-                  {focused !== "comment" &&
-                  focused !== undefined &&
-                  questions[focused]?.options.length
-                    ? t("Show choices")
-                    : t("Done")}
-                </Text>
-              </Pressable>
-            ) : (
-              <>
-                {props.onDismiss === undefined ? null : (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => {
-                      const dismiss = props.onDismiss;
-                      if (dismiss !== undefined) void act(dismiss, reset);
-                    }}
-                    style={[styles.quiet, styles.leading]}
-                    testID="mobile-questionnaire-dismiss"
-                  >
-                    <Text style={[mobileTypography.detail, { color: colors.textSecondary }]}>
-                      {MOBILE_COPY.workQuestionDismiss}
-                    </Text>
-                  </Pressable>
-                )}
-              </>
-            )}
+          <AskAnswers
+            wayOut={
+              editing ? (
+                <ToolButton
+                  label={
+                    focused !== "comment" &&
+                    focused !== undefined &&
+                    questions[focused]?.options.length
+                      ? t("Show choices")
+                      : t("Done")
+                  }
+                  onPress={finishEditing}
+                  quiet
+                />
+              ) : props.onDismiss === undefined ? undefined : (
+                <ToolButton
+                  disabled={busy}
+                  label={MOBILE_COPY.workQuestionDismiss}
+                  onPress={() => {
+                    const dismiss = props.onDismiss;
+                    if (dismiss !== undefined) void act(dismiss, reset);
+                  }}
+                  quiet
+                  testID="mobile-questionnaire-dismiss"
+                />
+              )
+            }
+          >
             {!editing && paged && step > 0 ? (
               <ToolButton
                 label={MOBILE_COPY.questionBack}
                 disabled={busy}
                 onPress={() => goTo(step - 1)}
-                tonal
                 testID="mobile-questionnaire-back"
               />
             ) : null}
@@ -699,7 +694,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                       : answer;
                   void act(() => props.onSend(reply), reset);
                 }}
-                primary
+                ask
                 testID="mobile-questionnaire-submit"
               />
             ) : (
@@ -708,11 +703,10 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                 label={MOBILE_COPY.questionNext}
                 disabled={busy}
                 onPress={() => goTo(step + 1)}
-                primary
                 testID="mobile-questionnaire-next"
               />
             )}
-          </View>
+          </AskAnswers>
           {fileProblem === undefined ? null : (
             <Text
               accessibilityLiveRegion="polite"
@@ -770,7 +764,7 @@ function Mark(props: { readonly checked: boolean; readonly role: "radio" | "chec
 
 /**
  * One option as a quiet row: the mark, its words, what it means under them,
- * and a quiet tag when the agent recommends it. Chosen reads in the mark's
+ * and a quiet word when the agent recommends it. Chosen reads in the mark's
  * shape and a light ink fill, never a coloured block, and a screen reader
  * hears the recommendation with the label.
  */
@@ -814,16 +808,7 @@ function OptionRow(props: {
             {props.label}
           </Text>
           {props.recommended ? (
-            <Text
-              style={[
-                mobileTypography.meta,
-                styles.pill,
-                {
-                  color: colors.textSecondary,
-                  backgroundColor: withAlpha(colors.textPrimary, 0.06),
-                },
-              ]}
-            >
+            <Text style={[mobileTypography.meta, { color: colors.textSecondary }]}>
               {MOBILE_COPY.questionRecommended}
             </Text>
           ) : null}
@@ -879,26 +864,15 @@ const styles = StyleSheet.create({
   optionText: { flex: 1, gap: 2 },
   optionTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   label: { flexShrink: 1 },
-  pill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: radii.pill, overflow: "hidden" },
   input: {
     flex: 1,
     minHeight: 40,
     // About three lines, then it scrolls.
     maxHeight: 96,
     paddingHorizontal: mobileSpacing.sm,
-    paddingVertical: mobileSpacing.xs,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: mobileSpacing.sm,
     borderRadius: radii.sm,
   },
-  actions: {
-    justifyContent: "flex-end",
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: mobileSpacing.sm,
-    marginTop: mobileSpacing.xs,
-  },
-  leading: { marginEnd: "auto", maxWidth: "100%" },
   quiet: {
     minHeight: 44,
     minWidth: 44,

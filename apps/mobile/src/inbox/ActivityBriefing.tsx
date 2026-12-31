@@ -147,6 +147,7 @@ export function ActivityBriefing(
     <>
       <View testID="mobile-briefing">
         <ToolButton
+          quiet
           label={t("Briefing")}
           testID="mobile-briefing-details"
           onPress={() => setOpen(true)}

@@ -56,6 +56,9 @@ function showSection(visibleId: string): void {
     const node = el(id);
     if (node !== undefined) node.hidden = id !== visibleId;
   }
+  // The answer to the PIN stands on the dialog's bar, outside its form.
+  const submit = buttonEl("pin-submit");
+  if (submit !== undefined) submit.hidden = visibleId !== "section-pin";
 }
 
 function render(state: FidoPromptState): void {

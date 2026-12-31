@@ -38,7 +38,7 @@ import { PULL_REQUEST_CHECK } from "../pulls/pullRequestPresentation";
 import {
   STATUS_GLYPH_ICONS,
   statusInk,
-  forgeStatusInk,
+  forgeWordInk,
   pullRequestStateInk,
 } from "../ui/statusPresentation";
 import { t, tShared } from "../language/translate";
@@ -707,7 +707,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           check.detailsUrl === undefined ? (
             <Text key={check.name} style={styles.file}>
               {check.name}:{" "}
-              <Text style={{ color: forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}>
+              <Text style={{ color: forgeWordInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}>
                 {PULL_REQUEST_CHECK[check.state].label}
               </Text>
             </Text>
@@ -720,9 +720,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
             >
               <Text style={[styles.file, { color: colors.accent }]}>
                 {check.name}:{" "}
-                <Text
-                  style={{ color: forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}
-                >
+                <Text style={{ color: forgeWordInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}>
                   {PULL_REQUEST_CHECK[check.state].label}
                 </Text>{" "}
                 ↗

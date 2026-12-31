@@ -95,7 +95,7 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
                     ? "close-circle-outline"
                     : "checkmark-circle-outline"
               }
-              iconTone={threadRowInk(kind === "decision" ? "asking" : kind, colors)}
+              iconColor={threadRowInk(kind === "decision" ? "asking" : kind, colors)}
               detailMarks={row.pullRequests && threadPullRequestMarks(row.pullRequests, colors)}
               detail={formatScreenshotSafeLabel(
                 [

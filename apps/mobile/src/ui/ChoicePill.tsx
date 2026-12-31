@@ -25,7 +25,7 @@ export interface ChoicePillProps<Id extends string> {
   }>;
   readonly selected: Id;
   readonly selectedLabel?: string | undefined;
-  /** The choice that narrows nothing; any other puts the words in the accent. */
+  /** The choice that narrows nothing; any other lights the control. */
   readonly neutral?: Id | undefined;
   readonly onSelect: (id: Id) => void;
   /** Something else to do from the same menu, after the choices. */
@@ -43,7 +43,7 @@ const PILL_SLOP = (MIN_TAP_TARGET - PILL_HEIGHT) / 2;
 
 /** A control that names its choice; pressing it offers the others. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   const look = props.look ?? "pill";
   const [open, setOpen] = useState(false);
   const styles = useMemo(
@@ -54,14 +54,15 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
-          paddingHorizontal: 13,
+          paddingHorizontal: 12,
           paddingVertical: 5,
-          borderRadius: radii.pill,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderRadius: radii.sm,
           backgroundColor: colors.control,
+          ...(increasedContrast
+            ? { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairlineStrong }
+            : null),
         },
-        on: { borderColor: colors.accent },
+        on: { backgroundColor: colors.selection },
         pressed: { backgroundColor: colors.controlPressed },
         label: { maxWidth: 180, color: colors.textSecondary, fontSize: typography.body.fontSize },
         bare: {
@@ -95,7 +96,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         labelOn: { color: colors.textPrimary },
         sheet: { paddingBottom: space.lg },
       }),
-    [colors],
+    [colors, increasedContrast],
   );
   const { label, spoken } = choicePillLabels(props);
   const { action } = props;
@@ -112,7 +113,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           look === "pill" ? null : styles.bare,
           look === "setting" ? styles.setting : null,
           look === "filter" ? styles.filter : null,
-          on ? styles.on : null,
+          on && look === "pill" ? styles.on : null,
           pressed ? (look === "filter" ? { opacity: 0.6 } : styles.pressed) : null,
         ]}
         testID={props.testID}

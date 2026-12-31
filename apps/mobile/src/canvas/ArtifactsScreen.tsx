@@ -96,7 +96,6 @@ export function ArtifactsScreen() {
             </View>
           )}
           <EmptyPlace
-            icon="layers-outline"
             text={
               hosts.length === 0
                 ? t("Connect a computer to see its artifacts.")

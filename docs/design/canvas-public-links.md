@@ -520,6 +520,9 @@ proofs answer 403. Other authenticated owner routes answer 410 for gone links.
   frame-ancestors 'none'`. The page loads its first-party stylesheets and
   nothing from any third party: no script, font service, analytics, or
   tracker.
+- **Default theme.** Without a look, the page and every design that follows
+  the workspace theme are drawn in the app's default theme, light or dark as
+  the reader's system is set. The colours are read from the app's own table.
 - **Looks.** A share that carries a look links a second stylesheet,
   `/s/<id>/look.css`, which the service writes from the look's tokens with
   the brand rule designs are drawn with, leaving out any token it refuses. It

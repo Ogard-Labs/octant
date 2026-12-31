@@ -41,6 +41,7 @@ import {
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type { ProjectAction, ProjectOrigin } from "@octant/contracts";
+import type { ProjectMarkLook } from "@octant/domain/project-mark-policy";
 import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
@@ -90,6 +91,7 @@ export interface MobileProjectRecord {
   readonly mode?: FolderBoundRoute;
   readonly version?: number;
   readonly origin?: ProjectOrigin;
+  readonly mark?: ProjectMarkLook;
   readonly actions?: ReadonlyArray<ProjectAction>;
   readonly developerToolsEnabled?: boolean;
   readonly onServer?: true;
@@ -1243,6 +1245,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             mode: THREAD_ROUTE.folder,
             ...(project.version === undefined ? {} : { version: project.version }),
             ...(project.origin === undefined ? {} : { origin: project.origin }),
+            ...(project.mark === undefined ? {} : { mark: project.mark }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
             ...(project.developerToolsEnabled === true ? { developerToolsEnabled: true } : {}),
             ...(project.onServer === true ? { onServer: true } : {}),
@@ -1256,6 +1259,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             name: project.name,
             mode: THREAD_ROUTE.checkout,
             ...(project.origin === undefined ? {} : { origin: project.origin }),
+            ...(project.mark === undefined ? {} : { mark: project.mark }),
             ...(project.version === undefined ? {} : { version: project.version }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
             ...(project.onServer === true ? { onServer: true } : {}),
