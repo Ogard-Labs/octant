@@ -740,10 +740,13 @@ describe("WindowChrome", () => {
     expect(cssRule(".octant-dialog__popup")).not.toContain("border-left: 1px solid");
     // The wash behind a modal is the system scrim token rather than a literal.
     expect(cssRule(".octant-dialog__backdrop")).toContain("var(--oct-scrim)");
-    // Project dialogs take the shared width: at 380px Add Project's
-    // answers were cut off at the trailing edge.
-    expect(cssRule(".project-dialog")).not.toContain("--octant-dialog-width");
-    expect(cssRule(".project-dialog")).toContain("padding: var(--oct-dialog-inset)");
+    // As tall as what it holds, until the window ends.
+    expect(cssRule(".octant-dialog__popup")).toContain(
+      "max-height: min(var(--octant-dialog-height, 100vh), calc(100vh - 48px))",
+    );
+    // A family adds no frame of its own: Project dialogs take the shared width,
+    // inset and height.
+    expect(styles).not.toMatch(/\n\.project-dialog \{/);
     expect(cssRule(".octant-dialog__title")).toContain("font-size: var(--oct-text-sm)");
   });
 

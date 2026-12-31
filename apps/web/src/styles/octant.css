@@ -352,12 +352,14 @@
   /* The widest a menu grows. A row's second line wraps inside it; without a
      limit one long sentence stretched a menu across the window. */
   --oct-menu-max-w: 360px;
-  /* The three dialog widths: a confirm or a short form, a form with a
-     sentence-wide field or a list to search, and a chooser or a reader that
-     sets two readable columns side by side. */
+  /* The four dialog widths: a question or a short form, a form with a
+     sentence-wide field or a list to search, a chooser or a reader that sets
+     two readable columns side by side, and a workbench: a page of a document or
+     a picture. */
   --oct-dialog-sm: 440px;
   --oct-dialog-md: 560px;
   --oct-dialog-lg: 820px;
+  --oct-dialog-xl: 960px;
   /* From a dialog's edge to its words, on every side. */
   --oct-dialog-inset: var(--oct-space-4);
   --oct-disabled-opacity: 0.75;
@@ -1226,23 +1228,22 @@ html {
 }
 
 /* ─── callout ───────────────────────────────────────────────────────────
-   A notice is the in-page card (`.octant-card`, components.css), not a tinted
-   box, with a compact 8px by 12px inside. Its tone is its 16px icon in the
-   tone's ink and nothing else: no tinted fill, no coloured edge and no filled
-   dot behind the icon, for any tone, so a warning or an error reads as part
-   of the interface and not as a generic alert box.
-   The words are the primary ink; a second part (a reset time) is secondary.
-   The action is a small secondary button at the trailing edge. What a composer
-   has to say is not one of these but the pill at its box (`.thread-pill`). */
+   A notice is a line among the parts of its page, its panel or its dialog, and
+   never a box: its tone's 16px mark, its words and at most one action. Its tone
+   is that mark's ink and nothing else. The words are the primary ink; a second
+   part (a reset time) is secondary. The action is a small quiet button at the
+   trailing edge. What a composer has to say is not one of these but the pill at
+   its box (`.thread-pill`). */
 .callout {
   --callout-tone: var(--oct-meta);
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3);
+  align-items: flex-start;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  padding-block: var(--oct-space-1);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 .callout p {
   margin: 0;
@@ -1258,8 +1259,12 @@ html {
 .callout__actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: var(--oct-space-1);
+  /* The 24px buttons stand on the first line's middle. */
+  margin-block: calc((1lh - 24px) / 2);
   margin-inline-start: auto;
 }
 /* The tone's icon, in the tone's ink. A neutral notice states a fact, so its
@@ -1268,13 +1273,16 @@ html {
    signal. */
 .callout > svg {
   flex: 0 0 auto;
+  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
   color: var(--callout-tone);
 }
 .callout .callout-title {
   font-family: var(--oct-font-display);
   font-weight: var(--oct-weight-medium);
   color: var(--oct-fg);
-  margin-bottom: var(--oct-space-1);
+}
+.callout .callout-title:not(:last-child) ~ * {
+  color: var(--oct-fg-2);
 }
 .callout-accent,
 .callout[data-tone="accent"] {
@@ -1292,19 +1300,12 @@ html {
 .callout[data-tone="danger"] {
   --callout-tone: var(--oct-danger-fg);
 }
-/* The row layout is a notice inside a panel: one quiet line at the panel's own
-   inset, not a card. The icon is the tone's ink, the sentence is the secondary
-   ink, and the action sits after the words, wrapping under them when there is
-   no room, so nothing in it can overlap at any panel width. */
+/* The same line at a panel's own inset, in the secondary ink. The action sits
+   after the words, wrapping under them when there is no room, so nothing in it
+   can overlap at any panel width. */
 .callout--row {
-  gap: var(--oct-space-1) var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-3);
   color: var(--oct-fg-2);
-  align-items: flex-start;
-}
-/* The icon stands on the first line's middle, however many lines follow. */
-.callout--row > svg {
-  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
 }
 .callout--row .callout__actions {
   margin-inline-start: 0;
@@ -2441,7 +2442,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 
 .octant-tooltip {
   max-width: min(280px, calc(100vw - 24px));
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2);
   /* The theme's own float, not the ink inverted: a white chip on a dark
      window read as a browser tooltip, not part of the app. */
   border: 1px solid var(--oct-border);
@@ -2451,12 +2452,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   box-shadow:
     0 1px 2px color-mix(in srgb, var(--octant-scrim) 20%, transparent),
     0 8px 20px -10px color-mix(in srgb, var(--octant-scrim) 40%, transparent);
-  font-size: var(--oct-text-sm);
-  line-height: 1.25;
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
 }
-/* A tooltip whose words wrap is a tooltip card: the large corner a card
-   wears, where a one-line label keeps the small one. */
+/* A tooltip whose words wrap is a tooltip card: a popover's corner and room,
+   where a one-line label is small. */
 .octant-tooltip[data-wrapped="true"] {
+  padding: var(--oct-space-2) var(--oct-space-3);
   border-radius: var(--oct-radius-lg);
 }
 /* Above or below a picker a label may be as wide as the picker. Held to 280px,
@@ -2473,13 +2475,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
    label allows because it must lie over the sidebar. */
 .octant-tooltip--compact {
   padding: var(--oct-space-1) var(--oct-space-2);
-  font-size: var(--oct-text-detail);
-  line-height: 1.3;
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
 }
 /* Structured content gets the wider, roomier raised card. */
 .octant-tooltip--card {
   max-width: min(320px, calc(100vw - 24px));
-  padding: var(--oct-space-3) 12px;
+  padding: var(--oct-space-3);
   border-color: var(--oct-border);
   background: var(--oct-surface);
   color: var(--oct-fg);
@@ -2497,15 +2499,15 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 
 .octant-preview-card {
   max-width: min(320px, calc(100vw - 24px));
-  padding: var(--oct-space-3) 12px;
+  padding: var(--oct-space-3);
   /* No border of its own: the overlay shadow already carries the hairline, and
      the two together drew a double ring. */
   border-radius: var(--oct-radius-lg);
   background: var(--octant-float);
   color: var(--oct-fg);
   box-shadow: var(--octant-shadow-overlay);
-  font-size: var(--oct-text-sm);
-  line-height: 1.25;
+  font-size: var(--oct-text-detail);
+  line-height: 1.4;
   outline: none;
 }
 
@@ -2664,7 +2666,7 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   padding: var(--oct-space-3);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
 }
 .toast__icon {
   flex: none;
@@ -2704,13 +2706,13 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   display: flex;
   min-height: var(--oct-toast-control-h);
   align-items: center;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
 }
 .toast p {
-  margin: 2px 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

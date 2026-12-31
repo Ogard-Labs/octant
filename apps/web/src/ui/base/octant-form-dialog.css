@@ -41,14 +41,15 @@
 /* Rows still to come fade into the bar the answers stand on; a row cut by it
    looked broken. A form that fits draws no fade. Its margins take back its
    height and the gap, so drawing it never changes how far the body scrolls; a
-   grid's row cannot be less than nothing and kept the gap. */
+   grid's row cannot be less than nothing and kept the gap. It stops 1px short of
+   the dialog's own edge, which is drawn inside it. */
 @container scroll-state(scrollable: y) {
   .octant-form-dialog__body::after {
     position: sticky;
     bottom: calc(-1 * var(--oct-space-1));
     height: var(--oct-dialog-inset);
     margin: calc(var(--oct-space-1) - var(--octant-form-gap) - var(--oct-dialog-inset))
-      calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-space-1));
+      calc(1px - var(--oct-dialog-inset)) calc(-1 * var(--oct-space-1));
     content: "";
     pointer-events: none;
   }
@@ -57,5 +58,17 @@
 @container scroll-state(scrollable: bottom) {
   .octant-form-dialog__body::after {
     background: linear-gradient(to bottom, transparent, var(--octant-float));
+  }
+}
+
+/* In a window too low for a title, a field and the answers together the whole
+   form scrolls, with the answers still in view. */
+@media (max-height: 420px) {
+  .octant-form-dialog {
+    display: block;
+    overflow: hidden auto;
+  }
+  .octant-form-dialog__body {
+    overflow: visible;
   }
 }

@@ -225,6 +225,18 @@ round, never a control. A part inside a control takes the control radius less th
 padding between them, never below 2px. A radius is a token, `0`, `50%`, or the 1
 to 4px of a chart mark, never a bare pixel value.
 
+**Dialogs** ([Dialogs and sheets](../../DESIGN.md#dialogs-and-sheets)). A dialog
+is a title row, its content and one bar of answers, in one of four widths
+(maintainer decision, 2026-12-31): `--oct-dialog-sm` (440px) asks one thing,
+`-md` (560px) is a form, `-lg` (820px) holds two columns or a list, and `-xl`
+(960px) shows a document or a picture. `octant-dialog__actions` as the last part
+becomes the bar by itself. A dialog is as tall as what it holds until the window
+ends; then the content scrolls between the title and the bar, and the title takes
+a ground and a hairline. Words are 14px, a field's label 13px and 4px over the
+field, and fields stand 12px apart. What a person chooses between is rows
+(`octant-options` and `octant-option`: a radio mark, the name, what it means),
+with no box round an option or a group.
+
 **Lines** ([Lines](../../DESIGN.md#lines)). `--oct-hairline` divides rows and
 edges a card; `--octant-border` is a card's edge on a surface that draws one, and
 `--octant-border-strong` is a field's edge. Never hand-pick a grey: a line must

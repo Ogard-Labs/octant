@@ -257,7 +257,7 @@ describe("the visual language", () => {
       /html\[data-octant-increased-contrast="true"\]\s*:is\(\s*\.octant-dialog__popup,[^{]*\[data-slot="dropdown-menu-content"\][^{]*\{\s*border: 1px solid var\(--octant-border-strong\);\s*\}/,
     );
     expect(components).toMatch(
-      /html\[data-octant-increased-contrast="true"\] \.octant-card \{\s*outline-color:\s*var\(--octant-border-strong\);/,
+      /html\[data-octant-increased-contrast="true"\] \.octant-card:where\(:not\(\.callout\)\) \{\s*outline-color:\s*var\(--octant-border-strong\);/,
     );
     expect(readFileSync(join(webRoot, "styles/shell.css"), "utf8")).toMatch(
       /html\[data-octant-increased-contrast="true"\] \.shell\.shell-frame \{[^}]*--octant-pane-line:\s*var\(--octant-border-strong\)/,
@@ -641,10 +641,11 @@ describe("the visual language", () => {
     expect(css).not.toMatch(/\.callout\.composer-notice|\.thread-column > \.callout/);
     expect(css).not.toMatch(/\.thread-composer__feedback/);
     expect(css).not.toMatch(/\.composer-status\b/);
-    // An alert on a page keeps the in-page card's paint and has none of its own.
+    // An alert is a line wherever it stands: no ground, no edge and no inset.
     const card = rule(".callout");
     expect(card).not.toMatch(/background|outline|border-radius|box-shadow/);
-    expect(card).toMatch(/padding:\s*var\(--oct-space-2\) var\(--oct-space-3\)/);
+    expect(card).toMatch(/padding-block:\s*var\(--oct-space-1\)/);
+    expect(card).not.toMatch(/padding(?:-inline)?:/);
     expect(card).toMatch(/flex-wrap:\s*wrap/);
     const icon = rule(".callout > svg");
     expect(icon).toMatch(/color:\s*var\(--callout-tone\)/);
@@ -1557,7 +1558,7 @@ describe("shared recipes against the global stylesheets", () => {
   it("paints every in-page card with the one recipe and never repaints it", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));
-    expect(components).toMatch(/(?:^|\n)\.octant-card \{/);
+    expect(components).toMatch(/(?:^|\n)\.octant-card:where\(:not\(\.callout\)\) \{/);
     // Each card wears the recipe in its markup ...
     for (const [file, mark] of [
       ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],

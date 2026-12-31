@@ -14,7 +14,7 @@
 
 /* In-page cards have a small opaque lift above the workspace. The
    inspector shares the workspace itself and decisions have their own step. */
-.octant-card {
+.octant-card:where(:not(.callout)) {
   --oct-meta: var(--octant-text-secondary);
   --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-card-surface);
@@ -26,7 +26,7 @@
   outline-offset: -1px;
 }
 
-html[data-octant-increased-contrast="true"] .octant-card {
+html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
   outline-color: var(--octant-border-strong);
 }
 

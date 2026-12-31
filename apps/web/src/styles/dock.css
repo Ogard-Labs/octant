@@ -1683,9 +1683,9 @@
 }
 
 /*
- * The small width suits a confirm or a short form, and nothing else. A dialog
- * that needs more says so by setting `--octant-dialog-width` to the medium or
- * large width; the viewport clamp still applies, so a wider dialog is only
+ * The small width suits a question or a short form, and nothing else. A dialog
+ * that needs more says so by setting `--octant-dialog-width` to one of the
+ * other three; the viewport clamp still applies, so a wider dialog is only
  * wider where there is room.
  */
 .octant-dialog__popup {
@@ -1695,10 +1695,14 @@
      reintroduce (the old Tailwind `max-w-lg` did exactly that). */
   max-width: min(var(--octant-dialog-width, var(--oct-dialog-sm)), calc(100vw - 48px));
   height: auto;
-  max-height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
+  /* As tall as what it holds until the window ends; then the content scrolls
+     between the title and the answers. */
+  max-height: min(var(--octant-dialog-height, 100vh), calc(100vh - 48px));
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  /* A field reached by Tab stands clear of the title and of the answers. */
+  scroll-padding-block: var(--oct-space-12) calc(var(--oct-space-12) + var(--oct-space-2));
   color: var(--oct-fg);
   outline: 0;
   pointer-events: auto;
@@ -1858,6 +1862,8 @@
    sheet with its own head and foot) still says so with one class. */
 :where(.octant-dialog__popup) {
   padding: var(--oct-dialog-inset);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
   container-type: scroll-state;
 }
 
@@ -1885,7 +1891,18 @@
   line-height: 1.35;
 }
 :where(.octant-dialog__popup) dt {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
+}
+/* A form has one rhythm in every dialog: a small label 4px over its field, 12px
+   to the next one, and what is wrong in one red line under the field. */
+:where(.octant-dialog__popup) :is([data-slot="field-label"], legend) {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+:where(.octant-dialog__popup) :is([data-slot="field-error"], [data-slot="field-description"]) {
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
 }
 .octant-dialog__title {
   margin: 0;
@@ -1903,6 +1920,125 @@
   gap: var(--oct-space-3);
 }
 
+/* A dialog that lays its parts out with a gap of its own sets
+   `--octant-dialog-part-margin: 0px`, so the room is not counted twice. */
+.octant-dialog__header {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+  margin-bottom: var(--octant-dialog-part-margin, var(--oct-space-2));
+}
+
+/* The body's first paragraph starts at the block's own 8px, not 8px more. */
+.octant-dialog__popup .octant-dialog__header + p {
+  margin-top: 0;
+}
+
+.octant-dialog__description {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+/* A question over its one field, where a dialog asks a single thing. */
+.octant-dialog__field {
+  display: grid;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+/* The title keeps its place while a long dialog scrolls under it, and takes a
+   ground and a hairline only then. In a low window it scrolls with the rest, so
+   a long sentence under it cannot leave the content without room. */
+@media (min-height: 600px) {
+  .octant-dialog__header:where(
+    .octant-dialog__popup > :first-child,
+    .octant-dialog__popup > :last-child > :first-child
+  ) {
+    position: sticky;
+    z-index: 2;
+    top: calc(-1 * var(--oct-dialog-inset));
+    margin: calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset))
+      calc(var(--octant-dialog-part-margin, var(--oct-space-2)) - var(--oct-space-2));
+    padding: calc(var(--oct-dialog-inset) - 1px) calc(var(--oct-dialog-inset) - 1px)
+      calc(var(--oct-space-2) - 1px);
+    border: 1px solid transparent;
+    border-start-start-radius: var(--oct-radius-xl);
+    border-start-end-radius: var(--oct-radius-xl);
+    background-clip: padding-box;
+  }
+  @container scroll-state(scrollable: top) {
+    .octant-dialog__header:where(
+      .octant-dialog__popup > :first-child,
+      .octant-dialog__popup > :last-child > :first-child
+    ) {
+      border-block-end-color: var(--oct-hairline);
+      background-color: var(--octant-float);
+    }
+  }
+}
+
+/* What a dialog lets a person choose between stands as rows, each with its own
+   radio mark: the name, and under it what the choice means. No box round an
+   option; the pointer and the choice each have the wash every row has. */
+.octant-options {
+  display: grid;
+  margin-inline: calc(-1 * var(--oct-space-2));
+}
+.octant-option.octant-option {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+}
+.octant-option::before {
+  flex: none;
+  width: var(--oct-icon-sm);
+  height: var(--oct-icon-sm);
+  margin-block-start: calc((1lh - var(--oct-icon-sm)) / 2);
+  border: 1px solid var(--octant-border-strong);
+  border-radius: 50%;
+  content: "";
+}
+.octant-option:hover:not(:disabled, [aria-disabled="true"], [data-disabled]) {
+  background: var(--oct-wash-hover);
+}
+.octant-option[aria-checked="true"] {
+  background: var(--oct-wash-selected);
+}
+.octant-option[aria-checked="true"]::before {
+  border: 5px solid var(--oct-fg);
+}
+.octant-option:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+  color: var(--oct-meta);
+}
+.octant-option__text {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.octant-option__detail {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
+}
+
 /* The quiet answer first, the answer that acts last, at the trailing edge. */
 .octant-dialog__actions {
   --octant-button-inset: var(--oct-space-3);
@@ -1911,7 +2047,9 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-2);
-  margin-top: var(--octant-dialog-part-margin, var(--oct-space-4));
+  /* A dialog that parts its parts with a 12px gap gets the last 4px here, so the
+     answers stand 16px under the content everywhere. */
+  margin-top: max(var(--octant-dialog-part-margin, var(--oct-space-4)), var(--oct-space-1));
 }
 
 /* What closes a dialog is a bar: the answers on a shade of their own from edge
@@ -1922,14 +2060,15 @@
    dialog's own edge is drawn inside it, so the bar stops 1px short and turns the
    same corner. */
 .octant-dialog__actions:where(
-  .octant-dialog__popup > :last-child,
-  .octant-dialog__popup > form:last-child > :last-child
+  :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+  :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
 ) {
   position: sticky;
   z-index: 1;
   bottom: calc(-1 * var(--oct-dialog-inset));
-  margin: var(--octant-dialog-part-margin, var(--oct-space-4)) calc(-1 * var(--oct-dialog-inset))
-    calc(-1 * var(--oct-dialog-inset));
+  flex: none;
+  margin: max(var(--octant-dialog-part-margin, var(--oct-space-4)), var(--oct-space-1))
+    calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset));
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-dialog-inset);
   border: 1px solid transparent;
   border-block-start-color: var(--oct-hairline);
@@ -1939,8 +2078,8 @@
 }
 @container scroll-state(scrollable: y) {
   .octant-dialog__actions:where(
-    .octant-dialog__popup > :last-child,
-    .octant-dialog__popup > form:last-child > :last-child
+    :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+    :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
   ) {
     background:
       linear-gradient(var(--octant-panel-foot) 0 0) padding-box,
@@ -1949,8 +2088,8 @@
 }
 @container scroll-state(scrollable: bottom) {
   .octant-dialog__actions:where(
-      .octant-dialog__popup > :last-child,
-      .octant-dialog__popup > form:last-child > :last-child
+      :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+      :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
     )::before {
     position: absolute;
     inset-inline: 0;
@@ -1962,18 +2101,67 @@
   }
 }
 
+/* The close mark keeps the title's line at the title's height and its glyph
+   on the content's trailing edge, so a dialog with one has its title where
+   every other dialog has it. */
+.octant-dialog__close {
+  flex: none;
+  margin-block: -2px;
+  margin-inline-end: -6px;
+}
+
+/* The reason a held answer waits, and anything else the footer leads with,
+   take the room before the answers and push them to the trailing edge. */
+.octant-dialog__reason,
+.octant-dialog__lead {
+  flex: 1 1 12rem;
+  min-width: 0;
+  align-self: center;
+  margin: 0 auto 0 0;
+}
+
+/* On a phone's width they take a row of their own, so the answers stay
+   together: beside a lead, Cancel stood on one row and the acting answer on
+   the next. */
+@media (width < 480px) {
+  .octant-dialog__reason,
+  .octant-dialog__lead {
+    flex-basis: 100%;
+  }
+}
+
+.octant-dialog__reason {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.octant-dialog__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* A filled answer's focus ring stands just outside it in the focus edge, as
+   on the other controls. Drawn inside the fill in the page colour, the
+   Download ring was a thin pale line the eye lost against the dialog. */
+.octant-dialog__popup .octant-button-ink:focus-visible {
+  outline-color: var(--oct-focus-edge);
+  outline-offset: 2px;
+}
+
 .octant-confirmation__description {
-  margin: var(--oct-space-2) 0 var(--oct-space-3);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  line-height: 1.5;
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 /* Details carry unbroken words: an SSH host key's SHA256 fingerprint ran
    past the popup's edge at 390 px and was cut off mid-key. */
 .octant-confirmation__details {
-  margin-bottom: var(--oct-space-3);
+  margin-top: var(--oct-space-3);
   overflow-wrap: anywhere;
 }
 
