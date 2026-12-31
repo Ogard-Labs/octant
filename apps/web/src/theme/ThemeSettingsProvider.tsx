@@ -425,7 +425,7 @@ export function ThemeSettingsProvider(props: {
         : {
             mode: resolved.mode,
             page: resolved.surfaces.base,
-            ink: resolved.painted["text-secondary"] ?? DEFAULT_READING_PAGE.ink,
+            ink: resolved.painted["text-muted"] ?? DEFAULT_READING_PAGE.ink,
           },
     [resolved, outerReadingPage],
   );
@@ -488,13 +488,13 @@ export function useTerminalColorProjection(): TerminalColorProjection {
 const DEFAULT_READING_PAGE: ReadingPage = {
   mode: "dark",
   page: getDefaultToken("workspace", "dark"),
-  ink: getDefaultToken("text-secondary", "dark"),
+  ink: getDefaultToken("text-muted", "dark"),
 };
 
 const ReadingPageContext = createContext<ReadingPage | undefined>(undefined);
 
 /**
- * The page this window reads on and the quietest ink set on it over a ground,
+ * The page this window reads on and the quietest ink a page uses,
  * so a ground knows how much of itself the theme's text can stand.
  */
 export function useReadingPage(): ReadingPage {

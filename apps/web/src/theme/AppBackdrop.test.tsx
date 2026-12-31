@@ -283,12 +283,7 @@ describe("the veil a ground is read under", () => {
     backgroundStillUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
     effect: { kind: "none", cell: 3, levels: 8 },
   } as const;
-  const wood = {
-    ...night,
-    backgroundId: "weathered-ash-planks",
-    backgroundUrl: "zen-backgrounds/weathered-ash-planks.jpg",
-    backgroundStillUrl: "zen-backgrounds/weathered-ash-planks.jpg",
-  } as const;
+  const drawn = { ...dials, kind: "pixels", scene: "burst", backgroundId: null } as const;
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -299,14 +294,15 @@ describe("the veil a ground is read under", () => {
   });
 
   it("is said to the whole window while the ground is behind everything, and is gone with it", () => {
-    const show = (resolved: typeof night | typeof wood) => (
+    const show = (resolved: typeof night | typeof drawn) => (
       <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={resolved} />
     );
-    const { rerender, unmount } = render(show(night));
-    const thin = Number.parseInt(published() ?? "", 10);
-    rerender(show(wood));
+    const { rerender, unmount } = render(show(drawn));
+    expect(published()).toBe("90%");
+    // A picture nobody has read yet has no frost, and the page is thick over it.
+    rerender(show(night));
     expect(published()).toBe("82%");
-    expect(thin).toBeLessThan(82);
+    expect(document.documentElement.style.getPropertyValue("--octant-frost")).toBe("");
     unmount();
     expect(published()).toBeUndefined();
   });
@@ -318,16 +314,14 @@ describe("the veil a ground is read under", () => {
         settings={{ ...DEFAULT_THEME_SETTINGS, mode, reducedTransparency: true }}
       >
         <ThemeSettingsProvider>
-          <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={night} />
+          <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={drawn} />
         </ThemeSettingsProvider>
       </ThemeSettingsProvider>
     );
     const { rerender } = render(show("dark"));
-    const underDark = Number.parseInt(published() ?? "", 10);
-    // A dusk picture stays close to a dark page and far from a light one.
+    expect(published()).toBe("90%");
     rerender(show("light"));
-    expect(published()).toBe("82%");
-    expect(underDark).toBeLessThan(82);
+    expect(published()).toBe("80%");
   });
 
   it.each(["welcome", "sample", "zen"] as const)(
