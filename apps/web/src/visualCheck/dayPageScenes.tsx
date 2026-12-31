@@ -8,8 +8,10 @@ import {
   THREAD_STATUS_PRESENTATION,
 } from "@octant/theme/status-presentation";
 import { ArchiveView, type ArchiveViewProps } from "../shell/ArchiveView";
-import { TodosView, type TodoStartProps } from "../todos/TodosView";
+import type { TodosPageView } from "../todos/TodosPage";
+import type { TodoStartProps } from "../todos/TodosView";
 import type { TodoList } from "../todos/useTodoList";
+import { TodosPageScene, type SceneNote } from "./noteScenes";
 import { archivedThread } from "./shellFixtures";
 import { drawn } from "./surfaceScenes";
 
@@ -110,18 +112,101 @@ const TODO_START: TodoStartProps = {
   onLink: noop,
 };
 
-function TodosScene() {
+const PROJECT_LIST = Object.values(PROJECTS).map(({ id, name }) => ({
+  id: decodeProjectId(id),
+  name,
+}));
+const [STOREFRONT, ATLAS, HANDBOOK] = PROJECT_LIST;
+const at = (project: (typeof PROJECT_LIST)[number] | undefined) =>
+  project === undefined ? [] : [project];
+
+const NOTES: ReadonlyArray<SceneNote> = [
+  {
+    kind: "note",
+    title: "What the checkout call decided",
+    text: `The total is worked out once, on the order page, and the receipt reads it from there.
+
+Three things to keep in mind:
+- Refunds go back in the currency the order was paid in.
+- A voucher counts before the shipping, never after it.
+- Nobody rounds a line, only the sum.
+
+Ask Ingrid whether the old invoices need the same rule. If they do, it belongs in its own change, because the reports read those rows too.`,
+    at: "2026-08-18T07:20:00.000Z",
+    tags: ["billing"],
+    projects: at(STOREFRONT),
+  },
+  {
+    kind: "note",
+    title: "Names for the release",
+    text: "Harbour, Lantern, Slow Sunday. Lantern is taken by the lamp shop.",
+    at: "2026-08-17T15:10:00.000Z",
+  },
+  {
+    kind: "note",
+    title: "Search is slow after a restart",
+    text: "The first query after a restart takes four seconds. The index is read from disk in one go.",
+    at: "2026-08-16T09:00:00.000Z",
+    tags: ["search"],
+    projects: at(ATLAS),
+  },
+  {
+    kind: "note",
+    title: "Reading list for new people",
+    text: "Start with the onboarding chapter, then the two pages on orders.",
+    at: "2026-08-12T09:00:00.000Z",
+    tags: ["docs"],
+    projects: at(HANDBOOK),
+  },
+  {
+    kind: "note",
+    title: "Things the support inbox keeps asking about, and what we answer them",
+    text: "Where is my receipt? It is under Orders.",
+    at: "2026-07-30T09:00:00.000Z",
+  },
+];
+
+const PROMPTS: ReadonlyArray<SceneNote> = [
+  {
+    kind: "prompt",
+    title: "Explain it to a new colleague",
+    text: "Explain how this part of the code works to somebody who starts on Monday.",
+    at: "2026-08-10T09:00:00.000Z",
+    tags: ["docs"],
+  },
+  {
+    kind: "prompt",
+    title: "Find what is missing a test",
+    text: "Look at what changed on this branch and list the behavior no test holds.",
+    at: "2026-08-14T09:00:00.000Z",
+  },
+  {
+    kind: "prompt",
+    title: "Review the change before I open it",
+    text: `Read the whole change on this branch as a careful reviewer.
+
+Tell me first what could go wrong for a person using it, then what is hard to read. Leave out matters of taste. Point to the line for each one.`,
+    at: "2026-08-18T08:45:00.000Z",
+    tags: ["review"],
+    projects: [...at(STOREFRONT), ...at(ATLAS)],
+  },
+  {
+    kind: "prompt",
+    title: "Write the release notes",
+    text: "Write release notes from the merged changes since the last tag.",
+    at: "2026-08-15T09:00:00.000Z",
+    projects: at(STOREFRONT),
+  },
+];
+
+function pageScene(view: TodosPageView) {
   return (
-    <div className="visual-check__pane">
-      <TodosView
-        list={TODOS}
-        projects={Object.values(PROJECTS).map(({ id, name }) => ({
-          id: decodeProjectId(id),
-          name,
-        }))}
-        start={TODO_START}
-      />
-    </div>
+    <TodosPageScene
+      notes={[...NOTES, ...PROMPTS]}
+      projects={PROJECT_LIST}
+      todos={{ list: TODOS, projects: PROJECT_LIST, start: TODO_START }}
+      view={view}
+    />
   );
 }
 
@@ -171,7 +256,9 @@ function ArchiveScene() {
 }
 
 export const DAY_PAGE_RENDERERS = [
-  { id: "todos-page", render: () => <TodosScene />, settled: drawn(".todo-row") },
+  { id: "todos-page", render: () => pageScene("todos"), settled: drawn(".todo-row") },
+  { id: "notes-page", render: () => pageScene("note"), settled: drawn(".note-list__row") },
+  { id: "prompts-page", render: () => pageScene("prompt"), settled: drawn(".note-list__row") },
   {
     id: "archive-page",
     render: () => <ArchiveScene />,
