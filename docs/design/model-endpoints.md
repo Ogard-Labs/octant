@@ -175,7 +175,9 @@ first, since most people never need an endpoint. **Add endpoint** is part of the
 list. An endpoint is a single link named with its state ("Team gateway, not
 working, open details"). It says its name, who is signed in, or the host and
 "API key" or "No key", its state in words and never by colour alone, and how
-many of its models are shown. The states are Ready, Sign in to use, Sign in
+many of its models are shown. All of that stands on one line under the name, as
+a configured provider's does, and a row that needs only a button has it before
+its arrow. The states are Ready, Sign in to use, Sign in
 again, Signed out, Checking…, Can't connect, Key refused, Request denied, Can't
 read key, Key needed, No access, Sign-in doesn't match, Not working, No models
 yet, Not checked yet, and Off. Key refused is only a key the service rejected

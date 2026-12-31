@@ -913,7 +913,8 @@ export function SettingsEmptyPage(props: {
 
 /**
  * How something is doing, in the mark and the word every list uses: `ok`
- * works, `attention` needs the person, `failed` did not work. What is off, or
+ * works, `attention` needs the person, `failed` did not work, and `running` is
+ * being looked at now. What is off, or
  * not known yet, is a word alone: a mark on every row that does nothing would
  * outweigh the rows that do. It is never a chip, which beside a row's button
  * read as a second, dimmed button.
@@ -934,12 +935,13 @@ export function SettingsStateWord(props: {
   );
 }
 
-export type SettingsStateTone = "ok" | "attention" | "failed" | "off";
+export type SettingsStateTone = "ok" | "attention" | "failed" | "running" | "off";
 
 const STATE_WORD_MARK = {
   ok: { glyph: "check-circle", tone: "positive" },
   attention: { glyph: "alert", tone: "held" },
   failed: { glyph: "x-circle", tone: "negative" },
+  running: { glyph: "spinner", tone: "progress" },
   off: undefined,
 } as const satisfies Readonly<
   Record<SettingsStateTone, Pick<StatusPresentation, "glyph" | "tone"> | undefined>

@@ -1808,20 +1808,11 @@ function VerifyStep(props: VerifyStepProps) {
               <span className="endpoint-verify__name">{name}</span>
               <span aria-live="polite" className="endpoint-verify__state">
                 {check === undefined || check.kind === "waiting" ? (
-                  <span className="endpoint-state" data-tone="unchecked">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Waiting
-                  </span>
+                  <EndpointState status={{ tone: "unchecked", label: "Waiting" }} />
                 ) : check.kind === "running" ? (
-                  <span className="endpoint-state" data-tone="checking">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Checking…
-                  </span>
+                  <EndpointState status={{ tone: "checking", label: "Checking…" }} />
                 ) : check.kind === "verified" ? (
-                  <span className="endpoint-state" data-tone="ready">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Verified
-                  </span>
+                  <EndpointState status={{ tone: "ready", label: "Verified" }} />
                 ) : (
                   <>
                     <span className="verify-model-tools">

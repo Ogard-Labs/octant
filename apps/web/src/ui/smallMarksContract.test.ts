@@ -41,17 +41,13 @@ describe("the three small marks", () => {
     expect(turning).toEqual(["styles/octant.css: .octant-spinner > svg"]);
   });
 
-  // A model endpoint's state is a ring that turns while it is checked. It is
-  // a status mark with a turning state, not a spinner glyph, so it keeps a
-  // keyframe of its own, and nothing else may borrow the exemption.
-  it("lets only the endpoint's status ring turn by another keyframe", () => {
+  it("lets nothing turn by another keyframe", () => {
     const other: string[] = [];
     for (const { name, rules } of stylesheets) {
       for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const body = block[2] ?? "";
         if (!/animation:[^;]*var\(--oct-motion-spin\)/.test(body)) continue;
         if (/\boct-dots\b/.test(body)) continue;
-        if ((block[1] ?? "").includes(".endpoint-state__dot")) continue;
         other.push(`${name}: ${(block[1] ?? "").trim()}`);
       }
     }

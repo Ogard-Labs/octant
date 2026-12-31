@@ -28,12 +28,12 @@ import {
   type ReactNode,
 } from "react";
 import { hostCredentialStore, useHostPlatform } from "../../platform";
+import { EndpointState } from "../../settings/harness/ModelEndpointRow";
 import { SettingsSection } from "../../settings/primitives";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { SettingsSubPageHead } from "../../settings/SettingsPageBar";
 import { ProviderGlyph } from "../ProviderGlyph";
-import { PROVIDER_LOGOS } from "../providerLogoPaths";
 import type { ProviderCliInstallOutcome } from "../providerCliInstallRequests";
 import { installableDriverKind, providerCliInstallSentence } from "../providerCliInstallCopy";
 import {
@@ -42,7 +42,6 @@ import {
   providerCatalogFacts,
   providerCatalogStatus,
   providerCatalogSteps,
-  type ProviderCatalogStatus,
 } from "./providerCatalogPresentation";
 import "../../styles/provider-catalog.css";
 
@@ -224,20 +223,9 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
 }
 
 function CatalogMark(props: { readonly driverKind: ProviderDriverKind; readonly name: string }) {
-  // A monogram's letters scale with its box, so it takes the larger step.
-  const size = PROVIDER_LOGOS[props.driverKind] === undefined ? 24 : 16;
   return (
     <span aria-hidden="true" className="endpoint-mark">
-      <ProviderGlyph displayName={props.name} driverKind={props.driverKind} size={size} />
-    </span>
-  );
-}
-
-function CatalogState(props: { readonly status: ProviderCatalogStatus }) {
-  return (
-    <span className="endpoint-state" data-tone={props.status.tone}>
-      <span aria-hidden="true" className="endpoint-state__dot" />
-      {props.status.label}
+      <ProviderGlyph displayName={props.name} driverKind={props.driverKind} size={20} />
     </span>
   );
 }
@@ -267,13 +255,13 @@ function CatalogRow(props: { readonly entry: CatalogEntry; readonly onOpen: () =
         <CatalogMark driverKind={driverKind} name={entry.name} />
         <span className="endpoint-row__text">
           <span className="endpoint-row__name">{entry.name}</span>
-          <span className="endpoint-row__sub">
-            {kindLabel(entry.state)} · Bundled
-            {configured}
+          <span className="endpoint-row__facts">
+            <EndpointState status={status} />
+            <span className="endpoint-row__sub">
+              {kindLabel(entry.state)} · Bundled
+              {configured}
+            </span>
           </span>
-        </span>
-        <span className="endpoint-row__state">
-          <CatalogState status={status} />
         </span>
         <ChevronRight aria-hidden="true" className="endpoint-row__chevron" size={16} />
       </a>
@@ -327,7 +315,7 @@ function ProviderCatalogDetail(
         ref={head}
         state={
           <>
-            <CatalogState status={status} />
+            <EndpointState status={status} />
             <span>· {kindLabel(state)}</span>
           </>
         }
@@ -363,7 +351,7 @@ function ProviderCatalogDetail(
             <div className="provider-catalog__fact" key={fact.id}>
               <dt>{fact.name}</dt>
               <dd>
-                <CatalogState status={fact} />
+                <EndpointState status={fact} />
               </dd>
             </div>
           ))}

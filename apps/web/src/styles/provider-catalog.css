@@ -1,8 +1,7 @@
 /* Settings › Provider catalog. Rows, marks, states, and the setup page reuse
-   the Model endpoints list (`.endpoint-row`, `.endpoint-state`,
-   `.endpoint-detail`), so a driver's state draws the same dot shapes there and
-   here. This sheet only places what the catalog adds: the summary, the fact
-   lists, and the numbered setup steps. */
+   the Model endpoints list (`.endpoint-row`, `.endpoint-detail`). This sheet
+   only places what the catalog adds: the summary, the fact lists, and the
+   numbered setup steps. */
 
 .provider-catalog__intro {
   display: flex;
