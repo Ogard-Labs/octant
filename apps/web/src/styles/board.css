@@ -830,7 +830,7 @@ ul.board-col-body {
   .code-board__list .issuerow:has(> .settle-thread) {
     --issuerow-part-column: 1 / -1;
     min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
-    grid-template-columns: minmax(0, 1fr) 152px 128px 136px 72px;
+    grid-template-columns: minmax(0, 1fr) 136px 112px 136px 72px;
     align-content: center;
     column-gap: var(--oct-space-4);
     padding-block: var(--oct-space-1);
