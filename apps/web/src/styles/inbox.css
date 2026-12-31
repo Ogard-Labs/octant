@@ -173,10 +173,11 @@ button.waiting-line__title::after {
   padding: 0;
 }
 
-/* A narrow page keeps the two lines: the Project and the age end the name's. */
+/* A narrow page keeps the two lines: the Project and the age end the name's, in
+   columns of their own here too, whatever answers a row has. */
 @container inbox-cards (width < 720px) {
   .waiting-line {
-    grid-template-columns: 16px minmax(0, 1fr) auto auto auto;
+    grid-template-columns: 16px minmax(0, 1fr) 104px 32px minmax(148px, max-content);
     grid-template-areas:
       "mark name project age answers"
       ". ask ask ask answers";
@@ -205,7 +206,6 @@ button.waiting-line__title::after {
   }
 
   .waiting-line__project {
-    max-width: 136px;
     grid-area: project;
   }
 
@@ -223,7 +223,7 @@ button.waiting-line__title::after {
 }
 
 /* Narrower still, they stand with the answers under what is asked. */
-@container inbox-cards (width < 480px) {
+@container inbox-cards (width < 580px) {
   .waiting-line {
     grid-template-columns: 16px auto auto minmax(0, 1fr);
     grid-template-areas:

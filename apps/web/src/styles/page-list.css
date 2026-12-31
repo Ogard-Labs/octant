@@ -316,6 +316,25 @@
     grid-row: 1 / span 2;
   }
 
+  /* A row that is only a name has where it belongs under it, as a row of facts
+     has them, and the age ends the name's own line. There the Project is clear
+     of what the row offers under the pointer, so it stays. */
+  .page-row__open:not(:has(> .page-row__title > .oct-meta), :has(> .page-row__meta--state)) {
+    > .status-mark,
+    > .page-row__title {
+      grid-row: 1;
+    }
+
+    > .page-row__meta--project {
+      --page-row-meta-kept: 1;
+
+      grid-column: 2;
+      grid-row: 2;
+      justify-self: start;
+      margin-inline-start: 0;
+    }
+  }
+
   .page-row__name {
     display: block;
     overflow: hidden;
@@ -346,6 +365,6 @@
     > li:is(:hover, :focus-within, [data-selected="true"], :has([aria-busy="true"]))
     .page-row:has(> :is(.settle-thread, .page-row__actions--quiet))
     .page-row__meta:not(.artifact-row__kind) {
-    opacity: 0;
+    opacity: var(--page-row-meta-kept, 0);
   }
 }
