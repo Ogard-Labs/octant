@@ -36,6 +36,9 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   // Starting: first run, New thread, Home.
   "first-run-light-1280",
   "first-run-dark-1280",
+  "first-run-project-light-1280",
+  "first-run-no-provider-light-1280",
+  "first-run-installing-light-1280",
   "new-thread-light-1280",
   "new-thread-light-760",
   "new-thread-dark-1280",
@@ -136,7 +139,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   // Workflows.
   "automation-center-workflows-light-1280",
   "workflows-empty-light-1280",
-  "workflow-definitions-light-1280",
   "workflow-run-running-light-1280",
   "workflow-run-needs-you-light-1280",
   "workflow-review-sheet-light-1280",
@@ -149,7 +151,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "settings-advisor-light-1280",
   "settings-usage-light-1280",
   "settings-usage-dark-1280",
-  "settings-usage-history-light-1280",
   "settings-octant-connect-light-1280",
   "settings-sync-connect-light-1280",
   "octant-connect-accept-light-1280",
@@ -167,7 +168,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "canvas-tab-light-1600",
   "canvas-create-starts-light-1280",
   "canvas-deck-present-light-1280",
-  "canvas-whiteboard-light-1280",
   "canvas-whiteboard-dark-1280",
   "design-studio-ask-light-1280",
   "design-studio-agent-menu-light-1280",
