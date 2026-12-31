@@ -70,7 +70,7 @@ export const AUTOMATION_RUN_PRESENTATION: Readonly<
   completed: RUN_STATUS_PRESENTATION.completed,
   failed: RUN_STATUS_PRESENTATION.failed,
   interrupted: RUN_STATUS_PRESENTATION.interrupted,
-  "awaiting-confirmation": NEEDS_YOU_PRESENTATION.approval,
+  "awaiting-confirmation": NEEDS_YOU_PRESENTATION,
   // Its thread asks for something, which only the thread names.
   waiting: WORK_GROUP_PRESENTATION["needs-you"],
   running: RUN_STATUS_PRESENTATION.running,

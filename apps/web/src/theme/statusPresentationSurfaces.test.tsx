@@ -90,7 +90,7 @@ describe("one state, one look on every surface", () => {
       startedAt: new Date(NOW - 60_000).toISOString(),
       now,
     });
-    expect(waiting).toEqual({ tone: "held", glyph: "shield" });
+    expect(waiting).toEqual({ tone: "held", glyph: "needs-you" });
     expect(working).toEqual({ tone: "progress", glyph: "spinner" });
 
     renderSection(

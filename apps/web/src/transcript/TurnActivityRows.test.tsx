@@ -239,6 +239,7 @@ describe("TurnActivityRows", () => {
     );
     const call = screen.getByRole("button", { name: "bash, needs you: permission" });
     expect(call.closest("details")).toHaveAttribute("data-state", "waiting");
+    expect(within(call).getByText("Waiting for you")).toBeVisible();
     expect(container.querySelector(".octant-spinner")).toBeNull();
     expect(container.querySelector(".turn-activity__duration")).toBeNull();
   });

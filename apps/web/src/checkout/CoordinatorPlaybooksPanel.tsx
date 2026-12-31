@@ -34,7 +34,7 @@ const REFRESH_MS = 5_000;
 const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>> = {
   pending: "Not started",
   running: THREAD_STATUS_PRESENTATION.working.label,
-  "waiting-for-person": NEEDS_YOU_PRESENTATION["user-input"].label,
+  "waiting-for-person": NEEDS_YOU_PRESENTATION.label,
   done: "Finished",
   unanswered: "Unanswered",
   failed: THREAD_STATUS_PRESENTATION.failed.label,
@@ -45,7 +45,7 @@ const STEP_STATE_MARKS: Readonly<
   Partial<Record<PlaybookRunStepState["status"], Pick<StatusPresentation, "glyph" | "tone">>>
 > = {
   running: THREAD_STATUS_PRESENTATION.working,
-  "waiting-for-person": NEEDS_YOU_PRESENTATION["user-input"],
+  "waiting-for-person": NEEDS_YOU_PRESENTATION,
   done: THREAD_STATUS_PRESENTATION.unread,
   failed: THREAD_STATUS_PRESENTATION.failed,
 };

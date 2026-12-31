@@ -3,7 +3,7 @@ import {
   ChevronUp,
   CircleCheck,
   CircleDashed,
-  LoaderCircle,
+  StateWorking,
   Plus,
   RefreshCw,
   TriangleAlert,
@@ -526,7 +526,7 @@ const PROVIDERS_SHOWN = 5;
 
 const SUMMARY_ICONS = {
   ready: CircleCheck,
-  checking: LoaderCircle,
+  checking: StateWorking,
   "authority-unavailable": Unplug,
   "none-configured": CircleDashed,
   "action-required": TriangleAlert,

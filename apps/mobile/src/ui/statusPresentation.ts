@@ -145,6 +145,7 @@ export type StillStatusGlyph = Exclude<StatusGlyph, "spinner">;
  * the pull request, and the row says which in a word.
  */
 export const STATUS_GLYPH_ICONS: Readonly<Record<StillStatusGlyph, MobileIconName>> = {
+  "needs-you": "help-circle-outline",
   shield: "shield-outline",
   question: "help-circle-outline",
   alert: "alert-circle-outline",

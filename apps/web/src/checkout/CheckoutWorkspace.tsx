@@ -1603,7 +1603,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const waitingState =
     openAsk === undefined
       ? THREAD_STATUS_PRESENTATION[parkedTurn ? "failed" : "waiting"]
-      : NEEDS_YOU_PRESENTATION[openAsk];
+      : NEEDS_YOU_PRESENTATION;
   const newestMessage = props.controller.conversation.at(-1);
   const waitingLine =
     props.controller.providerRequests.length === 0 &&
@@ -3452,7 +3452,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                             ? waitingState
                             : THREAD_STATUS_PRESENTATION.waiting
                           : message.status === "incomplete" && heldOn !== undefined
-                            ? NEEDS_YOU_PRESENTATION[heldOn]
+                            ? NEEDS_YOU_PRESENTATION
                             : undefined;
                       const workedFor =
                         message.role === "assistant" &&

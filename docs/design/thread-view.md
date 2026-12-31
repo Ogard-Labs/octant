@@ -392,9 +392,9 @@ load, stays plain. In a narrow column a block wraps its long lines; a wider one 
 and keeps the code's shape. The phone follows the same width.
 
 While a card above the composer holds the turn on the person, an
-unfinished call shows the ask's own mark and no running clock, and a Code turn
+unfinished call says **Waiting for you** at its row's end and shows no running clock, and a Code turn
 with no reply yet does not say that it is thinking. The turn's header and the
-title's chip say what is asked, **Input** or **Permission**, also to a person
+title's chip say **Needs you**, also to a person
 who can only read the thread. A call that failed or was stopped still names what it
 ran, as it did while running. An approval Octant Shield
 answered is a line among the calls, not a disclosure: that Octant Shield

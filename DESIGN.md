@@ -180,7 +180,8 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 | Paused            | Stopped before it was finished, with nothing under way                                                              | Neutral     |
 | Failed            | It stopped on an error                                                                                              | Negative    |
 
-- Held is ember, positive is green, negative is red, and in progress and neutral are ink. Work under way is told by a mark that moves (maintainer decision, 2026-12-30). A run adds Queued, Starting, Interrupted, Cancelled, Stopped and Skipped, and a worker adds Idle and In review.
+- **A state's mark is dots**, on a grid of three by three, each state its own pattern (maintainer decision, 2026-12-30). What needs the person is the full square, whatever they are asked for. Work under way is a ring that goes round. What a request asks for, and the state of a pull request or an issue, keep their icons.
+- Held is ember, positive is green, negative is red, and in progress and neutral are ink. A run adds Queued, Starting, Interrupted, Cancelled, Stopped and Skipped, and a worker adds Idle and In review.
 - The word takes the tone's colour only for what waits on the person or went wrong. Elsewhere the glyph carries it. A row under a heading that names the state draws neither (maintainer decision, 2026-12-27).
 - Ember is the held tone and nothing else: never work under way, a changed file or a favourite. A plan that is nearly used up is held, since the person has to choose something else. No card, notice, chip or border is ember (maintainer decisions, 2026-12-07 and 2026-12-08). The one tinted chip is **Needs you** in a thread's header (maintainer decision, 2026-12-27).
 - An empty, waiting or failed page draws its mark in neutral ink, whatever went wrong.
@@ -273,7 +274,7 @@ One family, GitHub's Octicons (maintainer decision, 2026-12-26), drawn only thro
 | Person with a pointer           | The person takes over from an agent                                                |
 | Pencil, pencil on a square      | Edit or rename, New thread                                                         |
 | Gear, sliders                   | Opens Settings, tunes options                                                      |
-| Tick in a circle, ticked rows   | Finished or settled, To-dos                                                        |
+| Ticked rows                     | To-dos                                                                             |
 | Bookmark, box, signpost, target | Saved drafts, skills and plugins, Decisions, Goal                                  |
 
 Provider marks are bundled, licensed artwork. They are never fetched and never emoji. Navigator wears the avatar the person chose.
@@ -385,7 +386,7 @@ For an act that cannot be undone. The title is a question that names the object 
 
 - **StatusMark** is one entry of the [state table](#colour-roles-and-surfaces), the glyph and its word. A feature takes the entry and never picks a glyph or an ink.
 - **OctantStatusChip** says a state where a chip is needed, **OctantBadge** counts or names a kind, and **OctantStatusDot** marks a connection, a server or a filter beside its word. A mark beside its word is hidden from a screen reader, which reads the word.
-- **OctantSpinner** is every "this is running" mark. **OctantKbd** is every key hint, as a cap in a sentence and bare at the end of a row.
+- **OctantSpinner** is every "this is running" mark. Several on the screen go round together. **OctantKbd** is every key hint, as a cap in a sentence and bare at the end of a row.
 
 ### OctantAlert
 

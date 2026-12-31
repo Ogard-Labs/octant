@@ -25,14 +25,14 @@ const permission: SidebarThreadRowState = {
   text: "Needs you: permission",
   word: "Needs you",
   tone: "held",
-  glyph: "shield",
+  glyph: "needs-you",
 };
 const input: SidebarThreadRowState = {
   status: "attention",
   text: "Needs you: input",
   word: "Needs you",
   tone: "held",
-  glyph: "question",
+  glyph: "needs-you",
 };
 const ready: SidebarThreadRowState = {
   status: "unread",
@@ -132,7 +132,7 @@ describe("SidebarThreadRowContent", () => {
       name: "Working",
       state: working,
       activity: "working",
-      glyph: ".octant-spinner, [data-slot='spinner']",
+      glyph: ".octant-spinner",
     },
     { name: "Needs you", state: permission, activity: "attention", glyph: "svg" },
     { name: "Needs you", state: input, activity: "attention", glyph: "svg" },
@@ -174,7 +174,7 @@ describe("SidebarThreadRowContent", () => {
       );
       const main = container.querySelector(".sidebar-navigation__thread-main");
       expect(main).toHaveTextContent(/^Fix the editor return key14m$/);
-      expect(main?.querySelector("svg, .octant-spinner, [data-slot='spinner']")).toBeNull();
+      expect(main?.querySelector("svg, .octant-spinner")).toBeNull();
       const word = container.querySelector(".sidebar-navigation__thread-context")?.lastElementChild;
       expect(word).toHaveClass("sidebar-navigation__thread-word");
       expect(word).toHaveTextContent(new RegExp(`^${name}$`));

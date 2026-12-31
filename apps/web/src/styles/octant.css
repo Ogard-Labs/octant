@@ -2263,9 +2263,10 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   box-shadow: 0 0 0 2px var(--oct-bg);
 }
 
-@keyframes oct-spin {
+/* A strip of eight drawings, one shown at a time. */
+@keyframes oct-dots {
   to {
-    transform: rotate(360deg);
+    transform: translateY(-100%);
   }
 }
 
@@ -2275,8 +2276,16 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
    and never repaints them. */
 
 .octant-spinner {
+  display: inline-block;
   flex: none;
-  animation: oct-spin var(--oct-motion-spin) linear infinite;
+  overflow: hidden;
+  width: 16px;
+  height: 16px;
+}
+.octant-spinner > svg {
+  display: block;
+  max-width: none;
+  animation: oct-dots var(--oct-motion-spin) steps(8) infinite;
 }
 
 /* A chord is set in the interface face, as a native menu sets its
@@ -2367,7 +2376,7 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
 /* Octant's own Reduce motion setting, as the system's below: a spinner turns
    slowly, since a frozen one reads as a hung app, and a live dot holds still,
    since the word beside it already says it is live. */
-html[data-octant-reduced-motion="true"] .octant-spinner {
+html[data-octant-reduced-motion="true"] .octant-spinner > svg {
   animation-duration: var(--oct-motion-crawl);
 }
 
@@ -8080,7 +8089,7 @@ html[data-octant-desktop-window="true"]
      surface that stills all of its own motion (the remote shell and pairing
      set one iteration on everything inside them) would otherwise stop it
      after a single turn. */
-  html .octant-spinner {
+  html .octant-spinner > svg {
     animation-duration: var(--oct-motion-crawl) !important;
     animation-iteration-count: infinite !important;
   }
@@ -8111,7 +8120,7 @@ html[data-octant-reduced-motion="true"] *::after {
   animation-iteration-count: 1;
   transition-duration: 0.01ms;
 }
-html[data-octant-reduced-motion="true"] .octant-spinner {
+html[data-octant-reduced-motion="true"] .octant-spinner > svg {
   animation-duration: var(--oct-motion-crawl);
   animation-iteration-count: infinite;
 }

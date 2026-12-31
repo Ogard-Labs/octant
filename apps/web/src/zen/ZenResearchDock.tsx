@@ -14,7 +14,7 @@ import {
   ArrowRight,
   Minus,
   Globe,
-  LoaderCircle,
+  StateWorking,
   Plus,
   RotateCw,
   ShieldCheck,
@@ -653,7 +653,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
               variant="ghost"
             >
               {state?.loading === true ? (
-                <LoaderCircle aria-hidden="true" size={16} />
+                <StateWorking aria-hidden="true" size={16} />
               ) : (
                 <RotateCw aria-hidden="true" size={16} />
               )}

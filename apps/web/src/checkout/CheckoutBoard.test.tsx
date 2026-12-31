@@ -1492,20 +1492,20 @@ describe("CheckoutBoard", () => {
 
     const working = await screen.findByRole("region", { name: "Working (1)" });
     expect(mark(working)).toHaveAttribute("data-tone", "progress");
-    expect(working.querySelector(".status-mark svg.octant-spinner")).not.toBeNull();
+    expect(working.querySelector(".status-mark .octant-spinner")).not.toBeNull();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "View" }));
     await user.click(await screen.findByRole("button", { name: "All columns" }));
     const needsYou = screen.getByRole("region", { name: "Needs you (0)" });
     expect(mark(needsYou)).toHaveAttribute("data-tone", "held");
-    expect(needsYou.querySelector("svg.octant-icon-circle-help")).not.toBeNull();
+    expect(needsYou.querySelector("svg.octant-icon-state-needs-you")).not.toBeNull();
     const finished = screen.getByRole("region", { name: "Finished (0)" });
     expect(mark(finished)).toHaveAttribute("data-tone", "positive");
-    expect(finished.querySelector("svg.octant-icon-circle-check")).not.toBeNull();
+    expect(finished.querySelector("svg.octant-icon-state-finished")).not.toBeNull();
     const paused = screen.getByRole("region", { name: "Paused (0)" });
     expect(mark(paused)).toHaveAttribute("data-tone", "neutral");
-    expect(paused.querySelector("svg.octant-icon-circle-pause")).not.toBeNull();
+    expect(paused.querySelector("svg.octant-icon-state-paused")).not.toBeNull();
   });
 
   it("opens a draft only from a ready, unfiltered empty board", async () => {

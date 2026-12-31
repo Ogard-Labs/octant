@@ -2379,7 +2379,19 @@ describe("FolderWorkspace", () => {
           {
             transcript: vi.fn(async () => ({
               threadId,
-              turns: [folderTurn({ status: "running" })],
+              turns: [
+                folderTurn({
+                  status: "running",
+                  toolSteps: [
+                    {
+                      stepId: "55555555-5555-4555-8555-555555555501",
+                      sequence: 1,
+                      toolName: "Write",
+                      state: "running",
+                    },
+                  ],
+                }),
+              ],
               liveCursor: 0,
             })),
             cancelFirstTurn: vi.fn(),
@@ -2388,9 +2400,10 @@ describe("FolderWorkspace", () => {
       />,
     );
     const transcript = within(await screen.findByRole("log"));
-    // The shield of a permission, not the question mark of the one behind it.
-    const status = (await transcript.findByText("Needs you")).closest('[role="status"]');
-    expect(status?.querySelector("svg.octant-icon-shield")).not.toBeNull();
+    // The permission on the card, not the question behind it.
+    expect(
+      await transcript.findByRole("button", { name: "Write, needs you: permission" }),
+    ).toBeInTheDocument();
   });
 
   it("disables Stop turn for a running turn from another thread", async () => {

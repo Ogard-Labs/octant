@@ -2,7 +2,7 @@ import { useContext, useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 import { SubagentStatusIcon, subagentStatusWord } from "./subagentStatus";
-import { buildSubagentRows, type SubagentRow } from "./subagentRows";
+import { buildSubagentRows, subagentWaitsOnPerson, type SubagentRow } from "./subagentRows";
 import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "./threadSubagents";
 import "./thread-info-subagents.css";
 
@@ -72,7 +72,10 @@ function SubagentInfoRow(props: {
   const label = `${row.task}, ${subagentStatusWord(row.lifecycleStatus)}`;
   const content = (
     <>
-      <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
+      <SubagentStatusIcon
+        asksPerson={subagentWaitsOnPerson(row)}
+        lifecycleStatus={row.lifecycleStatus}
+      />
       <span className="thread-info-subagents__task">{row.task}</span>
       <span className="thread-info__value">{row.model}</span>
     </>

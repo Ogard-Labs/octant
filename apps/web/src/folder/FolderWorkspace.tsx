@@ -917,7 +917,7 @@ function folderTurnHeld(
     return THREAD_STATUS_PRESENTATION.limited;
   }
   return heldOn !== undefined && turnHeaderOutcome(turn) === "running"
-    ? NEEDS_YOU_PRESENTATION[heldOn]
+    ? NEEDS_YOU_PRESENTATION
     : undefined;
 }
 

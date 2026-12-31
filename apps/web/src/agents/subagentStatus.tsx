@@ -2,7 +2,7 @@ import {
   RUN_STATUS_PRESENTATION,
   type RunPresentationState,
 } from "@octant/theme/work-presentation";
-import type { StatusPresentation } from "@octant/theme/status-presentation";
+import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { StatusMark } from "../ui/StatusMark";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 
@@ -41,15 +41,21 @@ function isRunPresentationState(status: string): status is RunPresentationState 
 const UNKNOWN_RUN: Pick<StatusPresentation, "glyph" | "tone"> = { glyph: "dot", tone: "neutral" };
 
 /** A subagent's state from the shared table, always drawn beside its word. */
-export function SubagentStatusIcon(props: { readonly lifecycleStatus: string }) {
+export function SubagentStatusIcon(props: {
+  readonly lifecycleStatus: string;
+  /** It waits until the person acts, so it wears the mark of everything that needs them. */
+  readonly asksPerson?: boolean;
+}) {
   const { lifecycleStatus } = props;
   return (
     <StatusMark
       className="subagent-status-icon"
       state={
-        isRunPresentationState(lifecycleStatus)
-          ? RUN_STATUS_PRESENTATION[lifecycleStatus]
-          : UNKNOWN_RUN
+        props.asksPerson === true
+          ? NEEDS_YOU_PRESENTATION
+          : isRunPresentationState(lifecycleStatus)
+            ? RUN_STATUS_PRESENTATION[lifecycleStatus]
+            : UNKNOWN_RUN
       }
     />
   );

@@ -650,7 +650,7 @@ describe("SplitWorkspace", () => {
       expect(chip).toHaveAttribute("data-tone", "held");
       expect(screen.queryByText("Working")).not.toBeInTheDocument();
       // The chip states the wait; it has no spinner to suggest work is going on.
-      expect(chip.querySelector("svg.octant-spinner")).toBeNull();
+      expect(chip.querySelector(".octant-spinner")).toBeNull();
       expect(chip.querySelector("svg")).not.toBeNull();
 
       rerender(

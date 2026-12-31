@@ -1,11 +1,4 @@
-import {
-  Compass,
-  LoaderCircle,
-  RefreshCw,
-  TriangleAlert,
-  Unplug,
-  type IconComponent,
-} from "../icons";
+import { Compass, RefreshCw, TriangleAlert, Unplug, type IconComponent } from "../icons";
 import { useId, type ReactNode } from "react";
 import {
   Empty,
@@ -31,9 +24,9 @@ export {
 
 export type OctantEmptyState = "disconnected" | "loading" | "neutral" | "warning";
 
-const stateIcons: Record<OctantEmptyState, IconComponent> = {
+/** A loading state draws the spinner instead. */
+const stateIcons: Record<Exclude<OctantEmptyState, "loading">, IconComponent> = {
   disconnected: Unplug,
-  loading: LoaderCircle,
   neutral: Compass,
   warning: TriangleAlert,
 };
@@ -135,7 +128,7 @@ function CardEmpty({
 }
 
 function StateEmpty(props: OctantEmptyStateProps) {
-  const StateIcon = stateIcons[props.state];
+  const StateIcon = props.state === "loading" ? undefined : stateIcons[props.state];
   return (
     <Empty
       // The card's edge is an outline, and a state has no card. The stylesheet
@@ -149,7 +142,7 @@ function StateEmpty(props: OctantEmptyStateProps) {
           triangle on a screen whose glyph and title already say what is wrong
           reads as an alarm it is not. */}
       <EmptyMedia>
-        {props.state === "loading" ? <OctantSpinner /> : <StateIcon aria-hidden="true" size={16} />}
+        {StateIcon === undefined ? <OctantSpinner /> : <StateIcon aria-hidden="true" size={16} />}
       </EmptyMedia>
       <EmptyHeader>
         {props.eyebrow === undefined ? null : <EmptyEyebrow>{props.eyebrow}</EmptyEyebrow>}

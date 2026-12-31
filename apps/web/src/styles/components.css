@@ -1518,21 +1518,22 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-variant-numeric: tabular-nums;
 }
 
-/* A call that runs, waits or failed says so in the mark's place; one that is
-   done keeps its own mark, and its state is spoken. */
-.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"])
+/* A call that runs or failed says so in the mark's place. One that is done
+   keeps its own mark, and so does one that waits for the person, which says it
+   in words at the row's end; the state of both is spoken. */
+.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"], [data-state="waiting"])
   > summary
   > .turn-activity__kind-icon {
   display: none;
 }
 
-.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"])
+.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"], [data-state="waiting"])
   > summary
   > .turn-activity__status {
   order: -1;
 }
 
-.turn-activity__disclosure[data-kind="tool"][data-state="completed"]
+.turn-activity__disclosure[data-kind="tool"]:is([data-state="completed"], [data-state="waiting"])
   > summary
   > .turn-activity__status {
   position: absolute;
@@ -1609,8 +1610,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   color: var(--oct-danger-fg);
 }
 
-.turn-activity__disclosure[data-state="waiting"] .turn-activity__status-icon {
-  color: var(--octant-warning-text);
+.turn-activity__held {
+  flex: none;
 }
 
 /* The journaled summary, expanded: detail-size mono on a surface set into

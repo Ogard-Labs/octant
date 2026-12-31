@@ -12,7 +12,7 @@ export function liveStepLine(step: ThreadLiveStep): {
   if (step.kind === "waiting") {
     return {
       kind: "status",
-      text: NEEDS_YOU_PRESENTATION[step.reason === "approval" ? "approval" : "user-input"].label,
+      text: NEEDS_YOU_PRESENTATION.label,
     };
   }
   return {

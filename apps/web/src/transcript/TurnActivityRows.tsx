@@ -66,11 +66,15 @@ import {
   toolCallDenied,
   toolCallStopped,
 } from "@octant/domain/turn-outcome-words";
-import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
+import {
+  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
+  type AskPresentationState,
+} from "@octant/theme/status-presentation";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
+import { StateWord } from "../ui/StatusMark";
 import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
@@ -1128,6 +1132,9 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
   );
 }
 
+/** A call that cannot go on before the person has answered. */
+const HELD_CALL = { ...NEEDS_YOU_PRESENTATION, label: "Waiting for you" };
+
 function ActivityDisclosure(props: {
   readonly row: DisclosureRow;
   readonly turnStartedAt?: string | undefined;
@@ -1146,16 +1153,15 @@ function ActivityDisclosure(props: {
   readonly heldOn: AskPresentationState | undefined;
 }) {
   const { row } = props;
-  // A call held on the person's answer waits with the turn: the mark of what
-  // is asked, not a spinner beside a running timer.
+  // A call held on the person's answer waits with the turn: it says so at the
+  // row's end, with no spinner and no running timer.
   const held =
     props.heldOn !== undefined &&
     row.kind === "tool" &&
     (row.state === "started" || row.state === "running")
       ? ASK_PRESENTATION[props.heldOn]
       : undefined;
-  const stateIcon =
-    held === undefined ? outcomeIcon(row, props.settled) : STATUS_GLYPH_ICONS[held.glyph];
+  const stateIcon = held === undefined ? outcomeIcon(row, props.settled) : undefined;
   const KindIcon = rowKindIcon(row);
   // The original tool name determines grouping, counts and which argument
   // becomes the preview. Only its label may be replaced.
@@ -1226,6 +1232,9 @@ function ActivityDisclosure(props: {
           (row.durationMs !== undefined || stoppedTool(row) || deniedTool(row)) ? (
           <span className="turn-activity__duration">{callTimingLine(row)}</span>
         ) : null}
+        {held === undefined ? null : (
+          <StateWord className="turn-activity__held" state={HELD_CALL} />
+        )}
         {/* One reserved slot, so a row that finishes changes its mark and
             nothing beside it moves. The word is for assistive technology. */}
         <span className="turn-activity__status">

@@ -106,7 +106,7 @@ export const ADAPTER_ROOTS: Readonly<Record<string, AdapterRoot>> = {
   OctantKbd: { selector: "kbd.octant-kbd" },
   OctantSeparator: { selector: '[data-slot="separator"]' },
   OctantSeparatorWithLabel: { selector: '[data-slot="separator-label"]' },
-  OctantSpinner: { selector: "svg.octant-spinner" },
+  OctantSpinner: { selector: ".octant-spinner" },
   OctantStatusDot: { selector: ".octant-status-dot" },
   OctantSlider: { selector: '[data-slot="slider"]' },
   OctantSwitch: { selector: '[data-slot="switch"]' },

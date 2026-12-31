@@ -61,7 +61,7 @@ export function AgentListRow(props: {
     .join(", ");
   const content = (
     <>
-      <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
+      <SubagentStatusIcon asksPerson={asksPerson} lifecycleStatus={row.lifecycleStatus} />
       <span className="agent-list-row__name">{name}</span>
       <span className="agent-list-row__time">{ran}</span>
       <span className="agent-list-row__under">

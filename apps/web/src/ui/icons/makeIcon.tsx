@@ -1,4 +1,5 @@
 import { forwardRef, type ReactNode, type RefAttributes, type SVGAttributes } from "react";
+import { dotPaths } from "./dots";
 
 /**
  * The sizes an icon is shown at. 16 is what every control draws, the rail's
@@ -17,11 +18,14 @@ export type IconSize = 12 | 16 | 24;
 export type IconWeight = "regular" | "fill";
 
 /**
- * One drawing on its own square box: solid shapes, 1.5-unit lines, or both. A
- * drawing is data, so the first load holds the path and no code for it.
+ * One drawing on its own square box: solid shapes, 1.5-unit lines, or both, or
+ * the nine dots of a state's mark. A drawing is data, so the first load holds
+ * the path and no code for it.
  */
 export interface IconDrawing {
   readonly box: IconSize;
+  /** Three rows of three dots, as `dotPaths` reads them. */
+  readonly dots?: string;
   readonly fill?: string;
   /** The solid shapes' holes follow the even-odd rule instead of the winding. */
   readonly evenOdd?: true;
@@ -126,6 +130,7 @@ export function makeIcon<S extends IconSize>(
         {drawing.fill === undefined ? null : (
           <path d={drawing.fill} fillRule={drawing.evenOdd === true ? "evenodd" : undefined} />
         )}
+        {drawing.dots === undefined ? null : dotPaths([drawing.dots], drawing.box)}
         {drawing.line === undefined ? null : (
           <path
             d={drawing.line}

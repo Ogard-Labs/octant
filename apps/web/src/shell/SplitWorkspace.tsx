@@ -511,7 +511,7 @@ function threadState(
   const thread = String(entry.threadId);
   if (props.runningThreadIds?.has(thread) === true) return THREAD_STATUS_PRESENTATION.working;
   const ask = props.waitingThreadAsks?.get(thread);
-  return ask === undefined ? undefined : NEEDS_YOU_PRESENTATION[ask];
+  return ask === undefined ? undefined : NEEDS_YOU_PRESENTATION;
 }
 
 const threadTab = { name: "thread", icon: MessageCircle };

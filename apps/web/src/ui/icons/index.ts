@@ -201,9 +201,9 @@ import {
   bot24,
   braces16,
   chevronsUpDown16,
-  columnsTwo16,
   circlePause12,
   circlePause16,
+  columnsTwo16,
   compass16,
   fileText16,
   folderOpen16,
@@ -215,7 +215,6 @@ import {
   images24,
   keyboard16,
   listTree16,
-  loader16,
   mic16,
   move16,
   navigatorBot16,
@@ -230,6 +229,15 @@ import {
   save16,
   slash16,
   squareDashed16,
+  stateFailed16,
+  stateFinished16,
+  stateIdle16,
+  stateLater16,
+  stateLimited16,
+  stateNeedsYou16,
+  statePaused16,
+  stateWaiting16,
+  stateWorking16,
   tablet16,
   truck16,
   volumeLow16,
@@ -407,7 +415,6 @@ export const ListChecks = /* @__PURE__ */ makeIcon("list-checks", { 16: checklis
 export const ListCollapse = /* @__PURE__ */ makeIcon("list-collapse", { 16: foldUp16 });
 export const ListTodo = /* @__PURE__ */ makeIcon("list-todo", { 16: checkbox16 });
 export const ListTree = /* @__PURE__ */ makeIcon("list-tree", { 16: listTree16 });
-export const LoaderCircle = /* @__PURE__ */ makeIcon("loader-circle", { 16: loader16 });
 export const Lock = /* @__PURE__ */ makeIcon("lock", { 12: lock16, 16: lock16 });
 export const LogOut = /* @__PURE__ */ makeIcon("log-out", { 16: signOut16 });
 export const Mail = /* @__PURE__ */ makeIcon("mail", { 16: mail16 });
@@ -507,6 +514,15 @@ export const SquareKanban = /* @__PURE__ */ makeIcon("square-kanban", {
 });
 export const SquarePen = /* @__PURE__ */ makeIcon("square-pen", { 16: compose16 });
 export const Star = /* @__PURE__ */ makeIcon("star", { 16: star16 }, { 16: starFill16 });
+export const StateFailed = /* @__PURE__ */ makeIcon("state-failed", { 16: stateFailed16 });
+export const StateFinished = /* @__PURE__ */ makeIcon("state-finished", { 16: stateFinished16 });
+export const StateIdle = /* @__PURE__ */ makeIcon("state-idle", { 16: stateIdle16 });
+export const StateLater = /* @__PURE__ */ makeIcon("state-later", { 16: stateLater16 });
+export const StateLimited = /* @__PURE__ */ makeIcon("state-limited", { 16: stateLimited16 });
+export const StateNeedsYou = /* @__PURE__ */ makeIcon("state-needs-you", { 16: stateNeedsYou16 });
+export const StatePaused = /* @__PURE__ */ makeIcon("state-paused", { 16: statePaused16 });
+export const StateWaiting = /* @__PURE__ */ makeIcon("state-waiting", { 16: stateWaiting16 });
+export const StateWorking = /* @__PURE__ */ makeIcon("state-working", { 16: stateWorking16 });
 export const Stop = /* @__PURE__ */ makeIcon("stop", { 16: square16 }, { 16: squareFill16 });
 export const Tablet = /* @__PURE__ */ makeIcon("tablet", { 16: tablet16 });
 // A person taking the page, the screen or the thread from an agent.

@@ -477,7 +477,7 @@ describe("Pinned threads on Home", () => {
     const asks = within(section).getByRole("img", { name: "Needs you" });
     expect(asks).toBeVisible();
     expect(asks).toHaveAttribute("data-tone", "held");
-    expect(asks).toHaveAttribute("data-glyph", "shield");
+    expect(asks).toHaveAttribute("data-glyph", "needs-you");
     const working = within(section).getByRole("img", { name: "Working" });
     expect(working).toBeVisible();
     expect(working).toHaveAttribute("data-tone", "progress");

@@ -278,7 +278,7 @@ describe("FolderBoard", () => {
     expect(
       screen
         .getByRole("region", { name: "Working (2)" })
-        .querySelector(".status-mark svg.octant-spinner"),
+        .querySelector(".status-mark .octant-spinner"),
     ).not.toBeNull();
   });
 

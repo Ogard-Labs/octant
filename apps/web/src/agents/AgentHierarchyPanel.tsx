@@ -522,7 +522,10 @@ function CompareGroup(props: {
                 </span>
                 <span className="agent-hierarchy__meta">{member.model}</span>
                 <span className="agent-hierarchy__compare-state">
-                  <SubagentStatusIcon lifecycleStatus={member.lifecycleStatus} />
+                  <SubagentStatusIcon
+                    asksPerson={subagentWaitsOnPerson(member)}
+                    lifecycleStatus={member.lifecycleStatus}
+                  />
                   <span>{subagentStatusWord(member.lifecycleStatus)}</span>
                 </span>
                 <span className="agent-hierarchy__meta">{durationFact(member, now)}</span>

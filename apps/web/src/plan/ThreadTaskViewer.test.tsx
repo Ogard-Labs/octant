@@ -154,10 +154,10 @@ describe("ThreadTaskViewer", () => {
     const { container, rerender } = render(
       <ThreadTaskViewer turnRunning controller={controller()} />,
     );
-    expect(container.querySelector("svg.octant-icon-loader-circle")).not.toBeNull();
+    expect(container.querySelector("svg.octant-icon-state-working")).not.toBeNull();
 
     rerender(<ThreadTaskViewer turnRunning={false} controller={controller()} />);
-    expect(container.querySelector("svg.octant-icon-loader-circle")).toBeNull();
+    expect(container.querySelector("svg.octant-icon-state-working")).toBeNull();
     expect(screen.getByRole("button", { name: /^Show task progress/ })).toHaveTextContent(
       "Step 2 / 3",
     );

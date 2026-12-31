@@ -223,7 +223,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
       text: "Needs you: input",
       word: "Needs you",
       tone: "held",
-      glyph: "question",
+      glyph: "needs-you",
     },
   },
   {
@@ -257,7 +257,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
       text: "Needs you: permission",
       word: "Needs you",
       tone: "held",
-      glyph: "shield",
+      glyph: "needs-you",
     },
   },
   {

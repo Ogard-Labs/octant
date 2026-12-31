@@ -958,7 +958,7 @@ describe("the workflow run list", () => {
   it("names what a waiting run waits for", () => {
     const state = (waiting: Parameters<typeof workflowRunState>[0]["waiting"]) =>
       workflowRunState(workflowRunSummaryFixture(waiting === undefined ? {} : { waiting }), none);
-    expect(state({ on: "question" })).toEqual({ state: NEEDS_YOU_PRESENTATION["user-input"] });
+    expect(state({ on: "question" })).toEqual({ state: NEEDS_YOU_PRESENTATION });
     expect(state({ on: "command" })).toEqual({
       state: RUN_STATUS_PRESENTATION.running,
       note: "on a command",

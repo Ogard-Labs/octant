@@ -19,7 +19,7 @@ import { threadStatusCount } from "../projects/threadRowState";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { useThreadTaskList } from "../transcript/threadTaskLists";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import { Shield } from "../ui/icons";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { WorkPill } from "./WorkPill";
 import type { ActiveWorkersProps } from "./WorkPillLists";
 
@@ -88,7 +88,7 @@ function WorkersPill(props: {
   return (
     <WorkPill
       detail={asks === undefined ? undefined : `· ${asks}`}
-      glyph={waiting > 0 ? <Shield aria-hidden="true" size={16} /> : <OctantSpinner />}
+      glyph={<StatusGlyph glyph={waiting > 0 ? "needs-you" : "spinner"} size={16} />}
       onOpenChange={setOpen}
       open={open}
       openLabel={`${title}${asks === undefined ? " working" : `, ${asks}`}. Show ${workers.length === 1 ? "it" : "them"}`}
@@ -135,7 +135,7 @@ function AgentsPill() {
     undefined,
   );
   if (!shown || first === undefined) return null;
-  // Only a wait that ends when the person acts is worth the shield; an agent
+  // Only a wait that ends when the person acts wears the ember mark; an agent
   // that waits for room starts by itself, so it is said and nothing more.
   const asking = working.filter(subagentWaitsOnPerson).length;
   const waiting = working.filter((row) => row.lifecycleStatus === "waiting").length;
@@ -144,7 +144,7 @@ function AgentsPill() {
   return (
     <WorkPill
       detail={waiting > 0 ? `${String(waiting)} waiting` : time === "" ? undefined : `· ${time}`}
-      glyph={asking > 0 ? <Shield aria-hidden="true" size={16} /> : <OctantSpinner />}
+      glyph={<StatusGlyph glyph={asking > 0 ? "needs-you" : "spinner"} size={16} />}
       onOpenChange={setOpen}
       open={open}
       openLabel={`${title} working. Show ${working.length === 1 ? "it" : "them"}`}

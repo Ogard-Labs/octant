@@ -32,22 +32,19 @@ describe("TurnHeader", () => {
     },
   );
 
-  it.each(["approval", "user-input"] as const)(
-    "says a turn held on an %s needs you, and draws no live line",
-    (ask) => {
-      const at = { held: NEEDS_YOU_PRESENTATION[ask], startedAt: "2026-01-02T03:04:05.000Z" };
-      const { container } = render(
-        <>
-          <TurnHeader outcome="running" {...at} />
-          <TurnLiveLine outcome="running" {...at} />
-        </>,
-      );
-      expect(screen.getByRole("status")).toHaveTextContent("Needs you");
-      expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
-      expect(screen.queryByText("Working")).not.toBeInTheDocument();
-      expect(container.querySelector(".octant-spinner")).toBeNull();
-    },
-  );
+  it("says a turn held on the person's answer needs them, and draws no live line", () => {
+    const at = { held: NEEDS_YOU_PRESENTATION, startedAt: "2026-01-02T03:04:05.000Z" };
+    const { container } = render(
+      <>
+        <TurnHeader outcome="running" {...at} />
+        <TurnLiveLine outcome="running" {...at} />
+      </>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Needs you");
+    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    expect(container.querySelector(".octant-spinner")).toBeNull();
+  });
 
   describe("a running turn", () => {
     const startedAt = "2026-01-02T03:04:05.000Z";
@@ -176,11 +173,7 @@ describe("TurnHeader", () => {
         unmount();
       }
       const { container } = render(
-        <TurnLiveLine
-          held={NEEDS_YOU_PRESENTATION["user-input"]}
-          outcome="running"
-          startedAt={startedAt}
-        />,
+        <TurnLiveLine held={NEEDS_YOU_PRESENTATION} outcome="running" startedAt={startedAt} />,
       );
       expect(container).toBeEmptyDOMElement();
     });

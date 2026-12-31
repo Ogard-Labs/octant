@@ -1990,7 +1990,7 @@ html[data-octant-density="compact"]
 .sidebar-navigation__thread-state-word {
   display: inline-flex;
   align-items: center;
-  gap: var(--oct-icon-gap);
+  gap: var(--oct-space-1);
 }
 
 .sidebar-navigation__thread-state-time {
@@ -2005,7 +2005,7 @@ html[data-octant-density="compact"]
   font-weight: var(--oct-weight-medium);
 }
 
-/* A running turn's word takes its mark's blue at the line's own weight, so what
+/* A running turn's word takes its mark's ink at the line's own weight, so what
    is under way is found by its colour without speaking up like an ask. */
 .sidebar-navigation__thread-state-word[data-activity="working"],
 .sidebar-navigation__thread-state-word[data-activity="working"]

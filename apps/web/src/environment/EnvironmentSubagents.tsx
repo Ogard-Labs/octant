@@ -12,6 +12,7 @@ import {
   buildSubagentRows,
   isActiveSubagentRow,
   subagentRunTime,
+  subagentWaitsOnPerson,
   type SubagentRow,
 } from "../agents/subagentRows";
 import { SubagentProviderMark, useSubagentProviders } from "../agents/subagentProviders";
@@ -202,7 +203,10 @@ export function AgentRow(props: {
           size={16}
         />
       ) : (
-        <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
+        <SubagentStatusIcon
+          asksPerson={subagentWaitsOnPerson(row)}
+          lifecycleStatus={row.lifecycleStatus}
+        />
       )}
       <span className="environment-subagents__task">{row.task}</span>
       <span className="environment-subagents__state">

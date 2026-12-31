@@ -761,7 +761,7 @@ function threadState({ card, thread }: ThreadRowModel): ThreadStateReading | und
   if (thread !== undefined && (group === "needs-you" || group === "waiting")) return undefined;
   switch (card.statusReason) {
     case "decision-pending":
-      return { shown: NEEDS_YOU_PRESENTATION["user-input"], counted: "needs-you" };
+      return { shown: NEEDS_YOU_PRESENTATION, counted: "needs-you" };
     case "awaiting-input":
       return { shown, counted: "needs-you" };
     case "interrupted":

@@ -3280,20 +3280,29 @@ describe("CheckoutWorkspace", () => {
           conversation: [
             {
               id: "reply",
+              operationId: "turn-1" as never,
               role: "assistant",
               text: "Checking the tests.",
               status: "incomplete",
               startedAt: "2026-07-22T10:00:00.000Z",
             },
           ],
+          turnActivity: new Map([
+            [
+              "turn-1",
+              {
+                reasoning: "",
+                rows: [{ kind: "tool", id: "call-7", toolName: "Bash", state: "running" }],
+              },
+            ],
+          ]),
         })}
         threadId={threadId}
       />,
     );
     expect(screen.getByRole("group", { name: "Provider approval" })).toBeVisible();
-    const reply = within(screen.getByRole("article", { name: "Assistant message" }));
-    // The shield of a permission, not the question mark of the one behind it.
-    expect(reply.getByRole("status").querySelector("svg.octant-icon-shield")).not.toBeNull();
+    // The permission on the card, not the question behind it.
+    expect(screen.getByRole("button", { name: "Bash, needs you: permission" })).toBeInTheDocument();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {

@@ -19,16 +19,9 @@ const STATE: Readonly<
   Record<PairedComputerThreadPayload["state"], StatusPresentation | undefined>
 > = {
   working: THREAD_STATUS_PRESENTATION.working,
-  "needs-you": NEEDS_YOU_PRESENTATION["user-input"],
+  "needs-you": NEEDS_YOU_PRESENTATION,
   idle: undefined,
 };
-
-/** A thread that needs the person wears the glyph of what it asks, where its computer names it. */
-function stateOf(payload: PairedComputerThreadPayload): StatusPresentation | undefined {
-  return payload.state === "needs-you" && payload.awaitingKind !== undefined
-    ? NEEDS_YOU_PRESENTATION[payload.awaitingKind]
-    : STATE[payload.state];
-}
 
 /** What a folded computer still says about its threads, the ones that need the person first. */
 const FOLDED_STATES = ["needs-you", "working"] as const;
@@ -103,7 +96,7 @@ export function PairedComputersSidebarGroup(props: {
               id={listId}
             >
               {threads.map((item) => {
-                const state = stateOf(item.payload);
+                const state = STATE[item.payload.state];
                 return (
                   <li key={item.payload.threadId}>
                     <OctantButton

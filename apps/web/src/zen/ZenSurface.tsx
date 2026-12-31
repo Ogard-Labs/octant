@@ -1384,7 +1384,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     title={
                       asks === undefined
                         ? undefined
-                        : `${NEEDS_YOU_PRESENTATION[asks].label}: ${ASK_PRESENTATION[asks].label.toLowerCase()}`
+                        : `${NEEDS_YOU_PRESENTATION.label}: ${ASK_PRESENTATION[asks].label.toLowerCase()}`
                     }
                   >
                     {asks === undefined ? (
@@ -1392,7 +1392,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                         {readableModelId(threadCard.entry.modelId)}
                       </span>
                     ) : (
-                      <StateWord state={NEEDS_YOU_PRESENTATION[asks]} />
+                      <StateWord state={NEEDS_YOU_PRESENTATION} />
                     )}
                     {threadAt === undefined ? null : (
                       <time dateTime={threadAt}>{threadAgeAgo(threadAt)}</time>
