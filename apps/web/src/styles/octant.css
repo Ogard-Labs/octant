@@ -4930,6 +4930,12 @@ html[data-octant-reduced-motion="true"]
     transform: none;
   }
 }
+/* Send and Stop are their fill, which forced colours drop. */
+@media (forced-colors: active) {
+  .composer-field__actions button:is([data-variant="default"], [data-variant="ink"]) {
+    border: 1px solid;
+  }
+}
 /* The plus is a menu's trigger, which names no size: it is the one thing here. */
 .composer-field__attach :is(button, [role="button"]),
 .composer-field__actions button[data-size="icon"] {

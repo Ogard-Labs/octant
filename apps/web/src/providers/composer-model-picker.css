@@ -226,6 +226,13 @@
   font-weight: var(--oct-weight-medium);
 }
 
+/* Its clear border would box every row, and the chosen one is told by a line. */
+@media (forced-colors: active) {
+  .composer-model-picker__rail-item {
+    border-color: Canvas;
+  }
+}
+
 .composer-model-picker__rail-item--active > .composer-model-picker__mark {
   color: inherit;
 }

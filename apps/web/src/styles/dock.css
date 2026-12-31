@@ -2099,6 +2099,17 @@
     pointer-events: none;
   }
 }
+/* A clear border is drawn in forced colours: the title's and the bar's ran a
+   second line inside the dialog's own. */
+@media (forced-colors: active) {
+  :is(.octant-dialog__popup, .octant-sheet__popup) .octant-dialog__header {
+    border-color: Canvas;
+  }
+  :is(.octant-dialog__popup, .octant-sheet__popup) .octant-dialog__actions {
+    border-inline-color: Canvas;
+    border-block-end-color: Canvas;
+  }
+}
 
 /* The close mark keeps the title's line at the title's height and its glyph
    on the content's trailing edge, so a dialog with one has its title where

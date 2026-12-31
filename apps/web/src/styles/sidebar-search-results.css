@@ -97,6 +97,14 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oct-fg) 50%, transparent);
 }
 
+/* Forced colours drop the fill: the keyboard's row has the shared highlight. */
+@media (forced-colors: active) {
+  .sidebar-search-result[data-open="true"]:not([data-active="true"]) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
 /* One line cut at its end, as the list's rows cut a title: wrapped to two, a
    result stood three lines where its neighbours stood two. It is the List
    row's title (15px medium), so the same thread reads one way in the list

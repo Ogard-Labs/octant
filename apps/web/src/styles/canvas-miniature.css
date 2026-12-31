@@ -139,6 +139,25 @@
   border: 2px solid var(--octant-accent);
 }
 
+@media (forced-colors: active) {
+  /* A look is shown in its own colours: they are what a person chooses. Its
+     edge and the ring of the chosen one stay the system's. */
+  .look-picture {
+    forced-color-adjust: none;
+  }
+  :is(.picture-tile__picture, .look-picture)::after {
+    position: absolute;
+    inset: 0;
+    border: 1px solid CanvasText;
+    border-radius: inherit;
+    content: "";
+  }
+  .picture-tile:is([aria-checked="true"], [aria-pressed="true"])
+    > :is(.picture-tile__picture, .look-picture)::after {
+    border: 2px solid Highlight;
+  }
+}
+
 .picture-tile__words {
   display: flex;
   flex-direction: column;

@@ -205,19 +205,26 @@ describe("the visual language", () => {
 
   it("outlines a chosen tab, page, row or choice in forced colours, where its fill is dropped", () => {
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
-    const chosen = [...components.matchAll(/\n {2}([^{}]+?)\{([^{}]*)\}/g)].find((match) =>
-      /outline:\s*2px solid Highlight;/.test(match[2] ?? ""),
-    );
+    const chosen =
+      /\n {2}html:root\s*:is\(([^{}]+?)\) \{\s*outline: 2px solid Highlight;([\s\S]*?)\n {2}\}/.exec(
+        components,
+      );
     const selectors = (chosen?.[1] ?? "").replace(/\s+/g, " ");
     for (const state of [
       '[aria-current]:not([aria-current="false"])',
       '[role="tab"][aria-selected="true"]',
       '[data-slot="toggle-group-item"][data-pressed]',
       '[data-slot="radio-group-item"][data-checked]',
+      '[data-slot="listbox-option"][data-active="true"]',
+      '.composer-model-picker__row[data-selected="true"]',
       ".oct-menu-option[data-highlighted]",
     ]) {
       expect(selectors, `${state} is outlined in forced colours`).toContain(state);
     }
+    // The root's weight is what holds the line on a row that has the focus: the
+    // rule that hides a pointer's focus edge outweighs an attribute alone. And
+    // the keyboard on what is chosen is still told from the choice.
+    expect(chosen?.[2]).toMatch(/&:focus-visible[^{]*\{\s*outline: 5px double Highlight;/);
     // The rule stands inside the forced-colours block and nowhere else.
     const before = components.slice(0, chosen?.index ?? 0);
     expect(before.lastIndexOf("@media (forced-colors: active)")).toBeGreaterThan(
@@ -229,6 +236,19 @@ describe("the visual language", () => {
     ] as const) {
       expect(readFileSync(join(webRoot, file), "utf8")).toContain(`data-slot="${slot}"`);
     }
+  });
+
+  it("keeps an icon, a hit and a dialog's one edge readable in forced colours", () => {
+    const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
+    // A drawing keeps the ink it names in this mode, so an icon takes its words'.
+    expect(components).toMatch(
+      /@media \(forced-colors: active\) \{[\s\S]*svg\[class\*="octant-icon-"\] \{\s*color: inherit !important;/,
+    );
+    expect(components).toMatch(/ {2}mark \{\s*background-color: Mark;\s*color: MarkText;/);
+    // The clear border of a dialog's title and of its answers' bar is drawn here.
+    expect(readFileSync(join(webRoot, "styles/dock.css"), "utf8")).toMatch(
+      /@media \(forced-colors: active\) \{[^@]*\.octant-dialog__header \{\s*border-color: Canvas;[^@]*\.octant-dialog__actions \{\s*border-inline-color: Canvas;\s*border-block-end-color: Canvas;/,
+    );
   });
 
   it("keeps every edge a surface needs when forced colours drop the shadows, and the strong line under increased contrast", () => {
@@ -727,7 +747,10 @@ describe("the visual language", () => {
     // but may not suppress it, colour it, or draw a second ring of its own.
     for (const file of cssFiles(webRoot)) {
       if (file.endsWith(join("styles", "octant.css"))) continue;
-      const source = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      // A line that steps aside for the focus edge says so, and is not one.
+      const source = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replaceAll(":not(:focus-visible)", "");
       for (const block of source.matchAll(/([^{}]*):focus-visible[^{}]*\{([^}]*)\}/g)) {
         const where = `${relative(webRoot, file)} on ${block[1]?.trim() ?? ""}`;
         // A hidden file input has no box to edge, so its tile wears the shared

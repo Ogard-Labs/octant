@@ -304,6 +304,12 @@ decision card paint are independent of this setting.
   the row under the pointer a lighter wash.
 - Forced colours drops every shadow, so a popup, card or chip takes a 1px
   system-colour border there; increased contrast takes the strong border.
+- A wash alone does not tell what is chosen in either mode. A chosen row, tab,
+  choice or tool, and the menu row in hand, takes a line: 2px of the system's
+  highlight colour in forced colours, 1px of the muted ink in increased
+  contrast. Keyboard focus is drawn apart from it.
+- In forced colours an icon takes its button's ink. A picture of a theme, a
+  scene or an artifact's look keeps its own colours, since they are what it shows.
 
 ### Density
 
