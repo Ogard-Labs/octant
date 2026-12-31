@@ -68,7 +68,7 @@ describe("ProjectMemoryProposalPrompt", () => {
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Decline", "ghost"],
-      ["Save to memory", "solid"],
+      ["Save to memory", "ask"],
     ]);
     expect(fake.decideMemoryProposal).not.toHaveBeenCalled();
 

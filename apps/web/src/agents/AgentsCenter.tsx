@@ -149,7 +149,9 @@ export function AgentsCenter(props: AgentsCenterProps) {
     const list = body.current;
     if (!(target instanceof HTMLElement) || list === null || list.closest("[hidden]") !== null)
       return;
-    if (target !== document.body && !list.contains(target)) return;
+    // The page's search and Filter stand in its bar, outside this list.
+    const page = list.closest(".surface") ?? list;
+    if (target !== document.body && !page.contains(target)) return;
     if (isBeingWrittenIn(target)) return;
     event.preventDefault();
     closeDetails();

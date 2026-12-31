@@ -880,8 +880,14 @@ describe("CheckoutBoard", () => {
     );
 
     const user = userEvent.setup();
-    // The page head holds the title and its Refresh; how the lanes are drawn is View's.
-    expect(document.querySelectorAll(".surface-header button")).toHaveLength(1);
+    // The page's bar holds its name, what narrows the board and Refresh, in one
+    // line; how the lanes are drawn is View's.
+    expect(
+      Array.from(
+        document.querySelectorAll(".surface-header button"),
+        (button) => button.getAttribute("aria-label") ?? button.textContent,
+      ),
+    ).toEqual(["Filter", "View", "Refresh board"]);
     await user.click(screen.getByRole("button", { name: "View" }));
     const columns = await screen.findByRole("group", { name: "Columns" });
     expect(within(columns).getByRole("button", { name: "Focus" })).toHaveAttribute(
@@ -1873,12 +1879,6 @@ describe("CheckoutBoard", () => {
     // Project sections are as tall as their cards, and the page scrolls them.
     expect(rules).toMatch(
       /\.code-board__body\[data-grouping="project"\] \{ overflow-x: clip; overflow-y: visible; \}/,
-    );
-  });
-
-  it("narrows the search before Refresh drops to a line of its own", () => {
-    expect(boardCss).toMatch(
-      /\.code-board \.code-board__search \{\s*flex: 1 1 0px;\s*min-width: min\(100%, max\(160px, 10em\)\);\s*max-width: 20rem;\s*\}/,
     );
   });
 

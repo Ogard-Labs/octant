@@ -2471,14 +2471,8 @@ describe("CodeProjectPullRequests", () => {
     expect(selection).not.toContain("background-image");
   });
 
-  it("ends the page's header on the edge the column under it ends on", () => {
-    // Both take the column's own insets, and both keep the scroll bar's room, so
-    // the page's name stands over the search field's start and Refresh over its
-    // end, with a bar drawn or without.
+  it("starts the list on the edge the page's name stands on, with a scroll bar drawn or without", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    expect(ruleBody(page, ".pr-page__frame > .surface__head > .surface__inner")).toMatch(
-      /margin:\s*0 var\(--oct-space-4\) 0 var\(--oct-surface-gutter\)/,
-    );
     const list = ruleBody(page, ".pr-page__list");
     expect(list).toMatch(/scrollbar-gutter:\s*stable/);
     expect(list).toMatch(

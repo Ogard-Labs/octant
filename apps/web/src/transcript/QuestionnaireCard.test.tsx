@@ -764,13 +764,13 @@ describe("one question at a time or all at once", () => {
     expect(answers()).toEqual([
       ["Dismiss", "ghost"],
       ["Back", "secondary"],
-      ["Next", "solid"],
+      ["Next", "ask"],
     ]);
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(answers()).toEqual([
       ["Dismiss", "ghost"],
       ["Back", "secondary"],
-      ["Send answers", "solid"],
+      ["Send answers", "ask"],
     ]);
     expect(screen.getByRole("button", { name: "Send answers" })).toHaveAttribute("type", "submit");
   });

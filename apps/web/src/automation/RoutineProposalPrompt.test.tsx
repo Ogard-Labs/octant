@@ -93,7 +93,7 @@ describe("RoutineProposalPrompt", () => {
         ]),
     ).toEqual([
       ["Dismiss Friday digest", "ghost"],
-      ["Create automation", "solid"],
+      ["Create automation", "ask"],
     ]);
   });
 

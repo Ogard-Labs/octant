@@ -6,7 +6,6 @@ const SOURCE = resolve(import.meta.dirname, "..");
 
 /** The list pages' shared stylesheets load with the pages, so a class works only where one does. */
 const SHARED = [
-  { className: "surface-toolbar--table", stylesheet: "styles/surface-table.css" },
   { className: "surface-table__row", stylesheet: "styles/surface-table.css" },
   { className: "page-row", stylesheet: "styles/page-list.css" },
 ] as const;

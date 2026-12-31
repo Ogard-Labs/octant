@@ -44,7 +44,7 @@ describe("the card every ask is drawn on", () => {
     expect(answers.map((button) => [button.textContent, button.dataset.variant])).toEqual([
       ["Deny", "ghost"],
       ["Remember for this Project", "secondary"],
-      ["Allow once", "solid"],
+      ["Allow once", "ask"],
     ]);
   });
 

@@ -744,7 +744,7 @@ describe("WindowChrome", () => {
     // answers were cut off at the trailing edge.
     expect(cssRule(".project-dialog")).not.toContain("--octant-dialog-width");
     expect(cssRule(".project-dialog")).toContain("padding: var(--oct-dialog-inset)");
-    expect(cssRule(".octant-dialog__title")).toContain("font-size: var(--oct-text-lg)");
+    expect(cssRule(".octant-dialog__title")).toContain("font-size: var(--oct-text-sm)");
   });
 
   it("gives every popup one lit edge and the floating fill", () => {
@@ -1123,22 +1123,20 @@ describe("WindowChrome", () => {
       /position: static;.*animation: none; background-color: transparent;/,
     );
     // The header stands in the stage's top row, on the line a thread's title
-    // stands on. With the sidebar hidden the window's clusters stand there
-    // too, and the title starts after them, as the first pane's header does.
-    // Both columns keep a scroll bar's room so their edges agree.
+    // stands on, with one line under it from edge to edge. With the sidebar
+    // hidden the window's clusters stand there too, and the title starts after
+    // them, as the first pane's header does.
     expect(flattened).toContain(
       ".shell-frame .primary-workspace-layer { --oct-surface-head-pad: 0px; --oct-surface-header-h: var(--oct-pane-header-h); }",
     );
     expect(flattened).toMatch(
-      /\.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.surface__head, \.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.workspace-pane\[data-top-left-pane="true"\] > \.workspace-pane__header:not\(\[data-header-kind="tools"\]\) \{ --pane-header-inset: /,
+      /\.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.surface__head, [^{}]*\.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.workspace-pane\[data-top-left-pane="true"\] > \.workspace-pane__header:not\(\[data-header-kind="tools"\]\) \{ --pane-header-inset: /,
     );
     expect(rule(".surface__head .surface-header")).toContain(
-      "padding-inline-start: max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));",
+      "max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));",
     );
     expect(rule(".surface__head")).toContain("padding-top: var(--oct-surface-head-pad);");
-    for (const column of [".surface__head", ".surface__body"]) {
-      expect(rule(column), column).toContain("scrollbar-gutter: stable;");
-    }
+    expect(rule(".surface__head")).toContain("border-bottom: 1px solid var(--oct-hairline);");
     // Nothing in the window fills a header from the stage's top edge any more.
     expect(flattened).not.toContain("--oct-surface-header-top");
     expect(flattened).not.toContain(".surface-header::before");

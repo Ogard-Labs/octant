@@ -887,7 +887,7 @@ describe("a waiting request in a Home slot", () => {
     // The way out is quiet, the answer that proceeds is the accent, both full-size.
     expect(answers(row)).toEqual([
       { words: "Deny", variant: "secondary", size: "default" },
-      { words: "Allow once", variant: "solid", size: "default" },
+      { words: "Allow once", variant: "ask", size: "default" },
     ]);
     // Defer, a note and the review lines stay in the Inbox.
     expect(within(row).queryByRole("combobox")).toBeNull();

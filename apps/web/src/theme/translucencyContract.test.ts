@@ -747,14 +747,15 @@ describe("the ground behind a thread and Home", () => {
     const system = flat(read("styles/octant.css"));
     // A glow did not carry them over a bright picture (1.8:1). The glass is the
     // box's own, whose contrast is measured over every picture
-    // (floatContrastContract.test.ts).
+    // (floatContrastContract.test.ts). Where the thread runs is on the box's
+    // tray, which is that glass on every page.
     const words =
-      ":is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery]) :is( .composer-row[data-start] > .composer-row__where, .composer-row[data-start] > .composer-row__how, .code-home__project-setup, .new-thread-foot__open )";
+      ":is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery]) :is(.code-home__project-setup, .new-thread-foot__pill)";
     expect(system).toContain(
       `.follow-up-card, ${words} { --oct-meta: var(--octant-text-secondary); background-color: var(--oct-composer-tint); }`,
     );
     const glass =
-      /:is\( \.thread-composer__surface, \.thread-pill, .*? \) \{ background-color: color-mix\([^{}]*backdrop-filter: var\(--octant-foot-blur\); \}/.exec(
+      /:is\( \.thread-composer__surface, \.composer-row\[data-start\], .*? \) \{ background-color: color-mix\([^{}]*backdrop-filter: var\(--octant-foot-blur\); \}/.exec(
         system,
       )?.[0];
     expect(glass).toContain(words);

@@ -28,7 +28,9 @@
   position: static;
   min-width: 0;
   flex-shrink: 1;
-  padding: 0;
+  /* The room the focus edge stands in, taken back at the start. */
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1);
   border: 0;
   background: none;
   font: inherit;
@@ -44,15 +46,6 @@
 
 .home-section__destination:hover::after {
   background: var(--oct-wash-hover);
-}
-
-.home-section__destination:focus-visible {
-  outline: 0;
-}
-
-.home-section__destination:focus-visible::after {
-  outline: 2px solid var(--oct-accent-fg);
-  outline-offset: -2px;
 }
 
 /* The way to the whole list shows itself at the bar's end, so a page at rest is

@@ -1404,22 +1404,21 @@ describe("Home's stylesheet", () => {
     expect(from).toBeGreaterThanOrEqual(0);
     const wide = surface.slice(from, surface.indexOf("\n}", from));
     expect(wide).toMatch(
-      /\.home-columns\[data-columns="both"\] \{\s*grid-template-columns:\s*minmax\(0, 1\.6fr\) minmax\(240px, 1fr\)/,
+      /\.home-columns\[data-columns="both"\] \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) clamp\(280px, 32%, 420px\)/,
     );
   });
 
-  it("draws a section as a heading over divided rows, never as a card", () => {
+  it("draws a section as one slim heading bar over plain rows, never as a card", () => {
     const box = rule(".home-section");
     expect(box).not.toMatch(/(^|\s)(border|background|box-shadow|border-radius|height):/);
-    expect(rule(".home-section__head")).toMatch(
-      /border-bottom:\s*1px solid var\(--oct-hairline-strong\)/,
-    );
-    expect(rule(".home-section__row::after")).toMatch(
-      /border-bottom:\s*1px solid var\(--oct-border-faint\)/,
-    );
+    const head = rule(":is(.page-section__head, .home-section__head)");
+    expect(head).toMatch(/background:\s*var\(--oct-fill-4\)/);
+    expect(head).not.toMatch(/border-bottom/);
     // The outline and the page take a row's height from one rule.
-    expect(rule(".home-section__row")).toMatch(/min-height:\s*calc\(46px \+/);
-    expect(rule('.home-section__row[data-lines="two"]')).toMatch(/min-height:\s*calc\(60px \+/);
+    expect(rule(".home-section__row")).toMatch(/min-height:\s*calc\(var\(--oct-row-h\) \+/);
+    expect(rule('.home-section__row[data-lines="two"]')).toMatch(
+      /min-height:\s*calc\(var\(--oct-row-two-h\) \+/,
+    );
   });
 });
 

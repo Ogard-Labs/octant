@@ -75,6 +75,7 @@ describe("surface language", () => {
       ".oct-title {",
       ".oct-title--hero {",
       ".oct-page-title {",
+      ".oct-subject-title {",
       ".oct-section-label {",
       ".oct-nav-name {",
       ".oct-nav-group {",
@@ -141,7 +142,10 @@ describe("surface language", () => {
 
   it("draws every page's title from the one title role, with no size, weight or tracking of its own", () => {
     expect(read("surface/SurfaceHeader.tsx")).toContain('className="oct-page-title"');
-    expect(read("shell/SettingsView.tsx")).toMatch(/<h1\s+className="oct-page-title"/);
+    // Settings' name is only heard where the page's first part has the same one.
+    expect(read("shell/SettingsView.tsx")).toContain(
+      'className={namedByParts ? "sr-only" : "oct-page-title"}',
+    );
     // A page may place its title; the role and the page shell alone say how it reads.
     const shell = ":is(.surface, .pr-page) .surface-header .oct-page-title";
     const restyled: string[] = [];

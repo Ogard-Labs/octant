@@ -232,7 +232,7 @@ describe("TerminalBrowserApprovalPrompt", () => {
       ["Deny", "ghost"],
       ["Always allow", "secondary"],
       ["Allow all sites in this profile", "secondary"],
-      ["Approve once", "solid"],
+      ["Approve once", "ask"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Allow all sites in this profile" }));
     await waitFor(() =>

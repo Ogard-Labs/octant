@@ -1299,7 +1299,7 @@ describe("CoordinatorProposalCards", () => {
     ).toEqual([
       ["Decline", "ghost"],
       ["Use Builder instead", "secondary"],
-      ["Review and approve", "solid"],
+      ["Review and approve", "ask"],
     ]);
     const builder = within(card).getByRole("button", { name: "Use Builder instead" });
     await waitFor(() => expect(builder).toBeEnabled());

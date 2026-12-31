@@ -80,7 +80,7 @@ describe("provider approval prompt", () => {
     ).toEqual([
       ["Deny", "ghost"],
       ["Remember for this Project", "secondary"],
-      ["Allow once", "solid"],
+      ["Allow once", "ask"],
     ]);
     // Every answer is a full button, never the compact tag size, and none is
     // in the accent.
