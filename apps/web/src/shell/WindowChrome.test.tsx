@@ -810,10 +810,9 @@ describe("WindowChrome", () => {
     expect(styles).toContain(".project-memory-inspector *");
     expect(styles).toContain("@media (prefers-reduced-transparency: reduce)");
     expect(styles).toContain(".shell--material-translucent.shell-frame > .sidebar");
-    // The hairlines between Environment's parts take the strong edge.
-    const environmentContrast = increasedContrastRules(environmentStyles).replace(/\s+/g, " ");
-    expect(environmentContrast).toMatch(
-      /\.environment-part:not\(:empty\) ~ \.environment-part:not\(:empty\)::before \{ border-top-color: var\(--octant-border-strong\);/,
+    // Room parts Environment's groups, and a line comes back with more contrast.
+    expect(cssRule(".environment-part:not(:empty) ~ .environment-part:not(:empty)")).toContain(
+      "border-block-start: 1px solid var(--oct-part-line);",
     );
     expect(cssRule('.workspace-pane[data-active="true"] .workspace-pane__header')).toContain(
       "box-shadow: none;",

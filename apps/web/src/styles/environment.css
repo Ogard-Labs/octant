@@ -71,11 +71,14 @@
 }
 
 /* Room parts one group from the next: parts of the list, and the named lists
-   (servers, agents) from what stands beside them. */
+   (servers, agents) from what stands beside them. The line in the middle of it
+   is clear until more contrast is asked for. */
 .environment-part:not(:empty) ~ .environment-part:not(:empty),
 .environment-section:not(:first-child),
 .environment-section + * {
-  margin-block-start: var(--environment-part-gap);
+  margin-block-start: calc(var(--environment-part-gap) / 2);
+  padding-block-start: calc(var(--environment-part-gap) / 2 - 1px);
+  border-block-start: 1px solid var(--oct-part-line);
 }
 
 /* The small name over a list, on the icons' edge, and the button at its end. */
