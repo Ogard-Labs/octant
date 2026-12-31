@@ -74,13 +74,15 @@ describe("CanvasExportPanel", () => {
       />,
     );
     // A label a person can see over each select, not only a spoken name.
-    expect(screen.getByText("Destination", { selector: "span" })).toBeVisible();
+    expect(screen.getByText("Destination", { selector: "label" })).toBeVisible();
     // Nothing outside this computer is chosen for the person, so no format is
     // asked for and nothing can be reviewed until they pick a place.
-    expect(screen.queryByText("Format", { selector: "span" })).toBeNull();
+    expect(screen.queryByText("Format", { selector: "label" })).toBeNull();
     expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
     // The name and why it cannot be used, said once.
-    const row = screen.getByText("Archive copy", { selector: "li > span" }).closest("li");
+    const row = screen
+      .getByText("Archive copy", { selector: ".artifact-line__title" })
+      .closest("li");
     expect(row).toHaveTextContent("Archive copyThis destination is not connected.");
     // The ready ones are named in the menu alone.
     expect(row?.parentElement?.children).toHaveLength(1);
@@ -91,7 +93,7 @@ describe("CanvasExportPanel", () => {
       Array.from(answers?.querySelectorAll("button") ?? [], (button) => button.textContent),
     ).toEqual(["Cancel", "Review export"]);
     await chooseDestination(user);
-    expect(screen.getByText("Format", { selector: "span" })).toBeVisible();
+    expect(screen.getByText("Format", { selector: "label" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -145,20 +147,16 @@ describe("CanvasExportPanel", () => {
     expect(onDecide).not.toHaveBeenCalled();
     expect(await screen.findByText("Export to Reading copy")).toBeInTheDocument();
     expect(screen.getByTestId("canvas-export-payload")).toHaveTextContent("# Launch plan");
-    // The ask reads as every other: one mark, the kind in words for a screen
-    // reader, and the way out before the answer that sends, which is last and
-    // in the accent.
-    const ask = screen.getByRole("group", { name: "Approve export" });
-    expect(ask.querySelector(".ask-card__kind")).toHaveTextContent("Permission");
-    expect(ask.querySelector(".ask-card__glyph")).toHaveAttribute("aria-hidden", "true");
+    // The question is the dialog's own title, and the answers stand on its
+    // foot: the way out first, the answer that sends last. Neither has the
+    // focus of the button that asked for the review.
+    expect(screen.getByRole("group", { name: "Approve export" })).toBeInTheDocument();
+    const answers = screen.getByRole("button", { name: "Approve export" }).parentElement;
+    expect(answers).toHaveClass("octant-dialog__actions");
     expect(
-      within(ask)
-        .getAllByRole("button")
-        .map((button) => [button.textContent, button.getAttribute("data-variant")]),
-    ).toEqual([
-      ["Don't export", "ghost"],
-      ["Approve export", "solid"],
-    ]);
+      Array.from(answers?.querySelectorAll("button") ?? [], (button) => button.textContent),
+    ).toEqual(["Don't export", "Approve export"]);
+    expect(answers).not.toContainElement(document.activeElement as HTMLElement);
   });
 
   it("shows each image a share document sends beside its text before anything is sent", async () => {
@@ -1130,7 +1128,7 @@ describe("CanvasExportPanel", () => {
     expect(loadOffers).toHaveBeenCalledTimes(2);
     const review = screen.getByRole("button", { name: "Review copy" });
     expect(review).toBeDisabled();
-    const form = review.closest("form");
+    const form = (review as HTMLButtonElement).form;
     if (!form) throw new Error("Missing copy form");
     fireEvent.submit(form);
     expect(onPrepare).not.toHaveBeenCalled();

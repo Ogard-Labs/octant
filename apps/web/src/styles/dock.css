@@ -1918,12 +1918,14 @@
    to edge, under one hairline. A dialog longer than the window scrolls behind
    it, so Cancel and the answer that acts are in view however far a person has
    scrolled. The popup is the scroller, so its scroll state says when the bar
-   needs a ground that hides what runs under it, and a fade over it. The
+   needs a ground that hides what runs under it, and a fade over it. A panel that
+   stands deeper in the popup says so with `data-dialog-body`. The
    dialog's own edge is drawn inside it, so the bar stops 1px short and turns the
    same corner. */
 .octant-dialog__actions:where(
   .octant-dialog__popup > :last-child,
-  .octant-dialog__popup > form:last-child > :last-child
+  .octant-dialog__popup > form:last-child > :last-child,
+  .octant-dialog__popup [data-dialog-body] > :last-child
 ) {
   position: sticky;
   z-index: 1;
@@ -1940,7 +1942,8 @@
 @container scroll-state(scrollable: y) {
   .octant-dialog__actions:where(
     .octant-dialog__popup > :last-child,
-    .octant-dialog__popup > form:last-child > :last-child
+    .octant-dialog__popup > form:last-child > :last-child,
+    .octant-dialog__popup [data-dialog-body] > :last-child
   ) {
     background:
       linear-gradient(var(--octant-panel-foot) 0 0) padding-box,
@@ -1950,7 +1953,8 @@
 @container scroll-state(scrollable: bottom) {
   .octant-dialog__actions:where(
       .octant-dialog__popup > :last-child,
-      .octant-dialog__popup > form:last-child > :last-child
+      .octant-dialog__popup > form:last-child > :last-child,
+      .octant-dialog__popup [data-dialog-body] > :last-child
     )::before {
     position: absolute;
     inset-inline: 0;

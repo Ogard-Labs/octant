@@ -450,9 +450,9 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 onPrepare={(request) => prepareExport(withWorkspaceFrameTheme(request))}
               />
             ) : exportMessage === undefined ? null : (
-              <div className="canvas-export">
+              <div className="artifact-panel">
                 <OctantDialogHeader title="Export" titleId="canvas-export-title" />
-                <p className="canvas-export__note" id="canvas-export-description" role="status">
+                <p className="artifact-panel__note" id="canvas-export-description" role="status">
                   {exportMessage}
                 </p>
                 <OctantDialogFooter>

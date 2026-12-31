@@ -3287,11 +3287,13 @@
    anchor picker names a block by its heading, and an unbreakable heading
    pushed the picker, the composer and its Comment button past the drawer. */
 
-/* One rhythm: 12px between the drawer's groups (the filter, the list or its
-   empty line, the comment form), as between the form's box and Comment. */
+/* The filter, the threads and, on the panel's foot, the field a new comment is
+   written in, always in view however long the threads are. */
 .canvas-comments {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  min-width: 0;
+  flex: 1 0 auto;
+  flex-direction: column;
   gap: var(--oct-space-3);
 }
 
@@ -3313,19 +3315,17 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: var(--oct-space-3);
 }
 
-/* A thread is a short conversation on a card of its own: what it is on and
-   where it stands, then each message under its writer's name, then a reply. */
+/* A thread is a short conversation: what it is on and where it stands, then
+   each message under its writer's name, then a reply. A line parts it from the
+   next one. */
 .canvas-comments__thread {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  padding-block: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .canvas-comments__thread[data-resolved="true"] {
@@ -3431,28 +3431,19 @@
   justify-self: start;
 }
 
-/* A new comment is one box, as a message is everywhere: what it is on, the
-   words, and Comment at its end. A picker, a label, a list and a second
-   picker over the box read as a form to fill in. */
+/* A new comment stands on the panel's foot under one hairline: what it is on,
+   the words, and Comment at its end. */
 .canvas-comments__compose {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-}
-
-.canvas-comments__compose:focus-within {
-  border-color: var(--oct-hairline-strong);
-}
-
-.canvas-comments__compose > textarea {
-  min-width: 0;
-  padding: var(--oct-space-1);
-  border: 0;
-  background: transparent;
+  gap: var(--oct-space-2);
+  margin: auto calc(-1 * var(--oct-space-4)) 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
+  background: var(--oct-bg);
 }
 
 .canvas-comments__targets {
@@ -3461,7 +3452,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
-  padding-inline-start: var(--oct-space-1);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
@@ -5543,8 +5533,7 @@
   width: min(360px, 100%);
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding-inline: var(--oct-space-4);
   overflow: auto;
   background: var(--oct-bg);
   border-left: 1px solid var(--octant-border-strong);
@@ -5592,14 +5581,21 @@
 
 .canvas-workspace-tab__drawer-header {
   display: flex;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  flex: none;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+  background: var(--oct-bg);
 }
 
 .canvas-workspace-tab__drawer-header h2 {
   margin: 0;
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
 }
 
 /* The tool rail floats over the document's left gutter, so it keeps a fill
@@ -5846,18 +5842,6 @@
   --octant-dialog-width: var(--oct-dialog-md);
 }
 
-/* Share holds its panel and this computer's public links, or its title and
-   the links alone. Either way it is one column at the panel's own gap, so
-   the links' line stands off the line above it as every other one does.
-   Export wears this class for its width and holds one panel, which a column
-   lays out as a block does. */
-.octant-dialog__popup.canvas-workspace-tab__share-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  padding: var(--oct-dialog-inset);
-}
-
 .canvas-block {
   position: relative;
 }
@@ -6007,7 +5991,7 @@
 }
 
 .canvas-comments__filters {
-  justify-self: start;
+  align-self: start;
 }
 
 .canvas-comments__scope {
@@ -6107,10 +6091,12 @@
 .canvas-suggestion-review {
   --canvas-suggestion-added: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
   --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
+  --octant-dialog-part-margin: 0px;
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
+  gap: var(--oct-space-3);
 }
 
 :root[data-octant-theme-mode="dark"] .canvas-suggestion-review {
@@ -6118,37 +6104,33 @@
   --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
 }
 
-/* The list reaches the dialog's edges, so its scrollbar stands there, and ends
-   on the hairline the answers stand under while more lies below. The hairline's
-   room is always kept, and the pixel over it is a focus ring's. */
+/* The list reaches the dialog's edges, so its scrollbar stands there; the
+   answers' own bar ends it. The room above and below is a focus ring's. */
 .canvas-suggestion-review__body {
   min-height: 0;
   flex: 1 1 auto;
   margin: 0 calc(-1 * var(--oct-dialog-inset));
-  padding: var(--oct-space-1) var(--oct-dialog-inset) 1px;
-  border-bottom: 1px solid transparent;
+  padding: var(--oct-space-1) var(--oct-dialog-inset) var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
   overflow-y: auto;
-}
-.canvas-suggestion-review__body:is([data-more="end"], [data-more="both"]) {
-  border-bottom-color: var(--oct-hairline);
 }
 
 .canvas-suggestion-review__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* One change after another, each parted from the next by a line. */
 .canvas-suggestion-review__change {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
+  padding-block: var(--oct-space-3);
+}
+
+.canvas-suggestion-review__change + .canvas-suggestion-review__change {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .canvas-suggestion-review__head {
@@ -6465,149 +6447,6 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* Canvas refresh (C2) and skill provenance. Status is carried by an icon and
-   words together, never color alone, and provenance is inert read-only text. */
-
-.canvas-refresh {
-  --octant-dialog-part-margin: 0px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-.canvas-refresh__description,
-.canvas-share__description,
-.canvas-export__description {
-  margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-}
-
-.canvas-refresh__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.canvas-refresh__skill {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-}
-
-.canvas-refresh__status {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  margin: 0;
-}
-
-.canvas-refresh__status[data-run="denied"],
-.canvas-refresh__status[data-run="failed"],
-.canvas-refresh__status[data-run="partial"] {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-}
-
-/* Canvas sharing. A share row states its lifecycle in words next to an icon,
-   never by color alone, and the access log is inert read-only text. */
-
-.canvas-share {
-  --octant-dialog-part-margin: 0px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-.canvas-share__note {
-  font-size: var(--oct-text-xs);
-  margin: 0;
-  color: var(--oct-muted);
-}
-
-/* What reaches other people stands over what the person keeps, each under its
-   own small heading, so "nothing is uploaded" is never read as the whole of it. */
-.canvas-share__part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  padding-bottom: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-soft);
-}
-
-.canvas-share__part-title {
-  margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-}
-
-.canvas-share__export {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.canvas-public-links__make {
-  justify-self: start;
-  align-self: flex-start;
-}
-
-.canvas-share__form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
-}
-
-/* What the copy is called and how long it opens, side by side: two short
-   answers stacked made the form twice as tall. */
-.canvas-share__terms {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--oct-space-3);
-}
-
-.canvas-share__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-}
-
-.canvas-share__consent {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--oct-space-2);
-  font-size: var(--oct-text-detail);
-  color: var(--oct-fg);
-}
-
-/* The box stands in the middle of the statement's first line. */
-.canvas-share__consent > :first-child {
-  margin-top: calc((1lh - 1em) / 2);
-}
-
-.canvas-share__status {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  margin: 0;
-}
-
-.canvas-share__status[data-run="failed"] {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-}
-
 /* Opened shared snapshot: a clearly labeled read-only copy, framed apart from
    the live canvas and the share controls. */
 
@@ -6642,76 +6481,6 @@
 .canvas-share__snapshot-document-title {
   font-size: var(--oct-text-sm);
   margin: 0;
-}
-
-.canvas-share__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.canvas-share__row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  font-size: var(--oct-text-xs);
-}
-
-.canvas-share__row-status {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.canvas-public-links {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-.canvas-public-links__url {
-  overflow-wrap: anywhere;
-}
-
-.canvas-share__row-audience {
-  color: var(--oct-muted);
-}
-
-.canvas-share__row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-}
-
-.canvas-share__log {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-}
-
-.canvas-share__log-title {
-  font-size: var(--oct-text-xs);
-  margin: 0;
-}
-
-.canvas-share__log ul {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.canvas-share__log-meta {
-  color: var(--oct-meta);
 }
 
 /* A mockup is a wireframe. Neutral ink only: the Default style has no hue,
@@ -7493,18 +7262,13 @@
   font-size: var(--oct-text-sm);
 }
 
-.canvas-export__note {
-  overflow-wrap: anywhere;
-  font-size: var(--oct-text-xs);
-  margin: 0;
-  color: var(--oct-muted);
-}
-
 .canvas-export__history {
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
@@ -7512,73 +7276,14 @@
   margin: 0;
 }
 
-.canvas-export__history .canvas-export__statuses li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  padding-block: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.canvas-export__history li > span,
-.canvas-export__history .canvas-export__folder-path {
+.canvas-export__history li > span {
   color: var(--oct-fg);
-}
-
-.canvas-export__form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-.canvas-export__statuses {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-}
-
-.canvas-export__statuses li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-}
-
-/* The destinations that cannot be used yet: the name, why, and what the
-   person can do about it at the trailing edge. */
-.canvas-export__destinations li {
-  display: grid;
-  grid-template-columns: minmax(0, 30%) minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--oct-space-3);
-}
-
-.canvas-export__destination-name {
-  color: var(--oct-fg);
-}
-
-.canvas-export__link {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-}
-
-.canvas-export__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
 }
 
 /* The images a share sends beside its document, each one as it leaves, so
    the person sees every picture they approve. */
 .canvas-export__images {
-  margin: var(--oct-space-2) 0 0;
+  margin: 0;
 }
 
 .canvas-export__image-list {
@@ -7611,7 +7316,7 @@
    edge, which the Word review opens with, off the first letters. */
 .canvas-export__payload {
   max-height: 12rem;
-  margin: var(--oct-space-2) 0 0;
+  margin: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
@@ -7629,10 +7334,6 @@
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   background: var(--octant-well);
-}
-
-.canvas-export__form > .canvas-export__payload {
-  margin: 0;
 }
 
 .canvas-export__pages--sheets {
@@ -7801,41 +7502,6 @@
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   list-style: disc;
-}
-
-/* The folder, the file, and where it goes: the person is approving a place, so
-   the path is a row of the surface rather than fine print. */
-
-.canvas-export__folder {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-}
-
-.canvas-export__folder-label {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-}
-
-.canvas-export__folder-path {
-  /* Move the action below the path before the folder names break into fragments. */
-  flex: 1 1 10rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--oct-text-xs);
-}
-
-.canvas-export__folder > button {
-  margin-inline-start: auto;
-}
-
-.canvas-export__destination {
-  margin: var(--oct-space-2) 0 0;
-  overflow-wrap: anywhere;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
 }
 
 .thread-canvas .canvas-view--thread {
@@ -8775,21 +8441,23 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-design-system-panel {
+  --octant-dialog-part-margin: 0px;
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
+  gap: var(--oct-space-3);
 }
 
-/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+/* The parts scroll at the dialog's edge, between the title and the answers. */
 .canvas-design-system-panel__body {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
   gap: var(--oct-space-4);
-  margin: 0 -2px;
-  padding: var(--oct-space-1) 2px 2px;
+  margin: 0 calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-space-3));
+  padding: 2px var(--oct-dialog-inset) var(--oct-space-4);
   overflow-y: auto;
 }
 
@@ -8805,10 +8473,6 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
-}
-
-.canvas-design-system-panel > .canvas-design-system-panel__status {
-  margin-top: var(--oct-space-3);
 }
 
 /* A Project's design systems: the file's name is the choice, its path beside it. */

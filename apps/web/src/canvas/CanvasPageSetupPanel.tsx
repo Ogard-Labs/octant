@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import "../styles/canvas-forms.css";
 import {
   CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH,
@@ -110,7 +111,7 @@ export function CanvasPageSetupPanel(props: CanvasPageSetupPanelProps) {
   return (
     <form
       aria-label="Page setup"
-      className="canvas-revise-form canvas-page-setup"
+      className="artifact-panel"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -124,82 +125,77 @@ export function CanvasPageSetupPanel(props: CanvasPageSetupPanelProps) {
         title="Page setup"
         titleId={CANVAS_PAGE_SETUP_TITLE_ID}
       />
-      <span className="canvas-create__label" id={`${fieldId}-size`}>
-        Paper
-      </span>
-      <OctantToggleGroup<CanvasPageSize>
-        aria-labelledby={`${fieldId}-size`}
-        className="canvas-page-setup__choices"
-        onValueChange={(value) => {
-          const chosen = value[0];
-          if (chosen !== undefined) set("size", chosen);
-        }}
-        value={[form.size]}
-      >
-        {SIZES.map((option) => (
-          <OctantToggleGroupItem
-            key={option.id}
-            ref={option.id === form.size ? props.chosenPaperRef : undefined}
-            value={option.id}
+      <div className="artifact-fields">
+        <ArtifactField labelId={`${fieldId}-size`} label="Paper">
+          <OctantToggleGroup<CanvasPageSize>
+            aria-labelledby={`${fieldId}-size`}
+            onValueChange={(value) => {
+              const chosen = value[0];
+              if (chosen !== undefined) set("size", chosen);
+            }}
+            value={[form.size]}
           >
-            {option.label}
-          </OctantToggleGroupItem>
-        ))}
-      </OctantToggleGroup>
-      <span className="canvas-create__label" id={`${fieldId}-margins`}>
-        Margins
-      </span>
-      <OctantToggleGroup<CanvasPageMargins>
-        aria-labelledby={`${fieldId}-margins`}
-        className="canvas-page-setup__choices"
-        onValueChange={(value) => {
-          const chosen = value[0];
-          if (chosen !== undefined) set("margins", chosen);
-        }}
-        value={[form.margins]}
-      >
-        {MARGINS.map((option) => (
-          <OctantToggleGroupItem key={option.id} value={option.id}>
-            {option.label}
-          </OctantToggleGroupItem>
-        ))}
-      </OctantToggleGroup>
-      <label className="canvas-start-from__ask">
-        <OctantCheckbox
-          checked={form.cover}
-          onChange={(event) => set("cover", event.target.checked)}
-        />
-        <span>Cover page with the title, subtitle, byline, and date</span>
-      </label>
-      <label className="canvas-create__label" htmlFor={`${fieldId}-header`}>
-        Header
-      </label>
-      <OctantInput
-        id={`${fieldId}-header`}
-        maxLength={CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH}
-        onChange={(event) => set("header", event.target.value)}
-        placeholder="Optional"
-        value={form.header}
-      />
-      <label className="canvas-create__label" htmlFor={`${fieldId}-footer`}>
-        Footer
-      </label>
-      <OctantInput
-        id={`${fieldId}-footer`}
-        maxLength={CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH}
-        onChange={(event) => set("footer", event.target.value)}
-        placeholder="Optional"
-        value={form.footer}
-      />
-      <label className="canvas-start-from__ask">
-        <OctantCheckbox
-          checked={form.pageNumbers}
-          onChange={(event) => set("pageNumbers", event.target.checked)}
-        />
-        <span>Page numbers</span>
-      </label>
+            {SIZES.map((option) => (
+              <OctantToggleGroupItem
+                key={option.id}
+                ref={option.id === form.size ? props.chosenPaperRef : undefined}
+                value={option.id}
+              >
+                {option.label}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+        </ArtifactField>
+        <ArtifactField labelId={`${fieldId}-margins`} label="Margins">
+          <OctantToggleGroup<CanvasPageMargins>
+            aria-labelledby={`${fieldId}-margins`}
+            onValueChange={(value) => {
+              const chosen = value[0];
+              if (chosen !== undefined) set("margins", chosen);
+            }}
+            value={[form.margins]}
+          >
+            {MARGINS.map((option) => (
+              <OctantToggleGroupItem key={option.id} value={option.id}>
+                {option.label}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+        </ArtifactField>
+        <label className="artifact-tick">
+          <OctantCheckbox
+            checked={form.cover}
+            onChange={(event) => set("cover", event.target.checked)}
+          />
+          <span>Cover page with the title, subtitle, byline, and date</span>
+        </label>
+        <ArtifactField htmlFor={`${fieldId}-header`} label="Header">
+          <OctantInput
+            id={`${fieldId}-header`}
+            maxLength={CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH}
+            onChange={(event) => set("header", event.target.value)}
+            placeholder="Optional"
+            value={form.header}
+          />
+        </ArtifactField>
+        <ArtifactField htmlFor={`${fieldId}-footer`} label="Footer">
+          <OctantInput
+            id={`${fieldId}-footer`}
+            maxLength={CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH}
+            onChange={(event) => set("footer", event.target.value)}
+            placeholder="Optional"
+            value={form.footer}
+          />
+        </ArtifactField>
+        <label className="artifact-tick">
+          <OctantCheckbox
+            checked={form.pageNumbers}
+            onChange={(event) => set("pageNumbers", event.target.checked)}
+          />
+          <span>Page numbers</span>
+        </label>
+      </div>
       <OctantDialogFooter
-        className="canvas-create__actions"
         {...(props.page === undefined
           ? {}
           : {

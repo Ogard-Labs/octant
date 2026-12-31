@@ -1681,7 +1681,7 @@ export const CANVAS_LOOK_RENDERERS = [
   {
     id: CANVAS_PAGE_SETUP_SCENE,
     render: () => <PageSetupScene />,
-    settled: drawn(".canvas-page-setup"),
+    settled: drawn('[aria-label="Page setup"] .artifact-field'),
   },
   {
     id: CANVAS_SUGGESTION_REVIEW_SCENE,
