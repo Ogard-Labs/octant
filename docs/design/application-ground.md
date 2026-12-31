@@ -7,6 +7,8 @@ What is drawn behind the message box, the start screens or every page, and how t
 The maintainer's wishes about how the grounds look.
 
 - Scenery is chosen from pictures of it, and has a strength (2026-12-30).
+- A landscape fills the start screens and a quiet Home from edge to edge, and small things in it move there (maintainer decision, 2026-12-31).
+- A landscape may have things in it. A lamp among them is lit only while something waits for the person (maintainer decision, 2026-12-31).
 - The photographs have a light print too, so a light window gets daylight (2026-12-28).
 - The plain page is a choice of its own, **None**, with no second switch for it (2026-12-23).
 - A ground shown behind everything is really seen there, in every thread and page alike (2026-12-27).
@@ -19,7 +21,7 @@ The maintainer's wishes about how the grounds look.
 
 It is set as two plain choices: what it is, and where it shows.
 
-**What it is.** One of four landscapes, a person's photo, or none; and under More backgrounds a field drawn in the theme's ink, a flowing color field, or one of the first-party pictures. A fresh install starts on the landscape Ridges, behind the message box. A saved choice always wins: only a fresh install and Reset take that default. A settings row written before the ground existed replays as the plain page it showed, and a ground saved with the retired dot pattern resolves to the plain page. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
+**What it is.** One of six landscapes, a person's photo, or none; and under More backgrounds a field drawn in the theme's ink, a flowing color field, or one of the first-party pictures. A fresh install starts on the landscape Ridges, behind the message box. A saved choice always wins: only a fresh install and Reset take that default. A settings row written before the ground existed replays as the plain page it showed, and a ground saved with the retired dot pattern resolves to the plain page. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
 
 **Where it shows.** Behind the message box and the start screens, or behind every page. It is one choice for all grounds.
 
@@ -29,18 +31,22 @@ It is set as two plain choices: what it is, and where it shows.
 
 ### Landscapes
 
-The four are Octant's own pictures, drawn in code from a fixed seed, so they look the same each time and ship no image:
+The six are Octant's own pictures, drawn in code from a fixed seed, so they look the same each time and ship no image:
 
 - **Ridges** is hills and a lake with the sun going down behind them.
 - **Dunes** is sand under a small sun.
 - **Aurora** is northern lights over a still shore.
 - **Fjord** is steep mountains by moonlight, mirrored in the water.
+- **Lighthouse** is a tower on its headland, the sea before it and the stars over it.
+- **Undersea** is light falling through the water on kelp, a few jellyfish and a small shoal.
 
-They carry colours of their own and not the theme's, one print for a dark window and one for a light one: dusk or night, and daylight. By day the open sky is lighter than the land, so words that stand on it read. In Mono they are drawn in greys.
+They carry colours of their own and not the theme's, one print for a dark window and one for a light one: dusk or night, and daylight. By day the open sky or water is lighter than what stands in it, so words read there. In Mono they are drawn in greys.
 
-A landscape is always printed in dots, each of its colours in eight shades by an ordered dither, and it never moves. A person sets two things about it: how large the **Dots** are (Fine, Medium or Coarse: 2, 3 and 5 pixels) and its **Strength**, where 100% is the picture as designed and less draws it fainter. A ground saved as Ridges before there were four draws this Ridges, with the dots nearest its cell size.
+A landscape is always printed in dots, each of its colours in eight shades by an ordered dither. A thing that must be known at a glance, a tower or a leaf, is laid in whole shades and is not thinned out with the picture around it. A person sets two things about it: how large the **Dots** are (Fine, Medium or Coarse: 2, 3 and 5 pixels) and its **Strength**, where 100% is the picture as designed and less draws it fainter. A ground saved as Ridges before there were others draws this Ridges, with the dots nearest its cell size.
 
-A landscape's light says one thing: it comes up when something waits for the person, and goes down when that is answered ([Behind the message box](#behind-the-message-box)).
+A landscape's light says one thing: it comes up when something waits for the person, and goes down when that is answered ([Behind the message box](#behind-the-message-box)). In Lighthouse the light is the lamp, with its beam over the sea, and in Undersea one jellyfish that glows as a lantern. Both take the colour of what waits, in shades of its own, and are dark at every other time, so nothing in a resting picture can be read as something that waits. They are lit by what the Inbox counts on a start screen and behind everything, and by the card that asks in a thread.
+
+**What moves.** On a start screen and a quiet Home small things in the picture move, in steps, at most eight a second: the lamp's turn, kelp, jellyfish and the shoal, the fold of the northern lights, drifting haze, a glint on the water, a star now and then. Nothing moves in a thread, behind everything, in Settings' samples or under reduced motion, and **Motion** Still holds the picture where it is ([What it may cost](#what-it-may-cost)).
 
 ### Your photo
 
@@ -74,7 +80,8 @@ Increased contrast turns every ground off.
 
 ## What it may cost
 
-- A landscape is printed when its box outgrows the print it has, and when the scheme or the person's choice changes: never while a thread runs, scrolls or is typed in. Panes that show the same one share its print.
+- A landscape is printed when its box outgrows the print it has, and when the scheme, the person's choice or its lamp changes: never while a thread runs, scrolls or is typed in. Panes that show the same one share its print.
+- One that moves draws only the cells a step changes, in under 2 ms of the window's own time at 1440 × 900 with any size of dots. A step that would draw more leaves the rest for the next. It rests as every moving ground does, with no timer left running, and stops when the start screen is left or covered.
 - A moving ground stops while the document is hidden or the ground is off screen, sets up in idle time and fades in once it has drawn. It also stands still while another window has the focus, and after a minute without a key, a click or a moved pointer. It goes on from where it stood, so nothing jumps.
 - A renderer loads only when its ground is used.
 - A scene in the theme's ink runs at about fifteen frames a second, and its backing store is capped at twice the display ratio.
@@ -86,8 +93,8 @@ Increased contrast turns every ground off.
 A landscape that is not shown behind everything is part of the stage: it lies on the stage's own fill, under everything written there, and never under the sidebar (`theme/Scenery.tsx`). It is the same picture in four places.
 
 - **At a thread's foot** it is a low band behind the message box and the pills over it. What stands there has the foot's own glass, so no word stands on the picture itself. Threads side by side share one picture with its light over the first. A tool beside a thread keeps the plain stage, and so do the docks.
-- **On a start screen** it is tall, and begins a step under the line that says where the thread will work. The question and the box stand higher to leave it room, and the box grows out over the picture as it is typed in, so nothing else moves. The way to the tour is a pill of the same glass.
-- **On a quiet Home**, with nothing waiting, working or finished, it stands under the last words, in the page's lower half. It is gone while the page has work to list ([Start screen](start-screen.md#home)).
+- **On a start screen** it fills the stage from edge to edge, up to the window's top, and is composed for that frame: its land and its light in the lower part, and the question and the box in the sky over them. Around those the picture keeps quiet, with no edge to see: a star, a ray or a cloud steps back there, so the theme's secondary ink reads at 4.5:1 in every preset (`readingVeil.test.ts`). The stylesheet says where the words stand (`scenery.css`). The box grows out over the picture as it is typed in, so nothing else moves. Start screens side by side share one picture and one quiet place.
+- **On a quiet Home**, with nothing waiting, working or finished, it fills the page the same way, and is quiet from the top down to the last words. It is gone while the page has work to list ([Start screen](start-screen.md#home)).
 - **Behind a card that asks** the light comes up with the card, once, and stands clear above it as far as the thread leaves room there. A thread that fills its pane keeps it to a hem around the card. So the thread that waits is the one place in the window where the sun is up. The light goes down when the card is answered, and is put away while the card is folded.
 
 Reduced motion shows and hides the light without the rise. Reduced transparency makes the glass over the picture solid and leaves the picture. Increased contrast and forced colours draw none.
@@ -125,10 +132,12 @@ The sidebar lets through ten eighteenths of what a page does (`--octant-sidebar-
 
   | Ground         | Dark | Light |
   | -------------- | ---- | ----- |
-  | Ridges         | 82%  | 67%   |
-  | Dunes          | 80%  | 73%   |
-  | Aurora         | 82%  | 70%   |
-  | Fjord          | 82%  | 77%   |
+  | Ridges         | 82%  | 62%   |
+  | Dunes          | 75%  | 58%   |
+  | Aurora         | 82%  | 54%   |
+  | Fjord          | 80%  | 70%   |
+  | Lighthouse     | 73%  | 52%   |
+  | Undersea       | 75%  | 65%   |
   | Drift          | 40%  | 40%   |
   | Burst          | 42%  | 40%   |
   | Two-tone photo | 75%  | 40%   |
@@ -138,7 +147,7 @@ The sidebar lets through ten eighteenths of what a page does (`--octant-sidebar-
 
 **A start screen** (a welcome or a new thread) is the one exception and stays open on the ground, but only its stage: behind everything never shows less than behind start screens. Its reading column carries a soft wash of the page's colour that fades out before the edges, laid by its pane from the stage's top edge as a thread's veil is. Over a landscape the wash is the question's own, and ends before the box, so the sun under it is not greyed. The question and the note under it carry a thin glow in the page's colour, in either material; it covers, blurs and recolours nothing else.
 
-**The words under a start screen's box** stand on glass over any ground: the line that says where the thread will work, Coordinator, what a draft still needs before it can be sent (a provider, a model, a Project) and the way to the tour are pills of the same glass as the box, with the secondary ink, because no glow carries a quiet ink over a bright picture. A landscape that is only behind the message box begins under them, so there they stand on the plain page, and on a soft strip of it where a tall box has pushed them down over the picture.
+**The words under a start screen's box** stand on glass over any ground: the line that says where the thread will work, Coordinator, what a draft still needs before it can be sent (a provider, a model, a Project) and the way to the tour are pills of the same glass as the box, with the secondary ink, because no glow carries a quiet ink over a bright picture.
 
 **The shell's own fill.** With the window opaque the shell lays one solid fill under the stage's column, and a veil over that fill would hide the ground whole. So with the ground behind everything the fill goes clear while every pane in the stage is a start screen, a thread or a Project's page, and while a destination page or Settings covers the panes, whatever they hold: each surface then lies on the ground under exactly one veil. The rule names the pane kinds the contract writes (`WorkspaceTab`), and `translucencyContract.test.ts` places every one of them, so a kind that is renamed or added cannot lose the ground unseen. Under Glass the shell lays no fill, and reduced transparency and increased contrast keep it. The veil is one rule in `surface.css` keyed on the pane kind and the destination layers, never a colour per screen; a page drawn over the panes clears their veil so the two never stack.
 
