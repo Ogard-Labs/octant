@@ -17,7 +17,6 @@ import {
   GitBranch,
   GitPullRequest,
   GitPullRequestClosed,
-  Link,
   MessageSquare,
   RefreshCw,
   TriangleAlert,
@@ -48,11 +47,11 @@ import { PullRequestCheckDetailsLink, PullRequestChecksPopover } from "./PullReq
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
 import { relativeTimeLabel } from "../lib/relativeTime";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import type { StatusTone } from "@octant/theme/status-presentation";
 import { useDiffDisplay } from "./diffDisplayMask";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { PageSection } from "../surface/PageSection";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
@@ -256,21 +255,6 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const showCheckList = checks.length > 0 && (tab !== "summary" || summary.state !== "success");
   const shownChecks = allChecks ? checks : checks.slice(0, CHECKS_SHOWN);
   const reviewers = standingReviews(detail.reviews);
-  const passing =
-    tab === "summary" &&
-    status.tone === "good" &&
-    props.freshness.status === "fresh" &&
-    !waiting &&
-    !props.loadingDetails &&
-    !props.mergeInProgress &&
-    !merge.pending &&
-    !stale("checks") &&
-    !stale("reviews") &&
-    !detail.checksTruncated &&
-    (detail.checkCounts?.total ?? 0) <= checks.length &&
-    summary.state === "success" &&
-    reviewers.length > 0 &&
-    reviewers.every((review) => review.state === "approved");
   const closed = detail.pullRequestState === "closed";
   const merged = detail.pullRequestState === "merged";
   const act = props.onAct;
@@ -382,65 +366,68 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   // Merge is the page's filled button only when nothing speaks against it.
   const mergeVariant =
     mergeReason === undefined && status.tone === "good" ? "default" : "secondary";
-  const mergeAction = !merge.offered ? null : (
-    <div className="pr-detail__split" data-variant={mergeVariant}>
-      <OctantButton
-        {...(mergeReason === undefined ? {} : { "aria-describedby": mergeReasonId })}
-        disabled={mergeHeld}
-        onClick={merge.open}
-        ref={merge.openerRef}
-        size="sm"
-        title={
-          actionsOff !== undefined
-            ? actionsOff
-            : merge.available
-              ? `Merge this ${noun} after confirming the selected method.`
-              : gitlab
-                ? "Merge is available after a fresh read of a mergeable merge request."
-                : "Merge is available after a fresh, mergeable pull-request observation."
-        }
-        type="button"
-        variant={mergeVariant}
-      >
-        {merge.pending ? "Merging…" : MERGE_METHODS[merge.method]}
-      </OctantButton>
-      <OctantMenuRoot>
-        <OctantMenuTrigger
-          aria-label="Merge method"
-          className={octantButtonClassName({ variant: mergeVariant, size: "icon-sm" })}
+  // A merged or closed request has no merge to press or to hold back.
+  const settled = detail.pullRequestState === "merged" || detail.pullRequestState === "closed";
+  const mergeAction =
+    !merge.offered || settled ? null : (
+      <div className="pr-detail__split" data-variant={mergeVariant}>
+        <OctantButton
+          {...(mergeReason === undefined ? {} : { "aria-describedby": mergeReasonId })}
           disabled={mergeHeld}
+          onClick={merge.open}
+          ref={merge.openerRef}
+          size="sm"
+          title={
+            actionsOff !== undefined
+              ? actionsOff
+              : merge.available
+                ? `Merge this ${noun} after confirming the selected method.`
+                : gitlab
+                  ? "Merge is available after a fresh read of a mergeable merge request."
+                  : "Merge is available after a fresh, mergeable pull-request observation."
+          }
+          type="button"
+          variant={mergeVariant}
         >
-          <ChevronDown aria-hidden="true" size={16} />
-        </OctantMenuTrigger>
-        <OctantMenuPortal>
-          <OctantMenuPositioner align="end">
-            <OctantMenuPopup aria-label="Merge method" className="pr-detail__method-menu">
-              {mergeTarget}
-              <OctantMenuRadioGroup
-                onValueChange={(value) => {
-                  if (typeof value === "string" && isMergeMethod(value)) {
-                    merge.setMethod(value);
-                  }
-                }}
-                value={merge.method}
-              >
-                {merge.methods.map((method) => (
-                  <OctantMenuRadioItem
-                    closeOnClick
-                    key={method}
-                    label={MERGE_METHODS[method]}
-                    value={method}
-                  >
-                    {MERGE_METHODS[method]}
-                  </OctantMenuRadioItem>
-                ))}
-              </OctantMenuRadioGroup>
-            </OctantMenuPopup>
-          </OctantMenuPositioner>
-        </OctantMenuPortal>
-      </OctantMenuRoot>
-    </div>
-  );
+          {merge.pending ? "Merging…" : MERGE_METHODS[merge.method]}
+        </OctantButton>
+        <OctantMenuRoot>
+          <OctantMenuTrigger
+            aria-label="Merge method"
+            className={octantButtonClassName({ variant: mergeVariant, size: "icon-sm" })}
+            disabled={mergeHeld}
+          >
+            <ChevronDown aria-hidden="true" size={16} />
+          </OctantMenuTrigger>
+          <OctantMenuPortal>
+            <OctantMenuPositioner align="end">
+              <OctantMenuPopup aria-label="Merge method" className="pr-detail__method-menu">
+                {mergeTarget}
+                <OctantMenuRadioGroup
+                  onValueChange={(value) => {
+                    if (typeof value === "string" && isMergeMethod(value)) {
+                      merge.setMethod(value);
+                    }
+                  }}
+                  value={merge.method}
+                >
+                  {merge.methods.map((method) => (
+                    <OctantMenuRadioItem
+                      closeOnClick
+                      key={method}
+                      label={MERGE_METHODS[method]}
+                      value={method}
+                    >
+                      {MERGE_METHODS[method]}
+                    </OctantMenuRadioItem>
+                  ))}
+                </OctantMenuRadioGroup>
+              </OctantMenuPopup>
+            </OctantMenuPositioner>
+          </OctantMenuPortal>
+        </OctantMenuRoot>
+      </div>
+    );
 
   return (
     <PullRequestImageGalleryProvider images={galleryImages}>
@@ -502,7 +489,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 </OctantButton>
               )}
               {/* One row at every width: opening, copying and refreshing live in
-                the menu, and merge stands once, in Merge status. */}
+                the menu, and merge stands once, on the bar at the foot. */}
               <PullRequestMoreMenu
                 extraItems={
                   props.onRefresh === undefined && (act === undefined || merged) ? undefined : (
@@ -557,110 +544,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             </div>
           </div>
 
-          {merge.confirmationOpen ? (
-            <div
-              aria-label={gitlab ? "Confirm merge request merge" : "Confirm pull-request merge"}
-              className="code-pr-review__merge-confirmation octant-card pr-detail__notice"
-              role="region"
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && !merge.pending) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  merge.cancel();
-                }
-              }}
-            >
-              <strong>
-                {MERGE_METHODS[merge.method]} · {reference}
-              </strong>
-              {mergeTarget}
-              <p>{merge.confirmationText}</p>
-              {skipNotice}
-              {props.mergeNote === undefined ? null : <p>{props.mergeNote}</p>}
-              <div className="code-pr-review__actions">
-                <OctantButton
-                  disabled={merge.pending}
-                  onClick={merge.cancel}
-                  ref={merge.cancelRef}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Cancel
-                </OctantButton>
-                <OctantButton
-                  disabled={merge.pending || !merge.available}
-                  onClick={merge.confirm}
-                  size="sm"
-                  type="button"
-                  variant="destructive"
-                >
-                  Merge {reference}
-                </OctantButton>
-              </div>
-            </div>
-          ) : null}
-          {merge.outcome === undefined ? null : (
-            /* ui-boundary-exception: compact-status */
-            <p
-              className={`code-pr-review__merge-result code-pr-review__merge-result--${merge.outcome.status === "queued" ? "merged" : merge.outcome.status} pr-detail__notice`}
-              ref={merge.resultRef}
-              role={
-                merge.outcome.status === "merged" || merge.outcome.status === "queued"
-                  ? "status"
-                  : "alert"
-              }
-              tabIndex={-1}
-            >
-              {mergeOutcomeCopy(merge.outcome, gitlab ? { number: detail.number } : undefined)}
-            </p>
-          )}
-          {notice === undefined ? null : (
-            /* ui-boundary-exception: compact-status */
-            <p
-              className={`code-pr-review__merge-result code-pr-review__merge-result--${notice.tone === "done" ? "merged" : "refused"} pr-detail__notice`}
-              role={notice.tone === "done" ? "status" : "alert"}
-            >
-              {notice.text}
-            </p>
-          )}
-
-          <div
-            className="pr-detail__body"
-            data-has-ask={showAskBar ? "true" : undefined}
-            data-passing={passing || undefined}
-            data-tab={tab}
-          >
+          <div className="pr-detail__body" data-tab={tab}>
             <header className="pr-detail__head">
-              <p className="pr-detail__kicker">
-                <PullRequestStatePill state={detail.pullRequestState} />
-                {githubUrl === undefined ? (
-                  <span className="oct-meta">
-                    {detail.baseRepository}{" "}
-                    <span data-forge-state={detail.pullRequestState}>{reference}</span>
-                  </span>
-                ) : (
-                  <a
-                    className="pr-detail__ref"
-                    href={githubUrl}
-                    onClick={(event) => {
-                      if (pullRequestActions !== undefined && guideTarget !== undefined) {
-                        event.preventDefault();
-                        pullRequestActions.openInSystemBrowser(guideTarget);
-                      } else if (linkActions !== undefined) {
-                        event.preventDefault();
-                        linkActions.openExternal(githubUrl);
-                      }
-                    }}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    {detail.baseRepository}{" "}
-                    <span data-forge-state={detail.pullRequestState}>{reference}</span>
-                    <ExternalLink aria-hidden="true" size={12} />
-                  </a>
-                )}
-              </p>
               <h1
                 className="oct-subject-title pr-detail__title"
                 ref={merge.headingRef}
@@ -668,14 +553,38 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               >
                 {title}
               </h1>
-              <div className="pr-detail__meta-strip">
-                {detail.author.length === 0 ? null : (
-                  <span className="pr-detail__author">
-                    <span aria-hidden="true" className="pr-detail__initial">
-                      {[...detail.author][0]?.toUpperCase()}
+              <div className="pr-detail__facts">
+                <p className="pr-detail__kicker">
+                  <PullRequestStatePill state={detail.pullRequestState} />
+                  {githubUrl === undefined ? (
+                    <span className="oct-meta">
+                      {detail.baseRepository}{" "}
+                      <span data-forge-state={detail.pullRequestState}>{reference}</span>
                     </span>
-                    {detail.author}
-                  </span>
+                  ) : (
+                    <a
+                      className="pr-detail__ref"
+                      href={githubUrl}
+                      onClick={(event) => {
+                        if (pullRequestActions !== undefined && guideTarget !== undefined) {
+                          event.preventDefault();
+                          pullRequestActions.openInSystemBrowser(guideTarget);
+                        } else if (linkActions !== undefined) {
+                          event.preventDefault();
+                          linkActions.openExternal(githubUrl);
+                        }
+                      }}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      {detail.baseRepository}{" "}
+                      <span data-forge-state={detail.pullRequestState}>{reference}</span>
+                      <ExternalLink aria-hidden="true" size={12} />
+                    </a>
+                  )}
+                </p>
+                {detail.author.length === 0 ? null : (
+                  <span className="pr-detail__author">{detail.author}</span>
                 )}
                 {props.updatedAt === undefined ? null : (
                   <span className="pr-detail__meta-sep">
@@ -710,20 +619,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               </div>
             </header>
 
-            <aside aria-label="Pull request status" className="pr-detail__status">
-              <section aria-label="Merge status" className="pr-detail__readiness">
-                <h2>Merge status</h2>
+            <aside aria-label="Pull request status" className="pr-detail__side">
+              <div className="pr-detail__status">
                 {merge.confirmationOpen ? null : skipNotice}
-                <p className="pr-detail__line" data-tone={status.tone}>
-                  {status.tone === "bad" ? (
-                    <TriangleAlert aria-hidden="true" size={16} />
-                  ) : status.tone === "good" ? (
-                    <CircleCheck aria-hidden="true" size={16} />
-                  ) : (
-                    <Circle aria-hidden="true" size={16} />
-                  )}
-                  {status.text}
-                </p>
                 {waiting && props.loadingDetails !== true ? (
                   gitlab ? (
                     <p className="pr-detail__quiet" role="status">
@@ -810,123 +708,105 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                           <span className="pr-detail__name">
                             {review.author.length === 0 ? "Unknown reviewer" : review.author}
                           </span>
-                          <OctantStatusChip
-                            className="pr-detail__state"
-                            tone={REVIEW_TONES[review.state]}
-                          >
-                            {REVIEW_WORDS[review.state]}
-                          </OctantStatusChip>
+                          <ReviewWord state={review.state} />
                         </li>
                       ))}
                     </ul>
                   )}
                 </section>
 
-                {mergeAction === null ? null : (
-                  <div className="pr-detail__merge">
-                    {detail.baseBranch.length === 0 ? null : (
-                      <span>
-                        Merge into <code>{detail.baseBranch}</code>
-                      </span>
-                    )}
-                    {mergeAction}
-                    {mergeReason === undefined ? null : (
-                      <p className="pr-detail__merge-reason" id={mergeReasonId}>
-                        {mergeReason}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </section>
+                {props.stackSection}
 
-              {props.stackSection}
-
-              {/* The count names the section, so it is said once, as its head:
+                {/* The count names the section, so it is said once, as its head:
                   the same head as Automatic actions and Description. With no
                   comment there is nothing to head, unless they could not be read. */}
-              {detail.comments.length === 0 && !stale("comments") ? null : (
-                <section aria-label="Comments" className="pr-detail__group">
-                  <p className="pr-detail__comments">
-                    {detail.comments.length === 0 ? null : (
-                      <OctantButton
-                        variant="link"
-                        size="sm"
-                        className="pr-detail__link"
-                        onClick={() => setTab("timeline")}
-                        type="button"
-                      >
-                        <span className="pr-detail__section-head">
-                          {detail.comments.length === 1
-                            ? "1 comment"
-                            : `${detail.comments.length} comments`}
-                        </span>
-                      </OctantButton>
-                    )}
-                    {stale("comments") ? staleTag("comments") : null}
-                  </p>
-                </section>
-              )}
+                {detail.comments.length === 0 && !stale("comments") ? null : (
+                  <section aria-label="Comments" className="pr-detail__group">
+                    <p className="pr-detail__comments">
+                      {detail.comments.length === 0 ? null : (
+                        <OctantButton
+                          variant="link"
+                          size="sm"
+                          className="pr-detail__link"
+                          onClick={() => setTab("timeline")}
+                          type="button"
+                        >
+                          <span className="pr-detail__section-head">
+                            {detail.comments.length === 1
+                              ? "1 comment"
+                              : `${detail.comments.length} comments`}
+                          </span>
+                        </OctantButton>
+                      )}
+                      {stale("comments") ? staleTag("comments") : null}
+                    </p>
+                  </section>
+                )}
 
-              {props.linkedThreads.length === 0 ? null : (
-                <section aria-label="Linked threads" className="pr-detail__group">
-                  <Link aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-                  <h2 className="oct-nav-group">Linked threads</h2>
-                  <ul className="pr-detail__list">
-                    {props.linkedThreads.map((thread) => (
-                      <li key={String(thread.threadId)}>
-                        {props.onOpenLinkedThread === undefined ? (
-                          <span className="pr-detail__name">{thread.title}</span>
-                        ) : (
-                          <OctantButton
-                            variant="link"
-                            size="sm"
-                            className="pr-detail__link pr-detail__name"
-                            onClick={() => props.onOpenLinkedThread?.(thread)}
-                            title="Open linked thread"
-                            type="button"
-                          >
-                            {thread.title}
-                          </OctantButton>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+                {props.linkedThreads.length === 0 ? null : (
+                  <section aria-label="Linked threads" className="pr-detail__group">
+                    <h2 className="pr-detail__section-head">Linked threads</h2>
+                    <ul className="pr-detail__list">
+                      {props.linkedThreads.map((thread) => (
+                        <li key={String(thread.threadId)}>
+                          {props.onOpenLinkedThread === undefined ? (
+                            <span className="pr-detail__name">{thread.title}</span>
+                          ) : (
+                            <OctantButton
+                              variant="link"
+                              size="sm"
+                              className="pr-detail__link pr-detail__name"
+                              onClick={() => props.onOpenLinkedThread?.(thread)}
+                              title="Open linked thread"
+                              type="button"
+                            >
+                              {thread.title}
+                            </OctantButton>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
 
-              {props.switches === undefined ? null : (
-                <PullRequestSwitches
-                  compact
-                  detail={detail}
-                  freshness={props.freshness}
-                  {...(gitlab ? { forge: "gitlab" as const } : {})}
-                  linkedThreads={props.linkedThreads}
-                  mergeMethod={merge.method}
-                  switches={props.switches}
-                  {...(props.onMergeWhenReady === undefined
-                    ? {}
-                    : { onMergeWhenReady: props.onMergeWhenReady })}
-                  {...(props.onAutoFix === undefined ? {} : { onAutoFix: props.onAutoFix })}
-                  {...(props.pullRequestReviewClient === undefined
-                    ? {}
-                    : { pullRequestReviewClient: props.pullRequestReviewClient })}
-                  {...(props.pullRequestTarget === undefined
-                    ? {}
-                    : { pullRequestTarget: props.pullRequestTarget })}
-                />
-              )}
+                {props.switches === undefined ? null : (
+                  <PullRequestSwitches
+                    compact
+                    detail={detail}
+                    freshness={props.freshness}
+                    {...(gitlab ? { forge: "gitlab" as const } : {})}
+                    linkedThreads={props.linkedThreads}
+                    mergeMethod={merge.method}
+                    switches={props.switches}
+                    {...(props.onMergeWhenReady === undefined
+                      ? {}
+                      : { onMergeWhenReady: props.onMergeWhenReady })}
+                    {...(props.onAutoFix === undefined ? {} : { onAutoFix: props.onAutoFix })}
+                    {...(props.pullRequestReviewClient === undefined
+                      ? {}
+                      : { pullRequestReviewClient: props.pullRequestReviewClient })}
+                    {...(props.pullRequestTarget === undefined
+                      ? {}
+                      : { pullRequestTarget: props.pullRequestTarget })}
+                  />
+                )}
 
-              {/* A fresh read is said once, by the page header's "Updated" line;
+                {/* A fresh read is said once, by the page header's "Updated" line;
                 only a failed or missing read speaks here. */}
-              {props.freshness.status === "fresh" && !sidePanel ? null : (
-                <p className="pr-detail__quiet" role="status">
-                  {gitlab ? gitlabFreshnessCopy(props.freshness) : freshnessCopy(props.freshness)}
-                </p>
-              )}
+                {props.freshness.status === "fresh" && !sidePanel ? null : (
+                  <p className="pr-detail__quiet" role="status">
+                    {gitlab ? gitlabFreshnessCopy(props.freshness) : freshnessCopy(props.freshness)}
+                  </p>
+                )}
+              </div>
             </aside>
 
             <div className="pr-detail__content">
-              <OctantTabsPanel className="pr-detail__panel" keepMounted value="summary">
+              <OctantTabsPanel
+                className="pr-detail__panel pr-detail__panel--prose"
+                keepMounted
+                value="summary"
+              >
                 {stale("description") ? staleTag("description") : null}
                 <PullRequestDescriptionRedraft review={props}>
                   {detail.description.length === 0 ? (
@@ -975,7 +855,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               {/* Kept mounted while hidden so unsent line notes survive tab switches. */}
               <OctantTabsPanel className="pr-detail__panel" keepMounted value="changes">
                 <Block
-                  label={`Commits (${detail.commits.length})`}
+                  count={detail.commits.length}
+                  label="Commits"
                   stale={stale("commits") ? staleTag("commits") : undefined}
                 >
                   {detail.commits.length === 0 ? (
@@ -994,7 +875,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   )}
                 </Block>
                 <Block
-                  label={`Changed files (${detail.files.length})`}
+                  count={detail.files.length}
+                  label="Changed files"
                   stale={stale("files") ? staleTag("files") : undefined}
                 >
                   {detail.files.length === 0 ? (
@@ -1016,7 +898,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     </Suspense>
                   )}
                 </Block>
-                <Block label="Diff" stale={stale("diff") ? staleTag("diff") : undefined}>
+                <section aria-label="Diff" className="pr-detail__diff">
+                  {stale("diff") ? staleTag("diff") : null}
                   <PullRequestDiffWithNotes
                     diff={detail.diff}
                     diffTruncated={detail.diffTruncated}
@@ -1044,7 +927,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       ? {}
                       : { onSendLineNotes: props.onSendLineNotes })}
                   />
-                </Block>
+                </section>
               </OctantTabsPanel>
 
               {gitlab ? (
@@ -1080,7 +963,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
 
               {/* Kept mounted while hidden: it holds the comment and review drafts,
                 and leaving the tab unmounted them and lost what the person typed. */}
-              <OctantTabsPanel className="pr-detail__panel" keepMounted value="timeline">
+              <OctantTabsPanel
+                className="pr-detail__panel pr-detail__panel--prose"
+                keepMounted
+                value="timeline"
+              >
                 {detail.reviews.length === 0 && detail.comments.length === 0 ? (
                   <p className="pr-detail__quiet" role="status">
                     No reviews or comments yet.
@@ -1094,24 +981,10 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       return (
                         <PullRequestTimelineEntry
                           author={author}
-                          badge={
-                            <OctantStatusChip
-                              className="pr-detail__state"
-                              tone={REVIEW_TONES[review.state]}
-                            >
-                              {REVIEW_WORDS[review.state]}
-                            </OctantStatusChip>
-                          }
+                          badge={<ReviewWord state={review.state} />}
                           body={review.body}
                           defaultOpen={!collapseOlder}
                           key={`review-${review.author}-${index}`}
-                          nodeTone={
-                            review.state === "approved"
-                              ? "good"
-                              : review.state === "changes-requested"
-                                ? "bad"
-                                : "quiet"
-                          }
                         />
                       );
                     })}
@@ -1123,15 +996,10 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       return (
                         <PullRequestTimelineEntry
                           author={author}
-                          badge={
-                            <OctantStatusChip className="pr-detail__state" tone="neutral">
-                              Commented
-                            </OctantStatusChip>
-                          }
+                          badge={<span className="pr-detail__state">Commented</span>}
                           body={comment.body}
                           defaultOpen={!collapseOlder}
                           key={`comment-${comment.author}-${index}`}
-                          nodeTone="quiet"
                         />
                       );
                     })}
@@ -1158,30 +1026,118 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             </div>
           </div>
         </OctantTabs>
-        {showAskBar ? (
-          <div className="pr-detail__ask">
-            <form className="pr-detail__ask-form" noValidate onSubmit={submitAsk}>
-              <MessageSquare aria-hidden="true" className="pr-detail__ask-icon" size={16} />
-              <OctantInput
-                aria-label="Ask about this pull request"
-                className="pr-detail__ask-input"
-                onChange={(event) => setAskDraft(event.currentTarget.value)}
-                placeholder={`Ask about #${String(detail.number)}…`}
-                unstyled
-                value={askDraft}
-              />
-              <OctantButton
-                aria-label="Send pull request question"
-                disabled={askDraft.trim().length === 0}
-                size="icon-sm"
-                type="submit"
-                variant="default"
-              >
-                <ArrowUp aria-hidden="true" size={16} />
-              </OctantButton>
-            </form>
+        <section aria-label="Merge status" className="pr-detail__foot">
+          {merge.confirmationOpen ? (
+            <div
+              aria-label={gitlab ? "Confirm merge request merge" : "Confirm pull-request merge"}
+              className="code-pr-review__merge-confirmation pr-detail__confirm"
+              role="region"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !merge.pending) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  merge.cancel();
+                }
+              }}
+            >
+              <strong>
+                {MERGE_METHODS[merge.method]} · {reference}
+              </strong>
+              {mergeTarget}
+              <p>{merge.confirmationText}</p>
+              {skipNotice}
+              {props.mergeNote === undefined ? null : <p>{props.mergeNote}</p>}
+              <div className="code-pr-review__actions">
+                <OctantButton
+                  disabled={merge.pending}
+                  onClick={merge.cancel}
+                  ref={merge.cancelRef}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Cancel
+                </OctantButton>
+                <OctantButton
+                  disabled={merge.pending || !merge.available}
+                  onClick={merge.confirm}
+                  size="sm"
+                  type="button"
+                  variant="destructive"
+                >
+                  Merge {reference}
+                </OctantButton>
+              </div>
+            </div>
+          ) : null}
+          {merge.outcome === undefined ? null : (
+            /* ui-boundary-exception: compact-status */
+            <p
+              className={`code-pr-review__merge-result code-pr-review__merge-result--${merge.outcome.status === "queued" ? "merged" : merge.outcome.status} pr-detail__result`}
+              ref={merge.resultRef}
+              role={
+                merge.outcome.status === "merged" || merge.outcome.status === "queued"
+                  ? "status"
+                  : "alert"
+              }
+              tabIndex={-1}
+            >
+              {mergeOutcomeCopy(merge.outcome, gitlab ? { number: detail.number } : undefined)}
+            </p>
+          )}
+          {notice === undefined ? null : (
+            /* ui-boundary-exception: compact-status */
+            <p
+              className={`code-pr-review__merge-result code-pr-review__merge-result--${notice.tone === "done" ? "merged" : "refused"} pr-detail__result`}
+              role={notice.tone === "done" ? "status" : "alert"}
+            >
+              {notice.text}
+            </p>
+          )}
+
+          <div className="pr-detail__foot-row">
+            <div className="pr-detail__merge">
+              <p className="pr-detail__line" data-tone={status.tone}>
+                {status.tone === "bad" ? (
+                  <TriangleAlert aria-hidden="true" size={16} />
+                ) : status.tone === "good" ? (
+                  <CircleCheck aria-hidden="true" size={16} />
+                ) : (
+                  <Circle aria-hidden="true" size={16} />
+                )}
+                {status.text}
+              </p>
+              {mergeReason === undefined || settled ? null : (
+                <p className="pr-detail__merge-reason" id={mergeReasonId}>
+                  {mergeReason}
+                </p>
+              )}
+            </div>
+            {showAskBar ? (
+              <form className="pr-detail__ask" noValidate onSubmit={submitAsk}>
+                <MessageSquare aria-hidden="true" className="pr-detail__ask-icon" size={16} />
+                <OctantInput
+                  aria-label="Ask about this pull request"
+                  className="pr-detail__ask-input"
+                  onChange={(event) => setAskDraft(event.currentTarget.value)}
+                  placeholder={`Ask about #${String(detail.number)}…`}
+                  unstyled
+                  value={askDraft}
+                />
+                <OctantButton
+                  aria-label="Send pull request question"
+                  disabled={askDraft.trim().length === 0}
+                  size="icon-sm"
+                  type="submit"
+                  variant="default"
+                >
+                  <ArrowUp aria-hidden="true" size={16} />
+                </OctantButton>
+              </form>
+            ) : null}
+            {mergeAction}
           </div>
-        ) : null}
+        </section>
       </section>
     </PullRequestImageGalleryProvider>
   );
@@ -1242,12 +1198,22 @@ function gitlabFreshnessCopy(freshness: CodeProjectPullRequestFreshness): string
   return `The last read from GitLab failed.${last}`;
 }
 
+/** A reviewer's answer as a word; only one that stands in the way is in its colour. */
+function ReviewWord(props: {
+  readonly state: CodeProjectPullRequestDetailObserved["reviews"][number]["state"];
+}) {
+  return (
+    <span className="pr-detail__state" data-tone={REVIEW_TONES[props.state]}>
+      {REVIEW_WORDS[props.state]}
+    </span>
+  );
+}
+
 function PullRequestTimelineEntry(props: {
   readonly author: string;
   readonly badge: ReactNode;
   readonly body: string;
   readonly defaultOpen: boolean;
-  readonly nodeTone: "good" | "bad" | "quiet";
 }) {
   const [open, setOpen] = useState(props.defaultOpen);
   const initial = [...props.author][0]?.toUpperCase() ?? "?";
@@ -1255,7 +1221,6 @@ function PullRequestTimelineEntry(props: {
   const preview = !open && hasBody ? firstPlainLine(props.body) : "";
   return (
     <li className="pr-detail__timeline-item">
-      <span aria-hidden="true" className="pr-detail__timeline-dot" data-tone={props.nodeTone} />
       {hasBody ? (
         <OctantCollapsible
           chevron="end"
@@ -1319,16 +1284,19 @@ function LineDelta(props: { readonly additions: number; readonly deletions: numb
 
 function Block(props: {
   readonly label: string;
+  readonly count?: number;
   /** The section's stale note, when it could not be read this time. */
   readonly stale: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <section aria-label={props.label} className="pr-detail__block">
-      <h2 className="oct-nav-group">
-        {props.label} {props.stale}
-      </h2>
+    <PageSection
+      ariaLabel={props.count === undefined ? props.label : `${props.label} (${props.count})`}
+      label={props.label}
+      {...(props.count === undefined ? {} : { count: props.count })}
+      {...(props.stale === undefined ? {} : { actions: props.stale })}
+    >
       {props.children}
-    </section>
+    </PageSection>
   );
 }

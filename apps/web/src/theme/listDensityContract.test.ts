@@ -81,12 +81,6 @@ describe("Density and the list pages", () => {
     ["a to-do", "styles/todos.css", ".todo-row__title", "padding-block"],
     ["a suggested to-do", "styles/todos.css", ".todo-suggestions__row", "padding-block"],
     ["a pull request or an issue", "styles/work-list.css", ".work-list__row", "padding"],
-    [
-      "a pull request's chips",
-      "checkout/pull-request-page.css",
-      ".pr-page__row-controls",
-      "padding",
-    ],
     ["a thread to review", "styles/review.css", ".review-row__face", "padding"],
     ["a Project's memory", "styles/project-memory.css", ".memory-row > .page-row", "padding-block"],
     ["a row of a page's section", "styles/surface.css", ".surface-row", "padding"],

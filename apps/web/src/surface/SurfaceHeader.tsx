@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useState, type ReactNode, type Ref } from "react";
+import { createContext, use, useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
@@ -48,7 +48,6 @@ const SurfaceToolsPlace = createContext<
  * and the `surface-*` recipes.
  */
 export function Surface(props: SurfaceProps) {
-  const [place, setPlace] = useState<HTMLElement | null>(null);
   const classes = ["surface"];
   if (props.measure === "wide") classes.push("surface--wide");
   if (props.header !== undefined) classes.push("surface--headed");
@@ -59,16 +58,27 @@ export function Surface(props: SurfaceProps) {
       {props.header === undefined ? (
         <div className="surface__inner">{props.children}</div>
       ) : (
-        <SurfaceToolsPlace value={{ place, setPlace }}>
+        <SurfaceToolsFrame>
           <SurfaceHead>{props.header}</SurfaceHead>
           <div className="surface__body" ref={props.bodyRef}>
             <div className="surface__inner">{props.children}</div>
           </div>
-        </SurfaceToolsPlace>
+        </SurfaceToolsFrame>
       )}
       {props.foot === undefined ? null : <div className="surface__foot oct-meta">{props.foot}</div>}
     </Landmark>
   );
+}
+
+/**
+ * Lets the page inside it put its search and filters in its bar. `Surface` has
+ * one already; a page that lays out its own columns under a `SurfaceHead`
+ * stands in one of these.
+ */
+export function SurfaceToolsFrame(props: { readonly children: ReactNode }) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  const value = useMemo(() => ({ place, setPlace }), [place]);
+  return <SurfaceToolsPlace value={value}>{props.children}</SurfaceToolsPlace>;
 }
 
 /**

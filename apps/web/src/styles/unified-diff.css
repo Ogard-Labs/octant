@@ -30,13 +30,14 @@
   z-index: 1;
   top: 0;
   display: flex;
-  min-height: 36px;
+  min-height: 32px;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
   padding: 0 var(--oct-space-4);
-  /* Solid: the file's own lines pass right under it. */
-  background: var(--octant-panel-opaque, var(--oct-bg));
+  /* The bar a part of a page has, over a solid ground: the file's own lines
+     pass right under it. */
+  background: linear-gradient(var(--oct-fill-4) 0 0), var(--octant-panel-opaque, var(--oct-bg));
   font-size: var(--oct-text-xs);
 }
 
@@ -239,10 +240,10 @@
   background: var(--unified-diff-removed);
 }
 
+/* Lines left out are a quiet line, not a second bar under the file's. */
 .unified-diff__gap td {
   padding: var(--oct-space-1) var(--oct-space-4);
   color: var(--oct-meta);
-  background: var(--oct-surface);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
 }

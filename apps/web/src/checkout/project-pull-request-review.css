@@ -428,6 +428,7 @@
 
 .code-pr-actions__threads {
   display: grid;
+  gap: var(--oct-space-4);
 }
 
 /* The labels row's place while the labels are read: one small button tall. */

@@ -426,12 +426,18 @@ describe("refreshing checks", () => {
     if (detail.state !== "observed") throw new Error("The sample detail is observed.");
     pane({ detail: { ...detail, checks: [{ name: "lint", state: "success" }] } });
     const checks = screen.getByRole("region", { name: "Checks" });
-    expect(
-      screen.getByRole("region", { name: "Merge status" }).closest("[data-tab]"),
-    ).toHaveAttribute("data-passing", "true");
     expect(within(checks).queryByText("lint")).toBeNull();
     await user.click(within(checks).getByRole("button", { name: "All checks passed" }));
     expect(within(await screen.findByRole("dialog")).getByText("lint")).toBeVisible();
+  });
+
+  it.each(["merged", "closed"] as const)("offers no Merge on a %s pull request", (state) => {
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    pane({ detail: { ...detail, pullRequestState: state } });
+    const foot = screen.getByRole("region", { name: "Merge status" });
+    expect(foot).toHaveTextContent(state === "merged" ? "Merged" : "Closed");
+    expect(within(foot).queryByRole("button", { name: /merge/i })).toBeNull();
   });
 
   it.each([
@@ -441,7 +447,7 @@ describe("refreshing checks", () => {
     "in queue",
     "incomplete rollup",
     "more checks reported than visible",
-  ] as const)("keeps the full merge status for passing checks with %s", (state) => {
+  ] as const)("keeps the merge answer and the checks in sight with %s", (state) => {
     const { detail } = detailView();
     if (detail.state !== "observed") throw new Error("The sample detail is observed.");
     pane({
@@ -462,9 +468,9 @@ describe("refreshing checks", () => {
           : {}),
       },
     });
-    expect(
-      screen.getByRole("region", { name: "Merge status" }).closest("[data-tab]"),
-    ).not.toHaveAttribute("data-passing");
+    const foot = screen.getByRole("region", { name: "Merge status" });
+    expect(within(foot).getByText("Can merge without conflicts")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Checks" })).toBeVisible();
   });
 
   it("says the checks could not be refreshed beside the summary when they are stale", () => {
@@ -476,15 +482,16 @@ describe("refreshing checks", () => {
 });
 
 describe("the pull-request reading pane", () => {
-  it("opens on the summary with the title, the description and the status column, and no forms", async () => {
+  it("opens on the summary with the title, the description, how it stands and the merge answer, and no forms", async () => {
     renderPage({ act: async () => ({ status: "done" }), loadActionContext: actionContext });
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "List active pull requests" }),
     ).toBeVisible();
     expect(screen.getByText("Adds manual refresh.")).toBeVisible();
-    const status = screen.getByRole("complementary", { name: "Pull request status" });
-    expect(within(status).getByText("Can merge without conflicts")).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Pull request status" })).toBeVisible();
+    const foot = screen.getByRole("region", { name: "Merge status" });
+    expect(within(foot).getByText("Can merge without conflicts")).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
@@ -503,7 +510,7 @@ describe("the pull-request reading pane", () => {
     expect(screen.getByText("actions").tagName).toBe("CODE");
   });
 
-  it("groups Merge and its method with the target branch and keeps them once, in Merge status", async () => {
+  it("groups Merge and its method with the target branch and keeps them once, on the bar at the foot", async () => {
     const user = userEvent.setup();
     renderPage({
       onMerge: async (method) => ({
@@ -518,9 +525,13 @@ describe("the pull-request reading pane", () => {
     const method = screen.getByRole("button", { name: "Merge method" });
     expect(merge.parentElement).toBe(method.parentElement);
     expect(merge.parentElement).toHaveClass("pr-detail__split");
-    const status = screen.getByRole("complementary", { name: "Pull request status" });
+    const status = screen.getByRole("region", { name: "Merge status" });
     expect(status).toContainElement(merge);
-    expect(status).toHaveTextContent("Merge into development");
+    await user.click(method);
+    expect(await screen.findByRole("menu")).toHaveTextContent(
+      "feature/manual-refresh → development",
+    );
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("tab", { name: "Changes" }));
     const toolBar = screen.getByRole("group", { name: "Pull request actions" });
     expect(within(toolBar).queryByRole("button", { name: "Squash and merge" })).toBeNull();

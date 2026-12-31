@@ -160,6 +160,17 @@ async function openMenu(
   await user.click(screen.getByRole("button", { name }));
 }
 
+/** Narrows the list by one of the Filter menu's states and closes the menu. */
+async function filterByState(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+): Promise<void> {
+  await openMenu(user, /^Filter pull requests/);
+  await user.click(await screen.findByRole("menuitemradio", { name }));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+}
+
 function titlesInOrder(): ReadonlyArray<string> {
   return Array.from(document.querySelectorAll(".work-list__title")).map(
     (element) => element.textContent ?? "",
@@ -365,7 +376,7 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
     expect(await screen.findByText(/3 of 3 feedback turns/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /^Needs me/ }));
+    await filterByState(user, "Needs me");
     await user.click(screen.getByRole("button", { name: "Babysit octant/octant#12" }));
     expect(await screen.findByRole("checkbox", { name: /Require all checks/ })).toBeChecked();
     expect(screen.getByLabelText("Required label (optional)")).toHaveValue("release");
@@ -678,7 +689,7 @@ describe("CodeProjectPullRequests", () => {
     renderWorkspace({ load: async () => snapshot });
     expect(await screen.findByText(/Waiting for approval · Manual refresh/)).toBeVisible();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /^Needs me/ }));
+    await filterByState(user, "Needs me");
     expect(screen.getByText("List active pull requests")).toBeVisible();
     expect(screen.queryByText("Second PR")).toBeNull();
     expect(screen.getByText("Stalled repair")).toBeVisible();
@@ -691,7 +702,7 @@ describe("CodeProjectPullRequests", () => {
     expect(await screen.findByRole("heading", { name: "Pull requests" })).toBeVisible();
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^All\s*1$/ })).toBeVisible();
+    expect(screen.getByText("1 pull request")).toBeVisible();
     expect(load).toHaveBeenCalledWith({ version: 1 });
     expect(refresh).not.toHaveBeenCalled();
   });
@@ -711,14 +722,13 @@ describe("CodeProjectPullRequests", () => {
       }));
       renderWorkspace({ load: vi.fn(async () => ({ ...blocked, rows })) });
 
-      // Red "Checks failing" beside a green "Mergeable" told the reader two
-      // opposite things about one row. Failing checks are what blocks it, so
-      // that is the only word on the row's trailing edge, and the others stay
-      // available as text.
+      // Failing checks are what blocks it, so that fact alone is marked. The
+      // review keeps its quiet column, and "Mergeable" beside a red check would
+      // say the opposite, so it stays text for a screen reader.
       const failing = await screen.findByText("Checks failing");
       expect(failing.closest("[data-status]")).toHaveAttribute("data-status", "negative");
       expect(screen.queryByText("Mergeable")).toBeNull();
-      expect(screen.queryByText("Review pending")).toBeNull();
+      expect(document.querySelectorAll("li [data-status]")).toHaveLength(1);
       expect(
         screen.getByText(/^Checks failing\. Review pending\. Mergeable\. /, {
           selector: ".sr-only",
@@ -735,7 +745,7 @@ describe("CodeProjectPullRequests", () => {
     }
   });
 
-  it("draws a row as a title and one meta line with the number at the trailing edge", async () => {
+  it("draws a row as a title, one meta line that starts with its number, and its age last", async () => {
     renderWorkspace();
 
     const row = await screen.findByRole("button", { name: /List active pull requests/i });
@@ -745,10 +755,9 @@ describe("CodeProjectPullRequests", () => {
     expect(within(row).getByRole("img", { name: "Open" })).toBeInTheDocument();
     expect(within(meta as HTMLElement).getByText("octant")).toBeVisible();
     expect(within(meta as HTMLElement).getByText("octocat")).toBeVisible();
-    expect(within(meta as HTMLElement).getByText(/^(\d+[mhd]|now)$/)).toBeVisible();
-    expect(within(row).getByText("#12")).toHaveClass("work-list__number");
+    expect(meta?.firstElementChild).toHaveTextContent("#12");
+    expect(row.querySelector("time")).toHaveTextContent(/^(\d+[mhd]|now)$/);
     expect(screen.getByText("Checks passing")).toBeVisible();
-    expect(row.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
     expect(
       within(row).getByText(
         /^Checks passing\. Review approved\. Mergeable\. feature\/manual-refresh → development\.$/,
@@ -784,7 +793,7 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
-  it("gives every open row a chip line, so a draft or a row without checks is as tall as the rest", async () => {
+  it("says every open row's checks in the same column, a draft's and a missing one's too", async () => {
     const base = view().rows[0];
     if (base === undefined) throw new Error("fixture has a row");
     const rows = [
@@ -806,16 +815,13 @@ describe("CodeProjectPullRequests", () => {
     ];
     renderWorkspace({ load: async () => ({ ...view(), rows }) });
 
-    const chipOf = async (title: RegExp) =>
+    const checksOf = async (title: RegExp) =>
       (await screen.findByRole("button", { name: title }))
         .closest("li")
-        ?.querySelector(".pr-page__row-controls [data-slot='status-chip']");
-    // A row with no chip ended on its meta line, 28px shorter than its
-    // neighbours. Its checks are the quiet fact it shows; a draft is still said
-    // by its glyph, never by a pill that blocks it.
-    expect(await chipOf(/A draft without checks/)).toHaveTextContent("No checks");
-    expect(await chipOf(/A draft that passes/)).toHaveTextContent("Checks passing");
-    expect(await chipOf(/Nothing to report/)).toHaveTextContent("No checks");
+        ?.querySelector("[data-fact='checks']");
+    expect(await checksOf(/A draft without checks/)).toHaveTextContent("No checks");
+    expect(await checksOf(/A draft that passes/)).toHaveTextContent("Checks passing");
+    expect(await checksOf(/Nothing to report/)).toHaveTextContent("No checks");
     expect(document.querySelector("li [data-status]")).toBeNull();
   });
 
@@ -831,7 +837,6 @@ describe("CodeProjectPullRequests", () => {
     expect(checks).toHaveTextContent("Checks passing");
     expect(checks.closest(".pr-page__row-controls")).toContainElement(pin);
     expect(title.closest("li")).toContainElement(checks);
-    expect(title.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
     expect(screen.getAllByText("Checks passing")).toHaveLength(1);
   });
 
@@ -911,12 +916,9 @@ describe("CodeProjectPullRequests", () => {
     expect(notice).toHaveTextContent("1 Project is not on GitHub");
     await user.click(within(notice).getByText("1 Project is not on GitHub"));
     expect(within(notice).getByText("Local notes")).toBeVisible();
-    // All counts the list, so no second line does; a search's own count has
-    // nowhere else to stand.
-    expect(screen.getByRole("button", { name: /^All\s*1$/ })).toBeVisible();
-    expect(screen.queryByText("1 pull request")).toBeNull();
+    expect(screen.getByText("1 pull request")).toBeVisible();
     await user.type(screen.getByRole("searchbox", { name: "Search pull requests" }), "active");
-    expect(screen.getByText("1 pull request · 1 match")).toHaveClass("pr-page__list-count");
+    expect(screen.getByText("1 pull request · 1 match")).toBeVisible();
   });
 
   it("orders the list by update time, least recent first, or by repository", async () => {
@@ -999,11 +1001,7 @@ describe("CodeProjectPullRequests", () => {
     expect(titlesInOrder()).toEqual(["Old", "Bottom", "Middle", "Top", "Alone"]);
 
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    await user.click(
-      within(screen.getByRole("group", { name: "Narrow by status" })).getByRole("button", {
-        name: /^Open/,
-      }),
-    );
+    await filterByState(user, "Open");
     expect(titlesInOrder()).toEqual(["Old", "Bottom", "Top", "Alone"]);
     // No line is drawn over the hidden layer, and the top is still the third.
     expect(joins()).toEqual([null, null, null, null]);
@@ -1184,7 +1182,7 @@ describe("CodeProjectPullRequests", () => {
     });
   });
 
-  it("counts each status chip under the other filters, so a chip never promises rows the list lacks", async () => {
+  it("narrows by state from the Filter menu, together with the other filters", async () => {
     const user = userEvent.setup();
     const base = view().rows[0];
     if (base === undefined) throw new Error("fixture has a row");
@@ -1198,11 +1196,9 @@ describe("CodeProjectPullRequests", () => {
     await openMenu(user, "Filter pull requests");
     await user.click(await screen.findByRole("menuitemradio", { name: "Checks failing" }));
     await user.keyboard("{Escape}");
-
-    const chips = screen.getByRole("group", { name: "Narrow by status" });
-    expect(within(chips).getByRole("button", { name: /^All/ })).toHaveTextContent("2");
-    expect(within(chips).getByRole("button", { name: /^Open/ })).toHaveTextContent("1");
-    expect(within(chips).getByRole("button", { name: /^Drafts/ })).toHaveTextContent("1");
+    expect([...titlesInOrder()].sort()).toEqual(["Red", "Red draft"]);
+    await filterByState(user, "Draft");
+    expect(titlesInOrder()).toEqual(["Red draft"]);
   });
 
   it("names what is narrowing an empty list", async () => {
@@ -1243,7 +1239,7 @@ describe("CodeProjectPullRequests", () => {
     expect(titlesInOrder()).toHaveLength(3);
   });
 
-  it("keeps the Repository control in place when a status chip narrows the list to one repository", async () => {
+  it("keeps the Repository control in place when a filter narrows the list to one repository", async () => {
     const user = userEvent.setup();
     const base = threeRepositoryView();
     const rows = base.rows.map((row) =>
@@ -1252,8 +1248,7 @@ describe("CodeProjectPullRequests", () => {
     renderWorkspace({ load: async () => ({ ...base, rows }) });
     await screen.findByText("Newest in octant");
     expect(screen.getByRole("button", { name: "Repository: All repositories" })).toBeVisible();
-    const chips = screen.getByRole("group", { name: "Narrow by status" });
-    await user.click(within(chips).getByRole("button", { name: /^Open/ }));
+    await filterByState(user, "Open");
     expect(titlesInOrder()).toEqual(["Newest in octant", "Oldest in octant"]);
     expect(screen.getByRole("button", { name: "Repository: All repositories" })).toBeVisible();
   });
@@ -1961,9 +1956,7 @@ describe("CodeProjectPullRequests", () => {
     });
 
     const group = await screen.findByRole("region", { name: "octant/octant" });
-    const chip = within(group).getByText("Agents may merge");
-    // The existing quiet chip, not an accent: it is a fact, not a call to act.
-    expect(chip.closest("[data-status]")).toHaveAttribute("data-status", "neutral");
+    expect(within(group).getByText("Agents may merge")).toBeVisible();
   });
 
   it("shows no merge chip on a repository where agents may not merge", async () => {
@@ -1994,18 +1987,17 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
-  it("writes Saved views, Filter and Sort in words and keeps the repositories' settings behind one menu", async () => {
+  it("writes Filter and Sort in words, names Saved views, and keeps the repositories' settings behind one menu", async () => {
     renderWorkspace({
       agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
     });
     await screen.findByText("List active pull requests");
 
-    expect(screen.getByRole("button", { name: "Saved views" })).toHaveTextContent("Saved views");
+    expect(screen.getByRole("button", { name: "Saved views" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Filter pull requests" })).toHaveTextContent(
       "Filter",
     );
     expect(screen.getByRole("button", { name: "Sort pull requests" })).toHaveTextContent("Sort");
-    // The one glyph-only control left beside the title is the "…" menu.
     expect(screen.getByRole("button", { name: "Repository settings" })).toHaveTextContent("");
   });
 
@@ -2420,7 +2412,7 @@ describe("CodeProjectPullRequests", () => {
     expect(search).toHaveFocus();
   });
 
-  it("opens the chosen pull request beside the list, and counts the status chips", async () => {
+  it("gives the list the whole page until a pull request is chosen, then opens it beside the list", async () => {
     const user = userEvent.setup();
     const onSelectRow = vi.fn();
     render(
@@ -2433,12 +2425,13 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
     await screen.findByText("List active pull requests");
-    const chips = screen.getByRole("group", { name: "Narrow by status" });
-    expect(within(chips).getByRole("button", { name: /^All/ })).toHaveTextContent("All");
-    expect(screen.getByText("Select a pull request to read it")).toBeVisible();
+    const page = document.querySelector(".pr-page");
+    expect(page).toHaveAttribute("data-detail", "none");
+    expect(document.querySelector(".pr-page__detail")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /List active pull requests/ }));
     expect(await screen.findByText("Reading #12")).toBeVisible();
+    expect(page).toHaveAttribute("data-detail", "open");
     const selected = screen
       .getByRole("button", { name: /List active pull requests/ })
       .closest("li");
@@ -2457,15 +2450,13 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("List active pull requests")).not.toBeInTheDocument();
   });
 
-  it("gives the list a column of its own beside a reading pane, 384px and wider where there is room", () => {
+  it("gives the list a column of its own only beside an open request, and never a card", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    expect(ruleBody(page, ".pr-page__frame")).toMatch(
-      /grid-template-columns:\s*clamp\(384px, 26%, 560px\)\s+minmax/,
+    expect(ruleBody(page, '.pr-page[data-detail="open"] .pr-page__frame')).toMatch(
+      /grid-template-columns:\s*clamp\([^)]+\)\s+minmax/,
     );
     expect(ruleBody(page, ".pr-page__list")).toMatch(/overflow:\s*hidden\s+auto/);
-    expect(ruleBody(page, ".pr-page .work-list__list")).toMatch(/gap:\s*4px/);
     const selection = ruleBody(page, '.pr-page__watch-row[data-selected="true"]');
-    // The shown row is the flat wash Issues and Linear use, never a raised card.
     expect(selection).toContain("background-color: var(--oct-wash-selected)");
     expect(selection).not.toContain("box-shadow");
     expect(selection).not.toContain("background-image");
@@ -2475,39 +2466,34 @@ describe("CodeProjectPullRequests", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
     const list = ruleBody(page, ".pr-page__list");
     expect(list).toMatch(/scrollbar-gutter:\s*stable/);
-    expect(list).toMatch(
-      /padding:\s*var\(--oct-space-4\) var\(--oct-space-4\) var\(--oct-space-6\) var\(--oct-surface-gutter\)/,
-    );
+    expect(list).toMatch(/padding:[^;]*var\(--oct-surface-gutter\);/);
   });
 
-  it("keeps merge status beside the description and stacks it under the title at 760px", () => {
+  it("keeps how it stands beside the description, and under the title in a narrow pane", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    const wide = ruleBody(page, ".pr-detail__tabs .pr-detail__body");
-    expect(wide).toContain('"head head"');
-    expect(wide).toContain('"content status"');
-    expect(wide).toContain("316px");
+    const wide = ruleBody(page, "\n.pr-detail__body");
+    expect(wide).toContain('"head side"');
+    expect(wide).toContain('"content side"');
     expect(page).toMatch(
-      /@container pr-detail \(max-width: 760px\)\s*\{\s*\.pr-detail__body\s*\{[^}]*"head"\s*"status"\s*"content"/,
+      /@container pr-detail \(max-width: \d+px\)\s*\{\s*\.pr-detail__body\s*\{[^}]*"head"\s*"side"\s*"content"/,
     );
-    expect(ruleBody(page, ".pr-detail__tools")).toMatch(/justify-content:\s*flex-end/);
-    expect(ruleBody(page, ".pr-detail__tools")).toMatch(/justify-self:\s*end/);
   });
 
-  it("keeps the tab bar over what scrolls, so nothing is painted over the pull request", () => {
-    // Pinned inside the scroller, the bar painted over the text passing under
-    // it, and under Glass that paint was a slab on the sheet.
+  it("keeps the tab bar and the merge bar clear of what scrolls between them", () => {
+    // Pinned inside the scroller, a bar painted over the text passing under it,
+    // and under Glass that paint was a slab on the sheet.
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
     expect(ruleBody(page, "\n.pr-detail")).toContain("overflow: hidden;");
-    const bar = ruleBody(page, "\n.pr-detail__bar");
-    expect(bar).not.toContain("sticky");
-    expect(bar).not.toContain("background");
+    for (const bar of ["\n.pr-detail__bar", "\n.pr-detail__foot"]) {
+      expect(ruleBody(page, bar)).toMatch(/flex: (0 0 auto|none);/);
+      expect(ruleBody(page, bar)).not.toContain("sticky");
+      expect(ruleBody(page, bar)).not.toContain("background");
+    }
     const tools = ruleBody(page, ".pr-detail__tabs .pr-detail__bar");
     expect(tools).toContain("display: flex");
     expect(tools).toContain("flex-wrap: wrap");
     expect(ruleBody(page, ".pr-detail__bar-lead")).toContain("flex: 1 1 auto");
-    // The body under the bar is what scrolls, and the status column pins in it.
-    expect(page).toMatch(/\n\.pr-detail__body \{\n {2}overflow: hidden auto;/);
-    expect(ruleBody(page, "\n.pr-detail__status")).toContain("top: var(--oct-space-4);");
+    expect(ruleBody(page, "\n.pr-detail__body")).toContain("overflow: hidden auto;");
     expect(page).not.toContain("animation-timeline");
   });
 
@@ -2522,7 +2508,7 @@ describe("CodeProjectPullRequests", () => {
     expect(title).toMatch(/-webkit-line-clamp:\s*1/);
     // A row's name stands apart from the line under it by its ink, not by weight.
     expect(title).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
-    expect(ruleBody(stylesheet, ".work-list__number")).toMatch(
+    expect(ruleBody(stylesheet, "\n.work-list__number")).toMatch(
       /font-variant-numeric:\s*tabular-nums/,
     );
     expect(ruleBody(stylesheet, ".work-list__row:hover")).toContain(
@@ -2757,7 +2743,7 @@ describe("CodeProjectPullRequests", () => {
     await screen.findByText("Stack base layer");
     // The review request on the upper layer moves the whole stack together into
     // Needs your review, keeping base (31) before top (32) with connecting join.
-    const reviewGroup = screen.getByText("Needs your review").closest("details");
+    const reviewGroup = screen.getByText("Needs your review").closest("section");
     expect(reviewGroup).not.toBeNull();
     if (reviewGroup !== null) {
       const titles = [...reviewGroup.querySelectorAll(".work-list__title")].map(
@@ -2774,7 +2760,7 @@ describe("CodeProjectPullRequests", () => {
     // Pinning the upper layer moves the entire stack together into Pinned,
     // still ordered bottom first with connecting stack lines intact.
     await user.click(screen.getByRole("button", { name: "Pin pull request #32" }));
-    const pinnedGroup = screen.getByText("Pinned").closest("details");
+    const pinnedGroup = screen.getByText("Pinned").closest("section");
     expect(pinnedGroup).not.toBeNull();
     if (pinnedGroup !== null) {
       const titles = [...pinnedGroup.querySelectorAll(".work-list__title")].map(
