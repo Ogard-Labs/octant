@@ -731,6 +731,21 @@
   border-top: 0;
 }
 
+/* Beside an open side panel the two are tools on one tone, so one quiet line
+   stands between them. Over a thread the panel's own tone says it. */
+.workspace-layer:has(> .right-utility-dock:not([hidden])) > .bottom-utility-panel::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 1px;
+  background: var(--oct-hairline);
+  content: "";
+  pointer-events: none;
+}
+html[data-octant-increased-contrast="true"] .bottom-utility-panel::after {
+  background: var(--octant-border-strong);
+}
+
 .bottom-utility-panel__resize {
   position: absolute;
   z-index: 2;

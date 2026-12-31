@@ -225,6 +225,9 @@
 @media (forced-colors: active) {
   .tool-head,
   .device-line,
+  .run-debug__toolbar,
+  .navigator-panel--dock .navigator-panel__header,
+  .navigator-panel__setup,
   .code-files-viewer__strip {
     border-block-end: 1px solid CanvasText;
   }

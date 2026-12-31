@@ -339,7 +339,7 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
   }
 }
 
-/* Delegation preview: flat hairline rows with inline cost, destination, and
+/* Delegation preview: one wash, and flat rows with inline cost, destination, and
    access notes. No decorative left accent stripe and no callout box per row. */
 .delegation-preview-stack {
   display: grid;
@@ -347,10 +347,9 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
 }
 
 .delegation-preview {
-  border-top: 1px solid var(--oct-hairline);
-  border-bottom: 1px solid var(--oct-hairline);
-  padding-block: var(--oct-space-2);
-  background: var(--oct-bg);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
 }
 
 .delegation-preview__trigger {
@@ -410,7 +409,6 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
   display: grid;
   gap: var(--oct-space-1);
   padding-block: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .delegation-preview__row-head {
@@ -573,9 +571,9 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
   width: 100%;
   height: auto;
   padding: var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-bg);
+  background: var(--oct-fill-4);
   color: var(--oct-fg);
   text-align: start;
   white-space: normal;
@@ -586,7 +584,6 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
 }
 
 .coordinator-workers-panel .coordinator-graph__node[data-selected="true"] {
-  border-color: var(--oct-border);
   background: var(--oct-wash-selected);
   color: var(--oct-fg-strong);
 }
@@ -641,7 +638,6 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
   display: grid;
   gap: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .coordinator-graph__inspector-head {
@@ -692,7 +688,6 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
   display: grid;
   gap: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .coordinator-graph__followup-row {
@@ -713,5 +708,4 @@ html[data-octant-increased-contrast="true"] .coordinator-worker-card {
   display: grid;
   gap: var(--oct-space-1);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
 }
