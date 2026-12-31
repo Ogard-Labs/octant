@@ -21,6 +21,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type MouseEvent,
   type ReactNode,
   lazy,
@@ -677,23 +678,35 @@ function ComposerSendCell(props: {
     stopAction.onStop();
     return true;
   });
-  // Send leaves while a turn runs and the prompt is empty, and Stop takes its
-  // place. A person who pressed Send had the focus on it: the focus goes back
-  // to the prompt, where the next message is typed, and not to the page.
+  // Send leaves while a turn runs and the prompt is empty, and Stop leaves when
+  // the turn ends. A person who pressed either had the focus on it: the focus
+  // goes back to the prompt, where the next message is typed, and not to the page.
   const cellRef = useRef<HTMLDivElement>(null);
-  const sendHeldFocus = useRef(false);
+  const heldFocus = useRef<"send" | "stop" | undefined>(undefined);
   const sendGone =
     props.actions.kind === "send-or-stop" &&
     props.actions.sending &&
     props.actions.send.empty === true;
+  const stopGone = !(props.actions.kind === "send-or-stop" && props.actions.sending);
   useLayoutEffect(() => {
-    if (!sendGone || !sendHeldFocus.current) return;
-    sendHeldFocus.current = false;
+    const held = heldFocus.current;
+    if (!(held === "send" ? sendGone : held === "stop" && stopGone)) return;
+    heldFocus.current = undefined;
     cellRef.current
       ?.closest(".thread-composer__surface")
       ?.querySelector<HTMLElement>(".composer-input")
       ?.focus();
-  }, [sendGone]);
+  }, [sendGone, stopGone]);
+  const holdsFocus = (button: "send" | "stop") => ({
+    onFocus: () => {
+      heldFocus.current = button;
+    },
+    // A button that is disabled while its press is carried out loses the focus
+    // to the page. The person has not gone anywhere.
+    onBlur: (event: FocusEvent<HTMLButtonElement>) => {
+      if (!event.currentTarget.disabled) heldFocus.current = undefined;
+    },
+  });
   if (props.actions.kind === "send") {
     const { send } = props.actions;
     return (
@@ -738,6 +751,7 @@ function ComposerSendCell(props: {
         <OctantButton
           aria-label={stop.ariaLabel}
           disabled={stop.disabledReason !== undefined}
+          {...holdsFocus("stop")}
           onClick={stop.onStop}
           size="icon"
           type="button"
@@ -751,13 +765,8 @@ function ComposerSendCell(props: {
           aria-describedby={props.compactingNoteId}
           aria-label={send.ariaLabel}
           disabled={refused}
-          onBlur={() => {
-            sendHeldFocus.current = false;
-          }}
+          {...holdsFocus("send")}
           {...(send.onSend === undefined ? {} : { onClick: send.onSend })}
-          onFocus={() => {
-            sendHeldFocus.current = true;
-          }}
           size="icon"
           type="button"
           variant="default"

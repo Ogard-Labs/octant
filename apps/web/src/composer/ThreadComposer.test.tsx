@@ -1,6 +1,6 @@
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OutsideContentProvider } from "./OutsideContentNotice";
@@ -769,6 +769,44 @@ describe("ThreadComposer", () => {
     expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
   });
+
+  it.each(["Send message", "Stop response"])(
+    "returns the focus to the prompt when %s is disabled by its own press before it leaves",
+    (pressed) => {
+      const rendered = (state: "written" | "pressed" | "gone") => (
+        <ThreadComposer
+          input={<textarea aria-label="Message" className="composer-input" />}
+          row={{
+            actions: {
+              kind: "send-or-stop",
+              sending: state !== "gone" || pressed === "Send message",
+              send: {
+                ariaLabel: "Send message",
+                disabled: state !== "written",
+                empty: state === "gone",
+                onSend: vi.fn(),
+              },
+              stop: {
+                ariaLabel: "Stop response",
+                onStop: vi.fn(),
+                ...(state === "pressed" ? { disabledReason: "Stopping." } : {}),
+              },
+            },
+          }}
+        />
+      );
+      const { rerender } = render(rendered("written"));
+      const button = screen.getByRole("button", { name: pressed });
+      act(() => button.focus());
+      rerender(rendered("pressed"));
+      // A browser takes the focus from a button that is disabled under it.
+      fireEvent.blur(button);
+      act(() => button.blur());
+      rerender(rendered("gone"));
+      expect(screen.queryByRole("button", { name: pressed })).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    },
+  );
 
   it("leaves the focus where it is when Send did not hold it", () => {
     const stop = { ariaLabel: "Stop response", onStop: vi.fn() };

@@ -330,6 +330,11 @@ interface AskStackStore {
   readonly folded: () => FoldedAsk | undefined;
   /** Shows the cards again. The person's own press moves focus to the card. */
   readonly open: (focus: boolean) => void;
+  /** Where the person last pressed or put the focus on the page. */
+  readonly attend: (target: Node | null) => void;
+  /** The last request settled with the person in its card, so its place holds the focus. */
+  readonly holdsFocus: () => boolean;
+  readonly releaseFocus: () => void;
 }
 
 interface FoldedAsk {
@@ -350,6 +355,8 @@ function createAskStackStore(): AskStackStore {
   // in one is there when it opens. Only the person folds the stack.
   let folded: FoldedAsk | undefined;
   let isFolded = false;
+  let attended: HTMLElement | undefined;
+  let held = false;
   const show = (index: number) => {
     const element = ordered[index - 1];
     if (element !== undefined && element !== selected) publish(element, true);
@@ -399,10 +406,21 @@ function createAskStackStore(): AskStackStore {
   return {
     register(element) {
       elements.add(element);
+      held = false;
       reorder();
       return () => {
+        // Read before the card is gone. A card that sends holds its buttons,
+        // and a held button has already given the focus to the page.
+        const active = document.activeElement;
+        const leftHere =
+          attended === element &&
+          (active === null || active === document.body || element.contains(active));
         elements.delete(element);
+        if (!leftHere) return reorder();
+        attended = undefined;
+        held = elements.size === 0;
         reorder();
+        if (selected !== undefined) publish(selected, true);
       };
     },
     subscribe(listener) {
@@ -419,6 +437,15 @@ function createAskStackStore(): AskStackStore {
       if (!isFolded) return;
       isFolded = false;
       publish(selected, focus);
+    },
+    attend(target) {
+      attended = [...elements].find((element) => element.contains(target));
+    },
+    holdsFocus: () => held,
+    releaseFocus() {
+      if (!held) return;
+      held = false;
+      for (const listener of listeners) listener();
     },
   };
 }
@@ -481,7 +508,18 @@ export function AskStack(props: {
   const current = store.current;
   const asks = useSyncExternalStore(current.subscribe, current.asks, NOTHING_ASKS);
   const folded = useSyncExternalStore(current.subscribe, current.folded, NOT_FOLDED);
+  const holdsFocus = useSyncExternalStore(current.subscribe, current.holdsFocus, NOTHING_ASKS);
   useLayoutEffect(() => current.open(false), [current, props.opening]);
+  useEffect(() => {
+    const attend = (event: Event) =>
+      current.attend(event.target instanceof Node ? event.target : null);
+    document.addEventListener("focusin", attend);
+    document.addEventListener("pointerdown", attend);
+    return () => {
+      document.removeEventListener("focusin", attend);
+      document.removeEventListener("pointerdown", attend);
+    };
+  }, [current]);
   useLayoutEffect(() => markHolds(root.current), []);
   useLayoutEffect(() => {
     const element = root.current;
@@ -494,6 +532,7 @@ export function AskStack(props: {
   }, [current]);
   return (
     <AskStackContext.Provider value={current}>
+      {holdsFocus ? <SettledPlace onLeave={current.releaseFocus} /> : null}
       {/* A group, not a region: a split view shows a stack per pane, and
           landmarks that share one name cannot be told apart. A name on a div
           with no role is one assistive technology does not have to read. */}
@@ -517,6 +556,25 @@ export function AskStack(props: {
 
 const NOTHING_ASKS = () => false;
 const NOT_FOLDED = () => undefined;
+
+/**
+ * Stands where the last card stood while the focus that was in it has nowhere
+ * else to be. Tab goes on from here to the message box. It is no control, so
+ * the key that answered, held down or pressed twice, does nothing more.
+ */
+function SettledPlace(props: { readonly onLeave: () => void }) {
+  const place = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => place.current?.focus({ preventScroll: true }), []);
+  // Going to another window blurs it too, and the focus is still here after.
+  const leave = () => {
+    if (document.activeElement !== place.current) props.onLeave();
+  };
+  return (
+    <span className="visually-hidden" onBlur={leave} ref={place} tabIndex={-1}>
+      Nothing more is waiting on you here
+    </span>
+  );
+}
 
 /**
  * The request the person folded away, as one line in the card's place: the
