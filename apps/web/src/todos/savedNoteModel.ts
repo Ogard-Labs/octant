@@ -1,26 +1,18 @@
 import { shortAge } from "@octant/domain/short-age";
 import type { SavedNote, SavedNoteKind } from "@octant/contracts/saved-notes";
-import { TODO_TITLE_MAX_CHARACTERS, type TodoProjectLink } from "@octant/contracts/todos";
+import type { TodoProjectLink } from "@octant/contracts/todos";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import type { HeldNote, NoteWords } from "./noteDrafts";
+import { firstLineTitle, plainLine } from "./noteTitle";
 
 /** How much of a text a row can ever show. */
 const ROW_WORDS_FROM = 400;
 const ROW_WORDS = 160;
 
-/** The first line that says something, as a title: one line within a title's length. */
-export function firstLineTitle(text: string): string {
-  const line = /\S[^\r\n]*/.exec(text)?.[0].trim() ?? "";
-  if (line.length <= TODO_TITLE_MAX_CHARACTERS) return line;
-  const cut = line.slice(0, TODO_TITLE_MAX_CHARACTERS);
-  const word = cut.lastIndexOf(" ");
-  return (word > TODO_TITLE_MAX_CHARACTERS / 2 ? cut.slice(0, word) : cut).trim();
-}
-
 /** What is saved: without a title of its own a text goes by its first line. */
-export function wordsToSave(words: NoteWords): NoteWords {
+export function wordsToSave(kind: SavedNoteKind, words: NoteWords): NoteWords {
   const title = words.title.trim();
-  return { title: title === "" ? firstLineTitle(words.text) : title, text: words.text };
+  return { title: title === "" ? firstLineTitle(words.text, kind) : title, text: words.text };
 }
 
 /**
@@ -28,25 +20,32 @@ export function wordsToSave(words: NoteWords): NoteWords {
  * line follows it, so a note saved in the middle of its first word is not
  * called by half of it for good. One the person wrote stays.
  */
-export function withText(words: NoteWords, text: string): NoteWords {
-  if (words.title === "" || words.title !== firstLineTitle(words.text)) return { ...words, text };
-  const title = firstLineTitle(text);
+export function withText(kind: SavedNoteKind, words: NoteWords, text: string): NoteWords {
+  if (words.title === "" || words.title !== firstLineTitle(words.text, kind))
+    return { ...words, text };
+  const title = firstLineTitle(text, kind);
   return { title: title === "" ? words.title : title, text };
 }
 
 /** What goes into a message or on the clipboard: a prompt is its text, a note its title too. */
 export function wordsToUse(kind: SavedNoteKind, words: NoteWords): string {
-  const { title, text } = wordsToSave(words);
-  if (kind === "prompt" || title === firstLineTitle(text)) return text;
+  const { title, text } = wordsToSave(kind, words);
+  if (kind === "prompt" || title === firstLineTitle(text, kind)) return text;
   return text.trim() === "" ? title : `${title}\n\n${text}`;
 }
 
 /** The start of the text on one line, without the title a row already shows. */
-function firstWords(words: NoteWords): string {
-  const start = words.text.trimStart().slice(0, ROW_WORDS_FROM);
-  const { title } = wordsToSave(words);
+function firstWords(kind: SavedNoteKind, words: NoteWords): string {
+  const start = words.text
+    .trimStart()
+    .slice(0, ROW_WORDS_FROM)
+    .split(/[\r\n]+/)
+    .map((line) => plainLine(line.trim(), kind))
+    .filter((line) => line !== "")
+    .join(" ");
+  const { title } = wordsToSave(kind, words);
   const rest = start.startsWith(title) ? start.slice(title.length) : start;
-  return rest.trim().replace(/\s+/g, " ").slice(0, ROW_WORDS);
+  return rest.trim().slice(0, ROW_WORDS);
 }
 
 export interface NoteRow {
@@ -69,8 +68,8 @@ function rowOf(note: SavedNote, held: HeldNote | undefined): NoteRow {
   const words = held?.draft ?? note;
   const row = {
     id: String(note.id),
-    title: wordsToSave(words).title || note.title,
-    words: firstWords(words),
+    title: wordsToSave(note.kind, words).title || note.title,
+    words: firstWords(note.kind, words),
     changedAt: note.updatedAt,
     unsaved: held?.unsaved ?? false,
     projects: note.projects,
@@ -103,8 +102,8 @@ export function noteRows(
     .sort((one, other) => other.draft.changedAt.localeCompare(one.draft.changedAt))
     .map(({ draft, unsaved }): NoteRow => ({
       id: draft.id,
-      title: wordsToSave(draft).title || (kind === "note" ? "New note" : "New prompt"),
-      words: firstWords(draft),
+      title: wordsToSave(kind, draft).title || (kind === "note" ? "New note" : "New prompt"),
+      words: firstWords(kind, draft),
       changedAt: draft.changedAt,
       unsaved,
       projects: draft.projects,

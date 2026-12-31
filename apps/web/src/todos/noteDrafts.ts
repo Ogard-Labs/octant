@@ -56,7 +56,7 @@ function isEmpty(draft: NoteWords): boolean {
 
 /** The change that saves the draft, or nothing while there is too little to save. */
 function commandFor(draft: NoteDraft): SavedNoteCommand | undefined {
-  const { title, text } = wordsToSave(draft);
+  const { title, text } = wordsToSave(draft.kind, draft);
   if (title === "" || (draft.kind === "prompt" && text.trim() === "")) return undefined;
   try {
     return decodeSavedNoteCommand(
@@ -251,7 +251,8 @@ export class NoteDrafts {
       return;
     }
     const { draft } = held;
-    if (draft.base !== undefined && sameWords(wordsToSave(draft), draft.base)) return this.drop(id);
+    if (draft.base !== undefined && sameWords(wordsToSave(draft.kind, draft), draft.base))
+      return this.drop(id);
     const command = commandFor(draft);
     if (command === undefined) {
       // Nothing to send yet; the page says what is missing.
@@ -289,6 +290,7 @@ export class NoteDrafts {
   reconcile(view: SavedNoteListView): void {
     if (view === this.#seenView) return;
     this.#seenView = view;
+    const before = this.#seen;
     this.#seen = new Map(view.notes.map((note) => [String(note.id), note]));
     for (const [id, held] of this.#held) {
       if (held.saving) continue;
@@ -299,9 +301,12 @@ export class NoteDrafts {
       const note = this.#seen.get(id);
       const { base } = held.draft;
       if (note === undefined) {
-        if (base !== undefined && held.elsewhere !== "deleted")
-          this.#put({ ...held, elsewhere: "deleted" });
-      } else if (sameWords(wordsToSave(held.draft), note)) {
+        if (base !== undefined && held.elsewhere !== "deleted") {
+          // Kept after all, it belongs where the deleted one did.
+          const { projects, tags } = before?.get(id) ?? held.draft;
+          this.#put({ ...held, draft: { ...held.draft, projects, tags }, elsewhere: "deleted" });
+        }
+      } else if (sameWords(wordsToSave(held.draft.kind, held.draft), note)) {
         // The host has it after all: its answer was lost, or it was written twice.
         if (sameWords(held.draft, note)) this.drop(id);
         else this.#put({ ...settledElsewhere(held), draft: onto(held.draft, note) });
@@ -359,7 +364,9 @@ export class NoteDrafts {
         ...held,
         draft: {
           ...held.draft,
-          ...(base === undefined ? {} : { base: { ...wordsToSave(sent), version: base.version } }),
+          ...(base === undefined
+            ? {}
+            : { base: { ...wordsToSave(sent.kind, sent), version: base.version } }),
         },
         saving: false,
       });
@@ -368,7 +375,7 @@ export class NoteDrafts {
     // Placed again while its first save was out.
     if (sent.base === undefined) this.#placeAgain(sent, held.draft);
     // Only the spaces a title ends in differ: the person may be about to go on.
-    const spacesOnly = sameWords(wordsToSave(sent), note) && !sameWords(sent, note);
+    const spacesOnly = sameWords(wordsToSave(sent.kind, sent), note) && !sameWords(sent, note);
     const kept = untouched && !(spacesOnly && sent.title.trim() !== "");
     if (kept && view === this.#seenView) return this.drop(id);
     this.#put({

@@ -136,7 +136,7 @@ export function NoteEditor(props: {
       <NoteText
         label="Text"
         locked={locked}
-        onType={(text) => props.onWrite(withText(words, text))}
+        onType={(text) => props.onWrite(withText(kind, words, text))}
         placeholder={`Write a ${name}`}
         textRef={props.textRef}
         value={words.text}

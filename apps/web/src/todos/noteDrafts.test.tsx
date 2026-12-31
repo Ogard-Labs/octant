@@ -182,8 +182,8 @@ describe("a note changed on another device meanwhile", () => {
     expect(note().text).toBe("theirs");
   });
 
-  it("keeps mine as a new one where it was deleted", async () => {
-    const { drafts, host, note } = over();
+  it("keeps mine as a new one where it was deleted, in its Projects and with its tags", async () => {
+    const { drafts, host, note } = over(fakeNoteHost([fixtureNote(1, { tags: ["home"] })]));
     drafts.write(noteId(1), { title: "Note 1", text: "mine" }, note());
     host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
     drafts.reconcile(host.view());
@@ -191,7 +191,7 @@ describe("a note changed on another device meanwhile", () => {
     const id = drafts.keepMine(noteId(1));
     await settled();
     expect(id).not.toBe(noteId(1));
-    expect(host.view().notes.map((each) => each.text)).toEqual(["mine"]);
+    expect(host.view().notes).toMatchObject([{ text: "mine", tags: ["home"] }]);
   });
 
   it("follows a change that left the words alone", () => {

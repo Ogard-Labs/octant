@@ -1,10 +1,8 @@
 import { decodeSavedNoteListView } from "@octant/contracts/saved-notes";
-import { TODO_TITLE_MAX_CHARACTERS } from "@octant/contracts/todos";
 import { describe, expect, it } from "vitest";
 import type { HeldNote } from "./noteDrafts";
 import {
   caretAfter,
-  firstLineTitle,
   mostRecentRow,
   noteRows,
   searchNotes,
@@ -20,21 +18,15 @@ const none: ReadonlyMap<string, HeldNote> = new Map();
 
 describe("the title of a text that has none", () => {
   it("is its first line with words, and the text stays whole", () => {
-    expect(wordsToSave({ title: " ", text: "\n\n  Buy milk  \nand bread" })).toEqual({
+    expect(wordsToSave("note", { title: " ", text: "\n\n  Buy milk  \nand bread" })).toEqual({
       title: "Buy milk",
       text: "\n\n  Buy milk  \nand bread",
     });
   });
 
-  it("ends at a word where the line is longer than a title", () => {
-    const title = firstLineTitle("word ".repeat(100));
-    expect(title.length).toBeLessThanOrEqual(TODO_TITLE_MAX_CHARACTERS);
-    expect(title.endsWith("word")).toBe(true);
-  });
-
   it("follows the first line while it is only that line, and stays once written", () => {
-    expect(withText({ title: "Bu", text: "Bu" }, "Buy milk").title).toBe("Buy milk");
-    expect(withText({ title: "Shopping", text: "Bu" }, "Buy milk").title).toBe("Shopping");
+    expect(withText("note", { title: "Bu", text: "Bu" }, "Buy milk").title).toBe("Buy milk");
+    expect(withText("note", { title: "Shopping", text: "Bu" }, "Buy milk").title).toBe("Shopping");
   });
 });
 
@@ -49,6 +41,9 @@ describe("what goes into a message", () => {
     expect(wordsToUse("note", { title: "", text: "Buy milk\nand bread" })).toBe(
       "Buy milk\nand bread",
     );
+    // A reply's heading, whose marks its name leaves out.
+    const reply = { title: "What changed", text: "## What changed\n\nThe test is fixed." };
+    expect(wordsToUse("note", reply)).toBe(reply.text);
   });
 });
 
@@ -73,6 +68,14 @@ describe("the list", () => {
       none,
     );
     expect(row?.words).toBe("and bread");
+    const [reply] = noteRows(
+      "note",
+      listed([
+        fixtureNote(1, { title: "What changed", text: "## What changed\n\n- The **test** holds." }),
+      ]),
+      none,
+    );
+    expect(reply?.words).toBe("The test holds.");
   });
 
   it("is searched in titles, texts and tags", () => {
