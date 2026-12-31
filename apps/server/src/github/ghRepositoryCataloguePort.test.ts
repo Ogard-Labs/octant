@@ -306,6 +306,36 @@ describe("why an issue was closed", () => {
     expect(searched.value.rows[0]).not.toHaveProperty("stateReason");
   });
 
+  it("names the people one issue is assigned to, and says nothing where there are none", async () => {
+    const read = async (assignees: unknown) => {
+      const run = vi.fn(async (arguments_: readonly string[]) => ({
+        exitCode: 0,
+        stdout: arguments_[1]?.includes("/comments")
+          ? "[]"
+          : JSON.stringify(
+              issueItem(7, {
+                state: "open",
+                created_at: "2026-08-20T10:00:00Z",
+                body: "",
+                labels: [],
+                assignees,
+              }),
+            ),
+      }));
+      const result = await new GhRepositoryCataloguePort({ command: { run } }).readIssue(
+        { owner: "octant", name: "octant", number: 7 },
+        new AbortController().signal,
+      );
+      if (result.kind !== "ok") throw new Error("the issue was not read");
+      return result.value;
+    };
+    expect(
+      (await read([{ login: "octocat" }, { login: "" }, { login: "hubot" }])).assignees,
+    ).toEqual(["octocat", "hubot"]);
+    expect(await read([])).not.toHaveProperty("assignees");
+    expect(await read(undefined)).not.toHaveProperty("assignees");
+  });
+
   it("reports the reason on one issue read by number", async () => {
     const run = vi.fn(async (arguments_: readonly string[]) => ({
       exitCode: 0,
