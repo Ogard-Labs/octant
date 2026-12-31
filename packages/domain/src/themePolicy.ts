@@ -170,10 +170,9 @@ export function landscapeOf(
 // effect, dithered pixels, flowing colour, or nothing. It used to carry a drawn
 // dot pattern that could drift, roll in waves, or pulse; that read as noise
 // behind the work and is gone, and so is a field of pulsing characters. Nothing
-// answers a click. A landscape is as still as a picture, and any other drawn
-// ground stops moving under reduced motion. Rows that chose the pattern
-// ("theme") still decode and resolve to the plain page, and their pattern and
-// motion dials are read by nothing.
+// answers a click. Every drawn ground stops moving under reduced motion. Rows
+// that chose the pattern ("theme") still decode and resolve to the plain page,
+// and their pattern and motion dials are read by nothing.
 // Increased contrast turns the ground off: a printed picture behind the page
 // is exactly the low-contrast texture that setting exists to remove.
 export function resolveAppBackground(
@@ -267,7 +266,7 @@ export function resolveAppBackground(
       backgroundStillUrl: null,
       backgroundLightUrl: null,
       // A photo printed in dots is as still as any other print.
-      backgroundAnimated: fieldMoves && !picture && landscape === undefined,
+      backgroundAnimated: fieldMoves && !picture,
     };
   }
   if (background.kind === "flowing") {

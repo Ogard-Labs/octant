@@ -3688,6 +3688,14 @@ CREATE INDEX validation_evidence_authority_idx
     // that build refuse the store instead of calling it damaged.
     sql: "SELECT 1;",
   },
+  {
+    version: 158,
+    name: "accept_sea_landscapes",
+    // Changes no table. The theme's application background gains two scenes, the
+    // lighthouse and under the sea, that an older build refuses as it did the
+    // three before them.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

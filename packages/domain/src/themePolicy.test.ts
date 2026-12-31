@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AppBackgroundLandscape,
   DEFAULT_THEME_SETTINGS,
   decodeSidebarBackground,
   decodeThemeSettings,
@@ -338,7 +339,7 @@ describe("application background policy", () => {
       scene: "ridges",
       landscape: { kind: "ridges", strength: 1, grey: false },
       backgroundId: null,
-      backgroundAnimated: false,
+      backgroundAnimated: true,
       scope: "everywhere",
       coversSidebar: true,
       photoOpacity: 0.4,
@@ -447,15 +448,21 @@ describe("application background policy", () => {
       ...baseSettings,
       appBackground: { ...baseSettings.appBackground, kind: "pixels", ...extra } as never,
     });
-    for (const landscape of ["ridges", "dunes", "aurora", "fjord"] as const) {
+    for (const landscape of AppBackgroundLandscape.literals) {
       expect(resolveAppBackground(pixels({ scene: landscape, motion: "wave" }))).toMatchObject({
         kind: "pixels",
         scene: landscape,
         landscape: { kind: landscape, strength: 1, grey: false },
         backgroundId: null,
-        // It is a still picture, whatever motion was saved with it.
-        backgroundAnimated: false,
+        backgroundAnimated: true,
       });
+      // It moves on a start screen, until a person or the system asks for a still one.
+      expect(
+        resolveAppBackground(pixels({ scene: landscape, motion: "still" })).backgroundAnimated,
+      ).toBe(false);
+      expect(resolveAppBackground(pixels({ scene: landscape }), true).backgroundAnimated).toBe(
+        false,
+      );
     }
     const quiet = pixels({ scene: "dunes", strength: 45 });
     expect(resolveAppBackground({ ...quiet, style: "mono" }).landscape).toEqual({
