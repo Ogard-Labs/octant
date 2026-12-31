@@ -139,7 +139,7 @@
 .artifact-field {
   display: grid;
   min-width: 0;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
+  grid-template-columns: 9.25rem minmax(0, 1fr);
   align-items: start;
   column-gap: var(--oct-space-3);
 }

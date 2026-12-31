@@ -176,21 +176,16 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
               <ArtifactLine
                 detail={
                   <>
+                    <span>{STATUS_LABEL[share.status]}</span>
+                    {/* A link that is over has no end to wait for. */}
+                    {share.status === "active" ? ` · ${publicLinkEnds(share.expiresAt)}` : null}
+                    {share.passwordProtected ? " · Password" : null}
+                    {" · "}
                     <span>
                       Published version {share.sequence}
                       {props.headSequence > share.sequence
                         ? ` · Version ${props.headSequence} is newer.`
                         : null}
-                    </span>{" "}
-                    <span className="canvas-public-links__state">
-                      <span>{STATUS_LABEL[share.status]}</span> <span>·</span>{" "}
-                      <span>{publicLinkEnds(share.expiresAt)}</span>
-                      {share.passwordProtected ? (
-                        <>
-                          {" "}
-                          <span>·</span> <span>Password</span>
-                        </>
-                      ) : null}
                     </span>
                   </>
                 }
