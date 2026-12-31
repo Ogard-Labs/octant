@@ -421,7 +421,7 @@ each check or criterion with its status and expandable output, and any
 `Stale` notice. Review keeps the full receipt above the last reply.
 
 A turn paused on the person is a card in the [stack above the composer](../../DESIGN.md#cards-above-the-composer),
-which says what kind of ask it is (Permission, Question, Input, Sign-in, Proposal)
+which asks under one mark, names its kind for a screen reader (Permission, Question, Input, Sign-in, Proposal)
 and, when several wait, has Previous request and Next request and says which one of how many this is.
 One card shows at a time and the others keep their drafts.
 The question and reason and the
@@ -2283,11 +2283,8 @@ several messages wait. A message somebody else wrote is there the one line it is
 in the transcript.
 
 While a card that asks stands open above the composer (a provider's question or
-a tool approval, in Code and in Chat), an unheld queue is part of the card, after its answers. It says how many
-wait, opens and folds the messages in place and says whether it is expanded, and offers **Pause
-queue**. Opening it never squeezes the request, and every
-message and its **Send now** stays reachable from the keyboard. A held queue in the card never folds. When the
-person folds the card, the queue is the composer's pill again.
+a tool approval, in Code and in Chat), the queue stays the same pill under it. Opening it never moves or squeezes
+the request, and every message and its **Send now** stays reachable from the keyboard.
 
 A held queue says how many messages it holds and, in a few words, why,
 with **Resume**; its list starts with the whole reason and its recovery

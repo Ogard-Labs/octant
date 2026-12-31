@@ -85,11 +85,9 @@
   --oct-hit-current: light-dark(#ffbf47, color-mix(in srgb, var(--oct-accent) 60%, transparent));
 
   /* ── tints ──
-     Light grounds need a stronger mix to register at all. */
-  --oct-accent-soft: light-dark(
-    color-mix(in oklab, var(--oct-accent) 30%, transparent),
-    color-mix(in oklab, var(--oct-accent) 16%, transparent)
-  );
+     The accent's is mixed from its ink, which is dark enough on a light page
+     to show at the same share. The others need a stronger mix there. */
+  --oct-accent-soft: color-mix(in oklab, var(--oct-accent-fg) 14%, transparent);
   --oct-success-soft: light-dark(
     color-mix(in oklab, var(--oct-success) 24%, transparent),
     color-mix(in oklab, var(--oct-success) 18%, transparent)
@@ -267,12 +265,6 @@
   /* The soft shadow a floating object casts, as the side panel's sheet and
      Design Studio's bars do. Ink at 7% on light, black at 30% on dark. */
   --oct-shadow-float: 0 6px 24px -10px rgb(0 0 0 / 30%);
-  /* The composer's box, the one resting object that casts a shadow: it is
-     glass over the page, so it stands a step off it, with light on its upper
-     edge in a dark window. */
-  --oct-shadow-rest:
-    inset 0 1px 0 rgb(255 255 255 / 4%), 0 18px 40px -12px rgb(0 0 0 / 60%),
-    0 2px 8px rgb(0 0 0 / 30%);
   --oct-border-faint: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
   /* An object resting inside a 12px well: a board card in its column. One
      step under the well keeps the gap between the two corners even. */
@@ -562,9 +554,6 @@
 
 :root[data-octant-theme-mode="light"] {
   --oct-shadow-float: 0 4px 18px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
-  --oct-shadow-rest:
-    0 16px 36px -14px color-mix(in srgb, var(--octant-text-strong) 22%, transparent),
-    0 1px 3px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
 }
 
 /* An explicit choice on <html> overrides the OS. Because every colour is
@@ -5288,15 +5277,16 @@ html[data-octant-reduced-motion="true"]
 .composer-row .composer-option {
   flex: none;
 }
-/* A control of the row that stays on stands in the accent and keeps its fill
-   with no pointer on it: Coordinator changes what the page starts. */
+/* A control of the row that stays on keeps the accent's wash with no pointer on
+   it: Coordinator changes what the page starts. Its word is ink, which reads on
+   the box's glass in every theme where an accent does not. */
 .composer-row button[aria-pressed="true"] {
   background: var(--oct-accent-soft);
-  color: var(--oct-accent-fg);
+  color: var(--oct-fg-strong);
 }
 .composer-row button[aria-pressed="true"]:hover:not(:disabled) {
   background: color-mix(in oklab, var(--oct-accent-fg) 20%, transparent);
-  color: var(--oct-accent-fg);
+  color: var(--oct-fg-strong);
 }
 /* No control in the row carries a chevron: a label opens its menu without one. */
 .composer-row .checkout-composer-choice__chevron,
@@ -5419,21 +5409,28 @@ html[data-octant-reduced-motion="true"]
 .composer-frame--held {
   display: contents;
 }
-/* The box is glass over whatever scrolls or is drawn behind it. It starts
-   opaque, so an engine without backdrop filters keeps a readable field. */
-.thread-composer__surface {
-  --oct-composer-glass: 80%;
+/* One glass at a thread's foot: the message box, every pill over it and every
+   card that asks. What scrolls or is drawn behind it comes through as colour
+   and never as words (`--octant-foot-blur`). It starts opaque, so an engine
+   without backdrop filters keeps a readable field, and stays opaque under
+   reduced transparency, increased contrast and forced colours. Meta on it is
+   the secondary ink, the quietest that reads over any picture. */
+.thread-composer__surface,
+.thread-pill,
+.ask-card:not(.canvas-choice *),
+.follow-up-card {
   --oct-meta: var(--octant-text-secondary);
+  background-color: var(--oct-composer-tint);
+}
+/* What stands as a block there has one edge and one shadow. */
+.thread-composer__surface,
+.ask-card:not(.canvas-choice *) {
   min-width: 0;
-  background: var(--oct-composer-tint);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  box-shadow: var(--oct-shadow-rest);
+  box-shadow: var(--octant-shadow-card-float);
   outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
-}
-:root[data-octant-theme-mode="dark"] .thread-composer__surface {
-  --oct-composer-glass: 76%;
 }
 .thread-composer__surface:where(:has(.composer-input:focus)) {
   outline-color: color-mix(in srgb, var(--octant-text-strong) 22%, transparent);
@@ -5441,18 +5438,23 @@ html[data-octant-reduced-motion="true"]
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .thread-composer__surface {
+      :is(
+        .thread-composer__surface,
+        .thread-pill,
+        .ask-card:not(.canvas-choice *),
+        :is(.thread-composer, .remote-workspace__proposals) .follow-up-card
+      ) {
       background-color: color-mix(
         in srgb,
-        var(--oct-composer-tint) var(--oct-composer-glass),
+        var(--oct-composer-tint) var(--octant-foot-glass),
         transparent
       );
-      backdrop-filter: blur(22px) saturate(150%);
+      backdrop-filter: var(--octant-foot-blur);
     }
 
     /* Only an unobstructed prompt can take text beneath it. Empty pending
        request and reference slots stay mounted between the two. The 24px
-       gap and 44px of the field: the text is gone before the strip, whose
+       gap and 44px of the field: the text is gone before the row, whose
        words would otherwise be read over it. Navigator's start page has no
        messages: its composer keeps all of its height under the list. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
@@ -5483,12 +5485,10 @@ html[data-octant-reduced-motion="true"]
 }
 html[data-octant-increased-contrast="true"] .thread-composer__surface {
   outline-color: var(--octant-border-strong);
-  box-shadow: none;
 }
 @media (forced-colors: active) {
   .thread-composer__surface {
     outline-color: CanvasText;
-    box-shadow: none;
   }
 }
 /* Passing progress (sending, a response streaming, a provider check) is one
@@ -5544,10 +5544,10 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
   margin: 0;
 }
 /* The one shape for everything at a thread's foot that is a single line: what
-   the composer has to say, and a request the person folded away. The request
-   card's fill and one hairline, flat, 30px high with round ends, centred, as
-   wide as its words and never wider than a card that asks. The words are cut
-   at their end; what they say in full is one press away. */
+   the composer has to say, and a request the person folded away. The box's
+   glass and edge, flat, 30px high with round ends, centred, as wide as its
+   words and never wider than a card that asks. The words are cut at their end;
+   what they say in full is one press away. */
 .thread-pill {
   display: flex;
   box-sizing: border-box;
@@ -5560,8 +5560,7 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
   margin-inline: auto;
   padding-inline: var(--oct-space-2) var(--oct-space-3);
   color: var(--octant-text-secondary);
-  background: var(--octant-decision-surface);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-hairline-strong);
   border-radius: var(--oct-radius-pill);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
@@ -5581,6 +5580,10 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
 .thread-pill__title {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
+}
+/* 8px with the space between the two, as the mark stands from the title. */
+.thread-pill__detail {
+  margin-inline-start: var(--oct-space-1);
 }
 /* A plain sentence with no leading words is read in the reading ink. */
 .composer-notice > .thread-pill__words:not(:has(> .thread-pill__title)) {
@@ -5667,7 +5670,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   color: var(--composer-notice-tone);
 }
 .work-pill > .work-pill__open > .octant-spinner {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 .work-pill:has(> .work-pill__open:is(:hover, [data-popup-open])) {
   background-image: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover));

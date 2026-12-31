@@ -16,13 +16,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  CircleHelp,
   Copy,
-  KeyRound,
-  MessageSquare,
-  Shield,
-  Sparkles,
-  type IconComponent,
+  StateNeedsYou,
 } from "../icons";
 import { cn } from "../shadcn/utils";
 import { OctantButton, OctantIconButton } from "./OctantButton";
@@ -31,21 +26,24 @@ import "../../styles/ask-cards.css";
 export { AskAnswer } from "./AskAnswer";
 
 /**
- * What a card asks for. Its glyph leads the question, in the ember of what
- * waits for the person; its word is spoken before the question, and drawn only
- * on the folded line's name.
+ * What a card asks for. The word is spoken before the question. The eye reads
+ * the question itself, after the one mark of everything that waits for the
+ * person.
  */
 export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
 
-const ASK_KIND: Readonly<
-  Record<AskKind, { readonly label: string; readonly icon: IconComponent<16> }>
-> = {
-  permission: { label: "Permission", icon: Shield },
-  question: { label: "Question", icon: CircleHelp },
-  input: { label: "Input", icon: MessageSquare },
-  "sign-in": { label: "Sign-in", icon: KeyRound },
-  proposal: { label: "Proposal", icon: Sparkles },
+const ASK_KIND: Readonly<Record<AskKind, string>> = {
+  permission: "Permission",
+  question: "Question",
+  input: "Input",
+  "sign-in": "Sign-in",
+  proposal: "Proposal",
 };
+
+/** What leads every request, on its card and on the line that stands in its place. */
+export function AskMark() {
+  return <StateNeedsYou aria-hidden="true" className="ask-card__glyph" size={16} />;
+}
 
 export interface OctantApprovalCardProps {
   /** The card's accessible name; the head shows the question, not this. */
@@ -70,15 +68,15 @@ export interface OctantApprovalCardProps {
    */
   readonly context?: ReactNode;
   /**
-   * Where the ask applies, at the start of the foot: a working folder the
-   * request itself carries, or a sign-in's privacy line. Never a place the
+   * Where the ask applies, on its own line over the answers: a working folder
+   * the request itself carries, or a sign-in's privacy line. Never a place the
    * request does not name.
    */
   readonly where?: ReactNode;
   /**
    * Absent on a card this window may read but not answer. Given in the order
-   * a dialog reads: the way out first, the answer that proceeds last, at the
-   * foot's trailing edge. Each is an `AskAnswer`.
+   * a dialog reads: the way out first, at the question's edge, and the answer
+   * that proceeds last, at the trailing one. Each is an `AskAnswer`.
    */
   readonly actions?: ReactNode;
   readonly error?: string | undefined;
@@ -89,8 +87,8 @@ export interface OctantApprovalCardProps {
 
 /**
  * The one card every ask is drawn on: a head that asks the question (and says
- * "1 of N" when several wait), what it is about, and a foot with where it
- * applies at its start and the answers at its end. A new request never takes
+ * "1 of N" when several wait), what it is about, and a foot with the answers.
+ * Everything under the question stands at its edge. A new request never takes
  * focus away from the composer.
  */
 export function OctantApprovalCard(props: OctantApprovalCardProps) {
@@ -131,9 +129,9 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
 }
 
 /**
- * The card's head: the kind's glyph, the question in the strong ink with why
- * it is asked under it, and at the trailing edge this card's place in the
- * stack when more than one waits and the way to fold the stack to one line. A
+ * The card's head: the mark, the question in the strong ink with why it is
+ * asked under it, and at the trailing edge this card's place in the stack when
+ * more than one waits and the way to fold the stack to one line. A
  * card whose root is its own form or section (a question set) draws the same
  * head through this part, with the place `useAskPlace` reads for its root.
  */
@@ -149,8 +147,6 @@ export function AskCardHead(props: {
   /** A control of the question's own, before the card's place in the stack. */
   readonly aside?: ReactNode;
 }) {
-  const kind = ASK_KIND[props.kind];
-  const Icon = kind.icon;
   const place = props.place;
   const head = useRef<HTMLDivElement>(null);
   // Only an explicit step moves focus. Landing on an answer could let a
@@ -160,9 +156,9 @@ export function AskCardHead(props: {
   }, [place?.focus]);
   return (
     <div className="ask-card__head" ref={head} tabIndex={-1}>
-      <Icon aria-hidden="true" className="ask-card__glyph" data-kind={props.kind} size={16} />
+      <AskMark />
       <div className="ask-card__question">
-        <span className="ask-card__kind visually-hidden">{kind.label}</span>
+        <span className="ask-card__kind visually-hidden">{ASK_KIND[props.kind]}</span>
         <span className="ask-card__title" id={props.questionId}>
           {props.question}
         </span>
@@ -514,8 +510,8 @@ export function AskStack(props: {
 const NOT_FOLDED = () => undefined;
 
 /**
- * The request the person folded away, as one line in the card's place: its
- * kind's glyph, the question cut at its end, and that it still waits. It has no
+ * The request the person folded away, as one line in the card's place: the
+ * mark, the question cut at its end, and that it still waits. It has no
  * answers and cannot be dismissed; the whole line opens the card. A request
  * that comes or settles meanwhile changes the count, which is said aloud.
  */
@@ -524,7 +520,7 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
   const line = useRef<HTMLButtonElement>(null);
   // The press that folded the card was on a control the fold hides.
   useLayoutEffect(() => line.current?.focus(), []);
-  const { icon: Icon, kind, question, spoken } = askOf(card);
+  const { question, spoken } = askOf(card);
   const count = total < 2 ? undefined : `${String(index)} of ${String(total)}`;
   return (
     <>
@@ -538,7 +534,7 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
         type="button"
         variant="bare"
       >
-        <Icon aria-hidden="true" className="ask-card__glyph" data-kind={kind} size={16} />
+        <AskMark />
         <span className="thread-pill__words">{question}</span>
         {/* The question has the room first: these words leave the line whole
             where both do not fit, and the button's name goes on saying them. */}
@@ -557,20 +553,16 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
 
 /** What a card asks, for a line that stands in its place. */
 export interface AskSummary {
-  readonly kind: AskKind;
-  readonly icon: IconComponent<16>;
   readonly question: string;
   /** The kind's word and the question, as the card's head is read aloud. */
   readonly spoken: string;
 }
 
 export function askOf(card: HTMLElement): AskSummary {
-  const kind = askKindOf(card);
-  const { icon, label } = ASK_KIND[kind];
   const question =
     card.dataset["asked"] ?? card.querySelector(".ask-card__title")?.textContent?.trim() ?? "";
   const asked = /[.?!]$/.test(question) ? question : `${question}.`;
-  return { kind, icon, question, spoken: `${label}. ${asked}` };
+  return { question, spoken: `${ASK_KIND[askKindOf(card)]}. ${asked}` };
 }
 
 /** The kind a card's root names; a permission, as on the card, when it names none. */

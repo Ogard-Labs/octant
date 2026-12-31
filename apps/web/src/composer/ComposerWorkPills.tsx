@@ -87,7 +87,7 @@ function WorkersPill(props: {
   const title = coordinatorWorkerCount(workers.length);
   return (
     <WorkPill
-      detail={asks === undefined ? undefined : `· ${asks}`}
+      detail={asks}
       glyph={<StatusGlyph glyph={waiting > 0 ? "needs-you" : "spinner"} size={16} />}
       onOpenChange={setOpen}
       open={open}
@@ -143,7 +143,7 @@ function AgentsPill() {
   const time = subagentRunTime(first, now);
   return (
     <WorkPill
-      detail={waiting > 0 ? `${String(waiting)} waiting` : time === "" ? undefined : `· ${time}`}
+      detail={waiting > 0 ? `${String(waiting)} waiting` : time === "" ? undefined : time}
       glyph={<StatusGlyph glyph={asking > 0 ? "needs-you" : "spinner"} size={16} />}
       onOpenChange={setOpen}
       open={open}

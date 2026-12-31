@@ -246,18 +246,6 @@ describe("window glass", () => {
     );
   });
 
-  it("keeps the ask cards' meta on the reading ink in dark while the other floats step down to secondary", () => {
-    const styles = read("styles.css");
-    const dark =
-      /--octant-float-meta: var\(--octant-text-secondary\);\s*--octant-ask-meta: var\(--octant-text-primary\);/;
-    expect(styles).toMatch(dark);
-    expect(styles).toMatch(/--octant-ask-meta: var\(--octant-text-muted\);/);
-    const components = read("styles/components.css");
-    expect(components).toMatch(
-      /\.ask-card:not\(\.canvas-choice \*\)\s*\{[^}]*--octant-float-meta: var\(--octant-ask-meta\);/,
-    );
-  });
-
   it("draws one glass float in the desktop app and in a browser, Thread info included", () => {
     // Electron draws a backdrop filter in a transparent window, over the
     // system's material too, so no rule of the desktop window's own makes a
@@ -377,21 +365,37 @@ describe("window glass", () => {
     expect(glass).toContain("backdrop-filter: none;");
   });
 
-  it("keeps what stands over the composer opaque everywhere: a decision, and the one-line pill in its fill", () => {
-    const css = read("styles/components.css").replace(/\s+/g, " ");
-    const pill = /\n\.thread-pill \{([^}]*)\}/.exec(read("styles/octant.css"))?.[1] ?? "";
-    expect(pill).toContain("background: var(--octant-decision-surface);");
-    expect(pill).not.toMatch(/backdrop-filter|float-glass|transparent/);
-    for (const sheet of [css, read("styles/shell.css"), read("styles.css")]) {
-      expect(sheet).not.toMatch(/\.thread-pill|\.composer-notice\b|\.thread-column > \.callout/);
+  it("draws the message box, its pills and what asks as one glass, opaque where the person or the system asks for less", () => {
+    const css = flatten(read("styles/octant.css"));
+    const parts = [
+      ".thread-composer__surface",
+      ".thread-pill",
+      ".ask-card:not(.canvas-choice *)",
+    ] as const;
+    // Opaque first: an engine that draws no backdrop filter keeps this fill.
+    const opaque =
+      /([^{}]*)\{ --oct-meta: var\(--octant-text-secondary\); background-color: var\(--oct-composer-tint\); \}/.exec(
+        css,
+      )?.[1];
+    const glazed =
+      /@supports \(backdrop-filter: blur\(1px\)\)[^{]*\{ @media \(prefers-reduced-transparency: no-preference\) and \(forced-colors: none\) \{ (html:not\([^{]*)\{([^}]*)\}/.exec(
+        css,
+      );
+    for (const part of parts) {
+      expect(opaque, part).toContain(part);
+      expect(glazed?.[1], part).toContain(part);
     }
-    // The permission card keeps its own opaque surface over every ground.
-    const card = /\*\/ \.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(card).toContain("background: var(--octant-decision-surface);");
-    expect(card).toContain("box-shadow: var(--octant-shadow-card-float);");
-    expect(css).not.toMatch(
-      /\.shell--material-translucent:not\(\.shell--app-backdrop\) :is\([^)]*\.ask-card/,
+    expect(glazed?.[1]).toContain(
+      'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])',
     );
+    expect(glazed?.[2]).toContain("var(--octant-foot-glass), transparent");
+    expect(glazed?.[2]).toContain("backdrop-filter: var(--octant-foot-blur);");
+    // Nothing else paints one of them see-through, in a window or on a ground.
+    for (const { file, body, selector } of everyRule()) {
+      if (!/\.thread-pill(?![\w-])|\.ask-card(?![\w-])/.test(selector)) continue;
+      if (selector.includes("html:not([data-octant-reduced-transparency")) continue;
+      expect(body, `${file}: ${selector}`).not.toMatch(/backdrop-filter: (?!none)|-glass\)/);
+    }
   });
 
   it("draws a card over the ground at least 92% opaque under Glass in the desktop app", () => {

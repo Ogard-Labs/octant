@@ -127,12 +127,17 @@ html[data-octant-increased-contrast="true"] .octant-card {
 
 /* ── Floating surfaces ─────────────────────────────────────────────── */
 
-/* The decision stack shares control aliases with menus but keeps its own palette. */
+/* A card that asks is the glass at a thread's foot (octant.css), so what it
+   holds is washes and hairlines of the ink on whatever comes through. */
 :where(.ask-card:not(.canvas-choice *)) {
-  --octant-float-control: var(--octant-ask-control);
-  --octant-float-hover: var(--octant-ask-hover);
-  --octant-float-pressed: var(--octant-ask-pressed);
-  --octant-float-line: var(--octant-ask-line);
+  --octant-float-control: var(--oct-fill-2);
+  --octant-float-hover: var(--oct-wash-pressed);
+  --octant-float-pressed: color-mix(
+    in oklab,
+    var(--oct-wash-ink) calc(17% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
+  --octant-float-line: var(--oct-hairline);
 }
 
 /* Every floating surface re-bases the fills and lines of what it holds on
@@ -344,21 +349,12 @@ html[data-octant-increased-contrast="true"]
   outline-offset: -1px;
 }
 
-/* LOCKED (maintainer decision, 2026-12-13). Every decision above the
-   composer has one opaque surface and a quiet edge. The writing field's
-   blur stays with the field. Canvas forms keep the page material above. */
+/* A card that asks has the message box's glass, edge and shadow (octant.css),
+   so a thread's foot is one material. Canvas forms keep the page material
+   above. */
 .ask-card:not(.canvas-choice *) {
-  --oct-surface: var(--octant-decision-surface);
-  --octant-float-meta: var(--octant-ask-meta);
-  /* The page's soft line, as these cards drew it before floats took their own. */
-  --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
+  --oct-surface: var(--oct-composer-tint);
   max-width: none;
-  border: 0;
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-decision-surface);
-  box-shadow: var(--octant-shadow-card-float);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
 /* Under increased contrast the card takes a real border below, and the
@@ -438,7 +434,7 @@ html[data-octant-theme-mode="light"] {
   background: var(--octant-well);
 }
 .ask-card .oct-field:hover {
-  border-color: var(--octant-ask-theme-border-strong, var(--octant-border-strong));
+  border-color: var(--octant-border-strong);
   background: var(--octant-well);
 }
 .ask-card .oct-field:focus {

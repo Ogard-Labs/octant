@@ -80,7 +80,6 @@ describe("ThemeSettingsProvider", () => {
     );
     expect(read("workspace-base")).toBe("#f2efe8");
     expect(read("card-surface")).toBe("#ffffff");
-    expect(read("decision-surface")).toBe("#ffffff");
     expect(read("float")).toBe("#ffffff");
     rerender(
       <ThemeSettingsProvider settings={{ ...settings, increasedContrast: true }}>
@@ -90,7 +89,7 @@ describe("ThemeSettingsProvider", () => {
     expect(read("workspace-base")).toBe(read("workspace"));
     expect(read("float")).toBe("#1f2025");
     unmount();
-    for (const role of ["workspace-base", "card-surface", "decision-surface"]) {
+    for (const role of ["workspace-base", "card-surface"]) {
       expect(read(role), role).toBe("");
     }
     expect(document.documentElement.style.getPropertyValue("--oct-composer-tint")).toBe("");
@@ -202,51 +201,20 @@ describe("ThemeSettingsProvider", () => {
     },
   );
 
-  it("gives the cards that ask the theme's own colours until it unmounts", () => {
+  it("writes one tint for the message box, its pills and the cards that ask, until it unmounts", () => {
     const { style } = document.documentElement;
-    const read = (role: string) => style.getPropertyValue(`--octant-ask-theme-${role}`);
-    const written = {
-      dark: {
-        floating: "#1e1f24",
-        control: "#24252a",
-        "control-hover": "#2d2e34",
-        "control-pressed": "#383940",
-        border: "#292a2f",
-        "border-strong": "#45464d",
-        "text-muted": "#8f8f95",
-      },
-      light: {
-        floating: "#ffffff",
-        control: "#efede6",
-        "control-hover": "#e6e3da",
-        "control-pressed": "#dad6cb",
-        border: "#e3e0d8",
-        "border-strong": "#bdb8ac",
-        "text-muted": "#6b685f",
-      },
-    } as const;
-    for (const mode of ["dark", "light"] as const) {
+    for (const [mode, tint] of [
+      ["dark", "#1a1b1f"],
+      ["light", "#fffffe"],
+    ] as const) {
       const result = render(
         <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode }}>
           {null}
         </ThemeSettingsProvider>,
       );
-      for (const [role, color] of Object.entries(written[mode])) {
-        expect(read(role), `${mode} ${role}`).toBe(color);
-      }
-      // Increased contrast swaps the inks in the stylesheet, so no inline copy
-      // of one may stand in its way.
-      result.rerender(
-        <ThemeSettingsProvider
-          settings={{ ...DEFAULT_THEME_SETTINGS, mode, increasedContrast: true }}
-        >
-          {null}
-        </ThemeSettingsProvider>,
-      );
-      expect(read("text-muted")).toBe("");
-      expect(read("control")).not.toBe("");
+      expect(style.getPropertyValue("--oct-composer-tint")).toBe(tint);
       result.unmount();
-      for (const role of Object.keys(written[mode])) expect(read(role), role).toBe("");
+      expect(style.getPropertyValue("--oct-composer-tint")).toBe("");
     }
   });
 
@@ -305,7 +273,7 @@ describe("ThemeSettingsProvider", () => {
     expect(root.dataset.octantThemeMode).toBe("light");
     expect(root.style.colorScheme).toBe("light");
     expect(root.style.getPropertyValue("--octant-workspace")).toBe("#fdfcf9");
-    expect(root.style.getPropertyValue("--octant-ask-theme-control")).toBe("#efede6");
+    expect(root.style.getPropertyValue("--octant-control")).toBe("#efede6");
     expect(root.getAttribute("data-octant-increased-contrast")).toBe("true");
 
     result.unmount();

@@ -104,7 +104,7 @@
   --oct-accent-fg: var(--octant-accent-text);
   --oct-accent-hover: color-mix(in oklab, var(--oct-accent) 88%, var(--oct-bg));
   --oct-accent-on: var(--octant-accent-foreground);
-  --oct-accent-soft: color-mix(in oklab, var(--oct-accent) 16%, transparent);
+  --oct-accent-soft: color-mix(in oklab, var(--oct-accent-fg) 14%, transparent);
   --oct-accent-tint: color-mix(in oklab, var(--oct-accent) 13%, transparent);
   --octant-accent: #f1f0ec;
   --octant-accent-foreground: #17171a;
@@ -434,7 +434,6 @@
   --octant-border-strong: #bdb8ac;
   --octant-border-subtle: #e3e0d8;
   --octant-divider-strong: #75716a;
-  --oct-accent-soft: color-mix(in oklab, var(--oct-accent) 30%, transparent);
   --octant-accent: #1f1e1b;
   --octant-accent-foreground: #ffffff;
   --octant-accent-text: #1c1b18;
@@ -535,7 +534,6 @@
     --octant-border-strong: #bdb8ac;
     --octant-border-subtle: #e3e0d8;
     --octant-divider-strong: #75716a;
-    --oct-accent-soft: color-mix(in oklab, var(--oct-accent) 30%, transparent);
     --octant-accent: #1f1e1b;
     --octant-accent-foreground: #ffffff;
     --octant-accent-text: #1c1b18;

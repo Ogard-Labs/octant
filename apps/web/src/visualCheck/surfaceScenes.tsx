@@ -91,7 +91,13 @@ import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/thr
 import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
-import { SUBAGENT_RESULT_ENTRY, SUBAGENT_TRAY_ENTRIES, subagentsRead } from "./fixtures";
+import {
+  providersWithModels,
+  SUBAGENT_RESULT_ENTRY,
+  SUBAGENT_TRAY_ENTRIES,
+  subagentsRead,
+} from "./fixtures";
+import { SubagentProvidersProvider } from "../agents/subagentProviders";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -619,6 +625,23 @@ const QUEUED_MESSAGES: QueueState = {
   }),
 };
 
+const PILL_PROVIDERS = providersWithModels();
+
+/** The thread's agents on two providers, whose marks lead their rows. */
+const PILL_AGENTS = [...SUBAGENT_TRAY_ENTRIES, SUBAGENT_RESULT_ENTRY].map((entry, index) => {
+  const provider = index % 3 === 1 ? PILL_PROVIDERS.codex : PILL_PROVIDERS.claude;
+  return {
+    ...entry,
+    route: {
+      requestedProviderInstanceId: provider.id,
+      requestedModelId: "model-fast",
+      executionProviderInstanceId: provider.id,
+      executionModelId: "model-fast",
+      poolDerived: false,
+    },
+  };
+});
+
 /** A thread at work: its agents, its task list and its queue as pills over the composer. */
 function ComposerPillsScene() {
   usePublishThreadTaskList(SURFACE_IDS.thread, PILL_TASKS);
@@ -629,35 +652,39 @@ function ComposerPillsScene() {
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
         </div>
       </div>
-      <ThreadSubagentsContext
-        value={subagentsRead([...SUBAGENT_TRAY_ENTRIES, SUBAGENT_RESULT_ENTRY])}
+      <SubagentProvidersProvider
+        instances={PILL_PROVIDERS.instances}
+        observedByInstance={PILL_PROVIDERS.observedByInstance}
+        showMarks
       >
-        <ThreadSubagentOpenContext value={noop}>
-          <ThreadComposer
-            className="thread-composer checkout-workspace__composer thread-column"
-            input={
-              <ComposerInput
-                aria-label="Follow-up message"
-                className="composer-input"
-                onChange={noop}
-                placeholder="Reply…"
-                value=""
-              />
-            }
-            notices={[]}
-            queue={
-              <>
-                <ComposerWorkPills threadId={SURFACE_IDS.thread} working />
-                <ThreadMessageQueue interrupted={false} queue={QUEUED_MESSAGES} />
-              </>
-            }
-            row={{
-              actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
-              access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
-            }}
-          />
-        </ThreadSubagentOpenContext>
-      </ThreadSubagentsContext>
+        <ThreadSubagentsContext value={subagentsRead(PILL_AGENTS)}>
+          <ThreadSubagentOpenContext value={noop}>
+            <ThreadComposer
+              className="thread-composer checkout-workspace__composer thread-column"
+              input={
+                <ComposerInput
+                  aria-label="Follow-up message"
+                  className="composer-input"
+                  onChange={noop}
+                  placeholder="Reply…"
+                  value=""
+                />
+              }
+              notices={[]}
+              queue={
+                <>
+                  <ComposerWorkPills threadId={SURFACE_IDS.thread} working />
+                  <ThreadMessageQueue interrupted={false} queue={QUEUED_MESSAGES} />
+                </>
+              }
+              row={{
+                actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+                access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+              }}
+            />
+          </ThreadSubagentOpenContext>
+        </ThreadSubagentsContext>
+      </SubagentProvidersProvider>
     </section>
   );
 }

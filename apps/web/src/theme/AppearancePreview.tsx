@@ -23,6 +23,7 @@ import {
   PanelRight,
   Plus,
   Shield,
+  StateNeedsYou,
 } from "../ui/icons";
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { upgradeLegacyAccent } from "./accentSwatches";
@@ -112,7 +113,6 @@ export function AppearancePreview(props: {
     "--octant-workspace-base": surfaces.base,
     "--octant-workspace": painted.workspace,
     "--octant-sidebar": painted.sidebar,
-    "--octant-decision-surface": surfaces.decision,
     "--oct-composer-tint": surfaces.composer,
     "--workspace-tool-selected": surfaces.selected,
     "--oct-fg": accessible?.foreground ?? painted["text-primary"],
@@ -233,7 +233,11 @@ export function AppearancePreview(props: {
                 The tests passed. I’ll check the app on a smaller screen next.
               </p>
               <div className="settings-appearance-preview__request">
-                <Shield aria-hidden="true" size={16} />
+                <StateNeedsYou
+                  aria-hidden="true"
+                  className="settings-appearance-preview__mark"
+                  size={16}
+                />
                 Run device tests?
               </div>
               {composer}

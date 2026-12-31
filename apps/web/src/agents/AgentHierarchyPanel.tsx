@@ -3,7 +3,7 @@ import {
   WORKER_STATE_PRESENTATION,
   type WorkerPresentationState,
 } from "@octant/theme/work-presentation";
-import { AgentListRow, agentCounts } from "./AgentListRow";
+import { AgentListRow, AgentRowParts, agentCounts } from "./AgentListRow";
 import { useNow } from "./useNow";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { useMemo } from "react";
@@ -318,20 +318,18 @@ function WorkerRow(props: {
           type="button"
           variant="bare"
         >
-          {worker.provider === undefined ? (
-            <StatusMark state={WORKER_STATE_PRESENTATION[worker.state]} />
-          ) : (
-            <SubagentProviderMark
-              driverKind={worker.provider.driverKind}
-              providerName={worker.provider.displayName}
-              size={16}
-            />
-          )}
-          <span className="agent-list-row__name">{worker.title}</span>
-          <span className="agent-list-row__under">
-            <span className="agent-list-row__latest">{workerFacts(worker)}</span>
-            <span className="agent-list-row__model">{worker.model}</span>
-          </span>
+          <AgentRowParts
+            model={worker.model}
+            name={worker.title}
+            provider={
+              worker.provider && {
+                name: worker.provider.displayName,
+                driverKind: worker.provider.driverKind,
+              }
+            }
+            said={workerFacts(worker)}
+            state={<StatusMark state={WORKER_STATE_PRESENTATION[worker.state]} />}
+          />
         </OctantButton>
       </div>
       {props.graph && worker.runs.length > 0 ? (

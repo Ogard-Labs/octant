@@ -729,7 +729,13 @@ function ThreadScene(props: {
             </div>
           </article>
           <article className="checkout-workspace__message turn-agent">
-            {brief ? null : <TurnActivityRows activity={THREAD_TURN_ACTIVITY} running />}
+            {brief ? null : (
+              <TurnActivityRows
+                activity={THREAD_TURN_ACTIVITY}
+                heldOn={props.asks === null ? undefined : "approval"}
+                running
+              />
+            )}
             <p>
               {brief
                 ? "Hi. What are we making?"

@@ -1,7 +1,8 @@
 /* What a pill above the composer opens: a head that names the list and says
-   how much of it there is, then its rows on the popover's own ground. */
+   how much of it there is, then its rows on the popover's own ground. The head,
+   the rows' words and the foot share one edge, 8px inside the padding. */
 .work-pill__popup {
-  width: min(440px, var(--available-width));
+  width: min(442px, var(--available-width));
   max-height: min(460px, var(--available-height));
   padding: var(--oct-space-2);
   overflow-y: auto;
@@ -9,11 +10,12 @@
 }
 .work-list__head {
   display: flex;
-  align-items: baseline;
+  min-height: 32px;
+  align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
   margin: 0;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
+  padding: 0 var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
@@ -32,9 +34,9 @@
 }
 .work-list__foot,
 .work-list__ask {
-  margin: var(--oct-space-2) var(--oct-space-2) 0;
-  padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-border-faint);
+  margin: var(--oct-space-1) var(--oct-space-2) 0;
+  padding-top: var(--oct-space-1);
+  border-top: 1px solid var(--oct-hairline);
 }
 .work-list__foot {
   display: flex;

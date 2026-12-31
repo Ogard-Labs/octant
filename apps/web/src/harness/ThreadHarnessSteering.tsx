@@ -148,7 +148,7 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
     />
   );
   return (
-    <InCardFoot slot="note">
+    <InCardFoot>
       <section aria-label="Notes for the lead" className="thread-harness-steering">
         {queue === undefined ? null : (
           <UnreachedSteeringFollowUp

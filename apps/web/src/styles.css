@@ -39,7 +39,6 @@
     var(--octant-workspace-base) 60%,
     var(--octant-control)
   );
-  --octant-decision-surface: var(--octant-float);
   --octant-surface: #131417;
   --octant-surface-canvas: #131417;
   --octant-chrome: #131417;
@@ -90,23 +89,6 @@
   --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
   --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
   --octant-float-meta: var(--octant-text-secondary);
-  --octant-ask-meta: var(--octant-text-primary);
-  /* Decisions keep the theme's own answer colours, independently of popup
-     elevation. */
-  --octant-ask-theme-floating: #1e1f24;
-  --octant-ask-theme-control: #24252a;
-  --octant-ask-theme-control-hover: #2d2e34;
-  --octant-ask-theme-control-pressed: #383940;
-  --octant-ask-theme-border: #292a2f;
-  --octant-ask-base: color-mix(
-    in oklab,
-    var(--octant-ask-theme-floating) 96%,
-    var(--octant-text-strong)
-  );
-  --octant-ask-control: color-mix(in oklab, var(--octant-ask-base) 94%, var(--octant-text-strong));
-  --octant-ask-hover: color-mix(in oklab, var(--octant-ask-base) 89%, var(--octant-text-strong));
-  --octant-ask-pressed: color-mix(in oklab, var(--octant-ask-base) 84%, var(--octant-text-strong));
-  --octant-ask-line: color-mix(in oklab, var(--octant-ask-base) 88%, var(--octant-text-strong));
   --octant-text-strong: #f4f3f0;
   --octant-text-primary: #d8d7d3;
   --octant-text-secondary: #aaaaae;
@@ -163,6 +145,11 @@
      increased contrast keep the opaque fill. */
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 84%, transparent);
   --octant-float-blur: blur(30px) saturate(150%) brightness(0.7);
+  /* The glass at a thread's foot: the message box, the pills and the cards
+     over it. It lies on whatever scrolls or is drawn there, so it is dimmed
+     until the quiet inks read over any picture. */
+  --octant-foot-glass: 76%;
+  --octant-foot-blur: blur(22px) saturate(170%) brightness(0.62);
   --octant-accent-sheen: none;
   --octant-glass-blur: 24px;
   --octant-glass-saturate: 150%;
@@ -315,15 +302,6 @@ html[data-octant-theme-mode="light"] {
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 25%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
-  --octant-ask-theme-control: #efede6;
-  --octant-ask-theme-control-hover: #e6e3da;
-  --octant-ask-theme-control-pressed: #dad6cb;
-  --octant-ask-theme-border: #e3e0d8;
-  --octant-ask-meta: var(--octant-text-muted);
-  --octant-ask-control: var(--octant-ask-theme-control);
-  --octant-ask-hover: var(--octant-ask-theme-control-hover);
-  --octant-ask-pressed: var(--octant-ask-theme-control-pressed);
-  --octant-ask-line: var(--octant-ask-theme-border);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
@@ -333,6 +311,8 @@ html[data-octant-theme-mode="light"] {
      behind a white menu cannot be dimmed out of the way. */
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 86%, transparent);
   --octant-float-blur: blur(30px) saturate(160%) contrast(0.5) brightness(1.5);
+  --octant-foot-glass: 84%;
+  --octant-foot-blur: blur(22px) saturate(160%) contrast(0.5) brightness(1.5);
   /* The theme's own control colour, so the tray keeps the hue of the surfaces
      round it: a wash of near-black ink on a white page is a plain grey. */
   --octant-well: color-mix(in srgb, var(--octant-control) 65%, transparent);

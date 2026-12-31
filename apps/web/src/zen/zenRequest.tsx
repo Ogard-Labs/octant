@@ -1,6 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { askOf, type AskSummary } from "../ui/base/OctantApprovalCard";
+import { AskMark, askOf, type AskSummary } from "../ui/base/OctantApprovalCard";
 import { OctantButton, type OctantButtonProps } from "../ui/base/OctantButton";
 import { scrollFadeRef } from "../ui/scrollFade";
 import type { ZenRequestRoom } from "./zenGeometry";
@@ -68,10 +68,10 @@ export function useZenRequest(
   useLayoutEffect(() => () => tell(undefined), []);
 
   if (waiting === undefined || onOpenThread === undefined) return null;
-  const { icon: Icon, kind, question, spoken } = waiting;
+  const { question, spoken } = waiting;
   return (
     <ZenRequestLine
-      mark={<Icon aria-hidden="true" className="ask-card__glyph" data-kind={kind} size={16} />}
+      mark={<AskMark />}
       onOpenThread={onOpenThread}
       spoken={spoken}
       title={question}

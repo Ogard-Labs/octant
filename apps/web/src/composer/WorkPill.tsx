@@ -1,13 +1,14 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { OctantPopover } from "../ui/base/OctantPopover";
 
-/** The room between a pill and its popover, from the button inside the pill. */
-const POPOVER_OFFSET = 9;
+/** The room between the row of pills and what one of them opens. */
+const POPOVER_OFFSET = 8;
 
 /**
  * One kind of work the thread carries, as a pill above the composer: its mark,
  * how much of it there is, and a few quiet words. Pressing it opens the whole
- * of it above. A pill that offers one action keeps it as its last word.
+ * of it above, in the middle of the row whichever pill was pressed. A pill that
+ * offers one action keeps it as its last word.
  */
 export function WorkPill(props: {
   readonly glyph: ReactNode;
@@ -26,6 +27,7 @@ export function WorkPill(props: {
   readonly className?: string;
   readonly children: ReactNode;
 }) {
+  const pill = useRef<HTMLDivElement>(null);
   return (
     <div
       className={
@@ -34,9 +36,11 @@ export function WorkPill(props: {
           : `thread-pill work-pill composer-notice ${props.className}`
       }
       data-tone={props.tone ?? "info"}
+      ref={pill}
     >
       <OctantPopover
-        align="start"
+        align="center"
+        anchor={() => pill.current?.closest(".composer-pills") ?? pill.current}
         className={props.popoverClassName ?? "work-pill__popup"}
         initialFocus="popup"
         onOpenChange={props.onOpenChange}
@@ -49,7 +53,12 @@ export function WorkPill(props: {
             {props.glyph}
             <span className="thread-pill__words">
               <strong className="thread-pill__title">{props.title}</strong>
-              {props.detail === undefined ? null : <> {props.detail}</>}
+              {props.detail === undefined ? null : (
+                <>
+                  {" "}
+                  <span className="thread-pill__detail">{props.detail}</span>
+                </>
+              )}
             </span>
           </>
         }

@@ -701,7 +701,7 @@ describe("Chat usage-limit strip", () => {
 });
 
 describe("Chat questions", () => {
-  it("folds the queue to its one line while a question asks above the composer", async () => {
+  it("keeps the queued messages in their pill while a question asks above the composer", async () => {
     const host = queueTestHost();
     host.apply(
       decodeThreadMessageQueueCommand({
@@ -732,14 +732,15 @@ describe("Chat questions", () => {
         controller={controllerFixture({ activeView: view })}
       />,
     );
-    await waitFor(() =>
-      expect(document.querySelector(".ask-card__tail")).toHaveTextContent("1 message in queue"),
-    );
-    const show = screen.getByRole("button", { name: "Show queued messages" });
+    const show = await screen.findByRole("button", { name: "Show queued messages" });
+    const card = await screen.findByRole("region", { name: "Provider question" });
+    expect(card).toHaveTextContent("Which format?");
+    expect(card).not.toHaveTextContent("queue");
+    expect(show.closest(".thread-pill")).toHaveTextContent("1 queued");
     expect(show).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Later")).not.toBeVisible();
+    expect(screen.queryByText("Later")).toBeNull();
     await user.click(show);
-    expect(screen.getByText("Later")).toBeVisible();
+    expect(await screen.findByText("Later")).toBeVisible();
   });
 
   it("routes a dropped file to its Chat question and honors the session's image formats", async () => {

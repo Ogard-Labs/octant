@@ -71,7 +71,7 @@ describe("the colours a window paints", () => {
     }
   });
 
-  it("keeps a card, a float and a card that asks in the page's own hue", () => {
+  it("keeps a card, a float and the message box in the page's own hue", () => {
     // What a menu is mixed from once leaned warm over a cool page.
     const lean = (hex: string) => {
       const { c, h } = hexToOklch(hex);
@@ -80,7 +80,7 @@ describe("the colours a window paints", () => {
     };
     for (const { name, surfaces } of schemes) {
       const [a, b] = lean(surfaces.base);
-      for (const part of ["card", "popup", "decision", "composer"] as const) {
+      for (const part of ["card", "popup", "composer"] as const) {
         const [x, y] = lean(surfaces[part]);
         expect(Math.hypot(x - a, y - b), `${name} ${part}`).toBeLessThan(0.009);
       }

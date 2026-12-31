@@ -127,8 +127,10 @@ describe("the agent's approval card in a thread", () => {
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
 
     const card = await screen.findByRole("group", { name: "Approval requested" });
-    // The kind is its glyph; the question is the card's first line.
-    expect(card.querySelector(".ask-card__glyph")).toHaveAttribute("data-kind", "permission");
+    // One mark says it waits for the person; the kind is on the card, in words for a screen reader.
+    expect(card).toHaveAttribute("data-ask-kind", "permission");
+    expect(card.querySelector(".ask-card__glyph")).toHaveAttribute("aria-hidden", "true");
+    expect(card.querySelector(".ask-card__kind")).toHaveTextContent("Permission");
     expect(within(card).getByRole("group", { name: "The call it asks about" })).toHaveTextContent(
       "bun run test",
     );

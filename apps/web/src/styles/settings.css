@@ -2421,14 +2421,19 @@ textarea.settings-view__text-input {
 .settings-appearance-preview__request,
 .settings-appearance-preview__composer {
   padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
+  background: var(--oct-composer-tint);
+  border-radius: var(--oct-radius-lg);
+  outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
 }
 
 .settings-appearance-preview__request {
   margin-top: var(--oct-space-1);
-  background: var(--octant-decision-surface, var(--octant-card));
+}
+
+.settings-appearance-preview__mark {
+  flex: none;
+  color: var(--oct-held-mark);
 }
 
 /* The message box in small: the prompt over one row. */
@@ -2438,8 +2443,6 @@ textarea.settings-view__text-input {
   gap: var(--oct-space-3);
   overflow: hidden;
   color: var(--oct-muted);
-  background: var(--oct-composer-tint);
-  border-radius: var(--oct-radius-lg);
 }
 
 .settings-appearance-preview__strip > svg {
@@ -2497,8 +2500,9 @@ textarea.settings-view__text-input {
   }
 }
 
-.settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__composer {
-  background: color-mix(in srgb, var(--oct-composer-tint) 80%, transparent);
+.settings-appearance-preview__body[data-glass="window"]
+  :is(.settings-appearance-preview__request, .settings-appearance-preview__composer) {
+  background: color-mix(in srgb, var(--oct-composer-tint) var(--octant-foot-glass), transparent);
 }
 
 .settings-appearance-preview__inspector {

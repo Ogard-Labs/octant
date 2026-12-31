@@ -323,7 +323,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      theme's page. Keep `--input` on `--octant-border-strong` so form fields
      keep their contrast edge on translucent glass. */
   --oct-success-soft: color-mix(in oklab, var(--oct-success-fg) 14%, transparent);
-  --oct-accent-soft: color-mix(in oklab, var(--oct-accent-fg) 14%, transparent);
 
   /* The composer and the person's messages: a light veil of the page colour
      for legibility over the ground, then a tint of the foreground, so the

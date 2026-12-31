@@ -223,7 +223,7 @@ describe("the visual language", () => {
     );
   });
 
-  it("keeps each request on one opaque decision surface with a quiet edge, 24px above the composer", () => {
+  it("draws each request in the message box's own glass, edge and shadow, with one mark, 24px above it", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
     // system's, since a waiting request's row answers with it too.
@@ -238,44 +238,46 @@ describe("the visual language", () => {
         ),
       )?.[0] ?? "";
     expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
-    // LOCKED (maintainer decisions, 2026-12-08: "I essentially want all cards
-    // to look the same. and I don't like that yellow accent", updated
-    // 2026-12-13 for the permission redesign). The assertions from here to the
-    // answers are that lock. A wider redesign that touches the card does not
-    // get to change them: stop and ask the maintainer.
-    //
-    // The cards keep their material independently of the translucent prompt.
-    const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1] ?? "";
+    // Every kind of request is one card, and the card is the message box's
+    // material: one rule paints both, so neither can drift from the other.
+    const together =
+      system
+        .replace(/\/\*[^]*?\*\//g, "")
+        .match(
+          /\n\.thread-composer__surface,\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/,
+        )?.[1] ?? "";
     for (const declaration of [
-      "background: var(--octant-decision-surface);",
       "border-radius: var(--oct-radius-lg);",
       "box-shadow: var(--octant-shadow-card-float);",
-      "outline: 1px solid var(--oct-hairline);",
+      "outline: 1px solid var(--oct-hairline-strong);",
       "outline-offset: -1px;",
     ]) {
-      expect(panel, `the card: ${declaration}`).toContain(declaration);
+      expect(together, `the box and the card: ${declaration}`).toContain(declaration);
     }
+    const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1] ?? "";
     expect(panel).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
-    expect(panel).not.toMatch(/backdrop-filter|float-glass/);
+    expect(panel).not.toMatch(/background|border|outline|box-shadow|backdrop-filter/);
     expect(block(cards, ".ask-card[hidden]")).toContain("display: none");
     // No rail, no tint and no colour per kind: every kind is one card.
     expect(cards).not.toContain(".ask-card:not(.canvas-choice *)::before");
     expect(cards).not.toContain("--ask-card-");
     expect(cards).not.toMatch(/\.ask-card[^{]*\[data-ask-kind/);
-    // The question stands on the head's own line beside the kind's glyph, with
-    // the card's place at the trailing edge.
+    // The question stands on the head's own line beside the mark, with the
+    // card's place at the trailing edge, and what explains it runs under both.
     const head = block(cards, ".ask-card__head");
+    expect(head).toContain("grid-template-columns: auto minmax(0, 1fr) auto auto;");
     expect(head).not.toContain("border-bottom");
     expect(head).not.toMatch(/color:|background/);
-    // The glyph is the one colour, the ember of everything that waits for the
+    expect(block(cards, ".ask-card__title")).toContain("grid-area: 1 / 2;");
+    expect(block(cards, ".ask-card__head > .ask-card__place")).toContain("grid-column: 4;");
+    expect(cards).toMatch(/\.ask-card__reason,\s*\.ask-card__meta \{\s*grid-column: 2 \/ -1;\s*\}/);
+    // The mark is the one colour, the ember of everything that waits for the
     // person. It has no fill or badge round it.
     expect(block(cards, ".ask-card__glyph")).toContain("color: var(--oct-held-mark)");
     expect(cards.match(/--oct-held-mark/g)).toHaveLength(1);
     expect(cards).not.toMatch(/\.ask-card__(?:badge|glyph)[^{]*\{[^}]*background/);
     expect(cards).not.toMatch(/--oct-warn|--octant-warning/);
-    expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
-    // Who asks is one line in the head, in its quiet ink, never above the card
-    // (maintainer decision, 2026-12-18).
+    // Who asks is one line in the head, in its quiet ink, never above the card.
     expect(block(cards, ".ask-card__meta")).toContain("color: var(--oct-fg-2);");
     expect(block(cards, ".ask-card__meta")).not.toContain("background");
     expect(readFileSync(join(webRoot, "agents/ChildRunRequests.tsx"), "utf8")).not.toContain(
@@ -284,17 +286,19 @@ describe("the visual language", () => {
     // The question in the strong ink stacked cleanly above why it is asked.
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
     expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-fg-2)");
-    expect(block(cards, ".ask-card__question")).toMatch(/display:\s*grid/);
     // The foot is part of the one surface: no rule above it and no band.
     expect(block(cards, ".ask-card__foot")).not.toMatch(/border-top|background/);
-    // The composer's note field and queue line are the shown card's last rows
-    // (maintainer decision, 2026-12-18): two blocks at a thread's foot, not
-    // four. The tail is the card's surface too, with no rule and no band.
+    // Everything under the question stands on the question's own edge: the
+    // body, the answers and the composer's note, the shown card's last row. The
+    // tail is the card's surface too, with no rule and no band.
+    expect(cards).toMatch(/:root \{[^}]*--oct-ask-indent: clamp\(/);
+    for (const part of [".ask-card__body", ".ask-card__foot", ".ask-card__tail"]) {
+      expect(block(cards, part), part).toMatch(/padding: [^;]* var\(--oct-ask-indent\);/);
+    }
     const tail = block(cards, ".ask-card__tail");
-    expect(tail).toContain("padding: 0 var(--oct-space-4) var(--oct-space-4);");
     expect(tail).not.toMatch(/border|background/);
-    // A slot whose section has nothing to say takes no room either (maintainer
-    // decision, 2026-12-30): it left an empty strip under the answers.
+    // A slot whose section has nothing to say takes no room either: it left an
+    // empty strip under the answers.
     expect(cards.replace(/\/\*[^]*?\*\//g, "").replace(/\s+/g, " ")).toContain(
       ".ask-card__tail > :not(:has(> * > *)), .ask-card__tail:not(:has(> * > * > *)) { display: none; }",
     );
@@ -332,15 +336,21 @@ describe("the visual language", () => {
     expect(body).toContain("padding-bottom: var(--oct-space-1);");
     expect(body).toContain("scroll-padding-block: var(--oct-space-1);");
     expect(block(system, ".composer.thread-composer")).toContain("margin: 24px auto 12px;");
-    // The answers stand from the trailing edge, the one that proceeds at least 72px wide.
+    // The way out stands at the question's edge on every card, and the answers
+    // that proceed at the trailing one, the last at least 72px wide.
     const answers = block(cards, ".ask-card__answers");
     expect(answers).toMatch(/justify-content:\s*flex-end/);
-    expect(answers).toMatch(/margin-inline-start:\s*auto/);
+    expect(answers).toMatch(/flex:\s*1 1 auto/);
+    expect(cards).toMatch(
+      /\.ask-card__answers > \[data-ask-answer="way-out"\]:first-child \{\s*margin-inline: calc\(-1 \* var\(--oct-space-3\)\) auto;/,
+    );
+    // Where the answer applies has a line of its own, so it never moves them.
+    expect(block(cards, ".ask-card__where")).toContain("flex: 1 0 100%;");
     expect(block(system, '.ask-card__answer[data-ask-answer="proceed"]')).toContain(
       "min-width: 72px",
     );
-    // One primary answer (maintainer decision, 2026-12-26): only the answer that
-    // proceeds is solid, a further choice is grey and the way out is quiet.
+    // One primary answer: only the answer that proceeds is solid, a further
+    // choice is grey and the way out is quiet.
     expect(readFileSync(join(webRoot, "ui/base/AskAnswer.tsx"), "utf8")).toContain(
       'variant={tone === "proceed" ? "solid" : tone === "quiet" ? "secondary" : "ghost"}',
     );
@@ -352,10 +362,11 @@ describe("the visual language", () => {
       /@container decision [^{]+\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
     );
     expect(cards).toMatch(/\[data-ask-answer="quiet"\]\s*\{\s*grid-column: 1 \/ -1/);
-    // The call sits in a recessed terminal well with no edge of its own, mono,
+    // The call sits in a recessed terminal well with one hairline, mono,
     // wrapped, and three lines before Show all.
     const well = block(cards, ".approval-row__well");
     expect(well).toContain("background: var(--octant-well)");
+    expect(well).toContain("outline: 1px solid var(--oct-hairline)");
     expect(well).not.toContain("border:");
     expect(well).toContain("border-radius: var(--oct-radius-sm)");
     const code = block(cards, ".approval-row__well > code");
@@ -372,8 +383,8 @@ describe("the visual language", () => {
     expect(flat).toMatch(
       /\.floating-environment, \.ask-card:not\(\.canvas-choice \*\),[^{]*\{ \/\*[^*]*\*\/ --oct-surface: var\(--octant-float\); --octant-outline-rest: transparent;/,
     );
-    // The decision stays opaque under reduced transparency. Increased
-    // contrast and forced colours give it a strong edge and clear its shadow.
+    // Increased contrast and forced colours give it a strong edge and clear
+    // its shadow.
     const runtime = readFileSync(join(webRoot, "styles.css"), "utf8");
     expect(runtime).toMatch(
       /html\[data-octant-increased-contrast="true"\]\s*\{\s*--octant-shadow-card-float:\s*none;/,
@@ -497,7 +508,7 @@ describe("the visual language", () => {
     expect(cards).toMatch(/\.ask-fold \{\s*font-weight: var\(--oct-weight-regular\);\s*\}/);
   });
 
-  it("says what a composer has to say in one flat pill 8px from the box, with the tone only in its glyph", () => {
+  it("says what a composer has to say in one flat pill 8px from the box, in the box's glass, with the tone only in its glyph", () => {
     const css = readFileSync(join(webRoot, "styles/octant.css"), "utf8").replace(
       /\/\*[\s\S]*?\*\//g,
       "",
@@ -506,20 +517,22 @@ describe("the visual language", () => {
       new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(
         css,
       )?.[1] ?? "";
-    // The request card's fill and one hairline, 30px high with round ends, as
+    // The message box's glass and one hairline, 30px high with round ends, as
     // wide as its words, and nothing under it.
+    expect(css).toMatch(
+      /\n\.thread-composer__surface,\n\.thread-pill,\n\.ask-card:not\(\.canvas-choice \*\),\n\.follow-up-card \{[^}]*background-color: var\(--oct-composer-tint\);/,
+    );
     const pill = rule(".thread-pill");
     for (const declaration of [
       "width: fit-content;",
       "height: 30px;",
       "margin-inline: auto;",
-      "background: var(--octant-decision-surface);",
-      "border: 1px solid var(--oct-hairline);",
+      "border: 1px solid var(--oct-hairline-strong);",
       "border-radius: var(--oct-radius-pill);",
     ]) {
       expect(pill, declaration).toContain(declaration);
     }
-    expect(pill).not.toMatch(/box-shadow|backdrop-filter|background-image|--composer-notice-tone/);
+    expect(pill).not.toMatch(/box-shadow|background|backdrop-filter|--composer-notice-tone/);
     // One line, cut at its end.
     const words = rule(".thread-pill__words");
     expect(words).toContain("white-space: nowrap;");

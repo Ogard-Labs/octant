@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { subagentNeedsReview } from "./buildAgentHierarchyModel";
+import { SubagentProviderMark, useProviderMarksShown } from "./subagentProviders";
 import {
   isActiveSubagentRow,
   subagentRunTime,
@@ -8,7 +10,7 @@ import {
 import { SubagentStatusIcon, subagentRoleWord, subagentStatusWord } from "./subagentStatus";
 import { subagentLatestLine, subagentModelLabel, subagentName } from "./threadSubagents";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Square } from "../ui/icons";
+import { Bot, Square } from "../ui/icons";
 import "./agent-list-row.css";
 
 /** "3 working, 2 waiting, 1 finished": how a thread's agents stand, over their rows. */
@@ -26,16 +28,71 @@ export function agentCounts(input: {
 }
 
 /**
- * One agent of a thread, in the Agents tool and in the popover above the
- * composer: its state, what it was asked and how long it has run, and under
- * them the line that says what it is doing or found, then the model. The state
- * in words, the provider and the role are in the control's name.
+ * What a row of a list of agents or workers draws, in one order: the mark of
+ * the provider that runs it, its name with the line under it that says what it
+ * does or found, then how long it has run and its state.
+ */
+export function AgentRowParts(props: {
+  /** Absent where the list does not know who runs its rows. */
+  readonly provider?:
+    | { readonly name: string; readonly driverKind: string | undefined }
+    | undefined;
+  readonly name: string;
+  readonly said: ReactNode;
+  /** What it does waits on the person, so the line wears the ember ink. */
+  readonly held?: boolean;
+  /** The line is read to its end instead of being cut at the row's. */
+  readonly wraps?: boolean;
+  readonly model?: string | undefined;
+  readonly time?: string | undefined;
+  readonly state: ReactNode;
+}) {
+  const { provider } = props;
+  const marks = useProviderMarksShown() && provider !== undefined;
+  return (
+    <>
+      {!marks ? null : provider.driverKind === undefined ? (
+        <Bot aria-hidden="true" className="agent-list-row__mark" size={16} />
+      ) : (
+        <SubagentProviderMark
+          className="agent-list-row__mark"
+          driverKind={provider.driverKind}
+          providerName={provider.name}
+          size={16}
+        />
+      )}
+      <span className="agent-list-row__words">
+        <span className="agent-list-row__name">{props.name}</span>
+        <span className="agent-list-row__under">
+          <span
+            className="agent-list-row__latest"
+            data-tone={props.held === true ? "held" : undefined}
+            data-wraps={props.wraps === true ? "true" : undefined}
+          >
+            {props.said}
+          </span>
+          {props.model === undefined ? null : (
+            <span className="agent-list-row__model">{props.model}</span>
+          )}
+        </span>
+      </span>
+      {props.time === undefined ? null : <span className="agent-list-row__time">{props.time}</span>}
+      {props.state}
+    </>
+  );
+}
+
+/**
+ * One agent of a thread, in the Agents tool and in the list above the composer.
+ * The state in words, the provider and the role are in the control's name.
  */
 export function AgentListRow(props: {
   readonly row: SubagentRow;
   readonly now: number;
   readonly onOpen?: ((id: string) => void) | undefined;
-  /** Stops this agent. Offered under the pointer, over the time it ran. */
+  /** The provider's mark stands for the model, which the control's name still says. */
+  readonly compact?: boolean;
+  /** Stops this agent. Offered under the pointer, over its state. */
   readonly onStop?: (() => void) | undefined;
   readonly stopDisabled?: boolean;
 }) {
@@ -60,22 +117,21 @@ export function AgentListRow(props: {
     .filter((part): part is string => part !== undefined)
     .join(", ");
   const content = (
-    <>
-      <SubagentStatusIcon asksPerson={asksPerson} lifecycleStatus={row.lifecycleStatus} />
-      <span className="agent-list-row__name">{name}</span>
-      <span className="agent-list-row__time">{ran}</span>
-      <span className="agent-list-row__under">
-        <span
-          className="agent-list-row__latest"
-          data-tone={asksPerson ? "held" : undefined}
-          data-wraps={waiting ? "true" : undefined}
-        >
+    <AgentRowParts
+      held={asksPerson}
+      model={props.compact === true ? undefined : model}
+      name={name}
+      provider={{ name: row.providerName, driverKind: row.driverKind }}
+      said={
+        <>
           {needsReview ? <strong>Needs review</strong> : null}
           {latest}
-        </span>
-        <span className="agent-list-row__model">{model}</span>
-      </span>
-    </>
+        </>
+      }
+      state={<SubagentStatusIcon asksPerson={asksPerson} lifecycleStatus={row.lifecycleStatus} />}
+      time={ran}
+      wraps={waiting}
+    />
   );
   return (
     <div className="agent-list-row" data-active={isActiveSubagentRow(row)}>

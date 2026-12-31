@@ -26,9 +26,8 @@
   box-sizing: border-box;
   gap: var(--oct-space-1);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-hairline-strong);
   border-radius: var(--oct-radius-lg);
-  background: var(--octant-decision-surface);
 }
 
 .follow-up-card__head {
@@ -39,7 +38,7 @@
 }
 
 .follow-up-card__kind {
-  color: var(--octant-text-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 

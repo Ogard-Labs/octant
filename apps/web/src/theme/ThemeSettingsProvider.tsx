@@ -106,17 +106,6 @@ export function glassGround(mode: "light" | "dark", coat: number, chosen = false
   return Math.round((100 - ((100 - coat) * (100 - veil)) / 100) * 100) / 100;
 }
 
-/** The coloured roles the ask cards keep from the theme as written. */
-const ASK_ROLES = [
-  "floating",
-  "control",
-  "control-hover",
-  "control-pressed",
-  "border",
-  "border-strong",
-  "text-muted",
-] as const;
-
 /** The glass colours written below, named in full so a stylesheet's read of one can be checked. */
 const GLASS_VARIABLES = [
   "--octant-sidebar-translucent",
@@ -288,7 +277,6 @@ export function ThemeSettingsProvider(props: {
       root.style.setProperty("--octant-workspace-base", resolved.surfaces.base);
       root.style.setProperty("--octant-float", resolved.surfaces.popup);
       root.style.setProperty("--octant-card-surface", resolved.surfaces.card);
-      root.style.setProperty("--octant-decision-surface", resolved.surfaces.decision);
       root.style.setProperty("--oct-composer-tint", resolved.surfaces.composer);
       for (const [role, color] of Object.entries(resolved.painted)) {
         if (!(increasedContrast && HIGH_CONTRAST_TEXT_ROLES.has(role))) {
@@ -297,14 +285,6 @@ export function ThemeSettingsProvider(props: {
         for (const alias of VARIABLE_ALIASES[role] ?? []) {
           root.style.setProperty(`--octant-${alias}`, color);
         }
-      }
-      // The cards that ask above the composer take the theme's own answer
-      // colours, which the surface they lie in does not move.
-      for (const role of ASK_ROLES) {
-        const color = resolved.tokens[role];
-        if (color === undefined || (increasedContrast && HIGH_CONTRAST_TEXT_ROLES.has(role)))
-          continue;
-        root.style.setProperty(`--octant-ask-theme-${role}`, color);
       }
       const coat = glassCoat(resolved.mode, accessible.glassTint);
       const chosen = accessible.glassTint !== undefined;
@@ -397,9 +377,7 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-workspace-base");
       root.style.removeProperty("--octant-float");
       root.style.removeProperty("--octant-card-surface");
-      root.style.removeProperty("--octant-decision-surface");
       root.style.removeProperty("--oct-composer-tint");
-      for (const role of ASK_ROLES) root.style.removeProperty(`--octant-ask-theme-${role}`);
       for (const name of GLASS_VARIABLES) root.style.removeProperty(name);
       delete root.dataset.octantThemeMode;
       delete root.dataset.octantDepth;

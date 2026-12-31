@@ -1,8 +1,6 @@
-/* The messages the host holds for this thread. Above the composer's box they
-   are one pill (`.thread-pill`, octant.css), 8px clear of what follows it as
-   every pill is, and stand in full in its popover. While a card asks they are
-   the card's last row and open there, each as a person's bubble, dashed while
-   it waits, with its controls inside it. */
+/* The messages the host holds for this thread: one pill above the composer's
+   box (`.thread-pill`, octant.css), 8px clear of what follows it as every pill
+   is, and each whole in the list the pill opens. */
 .thread-message-queue {
   display: grid;
   min-width: 0;
@@ -18,12 +16,9 @@
 }
 .thread-message-queue ol {
   display: grid;
-  gap: var(--oct-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 /* Why the queue waits, or how its first message begins: quieter than the
    count, which is the line's first words. */
@@ -60,94 +55,25 @@
   justify-content: flex-end;
   padding-block: var(--oct-space-2);
 }
-.thread-message-queue--popup ol {
-  gap: 0;
-  overflow: visible;
-}
-/* Open in the card that asks, the list keeps a height of its own: about three
-   one-line messages with their Send now row (17rem), less in a short window,
-   so the card stays inside the stack's 60% and neither scrolls nor squeezes
-   the request (60vh less the 23rem a permission card and its line take, at
-   least 5rem, about one message). Capped at 30vh, at 900 by 700 the card
-   scrolled under its own list and the request's well shrank (maintainer
-   decision, 2026-12-21: two open messages took the card from 229px to 420px
-   and moved the request up the thread). Its scrolled edges fade as the app's
-   scrolling lists do, and a focused row clears the fade. */
-@property --queue-fade-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --queue-fade-bottom {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-.ask-card__tail .thread-message-queue ol {
-  max-height: max(5rem, min(17rem, 60vh - 23rem));
-  scroll-padding-block: var(--oct-space-6);
-  mask-image: linear-gradient(
-    transparent,
-    var(--oct-fg) var(--queue-fade-top),
-    var(--oct-fg) calc(100% - var(--queue-fade-bottom)),
-    transparent
-  );
-  animation:
-    queue-fade-top linear both,
-    queue-fade-bottom linear both;
-  animation-range:
-    0 var(--oct-space-6),
-    calc(100% - var(--oct-space-6)) 100%;
-  animation-timeline: scroll(self block), scroll(self block);
-}
-@keyframes queue-fade-top {
-  to {
-    --queue-fade-top: var(--oct-space-6);
-  }
-}
-@keyframes queue-fade-bottom {
-  from {
-    --queue-fade-bottom: var(--oct-space-6);
-  }
-  to {
-    --queue-fade-bottom: 0px;
-  }
-}
-/* Without scroll timelines the fade would rest on its end frame and mask the
-   top of a list at its top: such a browser scrolls the list with no fade. */
-@supports not (animation-timeline: scroll()) {
-  .ask-card__tail .thread-message-queue ol {
-    mask-image: none;
-  }
-}
-/* Folded while a card asks above the composer: the state line alone. */
-.thread-message-queue ol:is(:empty, [hidden]) {
-  display: none;
-}
+/* A message is a row: its words over the whole width, then what it waits on and
+   its controls on one line, always in view. */
 .thread-message-queue li {
   display: grid;
-  justify-items: end;
-  gap: 0;
   min-width: 0;
 }
-/* The sent bubble's measure, padding and type, without its fill: a dashed
-   edge says the message has not gone yet. A message with nothing more to say
-   is as tall as its text. In a list under about 520px the bubble also leaves
-   the room its four tools take beside it (four 24px buttons and their 4px
-   gap, then 4px clear of the list's edge): the list scrolls, so tools past
-   its leading edge were cut off. */
 .thread-message-queue__bubble {
-  position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--oct-space-1);
-  max-width: min(80%, 620px, 100% - 4 * var(--oct-space-6) - 2 * var(--oct-space-1));
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px dashed var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-md);
-  font-family: var(--oct-font-transcript);
-  font-size: var(--oct-transcript-font-size);
+  color: var(--oct-fg);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-detail);
   line-height: var(--oct-leading-body);
   overflow-wrap: anywhere;
+}
+.thread-message-queue__bubble > :first-child {
+  grid-column: 1 / -1;
 }
 .thread-message-queue__bubble > p {
   margin: 0;
@@ -155,72 +81,23 @@
   max-height: 8rem;
   overflow: auto;
 }
-/* Inside the bubble at its trailing edge: what the message waits on, then
-   Send now when available. The words stay in the interface face and size
-   inside the transcript-sized bubble. */
 .thread-message-queue__bubble .thread-message-queue__actions {
-  margin-inline-end: calc(-1 * var(--oct-space-2));
-  font-family: var(--oct-font-body);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
   font-size: var(--oct-text-xs);
   line-height: normal;
 }
-/* Move, Edit and Remove stand beside the bubble's first line, outside it at
-   its leading edge, so they never add a line to the message they act on. */
 .thread-message-queue__tools {
-  position: absolute;
-  /* Centred on the first line of text: the bubble's top padding, then half
-     of what that line is taller than a 24px icon button. */
-  inset-block-start: calc(
-    var(--oct-space-3) +
-      (var(--oct-transcript-font-size) * var(--oct-leading-body) - var(--oct-space-6)) / 2
-  );
-  inset-inline-end: calc(100% + var(--oct-space-1));
   display: flex;
+  grid-column: 2;
   align-items: center;
-  font-family: var(--oct-font-body);
+  margin-inline-end: calc(-1 * var(--oct-space-1));
   font-size: var(--oct-text-xs);
   line-height: normal;
-  transition: opacity var(--oct-motion-fast) var(--oct-ease-motion);
 }
 .thread-message-queue__tools:empty {
   display: none;
 }
-/* In the popover a message is a row: its words over the whole width, then what
-   it waits on and its controls on one line, always in view. */
-.thread-message-queue--popup li {
-  justify-items: stretch;
-}
-.thread-message-queue--popup .thread-message-queue__bubble {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  max-width: none;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-}
-.thread-message-queue--popup .thread-message-queue__bubble > :first-child {
-  grid-column: 1 / -1;
-}
-.thread-message-queue--popup .thread-message-queue__bubble .thread-message-queue__actions {
-  margin-inline: calc(-1 * var(--oct-space-2)) 0;
-}
-.thread-message-queue--popup .thread-message-queue__facts {
-  flex: 1 1 auto;
-  padding-inline-start: var(--oct-space-2);
-}
-.thread-message-queue--popup .thread-message-queue__tools {
-  position: static;
-  grid-column: 2;
-  margin-inline-end: calc(-1 * var(--oct-space-1));
-}
-.thread-message-queue--popup .thread-message-queue__edit {
-  width: 100%;
-}
-.thread-message-queue__actions,
-.thread-message-queue__state {
+.thread-message-queue__actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -229,10 +106,11 @@
 }
 .thread-message-queue__facts {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: 0 var(--oct-space-2);
   margin: 0;
-  padding-inline-end: var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
   color: var(--octant-text-muted);
 }
 .thread-message-queue__facts:empty {
@@ -241,72 +119,11 @@
 .thread-message-queue__edit {
   display: grid;
   gap: var(--oct-space-1);
-  width: min(80%, 620px);
+  width: 100%;
   min-width: 0;
 }
 .thread-message-queue__edit > p {
   margin: 0;
-}
-.thread-message-queue__state {
-  gap: var(--oct-space-1) var(--oct-space-2);
-}
-.thread-message-queue__state[data-held="true"] {
-  gap: var(--oct-space-2) var(--oct-space-6);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
-  font-size: var(--oct-type-meta);
-  line-height: 1.46;
-  color: var(--oct-muted);
-}
-.thread-message-queue__state[data-held="true"] strong {
-  display: block;
-  margin-bottom: var(--oct-space-1);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-  line-height: 1.3;
-}
-.thread-message-queue__state[data-held="true"] button {
-  font-size: var(--oct-type-meta);
-}
-/* Held by a stop the person asked for: one quiet line and one Resume. */
-.thread-message-queue__state[data-stopped="true"] {
-  gap: var(--oct-space-2) var(--oct-space-4);
-  color: var(--oct-muted);
-}
-.thread-message-queue__state p {
-  flex: 1 1 16em;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-/* The line that names the queue ends where its bubbles end, so the heading
-   and the messages under it share one edge rather than reading as two
-   columns. A held queue is a card of its own and keeps its text at the start. */
-.thread-message-queue__state:not([data-held="true"]) p {
-  flex: 0 1 auto;
-  text-align: end;
-}
-.thread-message-queue__state strong {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-}
-/* The controls keep their room, so showing them moves nothing; touch, with
-   no hover to show them, keeps them in view. */
-@media (hover: hover) and (pointer: fine) {
-  .ask-card__tail .thread-message-queue li:not(:hover, :focus-within) .thread-message-queue__tools {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .thread-message-queue__tools {
-    transition: none;
-  }
-}
-.thread-message-queue__note {
-  margin: 0;
-  color: var(--octant-text-muted);
-  text-align: end;
 }
 /* A message steered into a running turn says so above its bubble. */
 .turn-user__steered {

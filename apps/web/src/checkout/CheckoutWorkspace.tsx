@@ -4500,7 +4500,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       ?.stoppedByPerson === true
                   }
                   connectionLost={connectionLost}
-                  foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   showUnavailable={queueFollowUp}

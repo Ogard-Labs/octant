@@ -145,7 +145,7 @@ describe("ThreadHarnessSteering", () => {
       steer: vi.fn(),
     };
     render(
-      <CardFootProvider value={{ note }}>
+      <CardFootProvider value={note}>
         <ThreadHarnessCards client={client as never} running threadId={threadId} />
       </CardFootProvider>,
     );

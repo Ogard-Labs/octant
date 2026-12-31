@@ -145,10 +145,12 @@ describe("CanvasExportPanel", () => {
     expect(onDecide).not.toHaveBeenCalled();
     expect(await screen.findByText("Export to Reading copy")).toBeInTheDocument();
     expect(screen.getByTestId("canvas-export-payload")).toHaveTextContent("# Launch plan");
-    // The ask reads as every other: the kind as its glyph, and the way out
-    // before the answer that sends, which is last and in the accent.
+    // The ask reads as every other: one mark, the kind in words for a screen
+    // reader, and the way out before the answer that sends, which is last and
+    // in the accent.
     const ask = screen.getByRole("group", { name: "Approve export" });
-    expect(ask.querySelector(".ask-card__glyph")).toHaveAttribute("data-kind", "permission");
+    expect(ask.querySelector(".ask-card__kind")).toHaveTextContent("Permission");
+    expect(ask.querySelector(".ask-card__glyph")).toHaveAttribute("aria-hidden", "true");
     expect(
       within(ask)
         .getAllByRole("button")

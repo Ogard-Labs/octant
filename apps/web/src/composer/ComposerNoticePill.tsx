@@ -139,7 +139,11 @@ function Pill(props: {
               {notice.text === undefined ? notice.title : asSentence(notice.title)}
             </span>
           )}{" "}
-          {notice.text}
+          {notice.title === undefined || notice.text === undefined ? (
+            notice.text
+          ) : (
+            <span className="thread-pill__detail">{notice.text}</span>
+          )}
         </div>
       ))}
       {crowded ? null : shown.action}

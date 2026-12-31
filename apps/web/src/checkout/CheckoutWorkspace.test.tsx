@@ -1299,7 +1299,11 @@ describe("Code host queue", () => {
       }));
       await user.click(composer);
       await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
-      await screen.findByText(/does not offer Send now yet/);
+      await waitFor(() =>
+        expect(document.querySelector(".thread-message-queue__pill")).toHaveTextContent(
+          "does not offer Send now yet",
+        ),
+      );
       expect(host.snapshot({ mode: "code", threadId }).items).toHaveLength(1);
       expect(declineProviderApproval).not.toHaveBeenCalled();
       expect(answerProviderRequest).not.toHaveBeenCalled();

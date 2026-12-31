@@ -1167,15 +1167,6 @@ function OrdinaryFolderlessWorkspace(
   const pendingExtensionSelections = props.pendingExtensionSelections ?? extensionDraft.receipts;
   const removeExtensionSelection = props.onRemoveExtensionSelection ?? extensionDraft.remove;
   const pendingBrowserApproval = browserApprovals[0];
-  // A provider's question or a tool approval asks above the composer: the
-  // queue folds to its one line under it, as in Code, read from the same
-  // facts the cards are drawn from rather than from the cards.
-  const cardAsks =
-    !readOnly &&
-    (pendingBrowserApproval !== undefined ||
-      activeFolderlessTurns(view.turns).some((turn) =>
-        turn.attempts.some((attempt) => attempt.pendingQuestion !== undefined),
-      ));
 
   async function decideBrowserApproval(decision: "approved" | "denied") {
     if (
@@ -2746,7 +2737,6 @@ function OrdinaryFolderlessWorkspace(
                 <ThreadMessageQueue
                   interrupted={stoppedAttempt?.outcome === "interrupted"}
                   connectionLost={connectionLost}
-                  foldUnderCard={cardAsks}
                   queue={messageQueue}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   showUnavailable={queueFollowUp}
