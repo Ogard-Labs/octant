@@ -344,7 +344,8 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
                       {CHANGE_WORDS[view.change.kind]}
                     </span>
                     <span className="canvas-suggestion-review__label">{view.label}</span>
-                    {decision === undefined ? null : (
+                    {/* The answers below say which was given; a stale suggestion has none. */}
+                    {decision === undefined || !suggestion.stale ? null : (
                       <span className="canvas-suggestion-review__decision">
                         {decision === "accepted" ? "Accepted" : "Rejected"}
                       </span>

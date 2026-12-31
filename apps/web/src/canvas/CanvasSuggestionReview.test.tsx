@@ -242,8 +242,8 @@ describe("canvas suggestion review", () => {
     const changes = screen.getAllByTestId("canvas-suggestion-change");
     expect(changes).toHaveLength(5);
     expect(changes[0]).toHaveAttribute("data-decision", "rejected");
-    expect(within(changes[0] as HTMLElement).getByText("Rejected")).toBeInTheDocument();
-    // The answer given is the marked one; the other steps back beside it.
+    // The answer given is the marked one and says it once; the other steps back beside it.
+    expect(within(changes[0] as HTMLElement).queryByText("Rejected")).toBeNull();
     const given = within(changes[0] as HTMLElement).getByRole("button", { name: /^Reject: / });
     const other = within(changes[0] as HTMLElement).getByRole("button", { name: /^Accept: / });
     expect(given).toHaveAttribute("aria-pressed", "true");

@@ -47,6 +47,12 @@
      near-black changed nothing under the pointer. */
   --oct-accent-hover: color-mix(in oklab, var(--oct-accent) 88%, var(--oct-bg));
   --oct-accent-active: color-mix(in oklab, var(--oct-accent) 80%, var(--oct-bg));
+  /* Marks drawn over somebody's artwork: a layer's frame and handles, a link
+     being drawn, a note. The accent is ink, and ink is lost on an artboard of
+     its own lightness; this blue keeps 3:1 on a white one and on a black one,
+     and its own ink 4.5:1. */
+  --oct-artwork-mark: #3a6ae6;
+  --oct-artwork-mark-on: #ffffff;
 
   /* ── semantic ──
      The raw hues are the mixing source and are never used directly; each

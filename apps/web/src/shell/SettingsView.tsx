@@ -2264,12 +2264,11 @@ function ActiveSectionContent({
         return (
           <div className="settings-section-stack" id="settings-data">
             <DataFolderSettings bridge={props.hostBridge} focusedSetting={focusedSetting} />
-            <section aria-label="Data & storage">
-              <p>
-                Backup, recovery, and retention controls are available on the computer running
-                Octant only.
-              </p>
-            </section>
+            <SettingsSection title="Your data">
+              <SettingsState kind="empty">
+                Backup, recovery and retention are set on the computer running Octant.
+              </SettingsState>
+            </SettingsSection>
             {kept}
           </div>
         );
