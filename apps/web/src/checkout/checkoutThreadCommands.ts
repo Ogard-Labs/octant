@@ -147,6 +147,37 @@ export function restoreCheckoutThreadDoneMark(
   };
 }
 
+interface NamedPullRequest {
+  readonly repositoryOwner: string;
+  readonly repositoryName: string;
+  readonly number: number;
+}
+
+function pullRequestLinkCommand(
+  kind:
+    | typeof THREAD_COMMAND.checkout.linkPullRequest
+    | typeof THREAD_COMMAND.checkout.unlinkPullRequest,
+  thread: ThreadWithCheckout,
+  pullRequest: NamedPullRequest,
+): CheckoutThreadCommand {
+  return {
+    kind,
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    owner: pullRequest.repositoryOwner,
+    repository: pullRequest.repositoryName,
+    number: pullRequest.number,
+  };
+}
+
+/** The person's link of one pull request to the thread, which lists it as one it read. */
+export function linkThreadPullRequest(
+  thread: ThreadWithCheckout,
+  pullRequest: NamedPullRequest,
+): CheckoutThreadCommand {
+  return pullRequestLinkCommand(THREAD_COMMAND.checkout.linkPullRequest, thread, pullRequest);
+}
+
 /**
  * The person's unlink of one pull request from the thread: the thread stops
  * listing it and stops being one of its linked threads until it touches the
@@ -154,20 +185,9 @@ export function restoreCheckoutThreadDoneMark(
  */
 export function unlinkThreadPullRequest(
   thread: ThreadWithCheckout,
-  pullRequest: {
-    readonly repositoryOwner: string;
-    readonly repositoryName: string;
-    readonly number: number;
-  },
+  pullRequest: NamedPullRequest,
 ): CheckoutThreadCommand {
-  return {
-    kind: THREAD_COMMAND.checkout.unlinkPullRequest,
-    threadId: thread.id,
-    expectedVersion: thread.version,
-    owner: pullRequest.repositoryOwner,
-    repository: pullRequest.repositoryName,
-    number: pullRequest.number,
-  };
+  return pullRequestLinkCommand(THREAD_COMMAND.checkout.unlinkPullRequest, thread, pullRequest);
 }
 
 /** Read together so a chooser cannot replace a newer decision from another window. */

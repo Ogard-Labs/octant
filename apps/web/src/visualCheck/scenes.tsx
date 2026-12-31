@@ -105,6 +105,10 @@ import { ShellSidebar } from "../shell/ShellSidebar";
 import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { SidebarRail } from "../shell/SidebarRail";
 import { WindowControls } from "../shell/WindowControls";
+import {
+  LinkedPullRequestsDialog,
+  type PullRequestLinking,
+} from "../environment/LinkedPullRequestsDialog";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
 import type { ThemeController } from "../theme/useThemeController";
@@ -1146,6 +1150,42 @@ async function caretAfterComposerText(text: string): Promise<void> {
   window.getSelection()?.addRange(caret);
 }
 
+/** The Project's other pull requests, for the one a person links by hand; GitHub answers no read. */
+const SCENE_PULL_REQUEST_LINKING: PullRequestLinking = {
+  projectId: CODE_PROJECT.id,
+  repository: "octant-labs/octant",
+  host: "github.com",
+  client: {
+    queryProjectPullRequests: async () =>
+      ({
+        rows: [
+          [51, "Remember the width of the side panel", "kim-larsen", "open"],
+          [50, "Say when a server last answered", "sam-ito", "open"],
+          [48, "Move the usage rings into the rail and keep their order", "ada", "draft"],
+          [47, "Shorter names in the branch menu", "kim-larsen", "open"],
+          [43, "Close a tab with the middle button", "ada", "open"],
+          [41, "Read long logs without a pause", "sam-ito", "open"],
+          [38, "Keep the caret in view while a list grows", "ada", "open"],
+          [36, "Sort Projects by last use", "kim-larsen", "open"],
+        ].map(([number, title, author, state]) => ({
+          projectId: CODE_PROJECT.id,
+          repositoryOwner: "octant-labs",
+          repositoryName: "octant",
+          number,
+          title,
+          author,
+          state: "open",
+          draft: state === "draft",
+          headBranch: `feature/${String(number)}`,
+        })),
+      }) as never,
+    refreshProjectPullRequestDetail: async () =>
+      ({ detail: { state: "unavailable" }, freshness: { status: "stale" } }) as never,
+  },
+  onLink: async () => undefined,
+  onUnlink: async () => undefined,
+};
+
 const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...ACCESS_LEVEL_RENDERERS,
   {
@@ -1261,6 +1301,18 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         </Pane>
       );
     },
+  },
+  {
+    // Linking a pull request to a thread by hand: what it lists, and the
+    // Project's others under the field.
+    id: "code-link-pull-request",
+    render: () => (
+      <LinkedPullRequestsDialog
+        linking={SCENE_PULL_REQUEST_LINKING}
+        listed={(CHECKOUT_THREAD_PULL_REQUESTS?.items ?? []).slice(0, 2)}
+        onClose={noop}
+      />
+    ),
   },
   {
     id: "settings-appearance",

@@ -173,6 +173,7 @@ import {
   pinCheckoutThread,
   renameCheckoutThread,
   restoreCheckoutThreadDoneMark,
+  linkThreadPullRequest,
   unlinkThreadPullRequest,
   reopenCheckoutThread,
   restRefusalWords,
@@ -261,6 +262,8 @@ export type CodeProviderAnswer =
 export interface CheckoutThreadNavigationItem {
   readonly codeVersion?: AggregateVersion;
   readonly checkWaitSupported?: true;
+  /** This window may link a pull request to the thread; absent from an older host. */
+  readonly pullRequestLinkSupported?: true;
   readonly checkWait?: CodeCheckWait;
   readonly checkoutChip?: NonNullable<CheckoutThreadNavigationRuntime["checkoutChip"]>;
   /** Exact linked pull requests joined by the host; absent when it has none. */
@@ -3048,6 +3051,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly askEndsOnArchive?: true;
         readonly checkoutChip?: NonNullable<CheckoutThreadNavigationRuntime["checkoutChip"]>;
         readonly checkWaitSupported?: true;
+        readonly pullRequestLinkSupported?: true;
         readonly checkWait?: CodeCheckWait;
         readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries;
         readonly touchedIssues?: ThreadTouchedIssues;
@@ -3086,6 +3090,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
         ...(entry.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+        ...(entry.pullRequestLinkSupported === true
+          ? { pullRequestLinkSupported: true as const }
+          : {}),
         ...(entry.checkWait === undefined ? {} : { checkWait: entry.checkWait }),
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
         ...(entry.touchedIssues === undefined ? {} : { touchedIssues: entry.touchedIssues }),
@@ -3225,6 +3232,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             codeVersion: thread.version,
             ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
+            ...(runtime?.pullRequestLinkSupported === true
+              ? { pullRequestLinkSupported: true as const }
+              : {}),
             ...(runtime?.checkWait &&
             runtime.checkWait.generation === thread.snooze?.checkWaitGeneration
               ? { checkWait: runtime.checkWait }
@@ -3873,6 +3883,24 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       restCommand(threadId, (thread) => restoreCheckoutThreadDoneMark(thread, expectedVersion)),
     [restCommand],
   );
+  // Both read the list again at once: the row a person linked or unlinked is
+  // the host's to add or take away, and the next tick would show it late.
+  const changePullRequestLink = useCallback(
+    async (
+      threadId: ThreadId,
+      build: (thread: ThreadWithCheckout) => CheckoutThreadCommand,
+    ): Promise<CheckoutThreadRestOutcome> => {
+      const outcome = await restCommand(threadId, build);
+      if (outcome.status === "ok") await refreshNavigation();
+      return outcome;
+    },
+    [refreshNavigation, restCommand],
+  );
+  const linkPullRequest = useCallback(
+    (threadId: ThreadId, pullRequest: ThreadBoardPullRequestIdentity) =>
+      changePullRequestLink(threadId, (thread) => linkThreadPullRequest(thread, pullRequest)),
+    [changePullRequestLink],
+  );
   const unlinkPullRequest = useCallback(
     (
       threadId: ThreadId,
@@ -3880,8 +3908,8 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ThreadBoardPullRequestIdentity,
         "repositoryOwner" | "repositoryName" | "number"
       >,
-    ) => restCommand(threadId, (thread) => unlinkThreadPullRequest(thread, pullRequest)),
-    [restCommand],
+    ) => changePullRequestLink(threadId, (thread) => unlinkThreadPullRequest(thread, pullRequest)),
+    [changePullRequestLink],
   );
   // Read only for an open chooser. The Board summary can omit GitLab, the
   // current revision and requests beyond the first three.
@@ -5189,6 +5217,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     completeThread,
     reopenThread,
     restoreThreadDoneMark,
+    linkPullRequest,
     unlinkPullRequest,
     snoozeThread,
     loadPendingChecks,

@@ -1381,6 +1381,61 @@ button.environment-link:active {
   font-size: var(--oct-type-meta);
 }
 
+/* The same dialog for pull requests: each with its state mark, and the ones
+   the search found under the field. */
+.linked-prs__list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.linked-prs__state {
+  display: inline-flex;
+  flex: none;
+  color: var(--oct-pr-draft);
+}
+
+.linked-prs__state[data-pr-state="open"] {
+  color: var(--oct-pr-open);
+}
+
+.linked-prs__state[data-pr-state="merged"] {
+  color: var(--oct-pr-merged);
+}
+
+.linked-prs__state[data-pr-state="closed"] {
+  color: var(--oct-pr-closed);
+}
+
+.linked-prs__field {
+  margin-block-start: var(--oct-space-3);
+}
+
+/* The marks stand under the marks of the rows above, and the wash reaches out. */
+.linked-prs__found {
+  display: grid;
+  min-width: 0;
+  margin-block-start: var(--oct-space-1);
+  margin-inline: calc(-1 * var(--oct-space-2));
+}
+
+.linked-prs__option {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: var(--oct-menu-row-h);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  text-align: start;
+  white-space: normal;
+}
+
+.linked-prs__option:is(:hover, [data-active]) {
+  background: var(--oct-wash-hover);
+}
+
 @property --environment-fade-bottom {
   syntax: "<length>";
   inherits: false;

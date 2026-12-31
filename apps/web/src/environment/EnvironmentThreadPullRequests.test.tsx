@@ -1,12 +1,16 @@
 import {
   decodeProjectId,
   decodeThreadBoardPullRequestSummaries,
+  decodeThreadId,
   decodeThreadNavigationPullRequestSummaries,
   type ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PullRequestActionsContext } from "../checkout/PullRequestActionsMenu";
+import { WindowNoticeContext } from "../shell/windowNotice";
 import { EnvironmentThreadPullRequests } from "./EnvironmentThreadPullRequests";
 
 const projectId = String(decodeProjectId("00000000-0000-4000-8000-000000000901"));
@@ -532,6 +536,46 @@ describe("EnvironmentThreadPullRequests", () => {
     await user.click(within(dialog).getByRole("button", { name: "Details for test (core)" }));
     expect(onOpenExternal).toHaveBeenCalledWith(
       "https://github.com/acme/repo/actions/runs/431/job/1",
+    );
+  });
+
+  it("unlinks from the row's menu, and says a refusal in the window's notices", async () => {
+    const user = userEvent.setup();
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000321");
+    const unlinkFromThread = vi.fn(
+      async () => ({ status: "refused", message: "This thread is busy." }) as const,
+    );
+    const notice = vi.fn();
+    render(
+      <WindowNoticeContext value={notice}>
+        <PullRequestActionsContext
+          value={{
+            activeMode: THREAD_ROUTE.checkout,
+            openInSidePanel: vi.fn(),
+            openAsTab: vi.fn(),
+            openInSystemBrowser: vi.fn(),
+            copyLink: vi.fn(),
+            addressOf: () => undefined,
+            unlinkFromThread,
+          }}
+        >
+          <EnvironmentThreadPullRequests summaries={summaries([summary(12)])} threadId={threadId} />
+        </PullRequestActionsContext>
+      </WindowNoticeContext>,
+    );
+    await user.click(screen.getByRole("button", { name: "More for pull request #12" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Unlink from thread" }));
+    expect(unlinkFromThread).toHaveBeenCalledWith(
+      threadId,
+      expect.objectContaining({ repositoryOwner: "acme", repositoryName: "repo", number: 12 }),
+    );
+    await waitFor(() =>
+      expect(notice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't unlink the pull request",
+          detail: "This thread is busy.",
+        }),
+      ),
     );
   });
 });

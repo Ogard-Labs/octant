@@ -1,5 +1,5 @@
 import "../styles/environment.css";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type {
   ThreadId,
   ThreadBoardPullRequestIdentity,
@@ -23,6 +23,8 @@ import {
   stackPlaceWords,
   type StackJoin,
 } from "../checkout/stackPlace";
+import type { CheckoutThreadRestOutcome } from "../checkout/useCheckoutThreadController";
+import { couldNot, WindowNoticeContext } from "../shell/windowNotice";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ArrowUpRight, Ellipsis } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -299,6 +301,7 @@ function ThreadPullRequestRow(props: {
   readonly threadId: ThreadId | undefined;
 }) {
   const pullRequestActions = usePullRequestActions();
+  const notice = useContext(WindowNoticeContext);
   const summary = props.summary;
   const number = String(summary.identity.number);
   const { Icon, tone, statusTone, glyph } = shownMark(summary);
@@ -326,6 +329,10 @@ function ThreadPullRequestRow(props: {
           pullRequestActions.openInSidePanel(identity, summary.title)
       : props.onOpen;
   const step = threadPullRequestNextStep(summary, props.repositoryHost);
+  const sayRefusedUnlink = (outcome: CheckoutThreadRestOutcome) => {
+    if (outcome.status === "ok") return;
+    notice?.(couldNot("unlink the pull request", outcome.message));
+  };
   const menu = [
     ...(openOnGithub === undefined || url === undefined
       ? []
@@ -391,6 +398,7 @@ function ThreadPullRequestRow(props: {
         linkedToThread={props.threadId !== undefined}
         pullRequest={summary.identity}
         {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
+        onUnlinked={sayRefusedUnlink}
         title={summary.title}
         trigger={<Ellipsis aria-hidden="true" size={16} />}
         triggerClassName="environment-menu-trigger"
@@ -518,6 +526,7 @@ function ThreadPullRequestRow(props: {
       pullRequest={summary.identity}
       render={<li {...liProps} />}
       {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
+      onUnlinked={sayRefusedUnlink}
       title={summary.title}
     >
       {rowChildren}
