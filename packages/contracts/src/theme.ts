@@ -450,8 +450,8 @@ export const AppBackground = Schema.Union([
 export type AppBackground = typeof AppBackground.Type;
 
 // The retired pattern kind still decodes so older rows load. A new install
-// opens on the Ridges landscape: it stands under New thread's words and along
-// the foot of a thread, and None takes it away in one click. Rows saved since
+// opens on the Ridges landscape behind the whole window, and None takes it away
+// in one click. Rows saved since
 // the ground existed carry their own choice, "none" included, so this reaches
 // fresh installs and Reset only.
 export const DEFAULT_APP_BACKGROUND: AppBackground = Schema.decodeSync(
@@ -460,6 +460,7 @@ export const DEFAULT_APP_BACKGROUND: AppBackground = Schema.decodeSync(
 )({
   kind: "pixels",
   scene: "ridges",
+  scope: "everywhere",
 });
 
 // What a row written before the ground existed replays as. Those people saw

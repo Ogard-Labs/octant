@@ -4093,7 +4093,7 @@ function SidebarBackgroundSettings({
       <SettingRow
         description={
           suspended
-            ? "The workspace background sits behind everything, including the sidebar. Show it behind the start screens only to use this one."
+            ? "The scenery lies behind the whole window, the sidebar too. To use this one, change Show behind on the Appearance page."
             : "A preset gradient behind the sidebar, or none."
         }
         focused={focused}
