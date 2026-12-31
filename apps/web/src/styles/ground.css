@@ -222,24 +222,28 @@
 
 /* ── Beside the stage ──────────────────────────────────────────────── */
 
-/* A tool, the bottom panel and Navigator's pane stand on the sidebar's sheet:
-   the stage lies between two of them. What stays in place while a tool scrolls
-   takes the tone without the frost. */
+/* The tools, the bottom panel and Navigator's pane stand on the sidebar's
+   sheet. What stays in place while a tool scrolls takes the tone without the
+   frost (shell.css). */
 .shell--app-backdrop.shell-frame
   :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
-  --octant-panel-surface: transparent;
-  --octant-pane-fill: none;
+  --octant-side-fill: var(--octant-side-sheet);
 }
 
-.shell--app-backdrop.shell-frame .right-utility-dock::before {
-  position: absolute;
-  z-index: -1;
-  inset: calc(-1 * var(--octant-stage-top, 0px)) 0 0;
-  background: var(--octant-side-sheet);
-  content: "";
-  pointer-events: none;
-}
-
-.shell--app-backdrop.shell-frame :is(.bottom-utility-panel, .navigator-side-panel) {
-  background: var(--octant-side-sheet);
+/* With no tool open the pane is a start screen: open to the picture, with the
+   sheet under its bar and its list alone. */
+.shell--app-backdrop.shell-frame .right-utility-dock__surface[data-dock-surface="empty"]::before {
+  mask-image:
+    radial-gradient(
+      ellipse 340px 340px at 50% calc(var(--oct-sheet-head) + min(12vh, 128px) + 152px),
+      currentColor 56%,
+      var(--oct-sheet-97) 60%,
+      var(--oct-sheet-84) 67%,
+      var(--oct-sheet-50) 78%,
+      var(--oct-sheet-16) 89%,
+      var(--oct-sheet-3) 96%,
+      transparent
+    ),
+    var(--oct-sheet-header);
+  mask-composite: add;
 }

@@ -501,8 +501,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     var(--octant-navigator-width);
 }
 
-/* A pane of its own beside the stage, parted from it by one line that runs the
-   window's height. */
+/* A pane of its own beside the stage, the window's whole height. */
 .shell-frame > .navigator-side-panel {
   display: flex;
   min-width: 0;
@@ -513,7 +512,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-top: var(--octant-stage-top, 0px);
   overflow: hidden;
   border-left: 1px solid var(--octant-pane-line, var(--oct-border));
-  background: var(--octant-pane-fill);
+  background: var(--octant-side-fill, var(--octant-pane-fill));
 }
 
 .shell-frame > .navigator-side-panel[hidden] {
@@ -2773,13 +2772,45 @@ html[data-octant-density="compact"]
     margin-left: -4px;
   }
 
-  /* The panel's tools are panes of their own (see dock.css). Before any tool
-     is open the panel shows its overview cards, and those sit on one pane. */
-  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::before {
+  /* What stands beside the stage (the tools, the bottom panel, Navigator's
+     pane) is read on the sidebar's tone: the page lies between two of them and
+     needs no line to part it. A part inside that paints the page's own colour
+     paints this tone, and each pane lays it once. */
+  .shell-frame :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
+    --octant-side-fill: var(--octant-ground-opaque);
+    --octant-panel-opaque: var(--octant-ground-opaque);
+    --octant-panel-surface: transparent;
+    --octant-pane-fill: none;
+    --octant-workspace: var(--octant-ground-opaque);
+    --octant-workspace-base: var(--octant-ground-opaque);
+    --octant-app-background: var(--octant-ground-opaque);
+    --octant-surface-canvas: var(--octant-ground-opaque);
+    --oct-bg: var(--octant-ground-opaque);
+    --octant-terminal-well: transparent;
+    --workspace-tool-surface: transparent;
+    --workspace-tool-chrome: transparent;
+    --workspace-tool-raised: color-mix(in srgb, var(--octant-ground-opaque) 95%, var(--oct-fg));
+    --workspace-tool-selected: color-mix(in srgb, var(--octant-ground-opaque) 89%, var(--oct-fg));
+  }
+
+  /* On the window's glass the page is painted under them already, so the tone
+     is a tint over it: a coat of its own would close the glass. */
+  .shell--material-translucent.shell-frame
+    :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
+    --octant-side-fill: light-dark(rgb(45 36 20 / 6%), rgb(0 0 0 / 28%));
+  }
+
+  html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell-frame
+    :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
+    --octant-side-fill: var(--octant-ground-opaque);
+  }
+
+  .shell-frame .right-utility-dock__surface::before {
     position: absolute;
     z-index: -1;
-    inset: 0;
-    background: var(--octant-pane-fill);
+    inset: calc(-1 * var(--octant-stage-top)) 0 0;
+    background: var(--octant-side-fill);
     content: "";
     pointer-events: none;
   }
@@ -2832,7 +2863,7 @@ html[data-octant-density="compact"]
      reach 4px above its box. */
   .shell-frame .bottom-utility-panel {
     overflow: visible;
-    background: var(--octant-pane-fill);
+    background: var(--octant-side-fill);
   }
 
   .shell-frame .bottom-utility-panel::after {

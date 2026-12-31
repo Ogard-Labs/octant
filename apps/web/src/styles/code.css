@@ -125,7 +125,6 @@
   flex: none;
   margin: 0;
   padding: 0 var(--oct-space-4) var(--oct-space-1);
-  background: var(--octant-workspace);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   opacity: 0;
@@ -266,7 +265,6 @@
   height: 100%;
   flex-direction: column;
   overflow: hidden;
-  background: var(--oct-bg);
 }
 
 .code-provider-file-review {
@@ -299,15 +297,14 @@
   margin-block: var(--oct-space-2);
 }
 /* Monaco sizes its own editor to 100% of the mount point. */
-/* Under Transparency the pane is the ground of what is read in it, the editor
-   and the diff as much as the thread. */
-.shell--material-translucent :is(.code-editor-pane, .code-diff-pane) {
-  background: transparent;
-
-  & .monaco-editor {
-    --vscode-editor-background: transparent;
-    --vscode-editorGutter-background: transparent;
-  }
+/* The pane is the ground of what is read in it, the editor and the diff as
+   much as the thread. The lines an editor keeps in view at its top lie over the
+   text, so they take the pane's own colour, solid. */
+:is(.code-editor-pane, .code-diff-pane) .monaco-editor {
+  --vscode-editor-background: transparent;
+  --vscode-editorGutter-background: transparent;
+  --vscode-editorStickyScroll-background: var(--octant-panel-opaque);
+  --vscode-editorStickyScrollGutter-background: var(--octant-panel-opaque);
 }
 
 .code-provider-file-review__comparison > .code-diff-pane__editor {

@@ -93,7 +93,6 @@
   flex: 1 1 auto;
   flex-direction: column;
   color: var(--oct-fg);
-  background: var(--oct-bg);
   font-size: var(--oct-text-sm);
   line-height: var(--oct-leading-body);
 }

@@ -608,13 +608,14 @@ function attachGpuRenderer(
  * read here each time the colours arrive.
  */
 function terminalTheme(element: HTMLElement, colors: TerminalColorProjection): ITheme {
-  const ground = wellGround(element) ?? colors.palette.background;
+  const clear = wellIsClear(element);
+  const ground = (clear ? paneTone(element) : wellGround(element)) ?? colors.palette.background;
   const groundHex = asHex(ground);
   return {
     ...colors.palette,
-    // Clear, the ground keeps the page colour's red, green and blue: the engine
-    // measures its minimum contrast against them.
-    background: wellIsClear(element) && groundHex !== undefined ? `${groundHex}00` : ground,
+    // Clear, the ground keeps the red, green and blue of the pane behind it: the
+    // engine measures its minimum contrast against them.
+    background: clear && groundHex !== undefined ? `${groundHex}00` : ground,
     cursorAccent: ground,
     // The engine draws its own scrollbar, out of reach of the one scrollbar
     // rule in styles.css. Its stock thumb is the text colour at a fifth; a
@@ -898,9 +899,19 @@ function wellIsClear(element: HTMLElement): boolean {
 }
 
 function wellColour(element: HTMLElement): string | undefined {
+  return styledColour(element, "--octant-terminal-well");
+}
+
+/** The tone of the pane a clear well lets through: a tool's is the sidebar's. */
+function paneTone(element: HTMLElement): string | undefined {
+  const tone = styledColour(element, "--octant-panel-opaque");
+  return tone === undefined ? undefined : asHex(tone);
+}
+
+function styledColour(element: HTMLElement, name: string): string | undefined {
   if (typeof getComputedStyle !== "function") return undefined;
-  const well = getComputedStyle(element).getPropertyValue("--octant-terminal-well").trim();
-  return well === "" ? undefined : well;
+  const colour = getComputedStyle(element).getPropertyValue(name).trim();
+  return colour === "" ? undefined : colour;
 }
 
 function mixHex(base: string, tint: string, amount: number): string | undefined {

@@ -994,7 +994,10 @@ html[data-octant-increased-contrast="true"] :is(.surface__body, .oct-under-bar) 
 
 /* The pane fill the frame lays under every pane would hide the ground, so it
    goes clear while only start screens are open. */
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
+.shell-frame:not(.shell--app-backdrop):has(
+    main.workspace[data-octant-start-only]:not([hidden]),
+    .home-columns[data-quiet]
+  )
   > .workspace-layer::before {
   background: transparent;
 }
@@ -1047,32 +1050,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* Beside a start screen's own ground a pane that holds a tool (a tile or the
-   overview in the dock, the Environment section, the bottom panel) is solid,
-   in either material: a few per cent of a bright cell is still a pattern
-   behind 12px text. The variables are set on the pane itself because the shell
-   resolves its own pane fill where it is declared. */
-.shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
-  :is(.right-utility-dock, .bottom-utility-panel),
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
-  :is(.right-utility-dock, .bottom-utility-panel) {
-  --octant-panel-surface: var(--octant-panel-opaque);
-  --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
-}
-
-/* A lone tool beside a start screen has no pane under it (the stage's fill is
-   cleared above), so the dock lays the same solid fill under its tiles. */
+/* Beside a start screen's own ground a pane that holds a tool is solid, in
+   either material: a few per cent of a bright cell is still a pattern behind
+   12px text. */
 @media (min-width: 681px) {
-  .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
-    .right-utility-dock::before,
-  .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
-    .right-utility-dock::before {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    background: var(--octant-pane-fill);
-    content: "";
-    pointer-events: none;
+  .shell-frame:not(.shell--app-backdrop):has(
+      main.workspace:is([data-octant-short-thread], [data-octant-start-only]):not([hidden]),
+      .home-columns[data-quiet]
+    )
+    :is(.right-utility-dock, .bottom-utility-panel) {
+    --octant-side-fill: var(--octant-ground-opaque);
   }
 }
 
@@ -1639,13 +1626,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .home-section__bar-meta {
   width: 34%;
   height: 8px;
-}
-
-/* A terminal is a plate of its own: the engine paints the workspace ground
-   behind its cells, so a cloud showing through the padding around them framed
-   every session in a different colour than the one its text sat on. */
-.shell--app-backdrop.shell-frame .code-terminal-pane {
-  background: var(--octant-workspace);
 }
 
 /* The Filter menu's button: a count after the word while a filter is on,
