@@ -475,10 +475,11 @@ html[data-octant-increased-contrast="true"]
   ) {
   border-color: var(--octant-border-strong);
 }
-/* These have no border to colour, so the line is an outline and moves nothing. */
+/* These have no border to colour, so the line is an outline and moves nothing.
+   A group that stands as a list has no tray to outline. */
 html[data-octant-increased-contrast="true"]
   :is(
-    [data-slot="toggle-group"],
+    [data-slot="toggle-group"]:not([data-orientation="vertical"]),
     .ask-fold:not(:focus-visible),
     .pr-detail__split,
     .pr-detail__ask:not(:focus-within),
@@ -496,12 +497,13 @@ html[data-octant-increased-contrast="true"]:not([data-octant-input="keyboard"])
   outline-offset: -1px;
 }
 /* What is chosen is a wash a step off its ground, too little on its own here:
-   the open page or thread, the tab in view, one of several choices, a tool that
-   is on. The line is the mark, so it takes an ink and not an edge's grey. The
-   keyboard's own edge stands over it. */
+   the open page or thread, the tab in view, one of several choices, the row the
+   keyboard stands on in a menu or a picker, a tool that is on. The line is the
+   mark, so it takes an ink and not an edge's grey. The keyboard's own edge
+   stands over it. */
 html[data-octant-increased-contrast="true"]
   :is(
-    :is(button, a, [role="treeitem"])[aria-current]:not([aria-current="false"]),
+    :is(button, a, [role="option"], [role="treeitem"])[aria-current]:not([aria-current="false"]),
     [role="tab"][aria-selected="true"],
     [role="treeitem"][aria-selected="true"],
     button[aria-pressed="true"]:not(
@@ -510,7 +512,12 @@ html[data-octant-increased-contrast="true"]
         .chart-legend button,
         .canvas-block__chart-legend-item
       ),
-    [data-slot="toggle-group-item"][data-pressed]
+    [data-slot="toggle-group-item"][data-pressed],
+    [data-slot="radio-group-item"][data-checked]:not(.decision-form *),
+    [data-slot="listbox-option"][data-active="true"],
+    .composer-model-picker__rail-item--active,
+    .composer-model-picker__row[data-selected="true"],
+    .oct-menu-option[data-highlighted]
   ):not(:focus-visible) {
   outline: 1px solid var(--octant-text-muted);
   outline-offset: -1px;
