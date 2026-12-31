@@ -365,8 +365,11 @@ targets clear of the composer. A person's message shows when it was sent. Unambi
 message (`/command`, `@file`, and `$skill`) are marked in place, while the
 journal text stays verbatim and URLs, Unix paths, email addresses, and
 currency amounts stay plain text. A reply is bare prose at the
-transcript size, with no card of its own: only the work a turn
-produced is boxed. In
+transcript size, with no card of its own. What a person wrote, code, and the work a turn
+produced each lie on one wash of the ink with no line round it, so what lies behind the thread
+shows through them alike (maintainer decision, 2026-12-31). A table has a faint line between two
+rows and none round it. An artifact shown in the thread keeps an opaque card, since it brings its
+own page. Increased contrast and forced colours draw the edges. In
 Code, the edited-files summary (`CheckoutTurnChangedFilesCard`) offers **Undo** when the turn's checkout checkpoint can be restored,
 confirming before overwriting files, and **Review** to open the turn's diff. Over the application ground, the conversation lies on the reading veil
 whose rules are in [Application ground](application-ground.md). Reduced transparency and increased contrast keep the
