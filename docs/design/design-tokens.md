@@ -213,6 +213,7 @@ and the mode row height. `--oct-pane-header-h` (42px) is every header on the
 window's stage, `--oct-window-row-h` (44px, that and the 2px above it,
 `--oct-sheet-top`) is where the sidebar and a pane's body start, and
 `--oct-toolbar-h` (44px) is a header that is not on the stage.
+`--oct-tool-bar-h` (36px) is a tool's own bar beside or under a thread.
 `--oct-control-height` and `-sm` (44 and 34px) are the touch sizes, not the
 desktop default.
 

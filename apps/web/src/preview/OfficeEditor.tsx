@@ -442,7 +442,9 @@ function ReviewOfficeEdit({
             <FileText label="Original" text={field.value} />
             {current !== undefined && <FileText label="Current file" text={current} />}
             <OctantField>
-              <OctantFieldLabel htmlFor={fieldId}>Proposed change</OctantFieldLabel>
+              <OctantFieldLabel className="oct-meta font-normal" htmlFor={fieldId}>
+                Proposed change
+              </OctantFieldLabel>
               <OctantTextarea
                 {...(selection.kind === "workbook"
                   ? { "aria-describedby": `${fieldId}-note` }

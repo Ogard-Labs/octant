@@ -113,76 +113,78 @@ export function DebugSessionView(props: DebugSessionViewProps) {
   return (
     <div className="run-debug__session">
       <ToolHead
+        actions={
+          <div aria-label="Debug session" className="run-debug__controls" role="toolbar">
+            <OctantIconButton
+              disabled={!stopped || busy}
+              focusableWhenDisabled
+              label="Continue"
+              onClick={() => controls.step("continue")}
+              type="button"
+            >
+              <Play aria-hidden="true" size={16} />
+            </OctantIconButton>
+            <OctantIconButton
+              disabled={!running || busy}
+              focusableWhenDisabled
+              label="Pause"
+              onClick={() => controls.step("pause")}
+              type="button"
+            >
+              <Pause aria-hidden="true" size={16} />
+            </OctantIconButton>
+            <OctantIconButton
+              disabled={!stopped || busy}
+              focusableWhenDisabled
+              label="Step over"
+              onClick={() => controls.step("next")}
+              type="button"
+            >
+              <ArrowRight aria-hidden="true" size={16} />
+            </OctantIconButton>
+            <OctantIconButton
+              disabled={!stopped || busy}
+              focusableWhenDisabled
+              label="Step into"
+              onClick={() => controls.step("step-in")}
+              type="button"
+            >
+              <ArrowDown aria-hidden="true" size={16} />
+            </OctantIconButton>
+            <OctantIconButton
+              disabled={!stopped || busy}
+              focusableWhenDisabled
+              label="Step out"
+              onClick={() => controls.step("step-out")}
+              type="button"
+            >
+              <ArrowUp aria-hidden="true" size={16} />
+            </OctantIconButton>
+            <span className="run-debug__stop">
+              <OctantIconButton
+                disabled={view.pending === "stop"}
+                focusableWhenDisabled
+                label={
+                  child !== undefined
+                    ? "Stop child process"
+                    : props.attached === true
+                      ? "Detach"
+                      : "Stop"
+                }
+                onClick={controls.stop}
+                type="button"
+              >
+                <Stop aria-hidden="true" size={16} weight="fill" />
+              </OctantIconButton>
+            </span>
+          </div>
+        }
         live
         note={stateText(view.state, view.frames[0])}
         {...(stopped ? { noteTone: "held" as const } : {})}
         title={props.name}
         titleRef={sessionName}
       />
-      <div aria-label="Debug session" className="run-debug__controls" role="toolbar">
-        <OctantIconButton
-          disabled={!stopped || busy}
-          focusableWhenDisabled
-          label="Continue"
-          onClick={() => controls.step("continue")}
-          type="button"
-        >
-          <Play aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <OctantIconButton
-          disabled={!running || busy}
-          focusableWhenDisabled
-          label="Pause"
-          onClick={() => controls.step("pause")}
-          type="button"
-        >
-          <Pause aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <OctantIconButton
-          disabled={!stopped || busy}
-          focusableWhenDisabled
-          label="Step over"
-          onClick={() => controls.step("next")}
-          type="button"
-        >
-          <ArrowRight aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <OctantIconButton
-          disabled={!stopped || busy}
-          focusableWhenDisabled
-          label="Step into"
-          onClick={() => controls.step("step-in")}
-          type="button"
-        >
-          <ArrowDown aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <OctantIconButton
-          disabled={!stopped || busy}
-          focusableWhenDisabled
-          label="Step out"
-          onClick={() => controls.step("step-out")}
-          type="button"
-        >
-          <ArrowUp aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <span className="run-debug__stop">
-          <OctantIconButton
-            disabled={view.pending === "stop"}
-            focusableWhenDisabled
-            label={
-              child !== undefined
-                ? "Stop child process"
-                : props.attached === true
-                  ? "Detach"
-                  : "Stop"
-            }
-            onClick={controls.stop}
-            type="button"
-          >
-            <Stop aria-hidden="true" size={16} weight="fill" />
-          </OctantIconButton>
-        </span>
-      </div>
       {view.state?.status === "stopped" && view.state.description !== undefined ? (
         <p className="run-debug__line">{view.state.description}</p>
       ) : null}

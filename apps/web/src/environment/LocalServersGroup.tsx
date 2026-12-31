@@ -56,7 +56,7 @@ export function LocalServersGroup(props: LocalServersGroupProps) {
   const { controller } = props;
   if (controller.status === "error") {
     return (
-      <OctantAlert className="environment-servers__alert" tone="danger">
+      <OctantAlert className="environment-servers__alert" layout="row" tone="danger">
         {controller.errorMessage ?? "Local servers are unavailable."}
       </OctantAlert>
     );
@@ -106,7 +106,7 @@ export function LocalServersGroup(props: LocalServersGroupProps) {
   return (
     <div aria-label="Local servers" className="environment-servers" role="group">
       {controller.failure === undefined ? null : (
-        <OctantAlert className="environment-servers__alert" tone="danger">
+        <OctantAlert className="environment-servers__alert" layout="row" tone="danger">
           {controller.failure.message}
         </OctantAlert>
       )}

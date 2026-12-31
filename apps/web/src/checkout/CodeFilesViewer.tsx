@@ -21,7 +21,7 @@ import { useDockBarControls, useDockBarLead, useDockBarPlacement } from "../shel
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { PanelTab, PanelTabStrip } from "../shell/PanelTabs";
-import { File, ListTree } from "../ui/icons";
+import { ListTree } from "../ui/icons";
 import { pathBasename } from "../lib/fileName";
 import { useNarrowerThan } from "../lib/useElementWidth";
 import { ToolUnavailable } from "../shell/ToolUnavailable";
@@ -499,7 +499,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         </div>
       )}
       {citeNotice === undefined ? null : (
-        <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
+        <OctantAlert layout="row" tone="warning">
           {display.text(citeNotice)}
         </OctantAlert>
       )}
@@ -515,9 +515,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
               />
             ) : active === undefined || props.view === undefined ? (
               <div className="code-files-viewer__empty" role="status">
-                <File aria-hidden="true" size={16} />
-                <strong>No file open</strong>
-                <span>Choose a file to open it here.</span>
+                <strong>Choose a file to open</strong>
               </div>
             ) : (
               <ActiveFile

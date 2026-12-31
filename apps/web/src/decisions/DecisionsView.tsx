@@ -36,12 +36,11 @@ import { AnsweredDecisions } from "./AnsweredDecisions";
 import type { ThreadAnswer } from "./threadAnswers";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantCard } from "../ui/base/OctantCard";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
-import { StateWord } from "../ui/StatusMark";
+import { StateWord, StatusMark } from "../ui/StatusMark";
 import "../styles/inbox.css";
 import "./decisions.css";
 
@@ -140,14 +139,12 @@ export function DecisionsView(props: ThreadDecisionsProps) {
               </OctantAlert>
             ) : null}
             {groups.length === 0 && answers.length === 0 && !truncated ? (
-              <OctantEmpty
-                message="A question the agent needs you to decide waits here until you answer it."
-                role="status"
-                state="neutral"
-                title="Nothing waits for you"
-              />
+              <OctantEmpty role="status" state="neutral" title="Nothing waits for you" />
             ) : (
               <ToolHead
+                {...(waiting === 0
+                  ? {}
+                  : { lead: <StatusMark state={WORK_GROUP_PRESENTATION["needs-you"]} /> })}
                 title={
                   waiting === 0 ? "Nothing waits for you" : `${String(waiting)} waiting for you`
                 }
@@ -247,7 +244,7 @@ export function PairedDecisionCards({
         const until = "deferredUntil" in request ? request.deferredUntil : undefined;
         const openThread = () => paired.onOpen(hostId, request.threadId);
         return (
-          <OctantCard key={hostId + ":" + id} className="inbox-card decisions-view__card">
+          <article key={hostId + ":" + id} className="inbox-card decisions-view__card">
             <div className="decisions-view__origin oct-meta">
               <DecisionThreadLabel
                 title={request.threadTitle}
@@ -274,7 +271,7 @@ export function PairedDecisionCards({
                 </div>
               </>
             )}
-          </OctantCard>
+          </article>
         );
       })}
     </>
@@ -303,15 +300,15 @@ export function DecisionSections({
 }) {
   return groups.map(({ title, items }) => {
     const sorted = items.toSorted((a, b) => a.at.localeCompare(b.at));
-    // Beside its thread each item is a card. On the Inbox page it is a row, as
-    // every other thing that waits there is.
+    // Beside its thread each item stands straight on the panel. On the Inbox page
+    // it is a row, as every other thing that waits there is.
     const cards =
       props.inThread === true ? (
         <div className="decisions-view__group">
           {sorted.map((item) => (
-            <OctantCard key={item.key} className="inbox-card decisions-view__card">
+            <article key={item.key} className="inbox-card decisions-view__card">
               <DecisionItem item={item} {...props} />
-            </OctantCard>
+            </article>
           ))}
         </div>
       ) : (

@@ -281,7 +281,11 @@ function renderBody(props: PreviewShellProps): ReactNode {
     case "reconnecting":
       return <p role="status">{model.message ?? "Reconnecting…"}</p>;
     case "unauthorized":
-      return <OctantAlert tone="warning">You do not have access to this preview.</OctantAlert>;
+      return (
+        <OctantAlert layout="row" tone="warning">
+          You do not have access to this preview.
+        </OctantAlert>
+      );
     case "unavailable":
       return (
         <p role="status">
@@ -319,7 +323,7 @@ function renderBody(props: PreviewShellProps): ReactNode {
       );
     case "failure":
       return (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           {model.message ?? "Preview could not be loaded."}
           {model.canRetry ? " Select Retry to try again." : ""}
         </OctantAlert>

@@ -33,6 +33,12 @@ describe("the Environment list", () => {
     expect(rule(".environment-subagent-item__more")).not.toMatch(/position: absolute|opacity/);
   });
 
+  it("gives a long branch name a second line before it is cut", () => {
+    const name = rule(".environment-branch .environment-row__title");
+    expect(name).toContain("white-space: normal");
+    expect(name).toContain("-webkit-line-clamp: 2");
+  });
+
   it("cuts a long name before the value, and stretches no row past the card", () => {
     expect(rule(".environment-row__title")).toContain("text-overflow: ellipsis");
     expect(rule(".environment-row__detail")).toContain("flex: 0 0 auto");

@@ -901,22 +901,52 @@ html[data-octant-reduced-motion="true"] .thread-activity-pip__pulse[data-live="t
 
 .computer-use-lifecycle {
   display: grid;
-  gap: 12px;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-xs);
 }
 
 /* Scoped to the pane's own rows: the approval's outside-content note nests
    its own list, which a descendant rule here laid out as evidence rows. */
-.computer-use-lifecycle > header,
-.computer-use-lifecycle [role="group"] > div:last-child {
+.computer-use-lifecycle > header {
   display: flex;
+  min-height: 28px;
   align-items: center;
-  justify-content: space-between;
   gap: var(--oct-space-2);
 }
 
-.computer-use-lifecycle h3,
-.computer-use-lifecycle p {
+.computer-use-lifecycle__stop {
+  margin-inline-start: auto;
+}
+
+.computer-use-lifecycle :is(h3, p) {
   margin: 0;
+}
+
+.computer-use-lifecycle h3 {
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
+}
+
+.computer-use-lifecycle > [role="group"] {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.computer-use-lifecycle > [role="group"] > strong {
+  font-size: var(--oct-text-detail);
+  overflow-wrap: anywhere;
+}
+
+/* The answers read as on every ask: the way out first, what goes on last. */
+.computer-use-lifecycle__answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+.computer-use-lifecycle__answers > :first-child {
+  margin-inline-end: auto;
 }
 
 .computer-use-lifecycle > ol {
@@ -930,11 +960,11 @@ html[data-octant-reduced-motion="true"] .thread-activity-pip__pulse[data-live="t
 
 .computer-use-lifecycle > ol > li {
   display: flex;
+  min-height: 28px;
+  align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) 0;
-  color: var(--octant-text-muted);
-  border-top: 1px solid var(--octant-border);
+  color: var(--oct-meta);
 }
 
 .computer-use-lifecycle time {

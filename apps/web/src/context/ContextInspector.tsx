@@ -19,7 +19,6 @@ import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
-import { OctantCard } from "../ui/base/OctantCard";
 import { displayModelName } from "../providers/providerModelLabel";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import "../ui/dots.css";
@@ -284,11 +283,10 @@ function ContextEntryCard(props: {
 }) {
   const controls = contextEntryControls(props.entry, props.snapshot);
   return (
-    <OctantCard
+    <article
       aria-label={props.entry.label}
-      className="context-entry-card gap-0 p-2"
+      className="context-entry-card"
       data-state={props.entry.plannedState}
-      role="article"
     >
       <header>
         <div>
@@ -314,25 +312,29 @@ function ContextEntryCard(props: {
       </dl>
       <div className="context-entry-card__actions">
         <OctantButton
+          aria-label={`${controls.pinned ? "Unpin" : "Pin"} ${props.entry.label} next turn`}
           aria-pressed={controls.pinned}
           disabled={props.busy || (!controls.pinned && !controls.canPin)}
           onClick={() => props.onSetPinned(props.entry.id, !controls.pinned)}
-          type="button"
-          variant="secondary"
-        >
-          {controls.pinned ? "Unpin" : "Pin"} {props.entry.label} next turn
-        </OctantButton>
-        <OctantButton
-          aria-pressed={controls.excluded}
-          disabled={props.busy || (!controls.excluded && !controls.canExclude)}
-          onClick={() => props.onSetExcluded(props.entry.id, !controls.excluded)}
+          size="sm"
           type="button"
           variant="ghost"
         >
-          {controls.excluded ? "Include" : "Exclude"} {props.entry.label} next turn
+          {controls.pinned ? "Unpin" : "Pin"}
+        </OctantButton>
+        <OctantButton
+          aria-label={`${controls.excluded ? "Include" : "Exclude"} ${props.entry.label} next turn`}
+          aria-pressed={controls.excluded}
+          disabled={props.busy || (!controls.excluded && !controls.canExclude)}
+          onClick={() => props.onSetExcluded(props.entry.id, !controls.excluded)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {controls.excluded ? "Include" : "Exclude"}
         </OctantButton>
       </div>
-    </OctantCard>
+    </article>
   );
 }
 

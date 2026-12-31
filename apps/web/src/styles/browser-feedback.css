@@ -22,7 +22,7 @@
    right; both give way to the toolbar in a narrow pane. */
 .browser-annotate {
   display: grid;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   flex: 0 0 auto;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -53,17 +53,11 @@
   overflow: hidden;
 }
 
-/* One toolbar, a pill a step off the pane with round tools in it, the way the
-   composer's box holds its round buttons. Flat: a wash of the ink, no edge and
-   no shadow, since it stands in the band and not over the page. */
+/* The tools stand on the band itself, as the ones in the bar over the page do. */
 .browser-annotate__pill {
   display: flex;
-  height: 32px;
   align-items: center;
   gap: 2px;
-  padding: 0 var(--oct-space-1);
-  background: var(--oct-fill-4);
-  border-radius: var(--oct-radius-pill);
 }
 
 .browser-annotate__tool {
@@ -74,7 +68,7 @@
   padding: 0;
   place-items: center;
   color: var(--oct-fg-2);
-  border-radius: 50%;
+  border-radius: var(--oct-radius-sm);
 }
 
 .browser-annotate__tool:hover:not(:disabled) {

@@ -134,11 +134,14 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
                     : { path: homeRelativePath(folder), title: folder })}
                 />
                 {start === undefined ? null : (
-                  <EnvironmentRow
-                    detail={start.worktree ? "New worktree" : "Project folder"}
-                    icon={GitBranch}
-                    label={start.branch ?? "Current branch"}
-                  />
+                  <div className="environment-branch">
+                    <EnvironmentRow
+                      detail={start.worktree ? "New worktree" : "Project folder"}
+                      icon={GitBranch}
+                      label={start.branch ?? "Current branch"}
+                      {...(start.branch === undefined ? {} : { title: start.branch })}
+                    />
+                  </div>
                 )}
               </EnvironmentPart>
             </div>

@@ -332,6 +332,12 @@ available empty side panel opens on an **Open a tool** launcher holding every
 tool the thread can open, with single-letter shortcuts for the primary tools
 ([Side panel tabs](workspace-presentation.md#side-panel-tabs)).
 
+**A tool's frame.** Every tool beside or under a thread is drawn the same way:
+the panel's tabs, then at most one slim bar of the tool's own, then its content
+to the panel's edges. The tab names the tool, so nothing under it repeats the
+name. What needs saying is one line under the bar with its answers at the end,
+and a tool with nothing to show says so in one line with at most one button.
+
 **The thread's header controls.** The header of the thread the person is in ends with
 **Environment**, which opens that pane’s inspector (see [Right dock and bottom
 panel](workspace-presentation.md#right-dock-and-bottom-panel)), and holds **Show
@@ -605,8 +611,9 @@ lists the last eight pages the Browser showed, however they were reached
 newest first. It is kept in the renderer's local storage, which the computer's
 windows share like a browser's history, and never sent to the host; a running
 server's address is not repeated there, and choosing a row opens it. With
-neither, the start page invites an address. After a restart or crash that took
-the page the person had open, it offers **Reopen page**, which reserves that
+neither, the start page invites an address. The servers and Recent are plain
+rows, and what the page shares stands as one note at the foot. After a restart
+or crash that took the page the person had open, it offers **Reopen page**, which reserves that
 page for this window, moves focus to the address field and preselects the page's
 profile for the next address, and **Dismiss**, which moves focus to the address
 field too ([Browser

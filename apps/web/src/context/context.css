@@ -528,7 +528,7 @@
 
 .context-inspector__header {
   min-height: 48px;
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) 12px;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-space-4);
   border-bottom: 1px solid var(--octant-float-line);
 }
 
@@ -549,56 +549,52 @@
   margin: 2px 0 0;
 }
 
-.context-inspector button {
-  min-height: 28px;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  color: var(--octant-text-secondary);
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
-  cursor: default;
-  font-size: var(--oct-text-xs);
-}
-
-.context-inspector button:hover:not(:disabled),
-.context-inspector button:focus-visible {
-  color: var(--octant-text-primary);
-}
-
-.context-inspector button:disabled {
-  cursor: default;
-  opacity: 0.48;
-}
-
 .context-inspector__scroll {
   min-width: 0;
   min-height: 0;
-  padding: 12px;
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
   overflow: auto;
   overscroll-behavior: contain;
 }
 
+.context-inspector__section {
+  font-size: var(--oct-text-xs);
+}
+
 .context-inspector__section + .context-inspector__section {
-  padding-top: var(--oct-space-4);
-  margin-top: var(--oct-space-3);
-  border-top: 1px solid var(--octant-float-line);
+  margin-top: var(--oct-space-4);
+}
+
+/* Each part opens with the heading bar every list has. */
+.context-inspector__section > h3,
+.context-inspector__section-heading {
+  display: flex;
+  min-height: 32px;
+  box-sizing: border-box;
+  align-items: center;
+  margin-inline: calc(-1 * var(--oct-space-2));
+  padding-inline: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .context-inspector__section h3 {
-  font-size: var(--oct-text-detail);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
 }
 
 .context-inspector__section h4 {
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
   font-size: var(--oct-text-xs);
 }
 
 .context-inspector__health {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--oct-space-2);
+  margin: var(--oct-space-2) 0 0;
   font-size: var(--oct-text-xs);
 }
 
@@ -606,14 +602,14 @@
 .context-entry-card__facts {
   display: grid;
   gap: var(--oct-space-1);
-  margin: 8px 0 0;
+  margin: var(--oct-space-2) 0 0;
 }
 
 .context-inspector__facts > div,
 .context-entry-card__facts > div {
   display: grid;
   grid-template-columns: minmax(105px, 0.8fr) minmax(0, 1.2fr);
-  gap: 8px;
+  gap: var(--oct-space-2);
 }
 
 .context-inspector dt,
@@ -628,32 +624,39 @@
   color: var(--octant-text-muted);
 }
 
-.context-inspector__entries {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-}
-
+/* What the plan holds is a list with a hairline between its entries. */
+.context-inspector__entries,
 .context-latest-sent__entries {
   display: grid;
-  gap: var(--oct-space-1);
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-1);
 }
 
-.context-latest-sent__entries article {
-  padding: 8px;
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
+.context-inspector__entries > *,
+.context-latest-sent__entries > * {
+  min-width: 0;
+  padding-block: var(--oct-space-3);
 }
 
-.context-entry-card h4 {
+.context-inspector__entries > * + *,
+.context-latest-sent__entries > * + * {
+  border-top: 1px solid var(--octant-float-line);
+}
+
+.context-latest-sent__entries h4 {
+  margin: 0;
+}
+
+.context-inspector__section .context-entry-card h4 {
   margin-top: 2px;
-  font-size: var(--oct-text-xs);
+  color: var(--octant-text-primary);
+  font-size: var(--oct-text-detail);
 }
 
 .context-entry-card__actions {
   justify-content: flex-start;
+  gap: var(--oct-space-1);
   margin-top: var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
 @media (max-width: 720px) {
@@ -665,8 +668,7 @@
     align-items: flex-start;
   }
 
-  .context-inspector__header-actions,
-  .context-entry-card__actions {
+  .context-inspector__header-actions {
     flex-direction: column;
     align-items: stretch;
   }

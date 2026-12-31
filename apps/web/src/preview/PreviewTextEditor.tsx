@@ -207,7 +207,7 @@ export function PreviewTextEditor(props: {
       {notice === undefined ? null : <p role="status">{notice}</p>}
       {busy ? <p role="status">Working…</p> : null}
       {conflict === undefined ? null : (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           <p>The saved file differs from the draft's starting version.</p>
           <Suspense fallback={<p>Loading comparison…</p>}>
             <Diff

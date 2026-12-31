@@ -39,7 +39,8 @@ export interface OctantEmptyCardProps {
   readonly className?: string;
   readonly eyebrow?: string;
   readonly icon?: ReactNode;
-  readonly message: ReactNode;
+  /** One sentence under the title, when the title leaves something to say. */
+  readonly message?: ReactNode;
   readonly role?: "alert" | "status";
   readonly title: string;
 }
@@ -116,7 +117,7 @@ function CardEmpty({
       <EmptyHeader className={hasIcon ? undefined : "col-span-2"}>
         {eyebrow === undefined ? null : <EmptyEyebrow>{eyebrow}</EmptyEyebrow>}
         <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{message}</EmptyDescription>
+        {message === undefined ? null : <EmptyDescription>{message}</EmptyDescription>}
       </EmptyHeader>
       {action === undefined ? null : (
         <EmptyContent className={hasIcon ? undefined : "col-span-2 col-start-1"}>

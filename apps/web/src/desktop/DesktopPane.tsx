@@ -907,7 +907,6 @@ function DesktopCard(props: {
 }) {
   return (
     <DeviceCard
-      icon={Monitor}
       actions={
         props.action === undefined ? undefined : (
           <OctantButton

@@ -3,18 +3,6 @@
    (scripts/initial-renderer-budget.json), and it was 5,248 bytes over with
    these in styles/code.css. */
 
-.code-terminal-pane__ended {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin: 0;
-}
-
-.code-terminal-pane__ended > p {
-  margin: 0;
-}
-
 .code-terminal-pane > .terminal-output {
   min-height: 0;
   flex: 1;
@@ -22,7 +10,7 @@
      height. With the padding in them the text ran on into the padding, under
      the floating menu, and the last row was cut at some heights. */
   box-sizing: content-box;
-  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-2) var(--oct-surface-gutter);
   overflow: hidden;
   /* The engine themes its cells on the terminal well; the padding around
      them paints the same colour so a session never sits in a mismatched frame. */
@@ -62,14 +50,6 @@
 
 /* The actions trigger floats over the pane's top-right corner, so a notice
    above the terminal keeps its text and its own action clear of it. */
-.code-terminal-pane > .code-terminal-pane__browser,
-.code-terminal-pane > p[role="status"] {
+.code-terminal-pane:has(> .code-terminal-pane__actions-menu) > .callout--row {
   padding-right: calc(var(--oct-rail-button-h) + var(--oct-space-4));
-}
-
-/* In the side panel the prompt and the folder line start on the panel's 12px
-   inset with every other tool's text; at 16px the prompt stood 4px further in. */
-.right-utility-dock .code-terminal-pane > .terminal-output,
-.right-utility-dock .terminal-status {
-  padding-inline-start: var(--oct-space-3);
 }
