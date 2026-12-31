@@ -17,7 +17,7 @@ import {
 } from "@octant/client-runtime/agent-run-client";
 import type { AgentMessageClient } from "@octant/client-runtime/agent-message-client";
 import { ActiveWorkView, type ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
-import { Bot, Ellipsis, Search, X } from "../ui/icons";
+import { Ellipsis, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { modelNameIn, SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
@@ -539,7 +539,6 @@ function AgentsCenterListBody(props: {
       <div className="surface-page-empty">
         <OctantEmpty
           layout="line"
-          icon={<Bot size={24} />}
           title={props.graph === true ? "No agents to draw yet" : "No agent runs yet"}
         />
       </div>

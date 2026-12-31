@@ -1,7 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import { IMAGE_LIBRARY_SCOPE_ID, type ImageGenerationProfileView } from "@octant/contracts";
-import { Images } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { GeneratedImageJobs, useGeneratedImageJobs } from "./GeneratedImageList";
@@ -63,7 +62,6 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
                 ? "Add an image model in Settings › Voice, images & video to make images from a prompt."
                 : "Add an image model to make images from a prompt."
             }
-            icon={<Images size={24} />}
             layout="line"
             title="No image profile yet"
           />

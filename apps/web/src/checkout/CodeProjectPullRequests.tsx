@@ -1015,7 +1015,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                     ),
                   })}
               detail="Add a Project with a repository to see pull requests here."
-              icon={<GitPullRequest size={24} />}
               title="No Projects with repositories yet"
             />
           </div>
@@ -1074,7 +1073,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
                 </OctantButton>
               }
-              icon={<GitPullRequest size={24} />}
               title={
                 workspace.status === "refreshing"
                   ? "Loading pull requests"

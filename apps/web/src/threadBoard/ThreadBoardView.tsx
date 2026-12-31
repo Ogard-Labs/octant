@@ -1,7 +1,7 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { Check, Filter, SlidersHorizontal, SquareKanban } from "../ui/icons";
+import { Check, Filter, SlidersHorizontal } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -620,7 +620,7 @@ export function ThreadBoardBody<
         <OctantEmpty layout="line" {...emptyProps} />
       ) : (
         <div className="surface-page-empty">
-          <OctantEmpty icon={<SquareKanban size={24} />} layout="line" {...emptyProps} />
+          <OctantEmpty layout="line" {...emptyProps} />
         </div>
       )}
       {/* One empty state: with the board's own line above, a lane says

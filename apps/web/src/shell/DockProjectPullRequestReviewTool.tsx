@@ -1,7 +1,6 @@
 import { pullRequestRowStateMark } from "../checkout/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
-import { GitPullRequest } from "../ui/icons";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { PullRequestReviewClient } from "@octant/client-runtime";
 import type {
@@ -689,7 +688,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     // pane's one empty state, centred, in words a person reads: a bare
     // sentence at its top left read as a fault.
     if (page) {
-      return <OctantEmpty {...empty} icon={<GitPullRequest size={24} />} layout="line" />;
+      return <OctantEmpty {...empty} layout="line" />;
     }
     return <OctantEmpty message={empty.detail} state="neutral" title={empty.title} />;
   }
