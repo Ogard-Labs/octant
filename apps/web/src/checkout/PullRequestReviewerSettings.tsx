@@ -22,6 +22,7 @@ import {
   type PullRequestReviewerRouteCandidate,
 } from "@octant/domain/pull-request-review-policy";
 import { useEffect, useId, useState } from "react";
+import { SettingRow, SettingsPageScope } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -246,8 +247,6 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [notOffered, setNotOffered] = useState<string>();
-  const enabledDescId = useId();
-  const commentDescId = useId();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -332,83 +331,64 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
   const hasRoute = currentRoute !== undefined;
 
   return (
-    <div className="pr-reviewer-settings">
-      {notOffered === undefined ? null : <OctantAlert layout="row">{notOffered}</OctantAlert>}
-      <div className="pr-reviewer-settings__row">
-        <div className="pr-reviewer-settings__label">
-          <strong>Review pushed PR heads</strong>
-          <p className="pr-reviewer-settings__hint" id={enabledDescId}>
-            Have a second model review the newest push to a thread&apos;s pull request once the
-            thread&apos;s turn is done. It only reads.
-            {notOffered === undefined ? " Pick a model below first." : null}
-          </p>
-        </div>
-        <OctantSwitch
-          checked={reviewOn}
-          describedBy={enabledDescId}
-          disabled={reviewOn ? locked : disabled || !hasRoute}
-          {...(reviewOn || (notOffered === undefined && hasRoute)
-            ? {}
-            : { disabledReason: notOffered ?? "Pick a reviewer model first." })}
+    <SettingsPageScope.Provider value="project">
+      <div className="pr-reviewer-settings__rows">
+        {notOffered === undefined ? null : <OctantAlert layout="row">{notOffered}</OctantAlert>}
+        <SettingRow
+          description={
+            <>
+              Have a second model review the newest push to a thread&apos;s pull request once the
+              thread&apos;s turn is done. It only reads.
+              {notOffered === undefined ? " Pick a model below first." : null}
+            </>
+          }
           label="Review pushed PR heads"
-          onCheckedChange={(checked) => {
-            if (settings === undefined) return;
-            void save({
-              enabled: checked,
-              route: settings.route ?? null,
-              postSummaryComment: settings.postSummaryComment,
-            });
-          }}
-        />
-      </div>
-
-      <label className="pr-reviewer-settings__field">
-        <span className="pr-reviewer-settings__field-label">Reviewer provider and model</span>
-        <OctantSelectField
-          aria-label="Reviewer provider and model"
-          className="pr-reviewer-settings__select window-no-drag"
-          disabled={disabled}
-          onValueChange={(value) => {
-            if (settings === undefined) return;
-            const chosen = routeOptions.find((option) => option.id === value);
-            if (chosen === undefined) return;
-            if (chosen.route === undefined) {
+          scope="project"
+          settingId="project-pr-review"
+        >
+          <OctantSwitch
+            checked={reviewOn}
+            describedBy="project-pr-review-description"
+            disabled={reviewOn ? locked : disabled || !hasRoute}
+            {...(reviewOn || (notOffered === undefined && hasRoute)
+              ? {}
+              : { disabledReason: notOffered ?? "Pick a reviewer model first." })}
+            label="Review pushed PR heads"
+            onCheckedChange={(checked) => {
+              if (settings === undefined) return;
               void save({
-                enabled: false,
-                route: null,
+                enabled: checked,
+                route: settings.route ?? null,
                 postSummaryComment: settings.postSummaryComment,
               });
-              return;
-            }
-            const nextRoute: PullRequestReviewRoute = {
-              providerInstanceId: chosen.route.providerInstanceId,
-              modelId: chosen.route.modelId,
-              ...(currentRoute?.effort === undefined ? {} : { effort: currentRoute.effort }),
-            };
-            void save({
-              enabled: settings.enabled,
-              route: nextRoute,
-              postSummaryComment: settings.postSummaryComment,
-            });
-          }}
-          options={routeOptions.map(({ id, label }) => ({ id, label }))}
-          value={currentRoute === undefined ? NO_ROUTE_OPTION : routeKey(currentRoute)}
-        />
-      </label>
-
-      {currentRoute === undefined ? null : (
-        <label className="pr-reviewer-settings__field">
-          <span className="pr-reviewer-settings__field-label">Reviewer effort</span>
+            }}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Reviewer provider and model"
+          scope="project"
+          settingId="project-pr-review-model"
+        >
           <OctantSelectField
-            aria-label="Reviewer effort"
+            aria-label="Reviewer provider and model"
             className="pr-reviewer-settings__select window-no-drag"
             disabled={disabled}
             onValueChange={(value) => {
-              if (settings === undefined || currentRoute === undefined) return;
+              if (settings === undefined) return;
+              const chosen = routeOptions.find((option) => option.id === value);
+              if (chosen === undefined) return;
+              if (chosen.route === undefined) {
+                void save({
+                  enabled: false,
+                  route: null,
+                  postSummaryComment: settings.postSummaryComment,
+                });
+                return;
+              }
               const nextRoute: PullRequestReviewRoute = {
-                providerInstanceId: currentRoute.providerInstanceId,
-                modelId: currentRoute.modelId,
-                ...(value === EFFORT_DEFAULT ? {} : { effort: value }),
+                providerInstanceId: chosen.route.providerInstanceId,
+                modelId: chosen.route.modelId,
+                ...(currentRoute?.effort === undefined ? {} : { effort: currentRoute.effort }),
               };
               void save({
                 enabled: settings.enabled,
@@ -416,75 +396,95 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
                 postSummaryComment: settings.postSummaryComment,
               });
             }}
-            options={EFFORT_OPTIONS}
-            value={currentRoute.effort ?? EFFORT_DEFAULT}
+            options={routeOptions.map(({ id, label }) => ({ id, label }))}
+            value={currentRoute === undefined ? NO_ROUTE_OPTION : routeKey(currentRoute)}
           />
-        </label>
-      )}
-
-      <div className="pr-reviewer-settings__row">
-        <div className="pr-reviewer-settings__label">
-          <strong>Post findings as a PR comment</strong>
-          <p className="pr-reviewer-settings__hint" id={commentDescId}>
-            Post one summary comment for each reviewed push, with your GitHub sign-in. It never
-            approves or requests changes.
-          </p>
-        </div>
-        <OctantSwitch
-          checked={commentOn}
-          describedBy={commentDescId}
-          disabled={commentOn ? locked : disabled}
-          {...(notOffered === undefined ? {} : { disabledReason: notOffered })}
+        </SettingRow>
+        {currentRoute === undefined ? null : (
+          <SettingRow label="Reviewer effort" scope="project" settingId="project-pr-review-effort">
+            <OctantSelectField
+              aria-label="Reviewer effort"
+              className="pr-reviewer-settings__select window-no-drag"
+              disabled={disabled}
+              onValueChange={(value) => {
+                if (settings === undefined || currentRoute === undefined) return;
+                const nextRoute: PullRequestReviewRoute = {
+                  providerInstanceId: currentRoute.providerInstanceId,
+                  modelId: currentRoute.modelId,
+                  ...(value === EFFORT_DEFAULT ? {} : { effort: value }),
+                };
+                void save({
+                  enabled: settings.enabled,
+                  route: nextRoute,
+                  postSummaryComment: settings.postSummaryComment,
+                });
+              }}
+              options={EFFORT_OPTIONS}
+              value={currentRoute.effort ?? EFFORT_DEFAULT}
+            />
+          </SettingRow>
+        )}
+        <SettingRow
+          description="Post one summary comment for each reviewed push, with your GitHub sign-in. It never approves or requests changes."
           label="Post findings as a PR comment"
-          onCheckedChange={(checked) => {
-            if (settings === undefined) return;
-            void save({
-              enabled: settings.enabled,
-              route: settings.route ?? null,
-              postSummaryComment: checked,
-            });
-          }}
-        />
+          scope="project"
+          settingId="project-pr-review-comment"
+        >
+          <OctantSwitch
+            checked={commentOn}
+            describedBy="project-pr-review-comment-description"
+            disabled={commentOn ? locked : disabled}
+            {...(notOffered === undefined ? {} : { disabledReason: notOffered })}
+            label="Post findings as a PR comment"
+            onCheckedChange={(checked) => {
+              if (settings === undefined) return;
+              void save({
+                enabled: settings.enabled,
+                route: settings.route ?? null,
+                postSummaryComment: checked,
+              });
+            }}
+          />
+        </SettingRow>
+        <SettingRow
+          description="The model that writes the review guide in a pull request's Guide tab. Your provider may charge for each one. With none chosen, no guide is written."
+          label="Guide model"
+          scope="project"
+          settingId="project-pr-review-guide"
+        >
+          <OctantSelectField
+            aria-describedby="project-pr-review-guide-description"
+            aria-label="Guide model"
+            className="pr-reviewer-settings__select window-no-drag"
+            disabled={disabled}
+            onValueChange={(value) => {
+              if (settings === undefined) return;
+              const chosen = guideOptions.find((option) => option.id === value);
+              if (chosen === undefined) return;
+              void save({
+                enabled: settings.enabled,
+                route: settings.route ?? null,
+                postSummaryComment: settings.postSummaryComment,
+                guideRoute:
+                  chosen.route === undefined
+                    ? null
+                    : {
+                        providerInstanceId: chosen.route.providerInstanceId,
+                        modelId: chosen.route.modelId,
+                      },
+              });
+            }}
+            options={guideOptions.map(({ id, label }) => ({ id, label }))}
+            value={guideRoute === undefined ? NO_ROUTE_OPTION : routeKey(guideRoute)}
+          />
+        </SettingRow>
+        {error === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {error}
+          </OctantAlert>
+        )}
       </div>
-
-      <label className="pr-reviewer-settings__field">
-        <span className="pr-reviewer-settings__field-label">Guide model</span>
-        <OctantSelectField
-          aria-label="Guide model"
-          className="pr-reviewer-settings__select window-no-drag"
-          disabled={disabled}
-          onValueChange={(value) => {
-            if (settings === undefined) return;
-            const chosen = guideOptions.find((option) => option.id === value);
-            if (chosen === undefined) return;
-            void save({
-              enabled: settings.enabled,
-              route: settings.route ?? null,
-              postSummaryComment: settings.postSummaryComment,
-              guideRoute:
-                chosen.route === undefined
-                  ? null
-                  : {
-                      providerInstanceId: chosen.route.providerInstanceId,
-                      modelId: chosen.route.modelId,
-                    },
-            });
-          }}
-          options={guideOptions.map(({ id, label }) => ({ id, label }))}
-          value={guideRoute === undefined ? NO_ROUTE_OPTION : routeKey(guideRoute)}
-        />
-        <span className="pr-reviewer-settings__hint">
-          The model that writes the review guide in a pull request&apos;s Guide tab. Your provider
-          may charge for each one. With none chosen, no guide is written.
-        </span>
-      </label>
-
-      {error === undefined ? null : (
-        <OctantAlert layout="row" tone="warning">
-          {error}
-        </OctantAlert>
-      )}
-    </div>
+    </SettingsPageScope.Provider>
   );
 }
 
@@ -561,64 +561,61 @@ export function ThreadPullRequestReviewerSection(props: ThreadPullRequestReviewe
   const disabled = props.disabled === true || pending || override === undefined;
 
   return (
-    <div className="pr-reviewer-settings">
-      <label className="pr-reviewer-settings__field">
-        <span className="pr-reviewer-settings__field-label">Thread override</span>
-        <OctantSelectField
-          aria-label="Pull request review override for this thread"
-          className="pr-reviewer-settings__select window-no-drag"
-          disabled={disabled}
-          onValueChange={(value) => {
-            if (
-              override === undefined ||
-              (value !== "inherit" && value !== "enabled" && value !== "disabled")
-            ) {
-              return;
-            }
-            void save({ mode: value, route: override.route ?? null });
-          }}
-          options={THREAD_MODE_OPTIONS}
-          value={override?.mode ?? "inherit"}
+    <SettingsPageScope.Provider value="thread">
+      <div className="pr-reviewer-settings__rows">
+        <SettingRow label="Thread override" scope="thread" settingId="thread-pr-review">
+          <OctantSelectField
+            aria-label="Pull request review override for this thread"
+            className="pr-reviewer-settings__select window-no-drag"
+            disabled={disabled}
+            onValueChange={(value) => {
+              if (
+                override === undefined ||
+                (value !== "inherit" && value !== "enabled" && value !== "disabled")
+              ) {
+                return;
+              }
+              void save({ mode: value, route: override.route ?? null });
+            }}
+            options={THREAD_MODE_OPTIONS}
+            value={override?.mode ?? "inherit"}
+          />
+        </SettingRow>
+        <SettingRow label="Thread reviewer model" scope="thread" settingId="thread-pr-review-model">
+          <OctantSelectField
+            aria-label="Reviewer model override for this thread"
+            className="pr-reviewer-settings__select window-no-drag"
+            disabled={disabled}
+            onValueChange={(value) => {
+              if (override === undefined) return;
+              const chosen = routeOptions.find((option) => option.id === value);
+              if (chosen === undefined) return;
+              void save({
+                mode: override.mode,
+                route:
+                  chosen.route === undefined
+                    ? null
+                    : {
+                        providerInstanceId: chosen.route.providerInstanceId,
+                        modelId: chosen.route.modelId,
+                      },
+              });
+            }}
+            options={routeOptions.map(({ id, label }) => ({ id, label }))}
+            value={override?.route === undefined ? INHERIT_ROUTE_OPTION : routeKey(override.route)}
+          />
+        </SettingRow>
+        <PullRequestReviewStatusBanner
+          effective={view?.effective}
+          latestReview={view?.latestReview}
         />
-      </label>
-
-      <label className="pr-reviewer-settings__field">
-        <span className="pr-reviewer-settings__field-label">Thread reviewer model</span>
-        <OctantSelectField
-          aria-label="Reviewer model override for this thread"
-          className="pr-reviewer-settings__select window-no-drag"
-          disabled={disabled}
-          onValueChange={(value) => {
-            if (override === undefined) return;
-            const chosen = routeOptions.find((option) => option.id === value);
-            if (chosen === undefined) return;
-            void save({
-              mode: override.mode,
-              route:
-                chosen.route === undefined
-                  ? null
-                  : {
-                      providerInstanceId: chosen.route.providerInstanceId,
-                      modelId: chosen.route.modelId,
-                    },
-            });
-          }}
-          options={routeOptions.map(({ id, label }) => ({ id, label }))}
-          value={override?.route === undefined ? INHERIT_ROUTE_OPTION : routeKey(override.route)}
-        />
-      </label>
-
-      <PullRequestReviewStatusBanner
-        effective={view?.effective}
-        latestReview={view?.latestReview}
-      />
-
-      {error === undefined ? null : (
-        <OctantAlert layout="row" tone="warning">
-          {error}
-        </OctantAlert>
-      )}
-    </div>
+        {error === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {error}
+          </OctantAlert>
+        )}
+      </div>
+    </SettingsPageScope.Provider>
   );
 }
 
