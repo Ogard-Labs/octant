@@ -3879,15 +3879,23 @@
 }
 
 /* A page's one action stands on the title's own line: under it, it was a
-   button alone in a band of its own. */
-.canvas-view__header:has(> h1:only-child):has(
-    + .canvas-view__body
-      > .canvas-block[data-title-repeats="true"]:first-child
-      .canvas-design__header:not(:has(.canvas-design__meta))
-  )
-  h1 {
-  min-height: 28px;
-  padding-inline-end: 9rem;
+   button alone in a band of its own. The title keeps clear of it and wraps, in
+   a side panel too; paper has no button and keeps its whole line. */
+@media screen {
+  .canvas-view__header:has(> h1:only-child):has(
+      + .canvas-view__body
+        > .canvas-block[data-title-repeats="true"]:first-child
+        .canvas-design__title:only-child
+    ):has(
+      + .canvas-view__body
+        > .canvas-block[data-title-repeats="true"]:first-child
+        .canvas-design__header
+        > button
+    )
+    h1 {
+    min-height: 28px;
+    padding-inline-end: 9rem;
+  }
 }
 
 .canvas-view__header:has(> h1:only-child)
@@ -5544,6 +5552,16 @@
     width: 100%;
     min-width: var(--canvas-flow-picture-width, 0);
     max-height: min(70svh, var(--canvas-board-most, 100vh));
+  }
+}
+
+/* In a side panel the comments take the whole width: beside them only a cut
+   strip of the document and its tools was left. */
+@container canvas-workspace-body (max-width: 480px) {
+  .canvas-workspace-tab__drawer {
+    width: 100%;
+    border-left: 0;
+    box-shadow: none;
   }
 }
 

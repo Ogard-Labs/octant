@@ -303,6 +303,34 @@
   flex-shrink: 0;
 }
 
+/* Among fields the model chooser is a field too: a select's fill and inset, so
+   its name starts where the fields under it do. */
+.canvas-generator-dialog .composer-model-picker {
+  width: 100%;
+  max-width: 100%;
+}
+
+.canvas-generator-dialog .composer-model-picker__trigger {
+  width: 100%;
+  justify-content: space-between;
+  padding-inline: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+}
+
+.canvas-generator-dialog .composer-model-picker__trigger:not(:disabled) {
+  background: var(--oct-fill-3);
+}
+
+.canvas-generator-dialog .composer-model-picker__trigger:not(:disabled):hover {
+  background: var(--oct-fill-2);
+}
+
+.canvas-generator-dialog .composer-model-picker__trigger-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: start;
+}
+
 /* The look and template generator's references: what the person chose, and a
    Project picture's path. The pictures to choose from use the picker's grid. */
 

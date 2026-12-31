@@ -3406,7 +3406,7 @@ snapshots serialise the definition and so never carry comments.
 
 The comments stand beside the artifact where there is room for both, and the
 document and its boards reflow into the rest. Where there is not, they lie over
-it, and a board keeps its size and can be panned out from under them. Opened on
+it, across the whole width of a side panel, and a board keeps its size and can be panned out from under them. Opened on
 a block, the drawer brings that block back into view after the reflow, and the
 caret stands in the comment box, whichever way the part was chosen; opened on
 the whole artifact, focus goes to **Close comments**. The drawer filters by
@@ -3753,8 +3753,8 @@ bounded and says when it is cut. The dock's **Artifacts** tool reads the
 same listing asked for the thread's Project, and opens an entry in the dock
 rather than in a tab. A Chat Canvas outside every
 Project opens there too: its tab names the Project as `null`. An open artifact
-has the one bar every Canvas has, with **All artifacts** as the way back, at
-every width. A held Share says why. Its list is the library's List, and keeps
+has the one bar every Canvas has, with **All artifacts** first as the way back,
+at every width. A held Share says why. Its list is the library's List, and keeps
 the name, the age, who else can open it and the sync state however narrow the
 dock is.
 

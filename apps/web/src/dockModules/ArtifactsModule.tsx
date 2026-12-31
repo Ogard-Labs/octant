@@ -33,7 +33,7 @@ import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { getInjectedHostBridge, hubAdministrationOf } from "../shell/hostBridge";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { relativeTimeLabel } from "../lib/relativeTime";
-import { Compass, RotateCw, SquarePen } from "../ui/icons";
+import { ArrowLeft, Compass, RotateCw, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -373,14 +373,6 @@ export default function ArtifactsModule(props: Props) {
       (openThreadCard !== undefined || String(resolvedOpen.canvasId) === writtenCanvasId);
     const renderArtifactHeader = (title: string, version: ReactNode, tools?: ReactNode) => (
       <div className="canvas-bar" role="group" aria-label="Artifact">
-        {version === null ? (
-          <h3 className="canvas-bar__name">{title}</h3>
-        ) : (
-          <span className="canvas-bar__name" title={title}>
-            {title}
-          </span>
-        )}
-        {version}
         {canSwitchToList ? (
           <OctantButton
             onClick={() => {
@@ -390,9 +382,18 @@ export default function ArtifactsModule(props: Props) {
             type="button"
             variant="ghost"
           >
+            <ArrowLeft aria-hidden="true" size={16} />
             All artifacts
           </OctantButton>
         ) : null}
+        {version === null ? (
+          <h3 className="canvas-bar__name">{title}</h3>
+        ) : (
+          <span className="canvas-bar__name" title={title}>
+            {title}
+          </span>
+        )}
+        {version}
         {tools === undefined ? null : <span className="canvas-bar__tools">{tools}</span>}
       </div>
     );

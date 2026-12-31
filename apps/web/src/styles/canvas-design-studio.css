@@ -47,8 +47,8 @@
 }
 
 /* The bar is the shared Canvas bar on the page's tone. Where it is narrow
-   Agent keeps its glyph and the zoom its reading and Fit, so a side panel's
-   studio keeps one row. The wheel, + and - still zoom there; a touch screen has
+   Agent keeps its glyph and the zoom its reading and Fit, so the bar keeps one
+   row. The wheel, + and - still zoom there; a touch screen has
    neither, so it keeps the zoom's buttons. */
 .design-studio__topbar {
   container: design-studio-bar / inline-size;
@@ -63,6 +63,23 @@
     .design-studio__topbar .canvas-board__zoom-group > .shell-icon-button {
       display: none;
     }
+  }
+}
+
+/* In a side panel the bar is two rows: what is open and how it is seen, then
+   what acts on it. The zoom's reading made a third for a number, so there it is
+   only spoken. */
+@container design-studio-bar (max-width: 440px) {
+  .design-studio__topbar .canvas-bar__middle {
+    margin-inline: 0;
+  }
+
+  .design-studio__topbar .canvas-board__zoom {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -193,6 +210,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   bottom: 0;
   z-index: 8;
   width: min(268px, 84%);
+  /* The tool bar floats over the panel's foot, so its last line can scroll clear. */
+  padding-block-end: calc(4 * var(--oct-space-4));
   box-shadow: var(--oct-shadow-float);
 }
 
