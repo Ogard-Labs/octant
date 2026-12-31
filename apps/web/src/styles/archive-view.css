@@ -5,11 +5,6 @@
 
 .archive-view__list {
   container: page-list / inline-size;
-  border-top: 1px solid var(--oct-hairline-strong);
-}
-
-.page-section .archive-view__list {
-  border-top: 0;
 }
 
 /* A Project's row names it and brings it back; it opens nothing while archived. */
@@ -22,9 +17,7 @@
   min-width: 96px;
 }
 
-/* Show older sits under the list it extends, clear of the last row's hairline. */
+/* Show older ends the list it extends, on the rows' own edge. */
 .archive-view__more {
-  display: flex;
-  justify-content: center;
-  padding-block: var(--oct-space-4);
+  padding-block: var(--oct-space-3);
 }
