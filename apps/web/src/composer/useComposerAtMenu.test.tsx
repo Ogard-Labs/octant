@@ -666,7 +666,9 @@ describe("composer @ menu", () => {
       "ReviewSkill",
       "review.tssrc",
     ]);
-    await user.click(screen.getByRole("option", { name: /src\/review.ts/ }));
+    const file = screen.getByRole("option", { name: /src\/review.ts/ });
+    expect(file.querySelector("[data-file-mark]")).toHaveAttribute("data-file-mark", "typescript");
+    await user.click(file);
     expect(choose).toHaveBeenCalledExactlyOnceWith({ path: "src/review.ts", kind: "file" });
   });
 

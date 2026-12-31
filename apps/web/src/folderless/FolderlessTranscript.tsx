@@ -1046,6 +1046,13 @@ function FolderlessDetachedRangeEnd(props: {
   );
 }
 
+/** An attempt that may still say more: its reply is not yet one to keep. */
+const UNFINISHED: ReadonlySet<FolderlessAttempt["outcome"]> = new Set([
+  "queued",
+  "streaming",
+  "waiting",
+]);
+
 /**
  * Per-message secondary actions. Each is a proposal: the renderer never
  * decides that a fork, rewind, or checkpoint is allowed, it asks the
@@ -1055,13 +1062,6 @@ function FolderlessDetachedRangeEnd(props: {
  * A person's message and the reply to it each offer Fork from here and Rewind
  * to here, but they mean different points: see the caller.
  */
-/** An attempt that may still say more: its reply is not yet one to keep. */
-const UNFINISHED: ReadonlySet<FolderlessAttempt["outcome"]> = new Set([
-  "queued",
-  "streaming",
-  "waiting",
-]);
-
 function folderlessTurnActions(input: {
   readonly role: "user" | "assistant";
   readonly busy: boolean;

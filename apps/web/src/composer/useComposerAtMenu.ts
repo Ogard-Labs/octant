@@ -29,9 +29,10 @@ import { useThreadMovePrompt } from "../environment/threadMove/ThreadMovePromptS
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { useComposerAgents } from "./useComposerAgents";
 import type { ComposerAgentScope } from "./agentMenu";
-import { Bot, File, Folder, Globe, Monitor, Plug, Sparkles } from "../ui/icons";
+import { Bot, Folder, Globe, Monitor, Plug, Sparkles } from "../ui/icons";
 import { filterOctantCommands } from "../palette/commandModel";
 import { useOctantCommands } from "../palette/CommandRegistry";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { readPathMentionQuery, type PathMentionCandidate } from "../checkout/pathMentions";
 import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupContext";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
@@ -601,7 +602,6 @@ const ICONS = {
   server: Plug,
   computer: Monitor,
   browser: Globe,
-  file: File,
   folder: Folder,
   model: Bot,
 } as const;
@@ -666,13 +666,15 @@ export function ComposerAtTypeahead(props: {
               size: "sm",
               variant: row.id === controller.active?.id ? "secondary" : "ghost",
             },
-            row.provider === undefined
-              ? createElement(ICONS[row.icon], { "aria-hidden": true, size: 16 })
-              : createElement(ProviderGlyph, {
+            row.provider !== undefined
+              ? createElement(ProviderGlyph, {
                   driverKind: row.provider.driverKind,
                   displayName: row.provider.name,
                   size: 16,
-                }),
+                })
+              : row.icon === "file"
+                ? createElement(FileGlyph, { path: row.title })
+                : createElement(ICONS[row.icon], { "aria-hidden": true, size: 16 }),
             createElement("span", { className: "folderless-composer__command-title" }, row.title),
             createElement("span", { className: "folderless-composer__command-meta" }, row.meta),
           ),
