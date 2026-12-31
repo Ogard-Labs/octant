@@ -2794,8 +2794,9 @@ html[data-octant-density="compact"]
   }
 
   /* On the window's glass the page is painted under them already, so the tone
-     is a tint over it: a coat of its own would close the glass. */
-  .shell--material-translucent.shell-frame
+     is a tint over it: a coat of its own would close the glass. Over a picture
+     they keep their sheet, or the words would stand on the bare picture. */
+  .shell--material-translucent.shell-frame:not(.shell--app-backdrop)
     :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
     --octant-side-fill: light-dark(rgb(45 36 20 / 6%), rgb(0 0 0 / 28%));
   }
