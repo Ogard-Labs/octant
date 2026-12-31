@@ -43,7 +43,9 @@ function layOut() {
     this: Element,
   ) {
     if (this.matches(".app-backdrop, canvas")) return box(280, 0, 1160, 900);
-    if (this.matches(".home-columns")) return box(480, 160, 760, 200);
+    // The columns fill the page, however little stands in them.
+    if (this.matches(".home-columns")) return box(480, 160, 760, 740);
+    if (this.matches(".home-columns > :not(.surface-empty)")) return box(480, 160, 760, 200);
     if (this.matches(".surface-empty")) return box(480, 160, 760, 280);
     if (this.matches(".surface-empty > p")) return box(760, 400, 200, 40);
     if (this.matches(".home-page")) return box(280, 40, 1160, 860);
@@ -103,7 +105,7 @@ describe("the background behind a quiet Home", () => {
     }
   });
 
-  it("follows the background's own edge, which Glass moves while the page stays", () => {
+  it("follows the parts of the page as they grow, and the background's own edge, which Glass moves", () => {
     const watched = new Set<Element>();
     vi.stubGlobal(
       "ResizeObserver",
@@ -122,6 +124,8 @@ describe("the background behind a quiet Home", () => {
     try {
       const { container, unmount } = render(<Home quiet side />);
       expect(watched.has(container.querySelector(".app-backdrop")!)).toBe(true);
+      // A part that grows does not change the columns' own size.
+      expect(watched.has(container.querySelector(".home-columns > *")!)).toBe(true);
       unmount();
       expect(watched.size).toBe(0);
     } finally {

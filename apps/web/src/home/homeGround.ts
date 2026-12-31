@@ -32,7 +32,8 @@ export function watchHomeGround(columns: HTMLElement): () => void {
     const note = columns.querySelector(".surface-empty");
     const written = columns.getBoundingClientRect();
     const landscape = picture();
-    const end = note === null ? written.bottom : note.getBoundingClientRect().bottom;
+    const last = lastWords(columns);
+    const end = note === null ? last : note.getBoundingClientRect().bottom;
     const from = page.getBoundingClientRect().top;
     const down = `${String(Math.round(end - from))}px`;
     if (landscape) {
@@ -59,7 +60,7 @@ export function watchHomeGround(columns: HTMLElement): () => void {
       written.left - origin.left - CLEAR,
       written.right - origin.left + CLEAR,
       // An empty Home's columns hold the sentence alone, and that has its own shape.
-      (note === null ? written.bottom : written.top) - origin.top,
+      (note === null ? last : written.top) - origin.top,
       ...(note === null ? [] : noteEdges(note, origin)),
     ];
     EDGES.forEach((name, index) => {
@@ -72,15 +73,28 @@ export function watchHomeGround(columns: HTMLElement): () => void {
   measure();
   sizes?.observe(page);
   sizes?.observe(columns);
+  // The columns fill the page, so a part that grows does not change their size.
+  const watchParts = () => {
+    for (const part of columns.children) sizes?.observe(part);
+  };
+  watchParts();
   // A ground chosen in Settings, and the sentence once every read has answered.
   const parts = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(measure);
   parts?.observe(frame, { childList: true });
   if (page.parentElement !== null) parts?.observe(page.parentElement, { childList: true });
-  parts?.observe(columns, { childList: true });
+  const written =
+    typeof MutationObserver === "undefined"
+      ? undefined
+      : new MutationObserver(() => {
+          watchParts();
+          measure();
+        });
+  written?.observe(columns, { childList: true });
   const scroller = columns.closest(".surface__body");
   scroller?.addEventListener("scroll", measure, { passive: true });
   return () => {
     parts?.disconnect();
+    written?.disconnect();
     scroller?.removeEventListener("scroll", measure);
     picture()?.setAttribute("hidden", "");
     shut();
@@ -89,6 +103,12 @@ export function watchHomeGround(columns: HTMLElement): () => void {
     unmark();
     sizes?.disconnect();
   };
+}
+
+/** Where the last part written in the columns ends: they themselves fill the page. */
+function lastWords(columns: HTMLElement): number {
+  const ends = [...columns.children].map((part) => part.getBoundingClientRect().bottom);
+  return ends.length === 0 ? columns.getBoundingClientRect().bottom : Math.max(...ends);
 }
 
 /** The room a word keeps before the ground begins to come in, in pixels. */
