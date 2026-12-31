@@ -2154,8 +2154,8 @@ opens a Code draft with the issue attached as its Create from context.
 **One list page.** Issues, Linear and Pull requests say when the list last refreshed in the
 header before its Refresh ("Updated 6m ago", or "Last refresh
 failed"). Pull requests also has **Saved views** and a menu with the repositories' settings and
-**Babysit pull requests**. An empty list says so once, and the reader shows "Select an issue to
-read it" only beside rows to select. A search or filter that
+**Babysit pull requests**. The list has the page to itself until something is opened, which then
+stands beside it. An empty list says so once. A search or filter that
 matches nothing says "No issues match." with **Clear search** (or **Clear
 filters**). A list left with no rows clears the reader.
 
@@ -2175,7 +2175,8 @@ its Retry reads both again.
 **The pull request list.** A row says its state, its checks and any separate blocker. Its Pin,
 watch and More
 appear on hover, keyboard focus or selection and stay visible on touch and narrow layouts. A
-pinned request or active watch keeps its mark. While
+pinned request or active watch keeps its mark, except that a row under the **Pinned** heading does
+not say it again. Which requests are listed, **Needs me** among them, is chosen in **Filter**. While
 a search narrows the list its count keeps the total and adds how many match
 ("5 pull requests · none match"). Checks are said apart from the request's state, in the words
 **Checks passing**, "Checks failing" and "Checks pending". The status, branches and
@@ -2196,8 +2197,10 @@ many it will watch. The dock shows the same rows as one flat list with no menus.
 
 **A pull request's page.** Pull-request state is one shared mapping (`code/pullRequestState.ts`)
 used by the review panes, the lists, the chips and the
-Inbox's GitHub rows. The page has Summary, Changes, Timeline and Guide, and Merge is offered on
-each. Markdown in descriptions, reviews, and comments strips HTML comments, normalizes line breaks
+Inbox's GitHub rows. The page has Summary, Changes, Timeline and Guide. Whether it can merge, what holds
+it back and Merge stand at the foot of each. A merged or closed request says so and offers no Merge.
+A note on a line opens under that line, takes the keyboard, and gives it back to the line when it is
+added or cancelled. Markdown in descriptions, reviews, and comments strips HTML comments, normalizes line breaks
 outside code fences, renders `<details><summary>` blocks as native collapsible
 disclosures, preserves Octant's no-auto-fetch privacy rule for remote images
 (surfacing clickable screenshot chips that open a keyboard-navigable zoom
@@ -2305,8 +2308,9 @@ semantic commit table virtualizes its rows. The branches Octant makes for its ow
 listed among a row's refs, nor is a remote's own pointer to its default branch. The whole row opens
 the commit.
 
-A row opens an immutable commit comparison inside Review, against a named parent. Back restores the
-history list and keyboard focus; search, branch choice, and loaded pages stay
+A row opens an immutable commit comparison inside Review, against a named parent. The list stays
+beside the open commit where the pane has room for both. In a narrow pane the commit takes its place.
+Back restores the history list and keyboard focus; search, branch choice, and loaded pages stay
 within that thread/checkout presentation, not the URL or journal. Search results
 show individual nodes rather than inventing graph edges across omitted commits.
 Loading, unavailable, no-result, shallow, and truncated states remain explicit.
