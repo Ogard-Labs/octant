@@ -252,8 +252,8 @@ describe("resolveEffectiveSidebarBackground", () => {
 describe("application background policy", () => {
   const resolvedDefaults = {
     photoOpacity: 0.42,
-    scope: "welcome",
-    coversSidebar: false,
+    scope: "everywhere",
+    coversSidebar: true,
     backgroundUrl: null,
     backgroundStillUrl: null,
     backgroundLightUrl: null,
@@ -343,7 +343,7 @@ describe("application background policy", () => {
       scope: "everywhere",
       coversSidebar: true,
       photoOpacity: 0.4,
-      effect: { kind: "dither", cell: 3, levels: 8 },
+      effect: { kind: "dither", cell: 4, levels: 8 },
     });
     // A field that was a texture and not a place still moves, unless Still held it.
     const drift = { ...saved, scene: "drift" as const };
@@ -484,14 +484,14 @@ describe("application background policy", () => {
       strength: 0.45,
       grey: true,
     });
-    // Always dots, in one of three sizes. What was chosen for another ground is
+    // Always dots, in one of three sizes with a pixel of page between them. What was chosen for another ground is
     // kept in the saved row and takes the nearest size here.
     for (const [effectCell, cell] of [
-      [2, 2],
-      [3, 3],
-      [4, 5],
-      [5, 5],
-      [14, 5],
+      [2, 3],
+      [3, 4],
+      [4, 6],
+      [5, 6],
+      [14, 6],
     ] as const) {
       const printed = { effect: "pixelate", effectCell, effectTones: 4 };
       expect(resolveAppBackground(pixels({ scene: "fjord", ...printed })).effect).toEqual({

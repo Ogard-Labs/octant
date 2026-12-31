@@ -165,9 +165,9 @@ describe("AppBackgroundSettings", () => {
   it.each([
     ["a landscape", { kind: "pixels", scene: "fjord" }, ["dots", "strength", "motion", "scope"]],
     [
-      "a landscape behind everything, which is still there",
+      "a landscape behind everything",
       { kind: "pixels", scene: "fjord", scope: "everywhere" },
-      ["dots", "strength", "scope"],
+      ["dots", "strength", "motion", "scope"],
     ],
     [
       "a photo",
@@ -218,11 +218,22 @@ describe("AppBackgroundSettings", () => {
     const strength = screen.getByRole("slider", { name: "Strength" });
     expect(strength).toHaveValue("100");
     // None is the way to have nothing, so the slider ends before a smudge.
-    expect(strength).toHaveAttribute("min", "10");
+    expect(strength).toHaveAttribute("min", "30");
     fireEvent.change(strength, { target: { value: "40" } });
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ scene: "aurora", strength: 40, photoOpacity: dials.photoOpacity }),
     );
+  });
+
+  it("keeps the place of a strength saved fainter than the slider goes now", () => {
+    render(
+      <AppBackgroundSettings
+        background={{ ...DEFAULT_APP_BACKGROUND, strength: 15 as never }}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("slider", { name: "Strength" })).toHaveValue("15");
   });
 
   it.each([
@@ -231,7 +242,12 @@ describe("AppBackgroundSettings", () => {
       /behind the message box and your start screens\. Its light comes on/,
       "Message box",
     ],
-    [{ scene: "ridges", scope: "everywhere" }, /behind everything in the window/, "Everything"],
+    [
+      { scene: "ridges", scope: "everywhere" },
+      /behind the whole window\. Its light comes on/,
+      "Everything",
+    ],
+    [{ scene: "burst", scope: "everywhere" }, /behind everything in the window/, "Everything"],
     [{ scene: "burst", scope: "welcome" }, /behind your start screens/, "Start screens"],
   ] as const)("says where the background stands: %o", (background, sentence, pressed) => {
     render(
@@ -242,8 +258,10 @@ describe("AppBackgroundSettings", () => {
       />,
     );
     expect(screen.getByText(sentence)).toBeVisible();
-    const where = within(screen.getByRole("group", { name: "Where the background shows" }));
-    expect(where.getByRole("button", { name: pressed })).toHaveAttribute("aria-pressed", "true");
+    const where = within(screen.getByRole("radiogroup", { name: "Where the background shows" }));
+    expect(where.getByRole("radio", { name: pressed })).toBeChecked();
+    // The whole window stands first.
+    expect(where.getAllByRole("radio")[0]).toHaveAccessibleName("Everything");
   });
 
   it("saves the plain page as soon as it is chosen, keeping the dials", async () => {
@@ -578,6 +596,7 @@ describe("AppBackgroundSettings", () => {
       ...DEFAULT_APP_BACKGROUND,
       kind: "builtin" as const,
       presetId: "warm-walnut-planks" as never,
+      scope: "welcome" as const,
     };
     const { rerender } = render(
       <AppBackgroundSettings background={walnut} library={library()} onChange={onChange} />,
@@ -669,7 +688,7 @@ describe("AppBackgroundSettings", () => {
     ).toHaveTextContent("Animated");
   });
 
-  it("starts a fresh install on Ridges, whole and behind the message box", () => {
+  it("starts a fresh install on Ridges, whole and behind everything", () => {
     const onChange = vi.fn();
     render(
       <AppBackgroundSettings
@@ -680,13 +699,9 @@ describe("AppBackgroundSettings", () => {
     );
 
     expect(tile("Ridges")).toBeChecked();
-    for (const [group, option] of [
-      ["Dots", "Medium"],
-      ["Where the background shows", "Message box"],
-    ] as const) {
-      const options = within(screen.getByRole("group", { name: group }));
-      expect(options.getByRole("button", { name: option })).toHaveAttribute("aria-pressed", "true");
-    }
+    const dots = within(screen.getByRole("group", { name: "Dots" }));
+    expect(dots.getByRole("button", { name: "Medium" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Everything" })).toBeChecked();
     expect(screen.getByRole("slider", { name: "Strength" })).toHaveValue("100");
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -711,6 +726,7 @@ describe("AppBackgroundSettings", () => {
       ...DEFAULT_APP_BACKGROUND,
       kind: "builtin" as const,
       presetId: "warm-walnut-planks" as never,
+      scope: "welcome" as const,
     };
     const { rerender } = render(
       <AppBackgroundSettings background={walnut} library={library()} onChange={onChange} />,
@@ -718,14 +734,7 @@ describe("AppBackgroundSettings", () => {
     expect(screen.queryByRole("switch", { name: "Cover the sidebar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("slider", { name: "Strength" })).not.toBeInTheDocument();
 
-    await user.click(
-      within(screen.getByRole("group", { name: "Where the background shows" })).getByRole(
-        "button",
-        {
-          name: "Everything",
-        },
-      ),
-    );
+    await user.click(screen.getByRole("radio", { name: "Everything" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...walnut, scope: "everywhere" });
 
     rerender(
@@ -1278,7 +1287,7 @@ describe("AppBackgroundSettings", () => {
       await view.bring("Flowing");
 
       await view.choose("Your photo");
-      await view.tune("Where the background shows", "Everything");
+      await view.choose("Everything");
       await act(async () => {
         for (const answer of answers) answer([photo(PHOTO_ID, "harbour.png")]);
       });

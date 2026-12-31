@@ -722,13 +722,15 @@ describe("application background contracts", () => {
 
   it("replays settings written before the application background existed as the plain page", () => {
     expect(decodeThemeSettings(validSettings).appBackground).toEqual({ kind: "none", ...tuning });
-    // A fresh install opens on the Ridges landscape.
+    // A fresh install opens on the Ridges landscape behind the whole window.
     expect(DEFAULT_THEME_SETTINGS.appBackground).toEqual(DEFAULT_APP_BACKGROUND);
     expect(DEFAULT_APP_BACKGROUND).toMatchObject({
       kind: "pixels",
       scene: "ridges",
-      scope: "welcome",
+      scope: "everywhere",
     });
+    // A landscape somebody saved without saying where stays behind the message box.
+    expect(decodeAppBackground({ kind: "pixels", scene: "ridges" }).scope).toBe("welcome");
     const event = decodeThemeSettingsUpdated({
       settings: { ...validSettings, sidebarBackground: DEFAULT_THEME_SETTINGS.sidebarBackground },
       version: 3,

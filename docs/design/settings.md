@@ -153,7 +153,9 @@ theme, the scenery, the glass and the accent, then density and depth, then
   choice, and picking a tile again brings back what it last drew ([Application
   ground](application-ground.md)). The rows under the tiles are only the ones
   the chosen background can use: **Dots**, **Strength**, **Motion**, **Show
-  behind** and the **Effect** fold. The ring says which tile is in use, so no
+  behind** and the **Effect** fold. **Show behind** is two small windows drawn
+  with the chosen ground: **Everything**, the standard, first, and **Message
+  box** second. The ring says which tile is in use, so no
   saved mark stands beside a set of pictures.
 - **Glass** is one slider, from none to the thinnest coat the text on it can
   stand, and its sentence says what shows through now or why nothing can.

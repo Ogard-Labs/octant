@@ -18,9 +18,11 @@ import {
   type CurrentAppBackground,
   type LandscapeDots,
 } from "@octant/domain/theme-policy";
+import type { ResolvedAppBackground } from "@octant/domain";
 import { Image as ImageIcon, X } from "../ui/icons";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { GroundPlaces } from "./GroundPlaces";
 import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
 import { SliderField } from "./SliderField";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -314,7 +316,7 @@ const DOTS = [
 ] as const satisfies ReadonlyArray<{ id: LandscapeDots; label: string }>;
 
 /** Fainter than this a landscape is a smudge; None is the way to have nothing. */
-const FAINTEST = 10;
+const FAINTEST = 30;
 
 /**
  * Scenery on Settings › Appearance: a tile for each landscape, your photo and
@@ -336,6 +338,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const lightScheme = useLightScheme();
   const library = props.library;
+  const mono = props.mono === true;
   const landscape = landscapeOf(background.kind === "pixels" ? background.scene : undefined);
   const inInk = drawnInInk(background);
   const selectedId = requiredPhotoId(background) ?? null;
@@ -349,7 +352,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const printed = (picture && effect !== "none") || inInk;
   const motion = currentMotion(background);
   // A printed picture is still, and a landscape moves on the start screens only.
-  const alive = landscape !== undefined && background.scope === "welcome";
+  const alive = landscape !== undefined;
   const moves = alive || (inInk && saved !== "picture") || background.kind === "flowing";
   // A photo dithered before the effect choice existed prints at 2 px and 4
   // colours. Choosing an effect or moving one slider saves an explicit effect,
@@ -506,6 +509,8 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     DRAWN.find((option) => option.id === saved)?.label ??
     (selectedPreset === undefined ? undefined : presetName(selectedPreset.title));
   const effects = inInk ? INK_EFFECTS : EFFECTS;
+  // One still frame of the ground in use, as strongly as it is drawn.
+  const resolved = useMemo(() => stillGround(background, mono), [background, mono]);
   const tile = (option: { readonly id: Exclude<Choice, "builtin">; readonly label: string }) => (
     <GroundTile
       fetcher={fetcher}
@@ -520,7 +525,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
       key={option.id}
       label={option.label}
       missingPhoto={option.id === "photo" || option.id === "picture"}
-      mono={props.mono === true}
+      mono={mono}
       value={option.id}
     />
   );
@@ -529,11 +534,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     <SettingsSection
       className="settings-app-background"
       description={
-        saved === "none" || (landscape !== undefined && background.scope === "welcome")
-          ? "Drawn in dots behind the message box and your start screens. Its light comes on when something waits for you."
-          : background.scope === "everywhere"
+        landscape === undefined && saved !== "none"
+          ? background.scope === "everywhere"
             ? "Drawn behind everything in the window."
             : "Drawn behind your start screens and under short threads."
+          : background.scope === "everywhere"
+            ? "Drawn in dots behind the whole window. Its light comes on when something waits for you."
+            : "Drawn in dots behind the message box and your start screens. Its light comes on when something waits for you."
       }
       title="Scenery"
     >
@@ -743,7 +750,10 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
               className="settings-view__range"
               format={(value) => `${String(value)}%`}
               max={100}
-              min={landscape === undefined ? 0 : FAINTEST}
+              // One saved fainter keeps its place.
+              min={
+                landscape === undefined ? 0 : Math.min(FAINTEST, background.strength ?? FAINTEST)
+              }
               onChange={(event) => setStrength(Number(event.currentTarget.value))}
               step={1}
               value={
@@ -779,18 +789,11 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         ) : null}
         {saved === "none" ? null : (
           <SettingRow label="Show behind" scope="app" settingId="app-background-scope">
-            <OctantToggleGroup<AppBackground["scope"]>
-              aria-label="Where the background shows"
-              onValueChange={([scope]) => {
-                if (scope !== undefined) props.onChange({ ...background, scope });
-              }}
-              value={[background.scope]}
-            >
-              <OctantToggleGroupItem value="welcome">
-                {landscape === undefined ? "Start screens" : "Message box"}
-              </OctantToggleGroupItem>
-              <OctantToggleGroupItem value="everywhere">Everything</OctantToggleGroupItem>
-            </OctantToggleGroup>
+            <GroundPlaces
+              fetcher={fetcher}
+              ground={resolved}
+              onChoose={(scope) => props.onChange({ ...background, scope })}
+            />
           </SettingRow>
         )}
         {picture || inInk ? (
@@ -873,6 +876,18 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   );
 }
 
+/** One still frame of a ground, whatever the window itself is asked to leave out. */
+function stillGround(ground: AppBackground, mono: boolean): ResolvedAppBackground {
+  return resolveAppBackground(
+    {
+      ...DEFAULT_THEME_SETTINGS,
+      ...(mono ? { style: "mono" as const } : {}),
+      appBackground: ground,
+    },
+    true,
+  );
+}
+
 /** A tile is about a tenth of a start screen, so its cells are drawn finer. */
 const TILE_CELL = 2;
 
@@ -911,17 +926,7 @@ function GroundTile(props: {
     props.ground === undefined
       ? props.missingPhoto === true
       : unread !== undefined && requiredPhotoId(props.ground) === unread;
-  const resolved =
-    props.ground === undefined
-      ? undefined
-      : resolveAppBackground(
-          {
-            ...DEFAULT_THEME_SETTINGS,
-            ...(props.mono ? { style: "mono" as const } : {}),
-            appBackground: props.ground,
-          },
-          true,
-        );
+  const resolved = props.ground === undefined ? undefined : stillGround(props.ground, props.mono);
   return (
     <OctantRadioGroupItem
       aria-label={props.label}

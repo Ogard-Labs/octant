@@ -285,8 +285,10 @@
 }
 
 /* With no tool open the pane is a start screen: open to the picture, with the
-   sheet under its bar and its list alone. */
+   page's own sheet under its bar and its list alone. The sidebar's tone lay
+   there as a grey patch on a light page. */
 .shell--app-backdrop.shell-frame .right-utility-dock__surface[data-dock-surface="empty"]::before {
+  background: var(--octant-page-sheet);
   mask-image:
     radial-gradient(
       ellipse 340px 340px at 50% calc(var(--oct-sheet-head) + min(12vh, 128px) + 152px),

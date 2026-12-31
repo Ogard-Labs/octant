@@ -13,12 +13,16 @@ export interface FirstRunScenery {
 /** What Octant opens on. A person who has another landscape is met by theirs. */
 export const FIRST_RUN_SCENERY: FirstRunScenery = {
   landscape: { kind: "ridges", strength: 1, grey: false },
-  effect: { cell: 3, levels: 8 },
+  effect: { cell: 4, levels: 8 },
 };
 
 export interface FirstRunPicturePrint {
   readonly scenery: FirstRunScenery;
   readonly dark: boolean;
+  /** The page it is points of light on: Octant's own, if not said. */
+  readonly page?: string;
+  /** From one dot to the next, in CSS pixels. */
+  readonly dot: number;
   readonly width: number;
   readonly height: number;
   /** Beside the steps the picture ends towards them; over them it ends at its foot. */
@@ -34,8 +38,7 @@ const FADE = { side: 170, foot: 76 } as const;
  * begins, so no line parts the two.
  */
 export function printFirstRunPicture(print: FirstRunPicturePrint): PrintedLandscape {
-  const { dark, ends, height, scenery, width } = print;
-  const { cell, levels } = scenery.effect;
+  const { dark, dot: cell, ends, height, page, scenery, width } = print;
   const { grey, kind } = scenery.landscape;
   const side = ends === "side";
   const picture = printLandscape({
@@ -45,7 +48,8 @@ export function printFirstRunPicture(print: FirstRunPicturePrint): PrintedLandsc
     grey,
     width,
     cell,
-    levels,
+    levels: scenery.effect.levels,
+    ...(page === undefined ? {} : { page }),
     quiet: side
       ? [
           { x: 100, y: 84, across: 128, down: 76 },

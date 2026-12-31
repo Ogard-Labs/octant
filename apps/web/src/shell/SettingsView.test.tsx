@@ -980,7 +980,11 @@ describe("SettingsView", () => {
     renderSettings({
       onBack,
       themeController: {
-        draft: DEFAULT_THEME_SETTINGS,
+        // Scenery behind the whole window takes the place of the sidebar's own background.
+        draft: {
+          ...DEFAULT_THEME_SETTINGS,
+          appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, scope: "welcome" },
+        },
         applyPatch: vi.fn(async () => true),
       } as never,
     });
@@ -2647,9 +2651,7 @@ describe("SettingsView", () => {
     // The overlay lies on a background, and this sidebar has none of its own.
     expect(screen.queryByLabelText("Sidebar overlay color")).toBeNull();
     expect(screen.queryByRole("slider", { name: "Sidebar overlay opacity" })).toBeNull();
-    expect(
-      screen.getByText(/background sits behind everything, including the sidebar/),
-    ).toBeVisible();
+    expect(screen.getByText(/scenery lies behind the whole window, the sidebar too/)).toBeVisible();
     expect(applyPatch).not.toHaveBeenCalled();
   });
 
@@ -2673,7 +2675,7 @@ describe("SettingsView", () => {
       navigateTo("Sidebar");
       expect(screen.getByRole("combobox", { name: "Sidebar background type" })).toBeEnabled();
       expect(
-        screen.queryByText(/background sits behind everything, including the sidebar/),
+        screen.queryByText(/scenery lies behind the whole window, the sidebar too/),
       ).not.toBeInTheDocument();
     },
   );

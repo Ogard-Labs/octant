@@ -1,7 +1,7 @@
 import type { ResolvedAppBackground } from "@octant/domain";
 import { parseHexColor, relativeLuminance } from "@octant/theme/color";
 
-/** What is read: the window's page, and the quietest ink a page sets over a ground. */
+/** What is read: the window's page, and the quietest ink a page uses. */
 export interface ReadingPage {
   readonly mode: "dark" | "light";
   readonly page: string;
@@ -14,7 +14,7 @@ export type PictureTones = readonly [number, number, number, number];
 /** How much of the page lies over a picture that has not been read yet, in per cent. */
 export const USUAL_VEIL = 82;
 /** Past this a picture is gone, so an ink a person set too faint does not take it away. */
-const THICKEST_VEIL = 90;
+const THICKEST_VEIL = 95;
 /** WCAG's contrast for text. */
 const READABLE = 4.5;
 
@@ -55,22 +55,16 @@ interface VeilByMode {
 
 /**
  * What Octant draws from the theme's own ink is as bright as that ink and has
- * no frost: it is read through the page's colour alone. Each has one veil, set
- * where the theme is brightest.
+ * no frost, so it is read through the page's colour alone. One coat is enough
+ * for them all, set by the brightest of them.
  */
-const SCENE_VEILS = {
-  drift: { dark: 40, light: 40 },
-  burst: { dark: 42, light: 40 },
-  picture: { dark: 75, light: 40 },
-} as const satisfies Readonly<Record<string, VeilByMode>>;
-const FLOWING_VEIL: VeilByMode = { dark: 64, light: 40 };
+const DRAWN_VEIL = { dark: 90, light: 80 } as const;
 
 /** How much of the page lies over a ground with no frost, or none yet, in per cent. */
 export function readingVeil(ground: ResolvedAppBackground, mode: ReadingPage["mode"]): number {
-  if (ground.kind === "flowing") return FLOWING_VEIL[mode];
-  if (ground.kind !== "pixels" || ground.landscape !== undefined) return USUAL_VEIL;
-  const scene = ground.scene === "burst" || ground.scene === "picture" ? ground.scene : "drift";
-  return SCENE_VEILS[scene][mode];
+  const drawn =
+    ground.kind === "flowing" || (ground.kind === "pixels" && ground.landscape === undefined);
+  return drawn ? DRAWN_VEIL[mode] : USUAL_VEIL;
 }
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, v) =>

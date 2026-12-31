@@ -57,7 +57,6 @@ html[data-octant-first-run] .welcome {
   z-index: -1;
   inset: 0 auto auto 0;
   max-width: none;
-  image-rendering: pixelated;
 }
 
 .first-run__title {

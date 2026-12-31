@@ -958,8 +958,7 @@ html[data-octant-increased-contrast="true"]
      stage, then eases to the stage's own colour over the lower 45%, so the
      composer and what stands under it always sit on a calm area. One ramp for
      dark and light pages alike: the mask only reads alpha, so the page colour
-     under it is what the ground fades into. The Appearance preview reads both
-     ramps, so it fades as the workspace does. */
+     under it is what the ground fades into. */
   --oct-ground-fade: linear-gradient(
     to bottom,
     currentColor 55%,
@@ -968,14 +967,6 @@ html[data-octant-increased-contrast="true"]
     color-mix(in srgb, currentColor 26%, transparent) 82%,
     color-mix(in srgb, currentColor 8%, transparent) 92%,
     transparent 100%
-  );
-  /* Behind everything there is no composer to clear; the ground only softens
-     toward the bottom, where transcripts and lists do their reading. */
-  --oct-ground-foot: linear-gradient(
-    to bottom,
-    currentColor 40%,
-    color-mix(in srgb, currentColor 45%, transparent) 75%,
-    color-mix(in srgb, currentColor 20%, transparent) 100%
   );
 }
 
@@ -1038,7 +1029,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent.shell-frame
-  > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+  > .app-backdrop[data-placement="welcome"] {
   --oct-ground-page: transparent;
 }
 

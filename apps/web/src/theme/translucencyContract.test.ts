@@ -581,6 +581,9 @@ describe("window glass", () => {
     expect(ground).toMatch(
       /--oct-ground-fade: linear-gradient\( to bottom, [^;]*transparent var\(--oct-thread-foot, 100%\) \);/,
     );
+    expect(surface).toMatch(
+      /main\.workspace:is\(\[data-octant-short-thread\], [^{]*:is\(\.right-utility-dock, \.bottom-utility-panel\) \{ --octant-side-fill: var\(--octant-ground-opaque\);/,
+    );
   });
 
   it("keeps a picture clear of a quiet Home's words, wherever the page says they are", () => {

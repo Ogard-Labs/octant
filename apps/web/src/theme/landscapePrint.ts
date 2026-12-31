@@ -98,7 +98,7 @@ export function runLandscape(
 
 /**
  * A dot on whole pixels of the screen, with the hairline of page that parts it
- * from the next. The stylesheet cuts the hairline (scenery.css).
+ * from the next. The stylesheet cuts the hairline (ground.css).
  */
 export interface Dot {
   /** From one dot to the next, and how much of that is the hairline, in CSS pixels. */
@@ -120,8 +120,44 @@ export function sizeDots(canvas: HTMLCanvasElement, { gap, size }: Dot): void {
   canvas.style.setProperty("--oct-dot-gap", `${String(gap)}px`);
 }
 
-/** The largest dot in a sample, which is a tenth of the window it stands for. */
-const SAMPLE_CELL = 2;
+/**
+ * Keeps a landscape on a canvas that stands where the stylesheet puts it, still
+ * or moving, and prints it again on a screen of another density. `compose` says
+ * what is printed with dots of a size. Returns what stops it.
+ */
+export function keepLandscape(
+  canvas: HTMLCanvasElement,
+  cell: number,
+  compose: (dot: number) => LandscapePrint,
+  moves: boolean,
+): () => void {
+  let rest: (() => void) | undefined;
+  const paint = () => {
+    const dot = dotOf(cell);
+    const print = compose(dot.size);
+    rest?.();
+    rest = moves ? runLandscape(canvas, print) : undefined;
+    if (rest === undefined && !drawLandscape(canvas, print)) return;
+    canvas.style.width = `${String(print.width)}px`;
+    canvas.style.setProperty("--oct-scenery-half", `${String(print.width / 2)}px`);
+    sizeDots(canvas, dot);
+    canvas.dataset["ready"] = "true";
+  };
+  paint();
+  const stopPixelRatio = watchDisplayPixelRatio(paint);
+  return () => {
+    stopPixelRatio();
+    rest?.();
+  };
+}
+
+/**
+ * The largest dot in a sample. A tile is a tenth of the window it stands for,
+ * and tells its picture from the next only in finer ones.
+ */
+const SAMPLE_CELL = { tile: 2, window: 3 } as const;
+/** A sample this wide is a small window, and a narrower one a tile. */
+const WINDOW_SAMPLE = 200;
 
 /**
  * How much of a window the land and its light take. The rest is sky, where a
@@ -182,6 +218,8 @@ export function fillWithLandscape(
 ): FilledLandscape {
   const ground = canvas.parentElement ?? canvas;
   const sample = isGroundSample(canvas);
+  // What a small window shows: itself, or its foot alone.
+  const part = canvas.closest<HTMLElement>("[data-sample-of]")?.dataset["sampleOf"];
   let shown: LandscapePrint | undefined;
   let moves = false;
   let stand: (() => void) | undefined;
@@ -193,12 +231,19 @@ export function fillWithLandscape(
   const paint = () => {
     const { clientHeight, clientWidth } = ground;
     if (clientWidth === 0 || clientHeight === 0) return;
-    const dot = dotOf(sample ? Math.min(SAMPLE_CELL, effect.cell) : effect.cell);
+    const dot = dotOf(
+      sample
+        ? Math.min(SAMPLE_CELL[clientWidth < WINDOW_SAMPLE ? "tile" : "window"], effect.cell)
+        : effect.cell,
+    );
     const width = Math.ceil(clientWidth / dot.size) * dot.size;
     const height = Math.ceil(clientHeight / dot.size) * dot.size;
     const { aside, light } = IN_WINDOW[landscape.kind];
+    const inWindow = !sample || part === "window";
     const print: LandscapePrint = {
-      ...filling(height, sample ? SAMPLE_LAND : WINDOW_LAND),
+      ...(part === "foot"
+        ? { pose: "low", height, composed: height }
+        : filling(height, inWindow ? WINDOW_LAND : SAMPLE_LAND)),
       kind: landscape.kind,
       dark: over.dark,
       grey: landscape.grey,
@@ -207,8 +252,8 @@ export function fillWithLandscape(
       cell: dot.size,
       levels: effect.levels,
       ...(over.page === undefined ? {} : { page: over.page }),
-      ...(sample ? {} : { light }),
-      ...(sample || aside === undefined ? {} : { aside: width * aside }),
+      ...(inWindow ? { light } : {}),
+      ...(inWindow && aside !== undefined ? { aside: width * aside } : {}),
     };
     if (!drawLandscape(canvas, print)) return;
     // Whole dots, a part of one past the box's edge, and never a dot stretched to fit.

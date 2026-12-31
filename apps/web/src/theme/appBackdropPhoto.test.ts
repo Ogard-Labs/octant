@@ -9,7 +9,7 @@ import {
   drawDitheredPhoto,
   drawPhoto,
   PHOTO_CELL_PX,
-  pictureTones,
+  frostPhoto,
   watchDisplayPixelRatio,
 } from "./appBackdropPhoto";
 
@@ -144,42 +144,53 @@ describe("welcome photo backing store", () => {
   });
 });
 
-describe("how bright a picture is once printed", () => {
-  const image = { width: 80, height: 60 };
-  const drawn = (red: number, green: number, blue: number) => {
-    const sheet = (width: number, height: number) => ({
-      width,
-      height,
-      data: new Uint8ClampedArray(
-        Array.from({ length: width * height }, () => [red, green, blue, 255]).flat(),
-      ),
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      clearRect: () => undefined,
-      drawImage: () => undefined,
-      putImageData: () => undefined,
-      getImageData: (_x: number, _y: number, width: number, height: number) => sheet(width, height),
-    } as unknown as CanvasRenderingContext2D);
-    return pictureTones(document.createElement("canvas"), image, {
-      kind: "pixelate",
-      cell: 8,
-      levels: 8,
-    });
-  };
+describe("the frost of a photo", () => {
+  const photo = { source: {} as CanvasImageSource, size: { width: 80, height: 60 } };
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it("is read from the picture as it is drawn", () => {
-    expect(drawn(120, 120, 120)).toEqual([120, 120, 120, 120]);
+  it("is made of the photo as strongly as it is drawn on the page, and again at another size", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("ImageData", class {});
+    const context = {
+      fillStyle: "",
+      globalAlpha: 1,
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+      putImageData: vi.fn(),
+      getImageData: (_x: number, _y: number, width: number, height: number) => ({
+        data: new Uint8ClampedArray(width * height * 4).fill(120),
+      }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,");
+    const onFrost = vi.fn();
+    const stop = frostPhoto(photo, { strength: 0.4, page: "#131417" }, onFrost);
+    expect([context.fillStyle, context.globalAlpha]).toEqual(["#131417", 0.4]);
+    expect(onFrost).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tones: [120, 120, 120, 120] }),
+    );
+
+    window.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(200);
+    expect(onFrost).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new Event("resize"));
+    stop();
+    vi.advanceTimersByTime(200);
+    expect(onFrost).toHaveBeenCalledTimes(2);
   });
 
-  it("is unknown where no canvas draws it", () => {
+  it("is not made where no canvas draws it", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    expect(
-      pictureTones(document.createElement("canvas"), image, { kind: "none", cell: 1, levels: 8 }),
-    ).toBeUndefined();
+    const onFrost = vi.fn();
+    frostPhoto(photo, { strength: 1, page: "#131417" }, onFrost)();
+    expect(onFrost).not.toHaveBeenCalled();
   });
 });
 

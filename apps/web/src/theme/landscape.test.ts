@@ -28,12 +28,17 @@ const LOW = { ...RISEN, pose: "low", height: 150, composed: 150 } as const;
 
 type Dot = readonly [red: number, green: number, blue: number];
 
-/** The dots that are drawn in one row; where the page shows through there is none. */
+/**
+ * The dots of one row. Where a picture has ended there is none, not even a
+ * see-through one, which still has the colour its frost is made of.
+ */
 function dotsIn(picture: PrintedLandscape, row: number): ReadonlyArray<Dot & { column: number }> {
   return Array.from({ length: picture.columns }, (_, column) => {
     const at = (row * picture.columns + column) * 4;
     const [red = 0, green = 0, blue = 0, there = 0] = picture.rgba.slice(at, at + 4);
-    return there === 0 ? undefined : Object.assign([red, green, blue] as const, { column });
+    return red + green + blue + there === 0
+      ? undefined
+      : Object.assign([red, green, blue] as const, { column });
   }).filter((dot) => dot !== undefined);
 }
 
@@ -69,6 +74,25 @@ describe("printLandscape", () => {
     }
     // Behind everything it fills its frame.
     expect(dotsIn(printLandscape({ ...RISEN, kind, pose: "whole" }), 0)).toHaveLength(300);
+  });
+
+  it.each(KINDS)("draws %s as points of light, with the page itself between them", (kind) => {
+    for (const dark of [true, false]) {
+      const page = dark ? "#202126" : "#f4f1ea";
+      const ground = dark ? 33 : 241;
+      const { rgba } = printLandscape({ ...RISEN, kind, dark, page, pose: "whole" });
+      const seen = { most: 0, page: 0 };
+      for (let at = 0; at < rgba.length; at += 4) {
+        const there = rgba[at + 3] ?? 0;
+        const light = lightOf([rgba[at] ?? 0, rgba[at + 1] ?? 0, rgba[at + 2] ?? 0]);
+        seen.most = Math.max(seen.most, there);
+        if (there === 0) seen.page += 1;
+        // By night only what is brighter than the page is there, and by day what is darker.
+        else expect(dark ? light > ground : light < ground).toBe(true);
+      }
+      expect(seen.most).toBeGreaterThan(200);
+      expect(seen.page).toBeGreaterThan(rgba.length / 4 / 20);
+    }
   });
 
   it.each(SKIES)(

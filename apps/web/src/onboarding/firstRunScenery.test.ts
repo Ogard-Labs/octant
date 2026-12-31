@@ -60,6 +60,7 @@ describe("the first start's picture", () => {
           const { columns, rgba } = printFirstRunPicture({
             scenery: { ...FIRST_RUN_SCENERY, landscape: { kind, strength: 1, grey: false } },
             dark: mode === "dark",
+            dot: cell,
             ...place,
           });
           const tones = new Set<string>();
@@ -69,10 +70,10 @@ describe("the first start's picture", () => {
                 const sum = [0, 0, 0];
                 for (let dot = 0; dot < LETTER * LETTER; dot += 1) {
                   const at = ((y + Math.floor(dot / LETTER)) * columns + x + (dot % LETTER)) * 4;
-                  // Where a dot is gone the panel shows.
-                  const drawn = (rgba[at + 3] ?? 0) > 0;
+                  // The panel shows through as much of a dot as is not there.
+                  const drawn = (rgba[at + 3] ?? 0) / 255;
                   for (const channel of [0, 1, 2])
-                    sum[channel]! += drawn ? (rgba[at + channel] ?? 0) : PANEL[mode];
+                    sum[channel]! += drawn * (rgba[at + channel] ?? 0) + (1 - drawn) * PANEL[mode];
                 }
                 tones.add(hex(sum.map((value) => value / LETTER ** 2)));
               }
@@ -92,14 +93,15 @@ describe("the first start's picture", () => {
     const { columns, rgba, rows } = printFirstRunPicture({
       scenery: FIRST_RUN_SCENERY,
       dark: true,
+      dot: 4,
       width: 402,
       height: 600,
       ends: "side",
     });
     const drawn = (column: number) =>
-      Array.from({ length: rows }, (_, row) => rgba[(row * columns + column) * 4 + 3] ?? 0).filter(
-        (alpha) => alpha > 0,
-      ).length / rows;
+      Array.from({ length: rows }, (_, row) =>
+        rgba.slice((row * columns + column) * 4, (row * columns + column + 1) * 4),
+      ).filter((dot) => dot.some((channel) => channel > 0)).length / rows;
     expect(drawn(0)).toBe(1);
     expect(drawn(Math.floor(columns / 2))).toBeGreaterThan(0.9);
     expect(drawn(columns - 1)).toBeLessThan(0.1);

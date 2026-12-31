@@ -295,11 +295,9 @@ const GROUNDS: ReadonlyArray<Ground> = [
     tint: 20,
     column: "start",
   },
-  // A thread over the pixel ground, shown behind everything: the plate behind
-  // its text column and the ground whole beside it with Glass off; then at
-  // Glass's default level with Environment open, where the ground shows faintly
-  // through the sidebar and the Environment section (the window is too narrow
-  // there for the gutters beside the column to show much).
+  // A thread over a landscape behind everything: the sheet down its middle and
+  // the picture sharp beside it with Glass off; then at Glass's default level
+  // with Environment open over it.
   {
     id: "thread-ground-everywhere",
     background: { kind: "pixels", scene: "ridges", ...everywhere },
@@ -363,7 +361,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "empty-home",
   },
   // Home with work on it under Glass: rows and hairlines, flat on the page's
-  // veil, over the pixel ground, over a photo at the thinnest coat, and
+  // sheet, over a landscape, over a photo at the thinnest coat, and
   // with no ground. A ground shows here only where it is behind everything.
   {
     id: "cards-ground-pixels-strong",
@@ -421,6 +419,15 @@ async function drawn(selector: string): Promise<void> {
   }
 }
 
+/** A ground behind everything is read through its frost, which comes after the picture. */
+async function frosted(): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  while (document.documentElement.style.getPropertyValue("--octant-frost") === "") {
+    if (performance.now() > deadline) throw new Error("The ground made no frost in time.");
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
 async function decoded(url: string): Promise<void> {
   const image = new Image();
   image.src = new URL(url, document.baseURI).href;
@@ -453,6 +460,9 @@ async function groundSettled(ground: Ground, resolved: ResolvedAppBackground): P
   } else if (resolved.kind === "flowing") {
     await drawn(".app-backdrop__flowing[data-engine]");
   }
+  const drawnInInk =
+    resolved.kind === "flowing" || (resolved.kind === "pixels" && resolved.landscape === undefined);
+  if (resolved.kind !== "none" && resolved.scope === "everywhere" && !drawnInInk) await frosted();
 }
 
 /**
@@ -656,9 +666,12 @@ function GroundScene(props: {
                   effect: resolved.effect,
                   moves: resolved.backgroundAnimated,
                 },
-                somethingWaits: props.ground.waits === true,
               })}
         chrome={<header className="window-chrome" />}
+        {...(props.ground.column === "start" || props.ground.column === "thread"
+          ? {}
+          : { stage: "page" as const })}
+        somethingWaits={props.ground.waits === true}
         contextSidebarWidth={360}
         material={glass ? "translucent" : "opaque"}
         onCommitSidebarWidth={noop}

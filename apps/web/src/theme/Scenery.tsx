@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { LandscapePrint } from "./landscape";
 import { SomethingWaitsContext } from "./somethingWaits";
+import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
 import "./scenery.css";
 
@@ -75,8 +76,8 @@ function quietPlace(words: string, width: number): LandscapePrint["quiet"] {
 }
 
 /**
- * One landscape in its own box: a canvas pixel for each dot, scaled up with
- * hard edges. It is printed when the box outgrows the print it has, and when
+ * One landscape in its own box: points of light on the page the box stands on
+ * (landscapePrint.ts). It is printed when the box outgrows the print it has, and when
  * the scheme or the person's choice changes; never while a thread runs, scrolls
  * or is typed in. `light` is where its light stands, as a share of the box.
  *
@@ -94,6 +95,7 @@ function Landscape(props: {
   const whole = pose === "whole";
   const canvas = useRef<HTMLCanvasElement>(null);
   const dark = !useLightScheme();
+  const { page } = useReadingPage();
   const waits = useContext(SomethingWaitsContext) && whole;
   const [room, setRoom] = useState(NO_ROOM);
   // A page that is kept while another one covers it has no box, and draws nothing.
@@ -129,35 +131,37 @@ function Landscape(props: {
     for (const words of box.querySelectorAll(":scope > .scenery__words")) observer.observe(words);
     return () => observer.disconnect();
   }, [light, whole]);
-  // As many dots on each side of the light, so half the picture is whole pixels.
-  const width = 2 * Math.ceil(room.width / effect.cell / 2) * effect.cell;
   const height = pose === "low" ? LOW : Math.max(whole ? 0 : RISEN, room.height);
   const aside = WITH_SIDES.has(landscape.kind) ? Math.max(PLACE_STEP, room.aside) : 0;
   const words = whole ? room.words : "";
   const moves = whole && props.scenery.moves;
   useEffect(() => {
     const target = canvas.current;
-    if (target === null || !shown || width === 0) return;
+    if (target === null || !shown || room.width === 0) return;
     let stop: (() => void) | undefined;
     let cancelled = false;
     void import("./landscapePrint")
-      .then(({ drawLandscape, filling, runLandscape }) => {
+      .then(({ filling, keepLandscape }) => {
         if (cancelled) return;
-        const quiet = quietPlace(words, width);
-        const print: LandscapePrint = {
-          kind: landscape.kind,
-          dark,
-          grey: landscape.grey,
-          width,
-          cell: effect.cell,
-          levels: effect.levels,
-          ...(whole
-            ? { ...filling(height), waits, ...(quiet === undefined ? {} : { quiet }) }
-            : { pose, height, composed: pose === "low" ? LOW : RISEN }),
-          ...(aside === 0 ? {} : { aside }),
+        const compose = (dot: number): LandscapePrint => {
+          // As many dots on each side of the light, so half the picture is whole pixels.
+          const width = 2 * Math.ceil(room.width / dot / 2) * dot;
+          const quiet = quietPlace(words, width);
+          return {
+            kind: landscape.kind,
+            dark,
+            page,
+            grey: landscape.grey,
+            width,
+            cell: dot,
+            levels: effect.levels,
+            ...(whole
+              ? { ...filling(height), waits, ...(quiet === undefined ? {} : { quiet }) }
+              : { pose, height, composed: pose === "low" ? LOW : RISEN }),
+            ...(aside === 0 ? {} : { aside }),
+          };
         };
-        if (moves) stop = runLandscape(target, print);
-        if (stop !== undefined || drawLandscape(target, print)) target.dataset["ready"] = "true";
+        stop = keepLandscape(target, effect.cell, compose, moves);
       })
       .catch(() => undefined);
     return () => {
@@ -173,21 +177,22 @@ function Landscape(props: {
     landscape.grey,
     landscape.kind,
     moves,
+    page,
     pose,
+    room.width,
     shown,
     waits,
     whole,
-    width,
     words,
   ]);
   return (
     <canvas
+      className="landscape-dots"
       ref={canvas}
       style={
         {
           "--oct-scenery-strength": landscape.strength,
-          width: `${String(width)}px`,
-          left: `calc(round(down, ${String(100 * light)}%, 1px) - ${String(width / 2)}px)`,
+          left: `calc(round(down, ${String(100 * light)}%, 1px) - var(--oct-scenery-half, 0px))`,
         } as CSSProperties
       }
     />
