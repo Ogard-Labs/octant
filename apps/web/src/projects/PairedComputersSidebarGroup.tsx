@@ -4,6 +4,7 @@ import {
   type EnvironmentSelection,
 } from "@octant/client-runtime/environment-selection";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
+import { DEFAULT_SIDEBAR_ROW_LAYOUTS } from "@octant/contracts";
 import {
   NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
@@ -12,8 +13,13 @@ import {
 import { Monitor } from "../ui/icons";
 import { SidebarFoldMarks, SidebarFoldRow } from "../shell/SidebarGroup";
 import { computerGroupId, useListFolds } from "../shell/sidebarFolds";
-import { StatusMark } from "../ui/StatusMark";
+import { useSidebarRowLayout } from "../shell/sidebarRowProperties";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { OctantButton } from "../ui/base/OctantButton";
+import { useMinuteClock } from "./minuteClock";
+import { threadRowAgeFact } from "./ProjectThreadList";
+import { sidebarThreadRowLabel, SidebarThreadRowContent } from "./SidebarThreadRowContent";
+import { threadRowState, threadRowTime } from "./threadRowState";
 
 const STATE: Readonly<
   Record<PairedComputerThreadPayload["state"], StatusPresentation | undefined>
@@ -25,6 +31,56 @@ const STATE: Readonly<
 
 /** What a folded computer still says about its threads, the ones that need the person first. */
 const FOLDED_STATES = ["needs-you", "working"] as const;
+
+const ROW_ACTIVITY = { working: "working", "needs-you": "attention", idle: "idle" } as const;
+
+/** A thread on another computer: the tree's own row, without what can only be done there. */
+function PairedComputerThreadRow(props: {
+  readonly computer: string;
+  readonly item: FederatedReadItem<PairedComputerThreadPayload>;
+  readonly onOpen: () => void;
+}) {
+  const now = useMinuteClock();
+  const clockFormat = useTimestampFormat();
+  const layout = useSidebarRowLayout() ?? DEFAULT_SIDEBAR_ROW_LAYOUTS.projects;
+  const { payload, readOnly, title } = props.item;
+  const { label, state } = threadRowState({
+    activity: ROW_ACTIVITY[payload.state],
+    unread: false,
+    woke: false,
+    awaitingKind: payload.awaitingKind,
+    updatedAt: payload.updatedAt,
+    now,
+  });
+  const age = threadRowAgeFact(payload, true, now, clockFormat);
+  const time = threadRowTime(state, age, true);
+  return (
+    <li className="sidebar-navigation__thread-row">
+      <OctantButton
+        aria-label={sidebarThreadRowLabel({
+          title,
+          host: props.computer,
+          state: label,
+          age: age?.title,
+        })}
+        className="sidebar-navigation__thread project-threads__thread justify-start window-no-drag"
+        data-idle={state === undefined ? "true" : undefined}
+        disabled={readOnly}
+        onClick={props.onOpen}
+        title={readOnly ? `${props.computer} is not connected` : title}
+        type="button"
+        variant="bare"
+      >
+        <SidebarThreadRowContent
+          layout={layout}
+          title={title}
+          {...(state === undefined ? {} : { state })}
+          {...(time === undefined ? {} : { age: time })}
+        />
+      </OctantButton>
+    </li>
+  );
+}
 
 /**
  * The Code sidebar's threads on the person's other computers, under this
@@ -60,9 +116,9 @@ export function PairedComputersSidebarGroup(props: {
         const folded = folds.folded(id);
         const listId = `project-threads-${id}`;
         return (
-          <div className="project-block" key={hostId}>
+          <div className="project-block" data-folded={folded ? "true" : undefined} key={hostId}>
             <SidebarFoldRow
-              controls={listId}
+              controls={folded ? undefined : listId}
               count={threads.length}
               folded={folded}
               name={computer}
@@ -89,36 +145,18 @@ export function PairedComputersSidebarGroup(props: {
                 </span>
               </span>
             </SidebarFoldRow>
-            <ul
-              aria-label={`Threads on ${computer}`}
-              className="project-thread-list"
-              hidden={folded}
-              id={listId}
-            >
-              {threads.map((item) => {
-                const state = STATE[item.payload.state];
-                return (
-                  <li key={item.payload.threadId}>
-                    <OctantButton
-                      aria-label={`${item.title} on ${computer}`}
-                      className="project-thread-row justify-start window-no-drag"
-                      disabled={item.readOnly}
-                      onClick={() => props.onOpenThread(hostId, item.payload.threadId)}
-                      title={item.readOnly ? `${computer} is not connected` : item.title}
-                      type="button"
-                      variant="bare"
-                    >
-                      <span className="project-thread-row__title">{item.title}</span>
-                      {state === undefined ? null : (
-                        <span className="project-thread-row__meta">
-                          <StatusMark state={state} /> {state.label}
-                        </span>
-                      )}
-                    </OctantButton>
-                  </li>
-                );
-              })}
-            </ul>
+            {folded ? null : (
+              <ul aria-label={`Threads on ${computer}`} className="project-threads" id={listId}>
+                {threads.map((item) => (
+                  <PairedComputerThreadRow
+                    computer={computer}
+                    item={item}
+                    key={item.payload.threadId}
+                    onOpen={() => props.onOpenThread(hostId, item.payload.threadId)}
+                  />
+                ))}
+              </ul>
+            )}
           </div>
         );
       })}

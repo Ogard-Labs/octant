@@ -62,7 +62,11 @@ export function ServerProjectsSidebarGroup(props: {
           </>
         );
         return (
-          <div className="project-block" key={id}>
+          <div
+            className="project-block"
+            data-folded={folded || threads.length === 0 ? "true" : undefined}
+            key={id}
+          >
             {threads.length === 0 ? (
               <div className="project-row" data-active={active ? "true" : "false"}>
                 <OctantButton

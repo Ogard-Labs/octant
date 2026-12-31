@@ -65,8 +65,10 @@
 /* Project surfaces. */
 
 .project-nav {
-  /* Where a Project's mark starts in its row: past the chevron. */
-  --project-row-mark: 28px;
+  /* The tree has two columns: the marks on the list's own edge, and the words
+     after them. A Project's name, its threads' titles, a checkout's branch and
+     Show more all start in the second. */
+  --project-row-words: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2));
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -208,13 +210,18 @@
 }
 
 /* A Project's name heads its thread rows, so a little room parts one Project
-   from the next, across the pinned ones and the rest alike. */
+   from the next, across the pinned ones and the rest alike. Folded ones that
+   stand together have no rows between them and make one short list. */
 .project-block + .project-block,
 .project-section:not(:has(> .project-section__header))
   + .project-section
   > .project-block:first-of-type,
 .project-section + .project-block {
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
+}
+
+.project-block[data-folded="true"] + .project-block[data-folded="true"] {
+  margin-top: 0;
 }
 
 /* A grouping's own heading stands clear of the group before it. */
@@ -240,25 +247,37 @@
   padding-left: 0;
 }
 
-/* A thread's words start under its Project's mark, past the chevron's column,
-   and its fill still runs from edge to edge like every other row's. That one
-   step is what says whose thread it is; no rule is drawn beside it. */
+/* A thread's words start under its Project's name, and its fill still runs from
+   edge to edge like every other row's. The empty column under the mark is what
+   says whose thread it is; no rule is drawn beside it. */
 .project-block > .project-threads .sidebar-navigation__thread {
-  padding-inline: var(--project-row-mark) var(--oct-nav-inset);
+  padding-inline: var(--project-row-words) var(--oct-nav-inset);
+}
+
+/* One title is as tall as the Project's own row, at every density. */
+.project-block
+  > .project-threads
+  :is(.sidebar-navigation__thread-row, .sidebar-navigation__thread) {
+  --thread-row-inset: max(
+    2px,
+    round(down, calc((var(--oct-nav-row-h) - var(--thread-line-title)) / 2), 1px)
+  );
+}
+
+.project-block > .project-threads .sidebar-navigation__thread {
+  min-height: var(--oct-nav-row-h);
 }
 
 .project-block > .project-threads .project-threads__more {
-  padding-inline-start: var(--project-row-mark);
+  padding-inline-start: var(--project-row-words);
 }
 
-/* A Project whose threads run in more than one checkout nests them under a
+/* A Project whose threads run in more than one checkout parts them with a
    heading for each. The heading is quiet type on the ground, never a fill, so
-   it cannot be mistaken for a row. Its branch glyph sits in the icon column
-   thread rows use; the threads below take one more step of inset on their
-   content, not on their fill, so every row's fill still starts and ends the
-   same distance from the sidebar's edges. */
-.project-checkout + .project-checkout {
-  margin-top: var(--oct-space-1);
+   it cannot be mistaken for a row. Its glyph is in the marks' column and its
+   branch over the titles of the threads that run there. */
+.project-checkout {
+  margin-top: var(--oct-space-2);
 }
 
 .project-checkout__row {
@@ -270,7 +289,7 @@
   padding-inline: var(--oct-nav-inset);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .project-checkout__glyph {
@@ -285,10 +304,7 @@
   min-width: 0;
   flex: 0 1 auto;
   overflow: hidden;
-  padding: 0 var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fg-soft);
-  color: var(--oct-fg);
+  color: var(--oct-fg-2);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-space-5);
@@ -303,19 +319,8 @@
   white-space: nowrap;
 }
 
-.project-checkout__threads .sidebar-navigation__thread {
-  padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-space-2));
-}
-
-.project-block > .project-threads .project-checkout__row {
-  padding-inline-start: var(--project-row-mark);
-}
-
-.project-block
-  > .project-threads
-  .project-checkout__threads
-  :is(.sidebar-navigation__thread, .project-threads__more) {
-  padding-inline-start: calc(var(--project-row-mark) + var(--oct-icon-md) + var(--oct-space-2));
+.project-checkout__threads :is(.sidebar-navigation__thread, .project-threads__more) {
+  padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2));
 }
 
 /* The container carries the system's .sidebar-section label treatment; the h2
@@ -398,12 +403,12 @@
 .project-row {
   display: grid;
   min-width: 0;
-  /* The chevron, the name, what the row says and offers (its hidden
-     coordinators' counts, a folded Project's marks, the context-health mark,
-     the row menu and new-thread), then the count. A control the row is not
-     showing leaves its `auto` track at zero width, so nothing wraps to a
+  /* The name, what the row says and offers (its hidden coordinators' counts, a
+     folded Project's marks, the context-health mark, the row menu and
+     new-thread), then the count and a folded row's arrow. A control the row is
+     not showing leaves its `auto` track at zero width, so nothing wraps to a
      second line. */
-  grid-template-columns: auto minmax(0, 1fr) repeat(6, auto);
+  grid-template-columns: minmax(0, 1fr) repeat(7, auto);
   align-items: center;
   min-height: 32px;
   border: 0;
@@ -442,40 +447,37 @@
 }
 
 /* The name folds the Project and is pressable across the whole row: it spans
-   every track and lends them its own count and chevron, and what the row says
+   every track and lends them its own count and arrow, and what the row says
    and offers stands over it in the tracks between. */
 .project-row > .project-row__select {
   display: grid;
   grid-area: 1 / 1 / 2 / -1;
   grid-template-columns: subgrid;
   align-self: stretch;
-  /* As tall as the row, so its count and chevron stand level with the marks
-     and controls beside them when the row grows for touch. */
+  /* As tall as the row, so its count and arrow stand level with the marks and
+     controls beside them when the row grows for touch. */
   height: auto;
   min-height: 32px;
-  padding-inline-start: var(--oct-space-2);
 }
 
 .project-row__name {
   display: grid;
-  grid-column: 2;
+  grid-column: 1;
   grid-template-columns: auto minmax(0, 1fr);
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
 }
 
+/* The number stands on the name's own baseline: an empty line of the name's
+   size beside it sets the line both share. */
 .project-row__select > .sidebar-fold__count {
-  grid-column: -2;
-}
+  grid-column: -3;
 
-/* A tree opens at its start, where the eye runs down the marks. */
-.project-row__select > .sidebar-fold__chevron {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
-  grid-column: 1;
-  grid-row: 1;
-  margin-inline: 0 var(--oct-space-1);
+  &::before {
+    font-size: var(--octant-ui-font-size);
+    content: "";
+  }
 }
 
 .project-row > :not(.project-row__select) {
@@ -483,23 +485,23 @@
 }
 
 .project-row > .project-coordinator__counts {
-  grid-column: 3;
+  grid-column: 2;
 }
 
 .project-row > .project-row__marks {
-  grid-column: 4;
+  grid-column: 3;
 }
 
 .project-row > .context-health-warning {
-  grid-column: 5;
+  grid-column: 4;
 }
 
 .project-row > .project-row__action {
-  grid-column: 6;
+  grid-column: 5;
 }
 
 .project-row > .project-row__new-thread {
-  grid-column: 7;
+  grid-column: 6;
 }
 
 /* A colour in the menu that picks a Project's. */
@@ -1598,9 +1600,9 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 
 /* A Project's owner rows, its Project conversation and its coordinators, sit
    above its other threads. An owner's words start where every other thread's
-   do. Its fold control stands in the chevron's column, over the row's own
-   inset, and its workers take one step of inset on their content beneath it,
-   so every row's fill still starts and ends at the same edges. */
+   do. Its fold control stands in the marks' column, over the row's own inset,
+   and its workers take one step of inset on their content beneath it, so every
+   row's fill still starts and ends at the same edges. */
 .project-coordinators {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1628,15 +1630,16 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   position: absolute;
   z-index: 1;
   inset-block: 0;
-  inset-inline-start: 0;
-  width: var(--project-row-mark);
+  /* 24px round the middle of a 16px mark. */
+  inset-inline-start: calc(var(--oct-nav-inset) - var(--oct-space-1));
+  width: var(--oct-space-6);
   margin-block: auto;
   padding: 0;
   color: var(--oct-meta);
 }
 
 .project-coordinator__thread .sidebar-navigation__thread {
-  padding-inline-start: var(--project-row-mark);
+  padding-inline-start: var(--project-row-words);
 }
 
 .project-coordinator__fold svg {
@@ -1683,7 +1686,7 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 }
 
 .project-coordinator .project-coordinator__workers .sidebar-navigation__thread {
-  padding-inline-start: calc(var(--project-row-mark) + var(--oct-space-5));
+  padding-inline-start: calc(var(--project-row-words) + var(--oct-space-4));
 }
 
 @media (prefers-reduced-motion: reduce) {

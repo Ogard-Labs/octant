@@ -9,8 +9,8 @@
  * its own) is left out on purpose: it draws in the text ink, which is its
  * colour. OpenAI's is one: Codex and its image model had a green here, and the
  * mark drew green in the model picker beside its white original (maintainer
- * request, 2026-12-09). The renderer drops every colour under the Mono style,
- * where a logo is an ink mark like any other glyph.
+ * request, 2026-12-09). The desktop window draws every logo in the ink of the
+ * words beside it and takes none of these (maintainer decision, 2026-12-30).
  */
 
 export const PROVIDER_GLYPH_COLOR_FALLBACKS: Readonly<Record<string, string>> = {

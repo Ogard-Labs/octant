@@ -540,8 +540,12 @@ describe("WindowChrome", () => {
 
     // Rows sit flush, folders a step apart, and a section stands clear.
     expect(rows).toContain("gap: 0;");
-    expect(projects).toContain("margin-top: var(--oct-space-2);");
+    expect(projects).toContain("margin-top: var(--oct-space-3);");
     expect(sections).toContain("margin-top: var(--oct-space-4);");
+    // Folded ones that stand together have no rows to part and make one list.
+    expect(
+      cssRule('.project-block[data-folded="true"] + .project-block[data-folded="true"]'),
+    ).toContain("margin-top: 0;");
 
     // Every folder row keeps a crisp 32px rhythm on desktop and expands to a
     // 44px touch target on coarse pointers and narrow viewports.
@@ -556,27 +560,49 @@ describe("WindowChrome", () => {
     expect(touchFolderRules).toContain(".project-row");
     expect(touchFolderRules).toContain("min-height: 44px;");
 
-    // A thread's words start under its Project's mark, and no rule is drawn
-    // beside them: the step says whose thread it is.
-    expect(cssRule(".project-block > .project-threads .sidebar-navigation__thread")).toContain(
-      "padding-inline: var(--project-row-mark) var(--oct-nav-inset);",
+    // A thread's words start under its Project's name, and no rule is drawn
+    // beside them: the empty column under the mark says whose thread it is.
+    expect(cssRule(".project-nav")).toContain(
+      "--project-row-words: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2));",
     );
+    expect(cssRule(".project-block > .project-threads .sidebar-navigation__thread")).toContain(
+      "padding-inline: var(--project-row-words) var(--oct-nav-inset);",
+    );
+    // A checkout's threads start there too, and its heading has no fill.
+    expect(
+      cssRule(
+        ".project-checkout__threads :is(.sidebar-navigation__thread, .project-threads__more)",
+      ),
+    ).toContain(
+      "padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2));",
+    );
+    expect(cssRule(".project-checkout__branch")).not.toContain("background");
     expect(projectStyles).not.toMatch(
       /\.project-block > \.project-threads[^{]*\{[^}]*border-inline/,
     );
     // An owner row's words start there too. Its fold control stands over the
-    // row's own inset, in the chevron's column, and takes no room of its own:
+    // row's own inset, in the marks' column, and takes no room of its own:
     // beside the row it pushed the title 28px right of every other thread's.
     expect(cssRule(".project-coordinator__thread .sidebar-navigation__thread")).toContain(
-      "padding-inline-start: var(--project-row-mark);",
+      "padding-inline-start: var(--project-row-words);",
     );
     const fold = cssRule(".project-coordinator__fold");
     expect(fold).toContain("position: absolute;");
-    expect(fold).toContain("width: var(--project-row-mark);");
+    expect(fold).toContain("width: var(--oct-space-6);");
     // Its workers step in from it, never back out to the left of it.
     expect(
       cssRule(".project-coordinator .project-coordinator__workers .sidebar-navigation__thread"),
-    ).toContain("padding-inline-start: calc(var(--project-row-mark) + var(--oct-space-5));");
+    ).toContain("padding-inline-start: calc(var(--project-row-words) + var(--oct-space-4));");
+
+    // Only a folded heading ends in an arrow at rest. An open one's waits for
+    // the pointer or the keyboard, over its own count, so nothing moves.
+    const fine = atRuleBlock("@media (pointer: fine) and (width > 560px)", rootStyles);
+    expect(fine).toMatch(
+      /\.sidebar-fold\[aria-expanded="true"\] > \.sidebar-fold__chevron \{[^}]*position: absolute;[^}]*opacity: 0;/,
+    );
+    expect(fine).toMatch(
+      /\.project-row:hover > \.sidebar-fold\[aria-expanded="true"\] > \.sidebar-fold__chevron \{\s*opacity: 1;/,
+    );
 
     // Folding is a navigation aid, so its control should recede below a
     // normal thread row while remaining keyboard reachable.
@@ -585,7 +611,7 @@ describe("WindowChrome", () => {
     // Its words start where the thread titles above it start.
     expect(more).toContain("padding: 0 var(--oct-nav-inset);");
     expect(cssRule(".project-block > .project-threads .project-threads__more")).toContain(
-      "padding-inline-start: var(--project-row-mark);",
+      "padding-inline-start: var(--project-row-words);",
     );
     // Its size is the sidebar's meta role (13px at the default size).
     expect(more).toContain("font-size: var(--oct-type-meta);");

@@ -176,7 +176,7 @@ import {
 import {
   ASK_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
-  type StatusTone,
+  type StatusPresentation,
 } from "@octant/theme/status-presentation";
 import {
   coordinatorOwnerKey,
@@ -316,10 +316,10 @@ const PROJECT_VIEW_FILTER_KIT: ProjectViewFilterKit = {
   ThreadListViewGroup,
 };
 
-/** The state headings wear their state's ink on a dot; the other headings are grey. */
-const GROUP_TONE: Readonly<Record<string, StatusTone>> = {
-  [NEEDS_YOU_GROUP_ID]: THREAD_STATUS_PRESENTATION.attention.tone,
-  [FINISHED_GROUP_ID]: THREAD_STATUS_PRESENTATION.unread.tone,
+/** The headings of one state wear that state's mark; the others are words alone. */
+const GROUP_STATE: Readonly<Record<string, StatusPresentation>> = {
+  [NEEDS_YOU_GROUP_ID]: THREAD_STATUS_PRESENTATION.attention,
+  [FINISHED_GROUP_ID]: THREAD_STATUS_PRESENTATION.unread,
 };
 
 /**
@@ -2016,6 +2016,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                         <section
                           aria-label={unfiledLabel}
                           className="project-block project-block--unfiled"
+                          data-folded={folds.folded(UNFILED_GROUP_ID) ? "true" : undefined}
                         >
                           <SidebarFoldRow
                             controls={unfiledThreadsId}
@@ -2489,7 +2490,11 @@ function ProjectGroup(props: {
           </>
         );
         return (
-          <div className="project-block" key={project.id}>
+          <div
+            className="project-block"
+            data-folded={folded && !(showNested && listed.length > 0) ? "true" : undefined}
+            key={project.id}
+          >
             <SidebarFoldRow
               // A selected thread already marks the row the reader chose. The
               // Project it lives in stays the active Project, but it does not
@@ -2939,7 +2944,7 @@ function ActivityThreadList(props: {
             foldedMarks={
               // A state heading says what is in it. Pinned and Earlier hold
               // threads in any state, so they say it as a folded Project does.
-              GROUP_TONE[group.id] === undefined && group.id !== WORKING_GROUP_ID ? (
+              GROUP_STATE[group.id] === undefined && group.id !== WORKING_GROUP_ID ? (
                 <ProjectStatusMarks threads={group.threads} />
               ) : null
             }
@@ -2948,7 +2953,7 @@ function ActivityThreadList(props: {
             id={group.id}
             key={group.id}
             label={group.label}
-            tone={GROUP_TONE[group.id]}
+            state={GROUP_STATE[group.id]}
           >
             {(folded) => {
               // The thread the workspace is showing stays under a folded

@@ -17,6 +17,7 @@ holds here. Navigation and authority are in [Workspace](workspace.md), and tool 
 - A thread's row has three lines: its Project and state, its title, then its computer and linked work (2026-12-27). A thread at rest has one (2026-12-28).
 - A row says its state once, with a mark and one word (2026-12-07, 2026-12-27), and how much work the thread carries (2026-11-26).
 - Activity and Projects each have their own row layout, made in one editor that is the same from Settings and from the list (2026-11-29, 2026-12-20).
+- The Project tree has two columns, marks and words. Only a folded heading shows an arrow at rest (2026-12-30).
 - The list's menu says what each choice is set to, and archived threads are easy to find there (2026-12-27).
 
 **The rail and the window**
@@ -539,11 +540,18 @@ watch, a guide) may still name such a thread. The Claude and
 Codex adapters report them, and an adapter that cannot see a call's command and
 result reports none.
 
+**The tree's two columns.** Marks stand on the list's own edge: a Project's landscape or
+icon, a checkout's glyph, and the arrow that folds a coordinator's workers. Every word
+starts in the second column: the Project's name, its threads' titles, a checkout's branch and
+**Show more**. Listed workers take one step in under their owner. A thread with one line is as tall as
+its Project's own row, Projects stand a little apart, and folded ones that stand
+together make one short list. Threads on other computers and Projects on a server are drawn by the same rows.
+
 **Checkouts and folds in the tree.** Each group of threads belongs visibly to its heading, and an
 owner's listed workers to their owner. In Code, a Project whose threads run
-in two or more checkouts nests them under one heading per checkout, primary
+in two or more checkouts parts them with one heading per checkout, primary
 checkouts first, with the branch and "Primary checkout" or "Worktree". The heading is inert
-text, not a button, so keyboard focus skips it. A Project with a single checkout shows no
+text without a fill, not a button, so keyboard focus skips it. A Project with a single checkout shows no
 heading, and the list draws none.
 
 A Project's [mark](workspace.md#project-mark) is the same in the sidebar, on the rail, on
@@ -634,6 +642,9 @@ tree, the Projects on a server, another computer's threads and Saved drafts.
 Pinned, each group and Ungrouped fold with it in the Groups view. Checkout
 headings and coordinators keep the folds they have.
 
+- An open heading has its rows under it to say so. Its arrow shows under the pointer and with
+  keyboard focus, where its count stands, so nothing in the heading moves. A folded heading always
+  ends in its arrow, and on touch every heading does (maintainer decision, 2026-12-30).
 - Folded, a group keeps its count and Needs you its tone, and the one thread
   the window has open stays drawn under the heading. A folded Project also
   shows one mark for each state its threads are in, the person's first, and so

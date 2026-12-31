@@ -1,4 +1,4 @@
-import type { StatusPresentation, StatusTone } from "@octant/theme/status-presentation";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { Fragment, useId, type ReactNode } from "react";
 import { ChevronRight } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -78,9 +78,9 @@ export function SidebarGroup(props: {
   readonly count: number;
   /** False draws the rows with no heading, which leaves nothing to fold. */
   readonly headed?: boolean;
-  /** The state every thread in the group is in, as a dot in that state's ink. */
-  readonly tone?: StatusTone | undefined;
-  /** What a folded group without a tone of its own says about the threads it hides. */
+  /** The state every thread in the group is in, as the mark its rows would draw. */
+  readonly state?: Pick<StatusPresentation, "glyph" | "tone"> | undefined;
+  /** What a folded group without a state of its own says about the threads it hides. */
   readonly foldedMarks?: ReactNode;
   /** The dragged rows it takes. */
   readonly dropZone?: string | undefined;
@@ -107,12 +107,8 @@ export function SidebarGroup(props: {
             folded={folded}
             onFold={(next) => props.folds.setFolded([props.id], next)}
           >
-            {props.tone === undefined ? null : (
-              <span
-                aria-hidden="true"
-                className="status-mark sidebar-fold__dot"
-                data-tone={props.tone}
-              />
+            {props.state === undefined ? null : (
+              <StatusMark className="sidebar-fold__mark" state={props.state} still />
             )}
             <span className="sidebar-fold__label">{props.label}</span>{" "}
             {!folded || props.foldedMarks == null ? null : <>{props.foldedMarks} </>}
