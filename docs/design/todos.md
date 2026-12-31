@@ -270,15 +270,17 @@ A to-do may be started again; each start adds a link.
 
 ## The To-dos destination
 
+- **Three views.** To-dos, Notes and Prompts share the page. A switch in its bar
+  changes between them, and the page opens again in the view it was left in.
 - **Rail and sidebar.** To-dos starts under More, or in the account menu if
   More is disabled. In Settings › Sidebar › Sidebar destinations the person
   can show a dedicated row, return it to the menu or hide it entirely.
   The sidebar row counts open to-dos that have yet to start. The rail says this
   total in the accessible name, with no unread mark for the total alone.
-- **Page.** The title, one sentence of state in the words of the page's parts
+- **To-dos.** The title, one sentence of state in the words of the page's parts
   ("4 open, 1 with an agent", or "Nothing is open." when every to-do is done or
   dropped), quick add, then the parts. A list that holds no to-do has no
-  sentence and no Filter, only quick add and the empty state; that is true while
+  sentence and no Filter, only the switch, quick add and the empty state; that is true while
   the first read is out and for an empty last list shown after a failed read,
   whose note then does not promise a list below it.
 - **Parts.** The page shows where each to-do stands: **Open** (no thread started
@@ -310,8 +312,33 @@ A to-do may be started again; each start adds a link.
   reads each linked thread's own navigation row, including an existing
   authorized read from a paired host, keyed by that host's id; the list host
   does not project another computer's thread state.
-- **Everywhere else.** The command palette offers New to-do, and To-dos under Go
-  to. New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick add
+- **Notes and Prompts.** The list stands beside the open one, notes by last
+  change and prompts by name. The page opens on the one changed last, or on the
+  list alone where the pane has no room for both: under 720px they take turns,
+  with Back in the bar. A row shows the title, when it last changed and its first
+  words. Up and Down move through the list, Enter goes into the text, and Delete
+  asks first. Search looks in titles, texts and tags, and Filter holds Project and
+  tag. The bar says how many are saved.
+- **Saving.** A note or prompt saves by itself: when the person opens another,
+  leaves the view or the page or turns to another window, and ten seconds after
+  the last key. One with no title goes by its first line, and its text stays whole.
+  An empty one is never saved and is gone when it is left; a prompt waits for its
+  text and says so. After a save the page shows the words the list host kept. Until
+  then they are kept on this device, for that list host. "Not saved yet" with
+  **Try again** shows only when a save failed or could not be sent, and nothing is
+  sent again on its own. When another device changed the same text, nothing is
+  written over: **Show it** takes the other text, **Keep mine** saves this one. Where
+  it was deleted, Keep mine saves it as a new one.
+- **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
+  new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
+  and text, in the message box. The draft has no source and the thread no link
+  back. Copy takes the same words.
+- **When notes cannot be read.** With the list host out of reach the last list is
+  read-only, and what is being written stays an unsent draft. A computer with an
+  older Octant is named: "Notes and prompts need a newer Octant on <computer>."
+  Notes and prompts are read only while something in the window shows them.
+- **Everywhere else.** The command palette offers New to-do, New note and New
+  prompt, and To-dos, Notes and Prompts under Go to. New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick add
   in a dialog over the current page. The phone app shows the
   list with quick add, Tick off and Start. Built on the phone: Inbox ›
   To-dos, from the computer the phone is connected to, with the open to-dos,
@@ -330,8 +357,9 @@ A to-do may be started again; each start adds a link.
   host or pairing changes; mutations wait for a successful read, and switching
   never sends the draft automatically.
 - **Empty.** A list that was read and holds no to-do offers quick add and says
-  "No to-dos yet" in one line, where the list would be once something is
-  suggested. **Suggested** is a part like the others and lists up to three to-dos made from what the Board already holds,
+  "No to-dos yet" and that Start hands a to-do to an agent, in one line where the
+  list would be once something is suggested. Notes and Prompts each say what they
+  are for and offer a new one. **Suggested** is a part like the others and lists up to three to-dos made from what the Board already holds,
   newest first: "Review pull request #12: …" for a thread's open pull request,
   and "Continue: …" for a paused thread, at most two of the first while there is
   one of the second. Each names its Project and why it is there (a thread whose

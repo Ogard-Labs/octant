@@ -49,6 +49,17 @@ export function projectKey(link: Pick<TodoProjectLink, "hostId" | "projectId">):
   return `${String(link.hostId)}:${String(link.projectId)}`;
 }
 
+/** A link to a Project on this host that is no longer active reads as removed. */
+export function projectLabel(
+  link: TodoProjectLink,
+  hostId: StableHostId,
+  projects: ReadonlyArray<TodoProjectSource>,
+): string {
+  if (String(link.hostId) !== String(hostId)) return link.name;
+  const project = projects.find((entry) => String(entry.id) === String(link.projectId));
+  return project === undefined ? "Project removed" : project.name;
+}
+
 /** What quick add will save: the title with its `#tag` and `@project` words lifted out. */
 export interface QuickAddDraft {
   readonly title: string;
@@ -177,18 +188,25 @@ export function isStarted(todo: Todo): boolean {
   return todo.state === "open" && todo.threads.length > 0;
 }
 
+/** In any chosen Project and with any chosen tag: how every list on the page is narrowed. */
+export function inPlaces(
+  item: Pick<Todo, "projects" | "tags">,
+  filter: Pick<TodoFilter, "projects" | "tags">,
+): boolean {
+  if (filter.projects.size > 0) {
+    const inProject =
+      (item.projects.length === 0 && filter.projects.has(NO_PROJECT)) ||
+      item.projects.some((link) => filter.projects.has(projectKey(link)));
+    if (!inProject) return false;
+  }
+  return filter.tags.size === 0 || item.tags.some((tag) => filter.tags.has(tag));
+}
+
 /** The to-dos in any chosen Project and with any chosen tag, dropped ones only when asked for. */
 export function filterTodos(todos: ReadonlyArray<Todo>, filter: TodoFilter): ReadonlyArray<Todo> {
   return todos.filter((todo) => {
     if (todo.state === "dropped" && !filter.showDropped) return false;
-    if (filter.projects.size > 0) {
-      const inProject =
-        (todo.projects.length === 0 && filter.projects.has(NO_PROJECT)) ||
-        todo.projects.some((link) => filter.projects.has(projectKey(link)));
-      if (!inProject) return false;
-    }
-    if (filter.tags.size > 0 && !todo.tags.some((tag) => filter.tags.has(tag))) return false;
-    return true;
+    return inPlaces(todo, filter);
   });
 }
 
@@ -236,7 +254,7 @@ export function todoStateSentence(counts: TodoCounts): string {
 }
 
 /** Every tag in the list, for the tag picker, in first-seen order. */
-export function tagsInList(todos: ReadonlyArray<Todo>): ReadonlyArray<string> {
+export function tagsInList(todos: ReadonlyArray<Pick<Todo, "tags">>): ReadonlyArray<string> {
   const seen = new Set<string>();
   for (const todo of todos) for (const tag of todo.tags) seen.add(tag);
   return [...seen];

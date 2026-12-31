@@ -559,7 +559,13 @@ import {
   type TodoClient,
   type TodoListHostClient,
 } from "@octant/client-runtime/todo-client";
-import type { TodoUnlinkedStart, TodosPageProps } from "./todos/TodosView";
+import type { SavedNoteClient } from "@octant/client-runtime/saved-note-client";
+import type { TodosPageProps, TodosPageView } from "./todos/TodosPage";
+import type { NoteToUse } from "./todos/NotesView";
+import { notesNeedNewerHost } from "./todos/SavedNotesProvider";
+import { PersonalListProvider } from "./todos/PersonalListProvider";
+import { createLazySavedNoteClient } from "./todos/lazySavedNoteClient";
+import type { TodoUnlinkedStart } from "./todos/TodosView";
 import { todoThreadStates, type TodoStartTarget } from "./todos/todoThreadModel";
 import {
   decodeTodoCommand,
@@ -582,7 +588,6 @@ import { useRemoteTodoProjects, type RemoteTodoProject } from "./todos/useRemote
 import { OctantDialog } from "./ui/base/OctantDialog";
 import { useTodoListHost } from "./todos/useTodoListHost";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
-import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext";
 import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
 import { noteWorkspaceCovered } from "./composer/composerControl";
 
@@ -975,6 +980,7 @@ export interface AppProps {
   readonly shipClient?: ShipClient;
   readonly todoClient?: TodoClient;
   readonly todoListHostClient?: TodoListHostClient;
+  readonly savedNoteClient?: SavedNoteClient;
   readonly canvasClient?: CanvasClient;
   readonly themeClient?: ThemeClient;
   readonly zenClient?: ZenClient;
@@ -2547,6 +2553,7 @@ function LaunchedShell(
         shipClient: props.shipClient,
         todoClient: props.todoClient,
         todoListHostClient: props.todoListHostClient,
+        savedNoteClient: props.savedNoteClient,
         folderThreadClient: props.folderThreadClient,
         ...(props.threadSearchClient === undefined
           ? {}
@@ -2577,6 +2584,7 @@ function LaunchedShell(
       props.threadSearchClient,
       props.todoClient,
       props.todoListHostClient,
+      props.savedNoteClient,
       props.folderThreadClient,
       props.folderTurnClient,
     ],
@@ -4511,10 +4519,15 @@ function LaunchedShell(
     readonly hostId: string;
     readonly destination?: RemoteTodoProject;
     readonly todo?: Todo;
+    readonly note?: NoteToUse;
     readonly todoListHostId?: string;
     readonly thread?: TodoThreadLink;
   }>();
   const [todoQuickAddOpen, setTodoQuickAddOpen] = useState(false);
+  // The rail opens the page on the view it was last left in.
+  const [todosPageView, setTodosPageView] = useState<TodosPageView>("todos");
+  const [noteAsked, setNoteAsked] = useState(false);
+  const noteBegun = useCallback(() => setNoteAsked(false), []);
   const showTodoBadge =
     controller.settings !== undefined &&
     sidebarDestinationVisibility(controller.settings.sidebarDestinations, "todos") === "shown";
@@ -4569,12 +4582,17 @@ function LaunchedShell(
       : undefined;
   const todoListSource = useMemo((): {
     readonly client: TodoClient | undefined;
+    readonly noteClient?: SavedNoteClient;
     readonly remote: boolean;
     readonly unreachable?: string;
     readonly waitForChange?: ReturnType<typeof createTodoChangeClient>;
   } => {
     if (todoListChoiceKey === "this-host") {
-      return { client: launchedClients.todoClient, remote: false };
+      return {
+        client: launchedClients.todoClient,
+        noteClient: launchedClients.savedNoteClient,
+        remote: false,
+      };
     }
     // Not knowing where the list lives is not a reason to use this host's:
     // the person may have chosen another computer, and a to-do added here
@@ -4605,6 +4623,7 @@ function LaunchedShell(
     };
     return {
       client: createTodoClient(options),
+      noteClient: createLazySavedNoteClient(options),
       waitForChange: createTodoChangeClient(options),
       remote: true,
     };
@@ -4614,15 +4633,15 @@ function LaunchedShell(
     todoListChoiceKey,
     todoListOtherHostName,
     launchedClients.todoClient,
+    launchedClients.savedNoteClient,
     todoRemoteKnown,
     todoRemoteBridge,
   ]);
-  const todoList = useTodoList(
-    todoListSource.client,
-    todoListSource.remote ? undefined : machineChanges.todos,
-    {
+  // Where the to-dos, the notes and the prompts are read: one host keeps them all.
+  const todoListRevision = todoListSource.remote ? undefined : machineChanges.todos;
+  const todoListPlace = useMemo(
+    () => ({
       key: todoListChoiceKey,
-      active: todoListActive,
       unpaired: todoListChoice?.kind === "other-host" && !todoRemoteKnown,
       ...(todoListSource.waitForChange === undefined
         ? {}
@@ -4630,7 +4649,19 @@ function LaunchedShell(
       ...(todoListSource.unreachable === undefined
         ? {}
         : { unreachable: todoListSource.unreachable }),
-    },
+    }),
+    [todoListChoiceKey, todoListChoice, todoRemoteKnown, todoListSource],
+  );
+  const todoList = useTodoList(todoListSource.client, todoListRevision, {
+    ...todoListPlace,
+    active: todoListActive,
+  });
+  const savedNotesPlace = useMemo(
+    () => ({
+      ...todoListPlace,
+      outdated: notesNeedNewerHost(todoListOtherHostName ?? "this computer"),
+    }),
+    [todoListOtherHostName, todoListPlace],
   );
   // This host's own id names its Projects and threads in a to-do, wherever
   // the list lives.
@@ -4760,19 +4791,20 @@ function LaunchedShell(
       remoteTodoData.threadRows,
     ],
   );
-  const todosPage: TodosPageProps = {
+  const otherTodoProjects = remoteTodoProjects.map((destination) => ({
+    hostId: destination.hostId,
+    hostName: destination.hostName,
+    projectId: String(destination.project.id),
+    name: destination.project.name,
+  }));
+  const todosView: TodosPageProps["todos"] = {
     list: todoList,
     listKey: todoListChoiceKey,
     ...(todoThisHostId === undefined ? {} : { thisHostId: todoThisHostId }),
     readOnly: todoListReadOnly,
     projects: todoProjects,
     start: {
-      otherProjects: remoteTodoProjects.map((destination) => ({
-        hostId: destination.hostId,
-        hostName: destination.hostName,
-        projectId: String(destination.project.id),
-        name: destination.project.name,
-      })),
+      otherProjects: otherTodoProjects,
       threadStates: todoThreadRows,
       onStart: (todo, target) => void startTodo(todo, target),
       onOpenThread: (link, title) => void openTodoThread(link, title),
@@ -4782,6 +4814,21 @@ function LaunchedShell(
         if (started !== undefined) void recordTodoLink(todoId, started);
       },
     },
+  };
+  const todosPage: TodosPageProps = {
+    todos: todosView,
+    notes: {
+      listKey: todoListChoiceKey,
+      source: todoListSource,
+      ...(todoThisHostId === undefined ? {} : { thisHostId: todoThisHostId }),
+      projects: todoProjects,
+      otherProjects: otherTodoProjects,
+      onStart: (note, target) => void startNote(note, target),
+    },
+    view: todosPageView,
+    onViewChange: setTodosPageView,
+    begin: noteAsked,
+    onBegun: noteBegun,
   };
   const inboxAttentionItems = useMemo(
     () =>
@@ -11022,6 +11069,12 @@ function LaunchedShell(
     setTodosOpen(true);
   }
 
+  function openTodosView(view: TodosPageView, begin = false) {
+    setTodosPageView(view);
+    setNoteAsked(begin);
+    openTodos();
+  }
+
   /**
    * Start: the ordinary new-thread draft for the chosen Project (its type is
    * the mode) or Chat, with the to-do's title and notes as the prompt. Nothing
@@ -11039,6 +11092,33 @@ function LaunchedShell(
       setRemoteTodo({ hostId: destination.hostId, destination, todo, todoListHostId: listHostId });
       return;
     }
+    const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
+    await openDraftWith(seed, target, {
+      todoId: String(todo.id),
+      title: todo.title,
+      listHostId,
+    });
+  }
+
+  /** The same draft from a note or a prompt, which a thread keeps no link to. */
+  async function startNote(note: NoteToUse, target: TodoStartTarget): Promise<void> {
+    if (target.kind === "project" && target.hostId !== undefined) {
+      const destination = remoteTodoProjects.find(
+        (candidate) =>
+          candidate.hostId === target.hostId && String(candidate.project.id) === target.projectId,
+      );
+      if (destination !== undefined)
+        setRemoteTodo({ hostId: destination.hostId, destination, note });
+      return;
+    }
+    await openDraftWith(note.text, target);
+  }
+
+  async function openDraftWith(
+    seed: string,
+    target: TodoStartTarget,
+    source?: Pick<TodoStartInProgress, "todoId" | "title" | "listHostId">,
+  ): Promise<void> {
     const project =
       target.kind === THREAD_ROUTE.text
         ? undefined
@@ -11060,16 +11140,17 @@ function LaunchedShell(
     if (mode === THREAD_ROUTE.checkout) aimDraftAtThisComputer();
     setDraftError(undefined, mode);
     setDraftPendingMessage(undefined, mode);
-    const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
     setPendingDraftPrompt(seed);
-    setTodoStart({
-      todoId: String(todo.id),
-      title: todo.title,
-      listHostId,
-      mode,
-      seed,
-      ...(project === undefined ? {} : { projectId: String(project.id) }),
-    });
+    setTodoStart(
+      source === undefined
+        ? undefined
+        : {
+            ...source,
+            mode,
+            seed,
+            ...(project === undefined ? {} : { projectId: String(project.id) }),
+          },
+    );
     // A Chat start files the thread in no Project, so the draft must not keep
     // the Project the last folderless draft chose; any other start names its own.
     setDraftProjectSelection(({ [mode]: _previous, ...rest }) =>
@@ -12801,7 +12882,9 @@ function LaunchedShell(
     destinations: [
       { id: "home", label: "Home", onOpen: openHome },
       { id: "inbox", label: "Inbox", onOpen: openInbox },
-      { id: "todos", label: "To-dos", onOpen: openTodos },
+      { id: "todos", label: "To-dos", onOpen: () => openTodosView("todos") },
+      { id: "notes", label: "Notes", onOpen: () => openTodosView("note") },
+      { id: "prompts", label: "Prompts", onOpen: () => openTodosView("prompt") },
       ...pluginPlaces([
         ["thread-board", "Board", openThreadBoard],
         ["pull-requests", "Pull requests", openPullRequests],
@@ -12895,6 +12978,8 @@ function LaunchedShell(
         }),
     onOpenReview: openReview,
     onNewTodo: openTodoQuickAdd,
+    onNewNote: () => openTodosView("note", true),
+    onNewPrompt: () => openTodosView("prompt", true),
     ...(projectCreateGithub === undefined
       ? {}
       : {
@@ -14544,8 +14629,11 @@ function LaunchedShell(
                                     }
                                     settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                                   >
-                                    <TodoListHostSettingsContext.Provider
-                                      value={todoListHostSettings}
+                                    <PersonalListProvider
+                                      client={todoListSource.noteClient}
+                                      place={savedNotesPlace}
+                                      revision={todoListRevision}
+                                      settings={todoListHostSettings}
                                     >
                                       <OctantCommandProvider
                                         threads={paletteThreads}
@@ -14573,11 +14661,17 @@ function LaunchedShell(
                                                 >
                                                   <Suspense
                                                     fallback={
-                                                      <SurfaceLoading label="Opening to-do" />
+                                                      <SurfaceLoading
+                                                        label={
+                                                          remoteTodo.note === undefined
+                                                            ? "Opening to-do"
+                                                            : "Opening thread"
+                                                        }
+                                                      />
                                                     }
                                                   >
                                                     <RemoteTodoDraft
-                                                      key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.thread?.threadId}`}
+                                                      key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.note?.id ?? remoteTodo.thread?.threadId}`}
                                                       bridge={remoteTodoSlot.bridge}
                                                       hostId={remoteTodo.hostId}
                                                       ownerWindowId={props.launch.windowId}
@@ -14593,6 +14687,9 @@ function LaunchedShell(
                                                       {...(remoteTodo.todo === undefined
                                                         ? {}
                                                         : { todo: remoteTodo.todo })}
+                                                      {...(remoteTodo.note === undefined
+                                                        ? {}
+                                                        : { text: remoteTodo.note })}
                                                       {...(remoteTodo.todoListHostId === undefined
                                                         ? {}
                                                         : {
@@ -15027,7 +15124,7 @@ function LaunchedShell(
                                           </NeedsYouProvider>
                                         </WorkflowRunsContext.Provider>
                                       </OctantCommandProvider>
-                                    </TodoListHostSettingsContext.Provider>
+                                    </PersonalListProvider>
                                   </SpeechCapabilityProvider>
                                 </ThreadActivityRevisionsProvider>
                               </CanvasChoiceAnswersChangeRevisionContext.Provider>

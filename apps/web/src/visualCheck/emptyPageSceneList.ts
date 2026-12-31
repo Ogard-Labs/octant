@@ -10,4 +10,5 @@ export const EMPTY_PAGE_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "agents-empty", waitFor: ".surface-empty" },
   { id: "archive-empty", waitFor: ".surface-empty" },
   { id: "pull-requests-empty", waitFor: ".surface-empty" },
+  { id: "notes-empty", waitFor: ".surface-empty" },
 ];

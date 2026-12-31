@@ -9,7 +9,8 @@ export type SavedNotesRead =
   | { readonly status: "failed"; readonly message: string; readonly view?: SavedNoteListView };
 
 export type SavedNoteChangeOutcome =
-  | { readonly status: "saved" }
+  /** With the list as the host now has it, which may hold other words than were sent. */
+  | { readonly status: "saved"; readonly view?: SavedNoteListView | undefined }
   | { readonly status: "refused"; readonly refusal: TodoRefused }
   | { readonly status: "failed"; readonly message: string };
 

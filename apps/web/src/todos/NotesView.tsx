@@ -1,0 +1,610 @@
+import { shortAge } from "@octant/domain/short-age";
+import type { StableHostId } from "@octant/contracts/remote-access";
+import {
+  decodeSavedNoteCommand,
+  type SavedNote,
+  type SavedNoteCommand,
+  type SavedNoteKind,
+} from "@octant/contracts/saved-notes";
+import type { TodoProjectLink } from "@octant/contracts/todos";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { useNarrowerThan } from "../lib/useElementWidth";
+import { useMinuteTick } from "../polling/useMinuteTick";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantInput } from "../ui/base/OctantInput";
+import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
+import { Search } from "../ui/icons";
+import { NoteEditor } from "./NoteEditor";
+import { NoteProjects, NoteTags } from "./NotePlaces";
+import { PlacesFilterMenu } from "./PlacesFilterMenu";
+import { mostRecentRow, noteRows, searchNotes, wordsToUse, type NoteRow } from "./savedNoteModel";
+import { noteDraftsFor, type HeldNote, type NoteDrafts } from "./noteDrafts";
+import { useSavedNotes, type SavedNotes } from "./savedNotes";
+import { StartControl, type StartProject } from "./StartControl";
+import {
+  DEFAULT_TODO_FILTER,
+  inPlaces,
+  tagsInList,
+  todoListIsReadOnly,
+  todoProjectChoices,
+  type TodoProjectSource,
+} from "./todoListModel";
+import type { TodoStartTarget } from "./todoThreadModel";
+import "../styles/todos.css";
+
+/** A note or prompt on its way into a new thread's message box. */
+export interface NoteToUse {
+  readonly id: string;
+  readonly title: string;
+  readonly text: string;
+}
+
+export interface NotesPageProps {
+  /** Names the list host; what is not saved yet is kept per list host, never shared. */
+  readonly listKey: string;
+  /** Whether the list lives on another computer, and why it cannot be reached. */
+  readonly source: { readonly remote: boolean; readonly unreachable?: string };
+  /** This host's own id, which names its Projects; defaults to the list's host. */
+  readonly thisHostId?: StableHostId;
+  readonly projects: ReadonlyArray<TodoProjectSource>;
+  readonly otherProjects?: ReadonlyArray<StartProject>;
+  /** Absent where this window cannot start threads. */
+  readonly onStart?: (note: NoteToUse, target: TodoStartTarget) => void;
+}
+
+interface KindWords {
+  readonly title: string;
+  readonly make: string;
+  readonly search: string;
+  readonly reading: string;
+  readonly none: string;
+  readonly noneDetail: string;
+  readonly noMatch: string;
+  readonly back: string;
+  readonly start: string;
+}
+
+const WORDS: Record<SavedNoteKind, KindWords> = {
+  note: {
+    title: "Notes",
+    make: "New note",
+    search: "Search notes",
+    reading: "Reading your notes…",
+    none: "No notes yet",
+    noneDetail: "Keep a text here, and Start puts it in a new message.",
+    noMatch: "No note matches.",
+    back: "Back to notes",
+    start: "Start",
+  },
+  prompt: {
+    title: "Prompts",
+    make: "New prompt",
+    search: "Search prompts",
+    reading: "Reading your prompts…",
+    none: "No prompts yet",
+    noneDetail: "Keep a text you send often. Type / in any message to pick it.",
+    noMatch: "No prompt matches.",
+    back: "Back to prompts",
+    start: "Use",
+  },
+};
+
+/** Under this the list and the open one take turns. */
+const BOTH_FROM = 720;
+
+const NO_NOTES: ReadonlyArray<SavedNote> = [];
+const UNAVAILABLE: SavedNotes = {
+  read: { status: "failed", message: "Notes and prompts are not available." },
+  change: async () => ({ status: "failed", message: "Notes and prompts are not available." }),
+};
+
+const rowId = (id: string) => `note-row-${id}`;
+
+/** Notes, or prompts: the list beside the open one (docs/design/todos.md). */
+export function NotesView(
+  props: NotesPageProps & {
+    readonly kind: SavedNoteKind;
+    /** The switch to the page's other views. */
+    readonly views: ReactNode;
+    /** New was asked for from elsewhere in the window. */
+    readonly begin: boolean;
+    readonly onBegun: () => void;
+  },
+) {
+  const { kind, onBegun, source } = props;
+  const words = WORDS[kind];
+  const { read, change } = useSavedNotes(true) ?? UNAVAILABLE;
+  const view = read.status === "loading" ? undefined : read.view;
+  const notes = view?.notes ?? NO_NOTES;
+  const readOnly = todoListIsReadOnly(source, read.status);
+  const canSend = view !== undefined && !readOnly;
+  const drafts = noteDraftsFor(props.listKey);
+  const held = useSyncExternalStore(drafts.subscribe, drafts.held);
+  useLayoutEffect(() => drafts.connect(change, canSend), [drafts, change, canSend]);
+  useLayoutEffect(() => {
+    if (view !== undefined) drafts.reconcile(view);
+  }, [drafts, view]);
+
+  const body = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowerThan(body, BOTH_FROM);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState(DEFAULT_TODO_FILTER);
+  const rows = useMemo(() => noteRows(kind, notes, held), [kind, notes, held]);
+  const found = useMemo(() => searchNotes(search, notes, held), [search, notes, held]);
+  const shown = useMemo(
+    () => rows.filter((row) => (found?.has(row.id) ?? true) && inPlaces(row, filter)),
+    [rows, found, filter],
+  );
+
+  // The page opens on the most recent one. Only one the person chose takes the
+  // list's place where there is room for one of them.
+  const [chosen, setChosen] = useState<{ readonly id: string; readonly byPerson: boolean }>();
+  const recent = mostRecentRow(rows);
+  const chosenRow = rows.find((row) => row.id === chosen?.id);
+  if (chosenRow === undefined && recent !== undefined && (view !== undefined || held.size > 0))
+    setChosen({ id: recent.id, byPerson: false });
+  const alone = narrow && chosen?.byPerson === true && chosenRow !== undefined;
+  const open = narrow && !alone ? undefined : chosenRow;
+  const openId = open?.id;
+
+  // Going anywhere else saves what was written: another row, view or page.
+  useEffect(() => {
+    if (openId === undefined) return undefined;
+    const rest = () => drafts.settle(openId);
+    globalThis.addEventListener("blur", rest);
+    globalThis.addEventListener("pagehide", rest);
+    return () => {
+      globalThis.removeEventListener("blur", rest);
+      globalThis.removeEventListener("pagehide", rest);
+      drafts.leave(openId);
+    };
+  }, [drafts, openId]);
+
+  const title = useRef<HTMLInputElement>(null);
+  const text = useRef<HTMLTextAreaElement>(null);
+  const page = useRef<HTMLElement>(null);
+  /** Where the focus goes once what was asked for is drawn. */
+  const [focus, setFocus] = useState<{
+    readonly on: "title" | "text" | "page" | "row";
+    readonly id: string;
+  }>();
+  useLayoutEffect(() => {
+    if (focus === undefined) return;
+    const { on, id } = focus;
+    if (on === "row") document.getElementById(rowId(id))?.focus();
+    else (on === "title" ? title : on === "text" ? text : page).current?.focus();
+  }, [focus]);
+
+  const [problem, setProblem] = useState<{ readonly id: string; readonly message: string }>();
+  const [deleting, setDeleting] = useState<NoteRow>();
+
+  const send = async (id: string, command: SavedNoteCommand): Promise<boolean> => {
+    const outcome = await change(command);
+    const message =
+      outcome.status === "saved"
+        ? undefined
+        : outcome.status === "refused"
+          ? outcome.refusal.message
+          : outcome.message;
+    setProblem(message === undefined ? undefined : { id, message });
+    return message === undefined;
+  };
+
+  const choose = useCallback((id: string) => {
+    setProblem(undefined);
+    setChosen({ id, byPerson: true });
+  }, []);
+
+  const begin = useCallback(() => {
+    // What narrows the list would hide the one now being written.
+    setSearch("");
+    setFilter(DEFAULT_TODO_FILTER);
+    const id = drafts.begin(kind);
+    choose(id);
+    setFocus({ on: "title", id });
+  }, [choose, drafts, kind]);
+
+  const asked = props.begin;
+  const settled = read.status !== "loading";
+  const canBegin = view !== undefined;
+  useEffect(() => {
+    if (!asked || !settled) return;
+    if (canBegin) begin();
+    onBegun();
+  }, [asked, begin, canBegin, onBegun, settled]);
+
+  const backToList = () => {
+    if (chosen === undefined) return;
+    setChosen({ ...chosen, byPerson: false });
+    setFocus({ on: "row", id: chosen.id });
+  };
+
+  /** The one beside it takes its place, so the hands stay where they were. */
+  const moveOff = (id: string) => {
+    const at = shown.findIndex((row) => row.id === id);
+    const next = shown[at + 1] ?? shown[at - 1];
+    if (next === undefined) return;
+    setChosen({ id: next.id, byPerson: false });
+    setFocus({ on: "row", id: next.id });
+  };
+
+  const askDelete = (row: NoteRow) => {
+    const note = notes.find((each) => String(each.id) === row.id);
+    if (note !== undefined && !canSend) return;
+    if (note === undefined && row.words === "" && drafts.held().get(row.id)?.draft.title === "") {
+      moveOff(row.id);
+      drafts.drop(row.id);
+      return;
+    }
+    setDeleting(row);
+  };
+
+  const remove = async (row: NoteRow) => {
+    const now = drafts.held().get(row.id);
+    const note = notes.find((each) => String(each.id) === row.id);
+    moveOff(row.id);
+    drafts.drop(row.id);
+    // One whose first save is still out is on the host by the time this arrives.
+    if (note === undefined && now?.saving !== true) return;
+    const gone = await send(
+      row.id,
+      decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: row.id }),
+    );
+    if (gone) return;
+    // Still there: what was being written in it is, too.
+    if (now !== undefined && !now.kept) drafts.write(row.id, now.draft, note);
+    setChosen({ id: row.id, byPerson: true });
+  };
+
+  const onRowKey = (event: KeyboardEvent<HTMLElement>) => {
+    const id = (event.target as HTMLElement).id;
+    const row = shown.find((each) => rowId(each.id) === id);
+    if (row === undefined) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      choose(row.id);
+      setFocus({ on: "text", id: row.id });
+    } else if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      askDelete(row);
+    }
+  };
+
+  const localHostId = props.thisHostId ?? view?.hostId;
+  const choices = useMemo(
+    () => todoProjectChoices(localHostId, props.projects),
+    [localHostId, props.projects],
+  );
+  const known = useMemo(() => tagsInList(notes), [notes]);
+  const tags = useMemo(() => tagsInList(rows), [rows]);
+  const saved = useMemo(() => notes.filter((note) => note.kind === kind).length, [notes, kind]);
+  const nothing = rows.length === 0;
+  const press = useCallback(
+    (id: string) => {
+      choose(id);
+      if (narrow) setFocus({ on: "page", id });
+    },
+    [choose, narrow],
+  );
+
+  const newButton =
+    view === undefined || nothing ? null : (
+      <OctantButton className="notes-page__new" onClick={begin} type="button" variant="secondary">
+        {words.make}
+      </OctantButton>
+    );
+
+  return (
+    <Surface
+      ariaLabel={words.title}
+      bodyRef={body}
+      className="notes-page"
+      header={
+        <SurfaceHeader
+          title={words.title}
+          {...(alone ? { onBack: backToList, backLabel: words.back } : {})}
+          {...(alone || saved === 0 ? {} : { detail: `${String(saved)} saved` })}
+          {...(newButton === null ? {} : { actions: newButton })}
+        />
+      }
+      measure="wide"
+    >
+      <SurfaceTools label={`${words.title} controls`}>
+        {nothing || alone ? null : (
+          <>
+            <label className="surface-toolbar__search">
+              <span className="sr-only">{words.search}</span>
+              <Search aria-hidden="true" size={16} />
+              <OctantInput
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  const [first] = shown;
+                  if (event.key !== "ArrowDown" || first === undefined) return;
+                  event.preventDefault();
+                  setFocus({ on: "row", id: first.id });
+                }}
+                placeholder={words.search}
+                type="search"
+                value={search}
+              />
+            </label>
+            <PlacesFilterMenu
+              choices={choices}
+              filter={filter}
+              onChange={(places) => setFilter({ ...filter, ...places })}
+              onReset={() => setFilter(DEFAULT_TODO_FILTER)}
+              tags={tags}
+            />
+          </>
+        )}
+        {props.views}
+      </SurfaceTools>
+      {nothing ? (
+        read.status === "loading" ? (
+          <p className="oct-row-detail todos-page__note notes-page__reading" role="status">
+            {words.reading}
+          </p>
+        ) : (
+          <div className="surface-page-empty">
+            {read.status === "failed" ? (
+              <OctantEmpty layout="line" title={read.message} />
+            ) : (
+              <OctantEmpty
+                action={
+                  <OctantButton onClick={begin} type="button" variant="secondary">
+                    {words.make}
+                  </OctantButton>
+                }
+                detail={words.noneDetail}
+                layout="line"
+                title={words.none}
+              />
+            )}
+          </div>
+        )
+      ) : (
+        <div className="notes-split" data-alone={alone ? "true" : undefined}>
+          {alone ? null : (
+            <div
+              className="notes-split__list oct-under-bar"
+              // Moving through the list opens what it moves to, where both have room.
+              onFocus={(event) => {
+                if (narrow) return;
+                const row = shown.find((each) => rowId(each.id) === event.target.id);
+                if (row !== undefined && row.id !== openId) choose(row.id);
+              }}
+            >
+              {read.status === "failed" ? (
+                <p className="oct-row-detail todos-page__note" role="status">
+                  {view === undefined
+                    ? read.message
+                    : `${read.message} The list below is the last one read.`}
+                </p>
+              ) : null}
+              {shown.length === 0 ? (
+                <p className="oct-row-detail todos-page__note" role="status">
+                  {words.noMatch}
+                </p>
+              ) : (
+                <NoteList
+                  label={words.title}
+                  onKeyDown={onRowKey}
+                  onPress={press}
+                  open={narrow ? undefined : openId}
+                  rows={shown}
+                />
+              )}
+            </div>
+          )}
+          {open === undefined ? null : (
+            <OpenNote
+              askDelete={() => askDelete(open)}
+              canSend={canSend}
+              choices={choices}
+              held={held.get(open.id)}
+              hostId={localHostId}
+              key={open.id}
+              kind={kind}
+              known={known}
+              note={notes.find((note) => String(note.id) === open.id)}
+              onChosen={choose}
+              onStart={props.onStart}
+              otherProjects={props.otherProjects}
+              pageRef={page}
+              problem={problem?.id === open.id ? problem.message : undefined}
+              projects={props.projects}
+              row={open}
+              send={send}
+              startWord={words.start}
+              drafts={drafts}
+              textRef={text}
+              titleRef={title}
+            />
+          )}
+        </div>
+      )}
+      {deleting === undefined ? null : (
+        <OctantConfirmDialog
+          confirmLabel={`Delete ${kind}`}
+          destructive
+          onCancel={() => setDeleting(undefined)}
+          onConfirm={() => {
+            setDeleting(undefined);
+            void remove(deleting);
+          }}
+          title={`Delete this ${kind}?`}
+        >
+          “{deleting.title}” is removed from every device.
+        </OctantConfirmDialog>
+      )}
+    </Surface>
+  );
+}
+
+/** The rows, each two lines: its title, then its age and first words. */
+const NoteList = memo(function NoteList(props: {
+  readonly label: string;
+  readonly rows: ReadonlyArray<NoteRow>;
+  readonly open: string | undefined;
+  readonly onPress: (id: string) => void;
+  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}) {
+  const now = useMinuteTick().getTime();
+  return (
+    <OctantListbox
+      aria-label={props.label}
+      className="note-list"
+      loop={false}
+      navigation="roving"
+      onKeyDown={props.onKeyDown}
+    >
+      {props.rows.map((row) => (
+        <NoteListRow
+          age={shortAge(row.changedAt, now) ?? ""}
+          key={row.id}
+          onPress={props.onPress}
+          open={row.id === props.open}
+          row={row}
+        />
+      ))}
+    </OctantListbox>
+  );
+});
+
+const NoteListRow = memo(function NoteListRow(props: {
+  readonly row: NoteRow;
+  readonly age: string;
+  readonly open: boolean;
+  readonly onPress: (id: string) => void;
+}) {
+  const { row } = props;
+  return (
+    <OctantListboxOption
+      className="note-list__row"
+      id={rowId(row.id)}
+      onClick={() => props.onPress(row.id)}
+      selected={props.open}
+    >
+      <span className="note-list__title">{row.title}</span>
+      <span className="note-list__line">
+        <span className="note-list__age">{row.unsaved ? "Not saved yet" : props.age}</span>
+        {row.words === "" ? null : <span className="note-list__words">{row.words}</span>}
+      </span>
+    </OctantListboxOption>
+  );
+});
+
+/** What the open one shows and where each change to it goes. */
+function OpenNote(props: {
+  readonly kind: SavedNoteKind;
+  readonly row: NoteRow;
+  readonly note: SavedNote | undefined;
+  readonly held: HeldNote | undefined;
+  readonly drafts: NoteDrafts;
+  readonly canSend: boolean;
+  readonly problem: string | undefined;
+  readonly choices: Parameters<typeof NoteProjects>[0]["choices"];
+  readonly projects: ReadonlyArray<TodoProjectSource>;
+  readonly otherProjects: ReadonlyArray<StartProject> | undefined;
+  readonly hostId: StableHostId | undefined;
+  readonly known: ReadonlyArray<string>;
+  readonly startWord: string;
+  readonly onStart: NotesPageProps["onStart"];
+  readonly onChosen: (id: string) => void;
+  readonly send: (id: string, command: SavedNoteCommand) => Promise<boolean>;
+  readonly askDelete: () => void;
+  readonly pageRef: Parameters<typeof NoteEditor>[0]["pageRef"];
+  readonly titleRef: Parameters<typeof NoteEditor>[0]["titleRef"];
+  readonly textRef: Parameters<typeof NoteEditor>[0]["textRef"];
+}) {
+  const { canSend, drafts, held, hostId, kind, note, onStart, row, send } = props;
+  const words = held?.draft ?? note ?? { title: "", text: "" };
+  // One the list has is placed on its host at once; a new one takes its places along.
+  const place = (places: {
+    readonly projects?: ReadonlyArray<TodoProjectLink>;
+    readonly tags?: ReadonlyArray<string>;
+  }) => {
+    if (note === undefined) return drafts.place(row.id, places);
+    const noteId = row.id;
+    const { projects, tags } = places;
+    if (projects !== undefined)
+      void send(
+        noteId,
+        decodeSavedNoteCommand({ kind: "set-saved-note-projects", noteId, projects }),
+      );
+    if (tags !== undefined)
+      void send(noteId, decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags }));
+  };
+  const placeable = note === undefined || canSend;
+  const uses = wordsToUse(kind, words);
+  return (
+    <NoteEditor
+      held={held}
+      kind={kind}
+      // With no way to save, a text nobody is writing in stays as it was read.
+      locked={!canSend && held === undefined}
+      onDelete={props.askDelete}
+      onKeepMine={() => props.onChosen(drafts.keepMine(row.id))}
+      onShowTheirs={() => drafts.drop(row.id)}
+      onTryAgain={() => void drafts.save(row.id)}
+      onWrite={(next) => {
+        props.onChosen(row.id);
+        drafts.write(row.id, next, note);
+      }}
+      pageRef={props.pageRef}
+      places={
+        hostId === undefined ? null : (
+          <>
+            <NoteProjects
+              choices={props.choices}
+              hostId={hostId}
+              links={row.projects}
+              onChange={placeable ? (projects) => place({ projects }) : undefined}
+              projects={props.projects}
+            />
+            <NoteTags
+              known={props.known}
+              onChange={placeable ? (tags) => place({ tags }) : undefined}
+              tags={row.tags}
+            />
+          </>
+        )
+      }
+      problem={props.problem}
+      row={row}
+      start={
+        onStart === undefined || hostId === undefined ? null : (
+          <StartControl
+            disabled={uses.trim() === ""}
+            hostId={hostId}
+            links={row.projects}
+            name={row.title}
+            onStart={(target) => onStart({ id: row.id, title: row.title, text: uses }, target)}
+            otherProjects={props.otherProjects}
+            projects={props.projects}
+            variant={kind === "prompt" ? "default" : "secondary"}
+            verb={props.startWord}
+            words={props.startWord}
+          />
+        )
+      }
+      textRef={props.textRef}
+      titleRef={props.titleRef}
+      words={words}
+    />
+  );
+}
