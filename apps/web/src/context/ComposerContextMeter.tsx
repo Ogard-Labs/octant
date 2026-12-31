@@ -38,7 +38,7 @@ import {
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
 import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
-import { useComposerPopupOffset } from "../composer/composerPopupOffset";
+import { composerPopupOffset } from "../composer/composerPopupOffset";
 import { displayModelName } from "../providers/providerModelLabel";
 import { DotMeter } from "../ui/DotMeter";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -133,7 +133,6 @@ export function ComposerContextMeter() {
   const { snapshot, fallback, limitsTitle } = useAccountPlan(scope);
   const [open, setOpen] = useState(false);
   const meterElement = useRef<HTMLDivElement>(null);
-  const composerOffset = useComposerPopupOffset(open, meterElement);
   const [inspecting, setInspecting] = useState(false);
   // The executor the confirm names is the one the host offered when the
   // person asked; a later answer does not rewrite a dialog they are reading.
@@ -313,8 +312,9 @@ export function ComposerContextMeter() {
         open={open}
         returnFocus={home}
         side="top"
-        // 8px above the composer's top edge, clear of the prompt.
-        sideOffset={composerOffset}
+        sideOffset={({ positioner }) =>
+          composerPopupOffset(meterElement.current?.querySelector("button"), positioner.height)
+        }
         title={panelTitle}
         // The ring alone, in every thread: the share is in its name and its
         // tooltip. A "0%" beside the ring in some threads and none in others

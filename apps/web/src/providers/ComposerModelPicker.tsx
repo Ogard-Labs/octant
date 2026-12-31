@@ -1,7 +1,7 @@
 import { useProjectModels, type ProjectPickerScope } from "./useProjectModels";
 import { useThreadControlNavigation } from "../composer/threadControlNavigation";
 import { useComposerControl } from "../composer/composerControl";
-import { COMPOSER_POPUP_GAP } from "../composer/composerPopupOffset";
+import { composerBoxOffset } from "../composer/composerPopupOffset";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import type {
   ProviderInstanceId,
@@ -231,7 +231,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const pickerElement = useRef<HTMLDivElement>(null);
   const menuElement = useRef<HTMLDivElement>(null);
   // In a composer the menu lines up with the message box, as wide as it and
-  // 8px clear of it; anywhere else it stands by its button.
+  // clear of it and its cards; anywhere else it stands by its button.
   const [overBox, setOverBox] = useState(false);
   useLayoutEffect(() => {
     if (open) setOverBox(composerBox(pickerElement.current) !== null);
@@ -1489,7 +1489,14 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         popupRef={menuElement}
         popupStyle={{ "--picker-rows": frame.current.rows } as CSSProperties}
         side={props.menuSide ?? "top"}
-        sideOffset={overBox ? COMPOSER_POPUP_GAP : 4}
+        sideOffset={({ positioner, side }) =>
+          overBox
+            ? composerBoxOffset(
+                side === "top" ? composerBox(pickerElement.current) : null,
+                positioner.height,
+              )
+            : 4
+        }
         title={agentsList ? AGENTS_LIST_TITLE : "Choose provider and model"}
         trigger={
           <>

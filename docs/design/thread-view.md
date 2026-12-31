@@ -465,7 +465,9 @@ cannot open in Octant's Browser, the warning says the link went to the
 external browser and offers **Open in browser** again. The composer's strip keeps
 its height while the checkout is unread or unavailable: the branch is left out
 until the host has read it, and never guessed. The access menu holds the optional provider
-approval-review choice and starting-profile detail.
+approval-review choice and starting-profile detail. A popup from the strip opens over the
+cards joined to the box, so that what they ask can still be read. Where the window has no
+room for it there, it opens straight over the box.
 
 ## Reply detail
 
@@ -1980,11 +1982,11 @@ On the [phone](mobile-maturity.md), the accounts and the models share a
 native sheet. Work and Code use an explicit Apply for a supported
 change inside a thread. Access remains a separate control.
 
-On desktop, the picker is one popup in three columns with a hairline between them.
-At the left, Favorites and Recent, then each provider by its logo and name, and **Add provider** at the foot.
+On desktop, the picker is one popup in three columns. The two beside the models stand back a step in tone, and a
+line parts them only where more contrast is asked for. At the left, Favorites and Recent, then each provider by its logo and name, and **Add provider** at the foot.
 In the middle, a search and the models of the open account.
-At the right, the chosen model's settings. In a message box the popup is as wide as the box and stands over it,
-and elsewhere it stands beside its button. Where the popup is narrow, the providers fold to their logos first, and
+At the right, the chosen model's settings. In a message box the popup is as wide as the box and stands over it
+and its cards, and elsewhere it stands beside its button. Where the popup is narrow, the providers fold to their logos first, and
 then the settings move under the models. Each account's name tells it apart, so two accounts of one provider
 differ by name, and an account's chosen colour is an identity mark and never a state. An account whose plan is
 running out says so beside its name, in the colour of what waits: how much is left of the window

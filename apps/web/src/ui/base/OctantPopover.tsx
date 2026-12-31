@@ -68,7 +68,8 @@ export interface OctantPopoverProps {
    * that opens a list of its own, like a submenu.
    */
   readonly side?: "top" | "bottom" | "inline-end";
-  readonly sideOffset?: number;
+  /** A distance, or how to find it from the popup's own height once that is known. */
+  readonly sideOffset?: ComponentProps<typeof PopoverPositioner>["sideOffset"];
   /**
    * Accessible name for the popup, rendered as an own sr-only heading. Omit
    * it and pass `titledBy` instead when the content already renders its own

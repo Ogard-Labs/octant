@@ -466,10 +466,12 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
             collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
             {...(popupArea === undefined ? {} : { collisionBoundary: popupArea })}
             side={popupMenuSide}
-            // Above a thread's composer it stands 8px clear of the composer's
-            // top edge; from the button it hid the composer's top 42px.
-            sideOffset={() =>
-              popupMenuSide === "top" ? composerPopupOffset(popupTrigger.current) : 4
+            // Above a thread's composer it stands clear of the box and its
+            // cards; from the button it hid the composer's top 42px.
+            sideOffset={({ positioner }) =>
+              popupMenuSide === "top"
+                ? composerPopupOffset(popupTrigger.current, positioner.height)
+                : 4
             }
           >
             <OctantMenuPopup

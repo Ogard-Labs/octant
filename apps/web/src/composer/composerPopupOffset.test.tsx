@@ -1,6 +1,6 @@
 // A DOM test without JSX: the .tsx name puts it in the jsdom project.
 import { afterEach, describe, expect, it } from "vitest";
-import { composerPopupOffset } from "./composerPopupOffset";
+import { composerBoxOffset, composerPopupOffset } from "./composerPopupOffset";
 
 function place(element: Element, top: number, height: number): void {
   element.getBoundingClientRect = () =>
@@ -36,7 +36,28 @@ describe("composerPopupOffset", () => {
     place(surface, window.innerHeight - 90, 82);
     place(button, window.innerHeight - 40, 28);
 
-    expect(composerPopupOffset(button)).toBe(50 + 8);
+    expect(composerPopupOffset(button, 300)).toBe(50 + 8);
+  });
+
+  it("opens over the cards joined to the box, and over the box alone where they leave no room", () => {
+    const { surface, button } = composerWithButton();
+    const asks = document.createElement("div");
+    asks.className = "ask-stack";
+    const composer = document.createElement("div");
+    composer.className = "composer thread-composer";
+    composer.append(surface);
+    document.body.append(asks, composer);
+    const top = window.innerHeight - 90;
+    place(surface, top, 82);
+    place(button, top + 50, 28);
+    place(composer, top - 34, 116);
+    place(asks, 0, 0);
+    expect(composerBoxOffset(surface, 300)).toBe(34 + 8);
+
+    place(asks, top - 234, 200);
+    expect(composerBoxOffset(surface, 300)).toBe(234 + 8);
+    expect(composerPopupOffset(button, 300)).toBe(50 + 234 + 8);
+    expect(composerBoxOffset(surface, top - 234 - 15)).toBe(8);
   });
 
   it("keeps 4px from a button outside a thread's composer", () => {
@@ -44,8 +65,8 @@ describe("composerPopupOffset", () => {
     document.body.append(button);
     place(button, window.innerHeight - 40, 28);
 
-    expect(composerPopupOffset(button)).toBe(4);
-    expect(composerPopupOffset(null)).toBe(4);
+    expect(composerPopupOffset(button, 300)).toBe(4);
+    expect(composerPopupOffset(null, 300)).toBe(4);
   });
 
   it("keeps 4px where the popup opens downward, as on a start screen", () => {
@@ -53,6 +74,6 @@ describe("composerPopupOffset", () => {
     place(surface, 100, 82);
     place(button, 150, 28);
 
-    expect(composerPopupOffset(button)).toBe(4);
+    expect(composerPopupOffset(button, 300)).toBe(4);
   });
 });
