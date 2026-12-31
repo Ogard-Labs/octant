@@ -14,15 +14,7 @@ import {
 } from "@octant/domain";
 import type { ThreadFinishedReceipt } from "@octant/contracts";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
-import {
-  Check,
-  ClipboardCheck,
-  Clock,
-  CornerUpLeft,
-  Minus,
-  X,
-  type IconComponent,
-} from "../ui/icons";
+import { Check, Clock, CornerUpLeft, Minus, X, type IconComponent } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedDiffFile } from "../checkout/unifiedDiff";
 import { useDiffDisplay } from "../checkout/diffDisplayMask";
@@ -534,7 +526,6 @@ export function ReviewPage(props: ReviewPageProps) {
           <div className="surface-page-empty">
             <OctantEmpty
               detail="Unread threads appear here when a turn pauses or ends, including turns that failed or reached a limit."
-              icon={<ClipboardCheck size={16} />}
               layout="line"
               title="No unread threads to review"
             />

@@ -530,7 +530,7 @@ export const StateNeedsYou = /* @__PURE__ */ makeIcon("state-needs-you", { 16: s
 export const StatePaused = /* @__PURE__ */ makeIcon("state-paused", { 16: statePaused16 });
 export const StateWaiting = /* @__PURE__ */ makeIcon("state-waiting", { 16: stateWaiting16 });
 export const StateWorking = /* @__PURE__ */ makeIcon("state-working", { 16: stateWorking16 });
-export const Stop = /* @__PURE__ */ makeIcon("stop", { 16: square16 }, { 16: squareFill16 });
+export const Stop = /* @__PURE__ */ makeIcon("stop", { 16: squareFill16 }, { 16: squareFill16 });
 export const Tablet = /* @__PURE__ */ makeIcon("tablet", { 16: tablet16 });
 // A person taking the page, the screen or the thread from an agent.
 export const TakeOver = /* @__PURE__ */ makeIcon("take-over", { 16: personCursor16 });

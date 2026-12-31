@@ -443,7 +443,6 @@ export default function ArtifactsModule(props: Props) {
             {opening}
             <OctantEmpty
               detail="This artifact could not be opened in the dock."
-              icon={<Compass size={16} />}
               layout="line"
               title="Artifact is unavailable"
             />
@@ -557,12 +556,7 @@ export default function ArtifactsModule(props: Props) {
             {createError}
           </OctantAlert>
         )}
-        <OctantEmpty
-          detail={state.message}
-          icon={<Compass size={16} />}
-          layout="line"
-          title="Artifacts are unavailable"
-        />
+        <OctantEmpty detail={state.message} layout="line" title="Artifacts are unavailable" />
       </div>
     );
   }

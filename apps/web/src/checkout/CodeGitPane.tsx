@@ -490,7 +490,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       {status.length === 0 ? (
         <OctantEmpty
           detail="The working folder matches the last commit."
-          icon={<GitBranch size={16} />}
           layout="line"
           title="Nothing to commit"
         />

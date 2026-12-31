@@ -339,7 +339,6 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         {selected === undefined ? (
           <OctantEmpty
             detail="This checkout names no test command to run."
-            icon={<FlaskConical aria-hidden="true" size={16} />}
             layout="line"
             title="No tests to run"
           />

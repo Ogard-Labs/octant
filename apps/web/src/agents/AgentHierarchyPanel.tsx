@@ -10,7 +10,6 @@ import { useMemo } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { Bot } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { AgentRunDependencyGraph, type SubagentProviderIdentity } from "./AgentRunDependencyGraph";
@@ -217,14 +216,9 @@ export function AgentHierarchyPanel(props: {
       {/* A coordinator with workers is not empty: saying "No subagents yet"
           above rows that count their subagents would contradict them. */}
       {model.empty === undefined || rows.length > 0 || workers.length > 0 ? null : (
-        // The shared state every pane with nothing to show uses: the mark, the
-        // line and one muted line, centred in a pane.
-        <OctantEmpty
-          detail={model.empty.detail}
-          icon={<Bot size={16} />}
-          layout="line"
-          title={model.empty.title}
-        />
+        // The shared state every pane with nothing to show uses: the line and
+        // one muted line, centred in a pane.
+        <OctantEmpty detail={model.empty.detail} layout="line" title={model.empty.title} />
       )}
 
       {props.observationsTruncated ? (

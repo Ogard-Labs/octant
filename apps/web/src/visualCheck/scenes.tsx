@@ -109,7 +109,6 @@ import { SidebarRail } from "../shell/SidebarRail";
 import { WindowControls } from "../shell/WindowControls";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
-import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { PAGE_RENDERERS } from "./pageScenes";

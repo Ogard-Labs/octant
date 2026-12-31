@@ -3454,7 +3454,8 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
     "name id"
     "capabilities capabilities"
     "reason reason";
-  gap: 2px 12px;
+  /* No gap between the lines: a row without the last two would stand 2px high. */
+  gap: 0 12px;
   width: 100%;
   min-width: 0;
   text-align: left;
