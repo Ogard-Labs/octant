@@ -44,6 +44,12 @@
   user-select: text;
 }
 
+/* The field for what should change stands whole under a shorter plan. */
+.provider-level-change__well:has(+ .provider-approval__decline-reason)
+  > .provider-level-change__plan {
+  max-height: 12rem;
+}
+
 /* Where a drawing would leave something out, the plan stands as it was written. */
 .provider-level-change__plan[data-as-written="true"] {
   font-family: var(--oct-font-mono);
