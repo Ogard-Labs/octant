@@ -26,7 +26,6 @@ import { OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
-import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { Search, Trash2 } from "../../ui/icons";
 import { HomeWidgetPreview } from "./HomeWidgetPreview";
 import "./home-arrange.css";
@@ -154,7 +153,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
       open
     >
       <OctantDialogHeader
-        description="Add what you want to see on Home. A widget shows once it has something in it."
+        description="A widget shows on Home once it has something in it."
         onClose={props.onClose}
         title="Widgets"
         titleId={titleId}
@@ -258,12 +257,18 @@ function YoursSection(props: {
   const titleId = useId();
   return (
     <div className="home-gallery__section">
-      <div className="home-gallery__section-head">
-        <h3 className="home-gallery__section-title" id={titleId}>
+      <div className="home-section__head">
+        <h3 className="home-section__name" id={titleId}>
           Yours
         </h3>
         {props.onStartMake === undefined || props.making ? null : (
-          <OctantButton onClick={props.onStartMake} type="button" variant="secondary">
+          <OctantButton
+            className="home-gallery__make"
+            onClick={props.onStartMake}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
             Make a widget
           </OctantButton>
         )}
@@ -297,15 +302,14 @@ function YoursSection(props: {
                   <span className="oct-meta home-gallery__summary">{summary}</span>
                 </span>
                 {props.placed.has(widget.id) ? (
-                  <OctantStatusChip className="home-gallery__placed" tone="neutral">
-                    On Home
-                  </OctantStatusChip>
+                  <span className="oct-meta home-gallery__placed">On Home</span>
                 ) : (
                   <OctantButton
                     aria-label={`Add ${widget.title}`}
                     className="home-gallery__add"
                     disabled={props.full || props.onAdd === undefined}
                     onClick={() => props.onAdd?.(widget)}
+                    size="sm"
                     type="button"
                     variant="secondary"
                   >
@@ -459,9 +463,11 @@ function GallerySection(props: {
   const titleId = useId();
   return (
     <div className="home-gallery__section">
-      <h3 className="home-gallery__section-title" id={titleId}>
-        Octant
-      </h3>
+      <div className="home-section__head">
+        <h3 className="home-section__name" id={titleId}>
+          Octant
+        </h3>
+      </div>
       {props.widgets.length === 0 ? null : (
         <ul aria-labelledby={titleId} className="home-gallery__list">
           {offeredFirst(props.widgets, props.placed).map((widget) => {
@@ -476,15 +482,14 @@ function GallerySection(props: {
                   </span>
                 </span>
                 {props.placed.has(widget.id) ? (
-                  <OctantStatusChip className="home-gallery__placed" tone="neutral">
-                    On Home
-                  </OctantStatusChip>
+                  <span className="oct-meta home-gallery__placed">On Home</span>
                 ) : (
                   <OctantButton
                     aria-label={`Add ${name}`}
                     className="home-gallery__add"
                     disabled={props.full}
                     onClick={() => props.onAdd(widget)}
+                    size="sm"
                     type="button"
                     variant="secondary"
                   >

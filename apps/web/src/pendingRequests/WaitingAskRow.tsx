@@ -1,13 +1,15 @@
 import type { WaitingAsk } from "@octant/contracts/pending-requests";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { CirclePause } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { elapsedLabel } from "../lib/relativeTime";
 import { threadIcons } from "./threadIcons";
-import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
+import { AskAnswer, onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { PendingRequestAnswerResult, WaitingAskAnswer } from "./pendingRequests";
 import { NO_LONGER_WAITING, PendingRequestSlot } from "./PendingRequestSlot";
+import { fitsWaitingLine, WaitingLine } from "./WaitingLine";
 import "./pendingRequestRow.css";
 
 export interface WaitingAskRowProps {
@@ -24,8 +26,8 @@ export interface WaitingAskRowProps {
     | undefined;
   /** Opens the ask's thread, where its own card shows and answers all of it. */
   readonly onOpenThread: (ask: WaitingAsk) => void;
-  /** Drawn as one row of Home, as a waiting request's row is there. */
-  readonly presentation?: "slot";
+  /** Drawn as one row of Home or of the Inbox, as a waiting request's row is there. */
+  readonly presentation?: "slot" | "inbox";
   /** The row stands beside this thread, so its title is not repeated. */
   readonly inThread?: boolean;
   /** What a slot draws as the thread's mark: its Project's, on Home. */
@@ -160,6 +162,61 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
         onOpenThread={() => props.onOpenThread(ask)}
         title={threadLabel}
       />
+    );
+  }
+  if (props.presentation === "inbox") {
+    // The ask's own detail (a call's input, the words a memory would hold) is
+    // part of what is answered: whole in the line, or whole under it.
+    const inLine = fitsWaitingLine(ask.detail) ? ask.detail : undefined;
+    const call = ask.kind === "tool-approval";
+    return (
+      <div aria-label={groupLabel} className="pending-request" data-kind={ask.kind} role="group">
+        <WaitingLine
+          answers={
+            answerable ? (
+              <>
+                <AskAnswer disabled={busy} onClick={() => void answer("decline")} tone="way-out">
+                  {labels.decline}
+                </AskAnswer>
+                <AskAnswer
+                  disabled={busy}
+                  grantsAccess={call}
+                  onClick={() => void answer("approve")}
+                  tone="proceed"
+                >
+                  {labels.approve}
+                </AskAnswer>
+              </>
+            ) : (
+              <AskAnswer movesStep onClick={() => props.onOpenThread(ask)} tone="quiet">
+                Answer…
+              </AskAnswer>
+            )
+          }
+          command={call ? inLine : undefined}
+          line={call || inLine === undefined ? ask.text : `${ask.text} · ${inLine}`}
+          now={props.now}
+          onOpen={() => props.onOpenThread(ask)}
+          projectId={ask.projectId === undefined ? undefined : String(ask.projectId)}
+          projectName={props.projectName}
+          since={ask.requestedAt}
+          state={
+            call || ask.kind === "browser-approval"
+              ? ASK_PRESENTATION.approval
+              : ASK_PRESENTATION["user-input"]
+          }
+          tags={agentName === undefined ? null : <span className="oct-meta">{agentName}</span>}
+          title={ask.threadTitle}
+        />
+        {ask.detail === undefined || inLine !== undefined ? null : (
+          <p className="oct-meta pending-request__ask-detail">{ask.detail}</p>
+        )}
+        {notice === undefined ? null : (
+          <p className="oct-meta pending-request__notice" role="status">
+            {notice}
+          </p>
+        )}
+      </div>
     );
   }
   return (

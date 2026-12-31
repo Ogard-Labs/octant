@@ -167,12 +167,13 @@ describe("the active-work overview", () => {
         .getAllByRole("region", { name: /\(\d+\)$/ })
         .map((region) => region.getAttribute("aria-label")),
     ).toEqual(["Needs you (1)", "Finished (2)", "Paused (1)"]);
-    // Each heading has its state's mark, as the Board's lanes do.
+    // Each row leads with its state's mark, as the Inbox's do, and no heading repeats it.
+    expect(document.querySelector(".page-section__head > .status-mark")).toBeNull();
     expect(
       screen
         .getAllByRole("region", { name: /\(\d+\)$/ })
         .map((region) =>
-          region.querySelector(".page-section__head > .status-mark")?.getAttribute("data-tone"),
+          region.querySelector(".page-row__open > .status-mark")?.getAttribute("data-tone"),
         ),
     ).toEqual(
       (["needs-you", "finished", "paused"] as const).map(

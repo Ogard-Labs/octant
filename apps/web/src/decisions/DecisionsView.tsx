@@ -17,8 +17,8 @@ import { snoozedUntilWords } from "../pendingRequests/snoozedUntil";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { askLine } from "../transcript/approvalAsk";
 import { DecisionReminder } from "../pendingRequests/DecisionReminder";
-import { DecisionThreadLabel } from "../pendingRequests/DecisionThreadLabel";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
+import { WaitingLine } from "../pendingRequests/WaitingLine";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
 import {
   canAnswerWaitingAsk,
@@ -35,12 +35,12 @@ import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { AnsweredDecisions } from "./AnsweredDecisions";
 import type { ThreadAnswer } from "./threadAnswers";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
-import { StateWord, StatusMark } from "../ui/StatusMark";
+import { StatusMark } from "../ui/StatusMark";
 import "../styles/inbox.css";
 import "./decisions.css";
 
@@ -53,6 +53,9 @@ type ThreadDecisionsProps = Pick<DecisionAccess, "decisions" | "onOpenSource"> &
 const NO_ANSWERS: ReadonlyArray<ThreadAnswer> = [];
 
 type Rows = ReturnType<typeof usePendingRequestRows>;
+
+/** Read from a reply, not asked: the question's mark without the ink of what waits. */
+const SUGGESTED = { tone: "neutral", glyph: "question" } as const;
 
 type Item = { readonly key: string; readonly at: string } & (
   | { readonly kind: "request"; readonly entry: PendingRequestRowEntry }
@@ -169,21 +172,15 @@ export function DecisionsView(props: ThreadDecisionsProps) {
 export function PairedDecisionCards({
   paired,
   now,
-  alone = false,
 }: {
   readonly paired: PairedDecisions;
   readonly now: number;
-  /**
-   * Nothing on this computer waits, so the rows are the list itself and stand
-   * right under its heading. A heading of their own left the first with a
-   * count and nothing under it. Each row names its computer either way.
-   */
-  readonly alone?: boolean;
 }) {
   const { retry } = paired;
   const timestampFormat = useTimestampFormat();
-  const rows = (
-    <>
+  const count = (paired.waiting?.length ?? 0) + paired.asks.length;
+  return (
+    <PageSection label="Other computers" {...(count === 0 ? {} : { count })}>
       <ul className="page-list">
         {paired.failures?.map(({ hostId, computer }) => (
           <li key={hostId}>
@@ -214,74 +211,68 @@ export function PairedDecisionCards({
               : ASK_PRESENTATION[awaitingKind];
           return (
             <li key={hostId + ":" + threadId}>
-              <div className="page-row">
-                <OctantButton
-                  className="page-row__open"
-                  onClick={() => paired.onOpen(hostId, threadId)}
-                  type="button"
-                  variant="bare"
-                >
-                  <span className="page-row__title">{title}</span>
-                  <span className="page-row__meta page-row__meta--state">
-                    <StateWord state={state} />
-                  </span>
-                  <span className="page-row__meta decisions-view__computer" title={computer}>
-                    <span>{computer}</span>
-                  </span>
-                </OctantButton>
-              </div>
+              <WaitingLine
+                line={state.label}
+                now={now}
+                onOpen={() => paired.onOpen(hostId, threadId)}
+                projectName={computer}
+                state={state}
+                title={title}
+              />
+            </li>
+          );
+        })}
+        {paired.asks.map(({ hostId, computer, request, readOnly, unavailable }) => {
+          if (
+            readOnly &&
+            paired.waiting?.some(
+              (row) => row.hostId === hostId && row.threadId === request.threadId,
+            )
+          )
+            return null;
+          const id = "askId" in request ? waitingAskKey(request) : pendingRequestKey(request);
+          const until = "deferredUntil" in request ? request.deferredUntil : undefined;
+          const openThread = () => paired.onOpen(hostId, request.threadId);
+          return (
+            <li key={hostId + ":" + id}>
+              <WaitingLine
+                answers={
+                  readOnly ? null : (
+                    <OctantButton onClick={openThread} type="button" variant="secondary">
+                      Open thread
+                    </OctantButton>
+                  )
+                }
+                line={
+                  readOnly
+                    ? unavailable
+                      ? "Requests unavailable"
+                      : "Not connected"
+                    : [
+                        until && Date.parse(until) > now
+                          ? snoozedUntilWords(until, now, timestampFormat)
+                          : undefined,
+                        "askId" in request ? request.text : askLine(request),
+                      ]
+                        .filter((part) => part !== undefined)
+                        .join(" · ")
+                }
+                now={now}
+                onOpen={readOnly ? undefined : openThread}
+                projectName={computer}
+                since={request.requestedAt}
+                state={
+                  request.kind === "approval"
+                    ? ASK_PRESENTATION.approval
+                    : ASK_PRESENTATION["user-input"]
+                }
+                title={request.threadTitle}
+              />
             </li>
           );
         })}
       </ul>
-      {paired.asks.map(({ hostId, computer, request, readOnly, unavailable }) => {
-        if (
-          readOnly &&
-          paired.waiting?.some((row) => row.hostId === hostId && row.threadId === request.threadId)
-        )
-          return null;
-        const id = "askId" in request ? waitingAskKey(request) : pendingRequestKey(request);
-        const until = "deferredUntil" in request ? request.deferredUntil : undefined;
-        const openThread = () => paired.onOpen(hostId, request.threadId);
-        return (
-          <article key={hostId + ":" + id} className="inbox-card decisions-view__card">
-            <div className="decisions-view__origin oct-meta">
-              <DecisionThreadLabel
-                title={request.threadTitle}
-                onOpen={readOnly ? undefined : openThread}
-              />
-              <span className="decisions-view__context" title={computer}>
-                {computer}
-              </span>
-            </div>
-            {readOnly ? (
-              <p className="oct-meta">{unavailable ? "Requests unavailable" : "Not connected"}</p>
-            ) : (
-              <>
-                <p className="oct-row-label">
-                  {"askId" in request ? request.text : askLine(request)}
-                </p>
-                {until && Date.parse(until) > now ? (
-                  <p className="oct-meta">{snoozedUntilWords(until, now, timestampFormat)}</p>
-                ) : null}
-                <div className="decisions-view__actions">
-                  <OctantButton size="sm" variant="ghost" onClick={openThread}>
-                    Open thread
-                  </OctantButton>
-                </div>
-              </>
-            )}
-          </article>
-        );
-      })}
-    </>
-  );
-  return alone ? (
-    <section aria-label="Other computers" className="page-section">
-      {rows}
-    </section>
-  ) : (
-    <PageSection label="Other computers">{rows}</PageSection>
+    </PageSection>
   );
 }
 
@@ -362,6 +353,7 @@ function DecisionItem(props: ItemProps & { readonly item: Item }) {
         <WaitingAskRow
           ask={item.ask}
           inThread={props.inThread === true}
+          {...(props.inThread === true ? {} : { presentation: "inbox" as const })}
           now={decisions.now}
           onAnswer={
             canAnswerWaitingAsk(decisions.askClients, item.ask) ? rows.answerAsk : undefined
@@ -402,7 +394,6 @@ function useDecisionChange(refresh: () => void) {
 export function DecisionRequestCard(
   props: ItemProps & {
     readonly entry: PendingRequestRowEntry;
-    readonly projectInHeading?: boolean;
     readonly onShowChoices?: (() => void) | undefined;
   },
 ) {
@@ -420,7 +411,7 @@ export function DecisionRequestCard(
         now={decisions.now}
         coordinatorTitle={decisions.coordinatorTitles?.get(request.threadId)}
         projectName={
-          props.projectInHeading || props.inThread || request.projectId === undefined
+          props.inThread || request.projectId === undefined
             ? undefined
             : decisions.projectNames.get(request.projectId)
         }
@@ -435,9 +426,10 @@ export function DecisionRequestCard(
         )}
         {...(request.kind === "decision"
           ? {
-              decisionActions: (sending: boolean) => (
+              decisionActions: (sending: boolean, compact?: boolean) => (
                 <div className="decision-end">
                   <SourceActions
+                    compact={compact === true}
                     decisions={decisions}
                     source={request}
                     onOpenSource={props.onOpenSource}
@@ -462,6 +454,8 @@ function SourceActions(
   props: Pick<ItemProps, "decisions" | "onOpenSource"> & {
     readonly source: Extract<ThreadPendingRequest, { kind: "decision" }> | DecisionSuggestion;
     readonly busy: boolean;
+    /** At a row's end each action is its icon, and the word its tooltip. */
+    readonly compact?: boolean;
     readonly change: ReturnType<typeof useDecisionChange>["change"];
     readonly children?: ReactNode;
   },
@@ -482,29 +476,45 @@ function SourceActions(
   };
   return (
     <>
-      <OctantButton
-        className={suggestion ? undefined : "decision-tool"}
-        disabled={busy}
-        size="sm"
-        variant="ghost"
-        onClick={() => props.onOpenSource(source)}
-      >
-        <ArrowUpRight aria-hidden="true" size={16} />
-        <span>View original</span>
-      </OctantButton>
+      {props.compact === true ? (
+        <OctantIconButton
+          disabled={busy}
+          label="View original"
+          onClick={() => props.onOpenSource(source)}
+        >
+          <ArrowUpRight aria-hidden="true" size={16} />
+        </OctantIconButton>
+      ) : (
+        <OctantButton
+          className={suggestion ? undefined : "decision-tool"}
+          disabled={busy}
+          size="sm"
+          variant="ghost"
+          onClick={() => props.onOpenSource(source)}
+        >
+          <ArrowUpRight aria-hidden="true" size={16} />
+          <span>View original</span>
+        </OctantButton>
+      )}
       {props.children}
       {key === undefined || client?.resolveDecision === undefined ? null : (
         <>
-          <OctantButton
-            size="sm"
-            variant="ghost"
-            className="decision-discard"
-            disabled={busy}
-            onClick={() => setDiscarding(true)}
-          >
-            <X aria-hidden="true" size={16} />
-            <span>Discard</span>
-          </OctantButton>
+          {props.compact === true ? (
+            <OctantIconButton disabled={busy} label="Discard" onClick={() => setDiscarding(true)}>
+              <X aria-hidden="true" size={16} />
+            </OctantIconButton>
+          ) : (
+            <OctantButton
+              size="sm"
+              variant="ghost"
+              className="decision-discard"
+              disabled={busy}
+              onClick={() => setDiscarding(true)}
+            >
+              <X aria-hidden="true" size={16} />
+              <span>Discard</span>
+            </OctantButton>
+          )}
           {discarding ? (
             <OctantConfirmDialog
               title={suggestion ? "Discard this suggestion?" : "Discard this decision?"}
@@ -579,53 +589,73 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
         }) ?? Promise.resolve(false),
     );
   }
+  const words = plainPassage(suggestion.text);
+  const page = props.inThread !== true;
+  const actions = (
+    <SourceActions
+      compact={page}
+      source={suggestion}
+      decisions={decisions}
+      onOpenSource={props.onOpenSource}
+      busy={busy}
+      change={change}
+    >
+      {client?.defer === undefined ? null : deferred ? (
+        <OctantButton
+          disabled={busy}
+          onClick={() => defer(null)}
+          size={page ? "default" : "sm"}
+          type="button"
+          variant="secondary"
+        >
+          Bring back now
+        </OctantButton>
+      ) : (
+        <DecisionReminder
+          compact={page}
+          label="Snooze suggestion"
+          disabled={busy}
+          now={decisions.now}
+          onDefer={defer}
+        />
+      )}
+    </SourceActions>
+  );
+  const snoozed = deferred ? snoozedUntilWords(until, decisions.now, timestampFormat) : undefined;
   return (
     <>
-      <div className="decisions-view__origin oct-meta">
-        {props.inThread ? null : (
-          <DecisionThreadLabel
-            title={suggestion.threadTitle}
-            agentName={agentName}
-            onOpen={() => decisions.onOpenThread(suggestion)}
-          />
-        )}
-        {project && !props.inThread ? (
-          <span className="decisions-view__context" title={project}>
-            {project}
-          </span>
-        ) : null}
-        <Clock aria-hidden="true" size={16} />
-        {elapsedLabel(suggestion.requestedAt, decisions.now)}
-      </div>
-      <h3 className="oct-row-detail">{plainPassage(suggestion.text)}</h3>
-      {context ? <p className="oct-row-detail">{plainPassage(context)}</p> : null}
-      {deferred ? (
-        <p className="oct-meta">
-          Suggested · {snoozedUntilWords(until, decisions.now, timestampFormat)}
-        </p>
-      ) : null}
-      <div className="decisions-view__actions">
-        <SourceActions
-          source={suggestion}
-          decisions={decisions}
-          onOpenSource={props.onOpenSource}
-          busy={busy}
-          change={change}
-        >
-          {client?.defer === undefined ? null : deferred ? (
-            <OctantButton disabled={busy} size="sm" variant="ghost" onClick={() => defer(null)}>
-              Bring back now
-            </OctantButton>
-          ) : (
-            <DecisionReminder
-              label="Snooze suggestion"
-              disabled={busy}
-              now={decisions.now}
-              onDefer={defer}
-            />
-          )}
-        </SourceActions>
-      </div>
+      {page ? (
+        <WaitingLine
+          answers={actions}
+          cut
+          line={[
+            snoozed === undefined ? undefined : `Suggested · ${snoozed}`,
+            words,
+            context ? plainPassage(context) : undefined,
+          ]
+            .filter((part) => part !== undefined)
+            .join(" · ")}
+          now={decisions.now}
+          onOpen={() => decisions.onOpenThread(suggestion)}
+          projectId={suggestion.projectId}
+          projectName={project}
+          since={suggestion.requestedAt}
+          state={SUGGESTED}
+          tags={agentName === undefined ? null : <span className="oct-meta">{agentName}</span>}
+          title={suggestion.threadTitle}
+        />
+      ) : (
+        <>
+          <div className="decisions-view__origin oct-meta">
+            <Clock aria-hidden="true" size={16} />
+            {elapsedLabel(suggestion.requestedAt, decisions.now)}
+          </div>
+          <h3 className="oct-row-detail">{words}</h3>
+          {context ? <p className="oct-row-detail">{plainPassage(context)}</p> : null}
+          {snoozed === undefined ? null : <p className="oct-meta">Suggested · {snoozed}</p>}
+          <div className="decisions-view__actions">{actions}</div>
+        </>
+      )}
       {error === undefined ? null : (
         <OctantAlert layout="row" tone="warning">
           {error}

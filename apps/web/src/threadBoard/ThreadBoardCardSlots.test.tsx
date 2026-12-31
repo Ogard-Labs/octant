@@ -29,9 +29,10 @@ function Board(props: { readonly cards: ReadonlyArray<Card> }) {
       <ThreadBoardBody<Card, Column, ReadonlyArray<Card>>
         activeFilterSummary={undefined}
         columnMode="focus"
+        onEmptyLanes={() => undefined}
         board={{ status: "ready", view: props.cards }}
         cardsOf={(view) => view}
-        copy={{ eyebrow: "Board", emptyDetail: "", emptyFilteredTitle: "", emptyTitle: "Empty" }}
+        copy={{ eyebrow: "Board", emptyFilteredTitle: "", emptyTitle: "Empty" }}
         groupCards={(all) => [
           { key: "waiting", label: "Waiting", kind: "status", group: "waiting", cards: all },
         ]}

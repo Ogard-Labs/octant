@@ -1,58 +1,44 @@
 /* Board card and list details layered over the static board recipes in
    octant.css. */
-/* The width belongs to the pane. The lanes share it evenly, each at least
-   240px, and the row scrolls sideways when they do not fit: one lane three
-   times as wide as its neighbours read as a different kind of column. A lane
-   with nothing in it is left out, so a lane also has a widest measure: two of
-   them across a wide page made cards of one long line. */
+/* The lanes share the pane's width evenly, each at least 240px, and the row
+   scrolls sideways when they do not fit: one lane three times as wide as its
+   neighbours read as a different kind of column. */
 .code-board .surface__body > .surface__inner {
   container: thread-board / inline-size;
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  padding-bottom: 0;
+  padding: 0;
   font-size: var(--octant-ui-font-size);
+}
+
+/* The lanes reach the window's end; a page that scrolls makes its own room. */
+.code-board .surface__body {
+  scrollbar-gutter: auto;
 }
 
 .code-board .board[data-grouping="status"] {
   display: flex;
-  gap: var(--oct-space-4);
-  /* The lanes' shadow room reaches a space-1 past each side; the row holds
-     it, so it scrolls only when the lanes themselves do not fit. */
-  margin-inline: calc(-1 * var(--oct-space-1));
-  padding-inline: var(--oct-space-1);
+  gap: 0;
   overflow-x: auto;
 }
 
 .code-board .board[data-grouping="status"] .board-col {
   flex: 1 0 0;
   min-width: 240px;
-  max-width: 440px;
-  min-height: 0;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  overflow: visible;
+}
+
+.code-board .board[data-grouping="status"] .board-col + .board-col {
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 .code-board .board[data-grouping="status"] .board-col-head {
-  position: static;
-  gap: var(--oct-icon-gap);
-  padding: 0 0 var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
-  background: none;
+  padding-inline: var(--oct-surface-gutter);
 }
 
-.code-board .board-col-head > .oct-section-label {
-  color: var(--oct-fg);
-  font-size: var(--octant-ui-font-size);
-}
-
-.board-empty-summary {
-  margin: var(--oct-space-4) 0 0;
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+/* Between two lines a card reaches past its lane's name, as a row's wash does. */
+.code-board .board[data-grouping="status"] .board-col-body {
+  padding: var(--oct-space-2);
 }
 
 .board-empty-summary strong {
@@ -61,8 +47,9 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* Four 10.5em lanes and three gutters. The pane's font grows independently
-   of the window, and the fixed icons still need room at small text sizes. */
+/* Too narrow for lanes side by side: they stack as the Project sections do.
+   The pane's font grows independently of the window, and the fixed icons still
+   need room at small text sizes. */
 @container thread-board (width < max(640px, 42em + 48px)) {
   .code-board .board[data-grouping="status"] {
     flex-direction: column;
@@ -71,7 +58,10 @@
   .code-board .board[data-grouping="status"] .board-col {
     flex-basis: auto;
     min-width: 0;
-    max-width: none;
+  }
+
+  .code-board .board[data-grouping="status"] .board-col + .board-col {
+    border-inline-start: 0;
   }
 
   .code-board .board[data-grouping="status"] .board-col[data-empty="true"] .board-col-body {
@@ -80,15 +70,7 @@
 }
 
 .code-board .board-col-body {
-  gap: var(--oct-space-3);
   max-height: none;
-  padding: 0;
-}
-
-/* Leave room for the card shadow inside each lane's scroll clip. */
-.code-board .board[data-grouping="status"] .board-col-body {
-  padding: var(--oct-space-3) var(--oct-space-1) var(--oct-space-2);
-  margin-inline: calc(-1 * var(--oct-space-1));
 }
 
 @property --board-lane-fade-bottom {
@@ -98,26 +80,17 @@
 }
 
 /* Lanes side by side run to the foot of the page, whatever the window's
-   height, and each scrolls inside itself: capped at a height of their own they
-   cut a card in half over a blank page. The foot of a lane fades while more
+   height, and each scrolls inside itself. The foot of a lane fades while more
    cards lie below it, by a scroll timeline, and is clear once the lane fits or
    stands at its end. A page too short for a readable lane (the filter bar
    open in a low window) scrolls instead. */
 @container thread-board (width >= max(640px, 42em + 48px)) {
   .code-board .code-board__body[data-grouping="status"][data-layout="columns"] {
+    padding: 0;
     display: flex;
     flex: 1 1 0px;
     flex-direction: column;
     min-height: 240px;
-  }
-
-  /* Lanes alone run to the window's edge. Where the empty ones' line ends the
-     page, it keeps the bottom room every page has. */
-  .code-board
-    .code-board__body[data-grouping="status"][data-layout="columns"]:not(
-      :has(> .board-empty-summary)
-    ) {
-    padding-bottom: 0;
   }
 
   .code-board .board[data-grouping="status"] {
@@ -153,55 +126,34 @@
   min-width: 0;
 }
 
-/* A card takes the in-page card's fill, a step lighter than the page in dark
-   (the page's card token is darker than this page's ground there and the
-   cards read as holes), and the row's hover wash over its whole shape. */
-.code-board .board-card {
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-md);
-  background-color: var(--octant-card-surface);
-  background-image: var(--octant-depth-sheen, none);
-  box-shadow: var(--octant-depth-shadow, none);
+/* Cards side by side in one lane are as tall as each other. */
+.code-board :is(.board-card, .board-col-body > li > .settle-thread-row) {
+  height: 100%;
   font-family: var(--oct-font-display);
 }
 
-.code-board .board-card:hover {
-  border-color: var(--octant-border-strong);
-  background-image:
-    linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover)), var(--octant-depth-sheen, none);
+/* The whole card opens its thread. What else can be pressed lies above that. */
+.code-board .board-card .code-board__card-open {
+  position: static;
 }
 
-.code-board .board-card-eyebrow {
-  display: flex;
-  color: var(--oct-fg-2);
-  line-height: var(--oct-line-meta);
-  align-items: center;
-  gap: var(--oct-space-2);
+.code-board .board-card .code-board__card-open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
 }
 
-.board-card-project {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.board-card > :is(.board-card-request, .board-card-resolve, .board-card-pr-list) {
+  position: relative;
 }
 
 .code-board .board-card-facts:empty {
   display: none;
 }
 
-.code-board .board-card-top {
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-bottom: 0;
-}
-
 .code-board .board-card-title {
-  -webkit-line-clamp: 2;
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--octant-ui-font-size);
   line-height: var(--oct-line-meta);
 }
 
@@ -230,45 +182,23 @@
 }
 
 /* What a card waits on is quiet text: the lane's mark carries the amber. */
-.code-board .board-card-facts .fact.warn,
-.code-board .board-card-blocked {
+.code-board .board-card-facts .fact.warn {
   color: var(--oct-muted);
 }
 
-/* What a listed thread waits on is a line of meta text, not a box: framed,
-   it read as a field to type in. */
-.code-board .board-card-blocked {
-  margin-top: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--oct-text-detail);
-}
-
-/* A pull request inside a card is a small preview box: its title on the
-   first line behind the PR mark, then the repository, state, and checks
-   beneath it. Every line truncates so a long PR title never forces the card
-   wider than its column. */
+/* A pull request on a card: its title behind the mark, then the repository,
+   state and checks beneath it. Every line truncates so a long title never
+   forces the card wider than its column. */
 .board-card-pr-list {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-2);
-  margin: 0;
+  margin: 0 0 calc(var(--oct-space-1) * -1);
   padding: 0;
   list-style: none;
 }
 
 .board-card-pr,
 .board-card-pr-more {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  max-width: 100%;
-  padding: 0 var(--oct-space-1);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-wash-ink) 3%, transparent);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
@@ -279,20 +209,23 @@
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-2);
-  width: 100%;
+  gap: 0 var(--oct-space-2);
+  width: calc(100% + var(--oct-space-4));
   height: auto;
   min-height: 0;
-  padding: var(--oct-space-2);
+  margin-inline: calc(var(--oct-space-2) * -1);
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
   white-space: normal;
   text-align: left;
   cursor: default;
 }
 
 .board-card-pr:hover {
-  border-color: var(--oct-border);
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-hover);
 }
+
 .board-card-pr:active:not(:has(:is(button, a, [role="button"]):active)) {
   background: var(--oct-wash-pressed);
 }
@@ -309,6 +242,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--oct-fg-2);
 }
 
 .board-card-pr-meta {
@@ -316,15 +250,13 @@
   grid-row: 2;
   min-width: 0;
   overflow: hidden;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .board-card-pr-more {
-  justify-content: center;
-  color: var(--oct-muted);
-  font-style: italic;
+  padding-inline-start: var(--oct-space-6);
 }
 
 /* cards render in a semantic list; the system class carries the layout,
@@ -344,24 +276,21 @@ ul.board-col-body {
   white-space: nowrap;
 }
 
-/* Project grouping stacks full-width sections that flow their cards in a
-   grid; the recovery column follows the same shape in either grouping */
+/* Project grouping stacks sections that flow down the page, which scrolls them. */
 .board[data-grouping="project"] .board-col-body {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-  gap: var(--oct-space-2);
-  padding-right: 0;
+  margin-inline: calc(var(--oct-surface-row-out) * -1);
+  padding-block-start: var(--oct-space-2);
   overflow: visible;
 }
 
-/* The page is the sections' one scroller, so a section's head stays with it. */
-.code-board .board[data-grouping="project"] .board-col-head {
-  position: static;
-}
-
-/* the visible status chip must not compress against a long title */
-.board-card-top .badge {
-  flex: 0 0 auto;
+/* The state of a card whose heading does not say it. */
+.board-card-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
   white-space: nowrap;
 }
 
@@ -388,15 +317,16 @@ ul.board-col-body {
   flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
-  margin-inline-start: var(--oct-space-1);
   font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Card footer with the provider mark, branch and signed diff. */
+/* One line of facts: Project, branch and signed diff, provider, age. */
 .board-card-meta {
+  position: relative;
   display: flex;
+  max-width: 100%;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
@@ -406,13 +336,27 @@ ul.board-col-body {
   line-height: var(--oct-line-meta);
 }
 
+/* Who runs it and its age end the line. */
+.board-card-meta > :is(.board-card-meta__provider, time:not(.board-card-meta__provider + time)) {
+  margin-inline-start: auto;
+}
+
 .board-card-meta__provider {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
 }
 
-.board-card-meta__branch {
+.board-card-meta > * {
+  white-space: nowrap;
+}
+
+/* Under its own heading a card does not name its Project again. */
+.board[data-grouping="project"] .board-card-meta__project {
+  display: none;
+}
+
+:is(.board-card-meta__project, .board-card-meta__branch) {
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
@@ -424,7 +368,7 @@ ul.board-col-body {
   flex: 0 0 auto;
 }
 
-.board-card-meta__branch-name {
+.board-card-meta__name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -449,28 +393,17 @@ ul.board-col-body {
   color: var(--oct-danger-fg);
 }
 
-.board-card-eyebrow time {
+.board-card-meta time {
   flex: 0 0 auto;
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 
-/* What an executing thread is doing now, under its title, in the mono meta
-   voice so it reads as a log line rather than a label. */
+/* What an executing thread is doing now, under its title. */
 .board-card-live {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  color: var(--oct-meta);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-}
-
-.board-card-live__text {
-  min-width: 0;
   overflow: hidden;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -530,10 +463,8 @@ ul.board-col-body {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--oct-space-3);
-  margin-bottom: var(--oct-space-6);
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
+  padding: var(--oct-space-3) var(--oct-surface-gutter);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-board__filters-bar legend,
@@ -694,16 +625,15 @@ ul.board-col-body {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
-  margin: 0 0 var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
-/* Keep overflow inside the pane, even for a long branch or a large diff. The
-   outside edges keep the shadow inset of the lanes and the stacked cards:
-   without it the last lane alone made the whole board scroll sideways. */
+/* Keep overflow inside the pane, even for a long branch or a large diff.
+   Lanes run to the window's edges; everything else keeps the page's own. */
 .code-board__body {
   flex: none;
-  margin-inline: calc(-1 * var(--oct-space-1));
-  padding: 0 var(--oct-space-1) calc(var(--oct-space-12) + var(--oct-space-4));
+  padding: var(--oct-space-3) var(--oct-surface-gutter) var(--oct-space-8);
   overflow-x: auto;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -713,10 +643,6 @@ ul.board-col-body {
 .code-board__body[data-grouping="project"] {
   overflow-x: clip;
   overflow-y: visible;
-}
-
-.code-board .code-board__card-details {
-  margin-top: var(--oct-space-1);
 }
 
 .code-board .code-board__card-details summary,
@@ -742,11 +668,12 @@ ul.board-col-body {
   cursor: default;
 }
 
-.code-board__card-details {
-  margin-top: var(--oct-space-1);
-}
-
+/* Details is drawn at the row's end while the row is under the pointer, holds
+   the focus or shows its details. */
 .code-board__card-details summary {
+  position: absolute;
+  inset-block-start: var(--oct-space-2);
+  inset-inline-end: var(--oct-space-3);
   width: fit-content;
   padding: 2px var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
@@ -758,11 +685,17 @@ ul.board-col-body {
   color: var(--oct-fg);
 }
 
+@media (hover: hover) {
+  .issuerow:not(:hover, :focus-within) > .code-board__card-details:not([open]) summary {
+    opacity: 0;
+  }
+}
+
 .code-board__card-meta {
   display: grid;
   gap: var(--oct-space-1);
   margin: var(--oct-space-2) 0 0;
-  padding: 0 var(--oct-space-2) 4px;
+  padding: 0 0 var(--oct-space-1);
   font-size: var(--oct-text-detail);
   color: var(--oct-fg-2);
 }
@@ -787,6 +720,10 @@ ul.board-col-body {
 
 /* One line under the toolbar for refresh, error, and empty-board notices;
    the columns underneath keep their shape either way. */
+.code-board__body .code-board__note {
+  margin-inline: 0;
+}
+
 .code-board__body > .surface-empty {
   gap: var(--oct-space-3);
   padding-block: var(--oct-space-6);
@@ -797,7 +734,7 @@ ul.board-col-body {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
-  margin: 0 0 var(--oct-space-3);
+  margin: var(--oct-space-3) var(--oct-surface-gutter);
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
@@ -812,37 +749,27 @@ ul.board-col-body {
   min-width: 0;
 }
 
-.code-board__list-head {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3) 0 8px;
-  margin-bottom: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.code-board__list-head > .oct-section-label {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-}
-
-.code-board__list-head .count {
-  margin-left: auto;
+/* A section's heading bar reaches as far out as its rows' wash does. */
+.code-board__list-head,
+.code-board .board[data-grouping="project"] .board-col-head {
+  margin-inline: calc(var(--oct-surface-row-out) * -1);
+  padding-inline: var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
 }
 
 .code-board__list .issuelist {
   list-style: none;
-  margin: 0;
-  padding: 0;
+  margin: 0 calc(var(--oct-surface-row-out) * -1);
+  padding: var(--oct-space-1) 0 0;
 }
 
 /* A narrow board stacks the lanes' cards at the gap they keep in a lane. */
 .code-board__list-cards {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-3);
-  margin: 0;
-  padding: 0;
+  gap: var(--oct-space-2);
+  margin: 0 calc(var(--oct-surface-row-out) * -1);
+  padding: var(--oct-space-2) 0 0;
   list-style: none;
 }
 
@@ -850,9 +777,13 @@ ul.board-col-body {
   min-width: 0;
 }
 
+/* A row is its title and one line of facts, with room at its end for what
+   can be done with it. */
 .code-board__list .issuerow {
+  position: relative;
   display: grid;
-  gap: var(--oct-space-1);
+  gap: 0;
+  padding-inline-end: calc(var(--oct-space-12) * 2);
 }
 
 /* Settle stands at the end of a finished row's title line; what follows keeps
@@ -895,6 +826,10 @@ ul.board-col-body {
   font-family: var(--oct-font-display);
 }
 
+.code-board__list .issuerow .issuerow-title {
+  font-size: var(--octant-ui-font-size);
+}
+
 .code-board__body[data-layout="list"] {
   overflow: auto;
 }
@@ -912,9 +847,6 @@ ul.board-col-body {
   align-items: center;
   align-self: flex-start;
   gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
   color: var(--oct-success-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);

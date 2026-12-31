@@ -155,7 +155,7 @@ export function HomePage(props: HomePageProps) {
     <Surface
       ariaLabel="Home"
       className="home-page"
-      foot={arranging ? undefined : props.scope}
+      foot={arranging ? "Home shows a section when it has something in it." : props.scope}
       header={
         arranging ? (
           <>
@@ -195,12 +195,16 @@ export function HomePage(props: HomePageProps) {
                     <Plus aria-hidden="true" size={16} />
                     Add a widget
                   </OctantButton>
-                  <OctantButton onClick={() => switchArranging(false)} ref={doneRef} type="button">
+                  <OctantButton
+                    onClick={() => switchArranging(false)}
+                    ref={doneRef}
+                    type="button"
+                    variant="secondary"
+                  >
                     Done
                   </OctantButton>
                 </>
               }
-              detail="Drag a section to move it. Home shows a section when it has something in it."
               title="Customize Home"
               titleRef={titleRef}
             />

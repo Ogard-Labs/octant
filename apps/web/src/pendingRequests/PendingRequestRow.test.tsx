@@ -816,11 +816,20 @@ describe("the second press of a double click", () => {
       <WaitingAskRow {...shared} ask={toolApproval} presentation="slot" />,
     ],
     [
+      "an approval in the Inbox",
+      <PendingRequestRow {...shared} presentation="inbox" request={workApproval()} />,
+    ],
+    [
+      "a tool's approval in the Inbox",
+      <WaitingAskRow {...shared} ask={toolApproval} presentation="inbox" />,
+    ],
+    [
       "a workflow's choice",
       <WorkflowRunsContext.Provider
         value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
       >
         <WorkflowQuestionRow
+          presentation="slot"
           now={NOW}
           question={workflowQuestionFixture({ choices: [{ value: "Run" }] })}
         />
@@ -835,6 +844,45 @@ describe("the second press of a double click", () => {
     for (const answer of answers) fireEvent.click(answer, { detail: 2 });
     expect(onAnswer).not.toHaveBeenCalled();
     expect(answerQuestion).not.toHaveBeenCalled();
+  });
+});
+
+describe("a waiting request as a row of the Inbox", () => {
+  const shared = { now: NOW, presentation: "inbox" as const, onOpenThread: vi.fn() };
+
+  it("is never allowed with Enter, and is with Space", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+    render(<PendingRequestRow {...shared} onAnswer={onAnswer} request={workApproval()} />);
+    screen.getByRole("button", { name: "Allow once" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onAnswer).not.toHaveBeenCalled();
+    await user.keyboard(" ");
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(expect.anything(), { kind: "approve" });
+  });
+
+  it("says a tool's whole input where it is allowed, in its line or under it", () => {
+    const ask = (detail: string) =>
+      decodeWaitingAsk({
+        kind: "tool-approval",
+        askId: "70000000-0000-4000-8000-000000000001",
+        mode: "code",
+        threadId: "40000000-0000-4000-8000-0000000000a1",
+        threadTitle: "Fix the flaky build",
+        text: "Run search_issues from Linear?",
+        detail,
+        requestedAt: "2026-10-06T08:00:00.000Z",
+        inPlace: true,
+      });
+    const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+    const long = JSON.stringify({ query: "flaky ".repeat(40) }, null, 2);
+    const { rerender } = render(
+      <WaitingAskRow {...shared} ask={ask('{"query":"flaky"}')} onAnswer={onAnswer} />,
+    );
+    expect(screen.getByText('{"query":"flaky"}').closest(".waiting-line__ask")).not.toBeNull();
+    rerender(<WaitingAskRow {...shared} ask={ask(long)} onAnswer={onAnswer} />);
+    expect(document.querySelector(".pending-request__ask-detail")?.textContent).toBe(long);
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeEnabled();
   });
 });
 
@@ -1117,6 +1165,7 @@ describe("a workflow question row", () => {
     render(
       <WorkflowRunsContext.Provider value={full}>
         <WorkflowQuestionRow
+          presentation="inbox"
           now={NOW_WORKFLOW}
           projectName="octant"
           question={question}
@@ -1151,13 +1200,19 @@ describe("a workflow question row", () => {
       <WorkflowRunsContext.Provider
         value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
       >
-        <WorkflowQuestionRow now={NOW_WORKFLOW} onAnswered={onAnswered} question={question} />
+        <WorkflowQuestionRow
+          presentation="inbox"
+          now={NOW_WORKFLOW}
+          onAnswered={onAnswered}
+          question={question}
+        />
       </WorkflowRunsContext.Provider>,
     );
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(screen.getByRole("button", { name: /Send/ }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/could not send/i);
     expect(onAnswered).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce());
     const [first, second] = answerQuestion.mock.calls;
     expect(first?.[1].choice).toBe("send");
@@ -1180,13 +1235,14 @@ describe("a workflow question row", () => {
       <WorkflowRunsContext.Provider
         value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
       >
-        <WorkflowQuestionRow now={NOW_WORKFLOW} question={twoChoices} />
+        <WorkflowQuestionRow presentation="inbox" now={NOW_WORKFLOW} question={twoChoices} />
       </WorkflowRunsContext.Provider>,
     );
     await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/could not send/i);
-    expect(screen.queryByRole("button", { name: "Hold" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(screen.queryByRole("button", { name: /Hold/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(answerQuestion).toHaveBeenCalledTimes(2));
     expect(answerQuestion.mock.calls[1]?.[1].choice).toBe("open");
   });
@@ -1200,19 +1256,20 @@ describe("a workflow question row", () => {
         message: "That question is closed.",
       }),
     });
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(screen.getByRole("button", { name: /Send/ }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(await screen.findByRole("status")).toHaveTextContent("That question is closed.");
   });
 
   it("a choice that needs a reason is answered from the run, not the row", () => {
     renderRow({});
-    expect(screen.queryByRole("button", { name: "Hold" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hold/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open run" })).toBeInTheDocument();
   });
 
   it("offers no answers without a workflow access and keeps the line", () => {
-    render(<WorkflowQuestionRow now={NOW_WORKFLOW} question={question} />);
-    expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+    render(<WorkflowQuestionRow presentation="inbox" now={NOW_WORKFLOW} question={question} />);
+    expect(screen.queryByRole("button", { name: /Send/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open run" })).not.toBeInTheDocument();
   });
 

@@ -8,6 +8,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -28,10 +29,6 @@ import { useHeldBoardPlacement } from "./useHeldBoardPlacement";
 import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
 import { ThreadGroupHeading } from "./ThreadGroupHeading";
 import { threadBoardFilterKeeps, type ThreadBoardGrouping } from "./threadBoardGrouping";
-
-/** What an empty board shows once there is something, beside a sidebar that lists more than it. */
-export const EMPTY_BOARD_DETAIL =
-  "Each one shows here until you settle it, and text conversations stay in the sidebar.";
 
 /** One choice in a board's View: its name and what it can be. */
 export interface BoardViewChoice {
@@ -361,7 +358,7 @@ export function ThreadBoardListView<
           className="code-board__list-group"
           key={column.key}
         >
-          <header className="code-board__list-head">
+          <header className="board-col-head code-board__list-head">
             <ColumnHeading column={column} />
           </header>
           {column.cards.length === 0 ? (
@@ -467,7 +464,8 @@ export interface ThreadBoardBodyProps<
     readonly eyebrow: string;
     readonly emptyTitle: string;
     readonly emptyFilteredTitle: string;
-    readonly emptyDetail: string;
+    /** Why an empty board may not be the whole answer. */
+    readonly emptyDetail?: string;
   };
   readonly activeFilterSummary: string | undefined;
   readonly onStartThread?: (() => void) | undefined;
@@ -480,7 +478,7 @@ export interface ThreadBoardBodyProps<
   readonly shownGroups: ReadonlySet<ThreadBoardGroup>;
   /**
    * How a board of status lanes treats an empty one: Focus leaves it out and
-   * names it under the lanes, All columns draws it. Absent for a board that
+   * names it at the page's foot, All columns draws it. Absent for a board that
    * has no such lanes. A board keeps its mode when it narrows into a list.
    */
   readonly columnMode: "focus" | "all" | undefined;
@@ -492,6 +490,29 @@ export interface ThreadBoardBodyProps<
   readonly renderCard: (card: TCard, presentation: ThreadBoardCardPresentation) => ReactNode;
   /** Cards the person settled on this board, which leave it even under the pointer. */
   readonly settledHere?: ReadonlySet<string>;
+  /** The lanes Focus leaves out, for the line at the page's foot. */
+  readonly onEmptyLanes: (labels: string) => void;
+}
+
+/** The lanes a board leaves out, named in one line at the page's foot. */
+export function useEmptyLanesFoot(): {
+  readonly foot: { readonly foot?: ReactNode };
+  readonly onEmptyLanes: (labels: string) => void;
+} {
+  const [labels, onEmptyLanes] = useState("");
+  return {
+    foot:
+      labels === ""
+        ? {}
+        : {
+            foot: (
+              <span className="board-empty-summary">
+                <strong>Empty</strong> {labels}
+              </span>
+            ),
+          },
+    onEmptyLanes,
+  };
 }
 
 export function ThreadBoardBody<
@@ -512,6 +533,17 @@ export function ThreadBoardBody<
       column.group === undefined || threadBoardFilterKeeps(props.shownGroups, column.group),
   );
   const held = useHeldBoardPlacement<TCard, TColumn>(columns, props.settledHere);
+  const boardEmpty = held.columns.every((column) => column.cards.length === 0);
+  const emptyLanes =
+    props.columnMode === "focus" && !boardEmpty
+      ? held.columns
+          .filter((column) => column.cards.length === 0)
+          .map((column) => column.label)
+          .join(" · ")
+      : "";
+  const { onEmptyLanes } = props;
+  // Before the paint, so the lanes never stand a moment without their line.
+  useLayoutEffect(() => onEmptyLanes(emptyLanes), [emptyLanes, onEmptyLanes]);
   if (props.board.status === "loading") {
     return (
       <div className="code-board__body">
@@ -544,22 +576,20 @@ export function ThreadBoardBody<
         {props.board.message} Showing the last useful view.
       </OctantAlert>
     ) : null;
-  const boardEmpty = held.columns.every((column) => column.cards.length === 0);
   // A lane with nothing in it takes a fifth of the board to say so. Focus
   // leaves it out at every width; All columns is the choice that draws it.
   const drawn =
     props.columnMode === "all"
       ? held.columns
       : held.columns.filter((column) => column.cards.length > 0);
-  const emptyLabels =
-    props.columnMode === "focus" && !boardEmpty
-      ? held.columns.filter((column) => column.cards.length === 0).map((column) => column.label)
-      : [];
   const filtered = props.activeFilterSummary !== undefined;
+  const partialEmpty = {
+    title: props.copy.emptyTitle,
+    ...(props.copy.emptyDetail === undefined ? {} : { detail: props.copy.emptyDetail }),
+  };
   const emptyProps = filtered
     ? {
         title: props.copy.emptyFilteredTitle,
-        detail: props.activeFilterSummary,
         action: (
           <OctantButton onClick={props.onClearFilters} size="sm" type="button" variant="secondary">
             Clear filters
@@ -567,10 +597,9 @@ export function ThreadBoardBody<
         ),
       }
     : props.onStartThread === undefined
-      ? { title: props.copy.emptyTitle, detail: props.copy.emptyDetail }
+      ? partialEmpty
       : {
-          title: props.copy.emptyTitle,
-          detail: props.copy.emptyDetail,
+          ...partialEmpty,
           action: (
             <OctantButton onClick={props.onStartThread} type="button" variant="secondary">
               New thread
@@ -614,11 +643,6 @@ export function ThreadBoardBody<
             />
           ))}
         </div>
-      )}
-      {emptyLabels.length === 0 ? null : (
-        <p className="board-empty-summary oct-meta">
-          <strong>Empty</strong> {emptyLabels.join(" · ")}
-        </p>
       )}
     </div>
   );

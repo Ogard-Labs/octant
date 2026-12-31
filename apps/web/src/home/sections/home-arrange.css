@@ -95,15 +95,18 @@
   mask-image: linear-gradient(to bottom, black calc(100% - var(--oct-space-8)), transparent);
 }
 
-.home-gallery__section-title {
-  margin: 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+/* A part of the gallery has the bar every list's part has, on the dialog's own
+   two edges. */
+.home-gallery .home-section__head {
+  margin-inline: 0;
 }
 
-.home-gallery__section > .home-gallery__section-title {
-  margin-block: var(--oct-space-4) var(--oct-space-2);
+.home-gallery__make {
+  margin-inline: auto calc(var(--oct-space-2) * -1);
+}
+
+.home-gallery__section + .home-gallery__section {
+  margin-block-start: var(--oct-space-4);
 }
 
 .home-gallery__list {
@@ -111,11 +114,13 @@
   margin: 0;
   padding: 0;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
-  gap: var(--oct-space-5) var(--oct-space-4);
+  gap: var(--oct-space-4) var(--oct-space-3);
+  padding-block-start: var(--oct-space-3);
   list-style: none;
 }
 
-/* What the widget looks like, then its name and what it shows, and Add. */
+/* What the widget looks like, then its name and what it shows, and Add. The
+   picture is the one ground; the words stand on the dialog's own. */
 .home-gallery__card {
   display: grid;
   min-width: 0;
@@ -190,6 +195,7 @@
   display: grid;
   min-width: 0;
   gap: 2px;
+  padding-inline-start: var(--oct-space-3);
 }
 
 .home-gallery__name {
@@ -213,29 +219,29 @@
   align-self: start;
 }
 
-/* A name the person wrote keeps the whole line, over Add and Delete. */
+/* A name the person wrote keeps the whole line, over Add and Delete, which
+   stand on one line across a row of cards. */
+.home-gallery__card--yours {
+  align-content: stretch;
+  grid-template-rows: auto 1fr auto;
+}
+
 .home-gallery__card--yours > .home-gallery__text {
+  align-self: start;
   grid-column: 1 / -1;
 }
 
 .home-gallery__card--yours > :is(.home-gallery__placed, .home-gallery__add) {
   align-self: center;
   justify-self: start;
+  margin-inline-start: var(--oct-space-3);
 }
 
 .home-gallery__note {
-  margin: var(--oct-space-1) 0;
+  margin: 0;
+  padding: var(--oct-space-3);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-}
-
-.home-gallery__section-head {
-  display: flex;
-  align-items: center;
-  min-height: var(--oct-rail-button-h);
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  margin-bottom: var(--oct-space-2);
 }
 
 .home-gallery__delete {
@@ -245,7 +251,8 @@
 .home-gallery__maker {
   display: grid;
   gap: var(--oct-space-3) var(--oct-space-4);
-  margin: 0 0 var(--oct-space-5);
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-3) var(--oct-space-4);
 }
 
 .home-gallery__maker-example {
