@@ -453,7 +453,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
     return (
       <aside
         aria-label="Research browser"
-        className="zen-bar zen-research zen-research--collapsed window-no-drag"
+        className="zen-bar octant-glass zen-research zen-research--collapsed window-no-drag"
       >
         <OctantButton
           aria-label="Restore research browser"
@@ -472,7 +472,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
   return (
     <aside
       aria-label="Research browser"
-      className="zen-research"
+      className="zen-research octant-glass"
       data-interacting={
         drag === undefined ? undefined : drag.edge === undefined ? "move" : "resize"
       }

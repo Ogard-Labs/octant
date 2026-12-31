@@ -25,6 +25,20 @@ export interface FirstRunConnectProps {
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean>;
   /** First run waits for a save under way before it records its outcome. */
   readonly track: (write: Promise<boolean>) => void;
+  /** The person asked for it on the page before, so its steps are open. */
+  readonly startOpen?: boolean | undefined;
+}
+
+/** Whether this window may sign its computer in. */
+export function firstRunConnectOffered(
+  props: Pick<FirstRunConnectProps, "bridge" | "settings">,
+): boolean {
+  return (
+    hubAdministrationOf(props.bridge) !== undefined &&
+    props.settings !== undefined &&
+    props.bridge?.managedInOctant !== true &&
+    remoteAccessAdministrationOf(props.bridge) !== undefined
+  );
 }
 
 /**
@@ -34,7 +48,7 @@ export interface FirstRunConnectProps {
  * Leaving it is how to go without it, and nothing is read before it is opened.
  */
 export function FirstRunConnect(props: FirstRunConnectProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.startOpen === true);
   const group = useRef<HTMLDivElement>(null);
   // The button that opened the steps is gone, so the keyboard goes on in their
   // group, and the group comes up to where the steps have room to be read.
@@ -45,14 +59,7 @@ export function FirstRunConnect(props: FirstRunConnectProps) {
   }, [open]);
   const { bridge, settings } = props;
   const hub = hubAdministrationOf(bridge);
-  if (
-    hub === undefined ||
-    settings === undefined ||
-    bridge?.managedInOctant === true ||
-    remoteAccessAdministrationOf(bridge) === undefined
-  ) {
-    return null;
-  }
+  if (hub === undefined || settings === undefined || !firstRunConnectOffered(props)) return null;
   return (
     <section
       aria-label="Your other devices"

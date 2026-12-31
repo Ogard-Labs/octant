@@ -8,6 +8,7 @@ import type {
 } from "@octant/contracts/zen";
 import { ZEN_FILL_SEED_FROM, ZEN_FILL_SEED_TO } from "../theme/zenFillSeeds";
 import { DEFAULT_ZEN_GROUND_EFFECT, ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
+import { PageSection } from "../surface/PageSection";
 import { AppWindow, Image } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -122,7 +123,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
 
   return (
     <div className="zen-appearance">
-      <Section title="Look">
+      <PageSection label="Look">
         <SliderRow
           label="Dim background"
           readout={dimReadout}
@@ -178,9 +179,9 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             </OctantToggleGroup>
           </div>
         ) : null}
-      </Section>
+      </PageSection>
 
-      <Section title="Effect">
+      <PageSection label="Effect">
         <OctantToggleGroup<ZenGroundEffect["kind"]>
           aria-label="Zen ground effect"
           className="zen-appearance__segments zen-appearance__segments--wide"
@@ -232,9 +233,9 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             ) : null}
           </>
         ) : null}
-      </Section>
+      </PageSection>
 
-      <Section title="Background">
+      <PageSection label="Background">
         <div className="zen-appearance__preset-grid">
           {/* Not a picture: it is the ground the rest of Octant already
               stands on, with the dials set in Settings. */}
@@ -397,17 +398,8 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             Apply custom gradient
           </OctantButton>
         </OctantCollapsible>
-      </Section>
+      </PageSection>
     </div>
-  );
-}
-
-function Section(props: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <section className="zen-appearance__section">
-      <h3 className="zen-appearance__heading">{props.title}</h3>
-      {props.children}
-    </section>
   );
 }
 

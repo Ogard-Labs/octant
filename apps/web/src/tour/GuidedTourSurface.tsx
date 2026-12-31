@@ -1,7 +1,5 @@
 import { X } from "../ui/icons";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -15,7 +13,6 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { closeGuidedTour, markGuidedTourSeen } from "./guidedTourState";
 import {
   ANSWER_SURFACES,
-  overlaps,
   placeTourCard,
   resolveSteps,
   surfaceShowing,
@@ -24,10 +21,6 @@ import {
   type TourPlacementRect,
 } from "./guidedTourSteps";
 import "./guided-tour.css";
-
-const GuidedTourPicture = lazy(() =>
-  import("./GuidedTourPicture").then((module) => ({ default: module.GuidedTourPicture })),
-);
 
 const MODAL_SURFACES = '[role="dialog"]:not([data-octant-guided-tour]), [role="alertdialog"]';
 
@@ -49,7 +42,7 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
  * Text and controls the card must not cover besides the one it points at: the
  * rail's buttons and the account row, which sit where a card beside the foot of
  * the sidebar would otherwise land, and the first words a fresh window shows
- * (the sidebar's "No threads yet" and the start screen's question), which the
+ * (the sidebar's empty line and the start screen's question), which the
  * first two cards covered, and the composer, whose top row the Projects card
  * covered at 900 wide. A notice stands over the card, so the card keeps clear
  * of one: a failure that arrived during the tour covered the card's Close
@@ -202,26 +195,15 @@ export function GuidedTourSurface() {
   useLayoutEffect(() => {
     const element = card.current;
     if (element === null || active === undefined || rect === undefined) return;
-    const asks = rectsOf([ASK], active.element);
-    const place = () => {
-      const size = { width: element.offsetWidth, height: element.offsetHeight };
-      const at = placeTourCard(
-        rect,
-        size,
-        { width: window.innerWidth, height: window.innerHeight },
-        active.step.sides,
-        active.step.align,
-        rectsOf(TEXT_TO_LEAVE_READABLE, active.element),
-        asks,
-      );
-      return { at, clear: asks.every((ask) => !overlaps({ ...at, ...size }, ask)) };
-    };
-    // A low window with a tall request has no room for both, so the card gives
-    // up its picture there and keeps its words.
-    element.removeAttribute("data-without-picture");
-    const whole = place();
-    if (!whole.clear) element.setAttribute("data-without-picture", "");
-    const spot = whole.clear ? whole.at : place().at;
+    const spot = placeTourCard(
+      rect,
+      { width: element.offsetWidth, height: element.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+      active.step.sides,
+      active.step.align,
+      rectsOf(TEXT_TO_LEAVE_READABLE, active.element),
+      rectsOf([ASK], active.element),
+    );
     setPlacement((before) =>
       before !== undefined && before.left === spot.left && before.top === spot.top ? before : spot,
     );
@@ -295,6 +277,7 @@ export function GuidedTourSurface() {
         aria-modal="false"
         className="guided-tour__card"
         data-octant-guided-tour
+        data-step={step.id}
         onKeyDown={trapTab}
         ref={card}
         role="dialog"
@@ -304,43 +287,31 @@ export function GuidedTourSurface() {
             : { left: placement.left, top: placement.top }
         }
       >
-        <div className="guided-tour__picture" key={step.id}>
-          <Suspense fallback={<svg className="guided-tour__picture-art" viewBox="0 0 312 136" />}>
-            <GuidedTourPicture id={step.id} />
-          </Suspense>
-        </div>
-        <IconButton
-          className="guided-tour__close"
-          icon={X}
-          label="Close tour"
-          onClick={closeGuidedTour}
-        />
         <p aria-live="polite" className="sr-only" role="status">
           Step {position + 1} of {steps.length}: {step.title}
         </p>
-        <div className="guided-tour__copy" key={`${step.id}-copy`}>
-          <p className="guided-tour__label">
-            {position + 1} of {steps.length} · {step.topic}
-          </p>
+        <header className="guided-tour__head">
           <h2 className="guided-tour__title" id={titleId}>
             {step.title}
           </h2>
-          <p className="guided-tour__body" id={bodyId}>
-            {step.body}
-          </p>
-        </div>
-        {/* The label above the title already says where the tour is: a row
-            of dots here said it a second time. */}
-        <div className="guided-tour__actions">
+          <IconButton icon={X} label="Close tour" onClick={closeGuidedTour} />
+        </header>
+        <p className="guided-tour__body" id={bodyId}>
+          {step.body}
+        </p>
+        <footer className="guided-tour__bar">
+          <span className="guided-tour__place">
+            {position + 1} of {steps.length}
+          </span>
           {previous === undefined ? null : (
-            <OctantButton onClick={back} type="button" variant="secondary">
+            <OctantButton onClick={back} type="button" variant="ghost">
               Back
             </OctantButton>
           )}
           <OctantButton onClick={forward} ref={next} type="button">
             {isLast ? "Done" : "Next"}
           </OctantButton>
-        </div>
+        </footer>
       </div>
     </div>
   );

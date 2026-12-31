@@ -22,7 +22,6 @@ import {
 } from "react";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
-import { House } from "../../ui/icons";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
 import { HomeColumns } from "../HomeColumns";
@@ -92,8 +91,8 @@ const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] a
 const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
 
 /**
- * A Home with nothing on it: what it shows, once, in the page's middle. The
- * title is the same on a first day as on any other: settled threads move to
+ * A Home with nothing on it: what it shows, in one line in the page's middle. The
+ * line is the same on a first day as on any other: settled threads move to
  * Archive by themselves, so a window that lists none does not tell a newcomer
  * from someone who has been here for a year.
  */
@@ -101,10 +100,8 @@ function HomeNothing() {
   return (
     <div className="surface-page-empty">
       <OctantEmpty
-        detail="Threads that need you, work or finish show here, from every Project."
-        icon={<House size={24} />}
         layout="line"
-        title="Nothing new right now"
+        title="Threads that need you, work or finish show here, from every Project."
       />
     </div>
   );

@@ -15,13 +15,11 @@
   border: 2px solid var(--oct-accent);
   /* A thin page-coloured line outside the accent keeps the ring readable on a
      fill of its own colour, such as the filled composer or a selected row. */
-  box-shadow:
-    0 0 0 1px var(--oct-bg),
-    0 0 0 6px color-mix(in oklab, var(--oct-accent) 18%, transparent);
+  box-shadow: 0 0 0 1px var(--oct-bg);
 }
 
-/* The 16px corner over the shared float recipe, whose hairline outline is
-   the card's one edge: a border here drew a second line on the same pixels. */
+/* The corner over the shared float recipe, whose hairline outline is the
+   card's one edge. */
 .guided-tour .guided-tour__card {
   border-radius: var(--oct-radius-lg);
 }
@@ -30,11 +28,7 @@
   position: fixed;
   z-index: var(--oct-z-floating);
   box-sizing: border-box;
-  inline-size: min(336px, calc(100vw - 24px));
-  padding: var(--oct-space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
+  inline-size: min(300px, calc(100vw - 24px));
   color: var(--oct-fg);
   /* The recipe in components.css sets no width; restate the tour's type size
      so a themed body size does not widen the copy. */
@@ -48,173 +42,47 @@
   }
 }
 
-/* A soft ground in the accent, so the piece of the interface on it reads as a
-   picture and not as more of the card. */
-.guided-tour__picture {
-  position: relative;
-  border-radius: var(--oct-radius-md);
-  background-color: color-mix(in oklab, var(--oct-accent) 14%, var(--octant-float));
-  overflow: hidden;
-}
-
-/* No room for the whole card beside a request that waits for an answer. */
-.guided-tour__card[data-without-picture] .guided-tour__picture {
-  display: none;
-}
-
-.guided-tour__picture-art {
-  display: block;
-  inline-size: 100%;
-  block-size: auto;
-}
-
-/* The picture's parts: one set of fills so every step is drawn in the same
-   hand, all from the theme's own roles so both schemes and every theme work. */
-.guided-tour__picture-art .gt-card {
-  fill: var(--octant-workspace-base);
-  stroke: var(--oct-border);
-}
-
-.guided-tour__picture-art .gt-divider {
-  fill: none;
-  stroke: var(--oct-border);
-}
-
-.guided-tour__picture-art .gt-text {
-  fill: var(--oct-fg);
-  font-size: var(--oct-text-xs);
-}
-
-.guided-tour__picture-art .gt-text--request {
-  font-size: var(--oct-text-detail);
-}
-
-.guided-tour__picture-art .gt-name {
-  font-weight: var(--oct-weight-medium);
-}
-
-.guided-tour__picture-art .gt-quiet {
-  fill: var(--oct-muted);
-}
-
-.guided-tour__picture-art .gt-icon {
-  color: var(--oct-muted);
-}
-
-.guided-tour__picture-art .gt-icon--on {
-  color: var(--oct-fg);
-}
-
-.guided-tour__picture-art .gt-line {
-  fill: color-mix(in oklab, var(--oct-fg) 24%, transparent);
-}
-
-.guided-tour__picture-art .gt-bubble,
-.guided-tour__picture-art .gt-selected {
-  fill: var(--octant-control);
-}
-
-.guided-tour__picture-art .gt-accent,
-.guided-tour__picture-art .gt-mark {
-  fill: var(--oct-accent);
-}
-
-/* A second Project, in another colour the theme has. */
-.guided-tour__picture-art .gt-mark--other {
-  fill: var(--octant-success-text);
-}
-
-.guided-tour__picture-art .gt-on-accent {
-  color: var(--oct-accent-on);
-}
-
-.guided-tour__picture-art .gt-working {
-  fill: none;
-  stroke: var(--oct-in-progress);
-  stroke-linecap: round;
-  stroke-width: 1.5;
-}
-
-.guided-tour__picture-art .gt-added {
-  fill: var(--octant-success-surface);
-}
-
-.guided-tour__picture-art .gt-added-line {
-  fill: var(--octant-success-text);
-}
-
-.guided-tour__picture-art .gt-removed {
-  fill: var(--oct-danger-soft);
-}
-
-.guided-tour__picture-art .gt-removed-line {
-  fill: var(--octant-danger-text);
-}
-
-/* A light page and a dark one, whichever the window wears. */
-.guided-tour__picture-art .gt-swatch-light,
-.guided-tour__picture-art .gt-swatch-dark {
-  stroke: var(--oct-border);
-}
-
-.guided-tour__picture-art .gt-swatch-light {
-  fill: white;
-}
-
-.guided-tour__picture-art .gt-swatch-dark {
-  fill: black;
-}
-
-/* While the window is not in front the accent steps back to the control
-   fill, which on a dark card is the card's own colour: the send circle and
-   the filled pills vanished. The picture's accent shapes take the ink then,
-   still neutral, so every shape drawn in light shows in dark; a line on
-   a filled shape takes the card's colour. */
-html[data-octant-window-inactive="true"] .guided-tour__picture-art {
-  --oct-accent: color-mix(in oklab, var(--oct-fg) 40%, transparent);
-  --oct-accent-on: var(--octant-float);
-}
-
-.guided-tour__close {
-  position: absolute;
-  inset-block-start: var(--oct-space-3);
-  inset-inline-end: var(--oct-space-3);
-}
-
-.guided-tour__copy {
+.guided-tour__head {
   display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  padding-inline: var(--oct-space-1);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-2) 0 var(--oct-space-4);
 }
 
-.guided-tour__label {
-  margin: 0;
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  color: var(--oct-accent-fg);
-}
-
-/* The dialog-part role: the card is a small dialog beside its control, and at
-   20/500 its title read lighter than a heading and louder than the card. */
 .guided-tour__title {
+  flex: 1;
   margin: 0;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-leading-snug);
 }
 
 .guided-tour__body {
   margin: 0;
-  color: var(--oct-muted);
+  padding: 2px var(--oct-space-4) var(--oct-space-3);
+  color: var(--oct-fg-2);
   line-height: var(--oct-leading-snug);
 }
 
-.guided-tour__actions {
+/* The bar a dialog ends in, in this card's own corner. */
+.guided-tour__bar {
+  --octant-button-inset: var(--oct-space-3);
   display: flex;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-  padding-inline: var(--oct-space-1);
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin: 0 1px 1px;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) calc(var(--oct-space-4) - 1px);
+  border-block-start: 1px solid var(--oct-hairline);
+  border-radius: 0 0 calc(var(--oct-radius-lg) - 1px) calc(var(--oct-radius-lg) - 1px);
+  background: var(--octant-panel-foot);
+}
+
+.guided-tour__place {
+  flex: 1;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,10 +1,7 @@
-export type GuidedTourPictureId = "compose" | "threads" | "tools" | "settings";
-
 export interface GuidedTourStep {
-  readonly id: GuidedTourPictureId;
-  /** Said after "n of m" in the card's label. */
-  readonly topic: string;
+  readonly id: "compose" | "threads" | "tools" | "settings";
   readonly title: string;
+  /** One sentence. */
   readonly body: string;
   /**
    * Where the real control is, tried in order. The first match that is drawn
@@ -31,7 +28,6 @@ export const TOUR_LENGTH = 3;
 export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
   {
     id: "compose",
-    topic: "Start",
     title: "Say what you want done",
     body: "Write it in your own words, then choose the Project, the agent and what it may do.",
     // The surface the person types in: the whole composer also holds the
@@ -45,9 +41,8 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
   },
   {
     id: "threads",
-    topic: "Threads",
     title: "Every thread stays in the list",
-    body: "Each one names its Project. Threads at work gather at the foot, so you can leave and come back.",
+    body: "Each one names its Project, and those at work gather at the foot.",
     // The row that heads the list, not the whole panel, which is as tall as
     // the window and leaves nothing to point at.
     targets: [
@@ -61,7 +56,6 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
   },
   {
     id: "tools",
-    topic: "Tools",
     title: "Tools open beside the thread",
     body: "Files, Review, Browser and Terminal open in the side panel, next to the thread you are in.",
     targets: ['[data-panel-toggle="side"]'],
@@ -70,7 +64,6 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
   // Said where no thread is open yet, so the window has no side panel to show.
   {
     id: "settings",
-    topic: "Settings",
     title: "Make Octant yours",
     body: "Settings holds providers, look and feel, and permissions.",
     targets: ['button[aria-label="Settings"]', '[aria-label^="Account menu"]'],

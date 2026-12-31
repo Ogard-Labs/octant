@@ -1966,8 +1966,10 @@ nothing jumps when a person first drags one.
 Nothing brings back what a person wrote, so × asks first on notes with
 words in them and on a checklist with items, and a space's × asks unless that space is
 in front and empty. Minimize is offered beside the × under the pointer or
-the keyboard, and always on a window that is folded. Reduced transparency or
-increased contrast turns the windows opaque. Add terminal and Add browser list the threads they
+the keyboard, and always on a window that is folded. Windows, bars and sheets are the
+[floats' glass](../../DESIGN.md#translucency), the same in the desktop app and in a browser. Reduced transparency or
+increased contrast, the app's or the space's own, turns them opaque. A desk with nothing on it says what it is for in one line, with
+**Pin a thread**. Add terminal and Add browser list the threads they
 can open in,
 the focused card's first: a terminal runs in a Code thread's checkout and a
 browser in a Work or Code thread's browsing context, under that thread's
@@ -2057,7 +2059,7 @@ Threads, Add, Navigator and Appearance open in one place, next to the key that o
 One is open at a time: opening another takes its place, and pressing the key of
 the open one closes it.
 
-A row of the Threads sheet pins its thread. A thread already on the
+The Threads sheet is titled **Pin a thread** and says which computer its threads are on. A row pins its thread. A thread already on the
 space says **On desk**, and its row brings that window forward
 instead of pinning a second one. It names a thread's
 lifecycle only when it is not active. Asking the Navigator lives
@@ -2416,23 +2418,22 @@ request from the person.
 
 ## Guided tour
 
-A short tour of three cards points at the real controls. Each stands beside its control with Back,
-Next (Done on the last) and Close ([Guided tour](../../DESIGN.md#guided-tour)). The card
+A short tour of three small panels points at the real controls. Each stands beside its control with a
+title, one sentence, which of them it is ("2 of 3"), Back, Next (Done on the last) and Close ([Guided tour](../../DESIGN.md#guided-tour)). The card
 never covers the control it points at, the account row, the
 start screen's question, the composer or the line under it, or a notice in the window's stack. A
 request that waits for the person's answer is never
-covered: the card stands on any side with room, and in a low
-window with a tall request it gives up its picture and keeps its words.
+covered: the card stands on any side with room.
 
 | Step | Points at                                            | Says                                                                        |
 | ---- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
 | 1    | The composer's box, without the queue held over it   | Write what you want done, then choose the Project, the agent and its access |
-| 2    | The head of the thread list (or the rail's button)   | Each thread names its Project, and those at work gather at the foot         |
+| 2    | The head of the thread list (or the rail's button)   | Each one names its Project, and those at work gather at the foot            |
 | 3    | The side panel's button in the thread's header       | Files, Review, Browser and Terminal open beside the thread                  |
 | 3    | The account face or row, where no thread is open yet | Settings holds providers, look and feel, and permissions                    |
 
 A step whose control is not drawn (a hidden sidebar, a narrow window, a Chat
-thread with no side panel) is skipped, and the label counts
+thread with no side panel) is skipped, and the count holds
 only the steps shown, so it never points at nothing. The ring and card follow the
 control as the window is resized or the layout changes; a step that loses its
 control mid-tour drops out, and the tour ends when none is left.

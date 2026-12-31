@@ -34,7 +34,7 @@ export interface ZenBarProps {
 export function ZenBar(props: ZenBarProps) {
   if (props.collapsed) {
     return (
-      <div className="zen-pill window-no-drag" role="group" aria-label="Zen pill">
+      <div className="zen-pill octant-glass window-no-drag" role="group" aria-label="Zen pill">
         <BarControl icon={ChevronUp} label="Show Navigator bar" onClick={props.onExpand} />
         <BarControl label="Exit Zen" onClick={props.onExit} />
       </div>
@@ -42,7 +42,7 @@ export function ZenBar(props: ZenBarProps) {
   }
 
   return (
-    <div className="zen-bar window-no-drag" role="toolbar" aria-label="Navigator Bar">
+    <div className="zen-bar octant-glass window-no-drag" role="toolbar" aria-label="Navigator Bar">
       <BarControl
         deferrable
         icon={MessagesSquare}
@@ -115,7 +115,7 @@ function BarControl(props: {
         event.preventDefault();
         props.onClick?.();
       }}
-      size={named ? "sm" : "icon"}
+      size={named ? "default" : "icon"}
       type="button"
       variant={props.open === true ? "secondary" : "ghost"}
     >

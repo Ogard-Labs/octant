@@ -1479,8 +1479,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     if (total === 0) {
       return (
         <div className="project-nav__empty project-nav__empty--first">
-          <p className="project-nav__empty-title">No threads yet</p>
-          <p>Start one from the composer. Your threads gather here.</p>
+          <p>Your threads gather here.</p>
         </div>
       );
     }

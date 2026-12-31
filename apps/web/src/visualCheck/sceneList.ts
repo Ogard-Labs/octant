@@ -13,6 +13,7 @@ import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { EMPTY_PAGE_SCENES } from "./emptyPageSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
+import { FIRST_RUN_SCENES } from "./firstRunSceneList";
 import { DAY_PAGE_SCENES } from "./dayPageSceneList";
 import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
 import { SMALL_DESKS, ZEN_SCENES } from "./zenSceneList";
@@ -184,8 +185,6 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "new-thread-environment",
     open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
   },
-  { id: "first-run", narrow: true },
-  { id: "first-run-no-provider" },
   { id: "code-side-panel", narrow: true },
   // A Word paragraph edited beside its thread, refused because the file changed.
   { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },
@@ -421,6 +420,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The Board, the Inbox and Active work, each with finished threads to settle.
   ...FINISHED_THREAD_SCENES,
   ...EMPTY_PAGE_SCENES,
+  ...FIRST_RUN_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions", narrow: true },
   { id: "routine-webhook-condition-problems" },
@@ -778,9 +778,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // the thread with Environment's card open.
   { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },
   // The guided tour's three cards, each beside the control it speaks of.
-  { id: "shell-tour-start", waitFor: ".guided-tour__picture-art .gt-accent" },
-  { id: "shell-tour-threads", waitFor: ".guided-tour__picture-art .gt-working" },
-  { id: "shell-tour-tools", waitFor: ".guided-tour__picture-art .gt-added" },
+  { id: "shell-tour-start", waitFor: '.guided-tour__card[data-step="compose"]' },
+  { id: "shell-tour-threads", waitFor: '.guided-tour__card[data-step="threads"]' },
+  { id: "shell-tour-tools", waitFor: '.guided-tour__card[data-step="tools"]' },
   { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
   // What a thread says about itself, in the pill at its composer: one message,
   // three with the most serious shown and the rest counted, and all three in

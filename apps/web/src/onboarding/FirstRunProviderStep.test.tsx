@@ -119,7 +119,7 @@ function reading(element: Element | null | undefined) {
 }
 
 function rowNames() {
-  return rows().map((row) => reading(row.querySelector(".setrow-label")));
+  return rows().map((row) => reading(row.querySelector(".first-run__row-name")));
 }
 
 describe("FirstRunProviderStep", () => {
@@ -139,17 +139,21 @@ describe("FirstRunProviderStep", () => {
     );
   });
 
-  it("a row says its state once and ends in one button", () => {
+  it("a row says its state once and ends in one control for what comes next", () => {
     mount({ readiness: manyReadiness, onSetProviderEnabled: vi.fn() });
 
     expect(rows().slice(0, 4).map(reading)).toEqual([
       "Claude CodeReadyManage",
-      "OpenCodeInstalledTurn on",
-      "PiInstalledTurn on",
+      "OpenCodeInstalled",
+      "PiInstalled",
       "Tool 3Not installedSet up",
     ]);
-    for (const row of rows()) expect(within(row).getAllByRole("button")).toHaveLength(1);
-    expect(screen.queryByRole("switch")).toBeNull();
+    const [ready, off, , missingRow] = rows().map((row) => within(row));
+    expect(ready?.getByRole("switch", { name: "Claude Code" })).toBeChecked();
+    expect(off?.getByRole("switch", { name: "OpenCode" })).not.toBeChecked();
+    expect(off?.queryByRole("button")).toBeNull();
+    expect(missingRow?.queryByRole("switch")).toBeNull();
+    expect(missingRow?.getAllByRole("button")).toHaveLength(1);
     expect(document.body.textContent).not.toMatch(/Disabled|Enabled|Turned off for this host/);
   });
 
@@ -234,7 +238,7 @@ describe("FirstRunProviderStep", () => {
     mount({ readiness: manyReadiness });
 
     expect(rowNames()).toEqual(["Claude Code", "OpenCode", "Pi", "Tool 3", "Tool 4"]);
-    expect(screen.getByText("How providers work")).toBeVisible();
+    expect(screen.getByRole("button", { name: "How it works" })).toBeVisible();
     const more = screen.getByRole("button", { name: "4 more providers" });
     expect(
       more.compareDocumentPosition(screen.getByRole("button", { name: "Check again" })) &
@@ -262,7 +266,7 @@ describe("FirstRunProviderStep", () => {
     };
     const view = render(<FirstRunProviderStep {...props} />);
 
-    await user.click(screen.getByRole("button", { name: "Turn on OpenCode" }));
+    await user.click(screen.getByRole("switch", { name: "OpenCode" }));
     // The host answers: OpenCode is on and not yet checked, which on a fresh
     // list would sort it behind the providers that are only turned off.
     const enabled = many.map((provider) =>
@@ -277,7 +281,8 @@ describe("FirstRunProviderStep", () => {
 
     expect(rowNames().slice(0, 3)).toEqual(["Claude Code", "OpenCode", "Pi"]);
     expect(onSetProviderEnabled).toHaveBeenCalledWith(installedOff[0]?.id, true);
-    expect(screen.getByRole("button", { name: "Manage OpenCode in Settings" })).toHaveFocus();
+    expect(screen.getByRole("switch", { name: "OpenCode" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "OpenCode" })).toHaveFocus();
   });
 
   it("opens with one sentence and keeps what first run enables behind More", () => {
@@ -285,7 +290,7 @@ describe("FirstRunProviderStep", () => {
 
     expect(screen.getByText(/One is enough/)).toBeVisible();
     expect(screen.getByText(/If Claude Code or Codex is already installed/)).not.toBeVisible();
-    fireEvent.click(screen.getByText("How providers work"));
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
 
     expect(screen.getByText(/If Claude Code or Codex is already installed/)).toBeVisible();
     expect(screen.getByText(/you can turn it off later/)).toBeVisible();
@@ -366,7 +371,6 @@ describe("FirstRunProviderStep", () => {
     // No host platform is known here, so the copy uses the neutral name.
     expect(status).toHaveTextContent("Octant has not finished checking this computer");
     expect(status).not.toHaveTextContent("No provider is set up yet");
-    expect(status).toHaveAttribute("data-overall", "checking");
   });
 
   it("surfaces an incomplete scan as an actionable alert", () => {
@@ -514,13 +518,13 @@ it("lists every supported provider with a state and one button on a computer wit
   expect(rowNames()).toEqual(["Codex", "Claude Code", "Google Antigravity", "Pi", "OpenCode"]);
   expect(
     rows().map((row) => [
-      row.querySelector(".prov-state")?.textContent,
+      row.querySelector(".first-run__row-note")?.textContent,
       within(row).getByRole("button").textContent,
     ]),
   ).toEqual([
-    ["Not installed", "Install"],
-    ["Not installed", "Install"],
-    ["Not installed", "Install"],
+    ["Not installed · From\u00a0chatgpt.com", "Install"],
+    ["Not installed · From\u00a0claude.ai", "Install"],
+    ["Not installed · From\u00a0antigravity.google", "Install"],
     ["Installed", "Set up"],
     ["Not installed", "Set up"],
   ]);
@@ -536,7 +540,7 @@ it("lists every supported provider with a state and one button on a computer wit
 
 it("calls a kind missing only when a finished scan looked for it", () => {
   emptyHost({ scanning: true });
-  expect(rows().map((row) => row.querySelector(".prov-state")?.textContent)).toEqual([
+  expect(rows().map((row) => row.querySelector(".first-run__row-note")?.textContent)).toEqual([
     "Checking",
     "Checking",
     "Checking",
@@ -627,7 +631,7 @@ it("checks the chosen provider and runs its CLI update only when requested", asy
   expect(setup.onUpdateProviderCli).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Update CLI for Personal" }));
   expect(setup.onUpdateProviderCli).toHaveBeenCalledExactlyOnceWith(account.id);
-  await user.click(screen.getByRole("button", { name: "Turn off Personal" }));
+  await user.click(screen.getByRole("switch", { name: "Personal" }));
   expect(view.onSetProviderEnabled).toHaveBeenCalledExactlyOnceWith(account.id, false);
 });
 

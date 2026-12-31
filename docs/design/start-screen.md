@@ -48,17 +48,24 @@ setting up a provider in Settings or adding one in the dialog. **Change** and
 a second Enter answers nothing. The host saves the outcome only when the person
 finishes or skips.
 
-The Project step offers the Projects the person already has in one shared
-select. A Project added from the step becomes the chosen one.
+The Project step offers the Projects the person already has as rows, one of them
+marked, with **No Project** among them where it is allowed. A long list folds.
+A Project added from the step becomes the chosen one.
 
-The readiness view says what a thread needs: the Project, the model, which names
+Setup is one panel. The person's own [landscape](application-ground.md#landscapes) stands at its
+left, or across its top in a narrow window, with the steps on it, and thins out
+into the page. The steps' names stay readable over every landscape, theme and
+scheme.
+
+First thread says what a thread needs, one row each: the Project, the model, which names
 its provider, and the access new threads start with, each with **Change**, or
-**Set up** while it is missing. Hosts that allow private drafts start with **No
+**Set up** while it is missing. Under the rows stands a message box, where the person can write the first message
+at once. Hosts that allow private drafts start with **No
 Project** and offer a folder as an option ([First run](#first-run)). The
 question about updates comes before what is optional, because its answer is the
 one on this step a person must see. **Your other devices** opens signing in to
 [Octant Connect](octant-connect.md#where-it-appears), in a window on that
-computer. **Optional setup** is last.
+computer. **Optional setup** opens a page of its own, with **Back** to this one.
 
 ## First-run provider folder scan
 
@@ -1466,9 +1473,9 @@ original kind. A model chosen on **Model** updates that default. The draft can
 also use the first selectable model without saving a new preference.
 
 Save warnings, **Skip setup** and the page's action stay in view while the page
-scrolls. Each page has one main action. On Providers that is **Set up a
-provider** until a provider is ready, and Continue from then on. **Check again**
-repeats the check.
+scrolls. Each page has one main action. On Providers Continue takes the accent once a
+provider is ready; until then a row's own button leads. **Set up a provider** and
+**Check again**, which repeats the check, stand under the list.
 
 The Project step offers active folders in a single list. It leaves out Chat
 Projects, hidden private folders and disabled kinds. An existing folder keeps
@@ -1478,7 +1485,7 @@ A newly added folder becomes the first task's Project. Where supported,
 **No Project** clears the folder selection.
 
 A missing prerequisite on the readiness view gets a **Set up** button and the
-heading names what is missing. The primary action offers **Start a thread** when
+line under the title names what is missing. The primary action offers **Start a thread** when
 the model and destination are usable.
 Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When
@@ -1486,13 +1493,13 @@ the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-With a selected Project and model, **Choose a first message** offers three editable
-starting points for the selected workspace. Code can suggest reviewing recent
-changes when a connected repository is known. Choosing a suggestion previews
-the text. Selecting it
-again clears it. Going back clears the choice, and a different Project or
-folder binding never inherits it. **Start a thread** opens the chosen Project’s
-draft with the selected text, if any. Only sending the draft starts a run.
+The message box on First thread takes a first message in the person's own words. With a
+selected Project and model it also offers three starting points for the selected
+workspace. Code can suggest reviewing recent changes when a connected repository is
+known. Choosing one writes it in the box, where it can be edited. A different
+Project or folder binding never inherits a suggestion. **Start a thread** opens the draft with
+what the box holds, if anything, and a draft without a Project holds it too. The page says that nothing is sent until the person presses Send in
+the draft.
 
 **Your other devices** is offered in a window on the computer itself; a paired
 browser and the managed Nightly do not show it. It says what **Octant Connect**
@@ -1508,7 +1515,9 @@ nobody has accepted. Nothing is contacted before the person presses a button
 there, and until it is opened it says nothing about signing in. The rules are
 in [Octant Connect](octant-connect.md#where-it-appears).
 
-**Optional setup** groups the remaining choices. Opening one keeps its siblings
+**Optional setup** groups the remaining choices on a page behind First thread, which
+says that none of them is needed for a first thread and that all are in Settings
+later. **Back** returns. Opening one keeps its siblings
 and their selections intact. **Computer use** shows the current desktop status;
 opened, it shows the same guided permissions and working test as Settings.
 Merely opening it requests no access. Progress survives relaunch.
@@ -1542,14 +1551,14 @@ narrow or very short window every step, answer and the footer can still be
 reached, by scrolling the dialog where it has to.
 
 The Providers step says what a provider is and that one is enough, or, once one
-is ready, that the connections can be changed in Settings. **How providers
-work** explains that Octant runs on this computer, first run enables a detected
+is ready, that the connections can be changed in Settings. **How it
+works** explains that Octant runs on this computer, first run enables a detected
 Claude Code or Codex, and other detected CLIs stay off until the person turns
 them on. A summary names what works ("Claude Code is ready", or "2 providers are
 ready: Claude Code and Codex"; "can answer" when one of them is degraded), or
 says "No provider is set up yet". Controls keep their full accessible names in a
 narrow dialog. **Check again** names the computer in its description. **How
-providers work** keeps a route to Provider settings when account setup opens in
+it works** keeps a route to Provider settings when account setup opens in
 place. The version a check reported is shown while Manage is open.
 
 The list is every provider Octant supports, on a new computer too: the accounts
@@ -1557,7 +1566,7 @@ the host holds, then the kinds it holds none of. Ready providers come first,
 then degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those that are
 off or missing. Among the kinds with no account, those Octant can install lead,
-then those a scan found. The rest of a long list is behind **N more providers**.
+then those a scan found. The rest of a long list is behind **N more**.
 Once the person has used a row, rows keep their places until they leave the
 step, so the row never jumps or folds out of sight, and an account that arrives
 for a kind takes that kind's row.
@@ -1566,31 +1575,31 @@ Each row names the provider and says its state in the words of Settings ›
 Providers & Models. The state says what is missing, and one button says what to
 do about it, its accessible name ending in the provider's:
 
-| The row                                                                         | Its button                                                        |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Not installed, and Octant can install it                                        | **Install**, **Stop** while it runs, **Try again** when it failed |
-| Found by a scan, with no account                                                | **Set up**, which opens the account wizard on that kind           |
-| Any other kind with no account                                                  | **Set up**, which opens its page in Settings                      |
-| Off                                                                             | **Turn on**                                                       |
-| On, and its own command signs it in                                             | **Sign in**                                                       |
-| On                                                                              | **Manage**                                                        |
-| With the host's provider registry available, **Set up a provider** opens the    |
-| account wizard in place. Cancelling returns to Providers. An enabled Codex      |
-| account or Claude Code subscription that needs authentication offers **Sign     |
-| in**. The same sign-in is available when connecting a new account. The          |
-| provider's own sign-in flow opens in the browser. After authentication Octant   |
-| checks that account's connection. A pending sign-in keeps competing checks and  |
-| updates unavailable. **Manage** offers **Check connection**, **Update CLI** for |
-| supported runtimes, the page in Settings that holds the remedy when there is    |
-| one, and **Turn off**. Each action                                              |
+| The row                                  | What it offers                                                    |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| Not installed, and Octant can install it | **Install**, **Stop** while it runs, **Try again** when it failed |
+| Found by a scan, with no account         | **Set up**, which opens the account wizard on that kind           |
+| Any other kind with no account           | **Set up**, which opens its page in Settings                      |
+| With an account                          | A switch that turns it on or off                                  |
+| On, and its own command signs it in      | **Sign in**, beside the switch                                    |
+| On                                       | **Manage**, a chevron beside the switch                           |
 
+With the host's provider registry available, **Set up a provider** opens the
+account wizard in place. Cancelling returns to Providers. An enabled Codex
+account or Claude Code subscription that needs authentication offers **Sign
+in**. The same sign-in is available when connecting a new account. The
+provider's own sign-in flow opens in the browser. After authentication Octant
+checks that account's connection. A pending sign-in keeps competing checks and
+updates unavailable. **Manage** offers **Check connection**, **Update CLI** for
+supported runtimes, and the page in Settings that holds the remedy when there is
+one. Each action
 targets the named account. A cached newer version can be shown before the
 update. Setup never starts an update on its own.
 
 Other sign-in methods and credential, model, connection and compatibility
 problems link to Providers & Models. If the account wizard is unavailable,
 **Set up a provider** opens Settings. These links change no configuration. A missing
-runtime that is off has no Turn on. The state is
+runtime that is off has no switch. The state is
 Ready, a problem word (No models, Sign-in required, Credential unavailable,
 Unreachable, Incompatible, Degraded, Checking, Not checked), or for a provider
 that is off: Installed when the latest scan found it, Not installed only
@@ -1599,7 +1608,7 @@ Off otherwise. A kind with no account reads Installed, Checking, Not installed
 or Not set up by the same rule. A Not installed row for Claude Code, Codex or
 Google Antigravity offers **Install**, and names after its state where the
 installer comes from ("Not installed · From claude.ai"). What Install does is
-said once for the list, in the summary above the buttons: "Install runs the
+said once for the list, above the page's buttons: "Install runs the
 maker's own installer on this computer as you, then turns the provider on.
 Octant cannot check the installer." While it runs the row says "Installing
 Codex…" and offers **Stop**, and once it is installed first run looks again,

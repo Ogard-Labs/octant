@@ -1569,7 +1569,7 @@ describe("ProjectSidebarSection activity view", () => {
       ],
       select,
     );
-    expect(screen.queryByText("No threads yet")).toBeNull();
+    expect(screen.queryByText("Your threads gather here.")).toBeNull();
     expect(screen.getByText("All threads are snoozed")).toBeVisible();
     const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
     show.focus();
@@ -1592,7 +1592,7 @@ describe("ProjectSidebarSection activity view", () => {
     ]);
     expect(screen.getByText("Snoozed")).toBeVisible();
     expect(screen.getByText("Settled")).toBeVisible();
-    expect(screen.queryByText("No threads yet")).toBeNull();
+    expect(screen.queryByText("Your threads gather here.")).toBeNull();
     expect(screen.queryByText("All threads are snoozed")).toBeNull();
   });
 
@@ -4159,10 +4159,7 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    expect(screen.getByText("No threads yet")).toBeVisible();
-    expect(
-      screen.getByText("Start one from the composer. Your threads gather here."),
-    ).toBeVisible();
+    expect(screen.getByText("Your threads gather here.")).toBeVisible();
     expect(screen.queryByText("No threads in this mode.")).not.toBeInTheDocument();
   });
 
@@ -6366,7 +6363,7 @@ describe("Project conversations, Across Projects, Activity flow, and sidebar fil
       );
 
     const first = renderActivity([untouched]);
-    expect(screen.getByText("No threads yet")).toBeVisible();
+    expect(screen.getByText("Your threads gather here.")).toBeVisible();
     first.unmount();
 
     renderActivity([

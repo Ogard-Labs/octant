@@ -1263,7 +1263,7 @@ describe("App", () => {
     await user.click(within(onboarding).getByRole("button", { name: "Set up a provider" }));
     const account = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(account).getByRole("button", { name: "Cancel" }));
-    await user.click(await within(onboarding).findByText("How providers work"));
+    await user.click(await within(onboarding).findByText("How it works"));
     await user.click(await within(onboarding).findByRole("button", { name: "Provider settings" }));
     await user.click(await screen.findByRole("button", { name: "Threads" }));
     await user.click(
@@ -1284,11 +1284,12 @@ describe("App", () => {
       await screen.findByRole(folderPicker ? "option" : "radio", { name: "Octant" }),
     );
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Optional setup" }));
     await user.click(await screen.findByText("Check capabilities"));
     await user.click(screen.getByRole("button", { name: "Check now" }));
     // A fallback host is also present on repositories with no remotes.
     expect(screen.getByText("Git remote").nextElementSibling).toHaveTextContent("Not reported");
-    await user.click(await screen.findByText("Choose a first message"));
+    await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     await user.click(await screen.findByRole("button", { name: "Start a thread" }));
     await act(() => vi.dynamicImportSettled());
@@ -1401,7 +1402,7 @@ describe("App", () => {
     { reason: "the Project list could not be read", options: { projectsUnread: true } },
   ] as const)("still asks for a folder in first run when $reason", async ({ options }) => {
     const { setup } = await firstRunWithoutFolder(options);
-    expect(await setup.findByRole("heading", { name: "Needs a Project" })).toBeVisible();
+    expect(await setup.findByRole("list", { name: "Needs a Project" })).toBeVisible();
     expect(setup.getByRole("button", { name: "Choose a folder…" })).toBeVisible();
     expect(setup.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
@@ -7310,7 +7311,7 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "Home" }));
     }
     const page = await screen.findByRole("region", { name: "Home" });
-    expect(await within(page).findByText("Nothing new right now")).toBeVisible();
+    expect(await within(page).findByText(/^Threads that need you, work or finish/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
   });
 

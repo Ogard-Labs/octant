@@ -1025,7 +1025,7 @@ function TourAt(props: { readonly card: 1 | 2 | 3 }) {
     let left = props.card - 1;
     const step = setInterval(() => {
       const next = document.querySelector<HTMLButtonElement>(
-        ".guided-tour__card[style*='left'] .guided-tour__actions button:last-child",
+        ".guided-tour__card[style*='left'] .guided-tour__bar button:last-child",
       );
       if (next === null) return;
       if (left === 0) {

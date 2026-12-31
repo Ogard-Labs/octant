@@ -24,6 +24,7 @@ import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { EMPTY_PAGE_RENDERERS } from "./emptyPageScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
+import { FIRST_RUN_RENDERERS } from "./firstRunScenes";
 import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
 import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
 import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
@@ -137,10 +138,6 @@ import {
   CODE_TOUCHED_ISSUES,
   CODE_TRACKER_PORTS,
   FIELD_NOTES,
-  FIRST_RUN_READINESS,
-  FIRST_RUN_READINESS_WITHOUT_PROVIDER,
-  FIRST_RUN_SETUP,
-  FIRST_RUN_SETUP_WITHOUT_PROVIDER,
   codeProjectClient,
   localUsageHistoryFixture,
   unpricedUsageHistoryFixture,
@@ -1205,16 +1202,6 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: () => caretAfterComposerText("/de"),
   },
   {
-    // A usable provider opens a draft with no required folder.
-    id: "first-run",
-    render: () => <FirstRunScene />,
-  },
-  {
-    // A new person whose computer has no provider that can answer yet.
-    id: "first-run-no-provider",
-    render: () => <FirstRunScene withProvider={false} />,
-  },
-  {
     // The side panel is the dock's Environment tool. The panel renders in place
     // when no dock host exists, so it is drawn on its own in a dock-width pane.
     id: "code-side-panel",
@@ -2190,6 +2177,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...WORKFLOW_QUESTION_RENDERERS,
   ...FINISHED_THREAD_RENDERERS,
   ...EMPTY_PAGE_RENDERERS,
+  ...FIRST_RUN_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
   ...CLOUD_DOCUMENT_RENDERERS,
   ...OFFICE_EDIT_RENDERERS,
@@ -2365,38 +2353,6 @@ function SubagentProgressScene() {
         </div>
       </ThreadSubagentsContext>
     </Pane>
-  );
-}
-
-function FirstRunScene({ withProvider = true }: { readonly withProvider?: boolean }) {
-  return (
-    <FirstRunOnboarding
-      allowNoProject
-      codeModelGroups={withProvider ? modelPickerGroups() : []}
-      controller={{
-        pending: true,
-        visible: true,
-        submitting: undefined,
-        blockedMessage: undefined,
-        refused: false,
-        complete: noop,
-        skip: noop,
-        defer: noop,
-      }}
-      onCreateProject={noop}
-      onOpenProviderSettings={noop}
-      onRescan={async () => undefined}
-      onSelectModel={async () => true}
-      onSetDefaultMode={async () => true}
-      onSetProviderEnabled={async () => true}
-      onStartThread={noop}
-      projects={[]}
-      providerSetup={withProvider ? FIRST_RUN_SETUP : FIRST_RUN_SETUP_WITHOUT_PROVIDER}
-      readiness={withProvider ? FIRST_RUN_READINESS : FIRST_RUN_READINESS_WITHOUT_PROVIDER}
-      scanning={false}
-      folderThreadsEnabled
-      workModelGroups={[]}
-    />
   );
 }
 
