@@ -108,6 +108,8 @@ interface Ground {
   readonly environment?: boolean;
   /** The thread's composer also carries the model picker, for a scene that opens it. */
   readonly modelPicker?: boolean;
+  /** Something waits for the person, so a lamp in the picture is lit. */
+  readonly waits?: boolean;
   readonly reducedTransparency?: boolean;
   readonly increasedContrast?: boolean;
 }
@@ -188,6 +190,45 @@ const GROUNDS: ReadonlyArray<Ground> = [
     background: { kind: "pixels", scene: "aurora", ...welcome },
     glass: "off",
     column: "start",
+  },
+  {
+    id: "ground-pixels-dunes",
+    background: { kind: "pixels", scene: "dunes", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-fjord",
+    background: { kind: "pixels", scene: "fjord", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  // The two with a lamp in them: resting, and lit while something waits.
+  {
+    id: "ground-pixels-lighthouse",
+    background: { kind: "pixels", scene: "lighthouse", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-lighthouse-waits",
+    background: { kind: "pixels", scene: "lighthouse", ...welcome },
+    glass: "off",
+    column: "start",
+    waits: true,
+  },
+  {
+    id: "ground-pixels-undersea",
+    background: { kind: "pixels", scene: "undersea", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-undersea-waits",
+    background: { kind: "pixels", scene: "undersea", ...welcome },
+    glass: "off",
+    column: "start",
+    waits: true,
   },
   {
     id: "ground-pixels-dunes-everywhere",
@@ -611,7 +652,14 @@ function GroundScene(props: {
           ? {}
           : landscape === undefined
             ? { welcomeGround: backdrop("welcome") }
-            : { scenery: { landscape, effect: resolved.effect } })}
+            : {
+                scenery: {
+                  landscape,
+                  effect: resolved.effect,
+                  moves: resolved.backgroundAnimated,
+                },
+                somethingWaits: props.ground.waits === true,
+              })}
         chrome={<header className="window-chrome" />}
         contextSidebarWidth={360}
         material={glass ? "translucent" : "opaque"}

@@ -10,13 +10,15 @@ import {
   type CSSProperties,
 } from "react";
 import type { LandscapePrint } from "./landscape";
+import { SomethingWaitsContext } from "./somethingWaits";
 import { useLightScheme } from "./useLightScheme";
 import "./scenery.css";
 
-/** The landscape a person chose, and the dots it is printed in. */
+/** The landscape a person chose, the dots it is printed in, and whether it may move. */
 export interface Scenery {
   readonly landscape: NonNullable<ResolvedAppBackground["landscape"]>;
   readonly effect: ResolvedAppBackground["effect"];
+  readonly moves: boolean;
 }
 
 /** What the threads in this window stand on; undefined draws nothing. */
@@ -25,91 +27,158 @@ export const SceneryContext = createContext<Scenery | undefined>(undefined);
 /** The height each pose is composed for, in pixels. */
 const LOW = 150;
 const RISEN = 452;
-/** A tall window's start has a larger picture, not a longer one. */
-const RISEN_SHARE = 0.72;
 /** A box grows in these steps before its picture is printed again. */
 const WIDTH_STEP = 240;
 const HEIGHT_STEP = 60;
+/** What a picture is composed around moves in these. */
+const PLACE_STEP = 40;
+
+/** The ones with things at their sides, which stand by where the frame ends. */
+const WITH_SIDES: ReadonlySet<string> = new Set<LandscapePrint["kind"]>(["lighthouse", "undersea"]);
 
 const stepped = (value: number, step: number): number => Math.ceil(value / step) * step;
+
+interface Room {
+  readonly width: number;
+  readonly height: number;
+  /** How far the box reaches to the right of the light. */
+  readonly aside: number;
+  /** Where words stand, from the light and the box's top edge: left, right, top and bottom. */
+  readonly words: string;
+}
+
+const NO_ROOM: Room = { width: 0, height: 0, aside: 0, words: "" };
+
+/** Where the stylesheet says a filled frame's words stand (scenery.css). */
+function wordsIn(box: HTMLElement, light: number): string {
+  const words = box.querySelector<HTMLElement>(":scope > .scenery__words");
+  if (words === null) return "";
+  const left = words.offsetLeft - light * box.clientWidth;
+  const top = words.offsetTop;
+  return [
+    Math.floor(left / PLACE_STEP) * PLACE_STEP,
+    stepped(left + words.offsetWidth, PLACE_STEP),
+    Math.round(top / PLACE_STEP) * PLACE_STEP,
+    stepped(top + words.offsetHeight, PLACE_STEP),
+  ].join(" ");
+}
+
+function quietPlace(words: string, width: number): LandscapePrint["quiet"] {
+  const [left = 0, right = 0, top = 0, bottom = 0] = words.split(" ").map(Number);
+  if (right <= left || bottom <= top) return undefined;
+  return {
+    x: width / 2 + (left + right) / 2,
+    y: (top + bottom) / 2,
+    across: (right - left) / 2,
+    down: (bottom - top) / 2,
+  };
+}
 
 /**
  * One landscape in its own box: a canvas pixel for each dot, scaled up with
  * hard edges. It is printed when the box outgrows the print it has, and when
  * the scheme or the person's choice changes; never while a thread runs, scrolls
  * or is typed in. `light` is where its light stands, as a share of the box.
+ *
+ * `low` and `risen` stand at a thread's foot and are still. `whole` fills a
+ * start screen: it is composed for that frame and around its words, a lamp in
+ * it is lit while something waits, and it moves where the person lets it.
  */
 function Landscape(props: {
   readonly scenery: Scenery;
-  readonly pose: "low" | "risen";
+  readonly pose: LandscapePrint["pose"];
   readonly light?: number;
-  /** Composed for its box's height, where the box is the whole foot of a page. */
-  readonly scales?: boolean;
 }) {
-  const { light = 0.5, pose, scales = false } = props;
+  const { light = 0.5, pose } = props;
   const { effect, landscape } = props.scenery;
+  const whole = pose === "whole";
   const canvas = useRef<HTMLCanvasElement>(null);
   const dark = !useLightScheme();
-  const [room, setRoom] = useState({ width: 0, height: 0 });
+  const waits = useContext(SomethingWaitsContext) && whole;
+  const [room, setRoom] = useState(NO_ROOM);
+  // A page that is kept while another one covers it has no box, and draws nothing.
+  const [shown, setShown] = useState(false);
   useLayoutEffect(() => {
     const box = canvas.current?.parentElement;
     if (!box) return;
     const measure = () => {
       const { clientHeight, clientWidth } = box;
-      if (clientWidth === 0 || clientHeight === 0) return;
+      const seen = clientWidth > 0 && clientHeight > 0;
+      setShown(seen);
+      if (!seen) return;
       const wide = 2 * Math.max(light, 1 - light) * clientWidth;
+      const words = whole ? wordsIn(box, light) : "";
+      const aside = Math.floor(((1 - light) * clientWidth) / PLACE_STEP) * PLACE_STEP;
       setRoom((held) => {
         const width = Math.max(held.width, stepped(wide, WIDTH_STEP));
-        const height = scales
+        const height = whole
           ? stepped(clientHeight, HEIGHT_STEP)
           : Math.max(held.height, stepped(clientHeight, HEIGHT_STEP));
-        return held.width === width && held.height === height ? held : { width, height };
+        const same =
+          held.width === width &&
+          held.height === height &&
+          held.aside === aside &&
+          held.words === words;
+        return same ? held : { width, height, aside, words };
       });
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(box);
+    for (const words of box.querySelectorAll(":scope > .scenery__words")) observer.observe(words);
     return () => observer.disconnect();
-  }, [light, scales]);
+  }, [light, whole]);
   // As many dots on each side of the light, so half the picture is whole pixels.
   const width = 2 * Math.ceil(room.width / effect.cell / 2) * effect.cell;
-  const height = pose === "low" ? LOW : Math.max(RISEN, room.height);
-  const drawn = room.width > 0;
+  const height = pose === "low" ? LOW : Math.max(whole ? 0 : RISEN, room.height);
+  const aside = WITH_SIDES.has(landscape.kind) ? Math.max(PLACE_STEP, room.aside) : 0;
+  const words = whole ? room.words : "";
+  const moves = whole && props.scenery.moves;
   useEffect(() => {
     const target = canvas.current;
-    if (target === null || !drawn) return;
-    const print: LandscapePrint = {
-      kind: landscape.kind,
-      pose,
-      dark,
-      grey: landscape.grey,
-      width,
-      height,
-      composed: pose === "low" ? LOW : scales ? Math.max(RISEN, height * RISEN_SHARE) : RISEN,
-      cell: effect.cell,
-      levels: effect.levels,
-    };
+    if (target === null || !shown || width === 0) return;
+    let stop: (() => void) | undefined;
     let cancelled = false;
     void import("./landscapePrint")
-      .then(({ drawLandscape }) => {
-        if (!cancelled && drawLandscape(target, print)) target.dataset["ready"] = "true";
+      .then(({ drawLandscape, filling, runLandscape }) => {
+        if (cancelled) return;
+        const quiet = quietPlace(words, width);
+        const print: LandscapePrint = {
+          kind: landscape.kind,
+          dark,
+          grey: landscape.grey,
+          width,
+          cell: effect.cell,
+          levels: effect.levels,
+          ...(whole
+            ? { ...filling(height), waits, ...(quiet === undefined ? {} : { quiet }) }
+            : { pose, height, composed: pose === "low" ? LOW : RISEN }),
+          ...(aside === 0 ? {} : { aside }),
+        };
+        if (moves) stop = runLandscape(target, print);
+        if (stop !== undefined || drawLandscape(target, print)) target.dataset["ready"] = "true";
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      stop?.();
     };
   }, [
+    aside,
     dark,
-    drawn,
     effect.cell,
     effect.levels,
     height,
     landscape.grey,
     landscape.kind,
+    moves,
     pose,
-    scales,
+    shown,
+    waits,
+    whole,
     width,
+    words,
   ]);
   return (
     <canvas
@@ -152,7 +221,7 @@ function footPanes(node: WorkspaceLayoutNode, left = 0, width = 1): ReadonlyArra
   ];
 }
 
-/** Whether every pane is a start screen, which shares one tall picture. */
+/** Whether every pane is a start screen, which share one picture. */
 export function onlyStartScreens(layout: WorkspaceLayoutNode): boolean {
   if (layout.kind === "split") {
     return onlyStartScreens(layout.first) && onlyStartScreens(layout.second);
@@ -163,8 +232,8 @@ export function onlyStartScreens(layout: WorkspaceLayoutNode): boolean {
 /**
  * The landscape along the stage's foot, behind the message boxes that stand
  * there. Threads side by side share one, with its light over the first, and a
- * tool among them keeps the plain stage. While only start screens are open the
- * picture is tall and stands under their words.
+ * tool among them keeps the plain stage. While only start screens are open one
+ * picture fills the stage from edge to edge, and is quiet where their words are.
  */
 export function StageScenery(props: { readonly layout: WorkspaceLayoutNode }) {
   const scenery = useContext(SceneryContext);
@@ -173,14 +242,25 @@ export function StageScenery(props: { readonly layout: WorkspaceLayoutNode }) {
   const lit = read[0];
   if (scenery === undefined || lit === undefined) return null;
   const light = lit.left + lit.width / 2;
+  const at = (share: number) => `${String(Number((100 * share).toFixed(4)))}%`;
   if (onlyStartScreens(props.layout)) {
+    const last = read.at(-1) ?? lit;
+    const span = last.left + last.width / 2 - light;
     return (
       <div aria-hidden="true" className="scenery scenery--start" key="start">
-        <Landscape light={light} pose="risen" scales scenery={scenery} />
+        <i
+          className="scenery__words"
+          style={
+            {
+              "--oct-words-at": at(light + span / 2),
+              "--oct-words-span": at(span),
+            } as CSSProperties
+          }
+        />
+        <Landscape light={light} pose="whole" scenery={scenery} />
       </div>
     );
   }
-  const at = (share: number) => `${String(Number((100 * share).toFixed(4)))}%`;
   const edges = read.flatMap(({ left, width }) => [
     `${at(left)} 0`,
     `${at(left)} 100%`,
@@ -202,14 +282,15 @@ export function StageScenery(props: { readonly layout: WorkspaceLayoutNode }) {
 }
 
 /**
- * The picture at the foot of a Home with nothing waiting, working or finished.
- * The page shows it and says where its last words end (home/homeGround.ts).
+ * The picture behind a Home with nothing waiting, working or finished. The page
+ * shows it and says where its words stand (home/homeGround.ts).
  */
 export function HomeScenery() {
   const scenery = useContext(SceneryContext);
   return scenery === undefined ? null : (
     <div aria-hidden="true" className="scenery scenery--home" hidden>
-      <Landscape pose="risen" scales scenery={scenery} />
+      <i className="scenery__words" />
+      <Landscape pose="whole" scenery={scenery} />
     </div>
   );
 }

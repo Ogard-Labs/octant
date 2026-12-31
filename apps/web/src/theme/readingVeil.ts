@@ -56,14 +56,16 @@ const SCENE_VEILS = {
 } as const satisfies Readonly<Record<string, VeilByMode>>;
 const FLOWING_VEIL: VeilByMode = { dark: 64, light: 40 };
 
-/** The landscapes' tones, read with `pictureTones` as they are drawn behind a whole window. */
+/** The landscapes' tones, read with `tonesOf` as they are drawn behind a whole window, a lamp lit. */
 const LANDSCAPE_TONES: Readonly<
   Record<AppBackgroundLandscape, { readonly dark: PictureTones; readonly light: PictureTones }>
 > = {
-  ridges: { dark: [22, 22, 156, 190], light: [165, 165, 211, 223] },
-  dunes: { dark: [23, 23, 111, 146], light: [148, 148, 202, 215] },
-  aurora: { dark: [20, 20, 145, 186], light: [157, 157, 229, 238] },
-  fjord: { dark: [21, 21, 145, 182], light: [127, 127, 215, 229] },
+  ridges: { dark: [22, 22, 124, 156], light: [177, 177, 229, 234] },
+  dunes: { dark: [20, 20, 93, 93], light: [183, 183, 229, 240] },
+  aurora: { dark: [20, 20, 145, 145], light: [190, 190, 234, 244] },
+  fjord: { dark: [21, 21, 109, 145], light: [157, 157, 231, 243] },
+  lighthouse: { dark: [16, 16, 86, 93], light: [167, 192, 236, 236] },
+  undersea: { dark: [15, 15, 93, 93], light: [143, 170, 254, 254] },
 };
 
 /**

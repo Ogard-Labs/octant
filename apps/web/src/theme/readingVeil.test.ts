@@ -157,7 +157,8 @@ describe("the veil a thread, a page and Settings are read on", () => {
             grey: false,
             width: 1200,
             height: 720,
-            composed: 720,
+            composed: 396,
+            sky: 324,
             cell: 3,
             levels: 8,
           }).rgba,
@@ -173,6 +174,44 @@ describe("the veil a thread, a page and Settings are read on", () => {
       }
       // Drawn fainter, more of it may come through the page.
       expect(readingVeil(behind(0.5), DARK)).toBeLessThan(readingVeil(behind(1), DARK));
+    },
+  );
+});
+
+describe("the words of a start screen", () => {
+  it.each(AppBackgroundLandscape.literals)(
+    "read at 4.5:1 where %s is quiet for them, in every theme",
+    (kind) => {
+      const quiet = { x: 600, y: 300, across: 340, down: 144 };
+      const [width, height, cell] = [1200, 900, 3];
+      for (const mode of ["dark", "light"] as const) {
+        const { columns, rgba } = printLandscape({
+          kind,
+          pose: "whole",
+          dark: mode === "dark",
+          grey: false,
+          width,
+          height,
+          composed: 495,
+          sky: 405,
+          waits: true,
+          quiet,
+          cell,
+          levels: 8,
+        });
+        const written: Array<number> = [];
+        for (let row = 72; row < 128; row += 1) {
+          const from = (row * columns + 110) * 4;
+          written.push(...rgba.slice(from, from + 180 * 4));
+        }
+        const [darkest, , , brightest] = tonesOf(new Uint8ClampedArray(written));
+        for (const { theme, ...read } of PAGES) {
+          if (read.mode !== mode) continue;
+          // No veil lies there, and a fainter picture is nearer the page's own colour.
+          const tone = mode === "dark" ? brightest : darkest;
+          expect(reads(read, tone, 0), `${theme} on ${String(tone)}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     },
   );
 });

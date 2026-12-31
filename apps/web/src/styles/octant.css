@@ -5461,7 +5461,7 @@ html[data-octant-reduced-motion="true"]
 .thread-pill,
 .ask-card:not(.canvas-choice *),
 .follow-up-card,
-.shell-frame:has(> .app-backdrop)
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
   :is(
     .composer-row[data-start] > .composer-row__where,
     .composer-row[data-start] > .composer-row__how,
@@ -5492,7 +5492,7 @@ html[data-octant-reduced-motion="true"]
         .thread-pill,
         .ask-card:not(.canvas-choice *),
         :is(.thread-composer, .remote-workspace__proposals) .follow-up-card,
-        .shell-frame:has(> .app-backdrop)
+        :is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
           :is(
             .composer-row[data-start] > .composer-row__where,
             .composer-row[data-start] > .composer-row__how,

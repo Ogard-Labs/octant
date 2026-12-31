@@ -1629,7 +1629,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. Over a
    ground each stands in a pill of the box's own glass (octant.css), at the box's
    edges. */
-.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery]) .composer-row[data-start] {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--oct-space-2);
@@ -1637,7 +1637,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   padding-inline: 0;
 }
 
-.shell-frame:has(> .app-backdrop)
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
   :is(
     .composer-row[data-start] > .composer-row__where,
     .composer-row[data-start] > .composer-row__how,
@@ -1653,37 +1653,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--octant-text-secondary);
 }
 
-.shell-frame:has(> .app-backdrop) .new-thread-foot__open {
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery]) .new-thread-foot__open {
   height: 30px;
   padding-inline: var(--oct-space-3);
-}
-
-/* Behind start screens a landscape begins under this line, and a box that grows
-   with what is typed takes the line out over it. There it lies on a soft strip
-   of the page and steps its ink up as a page does. */
-.workspace[data-octant-scenery] :is(.composer-row[data-start], .code-home__project-setup) {
-  position: relative;
-  isolation: isolate;
-}
-
-.workspace[data-octant-scenery] .composer-row[data-start] {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-}
-
-.workspace[data-octant-scenery] :is(.composer-row[data-start], .code-home__project-setup)::before {
-  position: absolute;
-  z-index: -1;
-  inset: var(--oct-space-1) calc(-1 * var(--oct-space-2)) 0;
-  border-radius: var(--oct-radius-lg);
-  background: color-mix(
-    in srgb,
-    var(--octant-veil-surface, var(--octant-stage-page)) 84%,
-    transparent
-  );
-  filter: blur(var(--oct-space-2));
-  content: "";
-  pointer-events: none;
 }
 
 /* A conversation needs one quiet reading surface: separate reply cards over

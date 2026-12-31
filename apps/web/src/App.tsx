@@ -1518,7 +1518,11 @@ function LaunchedShell(
     () =>
       resolvedAppBackground?.landscape === undefined || resolvedAppBackground.scope !== "welcome"
         ? undefined
-        : { landscape: resolvedAppBackground.landscape, effect: resolvedAppBackground.effect },
+        : {
+            landscape: resolvedAppBackground.landscape,
+            effect: resolvedAppBackground.effect,
+            moves: resolvedAppBackground.backgroundAnimated,
+          },
     [resolvedAppBackground],
   );
   // Any other ground is drawn in one place: under each start screen when its
@@ -13122,6 +13126,7 @@ function LaunchedShell(
                 })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
             {...(scenery === undefined ? {} : { scenery })}
+            somethingWaits={inboxCount > 0}
             {...(props.availableFonts === undefined
               ? {}
               : { availableFonts: props.availableFonts })}
