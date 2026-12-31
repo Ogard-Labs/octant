@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { printLandscape } from "./landscape";
 import {
   frostVeil,
+  greyAcross,
+  photoStrength,
   readingVeil,
   tonesOf,
   USUAL_VEIL,
@@ -177,6 +179,44 @@ describe("the words of a start screen", () => {
       }
     },
   );
+});
+
+describe("a photo behind the window", () => {
+  /** How light the photo stands on the page, in greys, where it is drawn so strongly. */
+  const shown = ({ page: under }: ReadingPage, tone: number, strength: number): number => {
+    const from = Number.parseInt(under.slice(3, 5), 16);
+    return from + (tone - from) * strength;
+  };
+
+  it("never glares: no snow field in a dark window is lighter, and no night sky in a light one darker, than the window can carry", () => {
+    for (const { theme, ...read } of PAGES) {
+      const [worst, chosen] = read.mode === "dark" ? [255, 1] : [0, 1];
+      const strength = photoStrength(chosen, worst, read);
+      const tone = shown(read, worst, strength);
+      if (read.mode === "dark") expect(tone, theme).toBeLessThanOrEqual(100);
+      else expect(tone, theme).toBeGreaterThanOrEqual(146);
+      // It is brought towards the page and never taken away.
+      expect(strength, theme).toBeGreaterThan(0.2);
+    }
+  });
+
+  it("is drawn as strongly as the person chose where it does not glare, or where nothing says how light it is", () => {
+    const light = page("system light");
+    expect(photoStrength(0.8, 60, DARK)).toBe(0.8);
+    expect(photoStrength(0.8, 0, DARK)).toBe(0.8);
+    expect(photoStrength(0.8, 200, light)).toBe(0.8);
+    expect(photoStrength(0.8, 255, light)).toBe(0.8);
+    expect(photoStrength(0.8, undefined, DARK)).toBe(0.8);
+    // A person who wants less of a bright one still gets less.
+    expect(photoStrength(0.4, 255, DARK)).toBeCloseTo(photoStrength(1, 255, DARK) * 0.4);
+  });
+
+  it("is as light as its greys are on the whole", () => {
+    const greys = (...tones: ReadonlyArray<number>) =>
+      new Uint8ClampedArray(tones.flatMap((tone) => [tone, tone, tone, 255]));
+    expect(greyAcross(greys(20, 20, 220, 220))).toBe(120);
+    expect(greyAcross(greys())).toBe(0);
+  });
 });
 
 describe("a picture's tones", () => {

@@ -8,6 +8,8 @@
   /* How far a sheet rises over the stage's top edge to the window's: the step
      between them, or the narrow window's own row. */
   --oct-sheet-rise: var(--octant-stage-top, var(--oct-toolbar-h));
+  /* How far a conversation's sheet runs on past the sides of its pane. */
+  --oct-sheet-reach: 600px;
   --octant-ground-frost: var(--octant-frost, none) 0 0 / 100vw 100vh no-repeat fixed;
   --octant-page-coat: color-mix(
     in srgb,
@@ -83,6 +85,11 @@
   clip-path: none;
 }
 
+/* One colour over the whole window is held back, or it is all a person sees. */
+.app-backdrop[data-placement="shell"] > .app-backdrop__flowing {
+  opacity: 0.6;
+}
+
 /* A landscape is points of light: one canvas pixel for each, parted from the
    next by a hairline of page (theme/landscapePrint.ts sizes both). */
 .landscape-dots {
@@ -105,13 +112,15 @@
   isolation: isolate;
 }
 
-/* What the stage holds lets the sheets under it out over the step between the
-   stage's top and the window's. */
+/* What the stage holds lets the sheets under it out: over the step between the
+   stage's top and the window's, and over the tools' side, where a conversation's
+   sheet goes on under a pane that is open to the picture. The stage itself is
+   where they end. */
 .shell--app-backdrop.shell-frame :is(.primary-workspace-layer, .workspace) {
   min-width: 0;
   min-height: 0;
   overflow: clip;
-  overflow-clip-margin: var(--oct-sheet-rise);
+  overflow-clip-margin: var(--oct-sheet-reach);
 }
 
 /* A page is read from edge to edge, so the whole stage takes the sheet. */
@@ -200,7 +209,7 @@
     [data-surface-kind="side-chat"],
     [data-surface-kind="agent-run"]
   )::before {
-  inset-inline: -600px;
+  inset-inline: calc(-1 * var(--oct-sheet-reach));
 }
 
 /* A start screen is open to the picture. Only its question and its header stand

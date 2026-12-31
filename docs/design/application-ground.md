@@ -44,6 +44,8 @@ They carry colours of their own and not the theme's, one print for a dark window
 
 A photo comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). A person's first photo is shown whole, at full strength and with no effect. One they have used before keeps the strength and effect it has. It has no light print: a dark photo stays dark in a light window.
 
+A photo far lighter than a dark window, or far darker than a light one, is drawn fainter than its strength says, just so far that it does not glare beside what is read (`photoStrength`). The strength the person set is kept, and a Zen space draws it as set.
+
 Settings › Appearance shows the library, with the photo in use marked. The host refuses to delete a photo while it is showing, on its own or printed in two tones, so that one has no Remove. The others offer Remove, which asks first, and adding says "Photo added.". A remembered photo is not showing, so it can be removed; picking its tile then asks for another.
 
 ### In the theme's ink
@@ -58,7 +60,7 @@ A ground saved before scenes existed has none and draws Drift, and so does a two
 
 ### Flowing
 
-Large, soft, edgeless colour that drifts like ink in water, and only when a person picks it. Its four stops are taken in OKLCH from the same one light, so a change of accent recolours the field. Dark mode is predominantly dark with one luminous corner, never a pastel wash. Light mode inverts that ramp into a pale wash whose every stop still clears WCAG AA against primary text. A static grain and a quiet vignette sit on top so the wash does not band. Still holds it on one frame, and so does reduced motion; Wave lets the colour keep drifting.
+Large, soft, edgeless colour that drifts like ink in water, and only when a person picks it. Its four stops are taken in OKLCH from the same one light, so a change of accent recolours the field. Dark mode is predominantly dark with one luminous corner, never a pastel wash. Light mode inverts that ramp into a pale wash whose every stop still clears WCAG AA against primary text. A static grain and a quiet vignette sit on top so the wash does not band. Still holds it on one frame, and so does reduced motion; Wave lets the colour keep drifting. Behind the whole window it is held back, since there it is otherwise all a person sees.
 
 ### Pictures
 
@@ -77,7 +79,7 @@ One picture lies under the whole window, the sidebar and the tools too. A landsc
 **The sheet.** What is read stands on a sheet: the page's colour, thin, over the same picture out of focus, its **frost** (`theme/frost.ts`, `styles/ground.css`). The frost holds the picture's colours and light and none of its shapes or dots, so words never stand on a pattern. The window places the frost and not the sheet, so two sheets that meet show no seam and need no line between them.
 
 - **A page**, Settings and Home with work on it take the sheet from edge to edge.
-- **A thread** takes it down its text column and along its header. It lets go of the picture softly on both sides, and beside it the picture is sharp.
+- **A thread** takes it down its text column and along its header. It lets go of the picture softly on both sides, and beside it the picture is sharp. The soft side runs on under a tools pane that is open to the picture, so nothing cuts it off there.
 - **A start screen** is open to the picture. Only the question and the header stand on the sheet: the message box and what is joined to it have glass of their own.
 - **A quiet Home** is open from its last words down ([Start screen](start-screen.md#home)).
 - **The sidebar and the tools** stand on a sheet of the sidebar's tone, under the rail, the list, the tools beside a thread, the bottom panel and Navigator's pane. With no tool open the tools' pane is a start screen: open to the picture, with the sheet under its bar and its list alone.

@@ -692,6 +692,27 @@ describe("the ground behind the whole window", () => {
     );
   });
 
+  it("runs a conversation's sheet on past its pane as far as the stage lets it out, so a pane beside it has no edge", () => {
+    const thread = rules.find(({ body }) =>
+      body.includes("inset-inline: calc(-1 * var(--oct-sheet-reach));"),
+    );
+    expect([...new Set(kindsIn(thread?.selector ?? ""))].sort()).toEqual(kindsRead("a column"));
+    const lets = rules.find(({ selector }) =>
+      selector.endsWith(":is(.primary-workspace-layer, .workspace)"),
+    );
+    expect(lets?.body).toContain("overflow: clip;");
+    expect(lets?.body).toContain("overflow-clip-margin: var(--oct-sheet-reach);");
+  });
+
+  it("opens a tools pane with no tool in it to the picture, with its bar and its list on the page's sheet", () => {
+    const empty = rules.find(({ selector }) =>
+      selector.endsWith('[data-dock-surface="empty"]::before'),
+    );
+    expect(empty?.body).toContain("background: var(--octant-page-sheet);");
+    expect(empty?.body).toContain("radial-gradient(");
+    expect(empty?.body).toContain("var(--oct-sheet-header)");
+  });
+
   it("covers a page and a full conversation with a sheet of the stage's own, over whatever is open under it", () => {
     const stage = rules.find(({ selector }) =>
       selector.includes('[data-octant-stage="page"], [data-octant-stage="conversation"]'),
@@ -745,6 +766,16 @@ describe("the ground behind the whole window", () => {
     );
     expect(glass?.body).toContain("clip-path: inset(0 0 0 var(--octant-stage-left, 0px));");
     expect(glass?.body).toContain("background: var(--octant-stage-page);");
+  });
+
+  it("keeps the glass window's own veil for a picture behind the message box, so it never takes a sheet's place", () => {
+    const surface = flatten(read("styles/surface.css"));
+    const veils = [...surface.matchAll(/([^{}]+)\{[^{}]*background: var\(--oct-stage-veil\)/g)].map(
+      ([, selector = ""]) => selector.trim(),
+    );
+    expect(veils.length).toBeGreaterThan(0);
+    for (const selector of veils)
+      expect(selector).toContain(':has(> .app-backdrop[data-placement="welcome"])');
   });
 
   it("floats the rail over the stage's sheet, which runs on under it to the window's edge", () => {

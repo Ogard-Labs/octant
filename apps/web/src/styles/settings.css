@@ -3734,8 +3734,8 @@ html[data-octant-increased-contrast="true"]
   display: flex;
   height: 56px;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding-inline: 2px;
+  gap: var(--oct-space-3);
+  padding-inline: var(--oct-space-1);
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -3758,7 +3758,9 @@ html[data-octant-increased-contrast="true"]
   display: block;
   width: 100%;
   height: 100%;
+  padding: 0;
   overflow: hidden;
+  border-radius: var(--oct-radius-sm);
 }
 
 /* A quiet line under the tiles or after the rows: why the background is
@@ -3809,16 +3811,10 @@ html[data-octant-increased-contrast="true"]
   background: var(--oct-fill-2);
 }
 
-/* The photo in use wears a ring drawn over its picture, inside the tile. */
-.settings-app-background__tile-pick[aria-checked="true"]::after {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 0 0 2px var(--octant-text-primary),
-    inset 0 0 0 3px var(--octant-surface, var(--oct-bg));
-  content: "";
-  pointer-events: none;
+/* The photo in use wears the ring the chosen scenery wears. */
+.settings-app-background__tile-pick[aria-checked="true"] {
+  outline: 2px solid var(--oct-fg-strong);
+  outline-offset: 2px;
 }
 
 .settings-app-background__tile-remove {
