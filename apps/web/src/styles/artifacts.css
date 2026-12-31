@@ -325,7 +325,7 @@ html:not([data-octant-theme-mode="light"]) .artifact-preview[data-paper="light"]
   min-height: 20px;
   align-items: center;
   gap: 2px;
-  padding-inline: 6px;
+  padding-inline: var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fill-4);
   color: var(--oct-fg-2);
