@@ -4,6 +4,14 @@
   gap: 8px;
 }
 
+.thread-plan.tool-pane > :is(.thread-plan__status, .thread-plan__compose):first-child {
+  margin-block-start: var(--oct-space-3);
+}
+
+.thread-plan.tool-pane > [data-slot="button"] {
+  align-self: start;
+}
+
 /* The New plan sheet is a plain shared dialog at the short form's 420px, as
    New to-do, Share and Compact are: its fields are the shared fields, not the
    Project dialogs' own. */
@@ -102,7 +110,7 @@
   display: grid;
   min-width: 0;
   flex: 1;
-  padding-block: 6px;
+  padding-block: var(--oct-space-2);
 }
 
 .plan-card__step-title {

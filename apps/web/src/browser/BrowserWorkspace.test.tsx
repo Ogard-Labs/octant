@@ -1453,7 +1453,10 @@ describe("BrowserWorkspace", () => {
     await screen.findByLabelText("Secure HTTPS");
     const address = screen.getByRole<HTMLInputElement>("textbox", { name: "Browser URL" });
     const atRest = () => document.querySelector(".browser-workspace__address-preview");
-    expect(atRest()?.querySelector(".browser-address__host")).toHaveTextContent("shop.example");
+    // The field takes the open page's address just after the page is known.
+    await waitFor(() =>
+      expect(atRest()?.querySelector(".browser-address__host")).toHaveTextContent("shop.example"),
+    );
     expect(atRest()).toHaveTextContent("shop.example/orders/1042?tab=history");
     // The field itself holds the whole address, which the first click takes.
     expect(address).toHaveValue("https://shop.example/orders/1042?tab=history");

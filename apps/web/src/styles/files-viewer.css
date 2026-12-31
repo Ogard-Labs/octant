@@ -431,6 +431,7 @@
    only the scrolling run of tabs. */
 .code-files-viewer__strip > .panel-tabs {
   min-width: 0;
+  height: 100%;
   flex: 1 1 auto;
   background: transparent;
   box-shadow: none;
@@ -467,7 +468,6 @@
   display: flex;
   min-height: 0;
   flex: 1 1 0;
-  /* The panes' one empty pattern: the mark over its line. */
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -477,13 +477,6 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   text-align: center;
-}
-
-/* The mark, a title and one muted line, as every tool's empty state draws
-   them: the sentence alone was the one empty state with no title. */
-.code-files-viewer__empty > svg {
-  margin-bottom: var(--oct-space-2);
-  color: var(--oct-muted);
 }
 
 .code-files-viewer__empty > strong {
@@ -567,7 +560,7 @@
   flex: none;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-inline: calc(var(--oct-space-1) * 4.5) var(--oct-space-2);
+  padding-inline: var(--oct-surface-gutter) var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   white-space: nowrap;

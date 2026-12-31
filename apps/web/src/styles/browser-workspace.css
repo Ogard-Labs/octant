@@ -444,9 +444,9 @@ html[data-octant-increased-contrast="true"] .browser-workspace__field {
   }
 }
 
-.browser-workspace__start-foot {
+.browser-workspace__start > .browser-workspace__start-foot {
   flex: none;
-  margin-block-start: auto;
+  margin: auto 0 0;
   padding: var(--oct-space-2) var(--oct-surface-gutter);
   border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
   color: var(--oct-meta);

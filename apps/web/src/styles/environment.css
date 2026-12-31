@@ -166,6 +166,16 @@ button.environment-link:active {
   white-space: nowrap;
 }
 
+/* A branch is known by its end as much as its start, so a long one takes a
+   second line before it is cut. */
+.environment-branch .environment-row__title {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 /* The row's drawn words where one spoken sentence stands in for them. */
 .environment-row__drawn {
   display: contents;
@@ -431,7 +441,8 @@ button.environment-link:active {
 }
 
 .environment-servers__alert {
-  margin-block: var(--oct-space-1);
+  margin: 0;
+  padding: var(--oct-space-1) var(--environment-row-inset);
 }
 
 /* Where a pointer can hover, a server's "…" takes the place of what the server

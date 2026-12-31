@@ -129,11 +129,9 @@
   align-self: flex-start;
 }
 
-/* ─── cards: refusals and the confirmation ─────────────────────────── */
+/* ─── the confirmation: what a program may do, on the panel's own ground ─ */
 .run-debug__card {
-  padding: var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
+  padding-block-start: var(--oct-space-3);
 }
 
 .run-debug__card-title {

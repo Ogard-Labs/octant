@@ -195,9 +195,11 @@
   color: var(--oct-meta);
 }
 
+/* The sentence wraps beside its mark and its answers: letting it take a line of
+   its own would leave the mark alone above it in a narrow panel. */
 .device-line__message {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 120px;
 }
 
 .device-line__message strong {
@@ -488,6 +490,15 @@
 
 .dock-tile__bar ~ .right-utility-dock__tool .device-stage > .device-card:not(.device-card--sheet) {
   top: max(0px, calc(50% - 10px - var(--oct-tool-bar-h) / 2));
+}
+
+/* A list of checks or devices is content, not a one-line state: it stands in
+   the middle of the room and may use all of it, so a low panel cuts nothing. */
+.right-utility-dock__tool
+  .device-stage
+  > .device-card:not(.device-card--sheet):has(.device-checks, .device-picks) {
+  position: static;
+  max-height: 100%;
 }
 
 /* A mark beside the title (the info button) does not make the title's line
