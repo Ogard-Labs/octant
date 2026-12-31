@@ -1141,7 +1141,9 @@ function LibraryDetail(props: LibraryDetailProps) {
   const authority = item.authority;
   // A server whose one ability is its own description would say it twice.
   const abilities = item.abilities;
-  const summary = abilities.includes(item.summary ?? "") ? undefined : item.summary;
+  const summary = abilities.includes(item.summary?.replace(/\.$/, "") ?? "")
+    ? undefined
+    : item.summary;
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
   const google =
@@ -1526,6 +1528,20 @@ function LibraryDetail(props: LibraryDetailProps) {
           />
         </Suspense>
       )}
+      {/* What the button does is read before the button. */}
+      <p className="library-detail__foot oct-meta">
+        {localSetup
+          ? props.localHost
+            ? "Adds this local server, trusts it and turns it on after this confirmation."
+            : "Add the local server from the Octant window on that computer."
+          : connector
+            ? props.localHost
+              ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation."
+              : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
+            : ref === undefined
+              ? "Review the server details before adding it."
+              : "Approvals you chose to remember count here too."}
+      </p>
       <footer className="library-detail__actions">
         {item.connection?.catalogSetupChanged === true && props.canConnect ? (
           <OctantButton
@@ -1592,19 +1608,6 @@ function LibraryDetail(props: LibraryDetailProps) {
           </OctantButton>
         ) : null}
       </footer>
-      <p className="library-detail__foot oct-meta">
-        {localSetup
-          ? props.localHost
-            ? "Adds this local server, trusts it and turns it on after this confirmation."
-            : "Add the local server from the Octant window on that computer."
-          : connector
-            ? props.localHost
-              ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation."
-              : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
-            : ref === undefined
-              ? "Review the server details before adding it."
-              : "Approvals you chose to remember count here too."}
-      </p>
     </OctantDialog>
   );
 }
