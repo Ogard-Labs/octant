@@ -53,8 +53,8 @@ marked, with **No Project** among them where it is allowed. A long list folds.
 A Project added from the step becomes the chosen one.
 
 Setup is one panel. The person's own [landscape](application-ground.md#landscapes) stands at its
-left, or across its top in a narrow window, with the steps on it, and thins out
-into the page. The steps' names stay readable over every landscape, theme and
+left, or across its top in a narrow window, with the steps on it, in the same
+points of light the window has, and thins out into the page. The steps' names stay readable over every landscape, theme and
 scheme.
 
 First thread says what a thread needs, one row each: the Project, the model, which names
@@ -1324,9 +1324,9 @@ thread](#new-thread): one question and one composer. With no Project it asks
 "What are we building today?"; with one chosen it asks "What should we build in
 **Octant**?", where the name is the Project's picker. A surface that has fixed
 its Project names it the same way without a picker. A long name is shortened and
-stays whole for assistive technology. What is drawn behind the page is chosen
-in Settings › Appearance ([Application ground](application-ground.md)), and
-**None** there gives the plain page. An empty
+stays whole for assistive technology. The page is open to the
+[picture behind the window](application-ground.md), which is chosen in Settings ›
+Appearance, and **None** there gives the plain page. An empty
 Code Project conversation renders the same headline, and outside sessions
 discovered in the folder appear in a quiet, dismissible strip above the
 composer.
