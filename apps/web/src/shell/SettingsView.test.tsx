@@ -4669,7 +4669,11 @@ describe("every Settings row at rest", () => {
   // on 2026-11-25, about 240 rows ran to several sentences.
   it("says what it does in one sentence on every page the window can draw", () => {
     renderSettings();
-    const pages = Object.values(octantSettingsNavigation).map(({ label }) => label);
+    // This window has no local storage bridge.
+    expect(screen.queryByRole("button", { name: "Storage" })).toBeNull();
+    const pages = Object.values(octantSettingsNavigation)
+      .filter((section) => !("nativeRequired" in section))
+      .map(({ label }) => label);
     expect(pages.length).toBeGreaterThan(10);
     const long: string[] = [];
     let read = 0;

@@ -598,6 +598,12 @@ records losslessly.
 
 - [Extensions and skills](design/extensions.md#extensions-and-skills-1)
 - [Connectors and MCP session policy](design/connectors.md#mcp-session-policy)
+- [Storage locations](design/connectors.md#storage-locations) belong to the
+  host. In an active personal thread, including one without a folder, a
+  person can link a selected original to one recipient. A file link grants
+  no directory access. [File history](design/workspace.md#version-history-for-linked-files)
+  and [artifact destinations](design/canvas.md#artifact-destinations) each
+  require a separate choice. Host replay and replica sync perform no saves.
 - [Cloud documents](design/connectors.md#cloud-document-access) stay with
   their provider. The host brokers direct access separately from agent
   grants. A selection in Work or Code confers no plugin authority and

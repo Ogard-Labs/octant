@@ -1,3 +1,8 @@
+import { useFolderComposerImages } from "../folder/composer/useFolderComposerImages";
+import { WorkImageAttachmentChips } from "../folder/composer/WorkImageAttachmentChips";
+import { ComposerAttachButton } from "../composer/ComposerAttachButton";
+import { hasStorageOriginal, storageDraftRefusal } from "../storage/storageDraft";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import { useArtifactCommandRequest } from "../composer/artifactCommands";
@@ -1390,7 +1395,22 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const sendKeys = useComposerSendKeys();
   const canSubmit =
     !stayStarts.reserving && trimmed.length > 0 && !props.creating && !atMenu.resolving;
+  const images = useFolderComposerImages();
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    projectId: selectedProjectId,
+    remote: (props.fixedHostId ?? props.selectedHostId ?? props.hostId ?? "local") !== "local",
+  };
   const stash = useNewTaskComposerStash({
+    files: {
+      current: images.staged.map((entry) => entry.file),
+      change: images.replaceDraftFiles,
+      attachmentLimit: MAX_FOLDER_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_FOLDER_ATTACHMENT_BYTES,
+      readsImages: true,
+    },
     mode: THREAD_ROUTE.text,
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId ?? props.hostId,
@@ -1421,16 +1441,47 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
         receipt.selection === undefined ? [] : [receipt.selection],
       );
-      const stays = startsInBackground && how === "stay";
+      const staged = images.filesForSend();
+      const storageIssue = storageDraftRefusal(staged, storageTarget);
+      if (storageIssue) {
+        images.refuse(storageIssue);
+        return;
+      }
+      if (images.whenScaled()) {
+        images.refuse("Wait for the image to finish preparing.");
+        return;
+      }
+      const stays = startsInBackground && !hasStorageOriginal(staged) && how === "stay";
       if (!stays) {
         renewFailure();
         const claimedCreate = withTypedSend(createThread, typedScope, sent);
         const afterCreate = (created: boolean | void | Promise<boolean | void>) => {
-          if (extensionSelections.length === 0) return;
+          if (extensionSelections.length === 0 && staged.length === 0) return;
           void Promise.resolve(created).then((accepted) => {
-            if (accepted !== false) extensionDraft.clear();
+            if (accepted !== false) {
+              extensionDraft.clear();
+              images.consume(staged);
+            }
           });
         };
+        if (staged.length) {
+          afterCreate(
+            claimedCreate(
+              sent,
+              selectedProjectId,
+              staged,
+              undefined,
+              issueContext,
+              linearIssueContext,
+              undefined,
+              extensionSelections.length ? extensionSelections : undefined,
+              undefined,
+              undefined,
+              Object.keys(modelOptionValues).length ? modelOptionValues : undefined,
+            ),
+          );
+          return;
+        }
         if (Object.keys(modelOptionValues).length > 0) {
           afterCreate(
             claimedCreate(
@@ -1483,10 +1534,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {
           mode: THREAD_ROUTE.text,
           projectId: sentProjectId,
+          images: staged,
           prompt: sentPrompt,
           typedByPerson,
           clear: () => {
             setPrompt("");
+            images.clearAfterAccepted();
             extensionDraft.clear();
             if (sentSource !== undefined) setCreateFromSelection(undefined);
           },
@@ -1497,7 +1550,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               createThread(
                 sentPrompt,
                 sentProjectId,
-                undefined,
+                staged.length ? staged : undefined,
                 undefined,
                 sentSource?.kind === "github" ? sentSource.request : undefined,
                 sentSource?.kind === "linear" ? sentSource.request : undefined,
@@ -1518,6 +1571,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           if (!mounted || nextDraftStarted) return;
           if (typedByPerson) noteTypedComposerText(typedScope, sentPrompt);
           setPrompt((current) => (current === "" ? sentPrompt : current));
+          if (staged.length) images.restore(staged);
           if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
           if (sentSource !== undefined) restoreSource(sentSource);
         },
@@ -1525,6 +1579,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     },
     [
       artifactRequest,
+      images,
+      storageTarget,
       canSubmit,
       createFromSelection,
       createThread,
@@ -1597,6 +1653,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             }
             chips={
               <>
+                <WorkImageAttachmentChips images={images} />
                 {extensionDraft.receipts.length > 0 ? (
                   <ul aria-label="Selected extensions" className="composer-chips">
                     {extensionDraft.receipts.map((receipt) => (
@@ -1665,6 +1722,14 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               />
             }
             row={{
+              attach: (
+                <ComposerAttachButton
+                  storage={storageTarget}
+                  busy={props.creating}
+                  onRefused={images.refuse}
+                  onFileSelected={(file) => images.attach([file])}
+                />
+              ),
               ...(sourceSlot === null ? {} : { extras: sourceSlot }),
               model: (
                 <ComposerModelPicker

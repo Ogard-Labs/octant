@@ -20,6 +20,31 @@ function settings(overrides: Partial<MirrorSettings> = {}): MirrorSettings {
 }
 
 describe("choosing whether artifacts become files", () => {
+  it("applies a typed folder only on request and leaves the stored choice visible until acknowledged", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    render(
+      <ArtifactMirrorSettings
+        busy={false}
+        defaultOpen
+        onChangeAutoCommit={vi.fn()}
+        onChangeDestination={change}
+        onChooseFolderAgain={vi.fn()}
+        projects={[]}
+        settings={settings()}
+      />,
+    );
+    await user.click(screen.getByText("Mirror to a folder"));
+    await user.type(screen.getByLabelText("Folder"), "/Users/ada/Documents");
+    expect(change).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Apply destination" }));
+    expect(change).toHaveBeenCalledWith({
+      kind: "global-folder",
+      canonicalRoot: "/Users/ada/Documents",
+    });
+    expect(screen.getByText("Changes not applied")).toBeVisible();
+  });
+
   it("keeps mirroring secondary until the user opens it", async () => {
     const user = userEvent.setup();
     render(

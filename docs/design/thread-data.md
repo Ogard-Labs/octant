@@ -227,6 +227,21 @@
   by thread ID. No session, checks, logs or forge text are retained here.
   Rebuilding the journal makes no network calls.
 
+- [Linked file history](workspace.md#version-history-for-linked-files) is
+  opt-in per thread and belongs to this host. Keep at most five previous
+  versions per file for seven days, up to 128 MiB of snapshot contents across
+  the host. Expire the oldest first and protect versions involved in a pending
+  operation. Keep snapshots and their index encrypted with a host credential
+  key outside Projects, checkouts and synced folders. Only the policy and
+  opaque operation and entry references enter the journal. No file contents
+  or diffs enter the journal, diagnostics, exports, model inputs, forks,
+  handoffs or replicas through this history.
+  Disabling capture stops future snapshots. Unlinking or losing the grant
+  immediately withdraws access. Expiry, **Clear history** and confirmed
+  thread purge remove private versions. Replay never recovers a cleared
+  snapshot or writes to storage. Linked originals and independently saved
+  copies always stay with their owner, including when a thread is purged.
+
 - **Data lifecycle.** Reset, remove-all, delete-remote-host, and thread
   retention/purge operations are explicit, reported per scope, and never run
   implicitly. Removing a paired host or Project deletes what it owns and

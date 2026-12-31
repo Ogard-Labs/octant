@@ -1,3 +1,8 @@
+import { useFolderComposerImages } from "../folder/composer/useFolderComposerImages";
+import { WorkImageAttachmentChips } from "../folder/composer/WorkImageAttachmentChips";
+import { ComposerAttachButton } from "../composer/ComposerAttachButton";
+import { storageDraftRefusal } from "../storage/storageDraft";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
@@ -94,6 +99,7 @@ export interface MemoryProjectOverviewProps {
   readonly onCreateThread?: (
     draft: string,
     modelOptionValues?: ProviderModelOptionValues,
+    images?: ReadonlyArray<File>,
   ) => boolean | Promise<boolean>;
   readonly onOpenThread?: (threadId: string) => void;
   /** Opens an archived thread, which the Chat lists do not hold, by what its row names. */
@@ -174,7 +180,22 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
   const [restoreFocus, setRestoreFocus] = useState(false);
   const createAvailable = props.onCreateThread !== undefined;
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
+  const images = useFolderComposerImages();
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    projectId: props.projectId,
+    remote: (props.hostId ?? "local") !== "local",
+  };
   const stash = useNewTaskComposerStash({
+    files: {
+      current: images.staged.map((entry) => entry.file),
+      change: images.replaceDraftFiles,
+      attachmentLimit: MAX_FOLDER_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_FOLDER_ATTACHMENT_BYTES,
+      readsImages: true,
+    },
     mode: THREAD_ROUTE.text,
     host: props.hostId,
     projectId: props.projectId,
@@ -197,6 +218,16 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
     event.preventDefault();
     const normalized = draft.trim();
     if (!createAvailable || submitting || normalized === "") return;
+    const staged = images.filesForSend();
+    const storageIssue = storageDraftRefusal(staged, storageTarget);
+    if (storageIssue) {
+      images.refuse(storageIssue);
+      return;
+    }
+    if (images.whenScaled()) {
+      images.refuse("Wait for the image to finish preparing.");
+      return;
+    }
     setSubmitting(true);
     // The claim is taken before the draft is cleared, and the draft that a
     // refused create puts back keeps it.
@@ -205,12 +236,19 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
     if (retireStashRecovery === undefined) setDraft("");
     try {
       const created = await sendingTyped(typedBefore, normalized, () =>
-        Object.keys(modelOptionValues).length === 0
-          ? props.onCreateThread?.(normalized)
-          : props.onCreateThread?.(normalized, modelOptionValues),
+        staged.length
+          ? props.onCreateThread?.(
+              normalized,
+              Object.keys(modelOptionValues).length ? modelOptionValues : undefined,
+              staged,
+            )
+          : Object.keys(modelOptionValues).length === 0
+            ? props.onCreateThread?.(normalized)
+            : props.onCreateThread?.(normalized, modelOptionValues),
       );
       const current =
         drafts === undefined || draftScope === undefined ? undefined : drafts.read(draftScope);
+      if (created) images.consume(staged);
       if (created && retireStashRecovery !== undefined) {
         retireStashRecovery();
         if (current === undefined || current === draft) setDraft("");
@@ -246,6 +284,7 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
           </label>
           <ThreadComposer
             stash={{ ...stash, submission: stashSubmission }}
+            chips={<WorkImageAttachmentChips images={images} />}
             notices={
               createAvailable
                 ? []
@@ -288,6 +327,14 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
             }
             typeahead={atMenu.open ? <ComposerAtTypeahead controller={atMenu} /> : undefined}
             row={{
+              attach: (
+                <ComposerAttachButton
+                  storage={storageTarget}
+                  busy={!createAvailable || submitting}
+                  onRefused={images.refuse}
+                  onFileSelected={(file) => images.attach([file])}
+                />
+              ),
               model: (
                 <ComposerModelPicker
                   ariaLabel="Provider and model"

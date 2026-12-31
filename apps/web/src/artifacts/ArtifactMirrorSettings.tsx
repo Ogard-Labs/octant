@@ -54,9 +54,22 @@ const TIERS = [
  */
 export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
   const [open, setOpen] = useState(props.defaultOpen === true);
-  const [folder, setFolder] = useState("");
-  const [directory, setDirectory] = useState("docs/artifacts");
-  const current = props.settings?.fallback.kind ?? "internal-only";
+  const fallback = props.settings?.fallback;
+  const [selected, setSelected] = useState<ArtifactMirrorDestination["kind"]>();
+  const [folderDraft, setFolder] = useState<string>();
+  const [directoryDraft, setDirectory] = useState<string>();
+  const folder = folderDraft ?? (fallback?.kind === "global-folder" ? fallback.canonicalRoot : "");
+  const directory =
+    directoryDraft ??
+    (fallback?.kind === "project-repository" ? fallback.relativeDirectory : "docs/artifacts");
+  const current = selected ?? fallback?.kind ?? "internal-only";
+  const changed =
+    current !== fallback?.kind ||
+    (fallback.kind === "global-folder" && fallback.canonicalRoot !== folder.trim()) ||
+    (fallback.kind === "project-repository" && fallback.relativeDirectory !== directory.trim());
+  const ready =
+    current === "internal-only" ||
+    (current === "global-folder" ? !!folder.trim() : !!directory.trim());
   const notMirrored = props.projects.filter(
     (status) => status.outcome === "refused" || status.outcome === "failed",
   );
@@ -66,7 +79,7 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
       <div className="surface-row">
         <div className="surface-row__copy">
           <span className="oct-row-label">
-            {TIERS.find((tier) => tier.kind === current)?.label}
+            {TIERS.find((tier) => tier.kind === (fallback?.kind ?? "internal-only"))?.label}
           </span>
           <span className="oct-row-detail">
             Octant keeps artifact history. A mirrored file is a copy for other tools.
@@ -119,19 +132,7 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
             disabled={props.busy}
             onValueChange={(value) => {
               const next = value[0];
-              if (next === "internal-only") props.onChangeDestination({ kind: "internal-only" });
-              if (next === "global-folder" && folder.trim().length > 0) {
-                props.onChangeDestination({
-                  kind: "global-folder",
-                  canonicalRoot: folder.trim() as never,
-                });
-              }
-              if (next === "project-repository" && directory.trim().length > 0) {
-                props.onChangeDestination({
-                  kind: "project-repository",
-                  relativeDirectory: directory.trim() as never,
-                });
-              }
+              if (next) setSelected(next);
             }}
             value={[current]}
           >
@@ -171,10 +172,24 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
             />
           </label>
 
+          <OctantButton
+            type="button"
+            variant="outline"
+            disabled={!fallback || props.busy || !changed || !ready}
+            onClick={() => {
+              if (current === "internal-only") props.onChangeDestination({ kind: current });
+              if (current === "global-folder")
+                props.onChangeDestination({ kind: current, canonicalRoot: folder.trim() });
+              if (current === "project-repository")
+                props.onChangeDestination({ kind: current, relativeDirectory: directory.trim() });
+            }}
+          >
+            Apply destination
+          </OctantButton>
           <label className="artifact-mirror__auto-commit check">
             <OctantCheckbox
               checked={props.settings?.autoCommit === true}
-              disabled={props.busy || current !== "project-repository"}
+              disabled={props.busy || changed || current !== "project-repository"}
               onChange={(event) => props.onChangeAutoCommit(event.target.checked)}
             />
             <span>
@@ -190,7 +205,7 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
           )}
 
           <p aria-live="polite" className="artifact-mirror__saved">
-            {props.busy ? "Saving…" : "Saved automatically"}
+            {props.busy ? "Saving…" : changed ? "Changes not applied" : "Current destination"}
           </p>
         </div>
       ) : null}

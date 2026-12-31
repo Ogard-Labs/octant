@@ -626,6 +626,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
         const attachmentList =
           attachments.length > 0 ? (
             <FolderlessSentAttachments
+              threadId={props.view.thread.id}
               attachmentById={attachmentById}
               ids={turn.attachmentIds}
               read={props.readAttachment}
@@ -1853,6 +1854,7 @@ function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
  * their names as text before, and nothing opened.
  */
 function FolderlessSentAttachments(props: {
+  readonly threadId: string;
   readonly ids: ReadonlyArray<FolderlessAttachmentId>;
   readonly attachmentById: ReadonlyMap<string, FolderlessAttachment>;
   readonly read: ((attachment: FolderlessAttachment) => Promise<Blob>) | undefined;
@@ -1879,5 +1881,5 @@ function FolderlessSentAttachments(props: {
       }),
     [attachmentById, ids, read, readThumbnail, turnId],
   );
-  return <SentAttachmentStrip attachments={entries} />;
+  return <SentAttachmentStrip attachments={entries} threadId={props.threadId} />;
 }

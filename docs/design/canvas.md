@@ -5926,7 +5926,7 @@ third party and makes a core capability depend on one vendor.
 
 - **Artifact mirror.** The first mirror command journals the effective
   fallback (the default folder's Artifacts subfolder), so one override never
-  quietly turns mirroring off. After each committed artifact version the host
+  quietly turns mirroring off. Unless a matching [artifact destination rule](#artifact-destinations) replaces the mirror, after each committed artifact version the host
   rewrites that artifact's mirrored files in place (removing old names on
   rename) and journals every outcome as a receipt, including skipped and
   refused, with the refusal reason; a write failure never unwinds the
@@ -5955,6 +5955,47 @@ third party and makes a core capability depend on one vendor.
   person paired and refuses an unproved or restricted one; the paired
   clients do not offer it yet. [Artifact format](artifact-format.md) states
   the bytes of the bundle the mirror writes.
+
+## Artifact destinations
+
+Settings → Storage can send new local versions to a primary destination and
+extra copies. The person selects writable locations, reviews example paths,
+the audience, format and cadence, and chooses whether matching new versions
+should also go to the old mirror. Adding a location alone never opts in.
+Rules start off. Choose threads without a Project explicitly. An artifact rule takes priority over Project and type, followed by Project,
+type and global rules. Off prevents any less specific rule from sending. Pausing or removing
+a rule leaves every saved file in place.
+
+In a chosen folder, `octant/artifacts/{type}` groups outputs by content
+without a Project layer. Custom relative folders can use `{type}`,
+`{project}` (or `unfiled`) and `{date}` in any order. The first delivery
+records the creation day on this computer. A blank layout writes directly
+in the selected folder. The filename carries a title, a stable artifact
+suffix separate from mirror names, and the sequence for a versioned copy.
+Manual saves require review of a selected current version. Automation starts
+with versioned copies. Keep latest requires the same verified file, folder,
+location and revision before each replacement. A local receipt proves a
+local save only. A direct upload requires proof of the same account and
+inherited access and an exclusive create in the approved online location.
+A changed or unknown audience prevents a new send.
+
+Local creation, revision, board edits, accepted suggestions, restores and
+finished generated media may dispatch. Import, carry, replica adoption,
+refresh, pending suggestions and replay never do. Never automatically send a
+Plan, Done, removed, unauthorized or externally shared writer's work. Export
+uses the existing editable, reading and static renderers, and original bytes
+for generated media. Unsupported or ambiguous conversions require another
+choice. A bundle requires separate selection and disclosure of provenance.
+
+Only the local person's window can configure these rules. The host binds a
+short-lived review to that window, the current rule version and each
+destination generation. The journal stores rule options, opaque references
+and digests. Each target requires an independent durable intent before the
+external write, followed by a verified outcome. A missing response stays
+unconfirmed and blocks automatic retries. A current version without a
+receipt remains available for manual review. Startup, replay and purge have
+no delivery side effects. No delivery grants Project access, changes Git,
+adopts a replica, or adds external files to purge.
 
 ## Canvas export destinations
 

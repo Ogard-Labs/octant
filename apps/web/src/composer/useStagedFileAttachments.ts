@@ -38,6 +38,7 @@ export function useStagedFileAttachments(
         return {
           id,
           name,
+          stagedFile: file,
           mediaType: file.type,
           bytes: file.size,
           read: async () => file,

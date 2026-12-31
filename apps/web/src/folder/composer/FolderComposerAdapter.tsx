@@ -1,3 +1,4 @@
+import { hasStorageOriginal, storageDraftRefusal } from "../../storage/storageDraft";
 import { defaultDraftScope } from "../../composer/threadDraftScopes";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
@@ -377,6 +378,17 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
 
   const failure = useDismissibleMessage(props.errorMessage);
   const renewFailure = failure.renew;
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    // A scratch Project has no identity to review until the first send.
+    createsScratchProject: !hasFolder && props.allowNoProject === true,
+    remote:
+      serverFolderProject !== undefined ||
+      (props.fixedHostId ?? props.selectedHostId ?? "local") !== "local",
+    projectId: props.projectId,
+  };
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -410,7 +422,12 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
         receipt.selection === undefined ? [] : [receipt.selection],
       );
       const staged = images.filesForSend();
-      const stays = startsInBackground && how === "stay";
+      const storageIssue = storageDraftRefusal(staged, storageTarget);
+      if (storageIssue) {
+        images.refuse(storageIssue);
+        return;
+      }
+      const stays = startsInBackground && !hasStorageOriginal(staged) && how === "stay";
       if (!stays) {
         const scope = draftScope ?? defaultDraftScope(THREAD_ROUTE.folder);
         const generation = drafts?.generation(scope);
@@ -836,6 +853,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={storageTarget}
                   busy={props.creating === true}
                   onRefused={images.refuse}
                   onFileSelected={(file) =>
