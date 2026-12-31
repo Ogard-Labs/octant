@@ -301,10 +301,11 @@ describe("GitHubIssueBrowser", () => {
     render(<GitHubIssueBrowser client={client} />);
     fireEvent.click(await screen.findByText("Issue 1"));
     const article = await screen.findByRole("article");
-    const age = screen.getByText(/^Updated /, { selector: "time" });
+    const refresh = screen.getByRole("button", { name: "Refresh issues" });
     offline = true;
-    fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
-    expect(age).toBeVisible();
+    fireEvent.click(refresh);
+    // What is on screen is still from the last read, and Refresh says how old.
+    expect(refresh).toHaveAttribute("title", "Refresh issues · Updated just now");
     expect(screen.getByRole("button", { name: "Refresh issues", busy: true })).toBeVisible();
     expect(article).toBeVisible();
     expect(await screen.findByText(/Offline/)).toBeVisible();

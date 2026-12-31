@@ -473,14 +473,6 @@
   white-space: nowrap;
 }
 
-/* A header too narrow for one row keeps the button and drops the words, but
-   not that the last read failed: nothing else on the page says it. */
-@container surface-head (width < 592px) {
-  .surface-header__freshness:not([data-failed]) {
-    display: none;
-  }
-}
-
 .surface-header__actions {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1959,11 +1951,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    counts under it, and the sections in their columns. */
 
 /* Home is read at a glance, so its two icon controls are quiet beside New
-   thread, and how old the page is says itself only when a read failed. */
-.home-page .surface-header__freshness:not([data-failed]) {
-  display: none;
-}
-
+   thread. */
 .home-page .surface-header__actions > button[data-size="icon"]:not(:hover, :focus-visible) {
   color: var(--oct-meta);
 }

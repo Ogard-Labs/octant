@@ -88,7 +88,7 @@ describe("Surface", () => {
       screen.getByRole("heading", { level: 1, name: "To review" }),
       screen.getByText("3 finished threads"),
       screen.getByRole("button", { name: "Repository" }),
-      screen.getByText("Updated just now"),
+      screen.getByRole("status"),
       screen.getByRole("button", { name: "Refresh list" }),
       screen.getByRole("button", { name: "Mark all seen" }),
     ];
@@ -148,7 +148,7 @@ describe("Surface", () => {
 describe("the header's Refresh", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("says when the page last read, and counts on from there", () => {
+  it("says when the page last read on Refresh, and counts on from there", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-23T10:00:00.000Z"));
     render(
@@ -157,18 +157,22 @@ describe("the header's Refresh", () => {
         title="Inbox"
       />,
     );
-    const age = screen.getByText("Updated just now");
-    expect(age).toHaveAttribute("datetime", "2026-12-23T10:00:00.000Z");
+    const refresh = screen.getByRole("button", { name: "Refresh Inbox" });
+    expect(refresh).toHaveAttribute("title", "Refresh Inbox · Updated just now");
+    // The bar itself says nothing while all is well.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
     act(() => vi.advanceTimersByTime(3 * 60_000));
-    expect(age).toHaveTextContent("Updated 3m ago");
+    expect(refresh).toHaveAttribute("title", "Refresh Inbox · Updated 3m ago");
   });
 
-  it("says nothing before the first answer, and says it is checking or that the last read failed", () => {
+  it("says in words only that the last read failed, and that it checks again", () => {
     const { rerender } = render(
       <SurfaceHeader refresh={{ label: "Refresh board", onRefresh: vi.fn() }} title="Board" />,
     );
+    const refresh = screen.getByRole("button", { name: "Refresh board" });
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(refresh).toHaveAttribute("title", "Refresh board");
 
     rerender(
       <SurfaceHeader
@@ -176,7 +180,9 @@ describe("the header's Refresh", () => {
         title="Board"
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Checking…");
+    // The page draws its own outline while the first answer is on its way.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(refresh).toHaveAttribute("aria-busy", "true");
 
     rerender(
       <SurfaceHeader
@@ -199,6 +205,14 @@ describe("the header's Refresh", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(/^Couldn't refresh$/);
+
+    rerender(
+      <SurfaceHeader
+        refresh={{ label: "Refresh board", failed: true, busy: true, onRefresh: vi.fn() }}
+        title="Board"
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Checking…");
   });
 
   it("ignores a press while it reads, and keeps the focus the press put on it", () => {
@@ -220,7 +234,7 @@ describe("the header's Refresh", () => {
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(button).toHaveAttribute("aria-disabled", "true");
     // The rows on screen are still from the last read, and it says how old.
-    expect(screen.getByRole("status")).toHaveTextContent("Updated just now");
+    expect(button).toHaveAttribute("title", "Refresh board · Updated just now");
     fireEvent.click(button);
     expect(onRefresh).toHaveBeenCalledOnce();
   });

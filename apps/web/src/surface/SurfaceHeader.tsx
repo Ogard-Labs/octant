@@ -189,27 +189,32 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
   );
 }
 
+/**
+ * Refresh, whose tooltip says how old the page is. The bar says it in words only
+ * when the last read failed, since the rows on screen are then older than a
+ * person would think.
+ */
 function HeaderRefresh(props: SurfaceRefresh) {
   const now = useMinuteTick();
   const { busy = false, failed = false, onRefresh, updatedAt } = props;
   const at = updatedAt === undefined ? undefined : new Date(updatedAt);
+  const age =
+    at === undefined ? undefined : `Updated ${relativeTimeLabel(at.toISOString(), now.getTime())}`;
   return (
     <>
-      <span
-        className="oct-meta surface-header__freshness"
-        data-failed={failed ? "" : undefined}
-        role="status"
-      >
-        {busy && (failed || at === undefined) ? (
+      <span className="oct-meta surface-header__freshness" role="status">
+        {!failed ? null : busy ? (
           "Checking…"
         ) : (
           <>
-            {failed ? "Couldn't refresh" : null}
-            {failed && at !== undefined ? " · " : null}
+            Couldn't refresh
             {at === undefined ? null : (
-              <time dateTime={at.toISOString()} title={absoluteTimeFormatter.format(at)}>
-                {`Updated ${relativeTimeLabel(at.toISOString(), now.getTime())}`}
-              </time>
+              <>
+                {" · "}
+                <time dateTime={at.toISOString()} title={absoluteTimeFormatter.format(at)}>
+                  {age}
+                </time>
+              </>
             )}
           </>
         )}
@@ -224,6 +229,7 @@ function HeaderRefresh(props: SurfaceRefresh) {
           onClick={() => {
             if (!busy) onRefresh();
           }}
+          title={age === undefined ? props.label : `${props.label} · ${age}`}
           type="button"
         >
           {busy ? <OctantSpinner /> : <RefreshCw aria-hidden="true" size={16} />}

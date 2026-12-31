@@ -1060,7 +1060,7 @@ describe("InboxView page", () => {
     }
   });
 
-  it("refreshes from the page's head, which says when it last read", async () => {
+  it("refreshes from the page's head, whose Refresh says when it last read", async () => {
     const load = vi.fn(async () => ({
       kind: "assigned-work" as const,
       page: { items: [], freshness: { status: "fresh" as const } },
@@ -1071,7 +1071,9 @@ describe("InboxView page", () => {
     const refresh = screen.getByRole("button", { name: "Refresh Inbox" });
     expect(refresh.closest(".surface__head")).not.toBeNull();
     expect(container.querySelectorAll('button[aria-label^="Refresh"]')).toHaveLength(1);
-    expect(await screen.findByText(/^Updated /)).toBeVisible();
+    await waitFor(() =>
+      expect(refresh).toHaveAttribute("title", "Refresh Inbox · Updated just now"),
+    );
     await userEvent.click(refresh);
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   });

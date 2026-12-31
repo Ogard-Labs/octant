@@ -2151,9 +2151,9 @@ does not ask for.
 The issue reader offers **Start a thread**, which
 opens a Code draft with the issue attached as its Create from context.
 
-**One list page.** Issues, Linear and Pull requests say when the list last refreshed in the
-header before its Refresh ("Updated 6m ago", or "Last refresh
-failed"). Pull requests also has **Saved views** and a menu with the repositories' settings and
+**One list page.** A page's Refresh says in its tooltip how old the list is ("Refresh issues ·
+Updated 6m ago"). The bar says it in words only when the last read failed ("Couldn't refresh ·
+Updated 6m ago"), since the rows are then older than a person would think. Pull requests also has **Saved views** and a menu with the repositories' settings and
 **Babysit pull requests**. An empty list says so once, and the reader shows "Select an issue to
 read it" only beside rows to select. A search or filter that
 matches nothing says "No issues match." with **Clear search** (or **Clear
