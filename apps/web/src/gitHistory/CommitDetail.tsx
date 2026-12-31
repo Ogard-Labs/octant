@@ -13,7 +13,7 @@ import {
 } from "../checkout/unifiedDiff";
 import { inferDiffLanguage } from "../checkout/inferDiffLanguage";
 import { useDiffDisplay, useDiffSides } from "../checkout/diffDisplayMask";
-import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
+import { DiffPath, UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePreference";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -22,10 +22,14 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const MonacoDiffAdapter = lazy(() =>
   import("../checkout/MonacoDiffAdapter").then((module) => ({ default: module.MonacoDiffAdapter })),
 );
+/** A message longer than this folds, so the files it is about stay in sight. */
+const MESSAGE_LINES = 16;
+
 export function CommitDetail(props: {
   readonly reader: GitHistoryClient;
   readonly threadId: ThreadId;
@@ -77,6 +81,13 @@ export function CommitDetail(props: {
     return () => controller.abort();
   }, [props.reader, props.threadId, props.checkoutId, props.oid, parent, retry, ignoreWhitespace]);
   const files = useMemo(() => parseUnifiedDiff(detail?.diff ?? ""), [detail?.diff]);
+  const body =
+    detail === undefined
+      ? ""
+      : (detail.message.startsWith(detail.commit.subject)
+          ? detail.message.slice(detail.commit.subject.length)
+          : detail.message
+        ).trim();
   const display = useDiffDisplay();
   const selectedIndex = Math.max(
     0,
@@ -89,142 +100,143 @@ export function CommitDetail(props: {
     [selected],
   );
   return (
-    <section className="git-history__detail" aria-label="Commit details">
+    <section className="git-history__reader" aria-label="Commit details">
       <div className="git-history__toolbar">
         <OctantButton variant="ghost" size="sm" ref={back} onClick={props.onBack}>
           <ChevronLeft aria-hidden="true" size={16} />
           Back to history
         </OctantButton>
       </div>
-      {message === undefined ? null : (
-        <OctantAlert
-          className="git-history__notice"
-          onRetry={() => setRetry((value) => value + 1)}
-          tone="danger"
-        >
-          {message}
-        </OctantAlert>
-      )}
-      {detail === undefined ? null : (
-        <header className="git-history__commit-header">
-          <h2>{detail.commit.subject}</h2>
-          <p>
-            {detail.commit.author} ·{" "}
-            <time dateTime={detail.commit.authoredAt}>
-              {new Date(detail.commit.authoredAt).toLocaleString(interfaceLocale, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-            </time>{" "}
-            · <code title={props.oid}>{props.oid.slice(0, 10)}</code>
-          </p>
-          {detail.message.trim() === detail.commit.subject ? null : (
-            <OctantCollapsible className="git-history__message" summary="Commit message">
-              <pre>
-                {detail.message.startsWith(detail.commit.subject)
-                  ? detail.message.slice(detail.commit.subject.length).trimStart()
-                  : detail.message}
-              </pre>
-            </OctantCollapsible>
-          )}
-          <p>
-            {detail.files.toLocaleString("en")}{" "}
-            {detail.files === 1 ? "changed file" : "changed files"}{" "}
-            <DiffStat additions={detail.insertions} deletions={detail.deletions} />
-            {detail.commit.parents.length > 1
-              ? null
-              : detail.parent === null
-                ? " · First commit"
-                : ` · Compared with ${detail.parent.slice(0, 10)}`}
-          </p>
-          {detail.commit.parents.length > 1 ? (
-            <OctantSelectField
-              aria-label="Compare with parent"
-              value={String(parent)}
-              onValueChange={(value) => setParent(Number(value))}
-              options={detail.commit.parents.map((oid, index) => ({
-                id: String(index),
-                label: `Parent ${index + 1} · ${oid.slice(0, 7)}`,
-              }))}
-            />
-          ) : null}
-        </header>
-      )}
-      {/* How the comparison is drawn, right over it: above the title these
-          came before the commit's own name. */}
-      <div className="git-history__toolbar">
-        <OctantToggleGroup
-          aria-label="Diff layout"
-          value={[layout]}
-          onValueChange={(values) => {
-            const value = values[0];
-            if (value) setLayout(value);
-          }}
-        >
-          <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
-          <OctantToggleGroupItem value="split">Side by side</OctantToggleGroupItem>
-        </OctantToggleGroup>
-        <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
-      </div>
-      {detail === undefined ? (
-        message === undefined ? (
-          <OctantEmpty state="loading" title="Loading commit" />
-        ) : null
-      ) : (
-        <>
-          {detail.truncated ? (
-            <p className="git-history__notice" role="note">
-              This commit exceeds the preview limit. The diff or message is incomplete; totals
-              describe the full change.
+      <div className="git-history__detail">
+        {message === undefined ? null : (
+          <OctantAlert
+            className="git-history__notice"
+            onRetry={() => setRetry((value) => value + 1)}
+            tone="danger"
+          >
+            {message}
+          </OctantAlert>
+        )}
+        {detail === undefined ? null : (
+          <header className="git-history__commit-header">
+            <h2 className="oct-subject-title">{detail.commit.subject}</h2>
+            <p>
+              {detail.commit.author} ·{" "}
+              <time dateTime={detail.commit.authoredAt}>
+                {absoluteTimeFormatter.format(detail.commit.authoredAt)}
+              </time>{" "}
+              · <code title={props.oid}>{props.oid.slice(0, 10)}</code>
+              {detail.commit.parents.length > 1
+                ? null
+                : detail.parent === null
+                  ? " · First commit"
+                  : ` · Compared with ${detail.parent.slice(0, 10)}`}
             </p>
-          ) : null}
-          {files.length === 0 ? (
-            <p className="git-history__notice">No file changes against this parent.</p>
-          ) : (
-            <>
-              {layout === "unified" ? (
-                <div className="git-history__diffs">
-                  {files.map((file, index) => (
-                    <CommitFileDiff key={file.id} file={file} initiallyOpen={index < 5} />
-                  ))}
-                </div>
-              ) : selected === undefined ? null : (
-                <div className="git-history__split">
-                  <OctantSelectField
-                    aria-label="Changed file"
-                    value={display.enabled ? String(selectedIndex) : selected.id}
-                    onValueChange={(value) =>
-                      setFileId(display.enabled ? (files[Number(value)]?.id ?? "") : value)
-                    }
-                    options={files.map((file, index) => ({
-                      // The select writes its value to a hidden input. File IDs contain paths.
-                      id: display.enabled ? String(index) : file.id,
-                      label: display.text(file.path),
-                    }))}
-                  />
-                  <p>Changed regions only. Unchanged parts of the file are omitted.</p>
-                  {selected.binary || sides === undefined ? (
-                    <p>This file has no textual diff.</p>
-                  ) : (
-                    <Suspense fallback={<OctantEmpty state="loading" title="Loading comparison" />}>
-                      <MonacoDiffAdapter
-                        key={String(display.enabled)}
-                        ariaLabel={`Diff for ${display.text(selected.path)}`}
-                        language={inferDiffLanguage(selected.path)}
-                        modelUriBase={`octant-code://history/${props.threadId}/${props.checkoutId}/${props.oid}/${parent}/${display.enabled ? selectedIndex : encodeURIComponent(selected.path)}`}
-                        original={sides.original}
-                        modified={sides.modified}
-                        {...(lineNumbers === undefined ? {} : { lineNumbers })}
-                        renderSideBySide
-                      />
-                    </Suspense>
-                  )}
-                </div>
-              )}
-            </>
+            {body === "" ? null : body.split("\n").length > MESSAGE_LINES ? (
+              <OctantCollapsible className="git-history__message" summary="Commit message">
+                <pre>{body}</pre>
+              </OctantCollapsible>
+            ) : (
+              <pre className="git-history__message">{body}</pre>
+            )}
+            {detail.commit.parents.length > 1 ? (
+              <OctantSelectField
+                aria-label="Compare with parent"
+                value={String(parent)}
+                onValueChange={(value) => setParent(Number(value))}
+                options={detail.commit.parents.map((oid, index) => ({
+                  id: String(index),
+                  label: `Parent ${index + 1} · ${oid.slice(0, 7)}`,
+                }))}
+              />
+            ) : null}
+          </header>
+        )}
+        {/* How much changed and how it is drawn, right over it. It stands while
+          the comparison is read again, so the control in use keeps its focus. */}
+        <div className="git-history__compare">
+          {detail === undefined ? null : (
+            <p>
+              {detail.files.toLocaleString("en")}{" "}
+              {detail.files === 1 ? "changed file" : "changed files"}{" "}
+              <DiffStat additions={detail.insertions} deletions={detail.deletions} />
+            </p>
           )}
-        </>
-      )}
+          <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
+          <OctantToggleGroup
+            aria-label="Diff layout"
+            value={[layout]}
+            onValueChange={(values) => {
+              const value = values[0];
+              if (value) setLayout(value);
+            }}
+          >
+            <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
+            <OctantToggleGroupItem value="split">Side by side</OctantToggleGroupItem>
+          </OctantToggleGroup>
+        </div>
+        {detail === undefined ? (
+          message === undefined ? (
+            <OctantEmpty state="loading" title="Loading commit" />
+          ) : null
+        ) : (
+          <>
+            {detail.truncated ? (
+              <p className="git-history__notice" role="note">
+                This commit exceeds the preview limit. The diff or message is incomplete; totals
+                describe the full change.
+              </p>
+            ) : null}
+            {files.length === 0 ? (
+              <p className="git-history__notice">No file changes against this parent.</p>
+            ) : (
+              <>
+                {layout === "unified" ? (
+                  <div className="git-history__diffs">
+                    {files.map((file, index) => (
+                      <CommitFileDiff key={file.id} file={file} initiallyOpen={index < 5} />
+                    ))}
+                  </div>
+                ) : selected === undefined ? null : (
+                  <div className="git-history__split">
+                    <OctantSelectField
+                      aria-label="Changed file"
+                      value={display.enabled ? String(selectedIndex) : selected.id}
+                      onValueChange={(value) =>
+                        setFileId(display.enabled ? (files[Number(value)]?.id ?? "") : value)
+                      }
+                      options={files.map((file, index) => ({
+                        // The select writes its value to a hidden input. File IDs contain paths.
+                        id: display.enabled ? String(index) : file.id,
+                        label: display.text(file.path),
+                      }))}
+                    />
+                    <p>Changed regions only. Unchanged parts of the file are omitted.</p>
+                    {selected.binary || sides === undefined ? (
+                      <p>This file has no textual diff.</p>
+                    ) : (
+                      <Suspense
+                        fallback={<OctantEmpty state="loading" title="Loading comparison" />}
+                      >
+                        <MonacoDiffAdapter
+                          key={String(display.enabled)}
+                          ariaLabel={`Diff for ${display.text(selected.path)}`}
+                          language={inferDiffLanguage(selected.path)}
+                          modelUriBase={`octant-code://history/${props.threadId}/${props.checkoutId}/${props.oid}/${parent}/${display.enabled ? selectedIndex : encodeURIComponent(selected.path)}`}
+                          original={sides.original}
+                          modified={sides.modified}
+                          {...(lineNumbers === undefined ? {} : { lineNumbers })}
+                          renderSideBySide
+                        />
+                      </Suspense>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -266,16 +278,24 @@ const CommitFileDiff = memo(function CommitFileDiff(props: {
   }, [props.file]);
   return (
     <OctantCollapsible
+      className="git-history__file"
       onToggle={(event) => setOpen(event.currentTarget.open)}
       open={open}
+      summaryClassName="git-history__file-head"
       summary={
         <>
-          {display.text(props.file.path)}{" "}
-          <span>
+          <span className="git-history__file-name" title={display.text(props.file.path)}>
+            <DiffPath path={display.text(props.file.path)} />
+          </span>{" "}
+          <span className="git-history__file-change">
             {props.file.binary ? (
               "No textual diff"
             ) : (
-              <DiffStat additions={props.file.additions} deletions={props.file.deletions} />
+              <DiffStat
+                additions={props.file.additions}
+                deletions={props.file.deletions}
+                sides="changed"
+              />
             )}
           </span>
         </>

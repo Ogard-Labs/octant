@@ -186,7 +186,7 @@ export function AppVaultGate(props: {
           justifyContent: "center",
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
         },
         title: {
           color: colors.textStrong,

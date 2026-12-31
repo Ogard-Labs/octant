@@ -6,7 +6,6 @@
 
 .board-branch-preview {
   --octant-dialog-width: var(--oct-dialog-md);
-  --octant-dialog-height: 760px;
   overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
@@ -45,7 +44,7 @@
 
 .board-branch-preview__count {
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -59,7 +58,6 @@
 }
 
 .board-branch-preview__rows li {
-  border-top: 1px solid var(--oct-hairline);
   padding: var(--oct-space-2) var(--oct-space-1);
 }
 
@@ -88,8 +86,8 @@
 .board-branch-preview__state,
 .board-branch-preview__detail,
 .board-branch-preview__commit {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .board-branch-preview__detail {
@@ -111,12 +109,6 @@
   padding: 0;
   height: auto;
   white-space: normal;
-}
-
-/* The dialog's words stand on a taller line than the mark, which shares the
-   first line's middle. */
-.board-branch-preview > .callout--row > svg {
-  margin-top: calc((1lh - var(--oct-icon-sm)) / 2);
 }
 
 .board-branch-preview code {

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   composerTextWasTyped,
@@ -9,6 +9,8 @@ import {
 import { ResultQuoteScope, useResultQuoteScope } from "../transcript/ResultQuoteScope";
 import { rememberSentResultQuotes, resultQuotePlaces } from "./resultQuoteDraft";
 import type { SentPrompt } from "./sentPrompts";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { ComposerInput, type ComposerInputElement } from "./ComposerInput";
 import { loadComposerMarkdown } from "./composerMarkdownLoader";
@@ -109,7 +111,7 @@ function Controlled(props: { readonly value: string; readonly typedScope?: strin
 }
 
 describe("ComposerInput", () => {
-  it("draws an offered message after a suggestion mark, with the key that takes it, which a click takes too", async () => {
+  it("draws an offered message with the key that takes it, which a click takes too", async () => {
     const accept = vi.fn();
     function Offered(props: { readonly position?: string }) {
       const [value, setValue] = useState("");
@@ -134,12 +136,11 @@ describe("ComposerInput", () => {
     const { container, rerender } = render(<Offered />);
     const line = container.querySelector(".composer-suggestion");
     expect(line).toHaveAttribute("aria-hidden", "true");
-    expect(line?.querySelector("svg")).not.toBeNull();
-    expect(line).toHaveTextContent("Run the tests againTabto accept");
+    expect(line).toHaveTextContent("Run the tests againTab");
     const hint = container.querySelector<HTMLElement>(".composer-suggestion__hint");
     expect(hint).not.toHaveAttribute("tabindex");
     rerender(<Offered position="1/3" />);
-    expect(hint).toHaveTextContent("1/3Tabto accept");
+    expect(hint).toHaveTextContent("1/3Tab");
     expect(container.querySelector(".composer-suggestion__text")).toHaveTextContent(
       /^Run the tests again$/,
     );
@@ -1043,6 +1044,35 @@ describe("the composer's first focus", () => {
     expect(screen.getByLabelText("Message")).not.toHaveFocus();
     await user.click(item);
     expect(onPick).toHaveBeenCalledExactlyOnceWith("snooze");
+  });
+
+  it("takes focus from a dialog that closes as the composer opens, whose own way back is gone", async () => {
+    // A page with the list of Projects over it. Picking one closes both, and
+    // the draft that opens is drawn in the same step.
+    function NewThread(props: { readonly picked: boolean }) {
+      const search = useRef<HTMLInputElement>(null);
+      return (
+        <>
+          {props.picked ? null : <h1 tabIndex={-1}>Home</h1>}
+          <OctantDialogPresence>
+            {props.picked ? null : (
+              <OctantDialog initialFocus={search} label="Start a thread in" onClose={vi.fn()} open>
+                <input aria-label="Search Projects" ref={search} />
+              </OctantDialog>
+            )}
+          </OctantDialogPresence>
+          {props.picked ? (
+            <ComposerInput aria-label="Message" autoFocus onChange={() => {}} value="" />
+          ) : null}
+        </>
+      );
+    }
+    const view = render(<NewThread picked={false} />);
+    await waitFor(() => expect(screen.getByLabelText("Search Projects")).toHaveFocus());
+    view.rerender(<NewThread picked />);
+    expect(screen.getByLabelText("Message")).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByLabelText("Message")).toHaveFocus();
   });
 
   it("leaves the caret alone in a card on the Zen desk", async () => {

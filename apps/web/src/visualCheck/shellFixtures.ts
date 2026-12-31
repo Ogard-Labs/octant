@@ -4,6 +4,7 @@ import {
   decodeFolderlessArchivedThreads,
   decodeFolderlessThreadView,
 } from "@octant/contracts/folderless-threads";
+import { decodeUtcTimestamp } from "@octant/contracts";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -301,6 +302,226 @@ export const SHELL_THREAD_GROUPS: ThreadGroupsController = {
 };
 
 /** One thread as the host's archive pages carry it. */
+interface ListedThread {
+  readonly id: string;
+  readonly title: string;
+  readonly project?: ProjectSummary;
+  readonly minutesAgo: number;
+  readonly provider: "claude" | "codex";
+  readonly facts?: Partial<ThreadNavigationItem>;
+}
+
+const listed = ({
+  facts,
+  id,
+  minutesAgo,
+  project,
+  provider,
+  title,
+}: ListedThread): ThreadNavigationItem => ({
+  ...(project === undefined ? {} : { projectId: String(project.id) }),
+  mode: THREAD_ROUTE.checkout,
+  threadId: id,
+  title,
+  updatedAt: new Date(Date.parse(VISUAL_NOW) - minutesAgo * 60_000).toISOString(),
+  provider:
+    provider === "claude"
+      ? { displayName: "Claude", driverKind: "claude" }
+      : { displayName: "Codex", driverKind: "codex" },
+  ...facts,
+});
+
+/** A turn that has run for some minutes. */
+const working = (minutes: number): Partial<ThreadNavigationItem> => ({
+  activity: "working",
+  turnStartedAt: new Date(Date.parse(VISUAL_NOW) - minutes * 60_000).toISOString(),
+});
+
+const issue = (identifier: string): Partial<ThreadNavigationItem> => ({
+  linkedIssues: [
+    {
+      issue: { forge: "linear", identifier, issueId: identifier },
+      source: "created-from",
+      linkedAt: decodeUtcTimestamp(VISUAL_NOW),
+    },
+  ],
+});
+
+/**
+ * A day's work in the list the sidebar opens on: two groups whose threads are
+ * pinned, running, waiting on the person and at rest, a pinned thread and an
+ * ask outside them, six running threads and long shelves.
+ */
+export const SHELL_FULL_LIST_THREADS: ReadonlyArray<ThreadNavigationItem> = [
+  listed({
+    id: "full-map",
+    title: "Redraw the delivery map",
+    project: STOREFRONT,
+    minutesAgo: 2,
+    provider: "claude",
+    facts: { pinned: true, ...working(12), pullRequests: pullRequests(301, "open") },
+  }),
+  listed({
+    id: "full-database",
+    title: "Order database",
+    project: CODE_PROJECT,
+    minutesAgo: 240,
+    provider: "codex",
+    facts: { pinned: true, pullRequests: pullRequests(290, "open", 6) },
+  }),
+  listed({
+    id: "full-mail",
+    title: "Mail service",
+    minutesAgo: 4,
+    provider: "codex",
+    facts: { pinned: true, ...working(6), pullRequests: pullRequests(280, "merged", 7) },
+  }),
+  listed({
+    id: "full-hosting",
+    title: "Move the hosting to a new plan",
+    minutesAgo: 8,
+    provider: "codex",
+    facts: {
+      pinned: true,
+      activity: "attention",
+      awaitingKind: "user-input",
+      pullRequests: pullRequests(270, "merged", 3),
+    },
+  }),
+  listed({
+    id: "full-orchestrator",
+    title: "Release coordinator",
+    project: STOREFRONT,
+    minutesAgo: 30,
+    provider: "claude",
+    facts: { pinned: true, pullRequests: pullRequests(260, "open", 7) },
+  }),
+  listed({
+    id: "full-ask",
+    title: "Compare two label printers",
+    minutesAgo: 5,
+    provider: "codex",
+    facts: {
+      activity: "attention",
+      awaitingKind: "user-input",
+      pullRequests: pullRequests(250, "open", 5),
+    },
+  }),
+  listed({
+    id: SHELL_THREAD_ID,
+    title: SHELL_THREAD.title,
+    project: CODE_PROJECT,
+    minutesAgo: 1,
+    provider: "claude",
+    facts: { ...working(1117), pullRequests: pullRequests(240, "open", 8), ...issue("OCT-1260") },
+  }),
+  listed({
+    id: "full-assessment",
+    title: "Go through every page of the shop",
+    project: STOREFRONT,
+    minutesAgo: 2,
+    provider: "claude",
+    facts: { ...working(3), pullRequests: pullRequests(230, "merged", 5) },
+  }),
+  listed({
+    id: "full-privacy",
+    title: "Write the privacy notice",
+    minutesAgo: 3,
+    provider: "codex",
+    facts: { ...working(16), pullRequests: pullRequests(220, "merged", 4) },
+  }),
+  listed({
+    id: "full-speed",
+    title: "Speed, layout and sound",
+    project: CODE_PROJECT,
+    minutesAgo: 4,
+    provider: "claude",
+    facts: { ...working(43), pullRequests: pullRequests(210, "merged", 5) },
+  }),
+  listed({
+    id: "full-planner",
+    title: "Planner and price table",
+    project: STOREFRONT,
+    minutesAgo: 6,
+    provider: "claude",
+    facts: { ...working(87), pullRequests: pullRequests(200, "merged", 4) },
+  }),
+  listed({
+    id: "full-storage",
+    title: "Cloud storage",
+    project: CODE_PROJECT,
+    minutesAgo: 34,
+    provider: "codex",
+    facts: { ...working(94), pullRequests: pullRequests(190, "open", 3), ...issue("OCT-1306") },
+  }),
+  ...Array.from({ length: 24 }, (_, index) => ({
+    ...SNOOZED,
+    ...listed({
+      id: `full-snoozed-${String(index)}`,
+      title: `Put away for later, part ${String(index + 1)}`,
+      project: CODE_PROJECT,
+      minutesAgo: 600 + index,
+      provider: "claude",
+    }),
+    wakeLabel: "23h",
+  })),
+  ...Array.from({ length: 256 }, (_, index) => ({
+    ...listed({
+      id: `full-settled-${String(index)}`,
+      title: `Finished work, part ${String(index + 1)}`,
+      project: STOREFRONT,
+      minutesAgo: 1500 + index,
+      provider: "codex",
+    }),
+    shelf: "completed" as const,
+  })),
+];
+
+const FULL_LIST_GROUPS = joinThreadFolders([
+  {
+    hostId: "local",
+    lists: [
+      decodeThreadFolderState({
+        mode: THREAD_ROUTE.checkout,
+        version: 3,
+        folders: ["Shop", "Infra"].map((name, order) => ({
+          id: `00000000-0000-4000-8000-00000000063${String(order)}`,
+          mode: THREAD_ROUTE.checkout,
+          name,
+          icon: { kind: "icon", name: "folder" },
+          colour: "neutral",
+          pinned: false,
+          order,
+          createdAt: "2026-08-16T09:00:00.000Z",
+          updatedAt: "2026-08-16T09:00:00.000Z",
+        })),
+        memberships: ["full-map", "full-database", "full-mail", "full-hosting"].map(
+          (threadId, index) => ({
+            threadId,
+            folderId: `00000000-0000-4000-8000-00000000063${String(Math.floor(index / 2))}`,
+            assignedBy: "manual",
+            assignedAt: "2026-08-18T08:59:00.000Z",
+          }),
+        ),
+      }),
+    ],
+  },
+]);
+
+/** The two groups of the full list, with the plain look a new group has. */
+export const SHELL_FULL_LIST_GROUPS: ThreadGroupsController = (() => {
+  const groups = FULL_LIST_GROUPS.folders.map((folder) => ({ ...folder, id: folder.key }));
+  const { unnamedGroupId: _unnamed, ...commands } = SHELL_THREAD_GROUPS;
+  return {
+    ...commands,
+    groups,
+    groupOf: (thread) => {
+      const held = FULL_LIST_GROUPS.folderOf({ hostId: "local", ...thread });
+      return groups.find(({ id }) => id === held?.key);
+    },
+  };
+})();
+
 export function archivedThread(n: number, title: string, updatedAt: string, projectId?: string) {
   return {
     id: `00000000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`,

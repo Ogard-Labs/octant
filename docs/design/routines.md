@@ -1280,7 +1280,8 @@ host that could miss the handoff evidence.
   run. The started turn opens with a host sentence naming the watched thread
   only by reference (`<threadId>` locally, `<threadId>@<projectId>@<memberId>`
   across hosts — never copying title or reply text, so the follow-up thread is
-  never tainted). A finish wait expires after 7 days by default (at most 30
+  never tainted). What the person reads names it by the title their window lists
+  it under, and the card that asks keeps the id beside it. A finish wait expires after 7 days by default (at most 30
   days), transitions to `unavailable` if the watched thread cannot be checked,
   and holds finishes noticed past the lateness limit
   (`followUpLatenessLimitHours`, 24 hours default) as `missed` for the person to

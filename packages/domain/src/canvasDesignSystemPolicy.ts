@@ -198,6 +198,7 @@ export function canvasLookProperties(
     // The ink the stylesheets mix their own faint lines and fills from: a
     // chart's gridlines, a card's edge, a bar's track.
     ["--oct-wash-ink", strong],
+    ["--oct-held-mark", `oklch(from ${warning} max(l, 0.6) calc(c * 1.25) h)`],
     ["--oct-fill-1", ink(14)],
     ["--oct-fill-2", ink(8)],
     ["--oct-fill-3", ink(6)],

@@ -3,16 +3,8 @@ import type { CodeProviderLimit } from "@octant/contracts/code-operations";
 import { providerLimitWindowLabel, providerLimitWindowName } from "@octant/client-runtime";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { ProviderUsageReporting } from "@octant/contracts";
-import { ChevronDown, ChevronRight } from "../ui/icons";
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { ChevronDown, ChevronRight, Gauge } from "../ui/icons";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
@@ -24,6 +16,7 @@ import {
   CompactionStatusLine,
   compactionAnnouncement,
   compactionStatusText,
+  compactionUnsettled,
 } from "./CompactSession";
 import { compactionOffer } from "./sessionCompactionPresentation";
 import {
@@ -44,15 +37,19 @@ import {
 } from "./composerContextMeterScope";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
-import { useComposerPopupOffset } from "../composer/composerPopupOffset";
+import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
+import { composerPopupOffset } from "../composer/composerPopupOffset";
 import { displayModelName } from "../providers/providerModelLabel";
+import { DotMeter } from "../ui/DotMeter";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import "../ui/base/octant-form-dialog.css";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import {
   compactTokens,
   composerContextReading,
+  CONTEXT_ASKS_FROM_PERCENT,
   NO_USAGE_REPORTED,
   reportedWindow,
 } from "./composerContextMeterReading";
@@ -136,7 +133,6 @@ export function ComposerContextMeter() {
   const { snapshot, fallback, limitsTitle } = useAccountPlan(scope);
   const [open, setOpen] = useState(false);
   const meterElement = useRef<HTMLDivElement>(null);
-  const composerOffset = useComposerPopupOffset(open, meterElement);
   const [inspecting, setInspecting] = useState(false);
   // The executor the confirm names is the one the host offered when the
   // person asked; a later answer does not rewrite a dialog they are reading.
@@ -145,6 +141,10 @@ export function ComposerContextMeter() {
   const pendingCompactionResult = useRef(false);
   const compactionFailure =
     scope.compaction?.controller.errorMessage ?? scope.compaction?.controller.refusal;
+  const place = useRef<HTMLSpanElement>(null);
+  // Where the keyboard goes when the panel closes and its ring leaves with it.
+  const home = useRef<HTMLElement | null>(null);
+  const inspectorFocus = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setOpen(false);
@@ -170,18 +170,10 @@ export function ComposerContextMeter() {
     if (scope.openNonce === seenOpenNonce.current) return;
     seenOpenNonce.current = scope.openNonce;
     if (!scope.visible || scope.openNonce === 0) return;
+    const at = document.activeElement;
+    home.current = at instanceof HTMLElement && at !== document.body ? at : null;
     setOpen(true);
   }, [scope.openNonce, scope.visible]);
-
-  // Beside another thread the ring's place is kept once this pane has rested:
-  // the strip ends with the ring, so without it Access and the model moved
-  // 32px between the press that chose the pane and its release.
-  const [placeKept, setPlaceKept] = useState(scope.resting);
-  if (scope.resting && !placeKept) setPlaceKept(true);
-  const place = placeKept ? (
-    <span aria-hidden="true" className="composer-context-meter composer-context-meter--place" />
-  ) : null;
-  if (!scope.visible) return scope.resting ? place : null;
 
   const windowModel = snapshot === undefined ? undefined : contextWindowModel(snapshot);
   const health = snapshot === undefined ? undefined : snapshot.next.plan.health;
@@ -220,16 +212,48 @@ export function ComposerContextMeter() {
           },
         };
   const offer = compactionOffer(compaction?.controller.state);
-  // A ring with nothing in it read as a control waiting to be chosen, so it
-  // stands in the row only once there is something to read or do in it, or
-  // while what the shortcut opened from it is open.
   const holdsValue =
     (reading.kind !== "none" && reading.usedTokens > 0) ||
     limitAlert !== undefined ||
     (fallback !== undefined && fallbackHoldsValue(fallback)) ||
     offer.kind === "available" ||
     (compaction !== undefined && compactionStatusText(compaction) !== undefined);
-  if (!holdsValue && !open && !inspecting && confirming === undefined) return place;
+  // The ring stands in the row when it has something to say: little room left,
+  // a limit, a compaction that runs or did not go through. Until then the plus
+  // menu opens the same panel, and the ring is there while that is open.
+  const speaks =
+    usedPercent >= CONTEXT_ASKS_FROM_PERCENT ||
+    limitAlert !== undefined ||
+    (compaction !== undefined && compactionUnsettled(compaction));
+  const inUse = open || inspecting || confirming !== undefined;
+  const inMenu = useRegisterComposerMenuAction(
+    "context-usage",
+    scope.visible && holdsValue && !speaks
+      ? {
+          about: "thread",
+          label: CONTEXT_AND_USAGE,
+          icon: <Gauge aria-hidden="true" size={16} />,
+          onSelect: () => {
+            home.current =
+              place.current
+                ?.closest(".thread-composer__surface")
+                ?.querySelector<HTMLElement>(".composer-field__attach button") ?? null;
+            setOpen(true);
+          },
+          ...(reading.kind === "none" || reading.usedTokens <= 0
+            ? {}
+            : { description: roomLine(reading) }),
+        }
+      : undefined,
+  );
+  const stands = inUse || (holdsValue && (speaks || !inMenu));
+  useEffect(() => {
+    if (stands) return;
+    const back = home.current;
+    home.current = null;
+    if (back !== null && document.activeElement === document.body) back.focus();
+  }, [stands]);
+  if (!scope.visible || (!holdsValue && !inUse)) return null;
   const limitAlertText =
     limitAlert === undefined
       ? ""
@@ -270,7 +294,7 @@ export function ComposerContextMeter() {
         ? "Context used"
         : "Context window";
 
-  return (
+  const ring = (
     <div
       className="composer-context-meter"
       data-health={health}
@@ -281,11 +305,16 @@ export function ComposerContextMeter() {
       <OctantPopover
         align="end"
         className="context-window-popover composer-context-meter__popover window-no-drag"
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          if (next) home.current = null;
+          setOpen(next);
+        }}
         open={open}
+        returnFocus={home}
         side="top"
-        // 8px above the composer's top edge, clear of the prompt.
-        sideOffset={composerOffset}
+        sideOffset={({ positioner }) =>
+          composerPopupOffset(meterElement.current?.querySelector("button"), positioner.height)
+        }
         title={panelTitle}
         // The ring alone, in every thread: the share is in its name and its
         // tooltip. A "0%" beside the ring in some threads and none in others
@@ -337,7 +366,14 @@ export function ComposerContextMeter() {
         )}
         <ThreadStatsMenu onOpenDetail={() => setOpen(false)} />
       </OctantPopover>
-      <span aria-live="polite" className="sr-only">
+    </div>
+  );
+  return (
+    <>
+      {stands ? ring : null}
+      {/* Said whether or not the ring stands, so a compaction that ends with
+          room to spare is still heard. */}
+      <span aria-live="polite" className="composer-context-said sr-only" ref={place}>
         {display.label(
           liveLabel({
             status: scope.status,
@@ -355,14 +391,17 @@ export function ComposerContextMeter() {
       <OctantDialogPresence>
         {inspecting && snapshot !== undefined ? (
           <OctantDialog
-            className="context-inspector-dialog"
+            className="octant-form-dialog context-inspector-dialog"
+            initialFocus={inspectorFocus}
             label="Context inspector"
             labelledBy="context-inspector-title"
             onClose={() => setInspecting(false)}
             open
+            restoreFocus={home}
           >
             <ContextInspector
               busy={scope.busy}
+              initialFocus={inspectorFocus}
               {...(compaction === undefined
                 ? {}
                 : {
@@ -398,11 +437,21 @@ export function ComposerContextMeter() {
               void compaction.controller.compact().finally(() => setConfirming(undefined));
             }}
             pending={compaction.controller.starting}
+            restoreFocus={home}
           />
         )}
       </OctantDialogPresence>
-    </div>
+    </>
   );
+}
+
+/** How much of the window is used, under the row's name in the plus menu. */
+function roomLine(
+  reading: Exclude<ReturnType<typeof composerContextReading>, { readonly kind: "none" }>,
+): string {
+  return reading.kind === "window"
+    ? `${formatPercent(reading.percent)} used, ${reading.label}`
+    : `${formatTokens(reading.usedTokens)} used`;
 }
 
 /** Whether the provider reported anything: tokens, a cost or an account limit. */
@@ -449,7 +498,7 @@ function CompactControls(props: {
  * spinner because its track was barely visible and the arc wore the secondary
  * ink, so a short arc looked like something turning rather than filling.
  */
-export function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
+function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
   const centre = RING_SIZE / 2;
   return (
     <svg
@@ -938,9 +987,9 @@ function UsageHeader(props: {
 }
 
 /**
- * One thin bar, one segment per reported part in the order the breakdown
- * lists them. Free space is not painted: it is the track the parts have not
- * reached, so the bar's empty length and the window's free room are the same
+ * One meter, one stretch of it per reported part in the order the breakdown
+ * lists them. Free space is not painted: it is the dots the parts have not
+ * reached, so the meter's empty length and the window's free room are the same
  * thing to the eye.
  */
 function SegmentBar(props: {
@@ -949,33 +998,23 @@ function SegmentBar(props: {
   readonly segments: ReadonlyArray<ContextWindowSegment>;
 }) {
   return (
-    <span
-      aria-label={props.label}
-      aria-valuemax={100}
-      aria-valuemin={0}
-      aria-valuenow={Math.round(props.percent)}
+    <DotMeter
       className="context-window-popover__meter"
-      role="meter"
-    >
-      {props.segments
-        .filter(
-          (segment) =>
-            segment.kind !== "free" &&
-            segment.tokens !== undefined &&
-            segment.percent !== undefined &&
-            segment.percent > 0,
-        )
-        .map((segment) => (
-          <span
-            data-kind={segment.kind}
-            data-tone={segment.tone}
-            key={segment.key}
-            style={
-              { "--context-window-meter-size": `${String(segment.percent)}%` } as CSSProperties
-            }
-          />
-        ))}
-    </span>
+      label={props.label}
+      parts={props.segments.flatMap((segment) =>
+        segment.kind === "free" || segment.tokens === undefined || !(Number(segment.percent) > 0)
+          ? []
+          : [
+              {
+                key: segment.key,
+                kind: segment.kind,
+                share: Number(segment.percent) / 100,
+                tone: segment.tone,
+              },
+            ],
+      )}
+      share={props.percent / 100}
+    />
   );
 }
 
@@ -998,18 +1037,22 @@ function SegmentLegend(props: { readonly segments: ReadonlyArray<ContextWindowSe
         {props.segments.map((segment) => (
           <tr data-kind={segment.kind} data-tone={segment.tone} key={segment.key}>
             <th scope="row">
-              <span aria-hidden="true" className="context-window-popover__swatch" />
-              <span>{segment.label}</span>
-              {segment.estimated === true ? (
-                <span
-                  className="context-window-popover__qualifier"
-                  {...(segment.accuracy === undefined
-                    ? {}
-                    : { title: contextAccuracyLabel(segment.accuracy) })}
-                >
-                  Estimated
+              <span className="context-window-popover__part">
+                <span aria-hidden="true" className="context-window-popover__swatch dot-mark" />
+                <span className="context-window-popover__part-name" title={segment.label}>
+                  {segment.label}
                 </span>
-              ) : null}
+                {segment.estimated === true ? (
+                  <span
+                    className="context-window-popover__qualifier"
+                    {...(segment.accuracy === undefined
+                      ? {}
+                      : { title: contextAccuracyLabel(segment.accuracy) })}
+                  >
+                    Estimated
+                  </span>
+                ) : null}
+              </span>
             </th>
             <td>{segment.tokens === undefined ? "Unknown" : compactTokens(segment.tokens)}</td>
             <td>
@@ -1097,21 +1140,13 @@ function LimitRow(props: {
         <span className="context-window-popover__limit-value">{limitValueText(props)}</span>
       </p>
       {props.percent === undefined ? null : (
-        <span
-          aria-label={`${props.label ?? props.name} left`}
-          aria-valuemax={100}
-          aria-valuemin={0}
-          aria-valuenow={props.percent}
-          aria-valuetext={`${String(props.percent)}% left${levelText}`}
+        <DotMeter
           className="context-window-popover__limit-meter"
-          role="meter"
-        >
-          <span
-            style={{
-              transform: `scaleX(${String(Math.max(0, Math.min(100, props.percent)) / 100)})`,
-            }}
-          />
-        </span>
+          label={`${props.label ?? props.name} left`}
+          level={props.level}
+          share={props.percent / 100}
+          valueText={`${String(props.percent)}% left${levelText}`}
+        />
       )}
     </div>
   );

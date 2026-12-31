@@ -14,7 +14,7 @@ const issuesPage = {
           title: "Inbox",
           url: "https://linear.app/octant/issue/OCT-188/inbox",
           state: { name: "Backlog", type: "backlog" },
-          assignee: { name: "Henrik" },
+          assignee: { name: "Ada" },
         },
       ],
     },
@@ -67,7 +67,8 @@ describe("linear issue browse", () => {
                     team: { id: "team-oct", key: "OCT" },
                     project: { id: "proj-1" },
                     state: { name: "Backlog", type: "backlog" },
-                    assignee: { name: "Henrik" },
+                    assignee: { name: "Ada" },
+                    priority: 2,
                     comments: { nodes: [] },
                   },
                 ],
@@ -95,6 +96,8 @@ describe("linear issue browse", () => {
         teamId: "team-oct",
         teamKey: "OCT",
         projectId: "proj-1",
+        assignee: "Ada",
+        priority: "high",
       },
     });
     const request = fetch.mock.calls[0]?.[0];

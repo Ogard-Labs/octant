@@ -58,7 +58,7 @@ export function ThreadArtifactsOffer(props: {
             onClick={() => props.onChoose("canvas")}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Keep artifact
           </OctantButton>

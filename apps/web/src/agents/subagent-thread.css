@@ -18,7 +18,6 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--oct-space-1);
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
@@ -42,9 +41,12 @@
 .subagent-thread__lineage .subagent-thread__parent-link {
   display: block;
   flex: 0 1 auto;
+  margin-inline-start: calc(var(--oct-space-1) * -1);
 }
 
+/* The linked name brings its button's own inset, which is the space here. */
 .subagent-thread__parent {
+  margin-inline-start: var(--oct-space-1);
   color: var(--oct-fg-2);
 }
 

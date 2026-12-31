@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import type {
   CanvasDefinition,
   CanvasSpreadsheetBlock,
@@ -84,7 +85,7 @@ function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
             <li key={sheet.name} className="min-w-0">
               <div className="mb-1 flex flex-wrap items-baseline justify-between gap-1">
                 <span className="text-sm font-medium">{sheet.name}</span>
-                <span className="canvas-export__note">
+                <span className="artifact-panel__note">
                   {sampleCount(sheet.labels.length, sheet.columnCount, "column")} ·{" "}
                   {sampleCount(sheet.rows.length, sheet.rowCount, "data row")}
                 </span>
@@ -201,12 +202,12 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
         }
       }}
       details={
-        <div className="canvas-export__form">
+        <div className="artifact-fields canvas-save-file">
           {/* One workbook of one worksheet is no choice: no field asks for it. */}
           {workbooks.length > 1 ? (
-            <label className="canvas-export__field">
-              <span>Workbook</span>
+            <ArtifactField htmlFor="canvas-save-workbook" label="Workbook">
               <OctantSelectField
+                id="canvas-save-workbook"
                 aria-label="Workbook"
                 value={String(bookIndex)}
                 options={options(workbooks.map((item) => canvasSpreadsheetExportText(item.title)))}
@@ -215,7 +216,7 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
                   setSheetIndex(0);
                 }}
               />
-            </label>
+            </ArtifactField>
           ) : null}
           {excel ? (
             xlsx?.kind === "ready" ? (
@@ -224,9 +225,9 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
           ) : (
             <>
               {workbooks.length > 1 || (book?.sheets.length ?? 0) > 1 ? (
-                <label className="canvas-export__field">
-                  <span>Worksheet</span>
+                <ArtifactField htmlFor="canvas-save-worksheet" label="Worksheet">
                   <OctantSelectField
+                    id="canvas-save-worksheet"
                     aria-label="Worksheet"
                     value={String(sheetIndex)}
                     options={options(
@@ -234,7 +235,7 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
                     )}
                     onValueChange={(value) => setSheetIndex(Number(value))}
                   />
-                </label>
+                </ArtifactField>
               ) : null}
               {sheet === undefined || csv?.kind !== "ready" ? null : (
                 <>

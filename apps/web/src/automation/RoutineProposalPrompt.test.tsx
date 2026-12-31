@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ThreadActivityRevisionsProvider } from "../polling/ThreadActivityRevisions";
 import { noticePill } from "../composer/composerNotices.test-support";
 import { ThreadPane } from "../shell/threadNotices.test-support";
+import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { RoutineProposalPrompt } from "./RoutineProposalPrompt";
 
 const thisThread = "bb000000-0000-4000-8000-000000000001";
@@ -92,8 +93,8 @@ describe("RoutineProposalPrompt", () => {
           button.getAttribute("data-variant"),
         ]),
     ).toEqual([
-      ["Dismiss Friday digest", "ghost"],
-      ["Create automation", "solid"],
+      ["Dismiss Friday digest", "secondary"],
+      ["Create automation", "ask"],
     ]);
   });
 
@@ -345,5 +346,60 @@ describe("RoutineProposalPrompt", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Wait for thread" }));
     expect(fake.decideProposal).toHaveBeenCalledWith({ proposalId, decision: "confirm" });
+  });
+
+  it.each([
+    { where: "on this computer", away: false, said: "“Build the importer” (thread bb000000)" },
+    {
+      where: "on another computer",
+      away: true,
+      said: "“Build it there” (thread bb000000) on another computer",
+    },
+  ])("names a watched thread this window lists $where, with its id", async ({ away, said }) => {
+    const wait = {
+      kind: "routine-finish-wait-proposal",
+      proposalId,
+      threadId: thisThread,
+      mode: "work",
+      projectId: "bb000000-0000-4000-8000-000000000020",
+      displayName: "Continue after build",
+      action: "same-thread",
+      taskPrompt: "Review the generated output.",
+      targetThreadId: otherThread,
+      targetMode: "code",
+      targetProjectId: "bb000000-0000-4000-8000-000000000021",
+      ...(away ? { targetMemberId: "host-workstation-01" } : {}),
+      condition: "turn-finished",
+      expiresAt: "2026-11-07T10:00:00.000Z",
+      requestedAt: "2026-10-31T10:00:00.000Z",
+    } as unknown as RoutineAgentRequest;
+    render(
+      <ThreadReferencesContext.Provider
+        value={
+          {
+            chat: [],
+            work: [],
+            code: [{ threadId: otherThread, title: "Build the importer" }],
+            withProviderMark: (thread: unknown) => thread,
+            projects: [],
+            onOpen: vi.fn(),
+            elsewhere: [
+              {
+                title: "Build it there",
+                hostDisplayName: "Workstation",
+                ref: { hostId: "host-workstation-01" },
+                payload: { threadId: otherThread, mode: "code" },
+              },
+            ],
+          } as never
+        }
+      >
+        <RoutineProposalPrompt client={client([wait])} threadId={thisThread} turnActive />
+      </ThreadReferencesContext.Provider>,
+    );
+    const card = await screen.findByRole("group", {
+      name: "Follow-up proposal for another thread",
+    });
+    expect(card).toHaveTextContent(`Once, when ${said} finishes its turn.`);
   });
 });

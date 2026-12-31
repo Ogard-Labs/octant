@@ -237,7 +237,9 @@ async function openProjectMemory(
   user: ReturnType<typeof userEvent.setup>,
   overview: HTMLElement,
 ): Promise<void> {
-  await user.click(await within(overview).findByRole("tab", { name: /^Memory/ }));
+  // The page's tabs stand in the header of its own pane.
+  const pane = overview.closest<HTMLElement>(".workspace-pane") ?? overview;
+  await user.click(await within(pane).findByRole("tab", { name: /^Memory/ }));
 }
 
 describe("App", () => {
@@ -1263,7 +1265,7 @@ describe("App", () => {
     await user.click(within(onboarding).getByRole("button", { name: "Set up a provider" }));
     const account = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(account).getByRole("button", { name: "Cancel" }));
-    await user.click(await within(onboarding).findByText("How providers work"));
+    await user.click(await within(onboarding).findByText("How it works"));
     await user.click(await within(onboarding).findByRole("button", { name: "Provider settings" }));
     await user.click(await screen.findByRole("button", { name: "Threads" }));
     await user.click(
@@ -1284,11 +1286,12 @@ describe("App", () => {
       await screen.findByRole(folderPicker ? "option" : "radio", { name: "Octant" }),
     );
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Optional setup" }));
     await user.click(await screen.findByText("Check capabilities"));
     await user.click(screen.getByRole("button", { name: "Check now" }));
     // A fallback host is also present on repositories with no remotes.
     expect(screen.getByText("Git remote").nextElementSibling).toHaveTextContent("Not reported");
-    await user.click(await screen.findByText("Choose a first message"));
+    await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     await user.click(await screen.findByRole("button", { name: "Start a thread" }));
     await act(() => vi.dynamicImportSettled());
@@ -1401,7 +1404,7 @@ describe("App", () => {
     { reason: "the Project list could not be read", options: { projectsUnread: true } },
   ] as const)("still asks for a folder in first run when $reason", async ({ options }) => {
     const { setup } = await firstRunWithoutFolder(options);
-    expect(await setup.findByRole("heading", { name: "Needs a Project" })).toBeVisible();
+    expect(await setup.findByRole("list", { name: "Needs a Project" })).toBeVisible();
     expect(setup.getByRole("button", { name: "Choose a folder…" })).toBeVisible();
     expect(setup.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
@@ -1721,7 +1724,7 @@ describe("App", () => {
           .map((button) => button.getAttribute("aria-label"));
       const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
       expect(sidebar).toContainElement(composeButton("New thread"));
-      expect(within(sidebar).getByRole("button", { name: "Search threads" })).toBeVisible();
+      expect(within(sidebar).getByRole("combobox", { name: "Search threads" })).toBeVisible();
       expect(screen.queryByLabelText(/^Workspace mode/)).toBeNull();
       expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
 
@@ -1774,7 +1777,7 @@ describe("App", () => {
     user: ReturnType<typeof userEvent.setup>,
     sidebar: HTMLElement,
   ) {
-    await user.click(within(sidebar).getByRole("button", { name: /Project view filters/ }));
+    await user.click(within(sidebar).getByRole("button", { name: /List options/ }));
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "Only coordinators" }));
     await user.keyboard("{Escape}");
   }
@@ -1970,9 +1973,7 @@ describe("App", () => {
     await toggleCoordinators(user, sidebar);
     expect(ordinary()).toBeNull();
     expect(within(sidebar).getByText(/No threads match/)).toBeVisible();
-    await user.click(
-      within(sidebar).getByRole("button", { name: /Project view filters, 1 active/ }),
-    );
+    await user.click(within(sidebar).getByRole("button", { name: /List options, 1 filter on/ }));
     await user.click(await screen.findByRole("menuitem", { name: "Reset filters" }));
     await waitFor(() => expect(ordinary()).not.toBeNull());
   });
@@ -1995,13 +1996,13 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Thread conversation" }, { timeout: 5_000 }),
     ).toBeVisible();
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
-    expect(within(sidebar).queryByRole("combobox", { name: "Search threads" })).toBeNull();
+    const field = within(sidebar).getByRole("combobox", { name: "Search threads" });
+    expect(field).not.toHaveFocus();
     const searchKey = async () => {
       await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
     };
 
     await searchKey();
-    const field = within(sidebar).getByRole("combobox", { name: "Search threads" });
     expect(field).toHaveFocus();
     expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
 
@@ -2052,7 +2053,6 @@ describe("App", () => {
 
     // Hidden, the list itself leaves, and its head's search field with it.
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
-    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
     within(sidebar).getByRole("combobox", { name: "Search threads" }).focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
@@ -3153,7 +3153,7 @@ describe("App", () => {
     const pane = await screen.findByRole("region", {
       name: "Workspace pane: Controller foundation",
     });
-    await within(pane).findByRole("button", { name: "Decisions, 1 waiting: input" });
+    await within(pane).findByRole("button", { name: "Decisions, 1 suggested" });
     const rail = screen.getByRole("navigation", { name: "Destinations" });
     // A place's name without its count, which changes with what is new there.
     const places = () =>
@@ -3246,12 +3246,15 @@ describe("App", () => {
       },
     };
     let answers = Promise.resolve();
+    /** The Projects whose list the window has read, in order. */
+    const read: Array<string> = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       if (!String(input).includes("/api/pending-requests"))
         return new Response("not found", { status: 404 });
       await answers;
       const { workspace } = await shellBootstrap();
       const listed = workspace.contextByMode.code.projectId === otherProjectId;
+      read.push(String(workspace.contextByMode.code.projectId));
       return Response.json({ requests: listed ? [approval] : [], truncated: false });
     });
     render(
@@ -3297,17 +3300,16 @@ describe("App", () => {
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    expect(screen.queryByRole("button", { name: /^Decisions, / })).toBeNull();
+    // A thread one is not in says on its row what it asks, once the list has it.
+    const asking = { name: /^Retry failed webhooks.*Run: bun run test/ };
+    expect(screen.queryByRole("button", asking)).toBeNull();
+    expect(read).not.toContain(String(otherProjectId));
 
     await user.click(
       await screen.findByRole("button", { name: /^Retry failed webhooks.*Needs you: permission/ }),
     );
-    const pane = await screen.findByRole("region", {
-      name: "Workspace pane: Retry failed webhooks",
-    });
-    expect(
-      await within(pane).findByRole("button", { name: "Decisions, 1 waiting: permission" }),
-    ).toBeVisible();
+    await screen.findByRole("region", { name: "Workspace pane: Retry failed webhooks" });
+    await waitFor(() => expect(read.at(-1)).toBe(String(otherProjectId)));
 
     // Back in the first Project the list is read anew. What it last said stays
     // until the host answers, so nothing drawn from it leaves and comes back.
@@ -3317,7 +3319,6 @@ describe("App", () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Controller foundation/ }));
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    const asking = { name: /^Retry failed webhooks.*Run: bun run test/ };
     expect(await screen.findByRole("button", asking)).toBeVisible();
     answer();
     await waitFor(() => expect(screen.queryByRole("button", asking)).toBeNull());
@@ -3351,7 +3352,7 @@ describe("App", () => {
     expect(await screen.findByRole("button", { name: "Inbox, 2 waiting" })).toBeVisible();
     // The thread's own header counts what waits on it; the rail has no place for it.
     const waiting = await within(pane).findByRole("button", {
-      name: "Decisions, 1 waiting: input",
+      name: "Decisions, 1 suggested",
     });
     expect(
       within(screen.getByRole("navigation", { name: "Destinations" })).queryByRole("button", {
@@ -3371,11 +3372,14 @@ describe("App", () => {
     const inbox = screen.getByRole("button", { name: /^Inbox/ });
     await user.click(inbox);
     expect(inbox).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
-    expect(screen.getByText(local.text)).toBeVisible();
+    // A row of the Inbox says the question and what led to it in one line.
+    const line = (text: string) => (_: string, element: Element | null) =>
+      element?.matches(".waiting-line__ask") === true && element.textContent.startsWith(text);
+    expect(await screen.findByText(line(otherThreadSuggestion.text))).toBeVisible();
+    expect(screen.getByText(line(local.text))).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    await user.click(screen.getByRole("button", { name: /Decide/ }));
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Decide/ }));
     await user.click(screen.getByRole("button", { name: otherThreadSuggestion.threadTitle }));
     expect(
       await screen.findByRole("region", {
@@ -3384,8 +3388,9 @@ describe("App", () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: /^Inbox/ })).not.toHaveAttribute("aria-current");
     await user.click(await screen.findByRole("button", { name: "Back to Inbox" }));
-    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
-    expect(screen.getByRole("button", { name: /Decide/, pressed: true })).toBeVisible();
+    expect(await screen.findByText(line(otherThreadSuggestion.text))).toBeVisible();
+    // The Inbox comes back as it was left, still narrowed.
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Forward" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("button", { name: "Back to Inbox" })).toBeNull();
@@ -3430,9 +3435,9 @@ describe("App", () => {
 
     await user.click(await screen.findByRole("button", { name: /^Inbox/ }));
 
-    expect(
-      await screen.findByText("Threads that need an answer or an approval show here."),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(document.querySelector(".surface-page-empty")).toHaveTextContent(/^Nothing needs you/),
+    );
     // Opening one used to hide the workspace and render no page in its place.
     expect(screen.queryByRole("button", { name: "Open the Board" })).toBeNull();
   });
@@ -3457,7 +3462,12 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("button", { name: "Add Project" })).toBeVisible();
+    // The list's menu, once the empty tree is drawn.
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^List options/ }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Add Project…" }, { timeout: 5_000 }),
+    ).toBeVisible();
   });
 
   it("opens the exact thread returned by the authoritative New chat command", async () => {
@@ -4448,9 +4458,6 @@ describe("App", () => {
     await backFromLaunchHome(user);
 
     const welcome = await screen.findByRole("region", { name: "Thread welcome" });
-    const createProject = screen.getByRole("button", { name: "Add Project" });
-    expect(createProject).toHaveClass("project-section__add");
-    expect(createProject).not.toHaveTextContent("Add Project");
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Open now");
     await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
@@ -5167,19 +5174,17 @@ describe("App", () => {
     );
     const inspectCalls = inspect.mock.calls.length;
     const created = screen.getByRole("region", { name: "Workspace pane: Exact created chat" });
-    const meter = await within(created).findByRole("button", {
-      name: /Show context usage for Exact created chat/i,
-    });
-    expect(meter).toBeVisible();
-    expect(
-      within(screen.getByRole("region", { name: "Workspace pane: Older chat" })).queryByRole(
-        "button",
-        { name: /context usage/i },
-      ),
-    ).toBeNull();
+    const older = screen.getByRole("region", { name: "Workspace pane: Older chat" });
+    // With room left it stands in the plus menu of the thread in use only.
+    await user.click(
+      await within(created).findByRole("button", { name: "Add attachment or thread action" }),
+    );
+    const usage = await screen.findByRole("menuitem", { name: /^Context and usage/ });
+    expect(screen.queryByRole("button", { name: /context usage/i })).toBeNull();
+    expect(within(older).queryByRole("button", { name: /context usage/i })).toBeNull();
 
-    await user.click(meter);
-    const popover = screen.getByRole("dialog", { name: "Context window" });
+    await user.click(usage);
+    const popover = await screen.findByRole("dialog", { name: "Context window" });
     expect(popover).toHaveTextContent("Context window104 / 1K (10%)");
     await user.click(within(popover).getByRole("button", { name: "Context breakdown" }));
     expect(popover).toHaveTextContent("Last sent · Model A · Provider reported");
@@ -5210,6 +5215,13 @@ describe("App", () => {
 
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Right sidebar" })).toBeNull();
+
+    // Home covers the thread, so the shortcut has no card to open over it.
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" }, { timeout: 5_000 });
+    await user.keyboard("{Control>}{Shift>}u{/Shift}{/Control}");
+    expect(screen.queryByRole("dialog", { name: "Context window" })).toBeNull();
   });
 
   it("resumes the focused pane's context after Settings uncovers it", async () => {
@@ -5304,11 +5316,10 @@ describe("App", () => {
       name: "Workspace pane: Exact created chat",
     });
     await user.click(
-      await within(created).findByRole("button", {
-        name: /Show context usage for Exact created chat/i,
-      }),
+      await within(created).findByRole("button", { name: "Add attachment or thread action" }),
     );
-    expect(screen.getByRole("dialog", { name: "Context window" })).toBeVisible();
+    await user.click(await screen.findByRole("menuitem", { name: /^Context and usage/ }));
+    expect(await screen.findByRole("dialog", { name: "Context window" })).toBeVisible();
 
     await user.click(screen.getByRole("region", { name: "Workspace pane: Older chat" }));
     expect(screen.queryByRole("dialog", { name: "Context window" })).not.toBeInTheDocument();
@@ -5321,9 +5332,10 @@ describe("App", () => {
       ),
     );
     const older = screen.getByRole("region", { name: "Workspace pane: Older chat" });
-    expect(
-      await within(older).findByRole("button", { name: /Show context usage for Older chat/i }),
-    ).toBeVisible();
+    await user.click(
+      await within(older).findByRole("button", { name: "Add attachment or thread action" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: /^Context and usage/ })).toBeVisible();
     expect(within(created).queryByRole("button", { name: /context usage/i })).toBeNull();
   });
 
@@ -6191,8 +6203,8 @@ describe("App", () => {
         await user.click(
           await within(environment).findByRole("button", { name: /^Inspect parser/ }),
         );
-        // A row in Environment's Running group opens the subagent as a thread of
-        // its own, beside its parent; clicking Agents opens the full Agents list.
+        // An agent's row in Environment opens it as a thread of its own, beside
+        // its parent, and Open Agents opens the full list.
         expect(await screen.findByRole("region", { name: "Agent" })).toBeVisible();
       } else {
         await showRightUtilityDock(user);
@@ -6212,7 +6224,9 @@ describe("App", () => {
           });
           if (parentPane !== null) await user.click(parentPane);
           const environment = await openEnvironmentCard();
-          await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
+          await user.click(
+            await within(environment).findByRole("button", { name: /^Open Agents/ }),
+          );
         } else {
           const dock = screen.getByRole("complementary", { name: "Side panel" });
           await user.click(within(dock).getByRole("button", { name: /Back to agents/i }));
@@ -6378,11 +6392,9 @@ describe("App", () => {
       await user.click(within(originalPane).getByRole("button", { name: "Environment" }));
       const environment = await screen.findByRole("region", { name: "Environment" });
       if (returnThrough === "its subagent tab") {
-        await user.click(
-          await within(environment).findByRole("button", { name: /^Previous agents/ }),
-        );
-        // Opened from the subagent's own tab, the saved review's Back leaves
-        // that tab in view, and on a wide window the dock stays as it was.
+        // Previous agents stand open. Opened from the subagent's own tab, the
+        // saved review's Back leaves that tab in view, and on a wide window the
+        // dock stays as it was.
         await user.click(
           await within(environment).findByRole("button", { name: /^Review parser/ }),
         );
@@ -6410,7 +6422,7 @@ describe("App", () => {
         ).not.toBeInTheDocument();
         return;
       }
-      await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
+      await user.click(await within(environment).findByRole("button", { name: /^Open Agents/ }));
       const dock = screen.getByRole("complementary", { name: "Side panel" });
       await user.click(await within(dock).findByRole("button", { name: /Review parser/ }));
       await user.click(within(dock).getByRole("button", { name: /^Attempt 1/ }));
@@ -7305,7 +7317,7 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "Home" }));
     }
     const page = await screen.findByRole("region", { name: "Home" });
-    expect(await within(page).findByText("Nothing new right now")).toBeVisible();
+    expect(await within(page).findByText(/^Threads that need you, work or finish/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
   });
 
@@ -7862,7 +7874,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Home" }));
 
     await user.click(
-      await screen.findByRole("button", { name: "Open vite on port 5171" }, { timeout: 8_000 }),
+      await screen.findByRole("button", { name: "Open Vite on port 5171" }, { timeout: 8_000 }),
     );
 
     // The tab opens in a split of the workspace Home covers, so Home makes way.

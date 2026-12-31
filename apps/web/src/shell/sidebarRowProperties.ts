@@ -85,6 +85,8 @@ export type PresentedRowLayout = SidebarRowLayout & {
   readonly activityFeed?: boolean;
   /** The one line of a snoozed, settled or archived thread: its linked work is one short mark. */
   readonly resting?: boolean;
+  /** The two lines of a thread under its group's heading: its state is its mark alone. */
+  readonly grouped?: boolean;
 };
 
 export const SidebarRowLayoutContext = createContext<PresentedRowLayout | undefined>(undefined);

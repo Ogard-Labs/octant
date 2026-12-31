@@ -64,7 +64,7 @@ function view(
 }
 
 /** The composer's pill slot with nothing to say, and nothing else beside it. */
-const EMPTY_SLOT = '<div class="composer-notices"></div>';
+const EMPTY_SLOT = '<div class="composer-notices" data-holds="nothing"></div>';
 
 describe("ThreadHarnessSteering", () => {
   it("offers no note control while a runtime provider's session runs, since it never reads notes", async () => {
@@ -145,7 +145,7 @@ describe("ThreadHarnessSteering", () => {
       steer: vi.fn(),
     };
     render(
-      <CardFootProvider value={{ note }}>
+      <CardFootProvider value={note}>
         <ThreadHarnessCards client={client as never} running threadId={threadId} />
       </CardFootProvider>,
     );
@@ -156,15 +156,15 @@ describe("ThreadHarnessSteering", () => {
     expect(within(note).getByRole("button", { name: "Send note" })).toBeDisabled();
   });
 
-  it("stands 8px over what follows, as wide as its words until the person writes, with its focus on the pill", () => {
+  it("is a row of the drawer over the message box, with its focus on the row", () => {
     const css = readFileSync(resolve("src/harness/native-harness.css"), "utf8").replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );
-    // 4px here and the composer's 4px gap, as the queue's pill.
-    expect(css).toMatch(/\.thread-harness-steering \{[^}]*margin-bottom: var\(--oct-space-1\);/);
+    // It takes back the composer's 4px gap and a pixel more, so the joint with
+    // what follows is one line.
     expect(css).toMatch(
-      /\.thread-harness-steering__pill:is\(:focus-within, :has\(input:not\(:placeholder-shown\)\)\) \{\s*width: var\(--oct-foot-width\);\s*\}/,
+      /\.thread-harness-steering \{[^}]*margin-bottom: calc\(-1 \* var\(--oct-space-1\) - 1px\);/,
     );
     expect(css).toMatch(/__field > input \{[^}]*font: inherit;[^}]*field-sizing: content;/);
     expect(css).toMatch(
@@ -175,7 +175,7 @@ describe("ThreadHarnessSteering", () => {
     );
     // The composer's passing progress stood on the field: it goes above the pill.
     expect(css).toMatch(
-      /\.composer:has\(> \.thread-harness-steering > \.thread-pill\) \.composer-progress \{\s*bottom: calc\(100% \+ 36px \+ var\(--oct-space-2\)\);/,
+      /\.composer:has\(> \.thread-harness-steering > \.thread-pill\) \.composer-progress \{\s*bottom: calc\(100% \+ 34px\);/,
     );
     // Answered questions stay for the life of the thread: over them the line is
     // drawn, or a held Send would never say on screen why.

@@ -418,7 +418,6 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         <ToolUnavailable
           reason="Select a thread to use this tool."
           title={toolCannotOpen(tool.id)}
-          tool={tool.id}
         />
       );
     }
@@ -436,7 +435,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       label: tool.id === "browser" ? pageLabelOf(tab.id) : labelOf(tab),
       surface: tool.id,
       bodyClassName: "right-utility-dock__tool",
-      inset: tool.id === "plan" || tool.id === "delivery" || tool.id === "agents",
+      inset: tool.id === "delivery",
       state: refused(tool.id),
       children:
         tool.id === "browser" ? (

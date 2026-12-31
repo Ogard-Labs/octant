@@ -661,7 +661,7 @@ export function ProjectPageSheet(props: ProjectPageSheetProps) {
                 source={{ uri: page.screenshotDataUrl }}
                 style={[
                   styles.picture,
-                  { borderColor: colors.hairlineStrong, backgroundColor: colors.control },
+                  { borderColor: colors.edge, backgroundColor: colors.control },
                 ]}
                 testID="mobile-project-page-picture"
               />

@@ -110,6 +110,13 @@ describe("the plan rows in Environment", () => {
     const spoken = "5-hour limit, 62 percent left, resets in 2h 52m";
     expect(within(rowOf("5 hours")).getByText(spoken)).toHaveClass("sr-only");
     expect(within(rowOf("Week")).getByText("7-day limit, 39 percent left")).toHaveClass("sr-only");
+    // The meter shows the figure beside it and is not read out a second time.
+    const meters = [...document.querySelectorAll<HTMLElement>(".dot-meter")];
+    expect(meters.map((meter) => meter.style.getPropertyValue("--dot-meter-share"))).toEqual([
+      "0.62",
+      "0.39",
+    ]);
+    expect(screen.queryByRole("meter")).toBeNull();
   });
 
   it("opens Usage settings from a row where the window can", async () => {

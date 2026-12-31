@@ -168,7 +168,7 @@ export function InboxScreen(props: {
         },
         recentRowRuled: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         recentRowPressed: { backgroundColor: colors.controlHover },
         recentFirstLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
@@ -364,7 +364,6 @@ export function InboxScreen(props: {
                       ]
                     : undefined
                 }
-                icon="file-tray-outline"
                 text={query.trim().length > 0 ? MOBILE_COPY.searchNone : empty}
               />
             ) : null}

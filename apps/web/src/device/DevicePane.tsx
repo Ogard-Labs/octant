@@ -1,5 +1,5 @@
 import "../styles/device.css";
-import { Smartphone, Tablet, X } from "../ui/icons";
+import { X } from "../ui/icons";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -347,7 +347,6 @@ function StageFor(props: {
         <DeviceSetup
           checking={false}
           checks={view.checks}
-          icon={props.platform === "android" ? Tablet : Smartphone}
           {...(view.note === undefined ? {} : { note: view.note })}
           {...(props.canAct ? { onCheckAgain: () => props.act({ kind: "check-again" }) } : {})}
           title={view.title}

@@ -238,7 +238,8 @@ describe("cycling terminals from the keyboard in the shell", () => {
       message: "Operation is unauthorized.",
     });
     // A close after Plan can stop the shell, so its tab stays the way to reach it.
-    expect(await screen.findByText(/so its tab is open again/)).toHaveTextContent(
+    const said = await screen.findByText(/so its tab is open again/);
+    expect(said.parentElement).toHaveTextContent(
       "Couldn't stop the Terminal's shell. Operation is unauthorized, so",
     );
     await waitFor(() =>
@@ -253,7 +254,8 @@ describe("cycling terminals from the keyboard in the shell", () => {
       category: "invalid",
       message: "Thread or checkout is invalid.",
     });
-    expect(await screen.findByText(/so it may still be running/)).toHaveTextContent(
+    const said = await screen.findByText(/so it may still be running/);
+    expect(said.parentElement).toHaveTextContent(
       "Couldn't stop the Terminal's shell. Thread or checkout is invalid, so",
     );
     expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).not.toContain(addedId);

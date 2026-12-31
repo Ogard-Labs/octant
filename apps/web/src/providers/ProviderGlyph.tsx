@@ -1,5 +1,4 @@
 import type { ProviderDriverKind } from "@octant/contracts";
-import { PROVIDER_GLYPH_COLOR_FALLBACKS, providerGlyphColorForKind } from "@octant/theme";
 import type { CSSProperties, ReactNode } from "react";
 import { PROVIDER_LOGOS } from "./providerLogoPaths";
 
@@ -24,10 +23,6 @@ const GLYPHS: Readonly<Record<string, GlyphSpec>> = {
     mark: <use href="./icons.svg#aperture" />,
   },
 };
-
-export function providerGlyphColor(driverKind: string): string {
-  return providerGlyphColorForKind(driverKind);
-}
 
 /** Whether a provider has a drawn logo rather than a monogram. */
 export function hasProviderLogo(driverKind: string): boolean {
@@ -60,14 +55,8 @@ export function ProviderGlyph(props: ProviderGlyphProps) {
       aria-hidden="true"
       className={className}
       data-driver-kind={props.driverKind}
-      // A logo with no colour of its own says so, so a surface whose own icons
-      // are brighter than the secondary ink can give it theirs.
-      {...(PROVIDER_GLYPH_COLOR_FALLBACKS[props.driverKind] === undefined
-        ? { "data-ink-mark": "" }
-        : {})}
       focusable="false"
       height={size}
-      style={{ "--provider-glyph-color": providerGlyphColor(props.driverKind) } as CSSProperties}
       viewBox={spec.viewBox ?? "0 0 16 16"}
       width={size}
     >

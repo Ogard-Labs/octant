@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Info, TriangleAlert } from "../icons";
+import { CircleAlert, Info, StateFailed, StateFinished } from "../icons";
 import type { ReactNode } from "react";
 import { cn } from "../shadcn/utils";
 import { OctantButton } from "./OctantButton";
@@ -24,8 +24,9 @@ export interface OctantAlertProps {
   /** "note" for a remark on what stands beside it, which nothing has to announce. */
   readonly role?: "alert" | "status" | "note";
   /**
-   * "card" is the floating notice; "row" is a quiet line inside a panel: the
-   * tone's icon, one sentence and an action, no fill, no outline and no card.
+   * Both are a line: the tone's mark, the words and an action, with no fill, no
+   * outline and no card. "card" stands among a page's own parts, "row" at a
+   * panel's inset, in the quieter ink.
    */
   readonly layout?: "card" | "row";
   readonly className?: string;
@@ -36,8 +37,9 @@ export interface OctantAlertProps {
 }
 
 /**
- * The glyph a tone is told by. Its shape says the tone as much as its ink
- * does, so the colour is never the only signal.
+ * The mark a tone is told by: finished and failed wear the dots their state
+ * wears in every list. Its shape says the tone as much as its ink does, so the
+ * colour is never the only signal.
  */
 export function OctantToneIcon(props: {
   readonly tone: NonNullable<OctantAlertProps["tone"]>;
@@ -45,9 +47,9 @@ export function OctantToneIcon(props: {
 }) {
   const Icon =
     props.tone === "success"
-      ? CircleCheck
+      ? StateFinished
       : props.tone === "danger"
-        ? TriangleAlert
+        ? StateFailed
         : props.tone === "warning"
           ? CircleAlert
           : Info;

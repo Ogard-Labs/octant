@@ -195,8 +195,8 @@ function CreateSkillForm(props: Omit<CreateSkillDialogProps, "open">) {
           {display.enabled ? "Could not create the skill." : failure.message}
         </OctantAlert>
       )}
-      <div className="endpoint-flow__actions">
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+      <div className="octant-dialog__actions">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton disabled={submitting} type="submit">

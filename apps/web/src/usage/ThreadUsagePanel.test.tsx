@@ -176,7 +176,7 @@ describe("ThreadUsagePanel", () => {
       />,
     );
     expect(
-      await screen.findByRole("button", { name: /^Used by this thread .* tokens$/ }),
+      await screen.findByRole("button", { name: /^Used by this thread, .* tokens$/ }),
     ).toBeVisible();
     unmount();
 
@@ -190,7 +190,7 @@ describe("ThreadUsagePanel", () => {
     );
     await waitFor(() => expect(partial).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText(/Loading thread usage/)).toBeNull());
-    expect(screen.getByRole("button", { name: "Used by this thread Not reported" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Used by this thread, Not reported" })).toBeVisible();
   });
 
   it("does not present a capped ledger scan as the thread total", async () => {
@@ -203,7 +203,7 @@ describe("ThreadUsagePanel", () => {
       />,
     );
     const button = await screen.findByRole("button", {
-      name: "Used by this thread Incomplete",
+      name: "Used by this thread, Incomplete",
     });
     await userEvent.click(button);
     expect(screen.getByText(/Only part of this thread/)).toBeVisible();

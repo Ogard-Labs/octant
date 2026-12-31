@@ -42,65 +42,23 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* An issue is one column of words: no status beside it, no tabs over it. */
 .github-issue-browser__detail .pr-detail__body {
-  display: block;
-  width: 100%;
-  max-width: 840px;
-  /* Centred, until a wide window would carry it far from the list it is read
-     beside: there it stands 96px from the list and the room is at its end. */
-  margin-inline: clamp(0px, (100% - 840px) / 2, 96px) auto;
-  padding: var(--oct-space-4) clamp(var(--oct-space-4), 4cqi, 28px) var(--oct-space-8);
-  mask-image: none;
-  scrollbar-gutter: stable;
+  grid-template-areas:
+    "head"
+    "content";
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.github-issue-browser__detail :is(.pr-detail__head, .pr-detail__content) {
-  max-width: none;
-}
-
-.github-issue-browser__detail .pr-detail__kicker,
-.github-issue-browser__byline,
-.github-issue-browser__detail .pr-detail__meta {
+.github-issue-browser__detail .pr-detail__bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  overflow-wrap: anywhere;
-}
-
-.github-issue-browser__detail .pr-detail__kicker .oct-meta {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.github-issue-browser__start {
-  max-width: 100%;
-  height: auto;
-  min-height: round(1.714rem, 2px);
-  margin-inline-start: auto;
-  white-space: normal;
-}
-
-.pr-detail.github-issue-browser__detail .pr-detail__title {
-  max-width: 37ch;
-}
-
-.github-issue-browser__detail .pr-detail__meta > span + span::before {
-  content: "·";
-  margin-inline-end: var(--oct-space-2);
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  padding-inline-start: var(--oct-surface-gutter);
 }
 
 .github-issue-browser__detail li:has(> input:checked, > p > input:checked) {
   color: var(--oct-muted);
-}
-
-.github-issue-browser__detail .pr-detail__timeline {
-  border: 0;
-  padding: 0;
 }
 
 .github-issue-browser__list-body {
@@ -181,46 +139,25 @@
   line-height: var(--oct-leading-snug);
 }
 
+/* Labels are words on the line of facts, told apart by their marks alone. */
 .github-issue-browser__labels {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   min-width: 0;
-  gap: var(--oct-space-1);
-  margin: 0 0 0 auto;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.github-issue-browser__labels li,
-.github-issue-browser__labels [data-slot="badge"] {
-  max-width: 100%;
-}
-
-/* A label is an ink wash over whatever ground it is on, as a chip is: the
-   control fill it took stood level with the dark page and lost its edge. */
-.github-issue-browser__labels [data-slot="badge"] {
-  background: var(--oct-fill-4);
-  height: auto;
-  min-height: round(1.143rem, 2px);
-  line-height: 1.2;
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.github-issue-browser__comments-section {
-  display: grid;
-  gap: var(--oct-space-3);
+.github-issue-browser__comments {
   margin-top: var(--oct-space-6);
 }
 
-.github-issue-browser__comments-section > h2 {
-  display: flex;
-  align-items: baseline;
-  gap: var(--oct-space-2);
+.github-issue-browser__comments .pr-detail__timeline {
   margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
+  padding-block-start: var(--oct-space-2);
 }
 
 /* The issue being read wears the selected wash the pull request list uses,

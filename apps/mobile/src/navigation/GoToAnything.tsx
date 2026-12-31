@@ -512,7 +512,7 @@ export function GoToAnything(props: GoToAnythingProps) {
         cancelText: { ...typography.body, color: colors.accent, fontWeight: "500" },
         fieldRuled: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         input: {
           flex: 1,

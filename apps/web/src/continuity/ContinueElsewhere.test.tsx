@@ -119,7 +119,7 @@ describe("continuing the same task elsewhere", () => {
       0,
     );
     expect(screen.getByText("Current browser")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Text only: omit files and images" }));
+    await user.click(screen.getByRole("radio", { name: /^Text only: omit files and images/ }));
     await user.click(await screen.findByRole("option", { name: /second model/ }));
     expect(change).toHaveBeenCalledWith({ providerInstanceId: instance.id, modelId: "second" });
     expect(screen.getByRole("link", { name: "Open thread link" }).getAttribute("href")).toBe(

@@ -25,14 +25,14 @@ const permission: SidebarThreadRowState = {
   text: "Needs you: permission",
   word: "Needs you",
   tone: "held",
-  glyph: "shield",
+  glyph: "needs-you",
 };
 const input: SidebarThreadRowState = {
   status: "attention",
   text: "Needs you: input",
   word: "Needs you",
   tone: "held",
-  glyph: "question",
+  glyph: "needs-you",
 };
 const ready: SidebarThreadRowState = {
   status: "unread",
@@ -72,12 +72,12 @@ describe("SidebarThreadRowContent Project icon", () => {
     await waitFor(() => expect(container.querySelector("img.project-icon")).not.toBeNull());
   });
 
-  it("keeps the Project's two initials when the host has no icon", async () => {
+  it("keeps the Project's own mark when the host has no icon", async () => {
     const { fetcher, source } = iconSourceFor([]);
     const { container } = rows(source, [projectId]);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(container.querySelector("img.project-icon")).toBeNull();
-    expect(container.querySelector(".project-mark")).toHaveTextContent("HA");
+    expect(container.querySelector(".project-mark")).toHaveAttribute("data-scene");
   });
 
   it("asks for nothing on a thread with no Project", () => {
@@ -132,7 +132,7 @@ describe("SidebarThreadRowContent", () => {
       name: "Working",
       state: working,
       activity: "working",
-      glyph: ".octant-spinner, [data-slot='spinner']",
+      glyph: ".octant-spinner",
     },
     { name: "Needs you", state: permission, activity: "attention", glyph: "svg" },
     { name: "Needs you", state: input, activity: "attention", glyph: "svg" },
@@ -174,7 +174,7 @@ describe("SidebarThreadRowContent", () => {
       );
       const main = container.querySelector(".sidebar-navigation__thread-main");
       expect(main).toHaveTextContent(/^Fix the editor return key14m$/);
-      expect(main?.querySelector("svg, .octant-spinner, [data-slot='spinner']")).toBeNull();
+      expect(main?.querySelector("svg, .octant-spinner")).toBeNull();
       const word = container.querySelector(".sidebar-navigation__thread-context")?.lastElementChild;
       expect(word).toHaveClass("sidebar-navigation__thread-word");
       expect(word).toHaveTextContent(new RegExp(`^${name}$`));
@@ -657,6 +657,7 @@ describe("SidebarThreadRowContent default layout", () => {
     // whether the ending gives way, and the start's width: its last whole
     // letters that fit, never a space before its ellipsis, three at least.
     ["Cart prototype (phone size)", 200, false, ""],
+    ["Cart prototype (phone size)", 111.7, false, ""],
     ["Cart prototype (document size)", 40, false, "32px"],
     ["Cart prototype (phone size)", 28, false, "24px"],
     ["Cart prototype (phone size)", 20, true, ""],
@@ -690,11 +691,13 @@ describe("SidebarThreadRowContent default layout", () => {
         const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
         const title = head?.parentElement;
         if (!head || !title) throw new Error("Missing the title's start");
-        Object.defineProperty(head, "clientWidth", { value: room });
+        head.getBoundingClientRect = () => new DOMRect(0, 0, room, 16);
         Object.defineProperty(title, "clientWidth", { value: 160 });
         for (const resize of resizes) resize();
         expect(title.hasAttribute("data-ending-gone")).toBe(gone);
         expect(head.style.maxWidth).toBe(width);
+        // Half a pixel short is drawn whole, not cut by the line's own "…".
+        expect(head.style.flexShrink).toBe(room % 1 === 0 ? "" : "0");
       } finally {
         if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
         else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
@@ -773,7 +776,7 @@ describe("SidebarThreadRowContent at rest", () => {
     for (const stands of [{}, { state: ready }]) {
       rerender(<SidebarThreadRowContent {...row} {...stands} />);
       expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
-      expect(container).toHaveTextContent(/^OCSearch flow13h$/);
+      expect(container).toHaveTextContent(/^Search flow13h$/);
       expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
     }
     expect(screen.getByTitle("Finished").querySelector("svg")).not.toBeNull();
@@ -802,6 +805,34 @@ describe("SidebarThreadRowContent at rest", () => {
 });
 
 describe("SidebarThreadRowContent custom layouts", () => {
+  it.each([
+    { top: ["project-icon", "title"], marked: true },
+    { top: ["title", "project-icon"], marked: false },
+    { top: ["title"], marked: false },
+  ])("starts the line under $top at the title only after a mark", ({ top, marked }) => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        environment={{ label: "Studio Mac", kind: "local" }}
+        layout={
+          {
+            lines: {
+              top: top.map((field) => ({ kind: "field", field })),
+              middle: [{ kind: "field", field: "environment", display: "icon-and-name" }],
+              bottom: [],
+            },
+            rowHeight: "fit",
+          } as never
+        }
+        projectId="p1"
+        projectName="Storefront"
+        title="Round the totals"
+      />,
+    );
+    expect(container.querySelectorAll('[data-title-after-mark="true"]')).toHaveLength(
+      marked ? 1 : 0,
+    );
+  });
+
   it("renders running terminal and subagent counts, icon-only environment, two-line titles, and uniform row height", () => {
     const { container } = render(
       <SidebarThreadRowContent

@@ -1,11 +1,4 @@
-import {
-  Compass,
-  LoaderCircle,
-  RefreshCw,
-  TriangleAlert,
-  Unplug,
-  type IconComponent,
-} from "../icons";
+import { Compass, RefreshCw, TriangleAlert, Unplug, type IconComponent } from "../icons";
 import { useId, type ReactNode } from "react";
 import {
   Empty,
@@ -31,9 +24,9 @@ export {
 
 export type OctantEmptyState = "disconnected" | "loading" | "neutral" | "warning";
 
-const stateIcons: Record<OctantEmptyState, IconComponent> = {
+/** A loading state draws the spinner instead. */
+const stateIcons: Record<Exclude<OctantEmptyState, "loading">, IconComponent> = {
   disconnected: Unplug,
-  loading: LoaderCircle,
   neutral: Compass,
   warning: TriangleAlert,
 };
@@ -46,7 +39,8 @@ export interface OctantEmptyCardProps {
   readonly className?: string;
   readonly eyebrow?: string;
   readonly icon?: ReactNode;
-  readonly message: ReactNode;
+  /** One sentence under the title, when the title leaves something to say. */
+  readonly message?: ReactNode;
   readonly role?: "alert" | "status";
   readonly title: string;
 }
@@ -74,15 +68,13 @@ export interface OctantEmptyStateProps {
   readonly title: string;
 }
 
-/** The quiet line: a line of text, not a card. An optional icon and a real button frame it. */
+/** The quiet line: words, not a card, and at most one button under them. */
 export interface OctantEmptyLineProps {
   readonly layout: "line";
   readonly state?: undefined;
   readonly title: string;
   readonly detail?: string;
   readonly action?: ReactNode;
-  /** A quiet mark above the line, for a page with nothing on it. Decorative. */
-  readonly icon?: ReactNode;
   /** The line is all a pane shows, so its title is that pane's heading. */
   readonly heading?: boolean;
   /** "alert" for a line that says something just failed; a status otherwise. */
@@ -123,7 +115,7 @@ function CardEmpty({
       <EmptyHeader className={hasIcon ? undefined : "col-span-2"}>
         {eyebrow === undefined ? null : <EmptyEyebrow>{eyebrow}</EmptyEyebrow>}
         <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{message}</EmptyDescription>
+        {message === undefined ? null : <EmptyDescription>{message}</EmptyDescription>}
       </EmptyHeader>
       {action === undefined ? null : (
         <EmptyContent className={hasIcon ? undefined : "col-span-2 col-start-1"}>
@@ -135,7 +127,7 @@ function CardEmpty({
 }
 
 function StateEmpty(props: OctantEmptyStateProps) {
-  const StateIcon = stateIcons[props.state];
+  const StateIcon = props.state === "loading" ? undefined : stateIcons[props.state];
   return (
     <Empty
       // The card's edge is an outline, and a state has no card. The stylesheet
@@ -149,7 +141,7 @@ function StateEmpty(props: OctantEmptyStateProps) {
           triangle on a screen whose glyph and title already say what is wrong
           reads as an alarm it is not. */}
       <EmptyMedia>
-        {props.state === "loading" ? <OctantSpinner /> : <StateIcon aria-hidden="true" size={16} />}
+        {StateIcon === undefined ? <OctantSpinner /> : <StateIcon aria-hidden="true" size={16} />}
       </EmptyMedia>
       <EmptyHeader>
         {props.eyebrow === undefined ? null : <EmptyEyebrow>{props.eyebrow}</EmptyEyebrow>}
@@ -160,7 +152,7 @@ function StateEmpty(props: OctantEmptyStateProps) {
         <EmptyContent>
           {/* Outline, as every Retry beside a failure and every tool's
               empty-state action: a grey fill read as a second, louder kind. */}
-          <OctantButton onClick={props.action.onClick} type="button" variant="outline">
+          <OctantButton onClick={props.action.onClick} type="button" variant="secondary">
             {props.action.glyph === undefined ? (
               <RefreshCw aria-hidden="true" size={16} />
             ) : (
@@ -257,11 +249,6 @@ function DottedMark(props: { readonly state: OctantEmptyState }) {
 function LineEmpty(props: OctantEmptyLineProps) {
   return (
     <div className="surface-empty" data-tone={props.tone ?? "page"} role={props.role ?? "status"}>
-      {props.icon === undefined ? null : (
-        <span aria-hidden="true" className="surface-empty__icon">
-          {props.icon}
-        </span>
-      )}
       <span
         className={props.tone === "lane" ? "oct-meta" : "oct-row-label"}
         {...(props.heading === true ? { "aria-level": 2, role: "heading" } : {})}

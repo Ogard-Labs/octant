@@ -189,7 +189,7 @@ import type { TurnSubagentWindow } from "../agents/threadSubagents";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import type { CitedFile } from "../markdown/citedFile";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
-import { CodeCheckoutBar } from "./CodeCheckoutBar";
+import { ServerThreadPlace } from "./ServerThreadPlace";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { serverCheckoutThreadProviderGroups } from "./composer/serverCheckoutComposer";
@@ -282,6 +282,7 @@ import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
@@ -1602,7 +1603,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const waitingState =
     openAsk === undefined
       ? THREAD_STATUS_PRESENTATION[parkedTurn ? "failed" : "waiting"]
-      : NEEDS_YOU_PRESENTATION[openAsk];
+      : NEEDS_YOU_PRESENTATION;
   const newestMessage = props.controller.conversation.at(-1);
   const waitingLine =
     props.controller.providerRequests.length === 0 &&
@@ -3451,7 +3452,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                             ? waitingState
                             : THREAD_STATUS_PRESENTATION.waiting
                           : message.status === "incomplete" && heldOn !== undefined
-                            ? NEEDS_YOU_PRESENTATION[heldOn]
+                            ? NEEDS_YOU_PRESENTATION
                             : undefined;
                       const workedFor =
                         message.role === "assistant" &&
@@ -3688,6 +3689,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                           : turnHeaderOutcome(message.status)
                                     }
                                     held={stopped ? undefined : held}
+                                    askedByCard={!readOnly && held === NEEDS_YOU_PRESENTATION}
                                     {...(message.startedAt === undefined
                                       ? {}
                                       : { startedAt: message.startedAt })}
@@ -3869,7 +3871,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       onResend={() => {
                                         const next = composerAfterRewind(
                                           turnUserMessage.text,
-                                          draft,
+                                          draftRef.current,
                                         );
                                         draftRevisionRef.current += 1;
                                         setDraft(next);
@@ -4232,7 +4234,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined || view === undefined ? null : (
-            <div className="thread-column thread-foot">
+            <ThreadFoot>
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -4240,7 +4242,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 error={threadCanvases.error}
                 {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
               />
-            </div>
+            </ThreadFoot>
           )}
 
           <InlineThreadPlan
@@ -4252,7 +4254,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {!displayReady ||
           imageClient === undefined ||
           props.imageGenerationProfiles === undefined ? null : (
-            <div className="thread-column thread-foot thread-foot--images">
+            <ThreadFoot images>
               <GeneratedImageJobs
                 canSaveToProject
                 client={imageClient}
@@ -4264,9 +4266,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 scopeId={decodeImageGenerationScopeId(String(thread.id))}
                 threadKind="thread.checkout"
               />
-            </div>
+            </ThreadFoot>
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             {!displayReady || props.browserAutomationClient === undefined ? null : (
               <BrowserCaptureList
                 client={props.browserAutomationClient}
@@ -4277,7 +4279,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               threadKind="thread.checkout"
             />
-          </div>
+          </ThreadFoot>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}
@@ -4499,7 +4501,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       ?.stoppedByPerson === true
                   }
                   connectionLost={connectionLost}
-                  foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   showUnavailable={queueFollowUp}
@@ -4669,17 +4670,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 </ThreadInfoGroup>
               </ThreadInfo>
             }
-            context={
-              <CodeCheckoutBar
-                serverLocation={serverProject?.location}
-                {...(serverProject === undefined
-                  ? {}
-                  : {
-                      onCreatePullRequest: props.onCreatePullRequest,
-                      onOpenServerGit: props.onOpenGit,
-                    })}
-              />
-            }
+            {...(serverProject === undefined || props.pairedDevice !== true
+              ? {}
+              : {
+                  context: (
+                    <ServerThreadPlace
+                      location={serverProject.location}
+                      onCreatePullRequest={props.onCreatePullRequest}
+                      onOpenGit={props.onOpenGit}
+                    />
+                  ),
+                })}
             className="thread-composer checkout-workspace__composer thread-column"
             chips={
               <>

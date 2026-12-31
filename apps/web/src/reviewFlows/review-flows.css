@@ -1,7 +1,7 @@
 /* Review flows on Settings › Orchestration. A flow is one block of the
    section's group: its name and "when" line, then the strip of its stages.
    The blocks take the rows' inset, so a flow's name starts on the edge every
-   row label on the page starts on, and the group's hairline divides them. */
+   row label on the page starts on, and room divides them. */
 .review-flow,
 .review-flows__check,
 .review-flows__group-head {
@@ -14,7 +14,7 @@
 /* Settings' page draws the hairline between a group's parts. A paired browser
    has no such page around it, so the flows draw the rows' own there. */
 .remote-shell__device-panel .review-flows .setgroup > * + * {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .review-flows__group-head {
@@ -32,6 +32,18 @@
   gap: var(--oct-space-1) var(--oct-space-2);
   min-width: 0;
   min-height: var(--oct-settings-control-height);
+}
+
+/* A plain word in the name's line, parted from the sentence after it. */
+.review-flow__default {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+.review-flow__default::after {
+  margin-inline: var(--oct-space-1) calc(-1 * var(--oct-space-1));
+  content: "·" / "";
 }
 
 .review-flow__when,
@@ -95,11 +107,10 @@
 }
 
 /* A stage box: the stage's name over what does it, at the two-line row's
-   44px. It is a button whose paint is this stylesheet's: one hairline, no
-   fill, since a check is a step the work passes through. Build carries the
-   quietest tile fill so the work reads apart from its checks (the group's own
-   2% over the group could not be told from no fill), and a check the lead
-   thread does itself has a dashed edge, since no role is started for it. */
+   44px. It is a button whose paint is this stylesheet's: one quiet fill, no
+   outline. Build stands a step firmer so the work reads apart from its checks,
+   and a check the lead thread does itself has a dashed edge, since no role is
+   started for it. */
 .review-stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -113,28 +124,24 @@
   height: auto;
   min-height: 44px;
   padding: 0 var(--oct-space-3);
-  border: 1px solid var(--oct-hairline-strong);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
-  background: transparent;
+  background: var(--oct-fill-4);
   text-align: start;
   white-space: nowrap;
 }
 
 .review-stage[data-kind="build"] {
-  background: var(--oct-fill-4);
+  background: var(--oct-fill-3);
 }
 
 .review-stage[data-kind="lead-check"] {
+  border-color: var(--oct-hairline-strong);
   border-style: dashed;
 }
 
-.review-stage:hover {
-  background: var(--oct-wash-hover);
-}
-
-/* Build's fill is within half a step of the hover wash, so the pointer over
-   Build takes the next fill up. */
-.review-stage[data-kind="build"]:hover:not(:active, [data-selected="true"]) {
+/* A stage's own fill is the hover wash, so the pointer takes the next step up. */
+.review-stage:hover:not(:active, [data-selected="true"]) {
   background: var(--oct-fill-2);
 }
 
@@ -147,6 +154,12 @@
   background: var(--oct-wash-selected);
 }
 
+@media (forced-colors: active) {
+  .review-stage[data-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 .review-stage__name,
 .review-stage__by {
   max-width: 100%;
@@ -196,14 +209,14 @@
   min-width: 0;
 }
 
-/* The opened stage follows its strip under a hairline, with no fill of its
+/* The opened stage follows its strip, with no fill of its
    own, as what a fold holds follows the fold. */
 .review-flow__stage {
   display: grid;
   gap: var(--oct-space-3);
   min-width: 0;
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .review-flow__fields,

@@ -87,18 +87,15 @@ describe("theme timestamp format", () => {
     const iso = todayAfternoon.toISOString();
 
     const expected24h = todayAfternoon.toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
+      timeStyle: "short",
       hour12: false,
     });
     const expected12h = todayAfternoon.toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
+      timeStyle: "short",
       hour12: true,
     });
     const expectedLocaleDefault = todayAfternoon.toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
+      timeStyle: "short",
     });
 
     const view = render(

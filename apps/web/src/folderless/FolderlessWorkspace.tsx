@@ -122,6 +122,7 @@ import {
 } from "./FolderlessTranscript";
 import { useFolderlessTurnSender, type FolderlessTurnSender } from "./folderlessTurnSender";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { canvasCardsForShownRun, madeInShownRun } from "./folderlessTranscriptWindow";
 import {
   LEGACY_RESULT_REFERENCE_MARK,
@@ -1166,15 +1167,6 @@ function OrdinaryFolderlessWorkspace(
   const pendingExtensionSelections = props.pendingExtensionSelections ?? extensionDraft.receipts;
   const removeExtensionSelection = props.onRemoveExtensionSelection ?? extensionDraft.remove;
   const pendingBrowserApproval = browserApprovals[0];
-  // A provider's question or a tool approval asks above the composer: the
-  // queue folds to its one line under it, as in Code, read from the same
-  // facts the cards are drawn from rather than from the cards.
-  const cardAsks =
-    !readOnly &&
-    (pendingBrowserApproval !== undefined ||
-      activeFolderlessTurns(view.turns).some((turn) =>
-        turn.attempts.some((attempt) => attempt.pendingQuestion !== undefined),
-      ));
 
   async function decideBrowserApproval(decision: "approved" | "denied") {
     if (
@@ -2393,7 +2385,7 @@ function OrdinaryFolderlessWorkspace(
               onEdit={readOnly ? undefined : (command) => void props.controller.execute(command)}
             />
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             <ThreadVideoClips
               scopeId={
                 activeThreadId === undefined
@@ -2402,7 +2394,15 @@ function OrdinaryFolderlessWorkspace(
               }
               threadKind="thread.text"
             />
-          </div>
+          </ThreadFoot>
+          <LinkedThreadParallelReviewFlow
+            controller={parallelReview}
+            {...(view?.thread.projectId === undefined ? {} : { projectId: view.thread.projectId })}
+            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+            {...(props.windowCapability === undefined
+              ? {}
+              : { windowCapability: props.windowCapability })}
+          />
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
               <RewindDialog
@@ -2745,7 +2745,6 @@ function OrdinaryFolderlessWorkspace(
                 <ThreadMessageQueue
                   interrupted={stoppedAttempt?.outcome === "interrupted"}
                   connectionLost={connectionLost}
-                  foldUnderCard={cardAsks}
                   queue={messageQueue}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   showUnavailable={queueFollowUp}
@@ -3139,13 +3138,6 @@ function OrdinaryFolderlessWorkspace(
                   sendDisabledStands: false,
                 }
               : {})}
-          />
-          <LinkedThreadParallelReviewFlow
-            controller={parallelReview}
-            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-            {...(props.windowCapability === undefined
-              ? {}
-              : { windowCapability: props.windowCapability })}
           />
         </section>
       </ThreadConnectionLostContext>

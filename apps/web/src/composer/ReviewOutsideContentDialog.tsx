@@ -168,7 +168,7 @@ export function ReviewOutsideContentDialog(
           ref={cancel}
           type="button"
           // The step that keeps the questions is the filled one while they are asked.
-          variant={props.effective ? "solid" : "outline"}
+          variant={props.effective ? "solid" : "secondary"}
         >
           {/* "Keep asking" is true only while the mark asks something; at Full
               access, reached from the Environment row, it asks nothing outside
@@ -180,7 +180,7 @@ export function ReviewOutsideContentDialog(
           disabled={pending || props.busy}
           onClick={() => void clear()}
           type="button"
-          variant={props.effective ? "outline" : "solid"}
+          variant={props.effective ? "secondary" : "solid"}
         >
           Clear mark
         </OctantButton>

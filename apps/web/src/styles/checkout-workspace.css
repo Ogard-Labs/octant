@@ -10,43 +10,15 @@
   background: var(--oct-bg);
 }
 
-.pull-request-offers {
-  padding: var(--oct-space-3);
-  overflow-wrap: anywhere;
-  font-size: var(--oct-text-sm);
+/* A second question on the card has its answers on no bar: the bar is its foot. */
+.pull-request-offers__ask:not(:last-child) > .reply-card__foot {
+  background: none;
 }
 
-.pull-request-offers ul {
-  display: grid;
-  gap: var(--oct-space-3);
-  margin: var(--oct-space-2) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* A line's button stands beside its sentence, or the offer's own step under it
-   where the two do not fit on one line. */
-.pull-request-offers li:has(> span + button) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.auto-fix-offer {
-  display: grid;
-  gap: var(--oct-space-2);
-}
-
-.auto-fix-offer p {
+.reply-card__row > p[role="status"] {
+  flex: 1 1 100%;
   margin: 0;
-  color: var(--octant-text-secondary);
-}
-
-.auto-fix-offer__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
+  color: var(--oct-meta);
 }
 
 .checkout-workspace__tool {
@@ -116,6 +88,8 @@
 
 .checkout-workspace__row {
   display: grid;
+  /* A card's longest line must not make a narrow thread wider than its pane. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 
@@ -142,15 +116,13 @@
 }
 
 /* What changed while a turn ran. A work product, so it is the one card
-   in a transcript whose replies are bare prose: a hairline ring on the card
-   fill, no lift. Rows carry no borders; file-type glyphs under Colour and the
-   diff counts are the only hue. What a watched pull request came to, and the
-   offer that follows, end a turn in the same frame. */
-.checkout-turn-files,
-.pull-request-offers {
+   in a transcript whose replies are bare prose: the card fill alone, no
+   lift. Rows carry no borders; file-type glyphs under Colour and the
+   diff counts are the only hue. */
+.checkout-turn-files {
   margin-top: var(--oct-space-3);
   background: var(--octant-card, var(--octant-workspace));
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
 }
 
 /* The tool calls' own card: one ground without an edge, 34px rows in one
@@ -298,33 +270,6 @@
 .checkout-turn-files__icon {
   flex: none;
   color: var(--oct-muted);
-}
-
-/* Under Colour, edited-file glyphs match the Files explorer's semantic hues
-   paired with each kind's shape; under Mono and Increased contrast they stay
-   muted ink. */
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="typescript"],
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="document"] {
-  color: var(--octant-palette-blue, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="javascript"] {
-  color: var(--octant-palette-yellow, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="data"],
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="git"] {
-  color: var(--octant-palette-orange, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="style"] {
-  color: var(--octant-palette-purple, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="image"] {
-  color: var(--octant-palette-pink, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="shell"] {
-  color: var(--octant-palette-green, currentColor);
-}
-:root[data-octant-style="colour"] .checkout-turn-files__icon[data-file-kind="package"] {
-  color: var(--octant-palette-red, currentColor);
 }
 
 .checkout-turn-files__path {

@@ -16,6 +16,7 @@ import {
   renderSection,
 } from "../HomeSectionsView.test-fixtures";
 import type { HomeReadSources } from "./sources";
+import { absoluteDay } from "../../../lib/relativeTime";
 
 function thread(index: number, overrides: Partial<ThreadNavigationItem> = {}) {
   return {
@@ -477,7 +478,7 @@ describe("Pinned threads on Home", () => {
     const asks = within(section).getByRole("img", { name: "Needs you" });
     expect(asks).toBeVisible();
     expect(asks).toHaveAttribute("data-tone", "held");
-    expect(asks).toHaveAttribute("data-glyph", "shield");
+    expect(asks).toHaveAttribute("data-glyph", "needs-you");
     const working = within(section).getByRole("img", { name: "Working" });
     expect(working).toBeVisible();
     expect(working).toHaveAttribute("data-tone", "progress");
@@ -656,10 +657,10 @@ describe("Handovers on Home", () => {
     });
     const section = await findSection("Handovers");
     const button = await within(section).findByRole("button", {
-      name: /Continue from checkpoint \(\d\d:09\)/,
+      name: /Continue from checkpoint \(\d{1,2}:09( [AP]M)?\)/,
     });
     expect(within(section).getByText(item.title)).toBeVisible();
-    expect(section).toHaveTextContent(new Date(item.takenAt).toLocaleDateString());
+    expect(section).toHaveTextContent(absoluteDay(item.takenAt));
     expect(open).not.toHaveBeenCalled();
     await userEvent.click(button);
     await waitFor(() =>

@@ -184,7 +184,7 @@ export interface OctantInstructionsSettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 
-/** Settings › General, under Your identity: the instructions you write for Octant. */
+/** Settings › Agent instructions: the instructions you write for Octant. */
 export function OctantInstructionsSettings(props: OctantInstructionsSettingsProps) {
   const { client } = props;
   const [view, setView] = useState<OctantInstructionsView>();

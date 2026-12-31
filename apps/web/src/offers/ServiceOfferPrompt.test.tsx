@@ -407,9 +407,9 @@ describe("ServiceOfferPrompt", () => {
         .getAllByRole("button", { name: /Cancel image generation|Let the agent|Generate/ })
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Cancel", "ghost"],
+      ["Cancel", "secondary"],
       ["Let the agent draw it", "secondary"],
-      ["Generate", "solid"],
+      ["Generate", "ask"],
     ]);
   });
 

@@ -98,7 +98,7 @@ describe("room on Octant Connect, in Settings", () => {
     changeLibrary(on({ bytes: 82 * MEGABYTE, level: "low", isSaid: true }));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(await within(row).findByText("Nearly full")).toBeVisible();
-    expect(row).toHaveTextContent("18.0 MB is left for your artifacts.");
+    expect(row).toHaveTextContent("18.0 MB is left on Octant Connect.");
     changeLibrary(on({ bytes: 100 * MEGABYTE, level: "full" }));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(await within(row).findByText("Full")).toBeVisible();

@@ -1,3 +1,5 @@
+import { ArtifactField } from "./ArtifactParts";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import "../styles/canvas-forms.css";
 import {
   CANVAS_HTML_IMPORT_MAX_BYTES,
@@ -115,13 +117,13 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
 
   if (!open) {
     return (
-      <div className="canvas-html-import">
+      <div className="artifact-panel">
         <OctantButton
           data-testid="canvas-import-html-open"
           onClick={() => setOpen(true)}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Import HTML…
         </OctantButton>
@@ -133,7 +135,7 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
     return (
       <section
         aria-label="Imported page"
-        className="canvas-html-import"
+        className="artifact-panel"
         data-testid="canvas-import-html-result"
       >
         <OctantAlert
@@ -145,13 +147,13 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
             </OctantButton>
           }
         >
-          <p className="canvas-html-import__line">
+          <p className="artifact-panel__line">
             {imported.frame === "running"
               ? "It runs its own script, contained like any artifact prototype: it starts when you open it in the sidebar, or when you press Run in the thread."
               : "It is drawn as a static page and runs no script."}
           </p>
           {(imported.kitLibraries?.length ?? 0) > 0 ? (
-            <p className="canvas-html-import__line" data-testid="canvas-import-html-kit">
+            <p className="artifact-panel__line" data-testid="canvas-import-html-kit">
               {kitLibrariesLine(imported.kitLibraries ?? [])}
             </p>
           ) : null}
@@ -164,7 +166,8 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
   return (
     <form
       aria-label="Import HTML"
-      className="canvas-revise-form canvas-html-import"
+      className="artifact-panel"
+      data-dialog-body="true"
       data-testid="canvas-import-html-form"
       noValidate
       onSubmit={(event) => {
@@ -172,70 +175,67 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
         if (!busy && ready) void submit();
       }}
     >
-      <p className="canvas-html-import__heading">Import HTML</p>
-      <p className="canvas-start-from__note">
+      <h3 className="artifact-part__title">Import HTML</h3>
+      <p className="artifact-panel__note">
         Octant makes a new design from one HTML page, takes out anything it would load from the
         internet, and tells you what it removed.
       </p>
-      <OctantToggleGroup<"file" | "paste">
-        aria-label="Page from"
-        onValueChange={(value) => {
-          const selected = value[0];
-          if (selected !== undefined) setSource(selected);
-        }}
-        value={[source]}
-      >
-        <OctantToggleGroupItem value="file">File</OctantToggleGroupItem>
-        <OctantToggleGroupItem value="paste">Paste</OctantToggleGroupItem>
-      </OctantToggleGroup>
-      {source === "file" ? (
-        <>
-          <label className="canvas-html-import__label" htmlFor={fileId}>
-            HTML file
-          </label>
+      <div className="artifact-fields">
+        <ArtifactField label="Page from">
+          <OctantToggleGroup<"file" | "paste">
+            aria-label="Page from"
+            onValueChange={(value) => {
+              const selected = value[0];
+              if (selected !== undefined) setSource(selected);
+            }}
+            value={[source]}
+          >
+            <OctantToggleGroupItem value="file">File</OctantToggleGroupItem>
+            <OctantToggleGroupItem value="paste">Paste</OctantToggleGroupItem>
+          </OctantToggleGroup>
+        </ArtifactField>
+        {source === "file" ? (
+          <ArtifactField htmlFor={fileId} label="HTML file">
+            <OctantInput
+              accept=".html,.htm,text/html"
+              data-testid="canvas-import-html-file"
+              disabled={busy}
+              id={fileId}
+              key={pickerKey}
+              onChange={(event) => setFile(event.currentTarget.files?.[0])}
+              type="file"
+            />
+          </ArtifactField>
+        ) : (
+          <ArtifactField htmlFor={pasteId} label="Page HTML">
+            <OctantTextarea
+              className="canvas-html-import__paste"
+              data-testid="canvas-import-html-paste"
+              disabled={busy}
+              id={pasteId}
+              onChange={(event) => setPasted(event.target.value)}
+              placeholder="<!doctype html>…"
+              spellCheck={false}
+              value={pasted}
+            />
+          </ArtifactField>
+        )}
+        <ArtifactField htmlFor={titleId} label="Title (optional)">
           <OctantInput
-            accept=".html,.htm,text/html"
-            data-testid="canvas-import-html-file"
             disabled={busy}
-            id={fileId}
-            key={pickerKey}
-            onChange={(event) => setFile(event.currentTarget.files?.[0])}
-            type="file"
+            id={titleId}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={source === "file" && file !== undefined ? file.name : "Imported page"}
+            value={title}
           />
-        </>
-      ) : (
-        <>
-          <label className="canvas-html-import__label" htmlFor={pasteId}>
-            Page HTML
-          </label>
-          <OctantTextarea
-            className="canvas-html-import__paste"
-            data-testid="canvas-import-html-paste"
-            disabled={busy}
-            id={pasteId}
-            onChange={(event) => setPasted(event.target.value)}
-            placeholder="<!doctype html>…"
-            spellCheck={false}
-            value={pasted}
-          />
-        </>
-      )}
-      <label className="canvas-html-import__label" htmlFor={titleId}>
-        Title (optional)
-      </label>
-      <OctantInput
-        disabled={busy}
-        id={titleId}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder={source === "file" && file !== undefined ? file.name : "Imported page"}
-        value={title}
-      />
+        </ArtifactField>
+      </div>
       {problem === null ? null : (
         <OctantAlert testId="canvas-import-html-problem" tone="warning">
           {problem}
         </OctantAlert>
       )}
-      <div className="octant-dialog__actions canvas-html-import__actions">
+      <OctantDialogFooter>
         <OctantButton
           disabled={busy}
           onClick={() => {
@@ -243,21 +243,19 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
             if (props.onClose === undefined) setOpen(false);
             else props.onClose();
           }}
-          size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>
         <OctantButton
           data-testid="canvas-import-html-submit"
           disabled={busy || !ready}
-          size="sm"
           type="submit"
         >
           {busy ? "Importing…" : "Import"}
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </form>
   );
 }
@@ -266,14 +264,14 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
 export function DroppedSummary(props: { readonly dropped: ReadonlyArray<CanvasHtmlImportDrop> }) {
   if (props.dropped.length === 0) {
     return (
-      <p className="canvas-start-from__note" data-testid="canvas-import-html-dropped">
+      <p className="artifact-panel__note" data-testid="canvas-import-html-dropped">
         Nothing needed to be taken out.
       </p>
     );
   }
   return (
     <div className="canvas-html-import__dropped" data-testid="canvas-import-html-dropped">
-      <p className="canvas-start-from__note">
+      <p className="artifact-panel__note">
         Taken out, because an artifact design loads nothing from the internet and links nowhere
         outside itself:
       </p>

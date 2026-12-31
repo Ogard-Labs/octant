@@ -13,13 +13,14 @@ import {
   formatRate,
   historySpanLabel,
   rateCeiling,
-  sparklinePoints,
   VITALS_HISTORY_MS,
 } from "../shell/vitalsModel";
 import { ToolHead } from "../surface/ToolParts";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { loading, unavailable } from "./moduleState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { DotColumns } from "../ui/DotColumns";
+import { DotMeter } from "../ui/DotMeter";
 import { relativeTimeLabel } from "../lib/relativeTime";
 
 type Props = Pick<ThreadUtilityDockContentProps, "serverUrl" | "subject" | "windowCapability">;
@@ -313,8 +314,8 @@ export function VitalsView(props: {
             collecting={collecting}
             label="Network"
             rates={[
-              { name: "Down", now: latest.network?.inBytesPerSecond, series: series.netIn },
               { name: "Up", now: latest.network?.outBytesPerSecond, series: series.netOut },
+              { name: "Down", now: latest.network?.inBytesPerSecond, series: series.netIn },
             ]}
             since={since}
           />
@@ -391,9 +392,9 @@ function VitalsShare(props: {
         collecting={props.collecting}
         label={`${props.meterLabel}, ${props.percent}%`}
         max={100}
-        series={[props.series]}
         since={props.since}
         top="100%"
+        values={props.series}
       />
     </VitalsCell>
   );
@@ -437,14 +438,11 @@ function VitalsBar(props: {
   readonly nearFull?: boolean;
 }) {
   return (
-    <meter
-      aria-label={props.label}
-      aria-valuetext={props.value}
-      className="vitals__meter"
-      data-near-full={props.nearFull === true ? "true" : undefined}
-      max={props.max}
-      min={0}
-      value={Math.min(Math.max(0, props.used), props.max)}
+    <DotMeter
+      className={`vitals__meter${props.nearFull === true ? " vitals__meter--near-full" : ""}`}
+      label={props.label}
+      share={props.used / props.max}
+      valueText={props.value}
     />
   );
 }
@@ -456,7 +454,7 @@ interface VitalsRate {
   readonly series: ReadonlyArray<number>;
 }
 
-/** Two rates on one scale; the legend carries the figures. */
+/** Two rates on one scale, the first over the line and the second under it; the legend carries the figures. */
 function VitalsRates(props: {
   readonly label: string;
   readonly rates: readonly [VitalsRate, VitalsRate];
@@ -471,7 +469,12 @@ function VitalsRates(props: {
     <VitalsCell label={props.label}>
       <p className="vitals__legend">
         {props.rates.map((rate, index) => (
-          <span className="vitals__rate" data-series={index} key={rate.name}>
+          <span className="vitals__rate" key={rate.name}>
+            <span
+              aria-hidden
+              className="dot-mark vitals__side"
+              data-side={index === 0 ? "over" : "under"}
+            />
             {rate.name} <strong>{rate.now === undefined ? "—" : formatRate(rate.now)}</strong>
           </span>
         ))}
@@ -479,68 +482,51 @@ function VitalsRates(props: {
       <VitalsChart
         collecting={props.collecting}
         label={`${props.label}: ${words.join(", ")}`}
+        below={props.rates[1].series}
         max={ceiling}
-        series={props.rates.map((rate) => rate.series)}
         since={props.since}
         top={formatRate(ceiling)}
+        values={props.rates[0].series}
       />
     </VitalsCell>
   );
 }
 
-const CHART_WIDTH = 300;
-const CHART_HEIGHT = 68;
+/** The rows of dots a chart is tall, on one side of its line or shared by both. */
+const CHART_ROWS = 22;
 
 /**
  * The last minutes of one reading, on a named scale. The figures beside it say
  * the values, so the picture has a name and no table. Its place stands before
- * there are two samples, so nothing moves when the line arrives, and the line
- * under it says why it is empty.
+ * there are two samples, so nothing moves when the first columns arrive, and
+ * the line under it says why it is empty.
  */
 function VitalsChart(props: {
   readonly label: string;
-  readonly series: ReadonlyArray<ReadonlyArray<number>>;
+  readonly values: ReadonlyArray<number>;
+  readonly below?: ReadonlyArray<number>;
   readonly max: number;
   readonly top: string;
   readonly since: string | undefined;
   readonly collecting: boolean;
 }) {
-  const drawn = props.series.some((values) => values.length > 1);
+  const { below, values } = props;
+  const drawn = values.length > 1 || (below?.length ?? 0) > 1;
   // One reading is still not a line; no reading by now is one this machine does not give.
-  const waiting = props.collecting || props.series.some((values) => values.length > 0);
-  const points = props.series.map((values) =>
-    sparklinePoints(values, props.max, CHART_WIDTH, CHART_HEIGHT),
-  );
-  const alone = points.length === 1 ? points[0] : undefined;
+  const waiting = props.collecting || values.length > 0 || (below?.length ?? 0) > 0;
   return (
     <div className="vitals__history" data-waiting={drawn ? undefined : "true"}>
       <span className="vitals__top">{drawn ? props.top : null}</span>
       <div className="vitals__plot">
         {drawn ? (
-          <svg
-            aria-label={props.label}
+          <DotColumns
+            below={below}
             className="vitals__chart"
-            preserveAspectRatio="none"
-            role="img"
-            viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          >
-            {alone === undefined ? null : (
-              <polygon
-                className="vitals__area"
-                points={`0,${CHART_HEIGHT} ${alone} ${CHART_WIDTH},${CHART_HEIGHT}`}
-              />
-            )}
-            {points.map((line, index) => (
-              <polyline
-                className="vitals__line"
-                data-series={index}
-                fill="none"
-                key={index}
-                points={line}
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
-          </svg>
+            label={props.label}
+            max={props.max}
+            rows={below === undefined ? CHART_ROWS : CHART_ROWS / 2}
+            values={values}
+          />
         ) : null}
       </div>
       <span className="vitals__axis">

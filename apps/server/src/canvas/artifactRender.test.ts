@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
 import {
+  cartPrototypeExampleBlock,
   chartExampleBlocks,
   heatmapExampleBlocks,
   loginSequenceBlock,
@@ -235,11 +236,57 @@ describe("drawing a preview of an artifact", () => {
         ?.map(Number) ?? [];
     const at = (offset = NaN, value = NaN) => offset + value * (scale ?? NaN);
 
-    // The card is 320 by 200 with a margin of 12.
+    // The card is 320 by 200 with a margin of 18.
     expect(at(0, height)).toBeGreaterThan(150);
-    expect(at(dy, y)).toBeGreaterThanOrEqual(12);
-    expect(at(dy, (y ?? NaN) + (height ?? NaN))).toBeLessThanOrEqual(188);
+    expect(at(dy, y)).toBeGreaterThanOrEqual(18);
+    expect(at(dy, (y ?? NaN) + (height ?? NaN))).toBeLessThanOrEqual(182);
     expect(Math.abs(at(dx, (x ?? NaN) + (width ?? NaN) / 2) - 160)).toBeLessThan(2);
+  });
+
+  it("draws every picture with one margin, one size of words and equally thin lines", () => {
+    const heading = (text: string) =>
+      decodeCanvasBlock({
+        blockId: "title",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "heading",
+        level: 2,
+        text,
+      });
+    const prose = (index: number) =>
+      decodeCanvasBlock({
+        blockId: `prose-${String(index)}`,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "A few words about the week.",
+      });
+    const sizeOf = (blocks: ReadonlyArray<CanvasBlock>) =>
+      drawnOn(renderArtifactThumbnail(definition(blocks))).words.find(
+        ({ said }) => said === "The week",
+      )?.size;
+    const note = [heading("The week"), prose(0)];
+    const report = [...note, prose(1), prose(2), prose(3), prose(4), prose(5), chart];
+    expect(sizeOf(note)).toBeGreaterThan(0);
+    expect(sizeOf(report)).toBe(sizeOf(note));
+    expect(sizeOf([heading("The week"), chart])).toBe(sizeOf(note));
+
+    const drawn = (markup: string) =>
+      [
+        ...markup.matchAll(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">(.*?)<\/g>/g),
+      ].flatMap(([, , dy, scale, body = ""]) =>
+        [...body.matchAll(/<rect[^>]* y="([\d.]+)"[^>]* height="([\d.]+)"/g)].map(
+          ([, y, height]) => Number(dy) + (Number(y) + Number(height)) * Number(scale),
+        ),
+      );
+    // Nothing runs past the margin at the foot: what does not fit is left out.
+    expect(Math.max(...drawn(renderArtifactThumbnail(definition(report))))).toBeLessThanOrEqual(
+      182.5,
+    );
+
+    // A phone's outline, grown the most, is as thin as it is at its own size.
+    const phone = renderArtifactThumbnail(definition([cartPrototypeExampleBlock()]));
+    const [, scale, stroke] =
+      /scale\(([\d.]+)\)"><rect[^>]* stroke-width="([\d.]+)"/.exec(phone)?.map(Number) ?? [];
+    expect((scale ?? 0) * (stroke ?? 0)).toBeCloseTo(0.8, 1);
   });
 
   it("leaves the title to the card and draws nothing for an artifact with nothing to draw", () => {

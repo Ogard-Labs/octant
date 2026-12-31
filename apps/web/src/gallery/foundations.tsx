@@ -45,7 +45,12 @@ const TYPE_ROLES: ReadonlyArray<{
 }> = [
   { className: "oct-title", element: "h1", sample: "A page about one thing" },
   { className: "oct-title oct-title--hero", element: "h1", sample: "What should we build?" },
-  { className: "oct-page-title", element: "h2", sample: "Destination or Settings page title" },
+  { className: "oct-page-title", element: "h2", sample: "A page's name in the window's bar" },
+  {
+    className: "oct-subject-title",
+    element: "h2",
+    sample: "What a reader shows: an issue, a Project",
+  },
   { className: "oct-section-label", element: "h2", sample: "Section label" },
   { className: "oct-row-label", element: "p", sample: "Row label and menu option" },
   {

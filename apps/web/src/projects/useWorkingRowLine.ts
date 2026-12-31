@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { CoordinatorProgressLine, ThreadLiveStep } from "@octant/contracts";
 import { resolveCoordinatorProgressText } from "@octant/domain/coordinator-progress-policy";
-import { useHostNetworkName } from "../platform";
+import { useHostShortName } from "../platform";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { useTranscriptDisplayMask } from "../transcript/displayMask";
 import type { SidebarThreadRowEnvironment } from "./SidebarThreadRowContent";
@@ -33,14 +33,14 @@ const NOT_WORKING: WorkingRowLine = {};
  * used when the Environment field is shown on sidebar thread rows.
  */
 export function useThreadRowEnvironment(projectId: unknown): SidebarThreadRowEnvironment {
-  const localName = useHostNetworkName();
+  const localName = useHostShortName();
   const server = useServerCodeProjects();
   const id = projectId === undefined ? undefined : String(projectId);
   const remoteHost =
     serverCodeProjectFor(server.projects, id)?.serverName ??
     serverCodeProjectFor(server.folderProjects, id)?.serverName;
   if (remoteHost !== undefined) return { label: remoteHost, kind: "remote" };
-  return { label: localName ?? "This computer", kind: "local" };
+  return { label: localName, kind: "local" };
 }
 
 /**

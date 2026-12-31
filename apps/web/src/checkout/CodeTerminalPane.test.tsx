@@ -29,11 +29,9 @@ describe("CodeTerminalPane", () => {
     expect(codeStyles).toContain(
       ".code-terminal-pane__context-menu {\n  display: block;\n  width: 100%;\n  height: 100%;",
     );
-    expect(codeStyles).toContain(
-      '.code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {\n  min-height: 0;',
-    );
+    expect(codeStyles).toContain(".code-terminal-pane > .terminal-output {\n  min-height: 0;");
     expect(codeStyles).not.toContain(
-      '.code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {\n  min-height: 0;\n  flex: 1;\n  padding: var(--oct-space-3)',
+      ".code-terminal-pane > .terminal-output {\n  min-height: 0;\n  flex: 1;\n  padding: var(--oct-space-3)",
     );
     expect(codeStyles).toContain("overflow: hidden;");
   });
@@ -41,9 +39,7 @@ describe("CodeTerminalPane", () => {
   it("gives the emulator a box its padding is not part of, so no line or row runs into it", () => {
     // The engine fits its columns and rows to the box's computed width and
     // height, which hold the padding when the box is sized to its border.
-    const box = codeStyles.match(
-      /\n\.code-terminal-pane > :is\(\[aria-label="Repository terminal"\][^{]*\{[^}]+\}/,
-    )?.[0];
+    const box = codeStyles.match(/\n\.code-terminal-pane > \.terminal-output \{[^}]+\}/)?.[0];
     expect(box).toContain("box-sizing: content-box;");
     expect(box).toContain("flex: 1;");
   });

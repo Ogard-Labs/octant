@@ -163,31 +163,31 @@ export function glassOffNote(
   navigatorLike: PlatformNavigator | undefined = globalThis.navigator,
 ): string {
   if (!hostPresent) {
-    return "Transparency is off because a browser window cannot be see-through.";
+    return "Glass is off because a browser window cannot be see-through.";
   }
   const apple = isApplePlatform(navigatorLike);
   const windows = !apple && isWindowsPlatform(navigatorLike);
   switch (refusal) {
     case "unsupported-platform":
-      return "Transparency is off because this system cannot make windows see-through.";
+      return "Glass is off because this system cannot make windows see-through.";
     case "reduced-transparency":
       return apple
-        ? "Transparency is off because macOS Reduce transparency is on."
+        ? "Glass is off because macOS Reduce transparency is on."
         : windows
-          ? "Transparency is off because Windows transparency effects are off."
-          : "Transparency is off because system reduced transparency is on.";
+          ? "Glass is off because Windows transparency effects are off."
+          : "Glass is off because system reduced transparency is on.";
     case "increased-contrast":
       return apple
-        ? "Transparency is off because macOS Increase contrast is on."
+        ? "Glass is off because macOS Increase contrast is on."
         : windows
-          ? "Transparency is off because Windows high contrast is on."
-          : "Transparency is off because system high contrast is on.";
+          ? "Glass is off because Windows high contrast is on."
+          : "Glass is off because system high contrast is on.";
     case "thermal-pressure":
       return apple
-        ? "Transparency is off because this Mac is under thermal pressure."
-        : "Transparency is off because this computer is under thermal pressure.";
+        ? "Glass is off because this Mac is under thermal pressure."
+        : "Glass is off because this computer is under thermal pressure.";
     case null:
-      return "Transparency is off because the desktop app has not applied it yet.";
+      return "Glass is off because the desktop app has not applied it yet.";
   }
 }
 

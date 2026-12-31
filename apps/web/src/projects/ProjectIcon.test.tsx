@@ -257,7 +257,7 @@ describe("Project icon", () => {
       await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(2));
       await act(async () => {});
 
-      // The other mode's list mounts its rows now: the first render has the image, never the letters.
+      // The other mode's list mounts its rows now: the first render has the image, never the landscape.
       view.rerender(tree(true));
       expect(view.queryByTestId("glyph")).toBeNull();
       expect(view.container.querySelector("img")?.getAttribute("src")).toBe("blob:prefetched");

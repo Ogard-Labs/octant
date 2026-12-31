@@ -90,7 +90,7 @@ export function AppearanceBackgroundPanel(props: {
         tiles: {
           padding: 12,
           borderBottomWidth: customImageUri === undefined ? 0 : StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         message: {
           color: colors.textSecondary,

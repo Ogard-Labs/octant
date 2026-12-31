@@ -262,7 +262,7 @@ describe("Review beside the active thread", () => {
     for (const name of ["Unified", "Side by side", "Ignore whitespace"])
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh review" })).toBeVisible();
-    expect(await screen.findByText(/2 files changed/)).toBeVisible();
+    expect(await screen.findByText(/^2 files$/)).toHaveTextContent("2 files changed");
     expect(screen.getByRole("button", { name: /Checkout changes only/ })).toBeInTheDocument();
   });
 

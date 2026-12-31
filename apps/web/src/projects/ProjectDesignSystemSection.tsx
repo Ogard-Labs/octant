@@ -420,7 +420,7 @@ function DesignSystemView(props: {
         )}
       </div>
       {reading.frontMatter === "invalid" ? (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           The header between the --- lines could not be read, so artifacts get no tokens.
         </OctantAlert>
       ) : null}

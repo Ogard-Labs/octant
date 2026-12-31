@@ -18,6 +18,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { GitPullRequest } from "../ui/icons";
 import { type BabysitClient, targetFor } from "./BulkBabysitDialog";
 import { useMergeConfirmationSkips } from "./mergeConfirmationSkips";
 import { NewTestSkipNotice } from "./NewTestSkipNotice";
@@ -168,7 +169,7 @@ function ReadyMerge({
     <>
       <OctantButton
         type="button"
-        variant="outline"
+        variant="secondary"
         aria-label={`Merge ${ref}`}
         disabled={done || busy}
         onClick={() => void review()}
@@ -268,7 +269,7 @@ export function RowWatchHandoff({
     <>
       <OctantButton
         type="button"
-        variant="outline"
+        variant="secondary"
         disabled={busy}
         aria-label={`Resume babysitting ${pullRequestRef(row)}`}
         onClick={() => void resume()}
@@ -307,6 +308,7 @@ type ReadyHandoff = { readonly row: CodeProjectPullRequestRow; readonly sha: str
 
 function ThreadHandoffLine({
   client,
+  headed,
   line,
   match,
   projectId,
@@ -316,6 +318,8 @@ function ThreadHandoffLine({
   onDismissLine,
 }: OfferActions & {
   readonly client: HandoffClient;
+  /** The card has a heading of its own above this line. */
+  readonly headed: boolean;
   readonly line: string;
   readonly match: ReadyHandoff | undefined;
   readonly threadId: ThreadId;
@@ -325,7 +329,7 @@ function ThreadHandoffLine({
   const [receipt, setReceipt] = useState(() => receipts?.get(line));
   if (receipt)
     return (
-      <li>
+      <li className="reply-card__row">
         <span role="status" title={line}>
           {receipt}
         </span>
@@ -336,12 +340,13 @@ function ThreadHandoffLine({
   if (offered !== undefined) {
     const target = { projectId, ...offered };
     return (
-      <li>
+      <li className={autoFix ? "pull-request-offers__ask" : "reply-card__row"}>
         {autoFix ? null : <span>{line} </span>}
         <Suspense fallback={null}>
           {autoFix ? (
             <AutoFixOffer
               client={client}
+              headed={headed}
               target={target}
               threadId={threadId}
               mayStartAutoFix={mayStartAutoFix}
@@ -355,11 +360,15 @@ function ThreadHandoffLine({
     );
   }
   if (!match)
-    return <li>{line.replace(` ${readyPullRequestNotice("")}`, " was ready to merge at ")}</li>;
+    return (
+      <li className="reply-card__row">
+        <span>{line.replace(` ${readyPullRequestNotice("")}`, " was ready to merge at ")}</span>
+      </li>
+    );
   const { row, sha } = match;
   const ref = pullRequestRef(row);
   return (
-    <li>
+    <li className="reply-card__row">
       <span title={line}>
         {ref} {readyPullRequestNotice(sha.slice(0, 12))}
       </span>{" "}
@@ -463,27 +472,36 @@ export function ThreadWatchHandoff({
       ? "Pull and merge request updates"
       : "Merge request updates"
     : "Pull request updates";
+  const lines = reason.slice(PULL_REQUEST_HANDOFF_HEADING.length).split("\n");
+  // A question comes after what happened, so its answers end the card. Alone,
+  // it is the card's heading.
+  const asks = lines.filter((line) => line.endsWith(AUTO_FIX_OFFER));
+  const told = lines.filter((line) => !line.endsWith(AUTO_FIX_OFFER));
+  const headed = told.length > 0;
   return (
-    <section aria-label={heading} className="pull-request-offers">
-      <p className="checkout-turn-files__title">{heading}</p>
+    <section aria-label={heading} className="reply-card pull-request-offers">
+      {headed ? (
+        <p className="reply-card__head">
+          <GitPullRequest aria-hidden="true" size={16} />
+          <strong className="reply-card__title">{heading}</strong>
+        </p>
+      ) : null}
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
-      <ul>
-        {reason
-          .slice(PULL_REQUEST_HANDOFF_HEADING.length)
-          .split("\n")
-          .map((line) => (
-            <ThreadHandoffLine
-              key={`${projectId}:${threadId}:${line}`}
-              line={line}
-              match={actions.get(line)}
-              client={client}
-              threadId={threadId}
-              receipts={receipts}
-              mayStartAutoFix={mayStartAutoFix}
-              onDismissLine={onDismissLine}
-              projectId={projectId}
-            />
-          ))}
+      <ul className="reply-card__rows">
+        {[...told, ...asks].map((line) => (
+          <ThreadHandoffLine
+            key={`${projectId}:${threadId}:${line}`}
+            line={line}
+            headed={headed}
+            match={actions.get(line)}
+            client={client}
+            threadId={threadId}
+            receipts={receipts}
+            mayStartAutoFix={mayStartAutoFix}
+            onDismissLine={onDismissLine}
+            projectId={projectId}
+          />
+        ))}
       </ul>
     </section>
   );

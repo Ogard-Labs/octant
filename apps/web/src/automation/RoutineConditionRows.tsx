@@ -212,7 +212,7 @@ export function RoutineConditionRows(props: {
         onClick={add}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         <Plus aria-hidden="true" size={16} />
         Add condition

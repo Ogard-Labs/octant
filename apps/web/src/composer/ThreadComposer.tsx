@@ -11,19 +11,23 @@ import { isQuietLine, noticeItemId, noticeRole } from "./noticeOrder";
 import { useFrozenBar } from "./frozenBarScope";
 import { ComposerSubagents } from "./ComposerSubagents";
 import { CardFootProvider, useCardFoot } from "./cardFoot";
+import { ComposerRestContext, ComposerRestMarks, useComposerRest } from "./composerRest";
 import { ComposerOutsideContentMark, useReportOutsideContentBusy } from "./OutsideContentNotice";
 import {
   Fragment,
   useCallback,
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type MouseEvent,
   type ReactNode,
   lazy,
   Suspense,
 } from "react";
+import { markHolds } from "../ui/holds";
 import { ArrowUp, Stop } from "../ui/icons";
 import {
   useComposerCompacting,
@@ -139,17 +143,17 @@ export interface ThreadComposerRow {
   /**
    * Controls that live in the plus menu (image generation, the computer a tool
    * works on, web research): each registers its action there and draws a mark
-   * in the strip only while it is on.
+   * in the row only while it is on.
    */
   readonly extras?: ReactNode;
-  /** The model and its reasoning level, in the strip. */
+  /** The model and its reasoning level, in the row. */
   readonly model?: ReactNode;
   /**
-   * What else a new thread can be made as (a coordinator), before the access
-   * level on a start screen's line. A thread's own composer never takes it.
+   * What else a new thread can be made as (a coordinator), at the end of a
+   * start screen's line. A thread's own composer never takes it.
    */
   readonly startOptions?: ReactNode;
-  /** The access level with its word: after the model, or on a start screen's line. */
+  /** The access level with its word, after the model. */
   readonly access?: ReactNode;
   /**
    * The microphone, just before Send: it writes into the prompt, so it stands
@@ -168,11 +172,13 @@ export interface ComposerPendingHandoff {
 
 /**
  * The one composer frame Chat, Work and Code share. It owns the anatomy: the
- * `.composer` frame, and inside it the notice pill and the box, which is one
- * line to write in (the plus, the message field, microphone, Send or Stop)
- * over a strip that says where the thread runs and how. On a start screen the
- * box keeps only what the message needs (the plus, the model, the microphone
- * and Send), and where and how the new thread runs is a quiet line under it.
+ * `.composer` frame, and inside it the notice pill and the box: the message at
+ * its full width over one row (the plus, the model, the access level, the
+ * microphone and Send or Stop). Where a thread runs is in its header and its
+ * Environment, so the box says it only for a thread this computer has no
+ * checkout of. A start screen has nothing else to say it, so there it is a
+ * quiet line under the box. In a pane of a split the person is not in, a
+ * thread's box is one line (`composerRest.tsx`).
  * Every capability (chips, typeaheads, pickers, notices) is passed in by the
  * surface and rendered only when given. State, wiring and the message control
  * itself stay with the surface: the component takes over markup, not behaviour.
@@ -181,7 +187,7 @@ export interface ThreadComposerProps {
   readonly presentation?: "follow-up";
   /** A watching device has no controls that change the thread. */
   readonly readOnly?: boolean;
-  /** Where a thread runs (its branch, its folder, its server), leading the strip. */
+  /** The server a thread runs on, beside the plus. A local thread has none. */
   readonly context?: ReactNode;
   /** The thread's info panel; its item in the + menu opens it. */
   readonly info?: ReactNode;
@@ -318,6 +324,12 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // A thread's note field and queue line join the card that waits above.
   const frameRef = useRef<HTMLElement>(null);
   const cardFoot = useCardFoot(frameRef, followUp && !props.held);
+  const rest = useContext(ComposerRestContext);
+  const { resting, onFocus, onBlur } = useComposerRest(
+    frameRef,
+    surfaceRef,
+    rest !== undefined && followUp && !props.held,
+  );
   // The offer to compact before the next message, once the thread's prompt
   // cache has probably expired. Only a thread's own composer makes it.
   const returnNotice = followUp ? returnCompactionNotice(returnCompaction) : undefined;
@@ -418,8 +430,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       dictation={dictation}
     />
   );
-  // A composer whose surface has nothing to say about where or how the thread
-  // runs (a subagent's) is the field alone.
+  // A composer whose surface has nothing to say about how the thread runs (a
+  // subagent's) is the field alone.
   const hasStrip =
     isStart ||
     (followUp && props.context !== undefined) ||
@@ -457,11 +469,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         <ComposerStashControls binding={props.stash} surface={surfaceRef} />
       )}
       {hasStrip ? (
-        <div
-          aria-label={isStart ? "Model and tools" : "Where and how the thread runs"}
-          className="composer-row"
-          role="group"
-        >
+        <div aria-label="How the thread runs" className="composer-row" role="group">
           <div className="composer-row__where">
             {!isStart && followUp ? props.context : null}
             {row.extras}
@@ -470,7 +478,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           </div>
           <div className="composer-row__how">
             {row.model}
-            {isStart ? null : row.access}
+            {row.access}
             {isStart ? null : (
               <Suspense fallback={null}>
                 <ComposerContextMeter />
@@ -483,17 +491,11 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     </>
   );
   const startLine = isStart ? (
-    <div
-      aria-label="Where and how the thread runs"
-      className="composer-row"
-      data-start="true"
-      role="group"
-    >
+    <div aria-label="Where the thread runs" className="composer-row" data-start="true" role="group">
       <div className="composer-row__where">{props.startContext}</div>
-      <div className="composer-row__how">
-        {row.startOptions}
-        {row.access}
-      </div>
+      {row.startOptions === undefined ? null : (
+        <div className="composer-row__how">{row.startOptions}</div>
+      )}
     </div>
   ) : null;
   const body = (
@@ -547,19 +549,26 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           </div>
         )}
         {held || props.queue === undefined ? null : (
-          <div className="composer-pills">{props.queue}</div>
+          <div className="composer-pills" ref={markHolds}>
+            {props.queue}
+          </div>
         )}
         {isStart ? null : noticePill}
         {held ? null : (
-          <div className="thread-composer__surface" ref={surfaceRef}>
+          <div
+            className="thread-composer__surface"
+            ref={surfaceRef}
+            {...(resting ? { onMouseDown: writeHere } : {})}
+          >
             {dropActive ? <ComposerThreadDropCue /> : null}
             {message}
+            {resting && rest !== undefined ? <ComposerRestMarks rest={rest} /> : null}
           </div>
         )}
         {held ? null : startLine}
         {isStart ? noticePill : null}
         {/* Keeps its place whether or not the thread is held, so the info
-            panel is never remounted. Its "Review required" stands in the strip
+            panel is never remounted. Its "Review required" stands in the row
             while there is one. */}
         {followUp ? (
           <ThreadInfoTriggerSlot value={held ? null : stripNotes}>
@@ -569,37 +578,27 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       </div>
     </>
   );
-  const frame =
-    props.ariaLabel === undefined ? (
-      <div
-        className={frameClassName}
-        ref={(element) => {
-          frameRef.current = element;
-        }}
-        {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
-        {...(dropActive ? { "data-drop-target": "true" } : {})}
-        {...(dropKey === undefined
-          ? {}
-          : { onFocusCapture: () => focusComposerThreadDrop(dropKey) })}
-      >
-        {held ? null : <ComposerSubagents />}
-        {body}
-      </div>
-    ) : (
-      <section
-        aria-label={props.ariaLabel}
-        className={frameClassName}
-        ref={frameRef}
-        {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
-        {...(dropActive ? { "data-drop-target": "true" } : {})}
-        {...(dropKey === undefined
-          ? {}
-          : { onFocusCapture: () => focusComposerThreadDrop(dropKey) })}
-      >
-        {held ? null : <ComposerSubagents />}
-        {body}
-      </section>
-    );
+  const Frame = props.ariaLabel === undefined ? "div" : "section";
+  const frame = (
+    <Frame
+      {...(props.ariaLabel === undefined ? {} : { "aria-label": props.ariaLabel })}
+      className={frameClassName}
+      ref={(element: HTMLElement | null) => {
+        frameRef.current = element;
+      }}
+      {...(dropKey === undefined ? {} : { "data-composer-thread-drop": dropKey })}
+      {...(dropActive ? { "data-drop-target": "true" } : {})}
+      {...(resting ? { "data-resting": "true" } : {})}
+      onBlurCapture={(event) => onBlur(event.relatedTarget)}
+      onFocusCapture={() => {
+        if (dropKey !== undefined) focusComposerThreadDrop(dropKey);
+        onFocus();
+      }}
+    >
+      {held ? null : <ComposerSubagents />}
+      {body}
+    </Frame>
+  );
   return (
     <ComposerNoticeSinkProvider set={publish}>
       <ComposerMenuActionProvider offered={!props.held}>
@@ -611,6 +610,15 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       </ComposerMenuActionProvider>
     </ComposerNoticeSinkProvider>
   );
+}
+
+/** A press anywhere on a resting box is a press on its prompt. */
+function writeHere(event: MouseEvent<HTMLElement>) {
+  if (event.button !== 0) return;
+  const prompt = event.currentTarget.querySelector<HTMLElement>(".composer-input");
+  if (prompt === null || (event.target instanceof Node && prompt.contains(event.target))) return;
+  event.preventDefault();
+  prompt.focus();
 }
 
 function ComposerThreadDropCue() {
@@ -670,23 +678,35 @@ function ComposerSendCell(props: {
     stopAction.onStop();
     return true;
   });
-  // Send leaves while a turn runs and the prompt is empty, and Stop takes its
-  // place. A person who pressed Send had the focus on it: the focus goes back
-  // to the prompt, where the next message is typed, and not to the page.
+  // Send leaves while a turn runs and the prompt is empty, and Stop leaves when
+  // the turn ends. A person who pressed either had the focus on it: the focus
+  // goes back to the prompt, where the next message is typed, and not to the page.
   const cellRef = useRef<HTMLDivElement>(null);
-  const sendHeldFocus = useRef(false);
+  const heldFocus = useRef<"send" | "stop" | undefined>(undefined);
   const sendGone =
     props.actions.kind === "send-or-stop" &&
     props.actions.sending &&
     props.actions.send.empty === true;
+  const stopGone = !(props.actions.kind === "send-or-stop" && props.actions.sending);
   useLayoutEffect(() => {
-    if (!sendGone || !sendHeldFocus.current) return;
-    sendHeldFocus.current = false;
+    const held = heldFocus.current;
+    if (!(held === "send" ? sendGone : held === "stop" && stopGone)) return;
+    heldFocus.current = undefined;
     cellRef.current
       ?.closest(".thread-composer__surface")
       ?.querySelector<HTMLElement>(".composer-input")
       ?.focus();
-  }, [sendGone]);
+  }, [sendGone, stopGone]);
+  const holdsFocus = (button: "send" | "stop") => ({
+    onFocus: () => {
+      heldFocus.current = button;
+    },
+    // A button that is disabled while its press is carried out loses the focus
+    // to the page. The person has not gone anywhere.
+    onBlur: (event: FocusEvent<HTMLButtonElement>) => {
+      if (!event.currentTarget.disabled) heldFocus.current = undefined;
+    },
+  });
   if (props.actions.kind === "send") {
     const { send } = props.actions;
     return (
@@ -731,6 +751,7 @@ function ComposerSendCell(props: {
         <OctantButton
           aria-label={stop.ariaLabel}
           disabled={stop.disabledReason !== undefined}
+          {...holdsFocus("stop")}
           onClick={stop.onStop}
           size="icon"
           type="button"
@@ -744,13 +765,8 @@ function ComposerSendCell(props: {
           aria-describedby={props.compactingNoteId}
           aria-label={send.ariaLabel}
           disabled={refused}
-          onBlur={() => {
-            sendHeldFocus.current = false;
-          }}
+          {...holdsFocus("send")}
           {...(send.onSend === undefined ? {} : { onClick: send.onSend })}
-          onFocus={() => {
-            sendHeldFocus.current = true;
-          }}
           size="icon"
           type="button"
           variant="default"

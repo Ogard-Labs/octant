@@ -66,7 +66,7 @@ describe("OctantAlert", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("draws a neutral alert's icon in the quiet ink, a warning's in the strong ink and never amber, and a failure's in red", () => {
+  it("draws a neutral alert's icon in the quiet ink, a warning's in the strong ink and never ember, and a failure's in red", () => {
     const system = readFileSync(join(process.cwd(), "src/styles/octant.css"), "utf8");
     const tone = (selector: string) =>
       new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\="]/g, "\\$&")} \\{([^}]*)\\}`).exec(

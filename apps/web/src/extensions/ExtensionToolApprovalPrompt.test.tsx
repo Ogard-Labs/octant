@@ -118,9 +118,9 @@ describe("ExtensionToolApprovalPrompt", () => {
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "ghost"],
+      ["Decline", "secondary"],
       ["Always allow for these recipients", "secondary"],
-      ["Allow once", "solid"],
+      ["Allow once", "ask"],
     ]);
     await user.click(
       within(card).getByRole("button", { name: "Always allow for these recipients" }),

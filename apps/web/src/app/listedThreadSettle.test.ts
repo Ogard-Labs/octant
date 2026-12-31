@@ -47,7 +47,7 @@ describe("Settle on a page that lists finished threads", () => {
   it("is offered on a thread at rest that this window's sidebar lists", () => {
     const settle = listedThreadSettle(
       unsent,
-      // A follow-up mark keeps the row's amber dot, and the sidebar settles it all the same.
+      // A follow-up mark keeps the row's ember dot, and the sidebar settles it all the same.
       [codeRow({ followUp: true })],
       [workRow({ activity: "unread" })],
     );

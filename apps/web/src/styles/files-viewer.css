@@ -2,43 +2,20 @@
    The Files dock is 320px wide, so every row spends its width the same
    way: one fixed indent step for files and folders alike, one row height,
    a name that keeps its start and its extension, and one trailing note.
-   Rows mirror the system's .tree-item states (soft hover wash, primary
-   ink) and the selected file takes the selection fill and hairline edge
-   the sidebar and dock tabs draw, so pointing and being there never share
-   one tint. The class stays off the .tree-item recipe because a row
-   carries a filter hint and an availability note the plain tree item has
-   no slot for. The head carries its own compact bar, which dock.css
-   refines onto the dock head's rail when the tool lives there. */
+   Rows take a soft hover wash, and the selected file takes the selection
+   fill the sidebar and dock tabs draw, so pointing and being there never
+   share one tint. */
 
-/* A name that keeps its start and its extension: the head yields to an
-   ellipsis, the tail never does. Shared by the tree and the Work list so
-   both Files tools truncate the same way. */
+/* A name that keeps its start and its extension, shared by the tree and the
+   Work list so both Files tools shorten the same way. It owns the leftover
+   width: the trailing notes that follow it are the secondary reading. */
 .file-name {
-  display: inline-flex;
-  min-width: 0;
-  align-items: baseline;
-  /* The name owns the leftover width: the trailing notes that follow it are
-     the secondary reading, and the head yields before they disappear. */
   flex: 1 1 auto;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* No floor of its own: a 4ch floor held "list" open to 35px and read
-   "list    .ts". The row's width keeps a name readable. */
-.file-name__head {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.file-name__tail {
-  flex: none;
 }
 
 .code-file-explorer {
   --oct-file-row-h: 28px;
-  --oct-tree-indent: var(--oct-space-3);
+  --oct-tree-indent: calc(var(--oct-space-1) * 3.5);
   --oct-file-inset: 8px;
   --oct-file-depth-max: 10;
   --oct-file-depth: 0;
@@ -55,54 +32,65 @@
   flex-direction: column;
 }
 
-/* The head stands on its own so the bottom panel, which has no right-dock
-   rail, keeps a padded bar and its hairline; dock.css refines it to the
-   dock head's rail when Files is the right dock's tool. The baseline matches
-   the other complete work surfaces that own a head (the delivery toolbar). */
+/* The filter is a row of the tree, as high as the line over the open file
+   beside it: its glass stands over the rows' marks and it has no box. */
 .code-file-explorer__head {
   display: flex;
   min-width: 0;
-  min-height: var(--oct-pane-header-h);
+  height: 36px;
+  flex: none;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding: 0 12px;
-  border-bottom: 1px solid var(--oct-border);
+  padding-inline: calc(var(--oct-space-2) + var(--oct-file-inset, 8px)) var(--oct-space-2);
 }
 
 .code-file-explorer__search {
-  position: relative;
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
   align-items: center;
+  gap: var(--oct-space-2);
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
 }
 
 .code-file-explorer__search > svg {
-  position: absolute;
-  z-index: 1;
-  left: 9px;
-  pointer-events: none;
+  flex: none;
 }
 
-/* The shared field (`oct-field`) at the toolbar's 28px and the rows' 13px,
-   as the Pull requests search: the field paints itself, so the neighbouring
-   tools' searches read as one. Its own Clear stands in the field, so the
-   platform's cancel mark is hidden: the two drew two crosses. */
 .code-file-explorer__search input {
   height: 28px;
-  padding: 0 28px 0 calc(var(--oct-space-8) - 2px);
+  min-width: 0;
+  flex: 1 1 auto;
+  background: transparent;
+  border: 0;
   font-size: var(--oct-text-detail);
 }
 
+/* Its own Clear stands beside it, so the platform's cancel mark is hidden: the
+   two drew two crosses. */
 .code-file-explorer__search input::-webkit-search-cancel-button {
   appearance: none;
 }
 
 .code-file-explorer__search-clear {
-  position: absolute;
-  right: 1px;
+  flex: none;
+}
+
+/* Refresh is for a folder that cannot be watched: it comes with the pointer or
+   the keyboard, and stays while it works and where nothing can point. */
+.code-file-explorer__refresh {
+  opacity: 0;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-color);
+}
+
+.code-file-explorer:hover .code-file-explorer__refresh,
+.code-file-explorer__refresh:is(:focus-visible, [data-busy="true"]) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .code-file-explorer__refresh {
+    opacity: 1;
+  }
 }
 
 .code-file-explorer__empty {
@@ -121,12 +109,12 @@
   line-height: var(--oct-leading-snug);
 }
 
-/* An extra folder sits under the checkout's tree, set off by a hairline and
-   named by its last component. */
+/* An extra folder sits under the checkout's tree, set off by room and named by
+   its last component. */
 .code-file-explorer-panel__folder {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--octant-border-subtle);
+  margin-top: var(--oct-space-3);
 }
 
 .code-file-explorer-panel__folder-name {
@@ -158,7 +146,7 @@
   min-width: 0;
   min-height: var(--oct-file-row-h);
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   padding-block: 2px;
   padding-inline-end: var(--oct-space-2);
   /* One step per level, capped where a name would otherwise have nothing
@@ -181,15 +169,20 @@
   color: var(--oct-muted);
 }
 
-/* One 16px lead per row: a folder's chevron or a file's glyph. Names at one
-   level share one left edge; a file row kept a chevron's slot before its
-   glyph and its name stood 20px right of its sibling folders'. */
+/* One 16px lead per row: a folder, open or closed and solid, or a file's own
+   glyph in the same quiet ink. Names at one level share one left edge, and
+   what tells a row apart is its shape, never a colour. */
 .code-file-explorer__lead {
   display: inline-flex;
   flex: 0 0 16px;
   align-items: center;
   justify-content: center;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
+}
+
+.code-file-explorer__folder {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .code-file-explorer__entry:hover,
@@ -201,11 +194,17 @@
   background: var(--oct-wash-pressed);
 }
 
-/* The file the editor is showing takes the selection fill and the hairline
-   edge the sidebar and dock tabs draw. */
+/* A file the last commit knows otherwise reads in the strong ink, pointed at
+   or not. */
+.code-file-explorer__entry[data-changed="true"] {
+  color: var(--oct-fg-strong);
+}
+
+/* The file the editor is showing takes the selection fill the sidebar and the
+   dock's tabs draw. */
 .code-file-explorer__entry--file[aria-selected="true"] {
   background: var(--oct-selection);
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
 }
 
 /* The folder that tells a row apart: a filtered match is flat, and two
@@ -238,38 +237,12 @@
   white-space: nowrap;
 }
 
-/* Source and config glyphs keep the muted ink, which is all of them under Mono
-   and Increased contrast; the Colour style gives each kind its hue at the end
-   of this file. */
-.code-file-explorer__lead
-  > svg:is(
-    [data-file-kind="code"],
-    [data-file-kind="typescript"],
-    [data-file-kind="javascript"],
-    [data-file-kind="data"],
-    [data-file-kind="style"],
-    [data-file-kind="shell"],
-    [data-file-kind="package"],
-    [data-file-kind="git"]
-  ) {
-  color: var(--oct-muted);
-}
-
 /* A change mark ends the row in one column. The name runs up to it, kept off
-   by the row's 4px gap alone (an 8px pad of its own cut "check-notes.txt"). */
+   by the row's gap alone: a pad of its own cut "check-notes.txt". */
 .code-file-explorer__mark {
   flex: none;
   margin-inline-start: auto;
   font-size: var(--oct-text-xs);
-}
-
-.code-file-explorer__chevron {
-  color: var(--oct-muted);
-  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
-}
-
-.code-file-explorer__entry--directory[aria-expanded="true"] .code-file-explorer__chevron {
-  transform: rotate(90deg);
 }
 
 .code-file-explorer__entry--file,
@@ -344,13 +317,6 @@
   list-style: none;
 }
 
-/* The hairline belongs to the list item, not the row inside it: an openable
-   row is a button and an inert row is the item itself, and both must draw
-   the same line at the same place. */
-.work-files-panel__list > li + li {
-  border-top: 1px solid var(--oct-hairline);
-}
-
 /* One row height for folders and files. A long name stays on one line and
    yields to an ellipsis, so the size column never steps down the list. */
 .work-files-panel__row {
@@ -392,21 +358,6 @@
   background: var(--oct-wash-pressed);
 }
 
-/* Size and clip only: the panel already carries the elevation, so the tree
-   inside it draws no border or fill of its own. */
-.environment-group .code-file-explorer {
-  max-height: 46vh;
-  overflow: hidden;
-}
-
-.environment-group .code-file-explorer__search {
-  padding: 8px;
-}
-
-.environment-group .code-file-explorer__tree {
-  overflow-y: auto;
-}
-
 /* The Files tool in a Code thread: the open files are the pane bar's tabs, the
    editor fills the pane and the tree is a column at the right with its
    filter on top. The container is sized by the dock, so the editor has its
@@ -430,11 +381,6 @@
 }
 
 /* Why a cited file did not open, above the editor until another file does. */
-.code-files-viewer__notice {
-  flex: none;
-  margin: var(--oct-space-2) var(--oct-space-3) 0;
-}
-
 .code-files-viewer__main {
   display: flex;
   min-width: 0;
@@ -447,11 +393,11 @@
    same row itself: the pane header's height, no fill, its hairline inside. */
 .code-files-viewer__strip {
   display: flex;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2) 0 0;
+  padding: 0 var(--oct-space-2);
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 
@@ -459,6 +405,7 @@
    only the scrolling run of tabs. */
 .code-files-viewer__strip > .panel-tabs {
   min-width: 0;
+  height: 100%;
   flex: 1 1 auto;
   background: transparent;
   box-shadow: none;
@@ -469,8 +416,10 @@
   flex: 1 1 auto;
 }
 
-.code-files-viewer__tree-toggle {
-  flex: none;
+/* The tree's toggle, drawn on as the same one is in a pane's bar. */
+.code-files-viewer__strip > [aria-pressed="true"] {
+  color: var(--oct-fg);
+  background: var(--oct-fill-2);
 }
 
 /* What cannot be opened says so in the middle of this place, not of the panel. */
@@ -493,7 +442,6 @@
   display: flex;
   min-height: 0;
   flex: 1 1 0;
-  /* The panes' one empty pattern: the mark over its line. */
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -503,13 +451,6 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   text-align: center;
-}
-
-/* The mark, a title and one muted line, as every tool's empty state draws
-   them: the sentence alone was the one empty state with no title. */
-.code-files-viewer__empty > svg {
-  margin-bottom: var(--oct-space-2);
-  color: var(--oct-muted);
 }
 
 .code-files-viewer__empty > strong {
@@ -556,12 +497,6 @@
   overflow: auto;
 }
 
-/* The tree column: 28px rows hung from the pane's 12px inset, under a 32px
-   filter row on the same inset. */
-.code-files-viewer__tree .code-file-explorer {
-  --oct-file-inset: 4px;
-}
-
 /* Too narrow for both (under 480px): the tree and the editor take turns. With
    the tree open it fills the pane, and choosing a file closes it. The rule
    used to restyle the query container itself, which a container query cannot
@@ -589,30 +524,79 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The Files tree's glyphs take a hue by file kind, each hue paired with the
-   kind's own glyph, so colour never carries the kind alone. Under Mono, and so
-   under Increased contrast, they keep the muted ink. They load with the tree,
-   not with the Colour style's rules in colour.css, which every window loads. */
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="typescript"],
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="document"] {
-  color: var(--octant-palette-blue, currentColor);
+/* The line over an open file: where it is, then its controls at the end. It is
+   a container of its own, so what gives way follows the room the file has. */
+.file-head {
+  container: file-head / inline-size;
+  display: flex;
+  min-width: 0;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-surface-gutter) var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  white-space: nowrap;
 }
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="javascript"] {
-  color: var(--octant-palette-yellow, currentColor);
+
+.file-head__path,
+.file-head__note {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
 }
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="data"],
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="git"] {
-  color: var(--octant-palette-orange, currentColor);
+
+.file-head__note {
+  text-overflow: ellipsis;
 }
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="style"] {
-  color: var(--octant-palette-purple, currentColor);
+
+.file-head__note:not(:first-child)::before {
+  content: "·";
+  margin-inline-end: var(--oct-space-2);
 }
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="image"] {
-  color: var(--octant-palette-pink, currentColor);
+
+.file-head__controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
 }
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="shell"] {
-  color: var(--octant-palette-green, currentColor);
+
+.file-head__controls > .code-diff-pane__file-counts {
+  margin-inline-end: var(--oct-space-1);
+  font-size: var(--oct-type-meta);
 }
-:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="package"] {
-  color: var(--octant-palette-red, currentColor);
+
+/* A narrow file keeps its controls whole: the counts go first, then Review,
+   which File actions holds as well. */
+@container file-head (max-width: 299px) {
+  .file-head__controls > .code-diff-pane__file-counts {
+    display: none;
+  }
+}
+
+@container file-head (max-width: 239px) {
+  .file-head__review {
+    display: none;
+  }
+}
+
+/* The lines the last commit does not have, a run of dots between their numbers
+   and the code. */
+.code-changed-line::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--oct-space-1);
+  width: 2px;
+  background: repeating-linear-gradient(var(--oct-success-fg) 0 2px, transparent 2px 4px);
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  .code-changed-line::before {
+    background: repeating-linear-gradient(CanvasText 0 2px, transparent 2px 4px);
+  }
 }

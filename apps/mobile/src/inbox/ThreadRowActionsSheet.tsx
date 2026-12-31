@@ -73,7 +73,8 @@ export function ThreadRowActionsSheet(props: {
       borderRadius: radii.sm,
       fontSize: typography.body.fontSize,
       color: colors.textPrimary,
-      borderColor: colors.hairlineStrong,
+      borderColor: colors.edge,
+      backgroundColor: colors.instrumentWell,
     },
   });
   const offers = threadRowActions(props.row, new Date(), { watchOnly });

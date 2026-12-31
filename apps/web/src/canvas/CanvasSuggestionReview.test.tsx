@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { CanvasDefinition } from "@octant/contracts/canvas";
 import type { CanvasSuggestionView } from "@octant/contracts/canvas-suggestion";
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -242,8 +240,8 @@ describe("canvas suggestion review", () => {
     const changes = screen.getAllByTestId("canvas-suggestion-change");
     expect(changes).toHaveLength(5);
     expect(changes[0]).toHaveAttribute("data-decision", "rejected");
-    expect(within(changes[0] as HTMLElement).getByText("Rejected")).toBeInTheDocument();
-    // The answer given is the marked one; the other steps back beside it.
+    // The answer given is the marked one and says it once; the other steps back beside it.
+    expect(within(changes[0] as HTMLElement).queryByText("Rejected")).toBeNull();
     const given = within(changes[0] as HTMLElement).getByRole("button", { name: /^Reject: / });
     const other = within(changes[0] as HTMLElement).getByRole("button", { name: /^Accept: / });
     expect(given).toHaveAttribute("aria-pressed", "true");
@@ -273,54 +271,39 @@ describe("canvas suggestion review", () => {
   });
 
   it("says how many changes lie below the list, also when the cut falls between two", () => {
-    // The list's own rules, with a colour jsdom can read in place of the token.
-    const rules = readFileSync(resolve(process.cwd(), "src/styles/canvas.css"), "utf8").match(
-      /\n\.canvas-suggestion-review__body[^{]*\{[^}]*\}/gu,
+    const { container } = render(
+      <CanvasSuggestionReview
+        base={base}
+        busy={false}
+        onClose={() => undefined}
+        onDecide={() => undefined}
+        suggestion={view()}
+      />,
     );
-    const sheet = document.createElement("style");
-    sheet.textContent = (rules ?? []).join("").replace("var(--oct-hairline)", "rgb(1, 2, 3)");
-    document.head.append(sheet);
-    try {
-      const { container } = render(
-        <CanvasSuggestionReview
-          base={base}
-          busy={false}
-          onClose={() => undefined}
-          onDecide={() => undefined}
-          suggestion={view()}
-        />,
-      );
-      const list = container.querySelector(".canvas-suggestion-review__body") as HTMLElement;
-      const line = () => getComputedStyle(list).borderBottomColor;
-      // jsdom lays nothing out: five changes of 100px, 12px apart, in a list of `height`.
-      const show = (height: number, scrollTop: number) => {
-        Object.defineProperties(list, {
-          clientHeight: { configurable: true, value: height },
-          scrollHeight: { configurable: true, value: 548 },
-          scrollTop: { configurable: true, value: scrollTop },
-        });
-        vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, height));
-        list.querySelectorAll(".canvas-suggestion-review__head").forEach((row, index) => {
-          const top = index * 112 - scrollTop;
-          vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 500, 30));
-        });
-        fireEvent.scroll(list);
-      };
+    const list = container.querySelector(".canvas-suggestion-review__body") as HTMLElement;
+    // jsdom lays nothing out: five changes of 100px, 12px apart, in a list of `height`.
+    const show = (height: number, scrollTop: number) => {
+      Object.defineProperties(list, {
+        clientHeight: { configurable: true, value: height },
+        scrollHeight: { configurable: true, value: 548 },
+        scrollTop: { configurable: true, value: scrollTop },
+      });
+      vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, height));
+      list.querySelectorAll(".canvas-suggestion-review__head").forEach((row, index) => {
+        const top = index * 112 - scrollTop;
+        vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 500, 30));
+      });
+      fireEvent.scroll(list);
+    };
 
-      show(440, 0);
-      expect(screen.getByText("1 more change below")).not.toHaveClass("invisible");
-      expect(line()).toBe("rgb(1, 2, 3)");
-      show(330, 0);
-      expect(screen.getByText("2 more changes below")).not.toHaveClass("invisible");
+    show(440, 0);
+    expect(screen.getByText("1 more change below")).not.toHaveClass("invisible");
+    show(330, 0);
+    expect(screen.getByText("2 more changes below")).not.toHaveClass("invisible");
 
-      // At the end the words and the line are gone, and their room is kept.
-      show(440, 108);
-      expect(screen.getByText("1 more change below")).toHaveClass("invisible");
-      expect(line()).not.toBe("rgb(1, 2, 3)");
-      expect(getComputedStyle(list).borderBottomWidth).toBe("1px");
-    } finally {
-      sheet.remove();
-    }
+    // At the end the words are gone, and their room is kept.
+    show(440, 108);
+    expect(screen.getByText("1 more change below")).toHaveClass("invisible");
   });
 
   it("offers only Reject all when the Canvas moved on from the suggestion's head", async () => {

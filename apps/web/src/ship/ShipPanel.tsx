@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { InfoTip, PaneBar } from "../shell/PaneBar";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 
@@ -335,9 +336,15 @@ export function ShipPanel(props: ShipPanelProps) {
       {lastBuild === undefined ? null : (
         <div className="ship-panel__build">
           <p className="ship-panel__meta-line">
-            {`Watched build ${lastBuild.producedByRunId} at ${lastBuild.revision.slice(0, 12)}`}
+            {`Watched the build of ${lastBuild.revision.slice(0, 12)}`}
           </p>
-          <p className="ship-panel__plan-digest">{lastBuild.artifactDigest}</p>
+          <ShipDetails
+            facts={[
+              ["Commit", lastBuild.revision],
+              ["Built files", lastBuild.artifactDigest],
+              ["Build run", lastBuild.producedByRunId],
+            ]}
+          />
         </div>
       )}
 
@@ -346,13 +353,18 @@ export function ShipPanel(props: ShipPanelProps) {
           <p className="ship-panel__plan-line">
             {`Deliver ${plan.revision.slice(0, 12)} to ${plan.destination.remoteName}/${plan.destination.branch}`}
           </p>
-          <p className="ship-panel__plan-line ship-panel__plan-digest">{plan.revision}</p>
-          <p className="ship-panel__plan-line ship-panel__plan-digest">{plan.artifactDigest}</p>
-          <p className="ship-panel__meta-line">{`Build run ${plan.producedByRunId}`}</p>
           <p className="ship-panel__note">
             This makes the change visible to people outside this computer, and no checkpoint here
             undoes that.
           </p>
+          {/* What is approved is in view, whole, and never behind a press. */}
+          <ShipFacts
+            facts={[
+              ["Commit", plan.revision],
+              ["Built files", plan.artifactDigest],
+              ["Build run", plan.producedByRunId],
+            ]}
+          />
           <div className="ship-panel__actions">
             <OctantButton
               disabled={busy}
@@ -381,7 +393,12 @@ export function ShipPanel(props: ShipPanelProps) {
               ? `Published ${lastReceipt.revision.slice(0, 12)} to ${lastReceipt.destination.remoteName}/${lastReceipt.destination.branch}`
               : `${lastReceipt.outcome === "refused" ? "Refused" : "Failed"}: ${lastReceipt.detail ?? "Delivery did not complete."}`}
           </p>
-          <p className="ship-panel__plan-digest">{lastReceipt.artifactDigest}</p>
+          <ShipDetails
+            facts={[
+              ["Commit", lastReceipt.revision],
+              ["Built files", lastReceipt.artifactDigest],
+            ]}
+          />
         </div>
       )}
 
@@ -453,5 +470,34 @@ export function ShipPanel(props: ShipPanelProps) {
         </p>
       )}
     </section>
+  );
+}
+
+type ShipFactList = ReadonlyArray<readonly [name: string, value: string]>;
+
+/** The full names behind a delivery's short line, for a person who checks them. */
+function ShipFacts(props: { readonly facts: ShipFactList }) {
+  return (
+    <dl className="ship-panel__facts">
+      {props.facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The same, folded, where nothing waits for an answer. */
+function ShipDetails(props: { readonly facts: ShipFactList }) {
+  return (
+    <OctantCollapsible
+      className="ship-panel__details"
+      summary="Details"
+      summaryClassName="ship-panel__details-summary"
+    >
+      <ShipFacts facts={props.facts} />
+    </OctantCollapsible>
   );
 }

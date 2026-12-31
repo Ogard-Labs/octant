@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { createContext, use, useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
+import { pageGround } from "../theme/pageGround";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { ArrowLeft, RefreshCw } from "../ui/icons";
@@ -22,9 +24,23 @@ export interface SurfaceProps {
    * dark bar across the page.
    */
   readonly header?: ReactNode;
+  /**
+   * One line that is true of the whole page, such as which Projects its numbers
+   * cover. It stays in view under what scrolls.
+   */
+  readonly foot?: ReactNode;
   readonly bodyRef?: Ref<HTMLDivElement>;
   readonly children: ReactNode;
 }
+
+/** Where the page's bar holds its search and filters; null until the bar is drawn. */
+const SurfaceToolsPlace = createContext<
+  | {
+      readonly place: HTMLElement | null;
+      readonly setPlace: (place: HTMLElement | null) => void;
+    }
+  | undefined
+>(undefined);
 
 /**
  * The one page shell for lists, boards, readers, and preference pages. It
@@ -43,15 +59,57 @@ export function Surface(props: SurfaceProps) {
       {props.header === undefined ? (
         <div className="surface__inner">{props.children}</div>
       ) : (
-        <>
+        <SurfaceToolsFrame>
           <SurfaceHead>{props.header}</SurfaceHead>
           <div className="surface__body" ref={props.bodyRef}>
-            <div className="surface__inner">{props.children}</div>
+            <div className="surface__inner" ref={pageGround}>
+              {props.children}
+            </div>
           </div>
-        </>
+        </SurfaceToolsFrame>
       )}
+      {props.foot === undefined ? null : <div className="surface__foot oct-meta">{props.foot}</div>}
     </Landmark>
   );
+}
+
+/**
+ * Lets the page inside it put its search and filters in its bar. `Surface` has
+ * one already; a page that lays out its own columns under a `SurfaceHead`
+ * stands in one of these.
+ */
+export function SurfaceToolsFrame(props: { readonly children: ReactNode }) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  const value = useMemo(() => ({ place, setPlace }), [place]);
+  return <SurfaceToolsPlace value={value}>{props.children}</SurfaceToolsPlace>;
+}
+
+/**
+ * A page's search, filters and view switch. They stand in the page's bar beside
+ * its title, wherever in the page the code that owns them is; in a narrow pane
+ * they take a line of their own under it. On a page with no bar they are a
+ * strip where they are drawn.
+ */
+export function SurfaceTools(props: {
+  /** Names the group: "Board controls". */
+  readonly label: string;
+  /** One button or picker and nothing else: it keeps the title's line in a narrow pane too. */
+  readonly single?: boolean;
+  readonly children: ReactNode;
+}) {
+  const bar = use(SurfaceToolsPlace);
+  const tools = (
+    <div
+      aria-label={props.label}
+      className="surface-tools"
+      data-single={props.single === true ? "true" : undefined}
+      role="group"
+    >
+      {props.children}
+    </div>
+  );
+  if (bar === undefined) return tools;
+  return bar.place === null ? null : createPortal(tools, bar.place);
 }
 
 /** The row a page's header stands in, for a page that lays out its own columns under it. */
@@ -106,12 +164,13 @@ export interface SurfaceHeaderProps {
 }
 
 /**
- * The page's toolbar: one row, at the size of the Settings page title, so a
- * destination opens on its content rather than on a heading about it. It reads
- * in one order on every page: the title, its line of state, what the page
- * shows, how fresh that is with Refresh, then the page's actions.
+ * The page's bar, in the window's own top row, so a destination opens on its
+ * content rather than on a heading about it. It reads in one order on every
+ * page: the title, its line of state, what the page shows, its search and
+ * filters (`SurfaceTools`), how fresh it is with Refresh, then its actions.
  */
 export function SurfaceHeader(props: SurfaceHeaderProps) {
+  const bar = use(SurfaceToolsPlace);
   return (
     <header className="surface-header">
       {props.onBack === undefined ? null : (
@@ -139,6 +198,7 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
           <div className="surface-header__scope">{props.scope}</div>
         )}
       </div>
+      {bar === undefined ? null : <div className="surface-header__tools" ref={bar.setPlace} />}
       {props.actions === undefined && props.refresh === undefined ? null : (
         <div className="surface-header__actions">
           {props.refresh === undefined ? null : <HeaderRefresh {...props.refresh} />}
@@ -149,27 +209,32 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
   );
 }
 
+/**
+ * Refresh, whose tooltip says how old the page is. The bar says it in words only
+ * when the last read failed, since the rows on screen are then older than a
+ * person would think.
+ */
 function HeaderRefresh(props: SurfaceRefresh) {
   const now = useMinuteTick();
   const { busy = false, failed = false, onRefresh, updatedAt } = props;
   const at = updatedAt === undefined ? undefined : new Date(updatedAt);
+  const age =
+    at === undefined ? undefined : `Updated ${relativeTimeLabel(at.toISOString(), now.getTime())}`;
   return (
     <>
-      <span
-        className="oct-meta surface-header__freshness"
-        data-failed={failed ? "" : undefined}
-        role="status"
-      >
-        {busy && (failed || at === undefined) ? (
+      <span className="oct-meta surface-header__freshness" role="status">
+        {!failed ? null : busy ? (
           "Checking…"
         ) : (
           <>
-            {failed ? "Couldn't refresh" : null}
-            {failed && at !== undefined ? " · " : null}
+            Couldn't refresh
             {at === undefined ? null : (
-              <time dateTime={at.toISOString()} title={absoluteTimeFormatter.format(at)}>
-                {`Updated ${relativeTimeLabel(at.toISOString(), now.getTime())}`}
-              </time>
+              <>
+                {" · "}
+                <time dateTime={at.toISOString()} title={absoluteTimeFormatter.format(at)}>
+                  {age}
+                </time>
+              </>
             )}
           </>
         )}
@@ -184,6 +249,7 @@ function HeaderRefresh(props: SurfaceRefresh) {
           onClick={() => {
             if (!busy) onRefresh();
           }}
+          title={age === undefined ? props.label : `${props.label} · ${age}`}
           type="button"
         >
           {busy ? <OctantSpinner /> : <RefreshCw aria-hidden="true" size={16} />}

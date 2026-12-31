@@ -63,6 +63,32 @@ function ownClasses(compound: string): ReadonlyArray<string> {
   return own.match(/\.[A-Za-z0-9_-]+/g) ?? [];
 }
 
+describe("the lines inside a page and Settings", () => {
+  const sheet = (name: string) => read(`styles/${name}`).replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("are clear at rest and come back with more contrast", () => {
+    const tokens = sheet("octant-bridge.css");
+    expect(tokens).toMatch(/:root[^{]*\{[^}]*--oct-part-line: transparent;/);
+    expect(tokens).toMatch(
+      /html\[data-octant-increased-contrast="true"\] \{\s*--oct-part-line: var\(--octant-border-strong\);/,
+    );
+  });
+
+  it("come back in forced colours where they are painted as gradients, which those drop", () => {
+    const settings = sheet("settings.css");
+    expect(settings).toMatch(/linear-gradient\([^;]*--oct-part-line/);
+    const forced = settings.slice(settings.lastIndexOf("@media (forced-colors: active)"));
+    expect(forced).toContain(".setrow");
+    expect(forced).toMatch(/border-top: 1px solid;/);
+  });
+
+  it("part no lanes, days or panes with a hairline of their own", () => {
+    for (const name of ["board.css", "list-reader.css", "review.css", "agents-center.css"]) {
+      expect(sheet(name)).not.toMatch(/border(?:-[a-z-]+)?: 1px solid var\(--oct-hairline\)/);
+    }
+  });
+});
+
 describe("surface language", () => {
   it("loads the faces the typeface settings offer", () => {
     expect(read("styles.css")).toContain('@import "@fontsource-variable/geist/index.css";');
@@ -75,6 +101,7 @@ describe("surface language", () => {
       ".oct-title {",
       ".oct-title--hero {",
       ".oct-page-title {",
+      ".oct-subject-title {",
       ".oct-section-label {",
       ".oct-nav-name {",
       ".oct-nav-group {",
@@ -93,7 +120,7 @@ describe("surface language", () => {
     }
   });
 
-  it("draws the Artifacts and Automations lists as the one page table", () => {
+  it("draws the Automations list as the one page table", () => {
     expect(read("styles/surface-table.css")).toContain("var(--surface-table-columns)");
     // The table loads with the pages that draw it, not with the window.
     expect(read("styles/surface.css")).not.toContain(".surface-table");
@@ -102,11 +129,6 @@ describe("surface language", () => {
     // hand-drawn copies had three row heights and two label sizes, so a page's
     // own head, row and open button may place themselves and nothing more.
     const pages = [
-      {
-        markup: "artifacts/ArtifactTableRow.tsx",
-        sheet: "styles/artifacts.css",
-        own: [".artifact-table__head", ".artifact-table-row", ".artifact-table-row__open"],
-      },
       {
         markup: "automation/AutomationCenter.tsx",
         sheet: "styles/automation.css",
@@ -141,7 +163,10 @@ describe("surface language", () => {
 
   it("draws every page's title from the one title role, with no size, weight or tracking of its own", () => {
     expect(read("surface/SurfaceHeader.tsx")).toContain('className="oct-page-title"');
-    expect(read("shell/SettingsView.tsx")).toMatch(/<h1\s+className="oct-page-title"/);
+    // Settings' name is only heard where the page's first part has the same one.
+    expect(read("shell/SettingsView.tsx")).toContain(
+      'className={namedByParts ? "sr-only" : "oct-page-title"}',
+    );
     // A page may place its title; the role and the page shell alone say how it reads.
     const shell = ":is(.surface, .pr-page) .surface-header .oct-page-title";
     const restyled: string[] = [];

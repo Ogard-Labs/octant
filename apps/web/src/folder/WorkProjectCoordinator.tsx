@@ -32,6 +32,7 @@ import {
 } from "./workCoordinatorApproval";
 import { readWorkCoordinatorAttempt } from "./workCoordinatorProposalAttempt";
 import { workCoordinatorWorkerRows } from "./workCoordinatorWorkerPanel";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const COORDINATOR_RULE =
   "One thread may coordinate sibling workers in this Project. Below Full access, every proposed worker waits for your approval.";
@@ -321,7 +322,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
                       : ""}{" "}
                     ·{" "}
                     <time dateTime={entry.proposal.proposedAt}>
-                      {new Date(entry.proposal.proposedAt).toLocaleString()}
+                      {absoluteTimeFormatter.format(entry.proposal.proposedAt)}
                     </time>
                   </p>
                   <p className="code-project-planner__intent">{entry.proposal.intent}</p>

@@ -1,116 +1,114 @@
-/* The Workflows page inside the Automation Center: a toolbar, then the runs
-   beside their detail, or the workflow files. Tokens only, and sizes in rem,
-   so the page scales with the interface size. */
+/* The Workflows page inside the Automation Center: the runs beside the open
+   one, or the workflow files. Its tabs, search, filter and Project stand in the
+   page's bar. */
 
-.workflows {
+.workflows,
+.workflows__tabs,
+.workflows__panel {
   display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
   min-width: 0;
-}
-
-/* The tabs, and on the same row what narrows the list under them. */
-.workflows__toolbar,
-.workflows__tools,
-.workflows__narrowing {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-}
-
-/* Search and Filter never part. */
-.workflows__narrowing {
-  flex-wrap: nowrap;
-}
-
-.workflows__toolbar {
-  justify-content: space-between;
-  column-gap: var(--oct-space-4);
-}
-
-.workflows__tools {
-  flex: 0 1 auto;
-  justify-content: flex-end;
-}
-
-.workflows__search {
-  flex: 0 1 16rem;
-}
-
-/* With nothing to list, the page says what a workflow is and offers ways in. */
-.workflows__start {
-  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--oct-space-6);
-}
-
-/* Runs and Definitions are the page's tabs, drawn like the Inbox's, so the
-   header's Automations and Workflows switch is the one segmented control. */
-.workflows__tabs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-
-.workflows__tabs > .workflows__toolbar {
-  padding-bottom: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.workflows__toolbar [role="tab"] {
-  min-height: 30px;
-  height: auto;
-  padding-block: var(--oct-space-1);
-  font-size: var(--octant-ui-font-size);
 }
 
 .workflows__panel {
   margin-top: 0;
 }
 
-.workflows__toolbar [data-slot="select-trigger"] {
-  width: auto;
-  min-width: 9rem;
-  max-width: 14rem;
+.workflows__panel[hidden] {
+  display: none;
 }
 
-.workflows__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  min-height: 0;
+/* The tabs follow the page's name; what narrows the list follows them. */
+.surface-tools > .workflows__sections {
+  flex: none;
+  margin-inline: var(--oct-space-2) auto;
 }
 
-.workflows__body[data-detail-open="true"] {
-  grid-template-columns: minmax(16rem, 0.8fr) minmax(0, 1fr);
-  column-gap: var(--oct-space-6);
+.surface-header__tools:has(> .surface-tools > .workflows__sections) {
+  flex: 1 1 auto;
 }
 
-/* The open run stands beside the list behind one plain line, as an open
-   automation does. */
-.workflows__body[data-detail-open="true"]:not([data-narrow="true"]) > .workflows__detail-pane {
-  padding-inline-start: var(--oct-space-6);
-  border-inline-start: 1px solid var(--oct-hairline);
+/* This bar holds more than any other, so it takes its second line earlier: the
+   tabs' first word stands under the page's name with a row's room between, and
+   the switch keeps the first line's end. */
+@container surface-head (width < 1040px) {
+  .surface-header__tools:has(> .surface-tools > .workflows__sections) {
+    order: 1;
+    flex: 1 0 100%;
+    padding-block-start: var(--oct-space-1);
+  }
+
+  .surface-tools > .workflows__sections {
+    margin-inline-start: calc(-1 * var(--oct-space-2));
+  }
 }
 
-.workflows__body[data-narrow="true"] {
-  grid-template-columns: minmax(0, 1fr);
+/* Where two lines cannot hold every control, the Project and what it starts
+   take a third whole, under the search. */
+@container surface-head (width < 700px) {
+  .surface-tools:has(> .workflows__sections) {
+    flex-wrap: wrap;
+  }
+
+  .workflows__narrowing {
+    flex: 1 1 calc(100% - 12rem);
+  }
+
+  .workflows__narrowing > .surface-toolbar__search {
+    flex-grow: 1;
+  }
+}
+
+/* Search and Filter never part, and the search gives up its width first. */
+.workflows__narrowing {
+  display: flex;
+  min-width: 200px;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.workflows__narrowing > .surface-toolbar__search {
+  width: 240px;
+  min-width: 120px;
+  flex: 0 1 240px;
+}
+
+/* The switch's place takes no more than a Project's name needs. */
+.surface-header:has(.workflows__sections) .surface-header__copy {
+  flex: 0 0 auto;
+}
+
+.workflows__project {
+  width: 9rem;
+  flex: none;
+}
+
+/* What stands over the panes keeps the page's own edges where the panes have
+   taken the page's. */
+.workflows > :not(.workflows__tabs) {
+  flex: none;
+}
+
+.workflows > .callout {
+  margin-block-end: var(--oct-space-3);
+  padding-inline: 0;
+}
+
+.workflows:has(> .workflows__tabs .list-reader[data-detail-open="true"]:not([data-narrow="true"]))
+  > .callout {
+  margin: var(--oct-space-3) var(--oct-surface-gutter) 0;
+}
+
+/* Drawn without a page's bar, the controls keep a row's room from the list. */
+.workflows .surface-tools {
+  margin-block-end: var(--oct-space-3);
 }
 
 .workflows__back {
   align-self: flex-start;
-}
-
-.workflows__list-pane,
-.workflows__detail-pane {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  min-height: 0;
 }
 
 .workflows__note {
@@ -118,18 +116,16 @@
   color: var(--oct-muted);
 }
 
-@media (max-width: 760px) {
-  .workflows__tools,
-  .workflows__narrowing,
-  .workflows__search {
-    flex: 1 1 100%;
-  }
+/* With nothing to list the page says what a workflow is, then offers ways in. */
+.workflows__about {
+  display: grid;
+  max-width: 88ch;
+  gap: var(--oct-space-1);
+  margin: 0 0 var(--oct-space-4);
+}
 
-  .workflows__tools {
-    justify-content: flex-start;
-  }
-
-  .workflows__body[data-detail-open="true"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.workflows__about > strong {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
 }

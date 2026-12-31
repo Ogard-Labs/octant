@@ -48,7 +48,6 @@ import { OctantConfirmDialog, type ConfirmQuestion } from "../ui/base/OctantConf
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { connectComputersInWindow } from "./connectComputersInWindow";
 import { ConnectBrowserRow, openSignInPage } from "./ConnectSignIn";
@@ -464,7 +463,7 @@ export function useConnectAccount(props: {
         </OctantButton>
       )}
       {entry.current ? (
-        <OctantStatusChip tone="neutral">This computer</OctantStatusChip>
+        <SettingsStateWord tone="off">This computer</SettingsStateWord>
       ) : (
         <OctantButton
           aria-haspopup="dialog"
@@ -682,7 +681,7 @@ export function useConnectAccount(props: {
                   onClick={() => void add("add-passkey")}
                   size="sm"
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                 >
                   Add another
                 </OctantButton>
@@ -812,7 +811,7 @@ export function useConnectAccount(props: {
                 disabled={connect.busy}
                 onClick={() => hold({ question: undefined })}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Cancel
               </OctantButton>

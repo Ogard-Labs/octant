@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { describe, expect, it, vi } from "vitest";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
@@ -189,6 +189,27 @@ describe("MonacoEditorAdapter", () => {
     expect(session.dispose).toHaveBeenCalledOnce();
   });
 
+  it("marks the changed lines once the editor is there, and closes whatever the marking answers", async () => {
+    // The editor answers with its marks' own names, which React would call as a
+    // clean-up: the whole window went down when the file closed.
+    const setChangedLines = vi.fn((_lines: ReadonlyArray<unknown>) => ["mark-1"]);
+    const props = {
+      ariaLabel: "Sample editor",
+      language: "typescript",
+      modelUri: "octant-code://checkout/file",
+      onChange: vi.fn(),
+      readOnly: false,
+      value: "one\ntwo\nthree\n",
+      loadRuntime: async () => ({ mount: () => ({ ...session(), setChangedLines }) }),
+    };
+    const lines = [{ start: 2, end: 3 }];
+    const view = render(<MonacoEditorAdapter {...props} changedLines={lines} />);
+    await waitFor(() => expect(setChangedLines).toHaveBeenLastCalledWith(lines));
+    view.rerender(<MonacoEditorAdapter {...props} changedLines={undefined} />);
+    expect(setChangedLines).toHaveBeenLastCalledWith([]);
+    expect(() => view.unmount()).not.toThrow();
+  });
+
   it("passes and updates the independent editor typography projection", async () => {
     const session: MonacoAdapterSession = {
       dispose: vi.fn(),
@@ -263,7 +284,7 @@ describe("MonacoEditorAdapter", () => {
     expect(mount).toHaveBeenCalledWith(
       expect.any(HTMLElement),
       expect.objectContaining({
-        colors: expect.objectContaining({ mode: "light", background: "#ffffff" }),
+        colors: expect.objectContaining({ mode: "light", background: "#fdfcf9" }),
       }),
     );
 
@@ -273,7 +294,7 @@ describe("MonacoEditorAdapter", () => {
       </ThemeSettingsProvider>,
     );
     expect(live.setColors).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mode: "dark", background: "#141519" }),
+      expect.objectContaining({ mode: "dark", background: "#131417" }),
     );
     expect(mount).toHaveBeenCalledOnce();
   });

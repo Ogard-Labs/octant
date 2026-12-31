@@ -523,6 +523,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
       <section
         aria-describedby={hintId}
         aria-label={displayLabelText(props.ariaLabel, displayMask)}
+        className="terminal-output"
         data-read-only={!props.interactive}
         {...{ [TERMINAL_SURFACE_ATTRIBUTE]: "" }}
         onBlur={(event) => {

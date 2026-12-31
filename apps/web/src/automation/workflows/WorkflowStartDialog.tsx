@@ -85,7 +85,7 @@ export function WorkflowStartDialog(props: WorkflowStartDialogProps) {
         </OctantAlert>
       )}
       <OctantDialogFooter>
-        <OctantButton disabled={starting} onClick={props.onClose} type="button" variant="outline">
+        <OctantButton disabled={starting} onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton disabled={starting} onClick={() => void start()} type="button">

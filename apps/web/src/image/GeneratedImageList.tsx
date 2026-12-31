@@ -187,7 +187,7 @@ export function GeneratedImageJobs(
       {props.jobs.map((job) => (
         <div key={String(job.id)}>
           {job.status !== "completed" ? (
-            <p className="meta" role="status">
+            <p className="oct-meta" role="status">
               {job.status === "queued"
                 ? "Image queued…"
                 : job.status === "running"

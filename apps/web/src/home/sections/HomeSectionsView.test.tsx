@@ -340,6 +340,11 @@ describe("Home's sections", () => {
       sources,
     );
     expect(notes()).toEqual(["GitHub is not connected."]);
+    // It is no news, so it stands under what is, and never alone in a column.
+    const line = screen.getByText("GitHub is not connected.").closest("p");
+    expect(line?.parentElement).toHaveClass("home-columns__main");
+    expect(line?.parentElement?.lastElementChild).toBe(line);
+    expect(line?.previousElementSibling).toHaveAttribute("data-widget", "working-now");
     await user.click(screen.getByRole("button", { name: "Connect" }));
     expect(connect).toHaveBeenCalledOnce();
 
@@ -406,7 +411,8 @@ describe("Home's sections", () => {
     const mark = (name: string) =>
       issues.getByText(name).closest(".home-section__row")?.querySelector("[role='img']");
     expect(issues.getByRole("img", { name: "Open issue" })).toBe(mark("ENG-7"));
-    expect(mark("ENG-7")).toHaveAttribute("data-forge-state", "open");
+    // Nobody has started it, so it is the grey ring the Issues page draws.
+    expect(mark("ENG-7")).toHaveAttribute("data-forge-state", "unknown");
     expect(mark("ENG-8")).toHaveAttribute("data-forge-state", "unknown");
     // The mark says the state in colour once; the identifier only places the row.
     expect(issues.getByText("ENG-7")).not.toHaveAttribute("data-forge-state");
@@ -1097,12 +1103,14 @@ describe("Home's numbers", () => {
     const ok = meters.find((meter) => meter.getAttribute("data-level") === "ok");
     expect(spent).toBeDefined();
     expect(ok).toBeDefined();
-    expect(spent?.getAttribute("aria-valuetext")).toBe("limit reached");
+    expect(spent?.getAttribute("aria-valuetext")).toBe("Limit reached");
     expect(spent).toHaveAccessibleDescription(/Resets in/);
     expect(spent?.getAttribute("aria-valuenow")).toBe("0");
-    expect(spent?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("0%");
+    const drawn = (meter: HTMLElement | undefined) =>
+      meter?.querySelector<HTMLElement>(".dot-meter")?.style.getPropertyValue("--dot-meter-share");
+    expect(drawn(spent)).toBe("0");
     expect(ok?.getAttribute("aria-valuenow")).toBe("65");
-    expect(ok?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("65%");
+    expect(drawn(ok)).toBe("0.65");
   });
 
   const TURNS_CHART: HomeCustomWidget = {
@@ -1402,22 +1410,21 @@ describe("Home's stylesheet", () => {
     expect(from).toBeGreaterThanOrEqual(0);
     const wide = surface.slice(from, surface.indexOf("\n}", from));
     expect(wide).toMatch(
-      /\.home-columns\[data-columns="both"\] \{\s*grid-template-columns:\s*minmax\(0, 1\.6fr\) minmax\(240px, 1fr\)/,
+      /\.home-columns\[data-columns="both"\] \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) clamp\(280px, 32%, 420px\)/,
     );
   });
 
-  it("draws a section as a heading over divided rows, never as a card", () => {
+  it("draws a section as one slim heading bar over plain rows, never as a card", () => {
     const box = rule(".home-section");
     expect(box).not.toMatch(/(^|\s)(border|background|box-shadow|border-radius|height):/);
-    expect(rule(".home-section__head")).toMatch(
-      /border-bottom:\s*1px solid var\(--oct-hairline-strong\)/,
-    );
-    expect(rule(".home-section__row::after")).toMatch(
-      /border-bottom:\s*1px solid var\(--oct-border-faint\)/,
-    );
+    const head = rule(":is(.page-section__head, .home-section__head)");
+    expect(head).toMatch(/background:\s*var\(--oct-fill-4\)/);
+    expect(head).not.toMatch(/border-bottom/);
     // The outline and the page take a row's height from one rule.
-    expect(rule(".home-section__row")).toMatch(/min-height:\s*calc\(46px \+/);
-    expect(rule('.home-section__row[data-lines="two"]')).toMatch(/min-height:\s*calc\(60px \+/);
+    expect(rule(".home-section__row")).toMatch(/min-height:\s*calc\(var\(--oct-row-h\) \+/);
+    expect(rule('.home-section__row[data-lines="two"]')).toMatch(
+      /min-height:\s*calc\(var\(--oct-row-two-h\) \+/,
+    );
   });
 });
 

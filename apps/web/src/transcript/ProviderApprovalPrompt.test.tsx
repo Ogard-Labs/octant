@@ -78,9 +78,9 @@ describe("provider approval prompt", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Deny", "ghost"],
+      ["Deny", "secondary"],
       ["Remember for this Project", "secondary"],
-      ["Allow once", "solid"],
+      ["Allow once", "ask"],
     ]);
     // Every answer is a full button, never the compact tag size, and none is
     // in the accent.
@@ -171,9 +171,14 @@ describe("provider approval prompt", () => {
         summary="Claude finished planning."
       />,
     );
-    expect(screen.getByLabelText("Proposed plan").textContent).toBe(
-      "1. Read the test.\n2. Fix the race.",
-    );
+    // Drawn as a document, with nothing in it to press; Copy gives its own text.
+    const plan = screen.getByRole("region", { name: "Proposed plan" });
+    expect(within(plan).getAllByRole("listitem")).toHaveLength(2);
+    expect(plan).toHaveAttribute("tabindex", "0");
+    expect(within(plan).queryByRole("button")).toBeNull();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await user.click(screen.getByRole("button", { name: "Copy proposed plan" }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("1. Read the test.\n2. Fix the race.");
     await user.click(screen.getByRole("button", { name: "Keep planning" }));
     expect(onAnswer).toHaveBeenCalledWith("denied");
     expect(screen.getByRole("button", { name: "Approve plan · Accept edits" })).toBeTruthy();
@@ -489,6 +494,7 @@ describe("provider approval prompt", () => {
     expect(
       within(card)
         .getAllByRole("button")
+        .filter((button) => button.hasAttribute("data-ask-answer"))
         .map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
     ).toEqual([
       ["Keep planning", "way-out"],
@@ -497,7 +503,16 @@ describe("provider approval prompt", () => {
     ]);
 
     await user.click(screen.getByRole("button", { name: "Request changes" }));
-    expect(screen.getByLabelText("Proposed plan").textContent).toContain("1. Read the files.");
+    expect(screen.getByLabelText("Proposed plan")).toHaveTextContent("Read the files.");
+    // The same two answers as in the Deny step: Back is the way out.
+    expect(screen.getByRole("button", { name: "Back" })).toHaveAttribute(
+      "data-ask-answer",
+      "way-out",
+    );
+    expect(screen.getByRole("button", { name: "Request changes" })).toHaveAttribute(
+      "data-ask-answer",
+      "quiet",
+    );
     const field = screen.getByLabelText("What should change in the plan");
     expect(document.activeElement).toBe(field);
     await user.type(field, "  Cover error rollback too.  ");

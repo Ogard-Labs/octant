@@ -6,6 +6,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { absoluteDay } from "../lib/relativeTime";
 
 export interface XcodeBuildDataSettingsProps {
   readonly client: DiskCleanupClient | undefined;
@@ -112,7 +113,7 @@ export function XcodeBuildDataSettings(props: XcodeBuildDataSettingsProps) {
                       ? "Project folder is gone"
                       : entry.lastAccessedAt === undefined
                         ? "Not opened for 30 days"
-                        : `Not opened since ${new Date(entry.lastAccessedAt).toLocaleDateString()}`,
+                        : `Not opened since ${absoluteDay(entry.lastAccessedAt)}`,
                     size(entry),
                   ]
                     .filter((part) => part !== undefined)

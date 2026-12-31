@@ -125,7 +125,7 @@ export function RewindDialog(props: RewindDialogProps) {
       {scopes.length > 1 ? (
         <OctantToggleGroup<RewindScope>
           aria-label="What to rewind"
-          className="segmented rewind-dialog__scope"
+          className="rewind-dialog__scope"
           onValueChange={(value) => {
             const selected = value[0];
             if (selected !== undefined) {
@@ -136,7 +136,7 @@ export function RewindDialog(props: RewindDialogProps) {
           value={[chosen]}
         >
           {scopes.map((candidate) => (
-            <OctantToggleGroupItem className="segment" key={candidate} value={candidate}>
+            <OctantToggleGroupItem key={candidate} value={candidate}>
               {SCOPE_LABEL[candidate]}
             </OctantToggleGroupItem>
           ))}
@@ -209,7 +209,7 @@ export function RewindDialog(props: RewindDialogProps) {
           onClick={props.onClose}
           ref={cancel}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>

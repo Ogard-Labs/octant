@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isApplePlatform } from "./platform";
+import { isApplePlatform, shortHostName } from "./platform";
 
 describe("isApplePlatform", () => {
   it("reads the supported platform hint first", () => {
@@ -21,5 +21,19 @@ describe("isApplePlatform", () => {
     // empty navigator is how a caller states "no platform reported".
     expect(isApplePlatform({})).toBe(false);
     expect(isApplePlatform({ userAgentData: {}, platform: "" })).toBe(false);
+  });
+});
+
+describe("shortHostName", () => {
+  it("leaves out the network's own ending", () => {
+    expect(shortHostName("studio.local")).toBe("studio");
+    expect(shortHostName("build-01.lan.example.com")).toBe("build-01");
+    expect(shortHostName("Studio")).toBe("Studio");
+  });
+
+  it("keeps an address whole", () => {
+    expect(shortHostName("192.0.2.7")).toBe("192.0.2.7");
+    expect(shortHostName("2001:db8::7")).toBe("2001:db8::7");
+    expect(shortHostName("")).toBe("");
   });
 });

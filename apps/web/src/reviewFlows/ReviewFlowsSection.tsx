@@ -49,7 +49,6 @@ import {
   useRevealedFocus,
 } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
@@ -691,7 +690,7 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
             <span className="setrow-label review-flow__name" id={nameId}>
               {flow.name}
             </span>
-            {flow === marked ? <OctantBadge variant="secondary">Default</OctantBadge> : null}
+            {flow === marked ? <span className="review-flow__default">Default</span> : null}
             <span className="review-flow__when">{flow.when}</span>
             {canChange ? (
               <span className="review-flow__menu">

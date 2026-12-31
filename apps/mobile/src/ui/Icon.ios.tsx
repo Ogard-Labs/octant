@@ -2,14 +2,18 @@ import { View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SymbolView } from "expo-symbols";
 import type { IconProps } from "./Icon";
+import { StateDots } from "./StateDots";
+import { isStateDots } from "./dotMarks";
 import { systemSymbol } from "./symbols";
 
 /** The system's symbol, which matches the weight and size of the text beside it. */
 export function Icon(props: IconProps) {
+  const { name, ...drawn } = props;
+  if (isStateDots(name)) return <StateDots {...drawn} name={name} />;
   const fallback = (
-    <Ionicons color={props.color} name={props.name} size={props.size} style={props.style} />
+    <Ionicons color={props.color} name={name} size={props.size} style={props.style} />
   );
-  const symbol = systemSymbol(props.name);
+  const symbol = systemSymbol(name);
   if (symbol === undefined) return fallback;
   const box = props.size * 1.15;
   return (

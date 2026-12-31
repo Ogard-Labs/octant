@@ -545,7 +545,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
               <OctantButton
                 onClick={() => importAbortRef.current?.abort()}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Stop
               </OctantButton>
@@ -554,7 +554,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                 disabled={selectedCount === 0}
                 onClick={() => void bringIn()}
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
               >
                 {selectedCount === 0

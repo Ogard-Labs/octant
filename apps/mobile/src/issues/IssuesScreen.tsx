@@ -358,9 +358,9 @@ export function IssuesScreen(props: {
         )}
 
         {hosts.length === 0 && transports.length === 0 ? (
-          <EmptyPlace icon="radio-button-on" text={ISSUES_COPY.noHosts} />
+          <EmptyPlace text={ISSUES_COPY.noHosts} />
         ) : refused ? (
-          <EmptyPlace icon="lock-closed-outline" text={ISSUES_COPY.needsFullAccess} />
+          <EmptyPlace text={ISSUES_COPY.needsFullAccess} />
         ) : rows.length > 0 || offline ? null : list.needsRepository ? (
           <EmptyPlace
             actions={[
@@ -370,7 +370,6 @@ export function IssuesScreen(props: {
                 testID: "mobile-issues-choose-repository",
               },
             ]}
-            icon="radio-button-on"
             text={ISSUES_COPY.needsRepository}
           />
         ) : list.loading || !allowed ? (
@@ -388,11 +387,10 @@ export function IssuesScreen(props: {
                   ],
                 }
               : {})}
-            icon="radio-button-on"
             text={list.unread.text}
           />
         ) : list.page !== undefined ? (
-          <EmptyPlace icon="radio-button-on" text={ISSUES_COPY.none} />
+          <EmptyPlace text={ISSUES_COPY.none} />
         ) : null}
       </PageScroll>
 

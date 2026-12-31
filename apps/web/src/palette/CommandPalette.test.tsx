@@ -493,7 +493,7 @@ describe("CommandPalette", () => {
     expect(rows("Go to")).toEqual(["Home", "Inbox"]);
 
     const running = screen.getByRole("option", { name: /Round prices/ });
-    expect(running.querySelector(".project-mark")).toHaveTextContent("LI");
+    expect(running.querySelector(".project-mark[data-scene]")).not.toBeNull();
     expect(running).toHaveTextContent("Library · Working");
     expect(running.querySelector(".command-palette__age")).toHaveTextContent("2h");
     expect(screen.getByRole("option", { name: /Import addresses/ })).toHaveTextContent(

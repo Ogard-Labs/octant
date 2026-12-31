@@ -66,7 +66,7 @@
 }
 
 #settings-diagnostics .host-data-map .settings-panel__stack > * + * {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 #settings-diagnostics .host-data-map__subheading {
@@ -95,10 +95,10 @@
    are balanced: a wrapping flex row left "Service manager" alone under five. */
 #settings-diagnostics .host-settings__capability-tags {
   display: block;
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h);
   align-content: center;
   margin: 0;
-  padding-block: var(--oct-settings-row-pad, var(--oct-space-3));
+  padding-block: var(--oct-settings-row-pad);
   padding-inline: var(--oct-settings-row-start, var(--oct-settings-row-inset))
     var(--oct-settings-row-inset);
   line-height: 0;
@@ -241,7 +241,7 @@
 
 #settings-permissions .safe-networks__list > .setrow ~ * {
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A list's name with no line under it spans its row, so it stands level with

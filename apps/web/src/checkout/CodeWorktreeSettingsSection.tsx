@@ -26,6 +26,7 @@ import {
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantNumberFieldBox } from "../ui/base/OctantNumberStepper";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { shortDefaultFolderPath } from "../settings/defaultFolderDisplay";
@@ -889,29 +890,28 @@ function WorktreeSettingsControls(
             settingId="code-background-fetch"
             problem={problems[FETCH_ROW]}
           >
-            {/* The shared number field, its unit in the slot every Settings
-                number field keeps; it still saves when it loses focus. */}
+            {/* The shared number field; it still saves when it loses focus. */}
             <span className="octant-number-field window-no-drag">
-              <OctantInput
-                {...marked(FETCH_ROW)}
-                aria-label="Seconds between background fetches"
-                className="settings-view__text-input worktree-fetch-seconds"
-                id="code-background-fetch"
-                inputMode="numeric"
-                onBlur={commitFetchSeconds}
-                onChange={(event) => {
-                  const next = event.currentTarget.value;
-                  setFetchSecondsText(next);
-                  if (/^\d+$/.test(next.trim()) && Number(next) <= 86_400) {
-                    setProblem(FETCH_ROW, undefined);
-                  }
-                }}
-                type="text"
-                value={fetchSecondsText}
-              />
-              <span aria-hidden="true" className="octant-number-field__suffix">
-                s
-              </span>
+              <OctantNumberFieldBox invalid={problems[FETCH_ROW] !== undefined} suffix="s">
+                <OctantInput
+                  {...marked(FETCH_ROW)}
+                  aria-label="Seconds between background fetches"
+                  className="octant-number-field__input"
+                  id="code-background-fetch"
+                  inputMode="numeric"
+                  onBlur={commitFetchSeconds}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value;
+                    setFetchSecondsText(next);
+                    if (/^\d+$/.test(next.trim()) && Number(next) <= 86_400) {
+                      setProblem(FETCH_ROW, undefined);
+                    }
+                  }}
+                  type="text"
+                  unstyled
+                  value={fetchSecondsText}
+                />
+              </OctantNumberFieldBox>
             </span>
           </SettingRow>
           <SettingRow

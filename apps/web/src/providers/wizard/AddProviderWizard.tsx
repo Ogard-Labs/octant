@@ -52,6 +52,7 @@ import { ENDPOINT_STEP_NAMES, type AddEndpointStep } from "../../settings/harnes
 import { offeredSignIns, SIGN_IN_ENDPOINTS } from "../../settings/harness/AddModelEndpoint";
 import { signInConsent } from "../ProviderOAuthSignIn";
 import { SettingsDisclosure } from "../../settings/primitives";
+import "../../ui/base/octant-form-dialog.css";
 import "./add-provider-wizard.css";
 
 /** Where an API provider's own steps begin: a named service, or a kind of endpoint by its address. */
@@ -491,43 +492,33 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   };
   return (
     <OctantDialog
-      className="add-provider-wizard"
+      className="octant-form-dialog add-provider-wizard"
       label={title}
       labelledBy="add-provider-wizard-title"
       onClose={props.onClose}
       open
     >
-      <header className="add-provider-wizard__head">
-        <OctantDialogHeader title={title} titleId="add-provider-wizard-title" />
-        {/* The numbered strip shows where the person is; the count is said
+      <OctantDialogHeader title={title} titleId="add-provider-wizard-title" />
+      {/* The strip shows where the person is; the count is said
             only to a screen reader, as the step changes. */}
-        <span className="sr-only" aria-live="polite">
-          {currentIndex >= headerSteps.length
-            ? "Done"
-            : `Step ${currentIndex + 1} of ${headerSteps.length}`}
-        </span>
-        <ol aria-label="Steps" className="add-provider-wizard__steps">
-          {headerSteps.map((candidate, index) => (
-            <li
-              aria-current={index === currentIndex ? "step" : undefined}
-              data-state={
-                index < currentIndex ? "done" : index === currentIndex ? "current" : "todo"
-              }
-              key={candidate.id}
-            >
-              <span aria-hidden="true">
-                {index < currentIndex ? (
-                  <Check size={12} />
-                ) : (
-                  <span className="add-provider-wizard__step-number">{index + 1}</span>
-                )}
-              </span>
-              {candidate.label}
-            </li>
-          ))}
-        </ol>
-      </header>
-      <div className="add-provider-wizard__body" ref={body}>
+      <span className="sr-only" aria-live="polite">
+        {currentIndex >= headerSteps.length
+          ? "Done"
+          : `Step ${currentIndex + 1} of ${headerSteps.length}`}
+      </span>
+      <ol aria-label="Steps" className="add-provider-wizard__steps">
+        {headerSteps.map((candidate, index) => (
+          <li
+            aria-current={index === currentIndex ? "step" : undefined}
+            data-state={index < currentIndex ? "done" : index === currentIndex ? "current" : "todo"}
+            key={candidate.id}
+          >
+            {index < currentIndex ? <Check aria-hidden="true" size={12} /> : null}
+            {candidate.label}
+          </li>
+        ))}
+      </ol>
+      <div className="octant-form-dialog__body add-provider-wizard__body" ref={body}>
         {endpointFlow === undefined || props.endpoints === undefined
           ? null
           : props.endpoints.renderFlow({
@@ -583,8 +574,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           <p className="add-provider-wizard__lead">How should {providerName} sign in?</p>
           <OctantRadioGroup
             aria-label="Sign-in"
-            className="add-provider-wizard__cards"
-            data-methods={type === "opencode" ? "compact" : undefined}
+            className="octant-options"
             onValueChange={(next) => {
               const candidate = choices.find((item) => item.id === next);
               if (candidate === undefined) return;
@@ -601,27 +591,17 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           >
             {choices.map((candidate) => (
               <OctantRadioGroupItem
-                className="add-provider-wizard__card"
+                className="octant-option"
                 key={candidate.id}
                 value={candidate.id}
               >
-                <span className="add-provider-wizard__card-text">
-                  <span className="add-provider-wizard__card-name">
-                    {type === "opencode" && choice?.id === candidate.id ? (
-                      <Check aria-hidden="true" size={16} />
-                    ) : null}
-                    {candidate.label}
-                  </span>
-                  {type === "opencode" ? null : (
-                    <span className="add-provider-wizard__card-detail">{candidate.detail}</span>
-                  )}
+                <span className="octant-option__text">
+                  {candidate.label}
+                  <span className="octant-option__detail">{candidate.detail}</span>
                 </span>
               </OctantRadioGroupItem>
             ))}
           </OctantRadioGroup>
-          {type === "opencode" ? (
-            <p className="add-provider-wizard__hint">{choice?.detail}</p>
-          ) : null}
           {external ? (
             <label key="external-origin" className="add-provider-wizard__field">
               <span>OpenCode server URL</span>
@@ -860,13 +840,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       </div>
       {/* One footer for every step and both sides: Cancel and Back in
           outline, grouped with the solid main action at the trailing edge. */}
-      <OctantDialogFooter
-        className="add-provider-wizard__foot"
-        reason={heldReason}
-        reasonId="add-provider-wizard-reason"
-      >
+      <OctantDialogFooter reason={heldReason} reasonId="add-provider-wizard-reason">
         {step === "done" || (endpointFlow !== undefined && endpointStep === "done") ? null : (
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             {afterCreate || endpointAdded ? "Close" : "Cancel"}
           </OctantButton>
         )}
@@ -882,7 +858,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               if (previous !== undefined) setStep(previous);
             }}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Back
           </OctantButton>
@@ -952,15 +928,15 @@ function AccountChoiceGroups(props: {
   const card = (entry: WizardProviderCard, grouped: boolean) => (
     <OctantRadioGroupItem
       aria-describedby={`wizard-card-${entry.type}-detail`}
-      className="add-provider-wizard__card"
+      className="octant-option"
       data-unavailable={entry.unavailable === undefined ? undefined : "true"}
       key={entry.type}
       value={entry.type}
     >
       <ProviderMark driverKind={entry.type} name={entry.name} />
-      <span className="add-provider-wizard__card-text">
-        <span className="add-provider-wizard__card-name">{entry.name}</span>
-        <span className="add-provider-wizard__card-detail" id={`wizard-card-${entry.type}-detail`}>
+      <span className="octant-option__text">
+        {entry.name}
+        <span className="octant-option__detail" id={`wizard-card-${entry.type}-detail`}>
           {entry.unavailable ??
             (grouped
               ? entry.description
@@ -972,7 +948,7 @@ function AccountChoiceGroups(props: {
   const group = (label: string, entries: ReadonlyArray<WizardProviderCard>, grouped: boolean) => (
     <OctantRadioGroup
       aria-label={label}
-      className="add-provider-wizard__cards"
+      className="octant-options"
       onValueChange={props.onChoose}
       value={entries.some((entry) => entry.type === props.value) ? props.value : ""}
     >
@@ -1018,14 +994,14 @@ function EndpointChoiceGroups(props: {
     return (
       <OctantRadioGroupItem
         aria-describedby={detailId}
-        className="add-provider-wizard__card"
+        className="octant-option"
         key={choice.id}
         value={choice.id}
       >
         <ProviderMark driverKind={text.glyph} name={text.name} />
-        <span className="add-provider-wizard__card-text">
-          <span className="add-provider-wizard__card-name">{text.name}</span>
-          <span className="add-provider-wizard__card-detail" id={detailId}>
+        <span className="octant-option__text">
+          {text.name}
+          <span className="octant-option__detail" id={detailId}>
             {text.detail}
             {choice.kind === "sign-in" && props.value === choice.id
               ? ` ${signInConsent(choice.offer.termsSummary)}`
@@ -1040,7 +1016,7 @@ function EndpointChoiceGroups(props: {
       <h3 className="add-provider-wizard__group">API providers</h3>
       <OctantRadioGroup
         aria-label="API providers"
-        className="add-provider-wizard__cards"
+        className="octant-options"
         onValueChange={props.onChoose}
         value={services.some((choice) => choice.id === props.value) ? props.value : ""}
       >
@@ -1049,7 +1025,7 @@ function EndpointChoiceGroups(props: {
       <h3 className="add-provider-wizard__group">Custom endpoint</h3>
       <OctantRadioGroup
         aria-label="Custom endpoint"
-        className="add-provider-wizard__cards"
+        className="octant-options"
         onValueChange={props.onChoose}
         value={custom.some((choice) => choice.id === props.value) ? props.value : ""}
       >
@@ -1085,9 +1061,8 @@ function endpointChoiceText(choice: EndpointChoice): {
 }
 
 /**
- * A card's mark: the provider's logo or, where there is none, its two
- * letters, both in one tile of one size, corner and ground, so a list that
- * mixes them reads as one family.
+ * A choice's mark: the provider's logo or, where there is none, its two
+ * letters, both in the name's ink and at one width.
  */
 function ProviderMark(props: { readonly driverKind: string; readonly name: string }) {
   return (
@@ -1095,7 +1070,7 @@ function ProviderMark(props: { readonly driverKind: string; readonly name: strin
       <ProviderGlyph
         driverKind={props.driverKind}
         displayName={props.name}
-        size={hasProviderLogo(props.driverKind) ? 18 : 26}
+        size={hasProviderLogo(props.driverKind) ? 16 : 20}
       />
     </span>
   );

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Clipboard from "expo-clipboard";
 import { ThemeProvider } from "../../design-system/theme";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
+import { MOBILE_COPY } from "../copy";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -108,12 +109,39 @@ describe("AskCard and AskWell", () => {
   });
 
   it.each([
-    ["permission", "shield-checkmark-outline"],
-    ["question", "help-circle-outline"],
-    ["input", "chatbubble-outline"],
-    ["sign-in", "key-outline"],
-    ["proposal", "sparkles-outline"],
-  ] as const)("heads a %s card with the glyph the desktop uses for it", async (kind, glyph) => {
+    ["permission", MOBILE_COPY.askKindPermission],
+    ["question", MOBILE_COPY.askKindQuestion],
+    ["input", MOBILE_COPY.askKindInput],
+    ["sign-in", MOBILE_COPY.askKindSignIn],
+    ["proposal", MOBILE_COPY.askKindProposal],
+  ] as const)(
+    "heads a %s card with what it asks for, after the mark of what waits",
+    async (kind, words) => {
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      roots.push(root);
+      await act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "dark",
+            surfaceStyle: "flat",
+            children: createElement(AskCardHead, { kind }),
+          }),
+        );
+      });
+      expect(container.textContent).toBe(words);
+      expect(container.querySelector("[data-icon]")).toBeNull();
+      // The nine dots are decoration: the words beside them say the same.
+      const marks = [...container.querySelectorAll("div")].filter(
+        (box) => box.childElementCount === 9,
+      );
+      expect(marks).toHaveLength(1);
+      expect(marks[0]?.textContent).toBe("");
+    },
+  );
+
+  it("puts the way out first and the answer that lets the work go on last", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -123,10 +151,18 @@ describe("AskCard and AskWell", () => {
         createElement(ThemeProvider, {
           preference: "dark",
           surfaceStyle: "flat",
-          children: createElement(AskCardHead, { kind }),
+          children: createElement(ApprovalDecisionButtons, {
+            busy: false,
+            onAllow: () => undefined,
+            onDeny: () => undefined,
+          }),
         }),
       );
     });
-    expect(container.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe(glyph);
+    const answers = [...container.querySelectorAll('[role="button"]')].map(
+      (button) => button.textContent,
+    );
+    expect(answers.at(0)).toBe(MOBILE_COPY.approvalDeny);
+    expect(answers.at(-1)).toContain(MOBILE_COPY.approvalAllow);
   });
 });

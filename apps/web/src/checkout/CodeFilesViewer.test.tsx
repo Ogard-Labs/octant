@@ -13,7 +13,7 @@ import { RightUtilityDockSurface } from "../shell/RightUtilityDockSurface";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodeFilesViewer, type CodeFilesViewerProps } from "./CodeFilesViewer";
 import { FilesClosePrompt } from "./FilesClosePrompt";
 import {
@@ -51,6 +51,8 @@ vi.mock("./MonacoEditorPane", () => ({
     readonly onAddSelectionToThread?: (prompt: string) => void;
     readonly onOpenInMainArea?: () => void;
     readonly onOpenInDefaultApp?: () => Promise<void>;
+    readonly onReview?: () => void;
+    readonly tabShowsFileName?: boolean;
     readonly readOnly?: boolean;
     readonly revealAt?: { readonly line: number };
   }) => (
@@ -64,6 +66,12 @@ vi.mock("./MonacoEditorPane", () => ({
         />
       )}
       {props.revealAt === undefined ? null : <p>Showing line {props.revealAt.line}</p>}
+      {props.tabShowsFileName === true ? null : <p>The line says the whole path</p>}
+      {props.onReview === undefined ? null : (
+        <button onClick={props.onReview} type="button">
+          Review
+        </button>
+      )}
       <button
         onClick={() => {
           props.onDirtyChange?.(true);
@@ -209,6 +217,7 @@ function mount(
   } = {},
 ) {
   const onOpenInMainArea = vi.fn();
+  const onReviewFile = vi.fn();
   const setPendingDraft = vi.fn((_text: string) => undefined);
   const executeOperation = vi.fn(async () =>
     options.status === undefined
@@ -257,6 +266,7 @@ function mount(
         {...(onOpenDocument === undefined ? {} : { onOpenDocument })}
         filesCloseScope={scope}
         onOpenInMainArea={onOpenInMainArea}
+        onReviewFile={onReviewFile}
         {...(options.readOnly === true ? { readOnly: true } : {})}
         {...(options.requestedFile === undefined ? {} : { requestedFile: options.requestedFile })}
         view={view}
@@ -271,7 +281,7 @@ function mount(
       files()
     ),
   );
-  return { onOpenInMainArea, setPendingDraft };
+  return { onOpenInMainArea, onReviewFile, setPendingDraft };
 }
 
 const tabNames = () => screen.queryAllByRole("tab").map((tab) => tab.textContent);
@@ -664,13 +674,103 @@ describe("CodeFilesViewer", () => {
     }
   });
 
+  describe("in a pane too narrow for the tree and a file", () => {
+    let paneWidth = 360;
+    const resized = new Set<() => void>();
+    /** The pane is dragged to a width, as the person does it. */
+    const drag = (width: number) =>
+      act(() => {
+        paneWidth = width;
+        for (const read of resized) read();
+      });
+    const treeShown = () =>
+      document.querySelector(".code-files-viewer__frame")?.getAttribute("data-tree");
+
+    beforeEach(() => {
+      paneWidth = 360;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, 0, paneWidth, 600),
+      );
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          readonly #read: () => void;
+          constructor(read: () => void) {
+            this.#read = read;
+          }
+          observe() {
+            resized.add(this.#read);
+          }
+          unobserve() {}
+          disconnect() {
+            resized.delete(this.#read);
+          }
+        },
+      );
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      resized.clear();
+    });
+
+    it("shows the file a reply cited, not the tree over it", async () => {
+      mount({
+        openCitedFile: async () => ({ status: "checkout", relativePath: "b.ts" }),
+        requestedFile: { file: { path: "/work/repo/b.ts", line: 12 } },
+      });
+      await screen.findByRole("region", { name: "Code editor for b.ts" });
+      expect(treeShown()).toBe("closed");
+    });
+
+    it("lays the tree over the file while it is asked for, and any file chosen sends it away", async () => {
+      const user = userEvent.setup();
+      mount();
+      // Nothing open: the tree is how a file is chosen.
+      expect(treeShown()).toBe("open");
+      await user.dblClick(await screen.findByRole("treeitem", { name: "a.ts" }));
+      expect(treeShown()).toBe("closed");
+      await user.click(screen.getByRole("button", { name: "Show file tree" }));
+      expect(treeShown()).toBe("open");
+      await user.click(screen.getByRole("tab", { name: "a.ts" }));
+      expect(treeShown()).toBe("closed");
+    });
+
+    it("has the tree back beside the file once there is room, unless the person put it away there", async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.click(await screen.findByRole("treeitem", { name: "a.ts" }));
+      drag(900);
+      expect(treeShown()).toBe("open");
+      await user.click(screen.getByRole("button", { name: "Hide file tree" }));
+      drag(360);
+      await user.click(screen.getByRole("button", { name: "Show file tree" }));
+      drag(900);
+      expect(treeShown()).toBe("closed");
+    });
+  });
+
+  it("offers Review for a file that differs from the last commit, and for no other", async () => {
+    const user = userEvent.setup();
+    const { onReviewFile } = mount({ status: [{ path: "a.ts", index: " ", worktree: "M" }] });
+    await user.click(await screen.findByRole("treeitem", { name: "b.ts" }));
+    await screen.findByRole("region", { name: "Code editor for b.ts" });
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+    await user.click(await screen.findByRole("treeitem", { name: "a.ts (modified)" }));
+    await user.click(await screen.findByRole("button", { name: "Review" }));
+    expect(onReviewFile).toHaveBeenCalledExactlyOnceWith("a.ts");
+  });
+
   it("distinguishes open tabs and their close buttons when two files have the same name", async () => {
     const user = userEvent.setup();
     mount();
     await user.dblClick(await screen.findByRole("treeitem", { name: "a.ts" }));
+    expect(await screen.findByRole("region", { name: "Code editor for a.ts" })).toBeVisible();
+    expect(screen.queryByText("The line says the whole path")).toBeNull();
     await user.click(screen.getByRole("treeitem", { name: "src/a.ts" }));
     expect(tabNames()).toEqual(["a.ts", "src/a.ts, preview"]);
     expect(screen.getByRole("button", { name: "Close src/a.ts" })).toBeVisible();
+    expect(await screen.findByText("The line says the whole path")).toBeVisible();
   });
 
   it("keeps a previewed file once it is edited", async () => {
@@ -706,11 +806,18 @@ describe("CodeFilesViewer", () => {
     expect(screen.getByRole("tab", { name: "a.ts" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("shows a file tab as its name alone, with no file-type icon", async () => {
+  it("gives a file's tab the mark its row in the tree has", async () => {
     const user = userEvent.setup();
     mount();
     await user.dblClick(await screen.findByRole("treeitem", { name: "a.ts" }));
-    expect(screen.getByRole("tab", { name: "a.ts" }).querySelector("svg")).toBeNull();
+    await user.dblClick(screen.getByRole("treeitem", { name: "logo.png" }));
+    const mark = (tab: string) =>
+      screen
+        .getByRole("tab", { name: tab })
+        .querySelector("[data-file-kind]")
+        ?.getAttribute("data-file-kind");
+    expect(mark("a.ts")).toBe("typescript");
+    expect(mark("logo.png")).toBe("image");
   });
 
   it("offers the file as a workspace tab only from the file menu action", async () => {

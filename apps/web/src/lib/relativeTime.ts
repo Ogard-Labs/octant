@@ -1,4 +1,5 @@
 import { interfaceLocale } from "../theme/interfaceLocale";
+import { formatClockTime, formatDateTime } from "../theme/timestampFormat";
 
 /**
  * "just now", "4m ago", "3h ago", "2d ago": the compact age a board card or
@@ -34,7 +35,26 @@ export function elapsedLabel(since: string, now: number = Date.now()): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-export const absoluteTimeFormatter = new Intl.DateTimeFormat(interfaceLocale, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+/** The app's one full date and time, on the person's own 12 or 24-hour clock. */
+export const absoluteTimeFormatter = {
+  format: (at: Date | number | string): string =>
+    formatDateTime(at, { dateStyle: "medium", timeStyle: "short" }),
+} as const;
+
+/** The same to the second, for when something a person allows ends. */
+export function exactTime(at: Date | number | string): string {
+  return formatDateTime(at, { dateStyle: "medium", timeStyle: "medium" });
+}
+
+/** The hour alone, on the same clock, for what happens today. */
+export function clockTime(at: Date | number | string): string {
+  return formatClockTime(at, { timeStyle: "short" });
+}
+
+/** The day alone, where the hour says nothing. */
+export function absoluteDay(at: Date | number | string): string {
+  const day = new Date(at);
+  return Number.isNaN(day.getTime())
+    ? String(at)
+    : day.toLocaleDateString(interfaceLocale, { dateStyle: "medium" });
+}

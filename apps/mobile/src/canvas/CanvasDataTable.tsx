@@ -115,8 +115,8 @@ export function CanvasSheet({ block }: { readonly block: CanvasSpreadsheetBlock 
             <ToolButton
               key={tab.sheetId}
               label={tab.name}
-              tonal={tab === sheet}
               disabled={tab === sheet}
+              quiet={tab !== sheet}
               onPress={() => select(tab.sheetId)}
               testID={`mobile-canvas-sheet-${tab.sheetId}`}
             />

@@ -1,0 +1,53 @@
+/* A list and, beside it, the one thing opened from it: two panes from the
+   page's bar to its foot, told apart by room, each scrolling on its own, so what is open stays in view while the list is read. A pane too narrow
+   for both shows one of them, and the page scrolls as any other. */
+.list-reader {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.list-reader__pane {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+}
+
+.list-reader__pane > * {
+  flex: none;
+}
+
+@media (min-width: 761px) {
+  .surface--headed
+    > .surface__body:has(.list-reader[data-detail-open="true"]:not([data-narrow="true"])) {
+    overflow: hidden;
+
+    > .surface__inner {
+      display: flex;
+      min-height: 0;
+      flex: 1 1 auto;
+      flex-direction: column;
+      padding: 0;
+    }
+  }
+
+  .list-reader[data-detail-open="true"]:not([data-narrow="true"]) {
+    min-height: 0;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(16rem, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+
+    > .list-reader__pane {
+      min-height: 0;
+      padding: var(--oct-space-3) var(--oct-surface-row-out) var(--oct-space-8)
+        var(--oct-surface-gutter);
+      overflow: auto;
+      scrollbar-gutter: stable;
+    }
+
+    > .list-reader__pane + .list-reader__pane {
+      border-inline-start: 1px solid var(--oct-part-line);
+    }
+  }
+}

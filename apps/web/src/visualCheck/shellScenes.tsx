@@ -1,3 +1,4 @@
+import type { CodeCheckoutId } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   knownOpenInApplications,
@@ -109,12 +110,15 @@ import {
   SHELL_THREAD,
   SHELL_THREAD_ID,
   SHELL_ARCHIVED_THREADS,
+  SHELL_FULL_LIST_GROUPS,
+  SHELL_FULL_LIST_THREADS,
   SHELL_THREAD_GROUPS,
   SHELL_RESTING_THREADS,
   SHELL_THREADS,
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
 } from "./shellFixtures";
+import { BUSY_THREAD, BusyThreadSources } from "./busyThreadFixtures";
 import { OPEN_IN_MENU } from "./sceneList";
 import { desktopBehindGlass } from "./groundScenes";
 import {
@@ -184,6 +188,10 @@ interface ShellWindow {
    * the pane's line, instead of a card standing clear of it.
    */
   readonly environmentPinned?: boolean;
+  /** The thread's checkout is on a server, so Environment names that and offers Git there. */
+  readonly serverThread?: boolean;
+  /** The thread has worked for weeks: Environment with everything it can hold. */
+  readonly busyThread?: boolean;
   /** The pane shows the open Project's own page instead of the thread. */
   readonly projectPage?: boolean;
   /**
@@ -194,9 +202,10 @@ interface ShellWindow {
   /**
    * The other Project lives on a server, so its row names that computer on
    * its third line; with `headings` the Status list is grouped under its
-   * headings, as the Sidebar setting does.
+   * headings, as the Sidebar setting does. `full` is a day's work: groups, a
+   * pin, an ask, six running threads and long shelves.
    */
-  readonly sidebarRows?: "flat" | "headings";
+  readonly sidebarRows?: "flat" | "headings" | "full";
   /** The list stands as Projects, under two saved Project views, or as the person's Groups. */
   readonly arrangement?: "projects" | "folders";
   /** The archived threads are shown too, last at the sidebar's foot. */
@@ -471,6 +480,18 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarRows: "headings",
   },
   {
+    // The list the sidebar opens on, with all it can hold: groups on their
+    // tree lines, a pinned thread and an ask under them, and Working, Snoozed
+    // and Settled at the foot.
+    id: "shell-sidebar-full",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "full",
+  },
+  {
     // Projects with two saved Project views beside All Projects.
     id: "shell-project-tree",
     iconRail: "always",
@@ -548,6 +569,17 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     briefThread: true,
   },
   {
+    // A thread on a server: this computer reads nothing of its checkout.
+    id: "shell-environment-server",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    briefThread: true,
+    serverThread: true,
+  },
+  {
     // Environment's card beside the thread, unpinned, with those cards at the
     // foot of its column: its width, its corner and its trailing edge.
     id: "shell-environment-browser-cards",
@@ -602,6 +634,32 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     desktop: true,
     dock: "environment",
     projectAction: true,
+    environmentPinned: true,
+  },
+  {
+    // Environment with everything it can hold: two pull requests on their way
+    // in and 42 that are not, issues, changes, five servers, and agents at
+    // work, waiting and done. Taller than the window, so the list scrolls
+    // under the card's own head.
+    id: "shell-environment-full",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    briefThread: true,
+    busyThread: true,
+  },
+  {
+    // The same pinned, as the column beside the thread.
+    id: "shell-environment-full-pinned",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    briefThread: true,
+    busyThread: true,
     environmentPinned: true,
   },
   {
@@ -763,6 +821,27 @@ const SHELL_SERVER_PROJECTS: ServerCheckoutProjects = {
   refresh: noop,
 };
 
+const THREAD_CHECKOUT = "10000000-0000-4000-8000-0000000000c1" as CodeCheckoutId;
+
+/** The open thread's own Project as it is listed when its folder is on a server. */
+const THREAD_SERVER_PROJECT: ServerCheckoutProjects = {
+  ...SHELL_SERVER_PROJECTS,
+  projects: [
+    {
+      projectId: CODE_PROJECT.id,
+      name: CODE_PROJECT.name,
+      location: "studio-linux:/home/build/octant",
+      serverName: "studio-linux",
+      folder: "/home/build/octant",
+      codeBinding: {
+        bindingRevisionId: "30000000-0000-4000-8000-0000000000c1" as never,
+        checkoutId: THREAD_CHECKOUT,
+        repositoryId: "local/octant" as never,
+      },
+    },
+  ],
+};
+
 /** The list with one thread pinned, so the list shows where its pins stand. */
 const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
   thread.threadId === "sidebar-idle-1" ? { ...thread, pinned: true } : thread,
@@ -826,6 +905,12 @@ const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
   agentProposalsEnabled: true,
   onAskAgentToOrganize: noop,
   onTurnOn: noop,
+  onNewGroup: noop,
+};
+
+const FULL_LIST_GROUPS: ThreadGroupsSidebarBinding = {
+  ...SHELL_GROUPS,
+  controller: SHELL_FULL_LIST_GROUPS,
 };
 
 const ARCHIVED_THREADS: ArchivedThreadsSource = {
@@ -840,12 +925,15 @@ function ThreadList(props: {
   readonly reader: boolean;
   readonly headings?: boolean;
   readonly pinned?: boolean;
+  readonly full?: boolean;
   readonly arrangement?: SidebarThreadArrangement | undefined;
 }) {
   const { arrangement = "status" } = props;
   // Groups hold threads of every kind, so there a thread is known by both.
   const openThread =
-    arrangement === "folders" ? `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
+    arrangement === "folders" || props.full === true
+      ? `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}`
+      : SHELL_THREAD_ID;
   useStoredList(arrangement, props.archived === true, props.resting === true);
   return (
     <ThreadSnoozeProvider>
@@ -870,7 +958,11 @@ function ThreadList(props: {
             openThreadIds={[openThread]}
             archivedThreads={ARCHIVED_THREADS}
             onOpenArchive={noop}
-            {...(arrangement === "folders" ? { ownGroups: SHELL_GROUPS } : {})}
+            {...(props.full === true
+              ? { ownGroups: FULL_LIST_GROUPS }
+              : arrangement === "folders"
+                ? { ownGroups: SHELL_GROUPS }
+                : {})}
             projects={SHELL_PROJECTS}
             projectViewsEnabled
             projectViewsMode={THREAD_ROUTE.checkout}
@@ -880,16 +972,18 @@ function ThreadList(props: {
             statusHeadings={props.headings === true}
             threadActions={ROW_ACTIONS}
             threads={
-              props.resting === true
-                ? [
-                    ...PINNED_SHELL_THREADS.filter((thread) => !("shelf" in thread)),
-                    ...SHELL_RESTING_THREADS,
-                  ]
-                : arrangement === "folders"
-                  ? GROUPED_SHELL_THREADS
-                  : props.pinned === true
-                    ? PINNED_SHELL_THREADS
-                    : SHELL_THREADS
+              props.full === true
+                ? SHELL_FULL_LIST_THREADS
+                : props.resting === true
+                  ? [
+                      ...PINNED_SHELL_THREADS.filter((thread) => !("shelf" in thread)),
+                      ...SHELL_RESTING_THREADS,
+                    ]
+                  : arrangement === "folders"
+                    ? GROUPED_SHELL_THREADS
+                    : props.pinned === true
+                      ? PINNED_SHELL_THREADS
+                      : SHELL_THREADS
             }
             unfiledLabel="No Project"
           />
@@ -990,7 +1084,7 @@ function TourAt(props: { readonly card: 1 | 2 | 3 }) {
     let left = props.card - 1;
     const step = setInterval(() => {
       const next = document.querySelector<HTMLButtonElement>(
-        ".guided-tour__card[style*='left'] .guided-tour__actions button:last-child",
+        ".guided-tour__card[style*='left'] .guided-tour__bar button:last-child",
       );
       if (next === null) return;
       if (left === 0) {
@@ -1065,7 +1159,6 @@ function ShellWindowScene(props: {
       bottomPresentedOpen: false,
       environmentSection: true,
     }),
-    activePaneId: SHELL_WORKSPACE.activePaneIds.code,
     sidePanelShown: panelShown,
     bottomPanelShown: false,
     onMenuAction: noop,
@@ -1074,27 +1167,44 @@ function ShellWindowScene(props: {
   };
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
-  const environment = (
+  const onServer = props.window.serverThread === true;
+  const checkoutEnvironment = (
     <CheckoutEnvironment
       {...bridge}
       active
       automationClient={CLIENTS.automations}
       environmentOpen={dockOnScreen && environmentOpen}
+      onCreatePullRequest={noop}
       onExecute={async () => undefined}
       onOpenRoutine={noop}
       onOpenUsageDashboard={noop}
       openInApplications={knownOpenInApplications(settings.openInApplications)}
-      project={CODE_PROJECT}
+      {...(onServer
+        ? {
+            checkoutKind: "remote-root" as const,
+            serverThread: { projectId: CODE_PROJECT.id, checkoutId: THREAD_CHECKOUT },
+          }
+        : { project: CODE_PROJECT })}
       projectClient={CLIENTS.project}
       onOpenChanges={noop}
       onOpenGit={noop}
       tab={SHELL_THREAD}
       threadMove={{ hostName: "Studio", isThisComputer: true }}
       usageDashboardClient={CLIENTS.usage}
+      {...(props.window.busyThread === true ? BUSY_THREAD : {})}
       {...(PLAN_ACCOUNT === undefined ? {} : { workerProviderInstanceId: PLAN_ACCOUNT })}
     >
       {props.thread}
     </CheckoutEnvironment>
+  );
+  const environment = onServer ? (
+    <ServerCodeProjectsContext.Provider value={THREAD_SERVER_PROJECT}>
+      {checkoutEnvironment}
+    </ServerCodeProjectsContext.Provider>
+  ) : props.window.busyThread === true ? (
+    <BusyThreadSources>{checkoutEnvironment}</BusyThreadSources>
+  ) : (
+    checkoutEnvironment
   );
 
   // Review draws its own changes, so a split shows two different tools side
@@ -1165,6 +1275,7 @@ function ShellWindowScene(props: {
                     <ThreadList
                       archived={props.window.archivedThreads === true}
                       resting={props.window.restingThreads === true}
+                      full={props.window.sidebarRows === "full"}
                       headings={props.window.sidebarRows === "headings"}
                       pinned={props.window.sidebarRows === "flat"}
                       reader={false}
@@ -1201,6 +1312,7 @@ function ShellWindowScene(props: {
                 : {})}
               railBeside={sidebarRailBeside}
               settings={settings}
+              settingsBeside={settingsOpen}
               {...(props.window.sidebarRows === "headings"
                 ? {
                     whatsNew: {
@@ -1467,7 +1579,9 @@ export function shellRenderers(
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment")) {
         await drawn(".floating-environment .thread-environment-dock")();
-        if (window.desktop) await drawn(`.floating-environment ${OPEN_IN_MENU}`)();
+        // The applications are this computer's, so a folder on a server has none.
+        if (window.desktop && window.serverThread !== true)
+          await drawn(`.floating-environment ${OPEN_IN_MENU}`)();
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();

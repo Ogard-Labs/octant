@@ -166,7 +166,7 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
           paddingHorizontal: space.md,
           paddingVertical: space.sm,
         },
-        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge },
         words: { flex: 1, gap: 1 },
         name: {
           color: colors.textPrimary,
@@ -212,7 +212,6 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
           actions={[
             { label: COPY.readAgain, onPress: () => void read(), testID: "mobile-switch-reread" },
           ]}
-          icon="alert-circle-outline"
           text={unread}
         />
       );

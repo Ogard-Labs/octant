@@ -81,7 +81,7 @@ const TODOS: TodoList = {
 };
 
 const WORKING = THREAD_STATUS_PRESENTATION.working;
-const NEEDS_YOU = NEEDS_YOU_PRESENTATION["user-input"];
+const NEEDS_YOU = NEEDS_YOU_PRESENTATION;
 
 const TODO_START: TodoStartProps = {
   threadStates: new Map([

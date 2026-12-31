@@ -7,6 +7,7 @@ import type {
 } from "@octant/client-runtime";
 import type { CodeBoardCard, LocalServerListener } from "@octant/contracts";
 import { formatExactCount, formatTokenCount } from "@octant/domain";
+import { localServerName } from "@octant/domain/local-server-name";
 import type { ThemeColors } from "../../design-system/tokens";
 import { t } from "../language/translate";
 
@@ -227,7 +228,7 @@ export function localServerRow(listener: LocalServerListener): {
         ? t("Not answering")
         : t("Not determined");
   return {
-    label: `${listener.framework ?? listener.processName} · :${listener.port}`,
+    label: `${localServerName(listener)} · :${listener.port}`,
     detail: health,
   };
 }

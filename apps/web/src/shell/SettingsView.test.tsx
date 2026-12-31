@@ -21,7 +21,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement, useState } from "react";
+import { createElement, useState, type ReactNode } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsPastFirstRun } from "../App.test-fixtures";
@@ -31,6 +31,7 @@ import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { settingsPageOf } from "../settings/settingsPages";
 import { HostPlatformContext } from "../platform";
 import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-support";
+import { setSettingsListPlace } from "./settingsListPlace";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -129,6 +130,21 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
   return { props, ...render(<SettingsView {...props} />) };
 }
 
+/** The window's own order: the sidebar with its place, then what stands beside it. */
+function BesideSidebar(props: { readonly sidebar?: boolean; readonly children?: ReactNode }) {
+  return (
+    <>
+      {props.sidebar === false ? null : (
+        <aside aria-label="Threads">
+          <div ref={setSettingsListPlace} />
+          <button type="button">A place</button>
+        </aside>
+      )}
+      <main>{props.children}</main>
+    </>
+  );
+}
+
 const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
 const NOTIFICATIONS_PAGE = { initialDeepLink: { section: "notifications" } } as const;
 const THREADS_PAGE = { initialDeepLink: { section: "threads" } } as const;
@@ -211,6 +227,11 @@ function namesInScopeLine(line: string): ReadonlyArray<string> {
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
+  [
+    "project-pr-review-comment",
+    "whose sign-in a comment is posted with, and what it never does, are read before it is on",
+  ],
+  ["project-pr-review-guide", "what each guide may cost is read before a model is chosen"],
 ]);
 
 /** One line of about 70 characters, with room for a number or a name filled in. */
@@ -864,7 +885,8 @@ describe("SettingsView", () => {
     expect(
       [...(header?.querySelectorAll("svg") ?? [])].map((glyph) => glyph.closest("button")),
     ).toEqual([screen.getByRole("button", { name: "Back to Settings" })]);
-    expect(header?.querySelectorAll("p")).toHaveLength(1);
+    // No line explains the page under its title.
+    expect(header?.querySelectorAll("p")).toHaveLength(0);
     // Text has one section here: too few for an index to save any scrolling.
     expect(document.querySelectorAll(".settings-card-section")).toHaveLength(1);
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
@@ -963,7 +985,11 @@ describe("SettingsView", () => {
     renderSettings({
       onBack,
       themeController: {
-        draft: DEFAULT_THEME_SETTINGS,
+        // Scenery behind the whole window takes the place of the sidebar's own background.
+        draft: {
+          ...DEFAULT_THEME_SETTINGS,
+          appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, scope: "welcome" },
+        },
         applyPatch: vi.fn(async () => true),
       } as never,
     });
@@ -1002,6 +1028,65 @@ describe("SettingsView", () => {
     answered.preventDefault();
     fireEvent(screen.getByRole("main"), answered);
     expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("stands with its list in the sidebar's place, where the search has the keyboard and Escape still leaves", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    const { rerender } = render(<BesideSidebar />);
+    rerender(
+      <BesideSidebar>
+        <SettingsView
+          {...defaultProps()}
+          hostBridge={{ applicationIdentity: { productName: "Octant Nightly" } } as never}
+          onBack={onBack}
+          visit={1}
+        />
+      </BesideSidebar>,
+    );
+    const place = within(screen.getByRole("complementary", { name: "Threads" }));
+    const view = within(screen.getByRole("region", { name: "Settings" }));
+    const search = place.getByRole("searchbox", { name: "Search settings" });
+    expect(search).toHaveFocus();
+    expect(place.getByRole("heading", { level: 2, name: "Settings" })).toHaveClass("sr-only");
+    expect(place.getByText("Nightly")).toBeVisible();
+    // One list, and the page has Settings to itself.
+    expect(view.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+    expect(view.queryByRole("searchbox")).toBeNull();
+
+    await user.click(place.getByRole("button", { name: "Threads" }));
+    expect(view.getByRole("heading", { level: 1, name: "Threads" })).toBeVisible();
+    expect(place.getByRole("button", { name: "Threads" })).toHaveAttribute("aria-current", "page");
+
+    // The keys of what else the sidebar holds are not Settings' own.
+    place.getByRole("button", { name: "A place" }).focus();
+    await user.keyboard("{Escape}");
+    expect(onBack).not.toHaveBeenCalled();
+    search.focus();
+    await user.keyboard("{Escape}");
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the keyboard on the same control when the sidebar is hidden and shown", async () => {
+    const user = userEvent.setup();
+    const window = (sidebar: boolean) => (
+      <BesideSidebar sidebar={sidebar}>
+        <SettingsView {...defaultProps()} visit={1} />
+      </BesideSidebar>
+    );
+    const { rerender } = render(<BesideSidebar />);
+    rerender(window(true));
+    const view = within(screen.getByRole("region", { name: "Settings" }));
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+    rerender(window(false));
+    expect(view.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+
+    await user.tab();
+    await user.keyboard("{ArrowDown}");
+    expect(view.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    rerender(window(true));
+    expect(view.queryByRole("button", { name: "Appearance" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
   });
 
   it("puts focus in the search field when it opens beside its page list", () => {
@@ -1104,9 +1189,11 @@ describe("SettingsView", () => {
 
   it("holds the profile on General and what Octant tells you on Notifications", () => {
     renderSettings();
-    expect(screen.getByRole("heading", { name: "Your identity" })).toBeVisible();
-    expect(screen.getByLabelText("Name")).toBeVisible();
-    expect(screen.getByLabelText("Name").closest("details")).toBeNull();
+    // The profile is one row at the top, under no heading of its own.
+    const profileRow = screen.getByRole("group", { name: "Your profile setting" });
+    expect(profileRow.closest("details")).toBeNull();
+    expect(within(profileRow).getByRole("button", { name: "Edit" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Updates" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Desktop notifications" })).toBeNull();
     const pages = screen.getByRole("navigation", { name: "Settings sections" });
@@ -1124,7 +1211,11 @@ describe("SettingsView", () => {
         <SettingsView {...props} />
       </HostPlatformContext.Provider>,
     );
-    expect(screen.getByText("Everything is optional and kept on this computer.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Kept on this computer, and used as the author of commits when Git has none.",
+      ),
+    ).toBeVisible();
     unmount();
 
     render(
@@ -1132,7 +1223,9 @@ describe("SettingsView", () => {
         <SettingsView {...props} />
       </HostPlatformContext.Provider>,
     );
-    expect(screen.getByText("Everything is optional and kept on this Mac.")).toBeVisible();
+    expect(
+      screen.getByText("Kept on this Mac, and used as the author of commits when Git has none."),
+    ).toBeVisible();
   });
 
   it("promises no use of a Linux computer's own apps on the Computer use page", () => {
@@ -1141,11 +1234,6 @@ describe("SettingsView", () => {
         <SettingsView {...defaultProps()} initialDeepLink={{ section: "computer-use" }} />
       </HostPlatformContext.Provider>,
     );
-    expect(
-      screen.getByText(
-        "Let agents use apps and disposable desktops, and keep the simulator tools current.",
-      ),
-    ).toBeVisible();
     expect(screen.getByRole("group", { name: "Computer use setting" })).toHaveTextContent(
       "Lets you and agents use disposable desktops here.",
     );
@@ -2376,56 +2464,6 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
   });
 
-  it("sets Transparency from one control: Off makes the window solid, Sidebar limits translucency to the sidebar, and Window extends it to the whole window", async () => {
-    const user = userEvent.setup();
-    const onSettingsChange = vi.fn();
-    const { rerender } = renderSettings({ onSettingsChange });
-    navigateTo("Appearance");
-
-    const transparency = screen.getByRole("group", { name: "Transparency" });
-    expect(within(transparency).getByRole("button", { name: "Sidebar" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(transparency).getByRole("button", { name: "Window" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "system",
-    });
-
-    await user.click(within(transparency).getByRole("button", { name: "Off" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "opaque",
-      workspaceMaterial: "opaque",
-    });
-
-    rerender(
-      <SettingsView
-        nativeBoundsAvailable
-        onResetLayout={vi.fn()}
-        onResetNativeBounds={vi.fn()}
-        onSearchChange={vi.fn()}
-        onSettingsChange={onSettingsChange}
-        search=""
-        settings={{
-          ...defaultShellSettings(),
-          sidebarMaterial: "opaque",
-          workspaceMaterial: "opaque",
-        }}
-        sidebarVibrancySupported={false}
-      />,
-    );
-    const solid = screen.getByRole("group", { name: "Transparency" });
-    expect(within(solid).getByRole("button", { name: "Off" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(solid).getByRole("button", { name: "Sidebar" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "opaque",
-    });
-  });
   it("toggles the sidebar's More row and says what it holds", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
@@ -2490,77 +2528,6 @@ describe("SettingsView", () => {
     );
   });
 
-  it("says in the row what the chosen Transparency lets through", () => {
-    renderSettings();
-    navigateTo("Appearance");
-    const row = screen.getByRole("group", { name: "Transparency setting" });
-    expect(row).toHaveTextContent("Your desktop shows through the sidebar.");
-  });
-
-  it("shows the default opacity until a person drags the slider, and saves the chosen value", () => {
-    const applyPatch = vi.fn(async () => true);
-    renderSettings({
-      themeController: { draft: { ...DEFAULT_THEME_SETTINGS, mode: "dark" }, applyPatch } as never,
-    });
-    navigateTo("Appearance");
-    const opacity = screen.getByRole("slider", { name: "Opacity" });
-    expect(opacity).toHaveValue("74");
-    fireEvent.change(opacity, { target: { value: "60" } });
-    expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 60 });
-  });
-
-  it("starts the light opacity where the slider paints what the window already shows", () => {
-    renderSettings({
-      themeController: {
-        draft: { ...DEFAULT_THEME_SETTINGS, mode: "light" },
-        applyPatch: vi.fn(async () => true),
-      } as never,
-    });
-    navigateTo("Appearance");
-    expect(screen.getByRole("slider", { name: "Opacity" })).toHaveValue("65");
-  });
-
-  it("enables vibrancy on the theme when turning on Window transparency", async () => {
-    const user = userEvent.setup();
-    const applyPatch = vi.fn(async () => true);
-    const onSettingsChange = vi.fn();
-    renderSettings({
-      onSettingsChange,
-      settings: {
-        ...defaultShellSettings(),
-        sidebarMaterial: "opaque",
-        workspaceMaterial: "opaque",
-      },
-      themeController: {
-        draft: {
-          ...DEFAULT_THEME_SETTINGS,
-          sidebarBackground: {
-            ...DEFAULT_THEME_SETTINGS.sidebarBackground,
-            vibrancyMode: "off",
-          },
-        },
-        applyPatch,
-      } as never,
-    });
-    navigateTo("Appearance");
-
-    await user.click(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Window",
-      }),
-    );
-
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "system",
-    });
-    expect(applyPatch).toHaveBeenCalledWith({
-      sidebarBackground: {
-        ...DEFAULT_THEME_SETTINGS.sidebarBackground,
-        vibrancyMode: "subtle",
-      },
-    });
-  });
   it("edits each view's sidebar thread rows on the page and writes them through the shell settings patch", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
@@ -2601,39 +2568,16 @@ describe("SettingsView", () => {
     );
   });
 
-  it("keeps a saved transparency scope while exposing the generic effective opaque fallback note", () => {
-    const { rerender } = renderSettings();
+  it("draws Glass on Appearance for the window it is in, with the reason that window has none", () => {
+    renderSettings({ glassUnavailable: true });
     navigateTo("Appearance");
-
-    expect(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Sidebar",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
-    const note = screen.getByText(
-      "Transparency is off because a browser window cannot be see-through.",
+    // Glass is the window's own setting, so it does not wait for the theme.
+    expect(screen.getByRole("group", { name: "Glass setting" })).toHaveTextContent(
+      "Glass is off because a browser window cannot be see-through.",
     );
-    expect(note).toHaveClass("settings-view__effective-note");
-    expect(note).toHaveAttribute("data-visible-when-material", "opaque");
-    // It is the row's own sentence, so the row keeps its two columns.
-    const row = screen.getByRole("group", { name: "Transparency setting" });
-    expect(note.closest(".setrow-hint")).not.toBeNull();
-    expect(row.querySelector(".setrow-control")).not.toContainElement(note);
-
-    rerender(
-      <SettingsView
-        nativeBoundsAvailable
-        onResetLayout={vi.fn()}
-        onResetNativeBounds={vi.fn()}
-        onSearchChange={vi.fn()}
-        onSettingsChange={vi.fn()}
-        search=""
-        settings={{ ...defaultShellSettings(), sidebarMaterial: "opaque" }}
-        sidebarVibrancySupported={false}
-      />,
-    );
-    expect(screen.queryByText(/^Glass is off because/)).not.toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Glass" })).toBeDisabled();
   });
+
   it("shows the effective fallback note for reduced transparency and unsupported backdrop", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
@@ -2712,9 +2656,7 @@ describe("SettingsView", () => {
     // The overlay lies on a background, and this sidebar has none of its own.
     expect(screen.queryByLabelText("Sidebar overlay color")).toBeNull();
     expect(screen.queryByRole("slider", { name: "Sidebar overlay opacity" })).toBeNull();
-    expect(
-      screen.getByText(/background sits behind everything, including the sidebar/),
-    ).toBeVisible();
+    expect(screen.getByText(/scenery lies behind the whole window, the sidebar too/)).toBeVisible();
     expect(applyPatch).not.toHaveBeenCalled();
   });
 
@@ -2738,7 +2680,7 @@ describe("SettingsView", () => {
       navigateTo("Sidebar");
       expect(screen.getByRole("combobox", { name: "Sidebar background type" })).toBeEnabled();
       expect(
-        screen.queryByText(/background sits behind everything, including the sidebar/),
+        screen.queryByText(/scenery lies behind the whole window, the sidebar too/),
       ).not.toBeInTheDocument();
     },
   );
@@ -2801,14 +2743,6 @@ describe("SettingsView", () => {
     );
   });
 
-  it("previews conversation type at the current reading size and line height", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-    const prose = styles.match(/\.settings-appearance-preview__prose\s*\{([^}]*)\}/)?.[1];
-    expect(prose).toContain("font-family: var(--oct-font-transcript)");
-    expect(prose).toContain("font-size: var(--oct-transcript-font-size)");
-    expect(prose).toContain("line-height: var(--oct-line-reading)");
-  });
-
   it("draws every preference section as a label over rows on the page, and boxes only a group that asks for one", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
@@ -2816,14 +2750,14 @@ describe("SettingsView", () => {
       /\n\.settings-view\s*\{[^}]*background:\s*var\(--octant-panel-opaque, var\(--octant-app-background\)\)/,
     );
     // A section owns its label and its rows, both on the page's ground: the
-    // group starts with a hairline and paints nothing. Only a group marked
+    // group paints nothing, and its line shows only with more contrast. Only a group marked
     // boxed, and first run, whose steps have no page to stand on, draw a card.
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*border:\s*0/);
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*box-shadow:\s*none/);
     expect(styles).toMatch(/\.settings-card-section--open\s*\{[\s\S]*box-shadow:\s*none/);
     const flat = styles.replace(/\s+/g, " ");
     expect(flat).toMatch(
-      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: none; border: 0; border-top: 1px solid var\(--oct-hairline\);/,
+      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: none; border: 0; border-top: 1px solid var\(--oct-part-line\);/,
     );
     expect(flat).toMatch(
       /:is\(\.settings-view \[data-boxed="true"\], \.first-run \.settings-card-section--open\) > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: var\(--oct-settings-card-fill\);/,
@@ -2835,7 +2769,7 @@ describe("SettingsView", () => {
     // Code-only section recipe left to keep in step with them.
     expect(styles).not.toMatch(/\.code-settings__section/);
     expect(styles).toMatch(
-      /\.settings-card-section--open > \.settings-fact-list > \.settings-fact-list__row\s*\{[^}]*border-top:\s*1px solid var\(--oct-hairline\)/,
+      /\.settings-card-section--open > \.settings-fact-list > \.settings-fact-list__row\s*\{[^}]*border-top:\s*1px solid var\(--oct-part-line\)/,
     );
   });
 
@@ -2865,10 +2799,6 @@ describe("SettingsView", () => {
     );
     expect(settings).toMatch(
       /\.settings-view__content\s*\{[^}]*container:\s*settings-content \/ inline-size;/,
-    );
-    // The top edge fades once the page has moved, as the page list's does.
-    expect(settings).toMatch(
-      /\.settings-view__content\s*\{[^}]*mask-image:[^}]*animation-timeline:\s*scroll\(self block\);/,
     );
   });
 
@@ -3132,7 +3062,7 @@ describe("SettingsView", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("opens Appearance on the background's source for a link written when Background was a page", () => {
+  it("opens Appearance on Scenery for a link written when Background was a page", () => {
     renderSettings({
       initialDeepLink: { section: "background", setting: "app-background" },
       themeController: {
@@ -3142,8 +3072,8 @@ describe("SettingsView", () => {
     });
 
     expectOpen("Appearance");
-    expect(screen.getAllByRole("heading", { name: "Background" })).toHaveLength(1);
-    const tiles = screen.getByRole("radiogroup", { name: "Application background" });
+    expect(screen.getAllByRole("heading", { name: "Scenery" })).toHaveLength(1);
+    const tiles = screen.getByRole("radiogroup", { name: "Scenery" });
     expect(tiles).toContainElement(document.activeElement as HTMLElement);
   });
 
@@ -3209,10 +3139,10 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
     expect(headings()).toEqual([
       "Theme",
-      "Window",
-      "Background",
+      "Scenery",
+      "Glass, accent and density",
+      "Colors",
       "Accessibility",
-      "Import or export theme",
     ]);
     expect(screen.queryByRole("button", { name: "Open Text" })).toBeNull();
     navigateTo("Text");
@@ -3257,34 +3187,7 @@ describe("SettingsView", () => {
     );
     navigateTo("General");
     expect(page.queryByRole("heading", { name: "Computer resources" })).not.toBeInTheDocument();
-    expect(page.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Your identity");
-  });
-
-  it("previews character ground edits in the draft and saves once when the slider is released", () => {
-    const applyPatch = vi.fn(async () => true);
-    const updateDraft = vi.fn();
-    renderSettings({
-      initialDeepLink: { section: "appearance", setting: "app-background" },
-      themeController: {
-        draft: {
-          ...DEFAULT_THEME_SETTINGS,
-          appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, kind: "characters" },
-        },
-        applyPatch,
-        updateDraft,
-      } as never,
-    });
-    fireEvent.click(screen.getByText("Adjust"));
-    const density = screen.getByRole("slider", { name: "Density" });
-    fireEvent.change(density, { target: { value: "70" } });
-    fireEvent.change(density, { target: { value: "80" } });
-    expect(updateDraft).toHaveBeenCalledTimes(2);
-    expect(applyPatch).not.toHaveBeenCalled();
-    fireEvent.pointerUp(density);
-    expect(applyPatch).toHaveBeenCalledTimes(1);
-    expect(applyPatch).toHaveBeenCalledWith({
-      appBackground: expect.objectContaining({ characterDensity: 80 }),
-    });
+    expect(page.getByRole("group", { name: "Your profile setting" })).toBeVisible();
   });
 
   it("applies a pending deep link from another app surface and reports it consumed", () => {
@@ -3413,9 +3316,9 @@ describe("SettingsView", () => {
     ).toBeVisible();
     expect(localUsageHistoryClient.load).toHaveBeenCalled();
     // Both sources stay one control away from each other.
-    const source = screen.getByRole("group", { name: "Usage source" });
-    expect(within(source).getByRole("button", { name: "Spending" })).toBeVisible();
-    expect(within(source).getByRole("button", { name: "Requests" })).toBeVisible();
+    const source = screen.getByRole("tablist", { name: "Usage source" });
+    expect(within(source).getByRole("tab", { name: "Spending" })).toBeVisible();
+    expect(within(source).getByRole("tab", { name: "Requests" })).toBeVisible();
     // The embedded view contributes its controls, not a second page title.
     expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
   });
@@ -3472,7 +3375,7 @@ describe("SettingsView", () => {
     );
     // Each tab draws the tabs in its own toolbar, so they are found afresh.
     const tab = (name: string) =>
-      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", { name });
+      within(screen.getByRole("tablist", { name: "Usage source" })).getByRole("tab", { name });
     await user.click(tab("Requests"));
     expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
     expect(scopeLine()).toBeNull();
@@ -3521,7 +3424,7 @@ describe("SettingsView", () => {
     );
 
     fireEvent.click(
-      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", {
+      within(screen.getByRole("tablist", { name: "Usage source" })).getByRole("tab", {
         name: "Turn health",
       }),
     );
@@ -4564,9 +4467,9 @@ describe("SettingsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     expect(screen.getByRole("switch", { name: "Stream replies" })).toHaveClass("octant-switch");
     navigateTo("Sidebar");
-    expect(screen.getByRole("slider", { name: "Sidebar width" })).toHaveClass(
-      "settings-view__range",
-    );
+    expect(
+      screen.getByRole("slider", { name: "Sidebar width" }).closest(".octant-slider-field"),
+    ).toHaveClass("settings-view__range");
     expect(screen.queryByRole("group", { name: "Mode switcher" })).toBeNull();
     navigateTo("This computer");
     expect(screen.getByRole("button", { name: "Reset pane layout" })).toHaveClass(

@@ -140,7 +140,6 @@ function GoalReading(props: {
                   label={GOAL_COPY.pause}
                   onPress={() => void state.change("pause")}
                   testID="mobile-goal-pause"
-                  tonal
                 />
               ) : null}
               {goal.status === "paused" || goal.status === "budget-limited" ? (
@@ -149,7 +148,6 @@ function GoalReading(props: {
                   label={GOAL_COPY.resume}
                   onPress={() => void state.change("resume")}
                   testID="mobile-goal-resume"
-                  tonal
                 />
               ) : null}
               <ToolButton
@@ -160,7 +158,6 @@ function GoalReading(props: {
                   setRevising(true);
                 }}
                 testID="mobile-goal-revise"
-                tonal
               />
               <ToolButton
                 disabled={state.pending}
@@ -445,7 +442,6 @@ function GoalLoopSection(props: {
                   label={label}
                   onPress={() => void state.act(action)}
                   testID={`mobile-goal-loop-${action}`}
-                  tonal={action !== "withhold-tools"}
                 />
               );
             })}
@@ -491,7 +487,7 @@ function useGoalStyles() {
           paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.instrumentWell,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
@@ -509,7 +505,7 @@ function useGoalStyles() {
         },
         ruled: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         mark: { marginTop: 2 },
         criterionText: { flex: 1, gap: 2 },

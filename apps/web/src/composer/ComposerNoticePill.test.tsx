@@ -97,6 +97,37 @@ describe("what a composer has to say", () => {
     expect(document.querySelectorAll(".thread-pill")).toHaveLength(1);
   });
 
+  it("counts its messages while they stand open above it, and repeats none of them", async () => {
+    const user = userEvent.setup();
+    draw([
+      {
+        key: "failure",
+        tone: "danger",
+        title: "Couldn't pin the thread",
+        text: "Try again.",
+        action: <button type="button">Try again</button>,
+        onDismiss: vi.fn(),
+      },
+      { key: "fact", tone: "neutral", text: "Files were restored." },
+    ]);
+    const alert = screen.getByRole("alert");
+    const line = () => within(pill() as HTMLElement);
+    expect(shown()).toBe(alert);
+
+    await user.click(screen.getByRole("button", { name: "Show all 2 messages" }));
+    expect(shown()).toHaveTextContent(/^2 messages$/);
+    // What is offered, and putting it away, stand with the message itself.
+    expect(line().queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(line().queryByRole("button", { name: "Dismiss" })).toBeNull();
+    // It is the element it was, so nothing is announced a second time.
+    expect(document.querySelector("[role=alert]")).toBe(alert);
+
+    await user.keyboard("{Escape}");
+    expect(shown()).toBe(alert);
+    expect(line().getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(line().getByRole("button", { name: "Dismiss" })).toBeVisible();
+  });
+
   it.each([
     { where: "over the box", start: false, closed: "up", open: "down" },
     { where: "under a start screen's box", start: true, closed: "down", open: "up" },

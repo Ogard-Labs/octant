@@ -47,9 +47,12 @@ export function NewThreadLoading(props: {
                 <div className="composer-row__where">
                   <span className="skeleton skeleton--still new-thread-loading__chip" />
                 </div>
-                <div className="composer-row__how">
-                  <span className="skeleton skeleton--still new-thread-loading__chip" />
-                </div>
+                {/* Only Code's line has a second half: what else it can start. */}
+                {props.mode === THREAD_ROUTE.checkout ? (
+                  <div className="composer-row__how">
+                    <span className="skeleton skeleton--still new-thread-loading__chip" />
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import { paintedRoles, workspaceSurfaces } from "./contrast";
+import { mixHex, paintedRoles, readableAccent, readableText, workspaceSurfaces } from "./contrast";
 import type { ResolvedTheme } from "./fallback";
 import { DEFAULT_DARK_TOKENS, getDefaultToken } from "./tokens";
 
@@ -6,9 +6,7 @@ import { DEFAULT_DARK_TOKENS, getDefaultToken } from "./tokens";
  * The colors a code editor draws with, taken from the resolved theme so the
  * editor body reads as part of the workspace it sits in. The editor body was
  * a fixed dark theme that stayed dark inside the light app (observed in
- * rendered QA). Syntax colors are left to the editor's own light or dark
- * base: the palette roles are only checked for interface contrast, which is
- * too low for body text.
+ * rendered QA).
  */
 export interface EditorColorProjection {
   readonly mode: "light" | "dark";
@@ -27,6 +25,12 @@ export interface EditorColorProjection {
   readonly error: string;
   readonly inserted: string;
   readonly removed: string;
+  /** Code's four hues: the language's words, its text, what is named, and plain values. */
+  readonly codeKeyword: string;
+  readonly codeString: string;
+  readonly codeName: string;
+  readonly codeValue: string;
+  readonly codeComment: string;
   /**
    * The editor draws its scrollbar as elements of its own, out of reach of
    * the stylesheet's one scrollbar rule, so the thumb's colour travels here:
@@ -51,12 +55,35 @@ export const INCREASED_CONTRAST_TEXT: Readonly<
 };
 
 /**
- * How a search hit is marked on a light ground: a marker pen's yellow, and a
- * deeper one for the hit the find stands on. The stylesheet's `--oct-hit` and
- * `--oct-hit-current` are the same pair; the editor and the terminal draw
- * their own marks and take them from here.
+ * How a search hit is marked: a marker pen's yellow, and a deeper one for the
+ * hit the find stands on. On a dark page the first is a wash the words are read
+ * through, and the words on the second take the page's own dark. The
+ * stylesheet's `--oct-hit` and `--oct-hit-current` are the same pair; the
+ * editor and the terminal draw their own marks and take them from here.
  */
-export const LIGHT_SEARCH_HIT = { match: "#ffe08a", current: "#ffbf47" } as const;
+export const SEARCH_HIT = { match: "#ffe08a", current: "#ffbf47" } as const;
+
+/**
+ * Quiet enough that a page of code stays a page of text. The palette roles
+ * are not used: they are checked for interface contrast, too low for text.
+ */
+const CODE_HUES = {
+  light: {
+    codeKeyword: "#6b4c9c",
+    codeString: "#276c3f",
+    codeName: "#2a648e",
+    codeValue: "#805805",
+  },
+  dark: {
+    codeKeyword: "#b9a8dc",
+    codeString: "#a6cfa3",
+    codeName: "#93bddb",
+    codeValue: "#dccba6",
+  },
+} as const;
+
+/** How much of a changed line's own colour its fill takes: code is read on it. */
+export const CHANGED_LINE_FILL = 0.2;
 
 export function resolveEditorColorProjection(
   resolved: Pick<ResolvedTheme, "mode" | "tokens"> & Partial<Pick<ResolvedTheme, "painted">>,
@@ -69,10 +96,31 @@ export function resolveEditorColorProjection(
     options.increasedContrast === true
       ? INCREASED_CONTRAST_TEXT[resolved.mode]
       : { foreground: role("text-primary"), mutedForeground: role("text-muted") };
+  const page = role("workspace");
+  // Code is read in a reply on the page and in a tool on the sidebar's tone,
+  // and there on the caret's line and on a changed one too.
+  const grounds = [page, role("sidebar")].flatMap((ground) => [
+    ground,
+    mixHex(ground, role("control"), 0.5),
+    mixHex(ground, role("addition-text"), CHANGED_LINE_FILL),
+    mixHex(ground, role("deletion-text"), CHANGED_LINE_FILL),
+  ]);
+  const hues = CODE_HUES[resolved.mode];
+  const hue = (name: keyof typeof hues): string =>
+    readableAccent(
+      options.increasedContrast === true ? mixHex(hues[name], ink.foreground, 0.35) : hues[name],
+      resolved.mode,
+      grounds,
+    );
   return {
     mode: resolved.mode,
-    background: role("workspace"),
+    background: page,
     ...ink,
+    codeKeyword: hue("codeKeyword"),
+    codeString: hue("codeString"),
+    codeName: hue("codeName"),
+    codeValue: hue("codeValue"),
+    codeComment: readableText(ink.mutedForeground, ink.foreground, grounds),
     selection: role("selection"),
     lineHighlight: `${role("control")}80`,
     lineHighlightEdge: `${role("control")}00`,

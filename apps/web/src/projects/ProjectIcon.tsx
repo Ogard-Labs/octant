@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { projectMarkHues } from "./projectMarkHues";
+import { projectMarkLooks, type ProjectMarkLook } from "./projectMarkLook";
 
 /**
  * Where a Project's icon comes from. `peek` answers at once from what this
@@ -27,7 +27,7 @@ export interface ProjectIconSource {
   readonly subscribe?: (projectId: string, listener: () => void) => () => void;
   /** Sends the host a picture to keep as the Project's icon. */
   readonly choose?: (projectId: string, file: File) => Promise<ProjectIconChange>;
-  /** Drops the chosen icon; the folder's own shows again, or the letter tile. */
+  /** Drops the chosen icon; the folder's own shows again, or the landscape. */
   readonly reset?: (projectId: string) => Promise<ProjectIconChange>;
 }
 
@@ -42,8 +42,10 @@ export type ProjectIconChange =
 
 export const ProjectIconContext = createContext<ProjectIconSource | undefined>(undefined);
 
-/** The colour of every known Project's mark, by Project id. */
-export const ProjectHuesContext = createContext<ReadonlyMap<string, number>>(new Map());
+/** How every known Project's mark is drawn, by Project id. */
+export const ProjectMarkLooksContext = createContext<ReadonlyMap<string, ProjectMarkLook>>(
+  new Map(),
+);
 
 /**
  * The icon request carries the window credential in a header, which an image
@@ -188,10 +190,10 @@ export function createProjectIconSource(input: {
 
 /**
  * What every Project mark in the window draws from: the Project's own icon and
- * its colour. It asks for every known Project's icon as soon as the Project is
+ * its look. It asks for every known Project's icon as soon as the Project is
  * known, not when a row that shows it first mounts. The sidebar lists one
  * mode's threads at a time, so a Project seen only in the other mode had no
- * answer yet: switching mode drew its letters and swapped to the picture about
+ * answer yet: switching mode drew its landscape and swapped to the icon about
  * 200ms later. `load` keeps each answer for the session, so this asks once.
  */
 export function ProjectMarksProvider(props: {
@@ -219,7 +221,7 @@ export function ProjectMarksProvider(props: {
     owned?.serverUrl === props.serverUrl && owned.windowCapability === props.windowCapability
       ? owned.source
       : undefined;
-  const hues = useMemo(() => projectMarkHues(props.projects), [props.projects]);
+  const looks = useMemo(() => projectMarkLooks(props.projects), [props.projects]);
   const ids = props.projects.map((project) => String(project.id)).join("\n");
   useEffect(() => {
     if (source === undefined || ids === "") return;
@@ -227,7 +229,9 @@ export function ProjectMarksProvider(props: {
   }, [source, ids]);
   return (
     <ProjectIconContext.Provider value={source}>
-      <ProjectHuesContext.Provider value={hues}>{props.children}</ProjectHuesContext.Provider>
+      <ProjectMarkLooksContext.Provider value={looks}>
+        {props.children}
+      </ProjectMarkLooksContext.Provider>
     </ProjectIconContext.Provider>
   );
 }

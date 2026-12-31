@@ -307,7 +307,7 @@ function VisitorShare(props: Parameters<typeof VisitorShareSheet>[0]) {
                     ? null
                     : {
                         borderBottomWidth: StyleSheet.hairlineWidth,
-                        borderBottomColor: colors.hairline,
+                        borderBottomColor: colors.edge,
                       },
                 ]}
               >

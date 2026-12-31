@@ -100,7 +100,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
               styles.column,
               {
                 backgroundColor: colors.surfaceElevatedSolid,
-                borderColor: colors.hairline,
+                borderColor: colors.edge,
               },
             ]}
             testID={`mobile-canvas-board-column-${phaseKey}`}
@@ -114,7 +114,11 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                     placeholderTextColor={colors.textTertiary}
                     style={[
                       styles.input,
-                      { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                      {
+                        color: colors.textPrimary,
+                        backgroundColor: colors.instrumentWell,
+                        borderColor: colors.edge,
+                      },
                     ]}
                     testID={`mobile-canvas-board-rename-column-input-${phaseKey}`}
                     value={renameTitle}
@@ -211,7 +215,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                       styles.card,
                       {
                         backgroundColor: colors.control,
-                        borderColor: colors.hairline,
+                        borderColor: colors.edge,
                       },
                     ]}
                     testID={`mobile-canvas-board-card-${taskKey}`}
@@ -224,7 +228,11 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                           placeholderTextColor={colors.textTertiary}
                           style={[
                             styles.input,
-                            { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                            {
+                              color: colors.textPrimary,
+                              backgroundColor: colors.instrumentWell,
+                              borderColor: colors.edge,
+                            },
                           ]}
                           testID={`mobile-canvas-board-edit-card-title-${taskKey}`}
                           value={editTitle}
@@ -235,7 +243,11 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                           placeholderTextColor={colors.textTertiary}
                           style={[
                             styles.input,
-                            { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                            {
+                              color: colors.textPrimary,
+                              backgroundColor: colors.instrumentWell,
+                              borderColor: colors.edge,
+                            },
                           ]}
                           testID={`mobile-canvas-board-edit-card-notes-${taskKey}`}
                           value={editNotes}
@@ -389,7 +401,10 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                                         }),
                                       )
                                     }
-                                    style={[styles.pill, { borderColor: colors.hairlineStrong }]}
+                                    style={[
+                                      styles.pill,
+                                      { backgroundColor: colors.control, borderColor: colors.edge },
+                                    ]}
                                     testID={`mobile-canvas-board-move-card-prev-${taskKey}`}
                                   >
                                     <Text style={[styles.pillLabel, { color: colors.textPrimary }]}>
@@ -408,7 +423,10 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                                         }),
                                       )
                                     }
-                                    style={[styles.pill, { borderColor: colors.hairlineStrong }]}
+                                    style={[
+                                      styles.pill,
+                                      { backgroundColor: colors.control, borderColor: colors.edge },
+                                    ]}
                                     testID={`mobile-canvas-board-move-card-next-${taskKey}`}
                                   >
                                     <Text style={[styles.pillLabel, { color: colors.textPrimary }]}>
@@ -437,7 +455,11 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                   placeholderTextColor={colors.textTertiary}
                   style={[
                     styles.input,
-                    { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                    {
+                      color: colors.textPrimary,
+                      backgroundColor: colors.instrumentWell,
+                      borderColor: colors.edge,
+                    },
                   ]}
                   testID={`mobile-canvas-board-add-card-input-${phaseKey}`}
                   value={draftCards[phaseKey] ?? ""}
@@ -450,7 +472,11 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                   placeholderTextColor={colors.textTertiary}
                   style={[
                     styles.input,
-                    { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                    {
+                      color: colors.textPrimary,
+                      backgroundColor: colors.instrumentWell,
+                      borderColor: colors.edge,
+                    },
                   ]}
                   testID={`mobile-canvas-board-add-card-notes-${phaseKey}`}
                   value={draftNotes[phaseKey] ?? ""}
@@ -488,7 +514,11 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
             style={[
               styles.input,
               styles.flexInput,
-              { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+              {
+                color: colors.textPrimary,
+                backgroundColor: colors.instrumentWell,
+                borderColor: colors.edge,
+              },
             ]}
             testID="mobile-canvas-board-add-column-input"
             value={newColumnTitle}
@@ -578,7 +608,7 @@ const styles = StyleSheet.create({
   pillRow: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
   pill: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     paddingHorizontal: space.sm,
     paddingVertical: 4,
   },

@@ -97,7 +97,7 @@ describe("Local commits panel", () => {
     // One state says it once: no "0 local commits · not on origin/main" over it.
     expect(screen.getByText("No local commits")).toBeVisible();
     expect(screen.queryByText(/0 local commits/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Refresh local commits" }));
     expect(
       await screen.findByText("There is no upstream or base branch to compare against."),
     ).toBeVisible();

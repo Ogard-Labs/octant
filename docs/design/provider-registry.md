@@ -733,7 +733,9 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   scoped to that thread, so the result lands there as a thread artifact. The
   sheet asks for the prompt first; the profile, model, quality, size or shape
   and count stand in rows under it, and while a job runs each picture is awaited
-  in a frame of the shape that was asked for.
+  in a frame of the shape that was asked for. The Image generator's page opens
+  with the same questions, the prompt first and the rest on one line under it,
+  and shows what was made below as pictures.
   The agent's tool is offered in Chat, Work, and Code turns whose provider
   carries app-managed tools (never a Side Chat; in a turn the host runs as
   itself, such as a routine's, only where the Project holds a kept choice

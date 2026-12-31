@@ -812,6 +812,79 @@ describe("workspace surface identity", () => {
   });
 });
 
+describe("the room panes in a row or column share", () => {
+  const id = (kind: number, n: number) =>
+    `b${kind}000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const pane = (n: number) => decodePaneId(id(2, n));
+  const base = defaultWindowWorkspace(ids.window);
+  const start = codePane(base).paneId;
+  const beside = (
+    workspace: WindowWorkspace,
+    n: number,
+    targetPaneId: PaneId,
+    more: { readonly orientation?: "vertical"; readonly ratio?: number } = {},
+  ) =>
+    applyWorkspaceOperation(
+      workspace,
+      decodeWorkspaceOperation({
+        kind: "split-pane",
+        mode: "code",
+        targetPaneId,
+        surface: welcomeSurface(decodeWorkspaceTabId(id(3, n))),
+        splitNodeId: id(4, n),
+        newPaneNodeId: id(1, n),
+        newPaneId: pane(n),
+        orientation: "horizontal",
+        placement: "after",
+        ...more,
+      }),
+    );
+  /** Each pane's part of the window in percent, in reading order. */
+  const shares = (workspace: WindowWorkspace) => {
+    const walk = (node: WorkspaceLayoutNode, whole: number): ReadonlyArray<number> =>
+      node.kind === "pane"
+        ? [Math.round(whole)]
+        : [...walk(node.first, whole * node.ratio), ...walk(node.second, whole * (1 - node.ratio))];
+    return walk(workspace.layouts.code, 100);
+  };
+
+  it("is equal as panes are opened one after another, wherever they are opened", () => {
+    const two = beside(base, 1, start);
+    const three = beside(two, 2, pane(1));
+    expect([two, three, beside(three, 3, start)].map(shares)).toEqual([
+      [50, 50],
+      [33, 33, 33],
+      [25, 25, 25, 25],
+    ]);
+  });
+
+  it("stays as somebody dragged it, and as an operation that names a share asks", () => {
+    const dragged = applyWorkspaceOperation(beside(base, 1, start), {
+      kind: "resize-split",
+      mode: "code",
+      splitNodeId: decodeLayoutNodeId(id(4, 1)),
+      ratio: 0.7,
+    });
+    expect(shares(beside(dragged, 2, pane(1)))).toEqual([70, 15, 15]);
+    expect(shares(beside(beside(base, 1, start), 2, pane(1), { ratio: 0.5 }))).toEqual([
+      50, 25, 25,
+    ]);
+  });
+
+  it("goes to all the others when one closes or moves away", () => {
+    const three = beside(beside(base, 1, start), 2, pane(1));
+    expect(
+      shares(applyWorkspaceOperation(three, { kind: "close-pane", mode: "code", paneId: pane(1) })),
+    ).toEqual([50, 50]);
+  });
+
+  it("counts panes that stand over each other as one", () => {
+    const stacked = beside(beside(base, 1, start), 2, pane(1), { orientation: "vertical" });
+    expect(shares(stacked)).toEqual([50, 25, 25]);
+    expect(shares(beside(stacked, 3, start))).toEqual([33, 33, 17, 17]);
+  });
+});
+
 describe("workspace operations", () => {
   it("rejects opening a welcome surface into a different mode layout", () => {
     const base = defaultWindowWorkspace(ids.window);

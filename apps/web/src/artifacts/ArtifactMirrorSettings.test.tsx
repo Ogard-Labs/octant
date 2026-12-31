@@ -111,6 +111,32 @@ describe("choosing whether artifacts become files", () => {
     expect(screen.getByText(/never\s+pushes/i)).toBeTruthy();
   });
 
+  it("sends the folder tier with its folder, and nothing before", async () => {
+    const user = userEvent.setup();
+    const onChangeDestination = vi.fn();
+    render(
+      <ArtifactMirrorSettings
+        busy={false}
+        defaultOpen
+        onChangeAutoCommit={vi.fn()}
+        onChangeDestination={onChangeDestination}
+        onChooseFolderAgain={vi.fn()}
+        projects={[]}
+        settings={settings()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^Mirror to a folder/ }));
+    expect(onChangeDestination).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Folder"), "/Users/ada/Artifacts");
+    await user.click(screen.getByRole("button", { name: "Use this folder" }));
+
+    expect(onChangeDestination).toHaveBeenCalledWith({
+      kind: "global-folder",
+      canonicalRoot: "/Users/ada/Artifacts",
+    });
+  });
+
   it("shows which Project stopped mirroring and why, and asks for the folder again", async () => {
     const user = userEvent.setup();
     const onChooseFolderAgain = vi.fn();

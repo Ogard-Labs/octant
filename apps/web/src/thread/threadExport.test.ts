@@ -69,7 +69,7 @@ describe("exporting a thread", () => {
     }));
     await expect(
       exportThreadBundle({ exportThread }, { mode: "work", threadId, title: "Brief" }),
-    ).resolves.toEqual({ kind: "not-saved", message: "This thread could not be exported." });
+    ).resolves.toEqual({ kind: "not-saved", message: "Nothing was saved. Try again." });
   });
 
   it("keeps the JSON export available when an older host has no archive route", async () => {

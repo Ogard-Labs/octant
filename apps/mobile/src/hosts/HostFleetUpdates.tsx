@@ -115,7 +115,6 @@ export function HostFleetUpdates({
     <ListSection footer={expanded && count > 0 ? warning : undefined}>
       <ListRow
         icon="refresh-outline"
-        iconTone={colors.paletteBlue}
         label={expanded ? t("Hide computer updates") : t("Updates across computers")}
         testID="mobile-fleet-updates"
         accessory="none"

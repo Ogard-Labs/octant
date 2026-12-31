@@ -167,7 +167,7 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
             <OctantDialogFooter
               {...(codeMissing ? { reason: "Paste a pairing code.", reasonId } : {})}
             >
-              <OctantButton onClick={resetAndClose} type="button" variant="outline">
+              <OctantButton onClick={resetAndClose} type="button" variant="secondary">
                 Stay watching
               </OctantButton>
               <OctantButton

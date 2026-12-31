@@ -22,6 +22,7 @@ type Props = Pick<
   | "onOpenFile"
   | "onOpenWorkFile"
   | "onOpenDocument"
+  | "onReviewFile"
   | "previewClient"
   | "projectExtraFolders"
   | "requestedCitedFile"
@@ -121,6 +122,7 @@ export default function FilesModule(props: Props) {
           filesCloseScope={filesCloseScope(props.subject.hostId, props.subject.threadId)}
           hostBridge={props.hostBridge}
           onOpenInMainArea={props.onOpenFile}
+          {...(props.onReviewFile === undefined ? {} : { onReviewFile: props.onReviewFile })}
           {...(props.requestedCitedFile === undefined
             ? {}
             : { requestedFile: props.requestedCitedFile })}

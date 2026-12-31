@@ -11,7 +11,6 @@ import {
   ollamaAddressReach,
   subscriptionDescriptorIdOf,
 } from "@octant/domain";
-import { ArrowLeft } from "../../ui/icons";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AnthropicConfigurationForm,
@@ -54,7 +53,8 @@ import type {
   ProviderProbeFailure,
 } from "../../providers/useProviderController";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { SettingsSubPageHead } from "../SettingsPageBar";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
@@ -145,6 +145,7 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
   const { instance } = props;
   const name = instance.displayName;
   const root = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const failing = props.status.tone === "failed";
@@ -169,7 +170,9 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
     // the dialog, not the page. Stopping propagation keeps Settings itself open
     // while stepping back from the endpoint detail page.
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
+    const { target } = event;
+    if (!(target instanceof Node)) return;
+    if (!root.current?.contains(target) && !head.current?.contains(target)) return;
     event.preventDefault();
     event.stopPropagation();
     props.onBack();
@@ -220,42 +223,34 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
       ref={root}
       role="region"
     >
-      {/* The page head every Settings page has: the 22px title on the
-          column's edge, one line of state under it, and one ghost action at
-          the far end. Use is the first row of Models, where it says what it
-          turns off. */}
-      {/* Back sits on the title's row, as the shared page header's does, so
-          the title stands where every Settings page's does. */}
-      <header className="settings-view__header endpoint-detail__head">
-        <OctantIconButton
-          className="endpoint-detail__back"
-          label="Back to Providers & Models"
-          onClick={props.onBack}
-          type="button"
-        >
-          <ArrowLeft aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <div className="settings-view__header-text">
-          <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
-            {name}
-          </h1>
-          <p className="settings-view__description endpoint-detail__state">
+      {/* Use is the first row of Models, where it says what it turns off. */}
+      <SettingsSubPageHead
+        action={
+          <OctantButton
+            aria-label={`Check ${name} now`}
+            className="settings-view__header-action"
+            disabled={disabled || !instance.enabled}
+            onClick={() => void props.onProbe(instance.id, { quiet: true })}
+            type="button"
+            variant="secondary"
+          >
+            {props.checking ? "Checking…" : "Check now"}
+          </OctantButton>
+        }
+        backLabel="Back to Providers & Models"
+        headingId={headingId}
+        headingRef={heading}
+        name={name}
+        onBack={props.onBack}
+        ref={head}
+        state={
+          <>
             <EndpointState status={props.status} />
             {modelCount === undefined ? null : <span>· {modelCount}</span>}
             {checkedAt === undefined ? null : <span>· checked {checkedAgo(checkedAt)}</span>}
-          </p>
-        </div>
-        <OctantButton
-          aria-label={`Check ${name} now`}
-          className="settings-view__header-action"
-          disabled={disabled || !instance.enabled}
-          onClick={() => void props.onProbe(instance.id, { quiet: true })}
-          type="button"
-          variant="ghost"
-        >
-          {props.checking ? "Checking…" : "Check now"}
-        </OctantButton>
-      </header>
+          </>
+        }
+      />
       {/* A sign-in fix with nothing to explain is the Sign-in section itself,
           as is a Bedrock endpoint's first sign-in, whose guidance that section
           already gives. */}

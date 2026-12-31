@@ -154,6 +154,7 @@ export function AutomationFileSourceStatus(props: {
           folder is and how it is watched follow as facts. */}
       {explained === undefined && source?.coverageGap !== true && !canReview ? null : (
         <OctantAlert
+          layout="row"
           {...(canReview && source !== undefined
             ? {
                 action: (
@@ -161,7 +162,7 @@ export function AutomationFileSourceStatus(props: {
                     ref={reviewRef}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => {
                       setMessage(
                         requiresRefresh
@@ -201,6 +202,7 @@ export function AutomationFileSourceStatus(props: {
           </OctantButton>
         }
         label="File input"
+        level={3}
       >
         <dl className="automation-detail__facts">
           <div>
@@ -342,7 +344,7 @@ export function AutomationFileSourceStatus(props: {
               </p>
             ) : null}
             <OctantDialogFooter>
-              <OctantButton ref={closeRef} type="button" variant="outline" onClick={close}>
+              <OctantButton ref={closeRef} type="button" variant="secondary" onClick={close}>
                 Close review
               </OctantButton>
               {requiresRefresh || stale ? (
@@ -428,7 +430,7 @@ function AutomationFileActivityWindow(props: {
       setMessage(outcome.message);
   }
   return (
-    <PageSection label="Activity history">
+    <PageSection label="Activity history" level={3}>
       <div className="automation-file-activity">
         <p>
           {`Holds ${String(source.activityWindowRuns ?? 0)} of ${String(limit)} runs since the folder was last quiet. A file changed while one of them may still be writing is held.`}
@@ -448,7 +450,7 @@ function AutomationFileActivityWindow(props: {
             />
             <OctantButton
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={busy || !raiseValid}
               onClick={() =>
                 void change(
@@ -466,7 +468,7 @@ function AutomationFileActivityWindow(props: {
           <OctantButton
             aria-describedby={clearNoteId}
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={busy}
             onClick={() => void change({ kind: "clear" }, "Activity history cleared.")}
           >

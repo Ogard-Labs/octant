@@ -387,6 +387,64 @@ describe("useThemeController", () => {
     expect(view.result.current.settings).toMatchObject({ mode: "dark", appBackground: flowing });
   });
 
+  it("saves a landscape on a host from before Strength, and still what it knows of the others", async () => {
+    const strong = (settings: ThemeSettings) =>
+      JSON.stringify(settings.appBackground).includes('"strength"');
+    const { client, sent } = refusingClient(strong);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    const faint: ThemeSettings["appBackground"] = {
+      ...flowing,
+      remembered: {
+        pixels: { print: { effectCell: 5, effectTones: 8, strength: 40 as never } },
+        builtin: { presetId: "soft-glow", print: { effectCell: 3, effectTones: 8 } },
+      },
+    };
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ appBackground: faint })).toBe(true);
+    });
+    expect(view.result.current.settings?.appBackground.remembered).toEqual({
+      pixels: { print: { effectCell: 5, effectTones: 8 } },
+      builtin: { presetId: "soft-glow", print: { effectCell: 3, effectTones: 8 } },
+    });
+
+    // The host is known now: the next one goes out once, without the field.
+    await act(async () => {
+      const appBackground = { ...DEFAULT_THEME_SETTINGS.appBackground, strength: 40 as never };
+      expect(await view.result.current.applyPatch({ appBackground })).toBe(true);
+    });
+    expect(sent.map(strong)).toEqual([true, false, false]);
+    expect(view.result.current.settings?.appBackground).toEqual(
+      DEFAULT_THEME_SETTINGS.appBackground,
+    );
+  });
+
+  it("puts the scenery back that an older host does not have, and says where to update", async () => {
+    const { client, sent } = refusingClient(
+      ({ appBackground }) => appBackground.scene === "aurora",
+    );
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+    await act(async () => {
+      const appBackground = {
+        ...DEFAULT_THEME_SETTINGS.appBackground,
+        scene: "aurora" as const,
+      };
+      expect(await view.result.current.applyPatch({ appBackground })).toBe(false);
+    });
+    expect(view.result.current.draft).toEqual(DEFAULT_THEME_SETTINGS);
+    expect(view.result.current.error).toMatch(/is older and does not have this scenery/);
+
+    // Left in the draft, it would have every later change refused with it.
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
+    });
+    expect(sent).toHaveLength(2);
+    expect(view.result.current.error).toBeUndefined();
+  });
+
   it("puts a choice back that is refused without that too, so the next one is saved", async () => {
     const saved = { ...DEFAULT_THEME_SETTINGS, appBackground: flowingAfterPixels };
     const { client, sent } = refusingClient(({ density }) => density === "compact", saved);
@@ -406,6 +464,23 @@ describe("useThemeController", () => {
     // This host reads the field, so one refusal does not cost the person theirs.
     expect(view.result.current.settings).toEqual({ ...saved, mode: "dark" });
     expect(sent).toHaveLength(3);
+  });
+
+  it("hands over the ground as it is drawn, not the retired one it was saved as", async () => {
+    const saved: ThemeSettings = {
+      ...DEFAULT_THEME_SETTINGS,
+      appBackground: {
+        ...DEFAULT_THEME_SETTINGS.appBackground,
+        kind: "characters",
+        scene: "dunes",
+      },
+    };
+    const { client } = refusingClient(() => false, saved);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    const handed = JSON.parse(view.result.current.exportJson() ?? "{}");
+    expect(JSON.stringify(handed)).not.toContain("characters");
+    expect(JSON.stringify(handed)).toContain('"kind":"pixels"');
   });
 
   it("asks once, and keeps the choice on the page, when the host cannot be reached", async () => {

@@ -17,7 +17,8 @@ import type { ContextEntryCategory } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { ChevronDown, ChevronUp, Download, Filter, RefreshCw, Trash2 } from "../ui/icons";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { LABELLED_COLUMNS, UsageColumnChart, usageColumnSlots } from "./UsageColumnChart";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -30,6 +31,8 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { SettingsEmptyRow, SettingsFold } from "../settings/primitives";
 import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
+import { UsageBarTools, UsageFigure, UsageFigures, UsagePlanFigure } from "./UsageFigures";
+import { UsageInfoMark } from "./UsageInfoMark";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { displayModelName } from "../providers/providerModelLabel";
@@ -39,7 +42,6 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 export interface UsageDashboardProps {
   readonly client: UsageClient;
   readonly showHeading?: boolean;
-  readonly sourceControl?: ReactNode;
   /** Which Projects the numbers cover, when they do not cover them all. */
   readonly scope?: string | undefined;
 }
@@ -207,9 +209,6 @@ export function UsageDashboard(props: UsageDashboardProps) {
   if (status === "loading") {
     return (
       <section aria-label="Usage dashboard" aria-busy="true" className="usage-dashboard">
-        {props.sourceControl === undefined ? null : (
-          <div className="surface-toolbar">{props.sourceControl}</div>
-        )}
         <p className="oct-row-detail usage-dashboard__status" role="status">
           Loading usage data…
         </p>
@@ -220,9 +219,6 @@ export function UsageDashboard(props: UsageDashboardProps) {
   if (status === "error") {
     return (
       <section aria-label="Usage dashboard" className="usage-dashboard">
-        {props.sourceControl === undefined ? null : (
-          <div className="surface-toolbar">{props.sourceControl}</div>
-        )}
         <OctantAlert onRetry={() => void load()} tone="danger">
           <p>{errorMessage === undefined ? null : display.label(errorMessage)}</p>
         </OctantAlert>
@@ -243,8 +239,15 @@ export function UsageDashboard(props: UsageDashboardProps) {
     <section aria-busy={refreshing} aria-label="Usage dashboard" className="usage-dashboard">
       {props.showHeading === false ? null : <SurfaceHeader title="Usage" />}
 
-      <div className="surface-toolbar">
-        {props.sourceControl}
+      <UsageBarTools>
+        <span className="oct-meta usage-dashboard__queried" title={queriedAtLabel(data.queryAt)}>
+          Updated {relativeTimeLabel(data.queryAt)}
+          {data.hasMore ? " · More data available" : ""}
+        </span>
+        <UsageInfoMark label="About these figures">
+          What Octant recorded for the requests it sent. Spending counts other work too. Tokens are
+          counted exactly unless a line under the figures says otherwise.
+        </UsageInfoMark>
         <OctantButton
           aria-controls="usage-dashboard-filters"
           aria-expanded={filtersOpen}
@@ -254,58 +257,44 @@ export function UsageDashboard(props: UsageDashboardProps) {
         >
           <Filter aria-hidden="true" size={16} />
           <span>Filters</span>
-          {activeFilterCount === 0 ? null : (
-            <span className="oct-meta usage-dashboard__filter-count">{activeFilterCount}</span>
-          )}
+          {activeFilterCount === 0 ? null : <span className="oct-meta">{activeFilterCount}</span>}
           {filtersOpen ? (
             <ChevronUp aria-hidden="true" size={16} />
           ) : (
             <ChevronDown aria-hidden="true" size={16} />
           )}
         </OctantButton>
-        <div className="usage-toolbar__end">
-          {/* When it was read and how to take it away share the tabs' one
-              toolbar; as a section and a footer line they sat loose between
-              the tables and the delete group. */}
-          <span className="oct-meta usage-dashboard__queried" title={queriedAtLabel(data.queryAt)}>
-            Updated {relativeTimeLabel(data.queryAt)}
-            {data.hasMore ? " · More data available" : ""}
-          </span>
-          <OctantMenu
-            align="end"
-            items={[
-              { label: "Export CSV", value: "csv" },
-              { label: "Export JSON", value: "json" },
-            ]}
-            onValueChange={(value) =>
-              setConfirmAction({ kind: "export", format: value === "json" ? "json" : "csv" })
-            }
-            selectionMode="action"
-            trigger={
-              <>
-                <Download aria-hidden="true" size={16} />
-                <span>Export</span>
-              </>
-            }
-            triggerClassName={octantButtonClassName({ variant: "ghost" })}
-            triggerLabel="Export usage"
-            value=""
-          />
-          <OctantButton
-            aria-label="Refresh usage data"
-            onClick={() => void load()}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <RefreshCw aria-hidden="true" size={16} />
-          </OctantButton>
-        </div>
-      </div>
+        <OctantMenu
+          align="end"
+          items={[
+            { label: "Export CSV", value: "csv" },
+            { label: "Export JSON", value: "json" },
+          ]}
+          onValueChange={(value) =>
+            setConfirmAction({ kind: "export", format: value === "json" ? "json" : "csv" })
+          }
+          selectionMode="action"
+          trigger={
+            <>
+              <Download aria-hidden="true" size={16} />
+              <span>Export</span>
+            </>
+          }
+          triggerClassName={octantButtonClassName({ variant: "ghost" })}
+          triggerLabel="Export usage"
+          value=""
+        />
+        <OctantButton
+          aria-label="Refresh usage data"
+          onClick={() => void load()}
+          size="icon"
+          type="button"
+          variant="ghost"
+        >
+          <RefreshCw aria-hidden="true" size={16} />
+        </OctantButton>
+      </UsageBarTools>
 
-      <p className="usage-workspace__note">
-        What Octant recorded for the requests it sent. Spending counts other work too.
-      </p>
       {props.scope === undefined ? null : <p className="usage-workspace__note">{props.scope}</p>}
 
       <UsageFilters
@@ -332,17 +321,8 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </OctantAlert>
       ) : null}
 
-      {hasUnavailableUsage ? (
-        <p className="usage-dashboard__unavailable-note" role="status">
-          Some usage is unavailable or estimated.
-          {display.enabled ? null : " It is labelled as such, never shown as zero cost."}
-        </p>
-      ) : null}
-
-      <div className="usage-totals" role="group" aria-label="Summary totals">
-        {/* How exact the requests are rides under the count it qualifies; on a
-            line of its own it read as a stray note under all three totals. */}
-        <UsageTotal label="Total requests" value={data.totals.totalRequests}>
+      <UsageFigures label="Summary totals">
+        <UsageFigure label="Requests" value={formatNumber(data.totals.totalRequests)}>
           <UsageQualityLine
             counts={[
               [data.totals.exactCount, "exact"],
@@ -352,10 +332,17 @@ export function UsageDashboard(props: UsageDashboardProps) {
               [data.totals.unavailableCount, "unavailable"],
             ]}
           />
-        </UsageTotal>
-        <UsageTotal label="Input tokens" value={data.totals.totalInputTokens} />
-        <UsageTotal label="Output tokens" value={data.totals.totalOutputTokens} />
-      </div>
+        </UsageFigure>
+        <UsageFigure label="Input tokens" value={formatNumber(data.totals.totalInputTokens)} />
+        <UsageFigure label="Output tokens" value={formatNumber(data.totals.totalOutputTokens)} />
+        <UsagePlanFigure />
+      </UsageFigures>
+      {hasUnavailableUsage ? (
+        <p className="oct-meta usage-dashboard__unavailable-note" role="status">
+          Some usage is unavailable or estimated.
+          {display.enabled ? null : " It is labelled as such, never shown as zero cost."}
+        </p>
+      ) : null}
 
       {data.turnMetrics === undefined || data.turnMetrics.turns.length === 0 ? null : (
         <UsageThreadMetrics
@@ -424,9 +411,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
                     <tr>
                       <th scope="col">Provider</th>
                       <th scope="col">Model</th>
+                      <th scope="col">Input</th>
+                      <th scope="col">Output</th>
                       <th scope="col">Requests</th>
-                      <th scope="col">Input tokens</th>
-                      <th scope="col">Output tokens</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -438,9 +425,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
                         <td className="usage-dashboard__subject" title={display.label(row.modelId)}>
                           {displayModelName(row.modelId, display.label)}
                         </td>
-                        <td>{row.requestCount}</td>
                         <td>{formatNumber(row.totalInputTokens)}</td>
                         <td>{formatNumber(row.totalOutputTokens)}</td>
+                        <td>{row.requestCount}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -476,7 +463,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </>
       )}
 
-      <SettingsFold className="usage-dashboard__operational-details" title="Operational details">
+      <SettingsFold className="usage-fold" title="Operational details">
         <div
           aria-label="Operational metrics"
           className="usage-dashboard__operational-metrics"
@@ -919,113 +906,43 @@ interface ActivitySectionProps {
   }>;
 }
 
-function ActivityChart({
-  series,
-  view,
-}: {
-  readonly series: ActivitySectionProps["series"];
-  readonly view: ActivityView;
-}) {
-  const first = series[0];
-  const last = series.at(-1);
-  if (first === undefined || last === undefined) return null;
-  const peak = Math.max(...series.map((point) => point.input + point.output));
-  const chartWidth = 480;
-  const plotHeight = 76;
-  // The ledger returns only populated UTC buckets. Position them by date
-  // without allocating a row for every day in a long, sparse history.
-  const start = Date.parse(first.label);
-  const interval = (view === "weekly" ? 7 : 1) * 86_400_000;
-  const slot = (day: string) => (Date.parse(day) - start) / interval;
-  const count = slot(last.label) + 1;
-  const slotWidth = chartWidth / count;
-  const barWidth = Math.min(28, slotWidth * 0.85);
-  const dense = count > 4;
-  const ticks = dense
-    ? [0, Math.floor(count / 2), count - 1]
-    : Array.from({ length: count }, (_, index) => index);
-  const reports = new Set(series.map((point) => point.label));
-  const missing = count - reports.size;
+const ACTIVITY_HEADINGS: Readonly<Record<ActivityView, string>> = {
+  daily: "Tokens a day",
+  weekly: "Tokens a week",
+  cumulative: "Tokens so far",
+};
 
+function ActivitySection({ view, onViewChange, series }: ActivitySectionProps) {
+  const [readAt, setReadAt] = useState<number>();
+  const interval = (view === "weekly" ? 7 : 1) * 86_400_000;
+  // The host returns only the UTC days that hold something.
+  const columns = series.map((point) => ({
+    at: Date.parse(point.label),
+    parts: [{ key: "tokens", value: point.input + point.output }],
+  }));
+  const slots = usageColumnSlots(columns, interval);
+  const missing = slots - series.length;
+  const read = series.find((point) => Date.parse(point.label) === readAt);
   return (
-    <div className="usage-activity-chart" data-view={view}>
-      <div className="usage-activity-chart__meta">
-        <span className="oct-meta">Total tokens</span>
-        {dense && missing > 0 ? (
-          <span className="oct-meta">
+    <section
+      aria-label={ACTIVITY_HEADINGS[view]}
+      className="surface-section usage-dashboard__section"
+    >
+      <div className="usage-dashboard__section-header">
+        <h2 className="oct-section-label">{ACTIVITY_HEADINGS[view]}</h2>
+        {/* What the pointer is at stands in the heading's own line, so reading
+            the chart moves nothing. The table under it says the same. */}
+        {read === undefined ? null : (
+          <span aria-hidden="true" className="oct-meta usage-activity-chart__read">
+            {`${formatDay(read.label)} · ${formatNumber(read.input + read.output)} tokens · ${String(read.requests)} ${read.requests === 1 ? "request" : "requests"}`}
+          </span>
+        )}
+        {read !== undefined || slots <= LABELLED_COLUMNS || missing === 0 ? null : (
+          <span className="oct-meta usage-activity-chart__read">
             No report for {missing} {view === "weekly" ? "week" : "day"}
             {missing === 1 ? "" : "s"}
           </span>
-        ) : null}
-        <span className="oct-meta usage-activity-chart__peak">Peak {formatNumber(peak)}</span>
-      </div>
-      <div className="usage-activity-chart__plot" data-dense={dense}>
-        <svg
-          aria-hidden="true"
-          className="usage-activity-chart__svg"
-          preserveAspectRatio="none"
-          viewBox={`0 0 ${String(chartWidth)} ${String(plotHeight)}`}
-        >
-          <line
-            className="usage-activity-chart__guide"
-            x1={0}
-            x2={chartWidth}
-            y1={plotHeight / 2}
-            y2={plotHeight / 2}
-          />
-          <line
-            className="usage-activity-chart__baseline"
-            x1={0}
-            x2={chartWidth}
-            y1={plotHeight - 0.5}
-            y2={plotHeight - 0.5}
-          />
-          {series.map((point) => {
-            const total = point.input + point.output;
-            const height =
-              total === 0 ? 2 : Math.max(4, Math.round((total / peak) * (plotHeight - 4)));
-            const x = slot(point.label) * slotWidth + (slotWidth - barWidth) / 2;
-            const y = plotHeight - height;
-            return (
-              <rect
-                className={
-                  total === 0
-                    ? "usage-activity-chart__bar usage-activity-chart__bar--empty"
-                    : "usage-activity-chart__bar"
-                }
-                height={height}
-                key={point.label}
-                rx={2}
-                width={barWidth}
-                x={x}
-                y={y}
-              >
-                <title>{`${formatDay(point.label)}: ${formatNumber(total)} tokens (${String(point.requests)} requests)`}</title>
-              </rect>
-            );
-          })}
-        </svg>
-        <div className="usage-activity-chart__axis">
-          {ticks.map((index) => {
-            const day = new Date(start + index * interval).toISOString().slice(0, 10);
-            return (
-              <span key={day} style={{ left: `${((index + 0.5) / count) * 100}%` }}>
-                {formatDay(day)}
-                {!dense && !reports.has(day) ? <small>No report</small> : null}
-              </span>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ActivitySection({ view, onViewChange, series }: ActivitySectionProps) {
-  return (
-    <section aria-label="Activity" className="surface-section usage-dashboard__section">
-      <div className="usage-dashboard__section-header">
-        <h2 className="oct-section-label">Activity</h2>
+        )}
         <OctantToggleGroup<ActivityView>
           aria-label="Activity view"
           onValueChange={(value) => {
@@ -1040,13 +957,20 @@ function ActivitySection({ view, onViewChange, series }: ActivitySectionProps) {
         </OctantToggleGroup>
       </div>
       <div className="usage-dashboard__table-card">
-        <ActivityChart series={series} view={view} />
+        <UsageColumnChart
+          columns={columns}
+          date={(at) => formatDay(new Date(at).toISOString().slice(0, 10))}
+          interval={interval}
+          missing="No report"
+          onRead={setReadAt}
+          read={readAt}
+        />
         <table aria-label={`${view} activity`} className="usage-dashboard__table">
           <thead>
             <tr>
               <th scope="col">{view === "weekly" ? "Week of" : "Date"}</th>
-              <th scope="col">Input tokens</th>
-              <th scope="col">Output tokens</th>
+              <th scope="col">Input</th>
+              <th scope="col">Output</th>
               <th scope="col">Requests</th>
             </tr>
           </thead>
@@ -1086,9 +1010,9 @@ function TopConsumersSection({
             <tr>
               <th scope="col">Kind</th>
               <th scope="col">Subject</th>
+              <th scope="col">Input</th>
+              <th scope="col">Output</th>
               <th scope="col">Requests</th>
-              <th scope="col">Input tokens</th>
-              <th scope="col">Output tokens</th>
             </tr>
           </thead>
           <tbody>
@@ -1098,9 +1022,9 @@ function TopConsumersSection({
                 <td className="usage-dashboard__subject">
                   <UsageName kind={consumer.subjectType} id={consumer.subjectId} />
                 </td>
-                <td>{consumer.requestCount}</td>
                 <td>{formatNumber(consumer.inputTokens)}</td>
                 <td>{formatNumber(consumer.outputTokens)}</td>
+                <td>{consumer.requestCount}</td>
               </tr>
             ))}
           </tbody>
@@ -1118,7 +1042,7 @@ interface UsageControlsProps {
 /*
  * Erasure is its own group at the end of the page: two rows whose buttons
  * wear the one danger look, and the confirm they open says what is lost.
- * Export is in the page's toolbar, beside when the figures were read.
+ * Export is in the page's bar, beside when the figures were read.
  */
 function UsageControls(props: UsageControlsProps) {
   return (
@@ -1205,22 +1129,6 @@ function confirmMessageFor(action: ConfirmDialogProps["action"]): string {
 /** "1 record", "1,204 records". */
 function recordCount(count: number): string {
   return `${formatNumber(count)} ${count === 1 ? "record" : "records"}`;
-}
-
-function UsageTotal(props: {
-  readonly label: string;
-  readonly value: number | undefined;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <div className="usage-total">
-      <span className="usage-total__value">
-        {props.value === undefined ? "Unavailable" : formatNumber(props.value)}
-      </span>
-      <span className="oct-meta">{props.label}</span>
-      {props.children}
-    </div>
-  );
 }
 
 function OperationalMetric(props: {

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TeachRepoDialog } from "./TeachRepoDialog";
 
 describe("TeachRepoDialog", () => {
-  it("offers Cancel as an outlined way out and proposes in the accent", () => {
+  it("offers Cancel as the ordinary way out and proposes in the accent", () => {
     render(
       <TeachRepoDialog
         client={vi.fn()}
@@ -16,7 +16,7 @@ describe("TeachRepoDialog", () => {
       />,
     );
     const cancel = screen.getByRole("button", { name: "Cancel" });
-    expect(cancel).toHaveAttribute("data-variant", "outline");
+    expect(cancel).toHaveAttribute("data-variant", "secondary");
     const propose = screen.getByRole("button", { name: "Propose rule" });
     expect(propose).toHaveAttribute("data-variant", "default");
     expect(propose).toHaveClass("bg-primary");

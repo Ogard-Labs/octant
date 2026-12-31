@@ -73,8 +73,8 @@ describe("the dock Document tool", () => {
     expect(screen.getByRole("article", { name: "docs/handoff.md" })).toBeInTheDocument();
     const path = screen.getByTitle("docs/handoff.md");
     expect(path).toHaveTextContent("docs/handoff.md");
-    expect(path.querySelector(".middle-truncated-text__head")).toHaveTextContent("docs/");
-    expect(path.querySelector(".middle-truncated-text__tail")).toHaveTextContent("handoff.md");
+    expect(path.querySelector(".kept-end__head")).toHaveAttribute("data-text", "docs/");
+    expect(path.querySelector(".kept-end__tail")).toHaveAttribute("data-text", "handoff.md");
     expect(checkoutThreadClient.openFile).toHaveBeenCalledWith(
       threadId,
       checkoutId,

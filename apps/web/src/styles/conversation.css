@@ -19,6 +19,12 @@
   background: var(--octant-app-background);
 }
 
+/* What a turn leaves in a conversation (a card, a row, a sender's line) lies on
+   the thread's own sheet, so its fill is a wash of the ink there. */
+.transcript-scroll {
+  --octant-card: var(--oct-fill-4);
+}
+
 .conversation-workspace__load-state {
   display: grid;
   width: min(100% - 40px, 420px);
@@ -139,7 +145,7 @@
   padding: var(--oct-space-2) var(--oct-space-3);
   margin: 0 0 20px;
   color: var(--oct-muted);
-  background: var(--oct-surface-warm);
+  background: var(--oct-fill-3);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
   line-height: 1.45;
@@ -151,7 +157,7 @@
 .imported-history {
   margin: 0 0 20px;
   color: var(--oct-muted);
-  background: var(--oct-surface-warm);
+  background: var(--oct-fill-3);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
   line-height: 1.45;
@@ -189,7 +195,6 @@
   margin: 0;
   overflow-y: auto;
   list-style: none;
-  border-top: 1px solid var(--oct-border);
 }
 
 .imported-history__role {
@@ -261,9 +266,9 @@
 }
 
 :is(
-  .turn-user .turn-message-meta + *,
-  .turn-action-menu:has(> .turn-user > .turn-message-meta:last-child) > *
-).turn-action-menu__more {
+  .turn-user .turn-message-meta + .turn-action-menu__more,
+  .turn-action-menu:has(> .turn-user > .turn-message-meta:last-child) > .turn-action-menu__more
+) {
   top: auto;
   bottom: calc(var(--oct-space-5) * -1);
 }
@@ -314,9 +319,13 @@
   --oct-text-reply-h2: round(calc(var(--oct-transcript-font-size) * 18 / 15), 1px);
   --oct-text-reply-h3: round(calc(var(--oct-transcript-font-size) * 16 / 15), 1px);
   display: grid;
+  /* A path or an address wider than a narrow pane breaks. Left whole it set the
+     width of the column, and every line of the reply ran out under the next pane. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-leading-body);
+  overflow-wrap: break-word;
 }
 
 /* Running text keeps the prose measure of the reading width the person chose
@@ -381,6 +390,7 @@
 .thread-rich-text ul,
 .thread-rich-text ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding-left: 16px;
 }
@@ -400,7 +410,7 @@
 .thread-rich-text blockquote {
   padding-left: var(--oct-space-3);
   color: var(--oct-muted);
-  border-left: 1px solid var(--oct-border);
+  border-left: 1px solid var(--oct-hairline-strong);
 }
 
 /* An inline identifier: a quiet chip one pixel step under the text around
@@ -447,16 +457,16 @@
   cursor: pointer;
 }
 
-/* A fenced block: a header strip naming the language, with a ghost copy
-   control at its end, then the code at the detail size on a surface set into
-   the page. Every thread uses the same markup. */
+/* A fenced block: the language's name with a ghost copy control at the line's
+   end, then the code at the detail size, all on one wash of the ink. Nothing is
+   drawn round it or under its name, and what lies behind the thread shows
+   through it. Every thread uses the same markup. */
 .code-block {
   container-type: inline-size;
   overflow: hidden;
   margin: 0;
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--octant-app-background);
+  background: var(--oct-fill-4);
 }
 
 .code-block__header {
@@ -466,9 +476,7 @@
   gap: var(--oct-space-2);
   min-height: 32px;
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
-  color: var(--oct-fg-2);
-  background: var(--oct-fill-4);
-  border-bottom: 1px solid var(--oct-border-soft);
+  color: var(--oct-muted);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-line-meta);
@@ -494,7 +502,7 @@
 
 .code-block__pre {
   margin: 0;
-  padding: var(--oct-space-3) 12px;
+  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-3);
   overflow: auto;
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
@@ -578,9 +586,7 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding-top: var(--oct-space-2);
   margin-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-border-soft);
 }
 
 .conversation-transcript__citations a {
@@ -603,8 +609,7 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   flex: 0 0 auto;
   padding: 0 clamp(20px, 4vw, 48px);
   margin: 0 auto;
-  background: var(--oct-bg);
-  border-top: 1px solid var(--oct-border);
+  border-top: 1px solid var(--octant-pane-line, transparent);
 }
 
 .thread-work-shelf__summary {
@@ -1016,17 +1021,25 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 .thread-rich-text td {
   padding: var(--oct-space-2) var(--oct-space-3);
   line-height: var(--oct-line-meta);
-  /* Rows are told apart by one hairline under each, not a box round every
-     cell: a full grid drew a heavy mesh over a reply. */
+  /* Rows are told apart by one faint line between two of them, with none round
+     the table or under its last row: a full grid drew a mesh over a reply. */
   border: 0;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-fill-3);
   text-align: start;
   vertical-align: top;
 }
 .thread-rich-text th {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-strong);
-  border-bottom-color: var(--oct-border);
+}
+.thread-rich-text thead th {
+  border-top: 0;
+}
+.thread-rich-text tbody:first-child > tr:first-child > * {
+  border-top: 0;
+}
+html[data-octant-increased-contrast="true"] .thread-rich-text :is(th, td) {
+  border-top-color: var(--octant-border-strong);
 }
 .thread-rich-text :is(th, td):first-child {
   padding-inline-start: 0;
@@ -1070,26 +1083,38 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 
 /* A zero-height sticky anchor: the bar floats over the transcript without
    moving the rows or the scroll margin the virtualizer measures. */
+/* The bar's own line over the first turn: a match there would lie under it in a
+   narrow pane, with nothing above it to scroll to. */
 .transcript-find-anchor {
   position: sticky;
   top: 0;
   z-index: 3;
-  height: 0;
+  height: var(--oct-space-12);
+  flex: none;
+  pointer-events: none;
 }
 
 .transcript-find {
   position: absolute;
+  pointer-events: auto;
   /* Below the transcript's edge fade (one space-3), which dimmed the bar's top
      edge while the transcript was scrolled. */
   top: var(--oct-space-3);
-  right: var(--oct-space-3);
+  /* Environment's card floats in the same corner, so the bar stands beside it,
+     and its field gives up width before a button does. */
+  right: calc(var(--oct-space-3) + var(--octant-environment-over-width, 0px));
   display: flex;
+  max-width: calc(100% - 2 * var(--oct-space-3) - var(--octant-environment-over-width, 0px));
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  /* A float's edge, corner and drop. Its fill is solid: a blur would be drawn
+     again for every line that scrolls under it. */
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-float);
+  box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--octant-glass-edge);
+  outline-offset: -1px;
 }
 
 /* Jump to latest stands in the gap between the transcript and the composer,
@@ -1124,7 +1149,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 }
 
 :is(.transcript-jump-anchor, .conversation-workspace__conversation):has(
-    ~ :not(:empty) ~ .thread-composer
+    ~ :not([data-holds="nothing"]) ~ .thread-composer
   )
   .transcript-jump {
   bottom: var(--oct-space-1);
@@ -1284,16 +1309,13 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 /* On the light mark a link, a code colour or a quiet word takes the reading
    ink: their own hues were chosen for the page, not for yellow. */
 ::highlight(transcript-find) {
-  background-color: light-dark(
-    var(--oct-hit),
-    color-mix(in srgb, var(--oct-accent) 28%, transparent)
-  );
+  background-color: var(--oct-hit);
   color: light-dark(var(--octant-text-primary), currentcolor);
 }
 
 ::highlight(transcript-find-current) {
   background-color: var(--oct-hit-current);
-  color: light-dark(var(--octant-text-primary), currentcolor);
+  color: var(--oct-hit-current-ink);
 }
 
 /* The to-do a new-thread draft was started from, beside Create from. */

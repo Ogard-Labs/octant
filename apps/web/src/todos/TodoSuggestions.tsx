@@ -7,6 +7,7 @@ import {
 } from "@octant/contracts/todos";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectNamed } from "../projects/ProjectMark";
+import { PageSection } from "../surface/PageSection";
 import { FailedThreadsContext } from "../threadBoard/failedThreads";
 import {
   boardListsEntry,
@@ -149,27 +150,23 @@ export function TodoSuggestions(props: {
     if (outcome.status === "saved") props.onAdded(suggestion.key);
   };
   return (
-    <section aria-label="Suggested to-dos" className="todo-suggestions">
-      <h2 className="oct-section-label">Suggested</h2>
-      <ul className="todo-suggestions__list">
+    <PageSection ariaLabel="Suggested to-dos" count={props.suggestions.length} label="Suggested">
+      <ul className="page-list">
         {props.suggestions.map((suggestion) => {
           const link = props.projects.find(
             (choice) => String(choice.link.projectId) === suggestion.projectId,
           )?.link;
           return (
             <li className="todo-suggestions__row" key={suggestion.key}>
-              <span className="todo-suggestions__copy">
-                <span className="oct-row-label">{suggestion.title}</span>
-                <span className="oct-meta">
-                  {link === undefined ? null : (
-                    <>
-                      <ProjectNamed name={link.name} projectId={suggestion.projectId} />
-                      {" · "}
-                    </>
-                  )}
-                  {suggestion.reason}
-                </span>
+              <span className="todo-suggestions__title" title={suggestion.title}>
+                {suggestion.title}
               </span>
+              <span className="todo-suggestions__reason">{suggestion.reason}</span>
+              {link === undefined ? null : (
+                <span className="page-row__meta page-row__meta--project">
+                  <ProjectNamed name={link.name} projectId={suggestion.projectId} />
+                </span>
+              )}
               <OctantButton
                 aria-label={`Add ${suggestion.title}`}
                 // One at a time, so no press is taken and then dropped.
@@ -177,7 +174,7 @@ export function TodoSuggestions(props: {
                 onClick={() => void add(suggestion, link)}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Add
               </OctantButton>
@@ -185,6 +182,6 @@ export function TodoSuggestions(props: {
           );
         })}
       </ul>
-    </section>
+    </PageSection>
   );
 }

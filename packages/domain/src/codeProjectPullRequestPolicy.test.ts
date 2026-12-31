@@ -7,6 +7,7 @@ import {
   matchLinkedThreadsToPullRequest,
   threadOnlyViewedPullRequest,
   threadOpenedPullRequestByPerson,
+  withHandLinkedPullRequests,
 } from "./codeProjectPullRequestPolicy";
 
 const octantRepo = { owner: "octant", name: "octant" };
@@ -252,5 +253,54 @@ describe("Checkout Project pull-request policy", () => {
         number: 9,
       }),
     ).toEqual({ number: 9 });
+  });
+
+  it("lists a pull request a person linked by hand, and never as the thread's own work", () => {
+    const pullRequest = {
+      projectId: "project-a",
+      repository: octantRepo,
+      number: 31,
+      headBranch: "feature/elsewhere",
+      title: "Someone else's change",
+    };
+    const link = { owner: "Octant", repository: "octant", number: 31 };
+    const thread = (
+      linkedAt: string | undefined,
+      records: Parameters<typeof withHandLinkedPullRequests>[0] = [],
+      unlinkedAt?: string,
+    ) => ({
+      threadId: "thread-linked",
+      checkoutId: "checkout",
+      projectId: "project-a",
+      title: "Linked by hand",
+      repository: octantRepo,
+      deliveryBranch: "feature/own",
+      pullRequestNumbers: withHandLinkedPullRequests(
+        records,
+        linkedAt === undefined ? undefined : [{ ...link, linkedAt }],
+      ),
+      ...(unlinkedAt === undefined ? {} : { unlinkedPullRequests: [{ ...link, unlinkedAt }] }),
+    });
+    const listed = (fact: ReturnType<typeof thread>, same?: () => boolean) =>
+      matchLinkedThreadsToPullRequest({
+        pullRequest,
+        threads: [fact],
+        ...(same === undefined ? {} : { sameRepository: same }),
+      }).length === 1;
+    const early = "2026-12-31T09:00:00.000Z";
+    const late = "2026-12-31T10:00:00.000Z";
+
+    expect(listed(thread(undefined))).toBe(false);
+    expect(listed(thread(early))).toBe(true);
+    expect(threadOnlyViewedPullRequest(thread(early), pullRequest)).toBe(true);
+    // The newer of the two holds, also across a rename the host knows of.
+    expect(listed(thread(early, [], late))).toBe(false);
+    expect(listed(thread(late, [], early))).toBe(true);
+    const renamed = { ...thread(late, [], early), repository: { owner: "octant", name: "old" } };
+    expect(listed(renamed, () => true)).toBe(true);
+    // A write after the link makes the pull request the thread's work.
+    const wrote = thread(early, [{ number: 31, observedAt: late }]);
+    expect(listed(wrote)).toBe(true);
+    expect(threadOnlyViewedPullRequest(wrote, pullRequest)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import {
   decodeThreadId,
   decodeProjectId,
   decodeWindowId,
+  MAX_ENVIRONMENT_CHANGED_FILES,
   type ProjectBootstrap,
 } from "@octant/contracts";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -239,6 +240,62 @@ describe("CheckoutEnvironmentService", () => {
       "upstream",
       "feature/issue-204",
       undefined,
+    );
+  });
+
+  it("names the first of the uncommitted files in a thread's reading and keeps the rest on the host", async () => {
+    const files = Array.from({ length: 20 }, (_, index) => ({
+      path: `src/file-${String(index).padStart(2, "0")}.ts`,
+      change: "modified" as const,
+      insertions: index + 1,
+      deletions: 0,
+    }));
+    const changed = [
+      { path: "assets/logo.png", change: "modified", insertions: 0, deletions: 0, binary: true },
+      ...files,
+    ];
+    const git = {
+      observe: vi.fn().mockResolvedValue({
+        status: "ready",
+        repositoryRoot: "/repo",
+        worktreeRoot: "/repo",
+        branch: { kind: "named", name: "feature/issue-204" },
+        changes: "dirty",
+        changedFileCount: changed.length,
+        changedFiles: { files: changed, total: changed.length, truncated: false },
+      }),
+    };
+    const service = new CheckoutEnvironmentService({
+      projects: { bootstrap: vi.fn().mockResolvedValue(bootstrapFixture()) },
+      git: git as never,
+      clock: () => observedAt,
+      threadSource: {
+        readThread: vi.fn(() => ({
+          id: checkoutThreadId,
+          projectId: checkoutProjectId,
+          checkoutId: codeCheckoutId,
+        })),
+        readCheckout: vi.fn(() => ({
+          id: codeCheckoutId,
+          kind: "managed-worktree",
+          availability: "available",
+        })),
+        resolveCheckoutRoot: vi.fn().mockResolvedValue("/repo"),
+      } as never,
+    });
+
+    const observation = await service.observeThread(windowId, checkoutProjectId, checkoutThreadId);
+    if (observation.status !== "ready") throw new Error("The checkout was not read.");
+    expect(observation.changedFileCount).toBe(21);
+    expect(observation.changedFiles).toHaveLength(MAX_ENVIRONMENT_CHANGED_FILES);
+    // A binary file has no lines to count, so none are claimed.
+    expect(observation.changedFiles?.slice(0, 2)).toEqual([
+      { path: "assets/logo.png", change: "modified" },
+      { path: "src/file-00.ts", change: "modified", insertions: 1, deletions: 0 },
+    ]);
+    // A Project's own reading has the count alone.
+    await expect(service.observe(windowId, checkoutProjectId)).resolves.not.toHaveProperty(
+      "changedFiles",
     );
   });
 

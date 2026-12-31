@@ -59,11 +59,15 @@ const buttonNames = (): ReadonlyArray<string> => {
         .map((button) => button.textContent ?? "");
 };
 
-/** Every filled button on the page, wherever it stands. */
+/** The one button that stands out: filled, or in the ink of what waits for the person. */
+const standsOut = (button: HTMLElement): boolean =>
+  ["default", "ask"].includes(button.dataset.variant ?? "");
+
+/** Every such button on the page, wherever it stands. */
 const filledNames = (): ReadonlyArray<string> =>
   screen
     .queryAllByRole("button")
-    .filter((button) => button.className.includes("octant-button-ink"))
+    .filter(standsOut)
     .map((button) => button.textContent ?? "");
 
 /** The same run while Workflows is off, when the host says of no run what it waits on. */
@@ -237,10 +241,10 @@ describe("the workflow run detail", () => {
       const answer = workflowPausedRunFixture(reason, { validReset: true });
       renderDetail(answer);
       const first = (answer.run.admits ?? []).find((button) => button !== "cancel");
-      // At a limit the setting comes first: nothing goes on until it is raised.
+      // At a limit nothing goes on until it is raised, so no answer leads.
       expect(filledNames()).toEqual(
         reason === "limit"
-          ? ["Open Limits in Settings"]
+          ? []
           : first === undefined
             ? []
             : [workflowButtonLabel(first, answer.run.pause)],
@@ -253,7 +257,7 @@ describe("the workflow run detail", () => {
     expect(
       within(screen.getByRole("group", { name: "Run actions" }))
         .getAllByRole("button")
-        .filter((button) => button.className.includes("octant-button-ink")),
+        .filter(standsOut),
     ).toEqual([]);
   });
 
@@ -261,7 +265,7 @@ describe("the workflow run detail", () => {
     renderDetail(workflowRunFixture("needs-you"));
     const filled = within(screen.getByRole("region", { name: "Question" }))
       .getAllByRole("button")
-      .filter((button) => button.className.includes("octant-button-ink"))
+      .filter(standsOut)
       .map((button) => button.textContent);
     expect(filled).toEqual(["Send"]);
   });
@@ -378,13 +382,12 @@ describe("the workflow run detail", () => {
     await user.click(screen.getByRole("button", { name: "Open Limits in Settings" }));
     expect(first.onOpenLimits).toHaveBeenCalledOnce();
     // Raising the limit comes first, so Continue is not the filled button.
-    expect(screen.getByRole("button", { name: "Open Limits in Settings" })).toHaveAttribute(
-      "data-variant",
-      "default",
-    );
+    expect(
+      screen.getByRole("button", { name: "Open Limits in Settings" }).closest("p"),
+    ).toHaveTextContent(/Raise it to let the run go on\. Open Limits in Settings$/);
     expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
   });
 
@@ -705,9 +708,8 @@ describe("the workflow run detail", () => {
       threadsAwaitingPerson: new Set(["work:thread-fixture-1"]),
     });
     expect(screen.getByText("in its thread")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(
-      "Needs you in its thread",
-    );
+    // Where it asks is said once, at the run's head; the step has the way there.
+    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent("Needs you");
     await user.click(screen.getByRole("button", { name: "Open thread" }));
     expect(props.onOpenThread).toHaveBeenCalledWith({
       mode: "work",
@@ -958,7 +960,7 @@ describe("the workflow run list", () => {
   it("names what a waiting run waits for", () => {
     const state = (waiting: Parameters<typeof workflowRunState>[0]["waiting"]) =>
       workflowRunState(workflowRunSummaryFixture(waiting === undefined ? {} : { waiting }), none);
-    expect(state({ on: "question" })).toEqual({ state: NEEDS_YOU_PRESENTATION["user-input"] });
+    expect(state({ on: "question" })).toEqual({ state: NEEDS_YOU_PRESENTATION });
     expect(state({ on: "command" })).toEqual({
       state: RUN_STATUS_PRESENTATION.running,
       note: "on a command",
@@ -983,7 +985,7 @@ describe("the workflow run list", () => {
     });
   });
 
-  it("holds the person's amber for a run that goes on only when they say so", () => {
+  it("holds the person's ember for a run that goes on only when they say so", () => {
     const paused = workflowPausedRunFixture("step-failed").run;
     expect(workflowRunState(paused, none)).toMatchObject({
       state: { tone: "held", glyph: "pause", label: "Paused" },

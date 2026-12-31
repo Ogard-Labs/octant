@@ -25,6 +25,8 @@ export interface MoreMenuSection {
 
 export interface MoreMenuProps {
   readonly label: string;
+  /** The sheet's name, where the button's spoken label says more than a name. */
+  readonly title?: string | undefined;
   readonly sections: ReadonlyArray<MoreMenuSection>;
   /** What the person presses to open the menu. */
   readonly children: ReactNode;
@@ -46,7 +48,7 @@ export function MoreMenu(props: MoreMenuProps) {
         {props.children}
       </Pressable>
       <MoreMenuSheet
-        label={props.label}
+        label={props.title ?? props.label}
         onClose={() => setOpen(false)}
         open={open}
         sections={props.sections}

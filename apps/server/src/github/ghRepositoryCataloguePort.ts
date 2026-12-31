@@ -87,6 +87,7 @@ export interface GhIssueDetailObservation {
   readonly updatedAt: string;
   readonly url: string;
   readonly labels: readonly string[];
+  readonly assignees?: readonly string[];
   readonly body: string;
   readonly bodyTruncated: boolean;
   readonly comments: readonly GhIssueCommentObservation[];
@@ -1169,11 +1170,13 @@ function decodeIssueDetail(
   if (item.state !== "open" && item.state !== "closed") return undefined;
   if (typeof item.created_at !== "string" || !ISO_PATTERN.test(item.created_at)) return undefined;
   const body = boundUtf8(item.body, ISSUE_BODY_MAX_BYTES);
+  const assignees = decodeAssignees(item.assignees);
   return {
     ...shared,
     ...decodeIssueState(item.state, item.state_reason),
     createdAt: item.created_at,
     labels: decodeLabels(item.labels),
+    ...(assignees.length === 0 ? {} : { assignees }),
     body: body.text,
     bodyTruncated: body.truncated,
     commentCount:
@@ -1233,6 +1236,17 @@ function decodeLabels(value: unknown): readonly string[] {
     labels.push(normalized);
   }
   return labels;
+}
+
+/** GitHub assigns an issue to at most ten people. */
+const MAX_ISSUE_ASSIGNEES = 10;
+
+function decodeAssignees(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => (isRecord(item) ? normalizeText(item.login, 128, "") : ""))
+    .filter((login) => login.length > 0)
+    .slice(0, MAX_ISSUE_ASSIGNEES);
 }
 
 function extractRestListItems(stdout: string): readonly unknown[] | undefined {

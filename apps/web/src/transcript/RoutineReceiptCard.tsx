@@ -19,19 +19,22 @@ export function RoutineReceiptCard(props: { readonly routine: ThreadRoutineRecei
   const open = useContext(RoutineOpenContext);
   const { routine } = props;
   return (
-    <div className="routine-receipt-card window-no-drag">
-      <CalendarClock aria-hidden="true" className="routine-receipt-card__icon" size={16} />
-      <span className="routine-receipt-card__text">
-        <span className="routine-receipt-card__label">Created automation</span>
-        <span className="routine-receipt-card__title">{routine.name}</span>
-        <span className="routine-receipt-card__detail">
-          {routineScheduleLabel(routine.trigger)}
-          {routine.inThread === true
-            ? routine.freshSession === true
-              ? " · Each run is a new turn in this thread on a fresh session"
-              : " · Each run is a new turn in this thread"
-            : ""}
-          {routine.paused ? " · created paused" : ""}
+    <div className="made-row">
+      <CalendarClock aria-hidden="true" size={16} />
+      <span className="made-row__text">
+        <span className="made-row__name">{routine.name}</span>
+        <span className="made-row__about">
+          <span>Created automation</span>
+          {" · "}
+          <span>
+            {routineScheduleLabel(routine.trigger)}
+            {routine.inThread === true
+              ? routine.freshSession === true
+                ? " · Each run is a new turn in this thread on a fresh session"
+                : " · Each run is a new turn in this thread"
+              : ""}
+            {routine.paused ? " · created paused" : ""}
+          </span>
         </span>
       </span>
       {open === undefined ? null : (

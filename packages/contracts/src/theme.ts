@@ -194,8 +194,8 @@ export const DEFAULT_SIDEBAR_BACKGROUND: SidebarBackground = Schema.decodeSync(
 });
 
 // The application ground: a first-party built-in image, a photo from the
-// shared background image store, a field of pulsing characters, dithered
-// pixels, a flowing colour field, or the plain page. A photo reuses the
+// shared background image store, dithered pixels, a flowing colour field, or
+// the plain page. A photo reuses the
 // sidebar background id because both point at one image library on the host;
 // the ground does not keep a second copy. The tuning fields travel with every
 // kind, and `remembered` holds what each other kind was left with, so switching
@@ -226,9 +226,9 @@ export const AppBackgroundPercent = Schema.Int.check(
 export type AppBackgroundPercent = typeof AppBackgroundPercent.Type;
 
 /**
- * How a picture ground is printed: as it is, in square cells (`pixelate`),
- * in cells quantized through an ordered threshold (`dither`), or as one
- * character per cell picked by the cell's brightness (`ascii`). Absent on
+ * How a picture ground is printed: as it is, in square cells (`pixelate`), or
+ * in cells quantized through an ordered threshold (`dither`). `ascii`, one
+ * character per cell, is retired: it still decodes and is dithered. Absent on
  * rows written before it existed; the resolver then reads the older
  * `photoDithered` switch, so a dithered photo stays dithered.
  */
@@ -236,23 +236,37 @@ export const AppBackgroundEffect = Schema.Literals(["none", "pixelate", "dither"
 export type AppBackgroundEffect = typeof AppBackgroundEffect.Type;
 
 /**
- * Whether a drawn or printed ground moves. `still` holds one frame and takes
- * no clicks; `wave` (and `pulse`, which rows from the retired dot pattern
- * carry) lets the cells drift and sends a wave out from a click. Absent, the
- * character and pixel fields move and a printed picture stays still, which is
- * what each did before the choice existed.
+ * Whether a drawn ground moves. `still` holds one frame; `wave` (and `pulse`,
+ * which rows from the retired dot pattern carry) lets it drift. Absent, it
+ * drifts. A printed picture never moves, whatever it was saved with.
  */
 export const AppBackgroundMotion = Schema.Literals(["still", "pulse", "wave"]);
 export type AppBackgroundMotion = typeof AppBackgroundMotion.Type;
 
+/** A place drawn in dots, in colours of its own: a thread stands at its foot. */
+export const AppBackgroundLandscape = Schema.Literals([
+  "ridges",
+  "dunes",
+  "aurora",
+  "fjord",
+  "lighthouse",
+  "undersea",
+]);
+export type AppBackgroundLandscape = typeof AppBackgroundLandscape.Type;
+
 /**
- * What the pixel ground draws. Ridges are layered horizon lines with a sun
- * glow on the horizon, Burst is a soft radial burst of rays toward a corner,
- * Drift is diagonal streaks, and Picture prints a person's photo in the same
- * two tones. Absent on a pixel ground saved before scenes existed, which
- * resolves to Drift, the nearest to the drifting field those rows drew.
+ * What the pixel ground draws: one of the landscapes, or in the theme's own ink
+ * Burst, a soft radial burst of rays toward a corner, Drift, diagonal streaks,
+ * and Picture, a person's photo in two tones. Absent on a pixel ground saved
+ * before scenes existed, which resolves to Drift, the nearest to the drifting
+ * field those rows drew.
  */
-export const AppBackgroundScene = Schema.Literals(["ridges", "burst", "drift", "picture"]);
+export const AppBackgroundScene = Schema.Literals([
+  ...AppBackgroundLandscape.literals,
+  "burst",
+  "drift",
+  "picture",
+]);
 export type AppBackgroundScene = typeof AppBackgroundScene.Type;
 
 /** CSS pixels per effect cell, and colour steps per channel for dither. */
@@ -264,9 +278,9 @@ export const AppBackgroundEffectTones = Schema.Int.check(
 );
 
 /**
- * The characters the character field draws, one code point per cell. No
+ * The characters the retired character field drew, one code point per cell. No
  * controls, format or bidi characters, separators, whitespace, combining marks
- * or emoji, so every stored cell is one plain glyph the field can measure.
+ * or emoji. Rows that hold a set still decode, and nothing draws it.
  */
 export const AppBackgroundCharacterSet = Schema.String.check(
   Schema.isPattern(/^[^\p{C}\p{Z}\p{M}\s\p{Extended_Pictographic}]{1,64}$/u),
@@ -274,8 +288,8 @@ export const AppBackgroundCharacterSet = Schema.String.check(
 export type AppBackgroundCharacterSet = typeof AppBackgroundCharacterSet.Type;
 
 /**
- * Which pattern the character field draws: each of its three in turn
- * (`cycle`, what an absent value means) or one of them held.
+ * Which pattern the retired character field drew. It still decodes, and nothing
+ * reads it.
  */
 export const AppBackgroundCharacterPattern = Schema.Literals([
   "cycle",
@@ -291,6 +305,8 @@ const AppBackgroundPrint = Schema.Struct({
   effectCell: AppBackgroundEffectCell.pipe(Schema.withDecodingDefaultType(Effect.succeed(3))),
   effectTones: AppBackgroundEffectTones.pipe(Schema.withDecodingDefaultType(Effect.succeed(8))),
   motion: Schema.optional(AppBackgroundMotion),
+  /** How strongly a landscape is drawn. Absent, it is drawn whole. */
+  strength: Schema.optional(AppBackgroundPercent),
 });
 export type AppBackgroundPrint = typeof AppBackgroundPrint.Type;
 
@@ -339,7 +355,8 @@ const AppBackgroundTuning = {
   remembered: Schema.optional(RememberedAppBackgrounds),
   /** What the pixel ground draws; read by no other kind. */
   scene: Schema.optional(AppBackgroundScene),
-  /** What the character field draws, how much of it shows, and how fast it moves; absent means the default field. */
+  // Retired with the character field: rows that chose it carry these, so they
+  // still decode, and nothing reads them.
   characterSet: Schema.optional(AppBackgroundCharacterSet),
   characterDensity: Schema.optional(AppBackgroundPercent),
   characterSpeed: Schema.optional(AppBackgroundPercent),
@@ -365,8 +382,8 @@ const BuiltinAppBackground = Schema.Struct({
 });
 
 /**
- * A field of monospace characters that slowly pulse in and out, drawn by the
- * renderer in the theme's own ink. It carries no picture.
+ * Retired: a field of pulsing characters. It decodes and is drawn as the pixel
+ * ground (`currentAppBackground` in the theme policy).
  */
 const CharactersAppBackground = Schema.Struct({
   kind: Schema.Literal("characters"),
@@ -374,10 +391,9 @@ const CharactersAppBackground = Schema.Struct({
 });
 
 /**
- * The pixel ground: square cells in the theme's own ink at a few ordered-dither
- * levels, with the accent as one glow, drawn as a built-in scene (ridges,
- * burst, drift) or as a person's photo in the same two tones. The effect cell
- * and tones size it.
+ * The pixel ground: square cells at a few ordered-dither levels. A landscape has
+ * colours of its own; Burst, Drift and a person's photo are drawn in the theme's
+ * ink with one glow. The effect cell and tones size it.
  */
 const PixelsAppBackground = Schema.Struct({
   kind: Schema.Literal("pixels"),
@@ -388,9 +404,8 @@ const PixelsAppBackground = Schema.Struct({
 
 /**
  * A field of large, soft colour that drifts like ink in water. Its stops are
- * taken from the theme's accent, it carries no picture, and it does not
- * answer clicks. Motion Still holds one frame; absent or Wave lets it keep
- * moving.
+ * taken from the theme's accent and it carries no picture. Motion Still holds
+ * one frame; absent or Wave lets it keep moving.
  */
 const FlowingAppBackground = Schema.Struct({
   kind: Schema.Literal("flowing"),
@@ -435,17 +450,17 @@ export const AppBackground = Schema.Union([
 export type AppBackground = typeof AppBackground.Type;
 
 // The retired pattern kind still decodes so older rows load. A new install
-// opens on the Ridges pixel ground on welcome screens: layered silver crests
-// with a subtle accent horizon glow that keeps the sky behind the heading
-// empty, calms behind the composer, and switches to Plain in one click. Rows
-// saved since the ground existed carry their own choice, "none" included, so
-// this reaches fresh installs and Reset only.
+// opens on the Ridges landscape behind the whole window, and None takes it away
+// in one click. Rows saved since
+// the ground existed carry their own choice, "none" included, so this reaches
+// fresh installs and Reset only.
 export const DEFAULT_APP_BACKGROUND: AppBackground = Schema.decodeSync(
   AppBackground,
   STRICT_DECODE_OPTIONS,
 )({
   kind: "pixels",
   scene: "ridges",
+  scope: "everywhere",
 });
 
 // What a row written before the ground existed replays as. Those people saw

@@ -15,12 +15,19 @@ import {
   type ComposerContextUsageFallback,
 } from "./composerContextMeterScope";
 
-export const NO_USAGE_REPORTED = "This provider reports no usage, so there is no context meter.";
 /**
  * An ACP agent's turns carry no usage, so no figure is late: there will never
  * be one. Said wherever the meter would otherwise wait for a window, whether
  * the thread is provider-run (Code) or planned by Octant (Work, Chat).
  */
+export const NO_USAGE_REPORTED = "This provider reports no usage, so there is no context meter.";
+
+/**
+ * The share used from which the context asks for a look: the ring stands in the
+ * message box, and Compact at the end of Environment's row. Below it there is
+ * room, which needs no mark.
+ */
+export const CONTEXT_ASKS_FROM_PERCENT = 60;
 
 export function ComposerContextMeterShortcut() {
   const { requestOpen } = useComposerContextMeterScope();

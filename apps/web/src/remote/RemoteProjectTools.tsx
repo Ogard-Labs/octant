@@ -183,7 +183,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
               onClick={() => setVitalsOpen((open) => !open)}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Vitals
             </OctantButton>

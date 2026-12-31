@@ -3,23 +3,22 @@ import { OctantSpinner } from "./base/OctantSpinner";
 import {
   ArrowRight,
   Check,
-  CircleAlert,
-  CircleX,
-  CircleCheck,
-  Issue,
-  CircleHelp,
-  CirclePause,
-  Clock,
-  ClockFading,
   GitMerge,
   GitMergeQueue,
   GitPullRequest,
   GitPullRequestClosed,
   GitPullRequestDraft,
-  LoaderCircle,
   Minus,
   Plus,
-  Shield,
+  StateFailed,
+  StateFinished,
+  StateIdle,
+  StateLater,
+  StateLimited,
+  StateNeedsYou,
+  StatePaused,
+  StateWaiting,
+  StateWorking,
   X,
   type IconComponent,
 } from "./icons";
@@ -27,21 +26,25 @@ import {
 /**
  * The one place a status glyph name from the shared presentation table becomes
  * an icon, so the sidebar, Home and Environment cannot draw one state with
- * two different glyphs.
+ * two different glyphs. The state work is in is a mark of dots, and so is a
+ * request: whatever it asks for, it waits for the same person, and the words
+ * and buttons beside it say what it wants. The facts of a pull request keep the
+ * family's icons.
  */
 export const STATUS_GLYPH_ICONS: Readonly<Record<StatusGlyphName, IconComponent>> = {
-  spinner: LoaderCircle,
-  shield: Shield,
-  question: CircleHelp,
-  alert: CircleAlert,
-  clock: Clock,
-  "clock-fading": ClockFading,
+  spinner: StateWorking,
+  "needs-you": StateNeedsYou,
+  shield: StateNeedsYou,
+  question: StateNeedsYou,
+  alert: StateLimited,
+  clock: StateLater,
+  "clock-fading": StateWaiting,
   check: Check,
-  "check-circle": CircleCheck,
+  "check-circle": StateFinished,
   cross: X,
-  "x-circle": CircleX,
-  pause: CirclePause,
-  dot: Issue,
+  "x-circle": StateFailed,
+  pause: StatePaused,
+  dot: StateIdle,
   "pull-request": GitPullRequest,
   "pull-request-draft": GitPullRequestDraft,
   "pull-request-merged": GitMerge,

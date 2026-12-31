@@ -76,6 +76,9 @@ export function createTrackerReferenceClientPorts(
                 url: response.issue.url,
                 state: response.issue.state,
                 issueState: issueForgeState(response.issue.state, response.issue.stateReason),
+                ...(response.issue.assignees === undefined
+                  ? {}
+                  : { assignees: response.issue.assignees }),
               };
             },
           },
@@ -104,6 +107,8 @@ export function createTrackerReferenceClientPorts(
                       state: linearStateToChipState(detail.state.type),
                       issueState: issueForgeState(detail.state.type),
                       stateName: detail.state.name,
+                      ...(detail.assignee === undefined ? {} : { assignees: [detail.assignee] }),
+                      ...(detail.priority === undefined ? {} : { priority: detail.priority }),
                     };
                   } catch (error) {
                     if (
@@ -132,6 +137,7 @@ export function createTrackerReferenceClientPorts(
                   state: linearStateToChipState(row.state.type),
                   issueState: issueForgeState(row.state.type),
                   stateName: row.state.name,
+                  ...(row.assignee === undefined ? {} : { assignees: [row.assignee] }),
                 };
               } catch (error) {
                 if (error instanceof IntegrationClientFailure) {

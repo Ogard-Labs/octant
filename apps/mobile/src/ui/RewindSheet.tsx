@@ -100,9 +100,10 @@ export function RewindSheet(props: RewindSheetProps) {
           justifyContent: "center",
           paddingVertical: 8,
           paddingHorizontal: 12,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
         },
         scopeOn: { backgroundColor: colors.send, borderColor: colors.send },
         scopeLabel: {

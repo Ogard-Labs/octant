@@ -290,7 +290,7 @@ export interface PullRequestChecksPopoverProps {
   readonly trigger: ReactNode;
   readonly triggerLabel: string;
   readonly triggerClassName?: string | undefined;
-  readonly triggerVariant?: "ghost" | "outline" | undefined;
+  readonly triggerVariant?: "ghost" | "secondary" | undefined;
   readonly triggerDataAttributes?: Readonly<Record<`data-${string}`, string | boolean>> | undefined;
   readonly align?: "start" | "center" | "end" | undefined;
   readonly side?: "top" | "bottom" | "inline-end" | undefined;

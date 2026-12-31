@@ -7,8 +7,13 @@ import { ThreadRowSwipe, type SwipeAction } from "../inbox/ThreadRowSwipe";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
-import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
-import { pullRequestStateInk, STATUS_GLYPH_ICONS, forgeStatusInk } from "../ui/statusPresentation";
+import { PullRequestChecksMeter } from "./PullRequestChecksMeter";
+import {
+  pullRequestStateInk,
+  STATUS_GLYPH_ICONS,
+  forgeStatusInk,
+  forgeWordInk,
+} from "../ui/statusPresentation";
 import { useTextScale } from "../ui/textSizes";
 import {
   pullRequestBadges,
@@ -112,14 +117,6 @@ export function PullRequestRow(props: {
           fontSize: typography.detail.fontSize,
           fontVariant: ["tabular-nums"],
         },
-        separator: {
-          position: "absolute",
-          left: inset ? 10 + 30 : space.md + 30,
-          right: inset ? 10 : 0,
-          bottom: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
-        },
       }),
     [colors, inset],
   );
@@ -135,6 +132,7 @@ export function PullRequestRow(props: {
         ? t`Layer ${stack.position} of ${stack.size} of a stack`
         : t`Layer ${stack.position} of ${stack.size} of a stack, on ${pullRequestNumber({ forge: row.forge, number: stack.parent })}`;
 
+  const quietSwipe = { fill: colors.controlPressed, ink: colors.textStrong };
   const leadingSwipe: SwipeAction[] = [];
   const trailingSwipe: SwipeAction[] = [];
   if (stale !== true) {
@@ -143,8 +141,7 @@ export function PullRequestRow(props: {
         id: "review",
         label: MOBILE_COPY.pullRequestSwipeReview,
         icon: "chatbubble-outline",
-        fill: colors.send,
-        ink: colors.sendLabel,
+        ...quietSwipe,
         onPress: () => props.onSwipeReview?.(props.pullRequest),
       });
     }
@@ -153,7 +150,7 @@ export function PullRequestRow(props: {
         id: "thread",
         label: MOBILE_COPY.pullRequestSwipeThread,
         icon: "code-slash-outline",
-        fill: colors.success,
+        ...quietSwipe,
         onPress: () => props.onSwipeThread?.(props.pullRequest),
       });
     }
@@ -162,7 +159,7 @@ export function PullRequestRow(props: {
         id: "changes",
         label: MOBILE_COPY.pullRequestSwipeChanges,
         icon: "document-text-outline",
-        fill: colors.merged,
+        ...quietSwipe,
         onPress: () => props.onSwipeChanges?.(props.pullRequest),
       });
     }
@@ -171,7 +168,7 @@ export function PullRequestRow(props: {
         id: "refresh",
         label: MOBILE_COPY.pullRequestSwipeRefresh,
         icon: "refresh-outline",
-        fill: colors.paletteTeal,
+        ...quietSwipe,
         onPress: () => props.onSwipeRefresh?.(props.pullRequest),
       });
     }
@@ -195,16 +192,13 @@ export function PullRequestRow(props: {
   const standing =
     attention === undefined
       ? ready
-        ? { label: MOBILE_COPY.pullRequestsReady, ink: colors.forgeOpen }
+        ? { label: MOBILE_COPY.pullRequestsReady, ink: colors.textSecondary }
         : undefined
       : counted && "tone" in attention && attention.ofChecks === true
         ? undefined
         : {
             label: attention.label,
-            ink:
-              "state" in attention
-                ? pullRequestStateInk(attention.state, colors)
-                : forgeStatusInk(attention.tone, colors),
+            ink: "state" in attention ? colors.textSecondary : forgeWordInk(attention.tone, colors),
           };
   // What stops it comes first; what it only waits on follows its checks.
   const stops = attention !== undefined && "tone" in attention && attention.tone === "negative";
@@ -254,7 +248,7 @@ export function PullRequestRow(props: {
             ) : null}
             {metaParts.join(" · ")}
           </Text>
-          <Text style={[styles.number, { color: stateInk }]}>{pullRequestNumber(row)}</Text>
+          <Text style={styles.number}>{pullRequestNumber(row)}</Text>
         </View>
         {standing !== undefined ||
         (open && (counted || badges.length > 0 || stackLabel !== undefined)) ? (
@@ -262,11 +256,12 @@ export function PullRequestRow(props: {
             {stops ? standingWords : null}
             {counted && checks.meter !== undefined ? (
               <View style={styles.fact}>
-                {/* The mark and the words say what the meter draws, and in the
-                    sidebar its room is what breaks this line in two. */}
-                {inset ? null : <PullRequestChecksDonut {...checks.meter} />}
-                <Icon color={forgeStatusInk(checks.tone, colors)} name={checksIcon} size={13} />
-                <Text style={[styles.factText, { color: forgeStatusInk(checks.tone, colors) }]}>
+                {/* In the sidebar the meter's room breaks this line in two, so a mark stands there. */}
+                {inset ? null : <PullRequestChecksMeter {...checks.meter} />}
+                {inset ? (
+                  <Icon color={forgeStatusInk(checks.tone, colors)} name={checksIcon} size={13} />
+                ) : null}
+                <Text style={[styles.factText, { color: forgeWordInk(checks.tone, colors) }]}>
                   {checks.label}
                 </Text>
               </View>
@@ -280,7 +275,7 @@ export function PullRequestRow(props: {
               : badges.map((badge) => (
                   <Text
                     key={badge.label}
-                    style={[styles.badge, { color: forgeStatusInk(badge.tone, colors) }]}
+                    style={[styles.badge, { color: forgeWordInk(badge.tone, colors) }]}
                   >
                     {badge.label}
                   </Text>
@@ -288,9 +283,6 @@ export function PullRequestRow(props: {
           </View>
         ) : null}
       </View>
-      {inset || props.last || selected ? null : (
-        <View pointerEvents="none" style={styles.separator} />
-      )}
     </Pressable>
   );
 

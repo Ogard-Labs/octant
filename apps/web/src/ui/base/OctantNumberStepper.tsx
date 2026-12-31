@@ -1,5 +1,5 @@
 import { Minus, Plus } from "../icons";
-import { useId, useLayoutEffect, useState } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { OctantButton } from "./OctantButton";
 import { OctantFieldError } from "./OctantField";
 import { OctantInput } from "./OctantInput";
@@ -12,8 +12,8 @@ export interface OctantNumberStepperProps {
    */
   readonly commitOnly?: boolean;
   /**
-   * Draws a plain right-aligned number field in the shared field paint, with
-   * the unit as text after it and no buttons: the arrow keys step it. Settings rows use it, because a minus and
+   * Draws a plain right-aligned number field ({@link OctantNumberFieldBox}) with
+   * no buttons: the arrow keys step it. Settings rows use it, because a minus and
    * a plus beside a number made every numeric row louder than its label.
    */
   readonly field?: boolean;
@@ -30,6 +30,29 @@ export interface OctantNumberStepperProps {
   readonly step?: number;
   readonly suffix?: string | undefined;
   readonly value: number;
+}
+
+/**
+ * The box of a number: the field's paint round the number and its unit, which
+ * end together on the field's own inset. The box is the number's label, so a
+ * press on the unit puts the caret in the number.
+ */
+export function OctantNumberFieldBox(props: {
+  readonly suffix?: string | undefined;
+  readonly invalid?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <label
+      className={`octant-number-field__box ${fieldPaint}`}
+      data-invalid={props.invalid === true ? "true" : undefined}
+    >
+      {props.children}
+      {props.suffix === undefined ? null : (
+        <span className="octant-number-field__suffix">{props.suffix}</span>
+      )}
+    </label>
+  );
 }
 
 export function OctantNumberStepper(props: OctantNumberStepperProps) {
@@ -58,14 +81,16 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
   if (props.readOnlyText !== undefined) {
     return (
       <span className="octant-number-field window-no-drag">
-        <OctantInput
-          key="read-only"
-          aria-label={props.label}
-          className={`octant-number-field__input ${fieldPaint}`}
-          readOnly
-          unstyled
-          value={props.readOnlyText}
-        />
+        <OctantNumberFieldBox>
+          <OctantInput
+            key="read-only"
+            aria-label={props.label}
+            className="octant-number-field__input"
+            readOnly
+            unstyled
+            value={props.readOnlyText}
+          />
+        </OctantNumberFieldBox>
       </span>
     );
   }
@@ -106,46 +131,45 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
           : undefined;
     return (
       <span className="octant-number-field window-no-drag">
-        <OctantInput
-          aria-describedby={note === undefined ? undefined : noteId}
-          aria-invalid={over ? true : undefined}
-          aria-label={props.label}
-          className={`octant-number-field__input ${fieldPaint}`}
-          data-text-saved={
-            props.saved === undefined
-              ? undefined
-              : props.saved && draft.trim() !== "" && Number(draft) === props.value
-          }
-          unstyled
-          max={props.max}
-          min={props.min}
-          onChange={(event) => {
-            const nextDraft = event.currentTarget.value;
-            setDraft(nextDraft);
-            setClampedTo(undefined);
-            const next = Number(nextDraft);
-            if (
-              props.commitOnly !== true &&
-              nextDraft !== "" &&
-              Number.isFinite(next) &&
-              next >= props.min &&
-              next <= props.max
-            ) {
-              props.onChange(Number(next.toFixed(decimals)));
+        <OctantNumberFieldBox invalid={over} suffix={props.suffix}>
+          <OctantInput
+            aria-describedby={note === undefined ? undefined : noteId}
+            aria-invalid={over ? true : undefined}
+            aria-label={props.label}
+            className="octant-number-field__input"
+            data-text-saved={
+              props.saved === undefined
+                ? undefined
+                : props.saved && draft.trim() !== "" && Number(draft) === props.value
             }
-          }}
-          onBlur={commitDraft}
-          onFocus={() => setClampedTo(undefined)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commitDraft();
-          }}
-          step={step}
-          type="number"
-          value={draft}
-        />
-        {props.suffix === undefined ? null : (
-          <span className="octant-number-field__suffix">{props.suffix}</span>
-        )}
+            unstyled
+            max={props.max}
+            min={props.min}
+            onChange={(event) => {
+              const nextDraft = event.currentTarget.value;
+              setDraft(nextDraft);
+              setClampedTo(undefined);
+              const next = Number(nextDraft);
+              if (
+                props.commitOnly !== true &&
+                nextDraft !== "" &&
+                Number.isFinite(next) &&
+                next >= props.min &&
+                next <= props.max
+              ) {
+                props.onChange(Number(next.toFixed(decimals)));
+              }
+            }}
+            onBlur={commitDraft}
+            onFocus={() => setClampedTo(undefined)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") commitDraft();
+            }}
+            step={step}
+            type="number"
+            value={draft}
+          />
+        </OctantNumberFieldBox>
         {note === undefined ? null : (
           <OctantFieldError className="octant-number-field__note" id={noteId}>
             {note}

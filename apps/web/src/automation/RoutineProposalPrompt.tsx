@@ -21,6 +21,7 @@ import {
   formatAutomationInstant,
 } from "@octant/domain/automation-center-model";
 import { routineScheduleLabel, threadWaitPhrase } from "@octant/domain/routine-presentation";
+import { useWatchedThreadTitle } from "./watchedThreadTitle";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
 const IDLE_PROPOSAL_POLL_MS = 5_000;
@@ -232,9 +233,8 @@ function RoutineFinishWaitCard(
   props: RoutineCardProps & { readonly proposal: RoutineFinishWaitProposal },
 ) {
   const { proposal, busy, decide } = props;
-  const watchedRef = `thread ${String(proposal.targetThreadId).slice(0, 8)}${
-    proposal.targetMemberId === undefined ? "" : " on another computer"
-  }`;
+  const watched = useWatchedThreadTitle()(proposal);
+  const watchedId = `thread ${String(proposal.targetThreadId).slice(0, 8)}`;
   const conditionText = threadWaitPhrase(proposal.condition);
   const kindLabel =
     proposal.action === "same-thread"
@@ -270,7 +270,19 @@ function RoutineFinishWaitCard(
       {...(props.className === undefined ? {} : { className: props.className })}
       context={
         <>
-          <p className="oct-row-detail">{`Once, when ${watchedRef} ${conditionText}. ${effectText}`}</p>
+          <p className="oct-row-detail">
+            Once, when{" "}
+            {/* A title is any words at all; the id beside it says which thread it is. */}
+            {watched === undefined ? (
+              watchedId
+            ) : (
+              <>
+                “<bdi>{watched}</bdi>” ({watchedId})
+              </>
+            )}
+            {proposal.targetMemberId === undefined ? "" : " on another computer"} {conditionText}.{" "}
+            {effectText}
+          </p>
           {proposal.taskPrompt === undefined ? null : (
             <AskWell label="The prompt it would send" text={proposal.taskPrompt} />
           )}

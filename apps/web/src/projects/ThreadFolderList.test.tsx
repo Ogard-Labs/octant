@@ -100,9 +100,7 @@ const SIDEBAR = {
 } satisfies ProjectSidebarSectionProps;
 
 const openViewMenu = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(
-    screen.getByRole("button", { name: /^(Project view filters|Thread list view)/ }),
-  );
+  await user.click(screen.getByRole("button", { name: /^List options/ }));
   return screen.findByRole("group", { name: "Show threads as" });
 };
 
@@ -192,7 +190,7 @@ describe("the Groups view", () => {
     expect(region("Pinned").getByText("Pinned priority")).toBeVisible();
     expect(region("Ungrouped").getByText("Loose brainstorm")).toBeVisible();
     // Eight rows, then the rest behind Show more. A working thread stays on its shelf.
-    expect(screen.getByRole("button", { name: "Show more (2)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show 2 more" })).toBeVisible();
     expect(screen.queryByText("Running build")).toBeNull();
 
     const header = screen.getByRole("button", { name: "Collapse Release prep" });
@@ -383,7 +381,10 @@ describe("groups in the sidebar", () => {
     await user.keyboard("{Escape}");
 
     rerender(
-      <ProjectSidebarSection {...SIDEBAR} ownGroups={{ agentProposalsEnabled: true, onTurnOn }} />,
+      <ProjectSidebarSection
+        {...SIDEBAR}
+        ownGroups={{ agentProposalsEnabled: true, onTurnOn, onNewGroup: vi.fn() }}
+      />,
     );
     const menu = await openViewMenu(user);
     expect(names(menu)).toEqual(["Activity", "Projects", "Groups"]);
@@ -394,11 +395,104 @@ describe("groups in the sidebar", () => {
     rerender(
       <ProjectSidebarSection
         {...SIDEBAR}
-        ownGroups={{ controller: groups(), agentProposalsEnabled: true, onTurnOn }}
+        ownGroups={{
+          controller: groups(),
+          agentProposalsEnabled: true,
+          onTurnOn,
+          onNewGroup: vi.fn(),
+        }}
       />,
     );
     expect(await screen.findByText("Drag a thread onto another to group them")).toBeVisible();
     expect(onTurnOn).toHaveBeenCalledTimes(1);
+  });
+
+  it("leads the list with the person's groups, each thread in its own whatever its state, then the pins", async () => {
+    window.localStorage.clear();
+    const row = (threadId: string, title: string, rest: Partial<SidebarActivityThread> = {}) =>
+      makeThread({ threadId, title, ...rest });
+    const running = row("g-run", "Redraw the map", { activity: "working", pinned: true });
+    const quiet = row("g-rest", "Order database");
+    const pinned = row("l-pin", "Release plan", { pinned: true });
+    const loose = row("l-rest", "Compare printers");
+    const busy = row("l-run", "Planner", { activity: "working" });
+    const { groups } = await openGroups({ Shop: [quiet, running], Empty: [] });
+    render(
+      <ProjectSidebarSection
+        {...SIDEBAR}
+        ownGroups={{
+          controller: groups(),
+          agentProposalsEnabled: true,
+          onTurnOn: vi.fn(),
+          onNewGroup: vi.fn(),
+        }}
+        threads={[quiet, running, pinned, loose, busy]}
+      />,
+    );
+    const shop = await screen.findByRole("region", { name: "Shop" }, { timeout: 5_000 });
+    const order = [...document.querySelectorAll("button[data-thread-id]")].map((button) =>
+      button.getAttribute("data-thread-id"),
+    );
+    // Each thread once: in its group, among the pins, in the list, at the foot.
+    expect(order).toEqual([...order.slice(0, 2), "l-pin", "l-rest", "l-run"]);
+    expect(new Set(order.slice(0, 2))).toEqual(new Set(["g-run", "g-rest"]));
+    expect(within(shop).getByRole("button", { name: "Collapse Shop" })).toHaveAccessibleDescription(
+      "2",
+    );
+    // An empty group is still a place to drop a thread.
+    expect(screen.getByRole("region", { name: "Empty" })).toHaveAttribute(
+      "data-sidebar-row-drop",
+      expect.stringMatching(/^group:/),
+    );
+    // No heading stands over the pins or the threads in no group.
+    expect(screen.queryByRole("heading", { name: /Pinned|Ungrouped/ })).toBeNull();
+    // The state is its mark alone on a group's row; the word is in the row's name.
+    const mapped = within(shop).getByRole("button", { name: /Redraw the map.*Pinned, Working/ });
+    expect(mapped.querySelector(".status-mark")).not.toBeNull();
+    expect(mapped).not.toHaveTextContent("Working");
+    expect(mapped.querySelector(".sidebar-navigation__thread-pin")).not.toBeNull();
+  });
+
+  it("counts each pull request of a group once on its row", async () => {
+    window.localStorage.clear();
+    const request = (number: number) =>
+      ({
+        mode: "code",
+        pullRequests: {
+          items: [
+            {
+              identity: { host: "github.com", owner: "ogard", repository: "shop", number },
+              state: "open",
+            },
+          ],
+          hiddenCount: 0,
+        },
+      }) as unknown as Partial<SidebarActivityThread>;
+    const threads = [
+      makeThread({ threadId: "a", title: "One", ...request(301) }),
+      makeThread({ threadId: "b", title: "Two", ...request(301) }),
+      makeThread({ threadId: "c", title: "Three", ...request(302) }),
+    ];
+    const { store } = await openGroups({ Shop: threads });
+    render(<List store={store} threads={threads} />);
+    expect(screen.getByRole("button", { name: "Collapse Shop" })).toHaveAccessibleDescription(
+      "2 pull requests, 3",
+    );
+  });
+
+  it("offers a new group from the list while groups are off", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const onNewGroup = vi.fn();
+    render(
+      <ProjectSidebarSection
+        {...SIDEBAR}
+        ownGroups={{ agentProposalsEnabled: true, onTurnOn: vi.fn(), onNewGroup }}
+      />,
+    );
+    await openViewMenu(user);
+    await user.click(screen.getByRole("menuitem", { name: "New group…" }));
+    expect(onNewGroup).toHaveBeenCalledWith([]);
   });
 
   it.each(["status", "off", "folders"])(
@@ -421,6 +515,7 @@ describe("groups in the sidebar", () => {
             },
             agentProposalsEnabled: true,
             onTurnOn,
+            onNewGroup: vi.fn(),
           }}
         />,
       );
@@ -438,7 +533,12 @@ describe("groups in the sidebar", () => {
     render(
       <ProjectSidebarSection
         {...SIDEBAR}
-        ownGroups={{ controller: groups(), agentProposalsEnabled: false, onTurnOn: vi.fn() }}
+        ownGroups={{
+          controller: groups(),
+          agentProposalsEnabled: false,
+          onTurnOn: vi.fn(),
+          onNewGroup: vi.fn(),
+        }}
         threads={[
           ...SIDEBAR.threads,
           {
@@ -470,6 +570,7 @@ describe("groups in the sidebar", () => {
           controller: { ...groups(), dismissNotice, failure: "That group has been deleted." },
           agentProposalsEnabled: true,
           onTurnOn: vi.fn(),
+          onNewGroup: vi.fn(),
         }}
       />,
     );

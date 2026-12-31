@@ -54,13 +54,6 @@
   color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
-/* The notice stands where the list would, inside a dialog: flat, on a 4%
-   wash, like the app's other notices, not a raised card with a sheen. */
-.github-picker__results > .callout {
-  background: var(--oct-fill-4);
-  box-shadow: none;
-}
-
 .github-picker__filter-bar {
   display: flex;
   flex-wrap: wrap;

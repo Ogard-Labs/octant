@@ -117,6 +117,10 @@ export interface FlowBoardProps {
 const FLOW_SCREEN_LABEL_ALLOWANCE = 28;
 /** Room above an edge's line for its label, in board pixels. */
 const FLOW_EDGE_LABEL_ALLOWANCE = 20;
+/** An arrow's head, in board pixels, whatever its line's width. */
+const FLOW_ARROW_HEAD = 12;
+/** How far over its line a caption stands. */
+const FLOW_CAPTION_RISE = 8;
 /** A screen's link handle, in board pixels, standing just past its right side. */
 const FLOW_LINK_HANDLE = 20;
 /** Room around the handle for its pressed ring, and the gap it keeps from the screen and the line. */
@@ -705,9 +709,9 @@ export function FlowBoard(props: FlowBoardProps) {
                 data-tone={tone}
                 id={`${markerScope}-arrow-${tone}`}
                 key={tone}
-                markerHeight={12}
+                markerHeight={FLOW_ARROW_HEAD}
                 markerUnits="userSpaceOnUse"
-                markerWidth={12}
+                markerWidth={FLOW_ARROW_HEAD}
                 orient="auto-start-reverse"
                 refX={9}
                 refY={5}
@@ -722,10 +726,21 @@ export function FlowBoard(props: FlowBoardProps) {
             // reads between the screens it joins rather than over either.
             const first = edge.points[0];
             const last = edge.points.at(-1);
+            // The head is no part of the line a caption is centred on, and the
+            // caption stands higher than the head's half height.
+            const head =
+              first === undefined || last === undefined
+                ? 0
+                : Math.sign(last.x - first.x) *
+                  Math.min(FLOW_ARROW_HEAD, Math.abs(last.x - first.x));
             const labelX =
-              first === undefined || last === undefined ? 0 : first.x + (last.x - first.x) / 2;
+              first === undefined || last === undefined
+                ? 0
+                : first.x + (last.x - head - first.x) / 2;
             const labelY =
-              first === undefined || last === undefined ? 0 : first.y + (last.y - first.y) / 2 - 6;
+              first === undefined || last === undefined
+                ? 0
+                : first.y + (last.y - first.y) / 2 - FLOW_CAPTION_RISE;
             // A transition with motion names it after the label, so a still
             // board says how Play moves there.
             const caption = canvasFlowEdgeCaption(edge);

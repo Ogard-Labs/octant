@@ -5,10 +5,10 @@ import { hexToOklch } from "./color";
  *
  * Each hue is picked twice, once per mode, so it clears the 3:1 a graphical
  * mark needs (WCAG 1.4.11) against that mode's workspace. Blue comes first
- * and orange second because those two stay far apart for every kind of
- * colour vision, and most charts draw one or two series. No series is amber
- * or yellow: amber belongs to the warning tone, so a series never reads as a
- * warning (maintainer decision, 2026-12-22).
+ * and gold second because those two stay far apart for every kind of colour
+ * vision, and most charts draw one or two series. No series is orange or rust:
+ * that is the ember of what waits for the person and of a warning, so a series
+ * never reads as either.
  *
  * The app's stylesheet restates these as `--oct-series-1..6`, and a contract
  * test holds the two equal. The export and the agent's preview read them from
@@ -22,7 +22,7 @@ export interface ChartSeriesHue {
 
 export const CHART_SERIES_HUES: ReadonlyArray<ChartSeriesHue> = [
   { name: "blue", light: "#1e5fae", dark: "#74b0f3" },
-  { name: "orange", light: "#b2511e", dark: "#ee8f63" },
+  { name: "gold", light: "#8a6d0f", dark: "#d9bd54" },
   { name: "teal", light: "#0f6f68", dark: "#45c8bc" },
   { name: "rose", light: "#a8324a", dark: "#f4809a" },
   { name: "violet", light: "#5b4bb0", dark: "#ab98f2" },
@@ -35,18 +35,17 @@ export function chartSeriesColors(mode: "light" | "dark"): ReadonlyArray<string>
 }
 
 /**
- * The amber and yellow band of the hue circle, in oklch degrees: the band the
- * app's warning tone sits in and a Project's mark never takes. Octant's own
- * chart palettes, the app's series, each bundled look's and the brand
- * fallback's, keep out of it. A person's own design system may still use it.
+ * The amber and yellow band of the hue circle, in oklch degrees, where each
+ * bundled artifact look and the brand fallback keep their warning tone: their
+ * own chart palettes stay out of it. The app's warning tone is ember, so its
+ * series may use the gold in this band. A person's own design system may too.
  */
 export const CHART_SERIES_AMBER_BAND = { from: 50, to: 120 } as const;
 
 /**
  * The least OKLab distance, times 100, between a series in one of Octant's
- * own chart palettes and that palette's warning tone. A warning tone can sit
- * just outside the amber band, and a series beside it there would still read
- * as a warning.
+ * own chart palettes, the app's included, and that palette's warning tone. A
+ * series nearer than this reads as a warning, whatever its hue is called.
  */
 export const CHART_SERIES_WARNING_DISTANCE = 7;
 

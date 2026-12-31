@@ -23,7 +23,7 @@ export function Fact(props: {
         fieldStyles.fact,
         props.last === true
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
       testID={props.testID}
     >
@@ -65,7 +65,8 @@ export function TextField(
           paddingVertical: 10,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
+          backgroundColor: colors.instrumentWell,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },
@@ -79,7 +80,7 @@ export function TextField(
         fieldStyles.fact,
         last === true
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
     >
       <Text style={[typography.caption, { color: colors.textSecondary }]}>{label}</Text>

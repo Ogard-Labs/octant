@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import type { CanvasDefinition } from "@octant/contracts/canvas";
 import { CANVAS_CARD_SCHEMA_VERSION } from "@octant/contracts/canvas-cards";
 import type {
@@ -13,7 +14,7 @@ import type {
 import { Ban, Check, RefreshCw, TriangleAlert } from "../ui/icons";
 import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 
@@ -116,6 +117,8 @@ export interface CanvasRefreshPanelProps {
    * absent means refresh proceeds without a skill.
    */
   readonly skillOptions?: ReadonlyArray<CanvasRefreshSkillOption>;
+  /** Closes the dialog the panel stands in. */
+  readonly onClose?: () => void;
   /** Mint a request id; defaults to `crypto.randomUUID`. Injectable for tests. */
   readonly newRequestId?: () => CanvasRefreshRequestId;
 }
@@ -192,36 +195,58 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
   }
 
   return (
-    <section className="canvas-refresh" aria-label="Artifact refresh" data-run={run.kind}>
-      <OctantDialogHeader title="Refresh" titleId="canvas-refresh-title" />
-      <p className="canvas-refresh__description" id="canvas-refresh-description">
-        Re-reads{" "}
-        {sourceCount === 1 ? "this artifact's source" : `all ${sourceCount} artifact sources`} and
-        saves a new version when every source is ready.
-      </p>
+    <section
+      aria-label="Artifact refresh"
+      className="artifact-panel"
+      data-dialog-body="true"
+      data-run={run.kind}
+    >
+      <OctantDialogHeader
+        description={`Re-reads ${
+          sourceCount === 1 ? "this artifact's source" : `all ${sourceCount} artifact sources`
+        } and saves a new version when every source is ready.`}
+        descriptionId="canvas-refresh-description"
+        title="Refresh"
+        titleId="canvas-refresh-title"
+      />
       {skillOptions.length === 0 ? null : (
-        <label className="canvas-refresh__skill">
-          <span>Presentation skill</span>
-          <OctantSelectField
-            data-testid="canvas-refresh-skill"
-            disabled={running}
-            onValueChange={(value) => setSelectedSkillId(value)}
-            options={[
-              { id: "", label: "No skill" },
-              ...skillOptions.map((option) => ({
-                id: String(option.skill.qualifiedId),
-                label: option.displayName,
-              })),
-            ]}
-            value={selectedSkillId}
-          />
-        </label>
+        <div className="artifact-fields">
+          <ArtifactField htmlFor="canvas-refresh-skill" label="Presentation skill">
+            <OctantSelectField
+              data-testid="canvas-refresh-skill"
+              disabled={running}
+              id="canvas-refresh-skill"
+              onValueChange={(value) => setSelectedSkillId(value)}
+              options={[
+                { id: "", label: "No skill" },
+                ...skillOptions.map((option) => ({
+                  id: String(option.skill.qualifiedId),
+                  label: option.displayName,
+                })),
+              ]}
+              value={selectedSkillId}
+            />
+          </ArtifactField>
+        </div>
       )}
-      <div className="canvas-refresh__row">
+      <RefreshStatus run={run} />
+      <OctantDialogFooter>
+        {running && props.onCancel !== undefined ? (
+          <OctantButton
+            type="button"
+            variant="secondary"
+            data-testid="canvas-refresh-cancel"
+            onClick={() => void cancel()}
+          >
+            Cancel refresh
+          </OctantButton>
+        ) : props.onClose === undefined ? null : (
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
+            Close
+          </OctantButton>
+        )}
         <OctantButton
           type="button"
-          size="sm"
-          variant="secondary"
           aria-describedby="canvas-refresh-description"
           aria-disabled={running ? true : undefined}
           data-testid="canvas-refresh-submit"
@@ -233,19 +258,7 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
           {running ? <OctantSpinner size={16} /> : <RefreshCw aria-hidden="true" size={16} />}
           <span>Refresh artifact</span>
         </OctantButton>
-        {running && props.onCancel !== undefined ? (
-          <OctantButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            data-testid="canvas-refresh-cancel"
-            onClick={() => void cancel()}
-          >
-            Cancel refresh
-          </OctantButton>
-        ) : null}
-      </div>
-      <RefreshStatus run={run} />
+      </OctantDialogFooter>
     </section>
   );
 }
@@ -267,7 +280,7 @@ function RefreshStatus(props: { readonly run: RefreshRun }) {
   return (
     /* ui-boundary-exception: compact-status */
     <p
-      className="canvas-refresh__status"
+      className="artifact-panel__status"
       data-run={run.kind}
       data-testid="canvas-refresh-status"
       role={isError ? "alert" : "status"}

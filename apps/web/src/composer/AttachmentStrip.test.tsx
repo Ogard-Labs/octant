@@ -122,7 +122,7 @@ describe("attachment strip", () => {
     expect(within(pdf).getByRole("button", { name: "Download" })).toBeEnabled();
     expect(within(pdf).getByRole("button", { name: "Close" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
   });
 

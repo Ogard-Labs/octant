@@ -3,6 +3,7 @@ import type {
   CloudDocumentEdit,
 } from "@octant/contracts/cloud-documents";
 import { useId, useState, type ReactNode } from "react";
+import { ArtifactField } from "../canvas/ArtifactParts";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { useFileDisplay } from "../privacy/displayMask";
@@ -10,7 +11,6 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
-import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -102,8 +102,7 @@ function Destination(props: {
   const current = props.available.find((item) => item.opaqueRef === props.selected);
   return (
     <>
-      <OctantField>
-        <OctantFieldLabel htmlFor={id + "-destination"}>Destination</OctantFieldLabel>
+      <ArtifactField htmlFor={id + "-destination"} label="Destination">
         <OctantSelectField
           id={id + "-destination"}
           aria-label="Destination"
@@ -121,10 +120,9 @@ function Destination(props: {
             Account · <MaskedIdentity kind="account" value={current.account} />
           </span>
         )}
-      </OctantField>
+      </ArtifactField>
       {props.name !== undefined && (
-        <OctantField>
-          <OctantFieldLabel htmlFor={id + "-name"}>Name</OctantFieldLabel>
+        <ArtifactField htmlFor={id + "-name"} label="Name" note={props.nameHint}>
           <OctantInput
             id={id + "-name"}
             value={props.name}
@@ -133,8 +131,7 @@ function Destination(props: {
             disabled={props.busy || props.nameDisabled}
             onChange={(event) => props.onNameChange(event.currentTarget.value)}
           />
-          {props.nameHint}
-        </OctantField>
+        </ArtifactField>
       )}
     </>
   );
@@ -204,23 +201,21 @@ export function CloudCopyForm(props: {
               : `Use my version of the ${props.cells} marked cells in the copy, even where someone else changed them`}
         </label>
       )}
-      <Destination
-        available={props.available}
-        selected={selected}
-        onSelect={setSelected}
-        name={name}
-        nameHint={
-          extension && (
-            <OctantFieldDescription>Include {extension} in the file name.</OctantFieldDescription>
-          )
-        }
-        onNameChange={setName}
-        busy={props.busy}
-      />
+      <div className="artifact-fields">
+        <Destination
+          available={props.available}
+          selected={selected}
+          onSelect={setSelected}
+          name={name}
+          nameHint={extension ? `Include ${extension} in the file name.` : undefined}
+          onNameChange={setName}
+          busy={props.busy}
+        />
+      </div>
       <OctantDialogFooter {...(props.busy ? {} : { reason, reasonId })}>
         <OctantButton
           type="button"
-          variant="outline"
+          variant="secondary"
           disabled={props.busy}
           onClick={props.onCancel}
         >
@@ -386,70 +381,67 @@ function CreateForm({
       {status === "saved" && <p role="status">Document created</p>}
       {(status !== "saved" || draft) && (
         <>
-          <Destination
-            available={creations.available}
-            selected={selected}
-            onSelect={onSelect}
-            name={operation ? undefined : name}
-            nameDisabled={!location}
-            onNameChange={(name) => update({ name })}
-            busy={busy}
-          />
-          {!operation && (
-            <>
-              <OctantField>
-                <OctantFieldLabel htmlFor={id + "-format"}>Format</OctantFieldLabel>
-                <OctantSelectField
-                  id={id + "-format"}
-                  aria-label="Format"
-                  value={format ?? ""}
-                  placeholder="Choose a format"
-                  disabled={busy || !options.length}
-                  options={options.map((id) => ({ id, label: formats[id] }))}
-                  onValueChange={(value) => {
-                    const next = options.find((id) => id === value);
-                    update({
-                      format: next,
-                      anchor:
-                        next === "docs"
-                          ? "1"
-                          : next === "slides"
-                            ? "title"
-                            : next === "sheets"
-                              ? "A1"
-                              : "",
-                    });
-                  }}
-                />
-              </OctantField>
-              {/* Only a sheet has a choice of place: a document starts at its top. */}
-              {format === "sheets" && (
-                <OctantField>
-                  <OctantFieldLabel htmlFor={id + "-anchor"}>
-                    {selectionLabels.formula}
-                  </OctantFieldLabel>
-                  <OctantInput
-                    id={id + "-anchor"}
-                    maxLength={256}
-                    value={anchor}
-                    autoComplete="off"
-                    disabled={busy}
-                    onChange={(event) => update({ anchor: event.currentTarget.value })}
+          <div className="artifact-fields">
+            <Destination
+              available={creations.available}
+              selected={selected}
+              onSelect={onSelect}
+              name={operation ? undefined : name}
+              nameDisabled={!location}
+              onNameChange={(name) => update({ name })}
+              busy={busy}
+            />
+            {!operation && (
+              <>
+                <ArtifactField htmlFor={id + "-format"} label="Format">
+                  <OctantSelectField
+                    id={id + "-format"}
+                    aria-label="Format"
+                    value={format ?? ""}
+                    placeholder="Choose a format"
+                    disabled={busy || !options.length}
+                    options={options.map((id) => ({ id, label: formats[id] }))}
+                    onValueChange={(value) => {
+                      const next = options.find((id) => id === value);
+                      update({
+                        format: next,
+                        anchor:
+                          next === "docs"
+                            ? "1"
+                            : next === "slides"
+                              ? "title"
+                              : next === "sheets"
+                                ? "A1"
+                                : "",
+                      });
+                    }}
                   />
-                </OctantField>
-              )}
-              <OctantField>
-                <OctantFieldLabel htmlFor={id + "-text"}>Initial content</OctantFieldLabel>
-                <OctantTextarea
-                  id={id + "-text"}
-                  value={text}
-                  maxLength={65536}
-                  disabled={busy || !location}
-                  onChange={(event) => update({ text: event.currentTarget.value })}
-                />
-              </OctantField>
-            </>
-          )}
+                </ArtifactField>
+                {/* Only a sheet has a choice of place: a document starts at its top. */}
+                {format === "sheets" && (
+                  <ArtifactField htmlFor={id + "-anchor"} label={selectionLabels.formula}>
+                    <OctantInput
+                      id={id + "-anchor"}
+                      maxLength={256}
+                      value={anchor}
+                      autoComplete="off"
+                      disabled={busy}
+                      onChange={(event) => update({ anchor: event.currentTarget.value })}
+                    />
+                  </ArtifactField>
+                )}
+                <ArtifactField htmlFor={id + "-text"} label="Initial content">
+                  <OctantTextarea
+                    id={id + "-text"}
+                    value={text}
+                    maxLength={65536}
+                    disabled={busy || !location}
+                    onChange={(event) => update({ text: event.currentTarget.value })}
+                  />
+                </ArtifactField>
+              </>
+            )}
+          </div>
           {operation && (
             <OctantAlert layout="row" tone="warning">
               Creation is unconfirmed. Check the result before trying again.

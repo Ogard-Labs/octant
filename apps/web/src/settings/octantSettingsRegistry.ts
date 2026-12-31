@@ -163,21 +163,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.appearance,
       keywords:
-        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency background wallpaper backdrop photo picture image scene effect pixels characters behind start screen plain",
+        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency scenery landscape background wallpaper backdrop photo picture image scene effect dots pixels behind message box start screen plain",
       settings: [
-        {
-          id: settingId("sidebar-material"),
-          label: "Transparency",
-          scope: "app",
-          keywords:
-            "transparency opacity glass translucent translucency window sidebar material vibrancy frosted system solid opaque",
-        },
-        {
-          id: settingId("glass-tint"),
-          label: "Opacity",
-          scope: "app",
-          keywords: "opacity transparency glass tint see-through darkness window sidebar vibrancy",
-        },
         {
           id: settingId("appearance.scheme.mode"),
           label: "Theme",
@@ -185,29 +172,95 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "color colour scheme system light dark theme mode",
         },
         {
-          id: settingId("appearance.scheme.light-preset"),
-          label: "Light preset",
+          id: settingId("reset-appearance"),
+          label: "Reset theme",
           scope: "app",
-          keywords: "color colour scheme system light dark theme mode preset octant palette",
+          keywords: "reset appearance defaults theme restore background text fonts",
         },
         {
-          id: settingId("appearance.scheme.dark-preset"),
-          label: "Dark preset",
-          scope: "app",
-          keywords: "color colour scheme system light dark theme mode preset octant palette",
-        },
-        {
-          id: settingId("appearance.scheme.contrast"),
-          label: "Contrast",
-          scope: "app",
-          keywords: "preset contrast slider borders controls muted text soft sharp",
-        },
-        {
-          id: settingId("appearance.custom"),
-          label: "Custom theme",
+          id: settingId("app-background"),
+          label: "Scenery",
           scope: "app",
           keywords:
-            "custom theme preset ground ink accent contrast soft standard firm colours seeds",
+            "scenery landscape ridges dunes aurora fjord lighthouse undersea sea coast lamp jellyfish kelp sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
+        },
+        {
+          id: settingId("app-background-scene"),
+          label: "More backgrounds",
+          scope: "app",
+          keywords:
+            "background scene burst rays drift streaks flowing colour color gradient forest wood abstract two-tone photo pictures catalog",
+        },
+        {
+          id: settingId("app-background-photo"),
+          label: "Background photo",
+          scope: "app",
+          keywords: "background photo picture image library wallpaper scenery",
+        },
+        {
+          id: settingId("app-background-dots"),
+          label: "Dots",
+          scope: "app",
+          keywords: "scenery background dots size fine medium coarse pixel dither grain",
+        },
+        {
+          id: settingId("app-background-strength"),
+          label: "Strength",
+          scope: "app",
+          keywords: "scenery background photo strength opacity faint strong show through",
+        },
+        {
+          id: settingId("app-background-motion"),
+          label: "Background motion",
+          scope: "app",
+          keywords:
+            "scenery background motion still moving wave animate animated move drift pixels flowing",
+        },
+        {
+          id: settingId("app-background-scope"),
+          label: "Show behind",
+          scope: "app",
+          keywords:
+            "scenery background show behind message box start screens every page everywhere everything",
+        },
+        {
+          id: settingId("app-background-effect"),
+          label: "Background effect",
+          scope: "app",
+          keywords: "background effect pixels pixelated dithered dither picture photo",
+        },
+        {
+          id: settingId("app-background-effect-cell"),
+          label: "Pixel size",
+          scope: "app",
+          keywords: "background pixel size square cell dither",
+        },
+        {
+          id: settingId("app-background-effect-tones"),
+          label: "Background colors",
+          scope: "app",
+          keywords: "background colours colors tones shades dither bold",
+        },
+        {
+          id: settingId("glass-tint"),
+          label: "Glass",
+          scope: "app",
+          keywords:
+            "glass transparency transparent translucent translucency opacity tint see-through vibrancy frosted blur wallpaper solid opaque window sidebar",
+        },
+        {
+          id: settingId("sidebar-material"),
+          label: "Glass area",
+          scope: "app",
+          keywords:
+            "glass transparency translucent window sidebar material vibrancy frosted whole system solid opaque",
+          partOf: settingId("glass-tint"),
+        },
+        {
+          id: settingId("appearance.scheme.accent"),
+          label: "Accent color",
+          scope: "app",
+          keywords: "accent colour color highlight theme",
         },
         {
           id: settingId("appearance.density"),
@@ -222,34 +275,47 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "workspace shadows highlights flat subtle raised cards elevation",
         },
         {
+          id: settingId("appearance.scheme.light-preset"),
+          label: "Light preset",
+          scope: "app",
+          keywords: "color colour scheme system light dark theme mode preset octant palette",
+        },
+        {
+          id: settingId("appearance.scheme.dark-preset"),
+          label: "Dark preset",
+          scope: "app",
+          keywords: "color colour scheme system light dark theme mode preset octant palette",
+        },
+        {
+          id: settingId("appearance.custom"),
+          label: "Custom theme",
+          scope: "app",
+          keywords:
+            "custom theme preset ground ink accent contrast soft standard firm colours seeds",
+        },
+        {
+          id: settingId("appearance.scheme.contrast"),
+          label: "Contrast",
+          scope: "app",
+          keywords: "preset contrast slider borders controls muted text soft sharp",
+        },
+        {
           id: settingId("appearance.scheme.style"),
           label: "Style",
           scope: "app",
           keywords: "style colour color colourful mono monochrome grey vivid tiles accent",
         },
         {
+          id: settingId("appearance.theme-import-export"),
+          label: "Import or export theme",
+          scope: "app",
+          keywords: "theme file json import export vscode safe",
+        },
+        {
           id: settingId("appearance.accessibility.increased-contrast"),
           label: "Accessibility",
           scope: "app",
           keywords: "accessibility increased contrast reduced motion reduced transparency",
-        },
-        {
-          id: settingId("appearance.theme-import-export"),
-          label: "Import or export theme",
-          scope: "app",
-          keywords: "theme json import export vscode safe",
-        },
-        {
-          id: settingId("reset-appearance"),
-          label: "Reset theme",
-          scope: "app",
-          keywords: "reset appearance defaults theme restore background text fonts",
-        },
-        {
-          id: settingId("appearance.scheme.accent"),
-          label: "Accent color",
-          scope: "app",
-          keywords: "accent colour color highlight theme",
         },
         {
           id: settingId("appearance.accessibility.reduced-motion"),
@@ -262,89 +328,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Reduce transparency",
           scope: "app",
           keywords: "reduce reduced transparency glass opaque accessibility",
-        },
-        {
-          id: settingId("app-background"),
-          label: "Background",
-          scope: "app",
-          keywords:
-            "background ground welcome start screen everywhere sidebar theme pattern dither photo image upload opacity speed intensity flowing colour none",
-        },
-        {
-          id: settingId("app-background-motion"),
-          label: "Background motion",
-          scope: "app",
-          keywords:
-            "background motion still wave animate animated move click ripple bounce pixels flowing",
-        },
-        {
-          id: settingId("app-background-effect"),
-          label: "Background effect",
-          scope: "app",
-          keywords:
-            "background effect pixels pixelated dithered dither ascii characters text picture photo",
-        },
-        {
-          id: settingId("app-background-effect-cell"),
-          label: "Pixel size",
-          scope: "app",
-          keywords: "background pixel size square cell dither",
-        },
-        {
-          id: settingId("app-background-scene"),
-          label: "Background scene",
-          scope: "app",
-          keywords:
-            "background pixel ground scene ridges mountains burst rays drift streaks dither",
-        },
-        {
-          id: settingId("app-background-effect-tones"),
-          label: "Background colors",
-          scope: "app",
-          keywords: "background colours colors tones shades dither bold",
-        },
-        {
-          id: settingId("app-background-characters"),
-          label: "Background characters",
-          scope: "app",
-          keywords: "background characters ascii letters glyphs symbols custom pattern",
-        },
-        {
-          id: settingId("app-background-character-pattern"),
-          label: "Character pattern",
-          scope: "app",
-          keywords:
-            "background characters pattern blotches currents rings all in turn shape ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-character-density"),
-          label: "Character density",
-          scope: "app",
-          keywords: "background characters density amount how much ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-character-speed"),
-          label: "Character speed",
-          scope: "app",
-          keywords: "background characters speed motion drift still ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-photo"),
-          label: "Background photo",
-          scope: "app",
-          keywords: "background photo picture image library wallpaper",
-        },
-        {
-          id: settingId("app-background-photo-opacity"),
-          label: "Photo strength",
-          scope: "app",
-          keywords: "background photo strength opacity show through",
-        },
-        {
-          id: settingId("app-background-scope"),
-          label: "Show the background behind",
-          scope: "app",
-          keywords: "background show behind start screens every page everywhere",
         },
       ],
     },

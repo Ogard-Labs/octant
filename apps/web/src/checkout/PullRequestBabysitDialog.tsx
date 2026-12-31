@@ -265,7 +265,7 @@ function WatchChoiceDialog(props: {
         <OctantButton
           className="babysit-dialog__bulk"
           type="button"
-          variant="outline"
+          variant="secondary"
           onClick={props.onBulk}
         >
           Babysit multiple…
@@ -297,7 +297,7 @@ function WatchChoiceDialog(props: {
             setLabel={(label) => setDraft({ all: draft?.all ?? false, label })}
           />
           <OctantDialogFooter reason={props.missing} reasonId={reasonId}>
-            <OctantButton ref={cancel} type="button" variant="outline" onClick={props.onClose}>
+            <OctantButton ref={cancel} type="button" variant="secondary" onClick={props.onClose}>
               Cancel
             </OctantButton>
             <OctantButton type="button" aria-describedby={reasonId} disabled>
@@ -309,7 +309,7 @@ function WatchChoiceDialog(props: {
         <OctantDialogFooter>
           {/* Cancel beside something to choose or start, as every form
               dialog says it; Close where the dialog only tells. */}
-          <OctantButton ref={cancel} type="button" variant="outline" onClick={props.onClose}>
+          <OctantButton ref={cancel} type="button" variant="secondary" onClick={props.onClose}>
             {(props.choices?.length ?? 0) > 0 ||
             (props.choices?.length === 0 && props.emptyAction !== undefined)
               ? "Cancel"
@@ -490,7 +490,7 @@ function BabysitControls(props: {
       >
         {/* Beside Start or Resume it is Cancel, as in every form dialog; once
             the watch runs there is nothing to cancel, only to close. */}
-        <OctantButton ref={props.cancel} type="button" variant="outline" onClick={props.onClose}>
+        <OctantButton ref={props.cancel} type="button" variant="secondary" onClick={props.onClose}>
           {(state || reading) && !anotherThread && !active ? "Cancel" : "Close"}
         </OctantButton>
         {(state || reading) && !anotherThread && (

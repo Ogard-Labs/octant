@@ -255,9 +255,9 @@ A to-do may be started again; each start adds a link.
   from it), **With an agent** (started), **Done**, and **Dropped** while Show
   dropped is on. An empty part is left out. Done stays folded until it is
   opened, since the page is for what is left.
-- **Quick add.** Enter adds the to-do on
-- **Quick add.** A single 48px field at the top of the page, with "# tag" and "@
-  Project" at its end until something is typed, and Add there after. Enter adds
+- **Quick add.** The first row of the page, as wide as the bars under it and on
+  a field's quiet fill, "# tag" and "@ Project" at its end until something is typed
+  and a quiet Add there after. Enter adds
   the to-do on top. `#word` adds a tag and `@name` picks a Project by name: the
   Project whose name, without spaces and ignoring case, is the word, or the only
   one that starts with it. A name written with its spaces (`@Board papers`) is
@@ -267,9 +267,10 @@ A to-do may be started again; each start adds a link.
   and No Project), a Tag group once the list has a tag, and Show dropped. It
   says how many of those choices are on, and "Reset filters" clears them. The
   filter is held by the open page.
-- **Rows.** A row shows the check, the title, its tags, its Projects and, once
-  started, how far the newest thread has come, which opens that thread. Its
-  actions are Start (Start again for a started to-do, Tick off once its thread
+- **Rows.** A row shows the check, the title, its tags, once started how far
+  the newest thread has come, which opens that thread, and its Projects in one
+  column, on two lines where the page is narrow. Its actions come in the
+  Projects' place, under the pointer and the keyboard. They are Start (Start again for a started to-do, Tick off once its thread
   is settled), Edit, Move up, Move down, Drop or Bring back, and Delete; Drop
   and Delete say what becomes of the to-do. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a
@@ -299,8 +300,8 @@ A to-do may be started again; each start adds a link.
   host or pairing changes; mutations wait for a successful read, and switching
   never sends the draft automatically.
 - **Empty.** A list that was read and holds no to-do offers quick add and says
-  that a to-do can be handed to an agent (maintainer request, 2026-11-16).
-  **Suggested** lists up to three to-dos made from what the Board already holds,
+  "No to-dos yet" in one line, where the list would be once something is
+  suggested. **Suggested** is a part like the others and lists up to three to-dos made from what the Board already holds,
   newest first: "Review pull request #12: …" for a thread's open pull request,
   and "Continue: …" for a paused thread, at most two of the first while there is
   one of the second. Each names its Project and why it is there (a thread whose

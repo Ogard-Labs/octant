@@ -1,0 +1,181 @@
+/* Dots: how a share, a chart's bar and a slider are drawn. Every square stands on
+   whole pixels, so a screen of plain density draws it as sharp as any other. The
+   first rule of each part yields to the place it stands in, whichever loads last. */
+
+/* A meter: two-pixel squares three pixels apart, in three rows. Its ink is what
+   there is, and the last five columns of it thin out, so its end reads as an end
+   and not as a cut. The number beside it carries the exact figure. */
+:where(.dot-meter) {
+  --dot-meter-ink: var(--oct-fg);
+  --dot-meter-rest: color-mix(in oklab, var(--oct-meta) 30%, transparent);
+  position: relative;
+  display: block;
+  /* Whole columns, so none is cut at the end. */
+  width: round(down, 100%, 3px);
+  min-width: 0;
+  height: 8px;
+  container-type: inline-size;
+}
+.dot-meter[data-level="near"] {
+  --dot-meter-ink: var(--oct-fg-strong);
+}
+/* Nothing is left, so what is drawn is the room itself, in the ink of what waits
+   and held back: an empty meter must never look like a full one. */
+.dot-meter[data-level="spent"] {
+  --dot-meter-ink: var(--octant-warning-text);
+  --dot-meter-rest: color-mix(in oklab, var(--octant-warning-text) 45%, transparent);
+}
+
+.dot-meter::before,
+.dot-meter::after,
+.dot-meter__parts {
+  position: absolute;
+  inset: 0;
+  mask-image:
+    linear-gradient(90deg, var(--oct-fg) 2px, transparent 0),
+    linear-gradient(var(--oct-fg) 2px, transparent 0);
+  mask-size: 3px 3px;
+  mask-composite: intersect;
+  content: "";
+  pointer-events: none;
+}
+.dot-meter::before {
+  background: var(--dot-meter-rest);
+}
+/* The smallest share still has a dot, and one short of the whole still lacks one. */
+.dot-meter::after {
+  inset-inline-end: auto;
+  width: clamp(3px, round(calc(100% * var(--dot-meter-share)), 3px), calc(100% - 3px));
+  background:
+    linear-gradient(var(--dot-meter-ink) 0 0) 0 0 / calc(100% - 15px) 100%,
+    linear-gradient(
+        90deg,
+        var(--dot-meter-ink) 6px,
+        transparent 0 9px,
+        var(--dot-meter-ink) 0 12px,
+        transparent 0
+      )
+      100% 0 / 15px 3px,
+    linear-gradient(
+        90deg,
+        var(--dot-meter-ink) 3px,
+        transparent 0 6px,
+        var(--dot-meter-ink) 0 9px,
+        transparent 0
+      )
+      100% 3px / 15px 3px,
+    linear-gradient(90deg, var(--dot-meter-ink) 6px, transparent 0 12px, var(--dot-meter-ink) 0)
+      100% 6px / 15px 3px;
+  background-repeat: no-repeat;
+}
+/* On a short meter those five columns would be most of what there is, so it ends
+   in one dot. */
+@container (max-width: 96px) {
+  .dot-meter::after {
+    background:
+      linear-gradient(var(--dot-meter-ink) 0 0) 0 0 / calc(100% - 3px) 100%,
+      linear-gradient(var(--dot-meter-ink) 0 0) 100% 3px / 3px 3px;
+    background-repeat: no-repeat;
+  }
+}
+.dot-meter:is([data-reach="none"], [data-reach="parts"])::after {
+  display: none;
+}
+.dot-meter[data-reach="full"]::after {
+  width: 100%;
+  background: var(--dot-meter-ink);
+}
+/* An even pace: a line on a whole pixel, a little taller than the dots. */
+.dot-meter__pace {
+  position: absolute;
+  inset-block: -3px;
+  inset-inline-start: round(calc(100% * var(--dot-meter-pace) - 1px), 1px);
+  width: 2px;
+  background: var(--oct-fg-strong);
+}
+
+/* The shares measure the whole meter, so a small part keeps its true width: a
+   least width or a gap would add to every part and cut the last one off. */
+.dot-meter__parts {
+  display: flex;
+}
+.dot-meter__part {
+  flex: 0 0 auto;
+  background: var(--dot-meter-part, var(--dot-meter-ink));
+}
+
+/* What names a part in a legend: four of a chart's squares, large enough to tell
+   its colour by, or the two that make a check where the part is drawn checked. */
+:where(.dot-mark) {
+  --dot-mark-check:
+    linear-gradient(var(--oct-fg) 0 0) 0 100% / 4px 4px no-repeat,
+    linear-gradient(var(--oct-fg) 0 0) 100% 0 / 4px 4px no-repeat;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  background: var(--dot-mark-ink, var(--oct-fg));
+  mask-image:
+    linear-gradient(90deg, var(--oct-fg) 4px, transparent 0),
+    linear-gradient(var(--oct-fg) 4px, transparent 0);
+  mask-size: 5px 5px;
+  mask-composite: intersect;
+}
+
+/* A small chart in columns of dots (DotColumns.tsx). The reading the pointer is
+   at has a line of its own behind the dots. */
+:where(.dot-columns) {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-fg);
+}
+.dot-columns > svg {
+  display: block;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.dot-columns__below {
+  color: var(--oct-meta);
+  fill: currentColor;
+}
+.dot-columns__line {
+  fill: var(--oct-hairline-strong);
+}
+.dot-columns__read {
+  fill: color-mix(in oklab, var(--oct-meta) 45%, transparent);
+}
+
+/* A chart's bar, as wide as whole squares allow. How many rows it has and which
+   squares are left out follow from its value (dotBar.ts); a chart may give its
+   bars a width of their own. */
+:where(.dot-bar) {
+  display: block;
+  width: round(down, 100%, var(--dot-bar-pitch));
+  height: var(--dot-bar-height);
+  margin-inline: auto;
+  background: var(--dot-bar-ink, var(--oct-fg));
+  mask: var(--dot-bar-cut) repeat-x;
+}
+
+/* Forced colors paint every background the page's own, so the meter is an edge
+   with what there is filled in the text's colour. */
+@media (forced-colors: active) {
+  .dot-meter {
+    outline: 1px solid CanvasText;
+  }
+  .dot-meter::before {
+    display: none;
+  }
+  .dot-meter::after {
+    background: CanvasText;
+    mask: none;
+    forced-color-adjust: none;
+  }
+  .dot-meter__part,
+  .dot-meter__pace,
+  .dot-bar,
+  .dot-mark {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

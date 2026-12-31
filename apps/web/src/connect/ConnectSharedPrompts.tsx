@@ -195,7 +195,7 @@ export function ConnectSharedAskerDialog(props: {
           disabled={shares.busy}
           onClick={() => void refuse()}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           No
         </OctantButton>
@@ -455,7 +455,7 @@ export function ConnectBeginAnewDialog(props: {
               disabled={submitting}
               onClick={props.onClose}
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Cancel
             </OctantButton>

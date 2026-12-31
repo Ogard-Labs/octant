@@ -8,8 +8,8 @@ import { GEIST_UI_FAMILY } from "@octant/theme";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { followInputModality } from "../lib/inputModality";
-import { ProjectHuesContext } from "../projects/ProjectIcon";
-import { projectMarkHues } from "../projects/projectMarkHues";
+import { ProjectMarkLooksContext } from "../projects/ProjectIcon";
+import { projectMarkLooks } from "../projects/projectMarkLook";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { IconDefaults } from "../ui/IconDefaults";
@@ -122,7 +122,7 @@ function press(target: Element): void {
   target.dispatchEvent(new MouseEvent("click", at));
 }
 
-const SCENE_HUES = projectMarkHues(SCENE_PROJECTS);
+const SCENE_LOOKS = projectMarkLooks(SCENE_PROJECTS);
 
 function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }) {
   const scene = sceneById(props.id);
@@ -224,9 +224,9 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
               scene.desktop === "glass" ? "visual-check visual-check--desktop" : "visual-check"
             }
           >
-            <ProjectHuesContext.Provider value={SCENE_HUES}>
+            <ProjectMarkLooksContext.Provider value={SCENE_LOOKS}>
               {scene.render(settings)}
-            </ProjectHuesContext.Provider>
+            </ProjectMarkLooksContext.Provider>
           </div>
         </ThemeTypographyProvider>
       </IconDefaults>
@@ -238,11 +238,10 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
  * The lazily loaded parts scenes draw, fetched before anything mounts. The
  * draft stash registers its actions once its chunk arrives, and that turns
  * the box's + from a button into a menu; on a loaded CI runner the chunk came
- * after the picture, and ground-characters-dark-1280 drew the plain button
- * (2026-12-05). The plan usage ring round the rail's face came late the same
- * way, and ground scenes drew the face without it (2026-12-10). Once these
- * modules are loaded, React's lazy resolves them at once, well inside the
- * frames the scene waits.
+ * after the picture, and a ground scene drew the plain button (2026-12-05).
+ * The plan usage ring round the rail's face came late the same way, and ground
+ * scenes drew the face without it (2026-12-10). Once these modules are loaded,
+ * React's lazy resolves them at once, well inside the frames the scene waits.
  */
 function loadLazyParts(): Promise<unknown> {
   return Promise.all([

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { X } from "../ui/icons";
+import { scrollFadeRef } from "../ui/scrollFade";
 
 /**
  * A sheet of the desk: Threads, Add and Appearance. Each opens in the one
@@ -29,7 +30,9 @@ export function ZenSheet(props: {
           <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </header>
-      <div className="zen-sheet__body">{props.children}</div>
+      <div className="zen-sheet__body scroll-fade" ref={scrollFadeRef}>
+        {props.children}
+      </div>
     </OctantCard>
   );
 }

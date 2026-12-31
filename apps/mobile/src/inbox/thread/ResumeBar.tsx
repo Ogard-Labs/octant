@@ -51,7 +51,7 @@ export function ResumeBar(
       paddingRight: space.sm,
       borderRadius: radii.md,
       borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderColor: colors.edge,
       backgroundColor: colors.surfaceElevatedSolid,
     },
     text: { flex: 1, minWidth: 140, gap: 1, paddingVertical: 10 },
@@ -96,7 +96,6 @@ export function ResumeBar(
               label={props.action.label}
               onPress={props.action.onPress}
               testID={`${testID}-action`}
-              tonal
             />
           )}
         </View>

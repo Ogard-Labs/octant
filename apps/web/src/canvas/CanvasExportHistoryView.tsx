@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export const FOLDER_TARGET = CANVAS_EXPORT_FOLDER_TARGET_ID;
 export const FORMAT_LABEL: Record<CanvasExportFormat, string> = {
@@ -82,7 +83,7 @@ export function CanvasExportHistoryView(props: HistoryProps) {
   const pathId = useId();
   if (history === "unavailable") {
     return (
-      <div className="canvas-export__note">
+      <div className="artifact-panel__note">
         Export history is unavailable.{" "}
         <OctantButton type="button" size="sm" variant="ghost" onClick={refresh}>
           Check history
@@ -101,7 +102,7 @@ export function CanvasExportHistoryView(props: HistoryProps) {
     <section className="canvas-export__history" aria-label="Recent exports">
       {latest === confirmed ||
       (latest.outcome.kind === "unconfirmed" && latest.outcome.interrupted) ? null : (
-        <p className="canvas-export__note">
+        <p className="artifact-panel__note">
           {version(latest)}
           {destination(latest)} · {status(latest)}
         </p>
@@ -112,7 +113,7 @@ export function CanvasExportHistoryView(props: HistoryProps) {
           {version(confirmed)}
           {destination(confirmed)}
           {history.currentSequence > confirmed.sequence ? (
-            <span className="canvas-export__note">
+            <span className="artifact-panel__note">
               {" "}
               · Version {history.currentSequence} is newer.
             </span>
@@ -127,7 +128,9 @@ export function CanvasExportHistoryView(props: HistoryProps) {
                 {version(entry)}
                 {destination(entry)} · {status(entry)}
               </span>
-              <time dateTime={entry.recordedAt}>{new Date(entry.recordedAt).toLocaleString()}</time>
+              <time dateTime={entry.recordedAt}>
+                {absoluteTimeFormatter.format(entry.recordedAt)}
+              </time>
               {entry.outcome.kind === "saved" ? (
                 <div className="canvas-export__folder">
                   <span id={`${pathId}-${entry.exportId}`} className="canvas-export__folder-path">
@@ -201,13 +204,13 @@ export function CanvasExportRecovery(
       ? `Check the folder before trying again.${lost.destinationPath === undefined ? "" : ` Expected path · ${lost.destinationPath}`}`
       : `Check ${lost.destinationLabel} before exporting again.`;
   return (
-    <div className="canvas-export" data-testid="canvas-export-panel">
+    <div className="artifact-panel" data-dialog-body="true" data-testid="canvas-export-panel">
       <OctantDialogHeader
         title={props.scope === "folder" ? "Save a copy" : "Export"}
         titleId="canvas-export-title"
       />
       <p
-        className="canvas-export__note"
+        className="artifact-panel__note"
         id="canvas-export-description"
         role="status"
         tabIndex={-1}
@@ -219,14 +222,14 @@ export function CanvasExportRecovery(
           : `${status(match)} · ${version(match)} · ${match.outcome.kind === "saved" ? match.outcome.path : match.destinationLabel}`}
       </p>
       {history === "unavailable" ? (
-        <p className="canvas-export__note">Export history is unavailable.</p>
+        <p className="artifact-panel__note">Export history is unavailable.</p>
       ) : null}
       <OctantDialogFooter>
         {match?.outcome.kind === "saved" ? <CopySavedPath path={match.outcome.path} /> : null}
         {!uncertain || loadHistory === undefined ? null : (
           <OctantButton
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={history === undefined}
             onClick={() => {
               // The button can disappear when this read finds a receipt.
@@ -269,7 +272,7 @@ export function CopySavedPath({
         type="button"
         aria-describedby={describedBy}
         size="sm"
-        variant="outline"
+        variant="secondary"
         onClick={() => void copy()}
       >
         {label}

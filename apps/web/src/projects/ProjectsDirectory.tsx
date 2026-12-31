@@ -3,15 +3,27 @@ import "../styles/projects-directory.css";
 import "../styles/surface-table.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import { Folder, FolderPlus, PanelLeft, Pin, PinOff, Plus, Search } from "../ui/icons";
+import {
+  Ellipsis,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  PanelLeft,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+} from "../ui/icons";
 import { useDeferredValue, useId, useState } from "react";
+import { KeptEnd } from "../lib/KeptEnd";
 import { homeRelativePath } from "../lib/homeRelativePath";
-import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
+import { Age } from "../surface/SurfaceTableCells";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { ProjectMark } from "./ProjectMark";
 import { NO_PROJECT_WORK, type ProjectWork } from "./projectThreadCounts";
 import { isScratchProject } from "./scratchProject";
@@ -20,7 +32,7 @@ export interface ProjectsDirectoryProps {
   readonly availabilityByProject?: ReadonlyMap<ProjectId, ProjectAvailability>;
   /**
    * Each Project's work, where the window knows it. Given, a Project absent
-   * here holds no thread and says so; not given, the cards say nothing of it.
+   * here holds no thread and says so; not given, the rows say nothing of it.
    */
   readonly workByProject?: ReadonlyMap<string, ProjectWork>;
   readonly onAddProject?: () => void;
@@ -28,14 +40,14 @@ export interface ProjectsDirectoryProps {
   readonly onDismiss?: () => void;
   readonly onOpenProject: (project: ProjectSummary) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
-  /** Pinning a Project to the icon rail from its card. Absent in a window that draws no rail. */
-  readonly railPins?: ProjectCardRailPins;
+  /** Pinning a Project to the icon rail from its row. Absent in a window that draws no rail. */
+  readonly railPins?: ProjectRowRailPins;
   readonly selectedProjectId?: ProjectId;
 }
 
-export interface ProjectCardRailPins {
+export interface ProjectRowRailPins {
   readonly pinnedIds: ReadonlySet<string>;
-  /** The Projects the rail can draw a tile for; the others' cards offer no pin. */
+  /** The Projects the rail can draw a tile for; the others' rows offer no pin. */
   readonly pinnableIds: ReadonlySet<string>;
   readonly onChange: (projectId: ProjectId, pinned: boolean) => void;
 }
@@ -59,13 +71,13 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
     props.onDismiss === undefined ? undefined : (
       <>
         {props.onCloneRepositories === undefined ? null : (
-          <OctantButton onClick={props.onCloneRepositories} type="button" variant="outline">
+          <OctantButton onClick={props.onCloneRepositories} type="button" variant="secondary">
             <Folder aria-hidden="true" size={16} />
             Clone repositories
           </OctantButton>
         )}
         {props.onAddProject === undefined ? null : (
-          <OctantButton onClick={props.onAddProject} type="button" variant="solid">
+          <OctantButton onClick={props.onAddProject} type="button" variant="secondary">
             <Plus aria-hidden="true" size={16} />
             Add Project
           </OctantButton>
@@ -103,7 +115,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
           ? {}
           : {
               action: (
-                <OctantButton onClick={props.onAddProject} type="button" variant="outline">
+                <OctantButton onClick={props.onAddProject} type="button" variant="secondary">
                   Add Project
                 </OctantButton>
               ),
@@ -119,7 +131,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
     >
       {/* A page with nothing on it is its empty state alone: search appears once there is something to filter. */}
       {props.projects.length === 0 ? null : (
-        <div className="surface-toolbar surface-toolbar--table">
+        <SurfaceTools label="Project controls">
           <label className="surface-toolbar__search">
             <Search aria-hidden="true" size={16} />
             <span className="sr-only">Search Projects</span>
@@ -131,7 +143,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
               value={query}
             />
           </label>
-        </div>
+        </SurfaceTools>
       )}
       {visibleProjects.length === 0 && filtered ? (
         // No match stands where the rows would, under the search, as Artifacts'
@@ -142,161 +154,175 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       ) : visibleProjects.length === 0 ? (
         <OctantEmpty layout="line" {...emptyProps} />
       ) : (
-        <ul aria-label="Projects" className="project-cards">
-          {visibleProjects.map((project) => (
-            <ProjectCard
-              key={String(project.id)}
-              now={now}
-              onOpen={() => props.onOpenProject(project)}
-              project={project}
-              railPins={props.railPins}
-              selected={String(project.id) === String(props.selectedProjectId)}
-              status={projectStatus(project, props.availabilityByProject?.get(project.id))}
-              work={
-                props.workByProject === undefined
-                  ? undefined
-                  : (props.workByProject.get(String(project.id)) ?? NO_PROJECT_WORK)
-              }
-            />
-          ))}
-        </ul>
+        <div className="projects-table" data-work={props.workByProject !== undefined}>
+          <div aria-hidden="true" className="surface-table__head projects-table__head">
+            <span>Project</span>
+            <span className="projects-table__folder">Folder</span>
+            <span>State</span>
+            {props.workByProject === undefined ? null : (
+              <>
+                <span className="projects-table__threads">Threads</span>
+                <span className="projects-table__age">Last active</span>
+              </>
+            )}
+          </div>
+          <ul aria-label="Projects" className="surface-table__rows">
+            {visibleProjects.map((project) => (
+              <ProjectRow
+                key={String(project.id)}
+                now={now}
+                onOpen={() => props.onOpenProject(project)}
+                project={project}
+                railPins={props.railPins}
+                selected={String(project.id) === String(props.selectedProjectId)}
+                status={projectStatus(project, props.availabilityByProject?.get(project.id))}
+                work={
+                  props.workByProject === undefined
+                    ? undefined
+                    : (props.workByProject.get(String(project.id)) ?? NO_PROJECT_WORK)
+                }
+              />
+            ))}
+          </ul>
+        </div>
       )}
     </Surface>
   );
 }
 
 /**
- * One Project as a card: its mark and name, where it lives, and what goes on
- * in it. A state shows only when it needs the person.
+ * One Project as a row: its mark and name, where it lives, and what goes on in
+ * it. A state shows only when it needs the person or an agent is at work.
  */
-function ProjectCard(props: {
+function ProjectRow(props: {
   readonly project: ProjectSummary;
   readonly status: string;
   readonly work: ProjectWork | undefined;
   readonly selected: boolean;
   readonly now: number;
-  readonly railPins: ProjectCardRailPins | undefined;
+  readonly railPins: ProjectRowRailPins | undefined;
   readonly onOpen: () => void;
 }) {
   const { project, status, work } = props;
-  const railPins = props.railPins?.pinnableIds.has(String(project.id)) ? props.railPins : undefined;
   const describedBy = useId();
   const root = project.type === THREAD_ROUTE.text ? undefined : project.binding.canonicalRoot;
   return (
     <li
-      className="project-card"
+      className="surface-table__row projects-table__row"
       data-archived={project.lifecycle === "archived" ? "true" : undefined}
+      data-selected={props.selected ? "true" : undefined}
     >
       <OctantButton
         aria-current={props.selected ? "page" : undefined}
         aria-describedby={describedBy}
         aria-label={`${project.name}, Project, ${status}`}
-        className="project-card__open"
+        className="surface-table__open surface-table__open--cells projects-table__open"
         onClick={props.onOpen}
         type="button"
         variant="bare"
       >
-        <span className="project-card__top">
-          <ProjectMark name={project.name} projectId={String(project.id)} size={32} />
-          <span className="project-card__name">{project.name}</span>
+        <span className="surface-table__lead">
+          <ProjectMark name={project.name} projectId={String(project.id)} size={24} />
+          <span className="oct-row-label surface-table__label">{project.name}</span>
         </span>
-        <span className="project-card__facts" id={describedBy}>
-          <span className="project-card__where">
+        <span className="projects-table__facts" id={describedBy}>
+          <span className="oct-meta projects-table__folder">
+            {root === undefined ? (
+              "No folder"
+            ) : (
+              // The row writes as much of the path as it has room for and keeps the
+              // end; the tooltip and a screen reader have it all.
+              <RowPath path={homeRelativePath(root)} title={root} />
+            )}
+          </span>{" "}
+          <span className="projects-table__state">
             {status === "Available" ? null : (
-              <span className="project-card__state" data-status={status}>
-                {status}
+              <span data-tone={status === "Relink required" ? "held" : undefined}>{status}</span>
+            )}{" "}
+            {work === undefined || work.needsYou === 0 ? null : (
+              <span data-tone="held">
+                {`${String(work.needsYou)} ${work.needsYou === 1 ? "needs" : "need"} you`}
               </span>
             )}{" "}
-            {root === undefined ? (
-              status === "Available" ? (
-                "No folder"
-              ) : null
-            ) : (
-              <span className="project-card__path" title={root}>
-                {/* The card writes as much of the path as it has room for and
-                    keeps the end; the tooltip and a screen reader have it all. */}
-                <CardPath path={homeRelativePath(root)} />
-                <span className="sr-only">{homeRelativePath(root)}</span>
-              </span>
+            {work === undefined || work.working === 0 ? null : (
+              <span>{`${String(work.working)} working`}</span>
             )}
           </span>{" "}
           {work === undefined ? null : (
-            <span className="project-card__work">
-              {work.needsYou === 0 ? null : (
-                <span className="project-card__live" data-tone="held">
-                  {`${String(work.needsYou)} ${work.needsYou === 1 ? "needs" : "need"} you`}
-                </span>
-              )}{" "}
-              {work.working === 0 ? null : (
-                <span className="project-card__live" data-tone="working">
-                  {`${String(work.working)} working`}
-                </span>
-              )}{" "}
-              <span>
-                {work.threads === 0
-                  ? "No threads yet"
-                  : `${String(work.threads)} ${work.threads === 1 ? "thread" : "threads"}`}
+            <>
+              <span className="oct-meta projects-table__threads">
+                {work.threads}{" "}
+                <span className="sr-only">{work.threads === 1 ? "thread" : "threads"}</span>
               </span>{" "}
-              {work.lastActiveAt === undefined ? null : (
-                <time
-                  className="project-card__age"
-                  dateTime={work.lastActiveAt}
-                  title={`Last active ${absoluteTimeFormatter.format(new Date(work.lastActiveAt))}`}
-                >
-                  {relativeTimeLabel(work.lastActiveAt, props.now)}
-                </time>
-              )}
-            </span>
+              <span className="oct-meta projects-table__age">
+                {work.lastActiveAt === undefined ? null : (
+                  <>
+                    <span className="sr-only">Last active </span>
+                    <Age at={work.lastActiveAt} now={props.now} />
+                  </>
+                )}
+              </span>
+            </>
           )}
         </span>
       </OctantButton>
-      {railPins === undefined ? null : <RailPinButton project={project} railPins={railPins} />}
+      <RowMenu onOpen={props.onOpen} project={project} railPins={props.railPins} />
     </li>
   );
 }
 
-/** A path cut in its middle, so the folders nearest the Project always show. */
-function CardPath(props: { readonly path: string }) {
-  const parent = props.path.lastIndexOf("/", props.path.lastIndexOf("/") - 1);
-  if (parent <= 0) return <span aria-hidden="true">{props.path}</span>;
+/**
+ * What a row offers. Pinning puts the Project in the icon rail, whose tile opens
+ * its conversation; a full rail holds the choice back with its reason.
+ */
+function RowMenu(props: {
+  readonly project: ProjectSummary;
+  readonly railPins: ProjectRowRailPins | undefined;
+  readonly onOpen: () => void;
+}) {
+  const { project, railPins } = props;
+  const items: OctantMenuItem[] = [
+    { value: "open", label: "Open Project", icon: <FolderOpen size={16} /> },
+  ];
+  const pinned = railPins?.pinnedIds.has(String(project.id)) === true;
+  if (railPins?.pinnableIds.has(String(project.id)) === true) {
+    const railFull = !pinned && railPins.pinnedIds.size >= RAIL_PROJECT_LIMIT;
+    items.push({
+      value: "pin",
+      label: pinned ? "Unpin from rail" : "Pin to rail",
+      icon: pinned ? <PinOff size={16} /> : <Pin size={16} />,
+      ...(railFull ? { disabled: true, description: RAIL_FULL_REASON } : {}),
+    });
+  }
   return (
-    <span aria-hidden="true" className="middle-truncated-text">
-      <span className="middle-truncated-text__head">{props.path.slice(0, parent)}</span>
-      <span className="middle-truncated-text__tail">
-        <bdi>{props.path.slice(parent)}</bdi>
-      </span>
-    </span>
+    <OctantMenu
+      align="end"
+      items={items}
+      onValueChange={(value) => {
+        if (value === "open") props.onOpen();
+        else railPins?.onChange(project.id, !pinned);
+      }}
+      selectionMode="action"
+      trigger={<Ellipsis aria-hidden="true" size={16} />}
+      triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
+      triggerLabel={`Actions for ${project.name}`}
+      value=""
+    />
   );
 }
 
-/**
- * Pins the card's Project to the icon rail, whose tile opens the Project's
- * conversation. It stands beside the card's own button, not inside it, so a
- * press pins and never opens the Project.
- */
-function RailPinButton(props: {
-  readonly project: ProjectSummary;
-  readonly railPins: ProjectCardRailPins;
-}) {
-  const { project, railPins } = props;
-  const pinned = railPins.pinnedIds.has(String(project.id));
-  // Held back rather than disabled, so the pointer and the keyboard still
-  // reach the reason.
-  const railFull = !pinned && railPins.pinnedIds.size >= RAIL_PROJECT_LIMIT;
-  const Icon = pinned ? PinOff : Pin;
-  return (
-    <OctantIconButton
-      {...(railFull ? { "aria-disabled": true } : {})}
-      className="project-card__pin"
-      label={pinned ? `Unpin ${project.name} from rail` : `Pin ${project.name} to rail`}
-      onClick={() => {
-        if (!railFull) railPins.onChange(project.id, !pinned);
-      }}
-      title={railFull ? RAIL_FULL_REASON : pinned ? "Unpin from rail" : "Pin to rail"}
-      type="button"
-    >
-      <Icon aria-hidden="true" size={16} />
-    </OctantIconButton>
+/** A path cut in its middle, so the folders nearest the Project always show. */
+function RowPath(props: { readonly path: string; readonly title: string }) {
+  const parent = props.path.lastIndexOf("/", props.path.lastIndexOf("/") - 1);
+  return parent <= 0 ? (
+    <KeptEnd className="projects-table__path" head={props.path} tail="" title={props.title} />
+  ) : (
+    <KeptEnd
+      className="projects-table__path"
+      head={props.path.slice(0, parent)}
+      tail={props.path.slice(parent)}
+      title={props.title}
+    />
   );
 }
 

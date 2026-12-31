@@ -108,6 +108,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
       disabled={busy || draft.title === ""}
       onClick={() => void add()}
       type="button"
+      {...(inDialog ? {} : { size: "sm", variant: "secondary" })}
     >
       Add
     </OctantButton>
@@ -208,7 +209,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           reason={held ? "Type a to-do to add it." : undefined}
           reasonId={reasonId}
         >
-          <OctantButton onClick={props.onCancel} type="button" variant="outline">
+          <OctantButton onClick={props.onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
           {submit}

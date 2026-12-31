@@ -158,7 +158,7 @@ export function useBoardBranchPreview(props: Props | undefined, conflicts?: Conf
         <OctantButton
           ref={previewButton}
           type="button"
-          variant="ghost"
+          variant="secondary"
           title="Preview branches"
           aria-label="Preview branches"
           aria-haspopup="dialog"

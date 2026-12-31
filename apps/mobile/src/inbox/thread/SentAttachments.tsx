@@ -99,7 +99,7 @@ export function SentAttachments(props: {
           paddingHorizontal: 9,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          borderColor: colors.edge,
           backgroundColor: colors.glassFillThin,
         },
         chipLabel: {
@@ -113,7 +113,7 @@ export function SentAttachments(props: {
           borderRadius: radii.md,
           overflow: "hidden",
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          borderColor: colors.edge,
           backgroundColor: colors.glassFillThin,
           alignItems: "center",
           justifyContent: "center",

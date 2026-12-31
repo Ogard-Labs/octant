@@ -74,15 +74,22 @@ describe("PairedComputersSidebarGroup", () => {
 
     const group = screen.getByRole("region", { name: "On your other computers" });
     const onStudio = within(group).getByRole("list", { name: "Threads on Studio" });
-    const row = within(onStudio).getByRole("button", { name: "Fix the login flow on Studio" });
-    expect(row).toHaveTextContent("Needs you");
+    const row = within(onStudio).getByRole("button", {
+      name: /^Fix the login flow, Needs you: .*, on Studio$/,
+    });
+    // The tree's own row, so its title stands under the computer's name and its state is drawn.
+    expect(row).toHaveClass("sidebar-navigation__thread");
+    expect(row.querySelector(".status-mark")).not.toBeNull();
     await user.click(row);
     expect(onOpenThread).toHaveBeenCalledWith(studio, "10000000-0000-4000-8000-000000000001");
   });
 
-  it.each(["approval", "user-input"] as const)(
-    "says Needs you for a waiting thread, whatever it asks: %s",
-    (awaitingKind) => {
+  it.each([
+    ["approval", "permission"],
+    ["user-input", "input"],
+  ] as const)(
+    "says Needs you for a waiting thread, and what it asks for: %s",
+    (awaitingKind, asked) => {
       render(
         <PairedComputersSidebarGroup
           onOpenThread={vi.fn()}
@@ -100,8 +107,10 @@ describe("PairedComputersSidebarGroup", () => {
         />,
       );
       expect(
-        screen.getByRole("button", { name: "Fix the login flow on Studio" }),
-      ).toHaveTextContent("Needs you");
+        screen.getByRole("button", {
+          name: new RegExp(`^Fix the login flow, Needs you: ${asked}, .*on Studio$`),
+        }),
+      ).toBeEnabled();
     },
   );
 
@@ -136,7 +145,9 @@ describe("PairedComputersSidebarGroup", () => {
     );
 
     expect(screen.getByText(/not connected/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tidy the release notes on Laptop" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /^Tidy the release notes, .*on Laptop$/ }),
+    ).toBeDisabled();
   });
 
   it("shows only the computers the Computer filter selects", () => {

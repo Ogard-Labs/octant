@@ -200,6 +200,70 @@
   text-overflow: ellipsis;
 }
 
+.pending-request[data-confirm-choice] .pending-request__actions {
+  padding: 0;
+  gap: 2px;
+}
+
+/* The parts of a question stand 8px apart. */
+.pending-request[data-confirm-choice][data-confirm-choice] {
+  gap: var(--oct-space-2);
+}
+
+/* A choice is the row a thread's question card has: the key that picks it on a
+   small tile, which fills once it has. Its wash reaches out past the text on
+   both sides by its own padding and edge, so the tile stands on the edge the
+   age and the question start on. */
+.pending-request[data-confirm-choice] .pending-request__choice.pending-request__choice {
+  --decision-choice-reach: calc(var(--oct-space-1) + 1px);
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-content: center;
+  align-items: start;
+  gap: var(--oct-space-2);
+  width: calc(100% + 2 * var(--decision-choice-reach));
+  max-width: none;
+  height: auto;
+  min-height: var(--decision-choice-height, 32px);
+  margin-inline: calc(-1 * var(--decision-choice-reach));
+  padding: var(--oct-space-1);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pending-request[data-confirm-choice] .pending-request__number {
+  --oct-border: transparent;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  padding: 0;
+  border-radius: calc(var(--oct-radius-sm) - 2px);
+  background: var(--oct-fill-2);
+  color: var(--oct-fg-2);
+  font-weight: var(--oct-weight-medium);
+}
+
+.pending-request[data-confirm-choice] [aria-pressed="true"] > .pending-request__number {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* 8px above and under them, less the row gap of the list they stand in. */
+.pending-request[data-confirm-choice] :is(.pending-request__rule, .decision-reply) {
+  margin-block: calc(var(--oct-space-2) - 2px);
+}
+
+/* The foot's first action starts on the text's edge, its hover fill outside it. */
+.pending-request[data-confirm-choice]
+  :is(.pending-request__rule, .decision-reply)
+  + :is(button, .pending-request__defer) {
+  margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));
+}
+
 /* The recommended option says so in words beside its label; no hue marks it. */
 .pending-request__recommended {
   flex: 0 0 auto;

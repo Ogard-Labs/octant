@@ -18,6 +18,7 @@ import { createWorkFileListingClient } from "@octant/client-runtime/work-file-li
 import { Folder, RefreshCw } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { HostFileView, type HostFileAnswer } from "../checkout/HostFileView";
 import type { CitedFile } from "../markdown/citedFile";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -467,6 +468,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
         const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
         return (
           <PanelTab
+            icon={<FileGlyph name={pathBasename(tab.answer.path)} />}
             id={display.enabled ? `host-${index}` : id}
             key={id}
             label={pathBasename(display.text(tab.answer.path))}

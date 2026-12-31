@@ -98,6 +98,41 @@ describe("a thread row dropped within the sidebar", () => {
     }
   });
 
+  it("keeps the pin of a row the list draws in its group, and still unpins one dragged out of the pins", async () => {
+    const { groups } = await openThreadGroups();
+    const row = { ...ROW, rowId: "code:build", pinned: true, pinStays: true } as const;
+    await groups().groupThreads([{ mode: "work", threadId: "plan" }]);
+    const zone = `group:${groups().groups[0]?.id ?? ""}` as const;
+    const onPinThread = vi.fn();
+    const action = sidebarRowDropAction({ row, zone, groups: groups() });
+    expect(action).toBe(`move-to-${zone}`);
+    runSidebarRowDrop(action!, row, { onPinThread }, groups());
+    await groups().unfileThreads([]);
+    expect(groups().groupOf(row)?.id).toBe(groups().groups[0]?.id);
+    expect(onPinThread).not.toHaveBeenCalled();
+    expect(sidebarRowDropAction({ row, zone: "ungrouped", groups: groups() })).toBe("leave-group");
+    await groups().unfileThreads([row]);
+    expect(
+      sidebarRowDropAction({
+        row: { ...row, fromPinned: true },
+        zone: "ungrouped",
+        groups: groups(),
+      }),
+    ).toBe("unpin");
+  });
+
+  it("makes the group of two threads dropped together while groups are off", () => {
+    const newGroup = vi.fn();
+    const row = { ...ROW, rowId: "code:build" } as const;
+    const action = sidebarRowDropAction({ row, zone: "thread:work:plan" });
+    expect(action).toBe("group-with:work:plan");
+    runSidebarRowDrop(action!, row, {}, undefined, newGroup);
+    expect(newGroup).toHaveBeenCalledWith([
+      { mode: "work", threadId: "plan" },
+      { mode: "code", threadId: "build" },
+    ]);
+  });
+
   it("lifts the pin, snooze or settling of a row dropped into a group or out of its own", async () => {
     const { groups } = await openThreadGroups();
     const build = { mode: "code", rowId: "code:build", threadId: "build" } as const;

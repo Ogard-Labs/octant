@@ -15,6 +15,8 @@ import { setEnvironmentCardHost } from "./environmentCardHost";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
+import { SceneryContext, type Scenery } from "../theme/Scenery";
+import { SomethingWaitsContext } from "../theme/somethingWaits";
 
 export interface ShellFrameProps {
   readonly children?: ReactNode;
@@ -41,6 +43,12 @@ export interface ShellFrameProps {
   readonly splitPrimaryMinimum?: number | undefined;
   readonly sidebar: ReactNode;
   readonly sidebarCollapsed?: boolean;
+  /**
+   * Settings stands beside the sidebar. Its list of pages only changes owner
+   * when the sidebar is hidden or shown, so nothing slides: a copy of the
+   * sidebar passed over the list that stood still.
+   */
+  readonly settingsBeside?: boolean;
   /** True while the narrow-viewport sidebar overlay drawer covers the workspace. */
   readonly sidebarDrawerOpen?: boolean;
   /** A collapsed sidebar stays as its icon rail rather than leaving nothing. */
@@ -62,16 +70,24 @@ export interface ShellFrameProps {
   readonly standaloneSurface?: ReactNode;
   /**
    * The application ground drawn under the whole shell when its scope is
-   * everywhere. The workspace and its panes go transparent over it; the
-   * sidebar does too only when `backdropCoversSidebar` says so.
+   * everywhere. Everything over it is clear and lays a sheet of its own where
+   * it is read (ground.css).
    */
   readonly backdrop?: ReactNode;
-  readonly backdropCoversSidebar?: boolean;
   /**
    * The theme's ground for the start screens: one layer in the frame, shown
    * only while a start screen is open, running under the sidebar too.
    */
   readonly welcomeGround?: ReactNode;
+  /**
+   * What covers the threads: a page read from edge to edge, or a conversation
+   * read down its middle. The ground lies behind it accordingly (ground.css).
+   */
+  readonly stage?: "page" | "conversation";
+  /** The landscape the stage and its pages stand on, in place of such a ground. */
+  readonly scenery?: Scenery;
+  /** Something waits for the person: a lamp in the picture is lit. */
+  readonly somethingWaits?: boolean;
   readonly typography?: ThemeTypography;
   readonly theme?: ThemeSettings;
   readonly availableFonts?: ReadonlyArray<string>;
@@ -136,7 +152,10 @@ function sidebarMaySlide(): boolean {
  * the sidebar's edge or a window resize changes widths without it, so they stay
  * glued to the pointer.
  */
-function useSidebarSliding(collapsed: boolean): {
+function useSidebarSliding(
+  collapsed: boolean,
+  still: boolean,
+): {
   readonly sliding: boolean;
   readonly settle: () => void;
 } {
@@ -144,7 +163,7 @@ function useSidebarSliding(collapsed: boolean): {
   const [seenCollapsed, setSeenCollapsed] = useState(collapsed);
   if (seenCollapsed !== collapsed) {
     setSeenCollapsed(collapsed);
-    if (sidebarMaySlide()) setSliding(true);
+    if (!still && sidebarMaySlide()) setSliding(true);
   }
   useEffect(() => {
     if (!sliding) return undefined;
@@ -305,7 +324,10 @@ export function ShellFrame(props: ShellFrameProps) {
       (props.backdrop !== undefined || props.welcomeGround !== undefined),
   );
   useWorkspaceWidthVariable(workspaceLayerRef, props.standaloneSurface === undefined);
-  const { sliding, settle } = useSidebarSliding(props.sidebarCollapsed === true);
+  const { sliding, settle } = useSidebarSliding(
+    props.sidebarCollapsed === true,
+    props.settingsBeside === true,
+  );
   useClosingSidebarCopy(shellRef, props.sidebarCollapsed === true, sliding);
   // Toggling Navigator, the sidebar, or the dock can translate a native Browser
   // viewport horizontally without resizing it; signal native surfaces to re-read
@@ -354,11 +376,7 @@ export function ShellFrame(props: ShellFrameProps) {
                 props.sidebarCollapsed && props.sidebarRail === true ? " shell--sidebar-rail" : ""
               }${props.sidebarRailBeside === true ? " shell--rail-beside" : ""}${props.projectsSidebarOpen ? " shell--projects-sidebar-open" : ""}${
                 props.navigatorPanelOpen === true ? " shell--navigator-open" : ""
-              }${props.backdrop === undefined ? "" : " shell--app-backdrop"}${
-                props.backdrop !== undefined && props.backdropCoversSidebar === true
-                  ? " shell--app-backdrop-sidebar"
-                  : ""
-              }`
+              }${props.backdrop === undefined ? "" : " shell--app-backdrop"}`
         }
         data-dock-tile-columns={
           props.standaloneSurface === undefined && props.dockTileColumns === 2 ? "2" : undefined
@@ -369,6 +387,7 @@ export function ShellFrame(props: ShellFrameProps) {
             : undefined
         }
         data-octant-sidebar-vibrancy={props.sidebarVibrancyMode ?? "off"}
+        data-octant-stage={props.standaloneSurface === undefined ? props.stage : undefined}
         data-thread-provider-icons={props.showThreadProviderIcons === false ? "false" : "true"}
         data-transcript-text-size={props.transcriptTextSize ?? "medium"}
         data-transcript-width={props.transcriptWidth ?? "narrow"}
@@ -408,7 +427,9 @@ export function ShellFrame(props: ShellFrameProps) {
               className="shell-frame__window-row-drag window-drag-region"
               data-window-row-drag
             />
-            {props.backdrop}
+            <SomethingWaitsContext value={props.somethingWaits === true}>
+              {props.backdrop}
+            </SomethingWaitsContext>
             {props.welcomeGround}
             {/* Placed by the window, not by the grid, so this order is the focus
                 order: the window's controls, the rail, the list, the stage. */}
@@ -455,7 +476,9 @@ export function ShellFrame(props: ShellFrameProps) {
               inert={props.sidebarDrawerOpen === true || undefined}
               ref={workspaceLayerRef}
             >
-              {props.workspace}
+              <SomethingWaitsContext value={props.somethingWaits === true}>
+                <SceneryContext value={props.scenery}>{props.workspace}</SceneryContext>
+              </SomethingWaitsContext>
             </div>
             {/*
               Where the Environment card floats when no thread pane in focus

@@ -1,18 +1,18 @@
 import { StyleSheet, View } from "react-native";
-import { radii, typography, withAlpha } from "../../design-system";
+import { typography } from "../../design-system";
 import { Icon } from "./Icon";
-import type { MobileIconName } from "./symbols";
+import type { DrawnIconName } from "./symbols";
 import { Text } from "./Text";
 
-/** The leading state on a pull request or issue page. List marks stay unfilled. */
+/** The leading state on a pull request or issue page: its mark and its word, with nothing round them. */
 export function ForgeStatePill(props: {
   readonly ink: string;
-  readonly icon: MobileIconName;
+  readonly icon: DrawnIconName;
   readonly label: string;
   readonly testID?: string;
 }) {
   return (
-    <View style={[styles.pill, { backgroundColor: withAlpha(props.ink, 0.14) }]}>
+    <View style={styles.state}>
       <Icon name={props.icon} color={props.ink} size={14} />
       <Text style={[styles.word, { color: props.ink }]} testID={props.testID}>
         {props.label}
@@ -22,15 +22,12 @@ export function ForgeStatePill(props: {
 }
 
 const styles = StyleSheet.create({
-  pill: {
+  state: {
     flexDirection: "row",
     alignItems: "center",
     maxWidth: "100%",
     minHeight: 24,
-    paddingHorizontal: 9,
-    paddingVertical: 2,
     gap: 4,
-    borderRadius: radii.pill,
   },
-  word: { fontSize: typography.meta.fontSize, fontWeight: "600", flexShrink: 1 },
+  word: { fontSize: typography.detail.fontSize, fontWeight: "600", flexShrink: 1 },
 });

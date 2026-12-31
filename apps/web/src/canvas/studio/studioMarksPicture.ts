@@ -251,8 +251,8 @@ function resolvedColour(root: Document, token: string): string {
 export function studioMarksInk(): StudioMarksInk {
   if (typeof document === "undefined") return { ink: "CanvasText", inkOn: "Canvas" };
   return {
-    ink: resolvedColour(document, "--oct-accent"),
-    inkOn: resolvedColour(document, "--oct-accent-on"),
+    ink: resolvedColour(document, "--oct-artwork-mark"),
+    inkOn: resolvedColour(document, "--oct-artwork-mark-on"),
   };
 }
 

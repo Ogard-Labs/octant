@@ -12,6 +12,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { ConnectHost } from "./useConnectHost";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 type ThreadSync = NonNullable<ConnectHostStatus["threadSettings"]>;
 type Change = Parameters<ConnectHost["run"]>[0];
@@ -103,7 +104,7 @@ export function ConnectThreadSettingsRows(props: {
         <SettingsState kind="empty">
           {sync.at === undefined
             ? "Waiting for the first sync."
-            : `Last synced ${new Date(sync.at).toLocaleString()}.`}
+            : `Last synced ${absoluteTimeFormatter.format(sync.at)}.`}
         </SettingsState>
       ) : null}
       {sync.kind === "paused" ? (

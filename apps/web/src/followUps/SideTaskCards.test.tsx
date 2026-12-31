@@ -166,7 +166,7 @@ describe("SideTaskInline", () => {
     expect(await screen.findByText(/Agent started/)).toBeVisible();
     expect(
       screen.getByRole("group", { name: "Side task: Fix stale install docs" }),
-    ).toHaveTextContent("Fix stale install docs · Agent started · Working · Open");
+    ).toHaveTextContent("Fix stale install docsAgent started · WorkingOpen");
     expect(onOpen).not.toHaveBeenCalled();
     expect(onOpenThread).not.toHaveBeenCalled();
     expect(document.activeElement === document.body || document.activeElement === start).toBe(true);
@@ -219,7 +219,7 @@ describe("SideTaskInline", () => {
     ]);
     expect(
       await screen.findByRole("group", { name: "Side task: Fix stale install docs" }),
-    ).toHaveTextContent(`Fix stale install docs · Agent started · ${word}`);
+    ).toHaveTextContent(`Fix stale install docsAgent started · ${word}`);
     expect(screen.queryByRole("button", { name: /reporting/ })).toBeNull();
   });
 
@@ -620,9 +620,10 @@ describe("SideTaskInline", () => {
   it("keeps the receipt's title as text for a thread the window does not list", async () => {
     renderReceipt(false);
 
-    expect(await screen.findByText(/Started in a new thread/)).toHaveTextContent(
-      "Fix stale install docs",
-    );
+    expect(await screen.findByText(/Started in a new thread/)).toBeVisible();
+    expect(
+      screen.getByRole("group", { name: "Side task: Fix stale install docs" }),
+    ).toHaveTextContent("Fix stale install docs");
     expect(screen.queryByRole("button", { name: /^Thread:/ })).not.toBeInTheDocument();
   });
 });

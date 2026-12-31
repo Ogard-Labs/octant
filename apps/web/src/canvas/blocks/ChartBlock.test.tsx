@@ -716,6 +716,12 @@ describe("drilling into a chart drawn from a sheet", () => {
     expect(within(drill).getByText("North: 2 rows on Orders")).toBeVisible();
     const rows = within(drill).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual(["1North100", "3North40"]);
+    // A number column reads as the artifact's own tables do, its heading with it.
+    expect(within(drill).getByRole("columnheader", { name: "Amount" })).toHaveClass(
+      "canvas-block__table-head--number",
+    );
+    expect(within(drill).getByRole("cell", { name: "100" })).toHaveClass("num-col");
+    expect(within(drill).getAllByRole("cell", { name: "North" })[0]).not.toHaveClass("num-col");
 
     await user.click(within(drill).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Rows behind North" })).toBeNull();

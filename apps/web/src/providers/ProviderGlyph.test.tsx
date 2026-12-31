@@ -19,40 +19,25 @@ describe("ProviderGlyph", () => {
     expect(container.querySelector("use")).toHaveAttribute("href", "./icons.svg#aperture");
     expect(screen.getByText("Octant Harness")).toBeInTheDocument();
   });
-  it("gives a provider's logo its own colour, and leaves a black-or-white mark in the text ink", () => {
+  it("draws every provider's logo in the ink of the words beside it", () => {
+    // In its owner's orange, Claude's mark read as a thread that waits for the
+    // person. Only a chart gives a provider a colour.
     const { container } = render(
       <>
         <ProviderGlyph displayName="Claude Code" driverKind="claude" />
         <ProviderGlyph displayName="Codex" driverKind="codex" />
-        <ProviderGlyph displayName="Ollama" driverKind="ollama" />
       </>,
     );
-    const [claude, codex, ollama] = [...container.querySelectorAll("svg")];
-    expect(claude?.style.getPropertyValue("--provider-glyph-color")).toContain("#d9885a");
-    // No colour of its own: the fallback is the text ink, not a hue. OpenAI's
-    // mark is black or white, and it drew green.
-    expect(codex?.style.getPropertyValue("--provider-glyph-color")).toBe(
-      "var(--octant-glyph-codex, var(--octant-text-secondary))",
-    );
-    expect(ollama?.style.getPropertyValue("--provider-glyph-color")).toBe(
-      "var(--octant-glyph-ollama, var(--octant-text-secondary))",
-    );
-    // Only the marks with no colour of their own say so.
-    expect(claude).not.toHaveAttribute("data-ink-mark");
-    expect(codex).toHaveAttribute("data-ink-mark");
-    expect(ollama).toHaveAttribute("data-ink-mark");
-  });
-
-  it("draws every provider logo as an ink mark under the Mono style", () => {
+    for (const logo of container.querySelectorAll("svg")) {
+      expect(logo.getAttribute("style")).toBeNull();
+    }
     const styles = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "..", "styles.css"),
       "utf8",
     );
-    const rule =
-      styles.match(
-        /:root\[data-octant-style="mono"\] \.provider-glyph:not\(\.provider-glyph--monogram\) \{[^}]*\}/,
-      )?.[0] ?? "";
-    expect(rule).toContain("color: inherit;");
+    const rule = styles.match(/\n\.provider-glyph \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("display: inline-block;");
+    expect(rule).not.toContain("color:");
   });
 
   it("renders an Octant-owned bundled mark without a network image", () => {

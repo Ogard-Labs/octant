@@ -1330,9 +1330,10 @@ describe("ProviderSettingsView", () => {
       resolve(process.cwd(), "src/providers/wizard/add-provider-wizard.css"),
       "utf8",
     );
-    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(600px/);
-    expect(styles).toMatch(/--octant-dialog-width:\s*var\(--oct-dialog-md\)/);
-    expect(styles).toMatch(/\.add-provider-wizard__body\s*\{[^}]*overflow-y:\s*auto/);
+    expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(520px/);
+    // Its width and its scrolling body are the shared form's.
+    expect(dialog).toHaveClass("octant-form-dialog");
+    expect(dialog.querySelector(".octant-form-dialog__body")).not.toBeNull();
   });
 
   it("adds nothing when the wizard is cancelled before the details are submitted", async () => {
@@ -4269,7 +4270,7 @@ describe("ProviderSettingsView", () => {
     expect(hiddenProps.onHiddenModelsChange).toHaveBeenCalledWith([]);
   });
 
-  it("labels a detected but disabled provider with detected-host enable copy", () => {
+  it("says once that a disabled provider was found on this computer", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
@@ -4287,8 +4288,11 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Detected Codex" });
-    expect(within(card).getByText("Detected on this computer — enable to use")).toBeVisible();
-    expect(within(card).getByText("Found on this computer")).toBeVisible();
+    expect(within(card).getAllByText(/on this computer/i, { selector: ".prov-models, p" })).toEqual(
+      [within(card).getByText("Found on this computer")],
+    );
+    // The list's own empty line stays with the list.
+    expect(screen.queryByText("No provider is switched on yet.")).not.toBeInTheDocument();
   });
 
   it("marks and enables a disabled provider the current scan found", () => {

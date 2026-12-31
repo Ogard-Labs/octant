@@ -194,7 +194,6 @@ function SiteView(props: {
               testID: "mobile-site-open-again",
             },
           ]}
-          icon="globe-outline"
           text={stopped}
         />
       ) : site === undefined || entry === undefined ? null : (

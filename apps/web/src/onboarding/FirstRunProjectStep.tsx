@@ -11,11 +11,10 @@ import {
   type ProviderFolderScanResult,
   type ProviderFolderScanStopReason,
 } from "@octant/contracts";
-import { FolderPlus } from "../ui/icons";
-import { SettingRow } from "../settings/primitives";
+import { Check, ChevronDown, ChevronUp, Folder, FolderPlus, MessageSquare } from "../ui/icons";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FirstRunHandoffProject, FirstRunTaskMode } from "./firstRunHandoffModel";
 import { interfaceLocale } from "../theme/interfaceLocale";
@@ -49,6 +48,10 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   pi: "Pi",
   "oh-my-pi": "Oh My Pi",
 };
+
+const NO_PROJECT = "none";
+/** How many choices show before the rest fold. */
+const CHOICES_SHOWN = 5;
 
 type ScanState =
   | { readonly status: "idle" }
@@ -178,6 +181,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
   const [importNotice, setImportNotice] = useState<string>();
   const scanControllerRef = useRef<AbortController | undefined>(undefined);
   const scanSeqRef = useRef(0);
+  const [showAll, setShowAll] = useState(false);
 
   const cancelActiveScan = useCallback(() => {
     scanSeqRef.current += 1;
@@ -346,6 +350,26 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
       scanState.status === "failed" ||
       (scanState.status === "ready" && (readyGroups.length > 0 || scanState.result.stoppedEarly)));
 
+  const folderRow = (folder: DiscoveredProviderFolder, name: string, label: string) => {
+    const needsGit = requireGitRepository && !folder.isGitRepository;
+    const metaId = `${metaPrefix}-${String(folder.id)}`;
+    return (
+      <label className="first-run__folder">
+        <OctantCheckbox
+          aria-describedby={metaId}
+          aria-label={label}
+          checked={folder.alreadyImported || tickedIds.has(String(folder.id))}
+          disabled={folder.alreadyImported || needsGit || importing}
+          onChange={(event) => toggleFolder(folder.id, event.target.checked)}
+        />
+        <span className="first-run__row-name">{name}</span>
+        <span className="first-run__row-note" id={metaId}>
+          {formatFolderMeta(folder, requireGitRepository)}
+        </span>
+      </label>
+    );
+  };
+
   const tickedCount = tickedIds.size;
   const importButtonLabel = importing
     ? "Importing…"
@@ -355,158 +379,179 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
         ? `Import ${String(tickedCount)} Projects`
         : "Import selected";
 
+  const choices = [
+    ...(props.allowNoProject
+      ? [
+          {
+            id: NO_PROJECT,
+            name: "No Project",
+            note: "Octant creates a private folder when you send your first message.",
+          },
+        ]
+      : []),
+    ...props.projects.map((project) => ({
+      id: String(project.id),
+      name: project.name,
+      note: undefined,
+    })),
+  ];
+  const chosen =
+    props.selectedProjectId === undefined ? NO_PROJECT : String(props.selectedProjectId);
+  // The chosen one is in view, also where it stands among the folded ones.
+  const shown = showAll
+    ? choices
+    : choices.filter((choice, index) => index < CHOICES_SHOWN || choice.id === chosen);
+  const folded = choices.length - shown.length;
+  const FoldIcon = showAll ? ChevronUp : ChevronDown;
+
   return (
     <div className="first-run__step">
-      <p className="first-run__intro">
-        {props.allowNoProject
-          ? "With No Project, Octant creates a private folder when you send your first message."
-          : "Choose a folder for your first thread. Your access settings stay the same."}
-      </p>
+      <div className="first-run__intro">
+        <p>
+          {props.allowNoProject
+            ? "A Project is a folder your agents work in. You can start without one."
+            : "Choose a folder for your first thread. Your access settings stay the same."}
+        </p>
+      </div>
 
-      {hasProjects ? (
-        <section
-          aria-label="First thread"
-          className="settings-card-section settings-card-section--open"
-        >
-          <h2>First thread</h2>
-          {props.allowNoProject ? (
+      <div>
+        {choices.length === 0 ? null : (
+          <OctantRadioGroup
+            aria-label="First thread folder"
+            className="first-run__rows first-run__choices"
+            disabled={importing}
+            onValueChange={(next) =>
+              props.onSelectProject(
+                props.projects.find((project) => String(project.id) === next)?.id,
+              )
+            }
+            value={chosen}
+          >
+            {shown.map((choice) => (
+              // The whole line is the choice, and so is what the focus ring goes round.
+              <OctantRadioGroupItem
+                aria-label={choice.name}
+                className="first-run__row"
+                key={choice.id}
+                value={choice.id}
+              >
+                <span aria-hidden="true" className="first-run__row-icon">
+                  {choice.id === NO_PROJECT ? <MessageSquare size={16} /> : <Folder size={16} />}
+                </span>
+                <span className="first-run__row-words">
+                  <span className="first-run__row-name">{choice.name}</span>
+                  {choice.note === undefined ? null : (
+                    <span className="first-run__row-note">{choice.note}</span>
+                  )}
+                </span>
+                <span aria-hidden="true" className="first-run__row-control">
+                  {choice.id === chosen ? <Check size={16} /> : null}
+                </span>
+              </OctantRadioGroupItem>
+            ))}
+          </OctantRadioGroup>
+        )}
+        <div className="first-run__under">
+          {folded > 0 || showAll ? (
             <OctantButton
-              disabled={importing || props.selectedProjectId === undefined}
-              onClick={() => props.onSelectProject(undefined)}
+              aria-expanded={showAll}
+              aria-label={showAll ? "Fewer Projects" : `${String(folded)} more Projects`}
+              onClick={() => setShowAll((current) => !current)}
               type="button"
-              variant="outline"
+              variant="ghost"
             >
-              {props.selectedProjectId === undefined ? "No Project" : "Use No Project"}
+              {showAll ? "Fewer" : `${String(folded)} more`}
+              <FoldIcon aria-hidden="true" size={16} />
             </OctantButton>
           ) : null}
-          <div className="setgroup">
-            <SettingRow
-              description="The Project your first thread starts in."
-              label="Folder"
-              scope="app"
-              settingId="first-run-task-project"
-            >
-              <OctantSelectField
-                aria-label="First thread folder"
-                disabled={importing}
-                onValueChange={(next) => {
-                  const selected = props.projects.find((project) => String(project.id) === next);
-                  if (selected !== undefined) props.onSelectProject(selected.id);
-                }}
-                options={props.projects.map((project) => ({
-                  id: String(project.id),
-                  label: project.name,
-                }))}
-                placeholder="Choose a folder"
-                popupAlign="start"
-                value={props.selectedProjectId === undefined ? "" : String(props.selectedProjectId)}
-              />
-            </SettingRow>
-          </div>
-        </section>
-      ) : null}
+          <span className="first-run__gap" />
+          <OctantButton
+            disabled={importing}
+            onClick={props.onChooseFolder}
+            type="button"
+            variant={choices.length === 0 ? "secondary" : "ghost"}
+          >
+            <FolderPlus aria-hidden="true" size={16} />
+            {hasProjects ? "Add another folder" : "Choose a folder…"}
+          </OctantButton>
+        </div>
+      </div>
 
       {showScanSection ? (
-        <section
-          aria-label="Folders from your providers"
-          className="settings-card-section settings-card-section--open"
-        >
-          <h2>Folders from your providers</h2>
-          {scanState.status === "scanning" ? (
-            <p className="first-run__caveat" role="status">
-              Looking for folders your providers already used…
-            </p>
-          ) : null}
-          {scanState.status === "failed" ? (
-            <div className="first-run__discovered-footer">
-              <p className="first-run__caveat" role="status">
-                Could not scan provider folders on this computer.
-              </p>
-              <OctantButton onClick={() => void runScan()} type="button" variant="outline">
+        <section aria-label="Folders from your providers" className="first-run__found">
+          <header className="first-run__part">
+            <h4>Folders from your providers</h4>
+            {scanState.status === "scanning" ? (
+              <span role="status">Looking…</span>
+            ) : (
+              <OctantButton
+                disabled={importing}
+                onClick={() => void runScan()}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
                 Scan again
               </OctantButton>
-            </div>
+            )}
+            {readyGroups.length > 0 ? (
+              <OctantButton
+                disabled={tickedCount === 0 || importing}
+                onClick={() => void handleImport()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {importButtonLabel}
+              </OctantButton>
+            ) : null}
+          </header>
+          {scanState.status === "failed" ? (
+            <p className="first-run__caveat" role="status">
+              Could not scan provider folders on this computer.
+            </p>
           ) : null}
+          {importNotice === undefined ? null : (
+            <p className="first-run__caveat" role="status">
+              {importNotice}
+            </p>
+          )}
           {scanState.status === "ready" ? (
             <>
               <p className="first-run__caveat">
                 Select folders to add as Projects at your first-run access level. This scan reads
                 provider session lists only. It leaves conversations and files in place.
               </p>
+              {scanState.result.stoppedEarly ? (
+                <p className="first-run__caveat" role="note">
+                  {stoppedEarlyCopy(scanState.result.stoppedEarlyReason)}
+                </p>
+              ) : null}
               {readyGroups.length > 0 ? (
-                <ul
-                  aria-label="Discovered provider folders"
-                  className="setgroup first-run__discovered-list"
-                >
+                <ul aria-label="Discovered provider folders" className="first-run__folders">
                   {readyGroups.map((group) => {
-                    const single = group.folders.length === 1 ? group.folders[0] : undefined;
-                    if (single !== undefined) {
-                      const needsGit = requireGitRepository && !single.isGitRepository;
-                      const checked = single.alreadyImported || tickedIds.has(String(single.id));
-                      const metaId = `${metaPrefix}-${String(single.id)}`;
+                    const [single] = group.folders;
+                    if (group.folders.length === 1)
                       return (
-                        <li className="setrow first-run__discovered-row" key={String(single.id)}>
-                          <label className="first-run__discovered-choice">
-                            <OctantCheckbox
-                              aria-describedby={metaId}
-                              aria-label={group.label}
-                              checked={checked}
-                              disabled={single.alreadyImported || needsGit || importing}
-                              onChange={(event) => toggleFolder(single.id, event.target.checked)}
-                            />
-                            <span className="first-run__discovered-text">
-                              <span className="first-run__discovered-title">{group.label}</span>
-                              <span className="first-run__discovered-meta" id={metaId}>
-                                {formatFolderMeta(single, requireGitRepository)}
-                              </span>
-                            </span>
-                          </label>
+                        <li key={String(single.id)}>
+                          {folderRow(single, group.label, group.label)}
                         </li>
                       );
-                    }
                     const cloneLabels = cloneDisplayLabels(group.folders);
                     return (
-                      <li
-                        className="setrow first-run__discovered-group"
-                        key={`${group.label}:${String(group.folders[0]?.id)}`}
-                      >
-                        <div className="first-run__discovered-group-header">
-                          <span className="first-run__discovered-title">{group.label}</span>
-                          <span className="first-run__discovered-meta">
+                      <li key={`${group.label}:${String(single.id)}`}>
+                        <div className="first-run__folder-group">
+                          <span className="first-run__row-name">{group.label}</span>
+                          <span className="first-run__row-note">
                             {`${String(group.folders.length)} clones · ${formatProviders(group.providers)} · ${formatSessionCount(group.sessionCount)}`}
                           </span>
                         </div>
-                        <ul
-                          aria-label={`Clones of ${group.label}`}
-                          className="first-run__discovered-clones"
-                        >
+                        <ul aria-label={`Clones of ${group.label}`} className="first-run__folders">
                           {group.folders.map((clone, index) => {
-                            const displayName = cloneLabels[index] ?? clone.folderName;
-                            const needsGit = requireGitRepository && !clone.isGitRepository;
-                            const checked =
-                              clone.alreadyImported || tickedIds.has(String(clone.id));
-                            const metaId = `${metaPrefix}-${String(clone.id)}`;
+                            const name = cloneLabels[index] ?? clone.folderName;
                             return (
-                              <li className="first-run__discovered-clone" key={String(clone.id)}>
-                                <label className="first-run__discovered-choice">
-                                  <OctantCheckbox
-                                    aria-describedby={metaId}
-                                    aria-label={`${group.label} (${displayName})`}
-                                    checked={checked}
-                                    disabled={clone.alreadyImported || needsGit || importing}
-                                    onChange={(event) =>
-                                      toggleFolder(clone.id, event.target.checked)
-                                    }
-                                  />
-                                  <span className="first-run__discovered-text">
-                                    <span className="first-run__discovered-clone-name">
-                                      {displayName}
-                                    </span>
-                                    <span className="first-run__discovered-meta" id={metaId}>
-                                      {formatFolderMeta(clone, requireGitRepository)}
-                                    </span>
-                                  </span>
-                                </label>
+                              <li key={String(clone.id)}>
+                                {folderRow(clone, name, `${group.label} (${name})`)}
                               </li>
                             );
                           })}
@@ -516,58 +561,10 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
                   })}
                 </ul>
               ) : null}
-              {scanState.result.stoppedEarly ? (
-                <p className="first-run__caveat" role="note">
-                  {stoppedEarlyCopy(scanState.result.stoppedEarlyReason)}
-                </p>
-              ) : null}
-              <div className="first-run__discovered-footer">
-                {readyGroups.length > 0 ? (
-                  <OctantButton
-                    disabled={tickedCount === 0 || importing}
-                    onClick={() => void handleImport()}
-                    type="button"
-                  >
-                    {importButtonLabel}
-                  </OctantButton>
-                ) : null}
-                <OctantButton
-                  disabled={importing}
-                  onClick={() => void runScan()}
-                  type="button"
-                  variant="outline"
-                >
-                  Scan again
-                </OctantButton>
-                {importNotice === undefined ? null : (
-                  <p className="first-run__caveat" role="status">
-                    {importNotice}
-                  </p>
-                )}
-              </div>
             </>
           ) : null}
         </section>
       ) : null}
-
-      <div className="first-run__button-row">
-        <OctantButton
-          disabled={importing}
-          onClick={props.onChooseFolder}
-          size="sm"
-          type="button"
-          variant={hasProjects ? "ghost" : "outline"}
-        >
-          <FolderPlus aria-hidden="true" size={16} />
-          {hasProjects ? "Add another folder" : "Choose a folder…"}
-        </OctantButton>
-      </div>
-
-      {hasProjects ? null : (
-        <p className="first-run__caveat" role="note">
-          You can choose a folder later from New thread.
-        </p>
-      )}
     </div>
   );
 }

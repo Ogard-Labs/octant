@@ -200,7 +200,7 @@ export function CodeProviderFileReview(props: {
             <OctantButton
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 setScopeId(undefined);
                 setRevision((value) => value + 1);
@@ -263,7 +263,7 @@ export function CodeProviderFileReview(props: {
               <OctantButton
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={pending}
                 onClick={() => setConfirming(true)}
               >

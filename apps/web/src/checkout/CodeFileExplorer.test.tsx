@@ -10,13 +10,10 @@ import {
   MAX_CODE_FILE_EXPLORER_ENTRIES,
   type CodeFileExplorerEntry,
 } from "./CodeFileExplorer";
-import { DockBarContext, type DockBarItem } from "../shell/dockBarControls";
 
-const codeStylesheet = readFileSync(
-  resolve(import.meta.dirname, "../styles/files-viewer.css"),
-  "utf8",
-);
-const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
+const styles = (name: string) =>
+  readFileSync(resolve(import.meta.dirname, `../styles/${name}.css`), "utf8");
+const filesStyles = styles("files-viewer");
 
 describe("CodeFileExplorer", () => {
   it("keeps navigation and file actions distinct for two identical masked paths", async () => {
@@ -47,22 +44,34 @@ describe("CodeFileExplorer", () => {
     expect(search).toHaveValue("two@example.org");
   });
 
-  it("hands Refresh up to its tile's bar and keeps only the filter in its own row", async () => {
+  it("keeps Refresh beside the filter, and holds it while it works", async () => {
     const onRefresh = vi.fn();
-    const handed: (ReadonlyArray<DockBarItem> | undefined)[] = [];
-    render(
-      <DockBarContext.Provider
-        value={{ placement: "side", set: (_owner, items) => handed.push(items) }}
-      >
-        <CodeFileExplorer entries={entries()} onOpenFile={vi.fn()} onRefresh={onRefresh} />
-      </DockBarContext.Provider>,
+    const tree = (refreshing: boolean) => (
+      <CodeFileExplorer
+        entries={entries()}
+        onOpenFile={vi.fn()}
+        onRefresh={onRefresh}
+        refreshing={refreshing}
+      />
     );
-    expect(screen.queryByRole("button", { name: "Refresh files" })).not.toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Filter files" })).toBeInTheDocument();
-    const refresh = handed.at(-1)?.[0];
-    expect(refresh).toMatchObject({ kind: "button", label: "Refresh files" });
-    if (refresh?.kind === "button") refresh.onSelect();
+    const { rerender } = render(tree(false));
+    const refresh = screen.getByRole("button", { name: "Refresh files" });
+    expect(refresh.parentElement).toContainElement(
+      screen.getByRole("searchbox", { name: "Filter files" }),
+    );
+    await userEvent.setup().click(refresh);
     expect(onRefresh).toHaveBeenCalledTimes(1);
+    rerender(tree(true));
+    expect(refresh).toBeDisabled();
+    expect(refresh).toHaveAttribute("data-busy", "true");
+    // At rest it waits for the pointer. The keyboard and a screen nothing can
+    // point at reach it all the same.
+    expect(filesStyles).toMatch(
+      /\.code-file-explorer:hover \.code-file-explorer__refresh,\s*\.code-file-explorer__refresh:is\(:focus-visible, \[data-busy="true"\]\) \{\s*opacity: 1;/,
+    );
+    expect(filesStyles).toMatch(
+      /@media \(hover: none\) \{\s*\.code-file-explorer__refresh \{\s*opacity: 1;/,
+    );
   });
 
   it("renders authoritative relative paths and opens an available file from the keyboard", async () => {
@@ -82,20 +91,6 @@ describe("CodeFileExplorer", () => {
     await userEvent.setup().type(selected, "{enter}");
     expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ path: "src/index.ts" }));
     expect(tree).not.toHaveTextContent("/Users/");
-  });
-
-  it("hands Refresh to the pane's bar and keeps only the filter in its own row", () => {
-    const handed: (ReadonlyArray<DockBarItem> | undefined)[] = [];
-    render(
-      <DockBarContext.Provider
-        value={{ placement: "side", set: (_owner, items) => handed.push(items) }}
-      >
-        <CodeFileExplorer entries={entries()} onOpenFile={vi.fn()} onRefresh={vi.fn()} />
-      </DockBarContext.Provider>,
-    );
-    expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
-    expect(handed.at(-1)?.map((item) => item.id)).toEqual(["refresh"]);
-    expect(screen.getByRole("searchbox", { name: "Filter files" })).toBeInTheDocument();
   });
 
   it("filters the bounded projection and labels binary, oversized, and unavailable files honestly", async () => {
@@ -184,7 +179,7 @@ describe("CodeFileExplorer", () => {
     expect(screen.getByRole("treeitem", { name: /src\/only-after-cap\.ts/ })).toBeVisible();
   });
 
-  it("draws a folder as a 12px chevron and its name with no folder icon, and a file with its 16px type icon", () => {
+  it("draws a folder as a folder, open or closed, in the lead its files' glyphs take", async () => {
     render(
       <CodeFileExplorer
         entries={[
@@ -198,16 +193,21 @@ describe("CodeFileExplorer", () => {
     );
     const folder = screen.getByRole("treeitem", { name: "src" });
     expect(folder.querySelectorAll("svg")).toHaveLength(1);
-    expect(folder.querySelector("svg")).toHaveAttribute("width", "12");
+    expect(folder.querySelector("svg")).toHaveAttribute("width", "16");
     const row = screen.getByRole("treeitem", { name: /app\.ts/ });
     expect(row.querySelector("svg[data-file-kind]")).toHaveAttribute("width", "16");
-    // Chevron and glyph each stand in one 16px lead, so names at one level
+    // Folder and glyph each stand in one 16px lead, so names at one level
     // start at one edge.
     for (const entry of [folder, row, screen.getByRole("treeitem", { name: /README/ })]) {
       expect(entry.firstElementChild).toHaveClass("code-file-explorer__lead");
       expect(entry.querySelectorAll(".code-file-explorer__lead")).toHaveLength(1);
     }
-    expect(codeStylesheet).toMatch(/\.code-file-explorer__lead \{[^}]*flex:\s*0 0 16px/);
+    expect(filesStyles).toMatch(/\.code-file-explorer__lead \{[^}]*flex:\s*0 0 16px/);
+    // With no arrow beside it, the drawing itself says whether it is open.
+    const open = folder.querySelector("svg")?.innerHTML;
+    await userEvent.setup().click(folder);
+    expect(folder).toHaveAttribute("aria-expanded", "false");
+    expect(folder.querySelector("svg")?.innerHTML).not.toBe(open);
   });
 
   it("draws each file kind with its own glyph, named by file or extension", () => {
@@ -248,38 +248,10 @@ describe("CodeFileExplorer", () => {
     expect(new Set(drawings.values()).size).toBe(drawings.size);
   });
 
-  it("colours file glyphs by kind under the Colour style alone", () => {
-    const colourRules = [
-      ...codeStylesheet.matchAll(/([^{}/]*svg\[data-file-kind[^{}]*)\{[^}]*\}/g),
-    ];
-    expect(colourRules.length).toBeGreaterThan(0);
-    for (const [, selector] of colourRules) {
-      for (const part of (selector ?? "").split(",")) {
-        expect(part.trim(), part).toMatch(
-          /^:root\[data-octant-style="colour"\] \.code-file-explorer svg\[data-file-kind="[a-z]+"\]$/,
-        );
-      }
+  it("tells file kinds apart by shape and never by a colour", () => {
+    for (const sheet of ["files-viewer", "checkout-workspace", "dock"]) {
+      expect(styles(sheet), sheet).not.toMatch(/data-file-kind/);
     }
-    // Each kind that takes a hue takes one of the palette's roles.
-    const hued = colourRules.flatMap(([rule, selector]) => {
-      const role = /color:\s*var\(--octant-palette-([a-z]+),/.exec(rule)?.[1];
-      return (selector ?? "")
-        .split(",")
-        .map((part) => `${/data-file-kind="([a-z]+)"/.exec(part)?.[1] ?? "?"}:${role ?? "?"}`);
-    });
-    expect(hued.sort()).toEqual(
-      [
-        "typescript:blue",
-        "document:blue",
-        "javascript:yellow",
-        "data:orange",
-        "git:orange",
-        "style:purple",
-        "image:pink",
-        "shell:green",
-        "package:red",
-      ].sort(),
-    );
   });
 
   it("draws dotfolders and ignored folders in the quiet ink", () => {
@@ -302,15 +274,18 @@ describe("CodeFileExplorer", () => {
     expect(screen.getByRole("treeitem", { name: "src" })).not.toHaveAttribute("data-muted");
   });
 
-  it("keeps the list's row and column dimensions: 28px rows, 13px text, 12px indent, a column of 260px narrowing to 192px", () => {
-    const code = readFileSync(resolve(import.meta.dirname, "../styles/files-viewer.css"), "utf8");
-    expect(code).toMatch(/\.code-file-explorer \{[^}]*--oct-file-row-h:\s*28px/);
-    expect(code).toMatch(/\.code-file-explorer \{[^}]*--oct-tree-indent:\s*var\(--oct-space-3\)/);
-    expect(code).toMatch(
+  it("keeps the list's row and column dimensions: 28px rows, 13px text, 14px indent, a column of 260px narrowing to 192px", () => {
+    expect(filesStyles).toMatch(/\.code-file-explorer \{[^}]*--oct-file-row-h:\s*28px/);
+    expect(filesStyles).toMatch(
+      /\.code-file-explorer \{[^}]*--oct-tree-indent:\s*calc\(var\(--oct-space-1\) \* 3\.5\)/,
+    );
+    expect(filesStyles).toMatch(
       /\.code-file-explorer__entry \{[^}]*font-size:\s*var\(--oct-text-detail\)/,
     );
     // At 760px a fixed 260px tree took the room the file needed.
-    expect(code).toMatch(/\.code-files-viewer__tree \{[^}]*width:\s*clamp\(192px, 28%, 260px\)/);
+    expect(filesStyles).toMatch(
+      /\.code-files-viewer__tree \{[^}]*width:\s*clamp\(192px, 28%, 260px\)/,
+    );
   });
 
   it("names the folder for each file when two visible basenames match", () => {
@@ -414,6 +389,7 @@ describe("CodeFileExplorer", () => {
           { kind: "directory", path: "src" as never },
           { kind: "directory", path: "src/lib" as never },
           file("src/lib/format.ts"),
+          file("src/index.ts"),
         ]}
         onOpenFile={vi.fn()}
       />,
@@ -496,6 +472,7 @@ describe("CodeFileExplorer", () => {
           { kind: "directory", path: "app/src" as never },
           file("app/src/index.ts"),
           file("app/src/other.ts"),
+          file("app/readme.md"),
           { kind: "directory", path: "test" as never },
           file("test/index.ts"),
         ]}
@@ -580,6 +557,7 @@ describe("CodeFileExplorer", () => {
           { kind: "directory", path: "src" as never },
           { kind: "directory", path: "src/lib" as never },
           file("src/lib/format.ts"),
+          file("src/index.ts"),
         ]}
         onOpenFile={vi.fn()}
       />,
@@ -610,41 +588,115 @@ describe("CodeFileExplorer", () => {
     expect(screen.queryByRole("treeitem", { name: /format\.ts/ })).not.toBeInTheDocument();
   });
 
-  it("keeps a padded head bar where no right-dock rail applies", () => {
-    // The bottom panel renders the same tool without the right dock's rail
-    // (dock.css), so the head must carry its own bar rather than collapse to
-    // the bare 30px search field: that is what lost its padding and hairline.
-    const head = ruleBody(codeStylesheet, ".code-file-explorer__head");
-    expect(head).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
-    expect(head).toMatch(/padding:\s*0 12px/);
-    expect(head).toMatch(/border-bottom:\s*1px solid var\(--oct-border\)/);
+  it("draws the filter as a row of the tree, as high as the line over the file beside it", () => {
+    render(<CodeFileExplorer entries={entries()} onOpenFile={vi.fn()} />);
+    // Two heights would leave a step between the tree and the open file.
+    expect(ruleBody(filesStyles, ".code-file-explorer__head")).toMatch(/height:\s*36px/);
+    expect(ruleBody(filesStyles, ".file-head")).toMatch(/height:\s*36px/);
+    // Its glass stands over the rows' marks and it has no box of its own, in
+    // the side panel and in the bottom one.
+    expect(ruleBody(filesStyles, ".code-file-explorer__head")).not.toMatch(/border|box-shadow/);
+    expect(styles("dock")).not.toMatch(/code-file-explorer/);
+    expect(screen.getByRole("searchbox", { name: "Filter files" })).not.toHaveClass("oct-field");
   });
 
-  it("keeps the docked head at the sheet's header height, the shared 28px field centred and the hairline drawn inside it", () => {
-    // Padded over a border, the head was 36px and its rule stood 4px under
-    // its neighbours'; inside the 32px header the rules meet at one y.
-    const hosted =
-      /\.right-utility-dock__tool \[data-bar-hosted="true"\] > \.code-file-explorer__head \{([^}]*)\}/.exec(
-        dockStylesheet,
-      )?.[1];
-    expect(hosted).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
-    expect(hosted).toMatch(/border-bottom:\s*0/);
-    expect(hosted).toMatch(/box-shadow:\s*inset 0 -1px 0 /);
-    // Every tool's own head in the side panel shares the rule: the header
-    // token, no padding above or below, and the hairline inside its last row.
-    const shared =
-      /\.right-utility-dock__tool\s*:is\(\s*\.code-file-explorer__head,[^)]*\)\s*\{([^}]*)\}/.exec(
-        dockStylesheet,
-      )?.[1];
-    expect(shared).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
-    expect(shared).toMatch(/padding:\s*0 var\(--oct-space-3\);/);
-    expect(shared).toMatch(/border-bottom:\s*0/);
-    expect(shared).toMatch(/box-shadow:\s*inset 0 -1px 0 /);
-    // The filter is the shared field at the Pull requests search's size, with
-    // no paint of its own.
-    const field = /\.code-file-explorer__search input \{([^}]*)\}/.exec(codeStylesheet)?.[1];
-    expect(field).toMatch(/height:\s*28px/);
-    expect(field).not.toMatch(/background|border-color/);
+  describe("folders that hold one folder and nothing else", () => {
+    const folder = (path: string): CodeFileExplorerEntry => ({
+      kind: "directory",
+      path: path as never,
+    });
+    const deep = [
+      folder("apps"),
+      folder("apps/web"),
+      folder("apps/web/src"),
+      file("apps/web/src/app.css"),
+      file("apps/web/src/main.ts"),
+      folder("docs"),
+      file("docs/notes.md"),
+    ];
+
+    it("share one row, with one step of indent and one press", async () => {
+      const user = userEvent.setup();
+      render(<CodeFileExplorer entries={deep} onOpenFile={vi.fn()} />);
+      const joined = screen.getByRole("treeitem", { name: "apps/web/src" });
+      expect(joined).toHaveTextContent("apps/web/src");
+      expect(screen.getAllByRole("treeitem")).toHaveLength(2);
+      expect(joined).toHaveAttribute("aria-level", "1");
+      expect(joined).toHaveAttribute("aria-posinset", "1");
+      expect(joined).toHaveAttribute("aria-setsize", "2");
+
+      await user.click(joined);
+      const main = screen.getByRole("treeitem", { name: "apps/web/src/main.ts" });
+      expect(main).toHaveAttribute("aria-level", "2");
+      expect(main).toHaveAttribute("aria-posinset", "2");
+      expect(main).toHaveAttribute("aria-setsize", "2");
+      main.focus();
+      await user.keyboard("{ArrowLeft}");
+      expect(joined).toHaveFocus();
+      await user.keyboard("{ArrowLeft}");
+      expect(joined).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("treeitem", { name: "apps/web/src/main.ts" })).toBeNull();
+    });
+
+    it("leave the names above them to the folder they stand under", async () => {
+      const user = userEvent.setup();
+      render(
+        <CodeFileExplorer
+          entries={[
+            folder("packages"),
+            folder("packages/ui"),
+            folder("packages/ui/src"),
+            file("packages/ui/src/index.ts"),
+            file("packages/readme.md"),
+          ]}
+          onOpenFile={vi.fn()}
+        />,
+      );
+      await user.click(screen.getByRole("treeitem", { name: "packages" }));
+      const joined = screen.getByRole("treeitem", { name: "packages/ui/src" });
+      expect(joined).toHaveTextContent(/^ui\/src$/);
+      expect(joined).toHaveAttribute("aria-level", "2");
+    });
+
+    it("stay open when one of them comes to hold more", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<CodeFileExplorer entries={deep} onOpenFile={vi.fn()} />);
+      await user.click(screen.getByRole("treeitem", { name: "apps/web/src" }));
+      rerender(
+        <CodeFileExplorer entries={[...deep, file("apps/readme.md")]} onOpenFile={vi.fn()} />,
+      );
+      expect(screen.getByRole("treeitem", { name: "apps" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(screen.getByRole("treeitem", { name: "apps/web/src" })).toHaveTextContent(
+        /^web\/src$/,
+      );
+      expect(screen.getByRole("treeitem", { name: "apps/web/src/main.ts" })).toHaveAttribute(
+        "aria-level",
+        "3",
+      );
+    });
+
+    it("show the file that is open inside them", () => {
+      render(
+        <CodeFileExplorer
+          entries={deep}
+          onOpenFile={vi.fn()}
+          selectedPath={"apps/web/src/main.ts" as never}
+        />,
+      );
+      expect(screen.getByRole("treeitem", { name: "apps/web/src/main.ts" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+
+    it("each keep a row while the listing is incomplete, since more may stand beside them", () => {
+      render(<CodeFileExplorer entries={deep} onOpenFile={vi.fn()} truncated />);
+      expect(screen.getByRole("treeitem", { name: "apps" })).toBeVisible();
+      expect(screen.queryByRole("treeitem", { name: "apps/web/src" })).toBeNull();
+    });
   });
 
   it("keeps focus on a folder when expanding or collapsing crosses the virtualization threshold", async () => {

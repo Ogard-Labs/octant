@@ -49,7 +49,6 @@ export default function DecisionsModule({
       <ToolUnavailable
         reason="Open this thread on the computer running it to see its decisions."
         title={toolCannotOpen("decisions")}
-        tool="decisions"
       />
     );
   }

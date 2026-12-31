@@ -274,16 +274,17 @@ export function FederatedHostsLifecyclePanel(
               <span className="setrow-label">
                 {hostName(snapshot.hostId, snapshot.displayName)}
               </span>
-              {facts.length === 0 && note === undefined ? null : (
-                <p className="setrow-hint">
-                  {facts.length === 0 ? null : (
-                    <span className="federated-hosts-lifecycle__facts">{facts.join(" · ")}</span>
-                  )}
-                  {note === undefined ? null : (
-                    <span className="federated-hosts-lifecycle__guidance">{note}</span>
-                  )}
-                </p>
-              )}
+              <p
+                className="setrow-hint"
+                data-holds={facts.length === 0 && note === undefined ? "nothing" : "something"}
+              >
+                {facts.length === 0 ? null : (
+                  <span className="federated-hosts-lifecycle__facts">{facts.join(" · ")}</span>
+                )}
+                {note === undefined ? null : (
+                  <span className="federated-hosts-lifecycle__guidance">{note}</span>
+                )}
+              </p>
               {snapshot.failedConnection !== undefined &&
               (snapshot.state === "incompatible" ||
                 snapshot.state === "unauthorized" ||

@@ -6,22 +6,18 @@ import { decodeCanvasActor, decodeCanvasVersionId } from "@octant/contracts/canv
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { CanvasHtmlFileRequest, CanvasHtmlFileSlide } from "@octant/contracts/canvas-export";
 import type { CanvasRestoreScope } from "@octant/contracts/canvas-revision";
+import { artifactKindForBlocks } from "@octant/domain/artifact-library-policy";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import {
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Ellipsis,
-  PanelsTopLeft,
-  Maximize2,
-  Minimize2,
-  PanelRight,
-  RotateCcw,
-} from "../ui/icons";
+import { ChevronsDownUp, ChevronsUpDown, Minimize2 } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
+import type { OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { CanvasThreadReferenceCard as CanvasReferenceRow } from "./CanvasThreadReferenceCard";
+import {
+  CanvasThreadReferenceCard as CanvasReferenceRow,
+  threadArtifactFacts,
+} from "./CanvasThreadReferenceCard";
+import { ThreadArtifactLine } from "./ThreadArtifactLine";
 import { CanvasView } from "./CanvasView";
 import { canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
@@ -514,14 +510,15 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const expanded = view === "expanded";
-  // Expanding a row replaces the row, and the button that had focus with it;
-  // without this the browser drops focus to the page and a keyboard user starts
-  // over at the top of the transcript.
-  const focusToggleOnShow = useRef(false);
+  // Another size takes away the control that had focus; without this the
+  // browser drops focus to the page and a keyboard user starts over at the top
+  // of the transcript.
+  const frameRef = useRef<HTMLElement>(null);
+  const focusOnShow = useRef(false);
   useEffect(() => {
-    if (!focusToggleOnShow.current) return;
-    focusToggleOnShow.current = false;
-    toggleRef.current?.focus();
+    if (!focusOnShow.current) return;
+    focusOnShow.current = false;
+    (toggleRef.current ?? frameRef.current?.querySelector("button"))?.focus();
   }, [view]);
 
   // The body is capped rather than free to scroll: a nested scroller would
@@ -547,6 +544,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     rememberCanvasExpanded(canvasId, next === "expanded");
     if (inline) rememberCanvasShownAsCard(canvasId, next === "card");
     setWheelInCanvas(false);
+    focusOnShow.current = next !== view;
     setView(next);
   };
 
@@ -555,10 +553,8 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
       <CanvasReferenceRow
         card={card}
         client={client}
-        onExpand={() => {
-          focusToggleOnShow.current = true;
-          show("expanded");
-        }}
+        frameRef={frameRef}
+        onExpand={() => show("expanded")}
         previewWhenAskedInline
         restoreBusy={restore.busy}
         {...(restore.onRestore === undefined ? {} : { onRestoreBeforeTurn: restore.onRestore })}
@@ -570,6 +566,59 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   }
 
   const openLabel = props.openLabel ?? "Open in sidebar";
+  // At rest the line holds Open and "⋯" alone. A person who changed the size
+  // keeps the way back at hand, outside the menu.
+  const toggle = !inline
+    ? { label: "Show as card", icon: ChevronsDownUp }
+    : view === "card"
+      ? { label: "Show in thread", icon: ChevronsUpDown }
+      : expanded && !isInlineVisual
+        ? { label: "Collapse", icon: Minimize2 }
+        : undefined;
+  const more: ReadonlyArray<OctantMenuAction> = [
+    ...(expanded || isInlineVisual
+      ? []
+      : [{ label: "Expand in thread", onSelect: () => show("expanded") }]),
+    ...(!inline || view === "card"
+      ? []
+      : [{ label: "Show as card", onSelect: () => show("card") }]),
+    ...(restore.onRestore === undefined
+      ? []
+      : [
+          {
+            label: "Restore before this turn",
+            disabled: restore.busy,
+            onSelect: restore.onRestore,
+          },
+        ]),
+  ];
+  const line = (
+    <ThreadArtifactLine
+      card={card}
+      facts={threadArtifactFacts(card, digest)}
+      kind={loaded.kind === "ready" ? artifactKindForBlocks(loaded.definition.blocks) : undefined}
+      more={more}
+      onOpen={props.onOpen}
+      openLabel={openLabel}
+    >
+      {toggle === undefined ? null : (
+        <OctantTooltip label={toggle.label} side="top">
+          <OctantButton
+            aria-label={toggle.label}
+            className="thread-canvas__action"
+            onClick={() => show("rest")}
+            ref={toggleRef}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <toggle.icon aria-hidden="true" size={16} />
+          </OctantButton>
+        </OctantTooltip>
+      )}
+    </ThreadArtifactLine>
+  );
+
   if (isInlineVisual && view !== "card") {
     return (
       <section
@@ -580,7 +629,9 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         data-shown-as="inline"
         data-testid="thread-canvas"
         data-visual="true"
+        ref={frameRef}
       >
+        {line}
         <div className="thread-canvas__viewport">
           <div className="thread-canvas__body">
             <CanvasView
@@ -596,92 +647,16 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         <CanvasRestoreQuestion busy={restore.busy} conflict={restore.conflict} />
         {restore.conflict === undefined && restore.notice !== undefined ? (
           <p
-            className="canvas-ref__restore-note"
+            className="thread-canvas__restore-note"
             data-testid="canvas-card-restore-status"
             role="status"
           >
             {restore.notice}
           </p>
         ) : null}
-        <footer className="thread-canvas__visual-footer">
-          <span className="thread-canvas__visual-title">{card.title}</span>
-          <div className="thread-canvas__actions">
-            <OctantTooltip label="Show as card" side="top">
-              <OctantButton
-                aria-expanded
-                aria-label="Show as card"
-                className="thread-canvas__action"
-                onClick={() => show("card")}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                <ChevronsDownUp aria-hidden="true" size={16} />
-              </OctantButton>
-            </OctantTooltip>
-            {restore.onRestore === undefined ? null : (
-              <OctantTooltip label="Restore before this turn" side="top">
-                <OctantButton
-                  aria-label="Restore before this turn"
-                  className="thread-canvas__action"
-                  data-testid="canvas-card-restore"
-                  disabled={restore.busy}
-                  onClick={restore.onRestore}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <RotateCcw aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            )}
-            {props.onOpen === undefined ? null : (
-              <OctantTooltip label={openLabel} side="top">
-                <OctantButton
-                  aria-label={openLabel}
-                  className="thread-canvas__action"
-                  onClick={() => props.onOpen?.(card)}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <PanelRight aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            )}
-          </div>
-        </footer>
       </section>
     );
   }
-  // A row expanded in place folds straight back to its row, which is its card.
-  // Folded to a card, the one size action is to show it in the thread again.
-  const toggle = !inline
-    ? { label: "Show as card", next: "rest" as const, icon: ChevronsDownUp }
-    : view === "card"
-      ? { label: "Show in thread", next: "rest" as const, icon: ChevronsUpDown }
-      : expanded
-        ? { label: "Collapse", next: "rest" as const, icon: Minimize2 }
-        : { label: "Expand in thread", next: "expanded" as const, icon: Maximize2 };
-  const ToggleIcon = toggle.icon;
-  // The header keeps two icons, the size action and Open; the rarer actions
-  // wait in its "…" menu. Four icons in a row read as unlabelled clutter.
-  const moreActions: ReadonlyArray<OctantMenuAction> = [
-    ...(!inline
-      ? []
-      : view === "card"
-        ? [{ label: "Expand in thread", onSelect: () => show("expanded") }]
-        : [{ label: "Show as card", onSelect: () => show("card") }]),
-    ...(restore.onRestore === undefined
-      ? []
-      : [
-          {
-            label: "Restore before this turn",
-            disabled: restore.busy,
-            onSelect: restore.onRestore,
-          },
-        ]),
-  ];
 
   return (
     <section
@@ -691,58 +666,13 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
       data-kind={digest?.kind}
       data-shown-as={view === "card" ? "card" : expanded ? "expanded" : "inline"}
       data-testid="thread-canvas"
+      ref={frameRef}
     >
-      <header className="thread-canvas__header">
-        <PanelsTopLeft aria-hidden="true" className="thread-canvas__icon" size={16} />
-        <h3 className="thread-canvas__title">{card.title}</h3>
-        <div className="thread-canvas__actions">
-          <OctantTooltip label={toggle.label} side="top">
-            <OctantButton
-              aria-label={toggle.label}
-              className="thread-canvas__action"
-              onClick={() => show(toggle.next)}
-              ref={toggleRef}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <ToggleIcon aria-hidden="true" size={16} />
-            </OctantButton>
-          </OctantTooltip>
-          {props.onOpen === undefined ? null : (
-            <OctantTooltip label={openLabel} side="top">
-              <OctantButton
-                aria-label={openLabel}
-                className="thread-canvas__action"
-                onClick={() => props.onOpen?.(card)}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                <PanelRight aria-hidden="true" size={16} />
-              </OctantButton>
-            </OctantTooltip>
-          )}
-          {moreActions.length === 0 ? null : (
-            <OctantMenu
-              actions={moreActions}
-              align="end"
-              items={[]}
-              onValueChange={() => undefined}
-              selectionMode="action"
-              trigger={<Ellipsis aria-hidden="true" size={16} />}
-              triggerClassName="thread-canvas__overflow"
-              triggerLabel="More artifact actions"
-              triggerTooltip="More"
-              value=""
-            />
-          )}
-        </div>
-      </header>
+      {line}
       <CanvasRestoreQuestion busy={restore.busy} conflict={restore.conflict} />
       {restore.conflict === undefined && restore.notice !== undefined ? (
         <p
-          className="canvas-ref__restore-note"
+          className="thread-canvas__restore-note"
           data-testid="canvas-card-restore-status"
           role="status"
         >

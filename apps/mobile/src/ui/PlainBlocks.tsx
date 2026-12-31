@@ -76,7 +76,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
         borderRadius: user ? radii.sm : radii.md,
         backgroundColor: user ? colors.onBubbleFill : colors.surfaceSolid,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: user ? colors.onBubbleStroke : colors.hairlineStrong,
+        borderColor: colors.edge,
         overflow: "hidden",
       },
       codeHeader: {

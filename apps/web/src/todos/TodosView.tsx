@@ -19,8 +19,6 @@ import {
   CircleSlash,
   Ellipsis,
   Pencil,
-  Play,
-  SquareCheck,
   Trash2,
   Undo2,
 } from "../ui/icons";
@@ -386,17 +384,17 @@ export function TodosView(props: TodosPageProps) {
             Reading your to-dos…
           </p>
         ) : view === undefined ? null : pageIsEmpty ? (
-          <div className="surface-page-empty">
-            <OctantEmpty
-              // No button: the add field directly above is the way in, and a
-              // second control for the same thing read as two ways to do it.
-              detail="Hand a to-do to an agent when you are ready."
-              icon={<SquareCheck size={24} />}
-              layout="line"
-              title="No to-dos yet"
-            />
-            {suggestions}
-          </div>
+          // No button: the add row directly above is the way in. With something
+          // to suggest the line stands where the list would, and that part under it.
+          suggestions === null ? (
+            <div className="surface-page-empty">
+              <OctantEmpty layout="line" title="No to-dos yet" />
+            </div>
+          ) : (
+            <p className="todos-page__note" role="status">
+              No to-dos yet
+            </p>
+          )
         ) : shown.length === 0 ? (
           <p className="oct-row-detail todos-page__note" role="status">
             No to-do matches these filters.
@@ -460,7 +458,7 @@ export function TodosView(props: TodosPageProps) {
             );
           })
         )}
-        {pageIsEmpty ? null : suggestions}
+        {suggestions}
       </>
       {deleting === undefined ? null : (
         <OctantConfirmDialog
@@ -602,32 +600,32 @@ function TodoRow(props: TodoRowProps) {
           variant="bare"
         >
           <span className="todo-row__title">{todo.title}</span>
-          {todo.projects.length + todo.tags.length === 0 ? null : (
-            <span className="todo-row__meta">
-              {todo.tags.map((tag) => (
-                <span className="todo-row__tag" key={`tag:${tag}`}>
-                  {`#${tag}`}
-                </span>
-              ))}
-              {todo.projects.length === 0 ? null : (
-                <span className="todo-row__projects">
-                  {todo.projects.map((link) => (
-                    <span className="todo-row__project" key={projectKey(link)}>
-                      <ProjectMark name={link.name} projectId={String(link.projectId)} />
-                      <span>{projectLabel(link, props.hostId, props.projects)}</span>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </span>
-          )}
         </OctantButton>
-        {isStarted(todo) ? (
-          <TodoThreadStateButton
-            todo={todo}
-            {...(props.start === undefined || props.readOnly ? {} : { start: props.start })}
-          />
-        ) : null}
+        {todo.projects.length + todo.tags.length === 0 && !isStarted(todo) ? null : (
+          <span className="todo-row__meta">
+            {todo.tags.map((tag) => (
+              <span className="todo-row__tag" key={`tag:${tag}`}>
+                {`#${tag}`}
+              </span>
+            ))}
+            {isStarted(todo) ? (
+              <TodoThreadStateButton
+                todo={todo}
+                {...(props.start === undefined || props.readOnly ? {} : { start: props.start })}
+              />
+            ) : null}
+            {todo.projects.length === 0 ? null : (
+              <span className="todo-row__projects">
+                {todo.projects.map((link) => (
+                  <span className="todo-row__project" key={projectKey(link)}>
+                    <ProjectMark name={link.name} projectId={String(link.projectId)} />
+                    <span>{projectLabel(link, props.hostId, props.projects)}</span>
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
+        )}
         {props.readOnly ? null : (
           <span className="todo-row__actions">
             {props.start !== undefined && threadPhase(todo, props.start) === "done" ? (
@@ -639,6 +637,7 @@ function TodoRow(props: TodoRowProps) {
                 }
                 size="sm"
                 type="button"
+                variant="secondary"
               >
                 Tick off
               </OctantButton>
@@ -891,7 +890,7 @@ function TodoEditor(props: {
       )}
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="todo-editor__actions">
-        <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+        <OctantButton onClick={props.onClose} size="sm" type="button" variant="secondary">
           {props.readOnly ? "Close" : "Cancel"}
         </OctantButton>
         {props.readOnly ? null : (
@@ -944,15 +943,8 @@ function TodoStartControl(props: {
   // A to-do an agent already has can be started once more, but that is not
   // the row's main answer.
   const again = isStarted(props.todo);
-  const variant = again ? "outline" : "default";
-  const words = again ? (
-    <span>Start again</span>
-  ) : (
-    <>
-      <Play aria-hidden="true" size={16} />
-      <span>Start</span>
-    </>
-  );
+  const variant = again ? "ghost" : "secondary";
+  const words = again ? "Start again" : "Start";
   if (only !== undefined) {
     return (
       <OctantButton
@@ -1034,7 +1026,7 @@ function TodoUnlinkedLine(props: { readonly todo: Todo; readonly start: TodoStar
         onClick={() => props.start.onLink(String(props.todo.id))}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         Link
       </OctantButton>

@@ -122,12 +122,10 @@ describe("ZenThreadPicker", () => {
     const { unmount } = render(
       <HostPlatformContext.Provider value="linux">{picker}</HostPlatformContext.Provider>,
     );
-    expect(
-      screen.getByText(/Choose a thread on this computer to pin it to the desk/),
-    ).toBeVisible();
+    expect(screen.getByRole("region", { name: "On this computer" })).toBeVisible();
     unmount();
 
     render(<HostPlatformContext.Provider value="darwin">{picker}</HostPlatformContext.Provider>);
-    expect(screen.getByText(/Choose a thread on this Mac to pin it to the desk/)).toBeVisible();
+    expect(screen.getByRole("region", { name: "On this Mac" })).toBeVisible();
   });
 });
