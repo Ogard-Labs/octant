@@ -39,6 +39,10 @@ describe("what waits for a press to end", () => {
 
   it.each([
     ["a drag that ends without a click", () => fireEvent.pointerUp(document.body)],
+    [
+      "a press that opens a menu, whose end never comes",
+      () => fireEvent.contextMenu(document.body),
+    ],
     ["a press the system takes over", () => fireEvent.pointerCancel(document.body)],
   ])("runs after %s", (_name, end) => {
     const run = vi.fn();
