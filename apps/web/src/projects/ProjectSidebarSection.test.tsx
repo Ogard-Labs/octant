@@ -5602,6 +5602,14 @@ describe("ProjectSidebarSection selecting several threads", () => {
       fireEvent.change(field, { target: { value: "Release notes" } });
       fireEvent.keyDown(field, { key: "Enter" });
       expect(rename).toHaveBeenCalledExactlyOnceWith("shared", "Release notes");
+      const codeRow = () => rows().find((row) => row.dataset.threadMode === "code");
+      expect(document.activeElement).toBe(codeRow());
+
+      fireEvent.contextMenu(codeRow()!);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Rename thread" }), { key: "Escape" });
+      expect(rename).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(codeRow());
     },
   );
 

@@ -200,6 +200,59 @@ describe("the card every ask is drawn on", () => {
     expect(field).toHaveValue("Notes");
   });
 
+  describe("when the card the person is in settles", () => {
+    function Asks(props: { readonly waiting: ReadonlyArray<string> }) {
+      return (
+        <>
+          <AskStack>
+            {props.waiting.map((name) => (
+              <OctantApprovalCard
+                actions={<AskAnswer tone="quiet">{`Allow ${name}`}</AskAnswer>}
+                key={name}
+                label={name}
+                summary={`Run ${name}?`}
+              />
+            ))}
+          </AskStack>
+          <textarea aria-label="Message" />
+        </>
+      );
+    }
+
+    it("moves the focus to the next request, on none of its answers", () => {
+      const { rerender } = render(<Asks waiting={["lint", "tests"]} />);
+      act(() => screen.getByRole("button", { name: "Allow lint" }).focus());
+      rerender(<Asks waiting={["tests"]} />);
+      expect(screen.getByRole("group", { name: "tests" })).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+      expect(screen.getByRole("button", { name: "Allow tests" })).not.toHaveFocus();
+    });
+
+    it("keeps the focus where the last card stood, one Tab from the message box", async () => {
+      const user = userEvent.setup();
+      const { container, rerender } = render(<Asks waiting={["lint"]} />);
+      await user.click(screen.getByRole("button", { name: "Allow lint" }));
+      rerender(<Asks waiting={[]} />);
+      expect(screen.getByText("Nothing more is waiting on you here")).toHaveFocus();
+      expect(container.querySelector(".ask-stack")).toBeEmptyDOMElement();
+      await user.tab();
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+      expect(screen.queryByText("Nothing more is waiting on you here")).toBeNull();
+    });
+
+    it("leaves the focus alone when the person is somewhere else", () => {
+      const { rerender } = render(<Asks waiting={["lint", "tests"]} />);
+      const message = screen.getByRole("textbox", { name: "Message" });
+      act(() => screen.getByRole("button", { name: "Allow lint" }).focus());
+      act(() => message.focus());
+      rerender(<Asks waiting={["tests"]} />);
+      expect(message).toHaveFocus();
+      rerender(<Asks waiting={[]} />);
+      expect(message).toHaveFocus();
+    });
+  });
+
   describe("folded to one line", () => {
     const fold = () => screen.getByRole("button", { name: "Fold this request" });
 

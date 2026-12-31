@@ -64,9 +64,7 @@ import { ChildResultCards } from "../agents/ChildResultCards";
 import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
 import { TurnSubagentRows, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { AgentsCenter } from "../agents/AgentsCenter";
-import { ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
 import { ArtifactDockList } from "../dockModules/ArtifactsModule";
-import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
@@ -1725,23 +1723,6 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => (
       <Pane>
         <AgentsCenter client={agentRunClient()} />
-      </Pane>
-    ),
-  },
-  {
-    id: "artifacts-table",
-    render: () => (
-      <Pane padded>
-        <ArtifactLibraryView
-          busy={false}
-          filters={{ ...INITIAL_ARTIFACT_FILTERS, tab: "all" }}
-          listing={ARTIFACT_LISTING}
-          observedAt={VISUAL_NOW}
-          onFiltersChange={noop}
-          onOpen={noop}
-          onViewChange={noop}
-          view="list"
-        />
       </Pane>
     ),
   },

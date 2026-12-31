@@ -2224,6 +2224,18 @@ html[data-octant-native-host="true"]
   }
 }
 
+/* Three panes at 1280 left the pane in use about 32px for its name. The bottom
+   panel's button gives way first, since the side panel's bar has it too. */
+@container pane-header (max-width: 300px) {
+  .workspace-pane__window-drag-space {
+    min-width: 0;
+  }
+
+  .workspace-pane__header-tools [data-panel-toggle="bottom"] {
+    display: none;
+  }
+}
+
 @container pane-header (max-width: 101px) {
   .workspace-pane__header-tools,
   .workspace-pane__actions {
@@ -2265,6 +2277,22 @@ html[data-octant-native-host="true"]
   }
 
   .workspace-pane__header[data-name-folded="true"]
+    .workspace-pane__context
+    ~ .workspace-pane__title:not([data-short]) {
+    min-width: min(17ch, 100%);
+  }
+}
+
+/* Beside its controls the pane in use has less room, so its mark goes sooner. */
+@container pane-header (max-width: 200px) {
+  .workspace-pane[data-active="true"]
+    .workspace-pane__header[data-name-folded="true"]:not([data-mixed-projects="true"])
+    .workspace-pane__context {
+    display: none;
+  }
+
+  .workspace-pane[data-active="true"]
+    .workspace-pane__header[data-name-folded="true"]:not([data-mixed-projects="true"])
     .workspace-pane__context
     ~ .workspace-pane__title:not([data-short]) {
     min-width: min(17ch, 100%);

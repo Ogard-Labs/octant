@@ -270,20 +270,21 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
               else search.current?.focus();
             }}
           >
-            <div className="relative mb-1 flex items-center">
+            <div className="relative -mx-1 mb-1 flex items-center border-b border-(--oct-hairline) px-1 pb-1">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2 text-muted-foreground"
+                className="pointer-events-none absolute left-3 text-muted-foreground"
                 size={16}
               />
               <OctantInput
                 aria-label={SEARCH}
                 aria-keyshortcuts="/"
-                className="pl-8"
+                className="h-7 pl-8 pr-2"
                 placeholder={SEARCH}
                 ref={search}
                 tabIndex={-1}
                 type="search"
+                unstyled
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {

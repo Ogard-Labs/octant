@@ -1876,7 +1876,10 @@ is granted in place of what was taken away.
   The stack shows one complete card at a time. Changing cards keeps drafts
   mounted and never answers a request. Each answer goes through its own
   route, which checks the window or device and the request before anything
-  runs. New arrivals leave focus and the current decision alone.
+  runs. New arrivals leave focus and the current decision alone. When the card
+  the person is in settles, focus goes to the next request's head and never to
+  an answer. With none left it stays where the card stood, one Tab from the
+  message box.
   A tool approval starts with Deny in reading and keyboard order. Any
   further choices follow in their original order, including Remember for
   this Project, Allow for this session or Always allow. The one-call answer
