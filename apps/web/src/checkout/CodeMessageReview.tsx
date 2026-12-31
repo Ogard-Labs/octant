@@ -8,6 +8,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 import type { CodeMessageReviewRequest } from "./codeReviewNavigation";
 import { parseUnifiedDiff } from "./unifiedDiff";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 interface Props {
   readonly client: Pick<CheckoutThreadClient, "readChangesSinceMessage">;
@@ -100,7 +101,9 @@ function Snapshot({
         {" → "}
         <span>
           Snapshot <code>{result.tree.slice(0, 8)}</code> at{" "}
-          <time dateTime={result.capturedAt}>{new Date(result.capturedAt).toLocaleString()}</time>
+          <time dateTime={result.capturedAt}>
+            {absoluteTimeFormatter.format(result.capturedAt)}
+          </time>
         </span>
         <br />
         Changes may include edits by other people or agents.

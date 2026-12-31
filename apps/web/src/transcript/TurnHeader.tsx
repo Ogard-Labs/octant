@@ -335,5 +335,5 @@ export function turnTimeTitle(
   const date = new Date(at);
   return Number.isNaN(date.getTime())
     ? undefined
-    : formatDateTime(date, undefined, timestampFormat);
+    : formatDateTime(date, { dateStyle: "medium", timeStyle: "medium" }, timestampFormat);
 }

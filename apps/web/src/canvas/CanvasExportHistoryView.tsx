@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export const FOLDER_TARGET = CANVAS_EXPORT_FOLDER_TARGET_ID;
 export const FORMAT_LABEL: Record<CanvasExportFormat, string> = {
@@ -127,7 +128,9 @@ export function CanvasExportHistoryView(props: HistoryProps) {
                 {version(entry)}
                 {destination(entry)} · {status(entry)}
               </span>
-              <time dateTime={entry.recordedAt}>{new Date(entry.recordedAt).toLocaleString()}</time>
+              <time dateTime={entry.recordedAt}>
+                {absoluteTimeFormatter.format(entry.recordedAt)}
+              </time>
               {entry.outcome.kind === "saved" ? (
                 <div className="canvas-export__folder">
                   <span id={`${pathId}-${entry.exportId}`} className="canvas-export__folder-path">

@@ -47,7 +47,7 @@ function formatTimestamp(
   if (value === undefined) return "Unavailable";
   const parsed = Date.parse(value);
   if (Number.isNaN(parsed)) return "Unavailable";
-  return formatDateTime(parsed, undefined, timestampFormat);
+  return formatDateTime(parsed, { dateStyle: "medium", timeStyle: "short" }, timestampFormat);
 }
 
 const ROTATE_LABEL = "Rotate this device's key";

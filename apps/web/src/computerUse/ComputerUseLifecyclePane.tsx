@@ -5,6 +5,7 @@ import { AskAnswer } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { StateWord } from "../ui/StatusMark";
 import { computerUseApprovalPrompt, computerUseApproveLabel } from "./computerUseApprovalCopy";
+import { formatClockTime } from "../theme/timestampFormat";
 
 export interface ComputerUseLifecyclePaneProps {
   readonly view: ComputerUseSessionView;
@@ -74,7 +75,7 @@ export function ComputerUseLifecyclePane(props: ComputerUseLifecyclePaneProps) {
           <li key={event.sequence}>
             <span>{event.detail}</span>
             <time dateTime={event.occurredAt}>
-              {new Date(event.occurredAt).toLocaleTimeString()}
+              {formatClockTime(event.occurredAt, { timeStyle: "medium" })}
             </time>
           </li>
         ))}

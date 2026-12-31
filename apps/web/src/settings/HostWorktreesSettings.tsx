@@ -12,6 +12,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { absoluteTimeFormatter, absoluteDay } from "../lib/relativeTime";
 
 export interface HostWorktreesSettingsProps {
   /** Absent where the host lists no worktrees, such as a paired device. */
@@ -81,7 +82,7 @@ function describe(worktree: HostWorktree): string {
     );
   }
   if (worktree.lastActivityAt !== undefined) {
-    facts.push(`last used ${new Date(worktree.lastActivityAt).toLocaleDateString()}`);
+    facts.push(`last used ${absoluteDay(worktree.lastActivityAt)}`);
   }
   return facts.join(" · ");
 }
@@ -257,7 +258,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
             description={
               scan.scannedAt === undefined
                 ? "Not scanned since Octant started."
-                : `Scanned ${new Date(scan.scannedAt).toLocaleString()}${scan.complete ? "" : ", stopped early in a very large home folder"}. ${String(targets.length)} found.`
+                : `Scanned ${absoluteTimeFormatter.format(scan.scannedAt)}${scan.complete ? "" : ", stopped early in a very large home folder"}. ${String(targets.length)} found.`
             }
             focused={props.focusedSetting === "host-worktrees"}
             label="Scan this computer"

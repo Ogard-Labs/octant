@@ -22,6 +22,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const MonacoDiffAdapter = lazy(() =>
   import("../checkout/MonacoDiffAdapter").then((module) => ({ default: module.MonacoDiffAdapter })),
@@ -122,10 +123,7 @@ export function CommitDetail(props: {
             <p>
               {detail.commit.author} ·{" "}
               <time dateTime={detail.commit.authoredAt}>
-                {new Date(detail.commit.authoredAt).toLocaleString(interfaceLocale, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
+                {absoluteTimeFormatter.format(detail.commit.authoredAt)}
               </time>{" "}
               · <code title={props.oid}>{props.oid.slice(0, 10)}</code>
               {detail.commit.parents.length > 1

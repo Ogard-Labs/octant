@@ -27,6 +27,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { StateWord } from "../ui/StatusMark";
 import "./coordinator-playbooks.css";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /** How often a visible panel reads the runs again, so a step that changes shows. */
 const REFRESH_MS = 5_000;
@@ -406,7 +407,7 @@ function WaitingQuestion(props: {
       </p>
       {props.deadline === undefined ? null : (
         <p className="coordinator-playbooks__deadline">
-          Recorded unanswered at {new Date(props.deadline).toLocaleString()}
+          Recorded unanswered at {absoluteTimeFormatter.format(props.deadline)}
         </p>
       )}
       {props.reasonAllowed ? (

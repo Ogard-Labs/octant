@@ -53,7 +53,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRows, PairingRequestRow } from "../remote/DeviceRows";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { relativeTimeLabel, clockTime } from "../lib/relativeTime";
 
 /** What the listener is, under its name wherever the section stands. */
 export const REMOTE_LISTENER_NOTE =
@@ -1213,7 +1213,7 @@ export function RemoteAccess({
                   ),
                 },
                 { label: "Network", value: SOURCE_CLASS_LABELS[mintedCode.sourceClass] },
-                { label: "Expires", value: new Date(mintedCode.expiresAt).toLocaleTimeString() },
+                { label: "Expires", value: clockTime(mintedCode.expiresAt) },
               ]}
             />
             <p className="settings-section-line">
@@ -1240,7 +1240,7 @@ export function RemoteAccess({
                   ),
                 },
                 { label: "Network", value: SOURCE_CLASS_LABELS[ticket.sourceClass] },
-                { label: "Expires", value: new Date(ticket.expiresAt).toLocaleTimeString() },
+                { label: "Expires", value: clockTime(ticket.expiresAt) },
               ]}
             />
           ) : (

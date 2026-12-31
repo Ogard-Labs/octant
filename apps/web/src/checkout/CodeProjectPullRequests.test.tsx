@@ -24,6 +24,7 @@ import {
   PullRequestControlsUnavailableError,
 } from "@octant/client-runtime/checkout-thread-client";
 import { CodeProjectPullRequests, createFirstVisitFetch } from "./CodeProjectPullRequests";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const projectA = "10000000-0000-4000-8000-000000000001";
 const projectB = "10000000-0000-4000-8000-000000000002";
@@ -1552,7 +1553,7 @@ describe("CodeProjectPullRequests", () => {
     );
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     expect(screen.getByText(/Last successful refresh/)).toHaveTextContent(
-      new Date(generatedAt).toLocaleString(),
+      absoluteTimeFormatter.format(generatedAt),
     );
     const copy = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error());
     await user.click(screen.getByRole("button", { name: "Copy command" }));
@@ -1623,7 +1624,7 @@ describe("CodeProjectPullRequests", () => {
     );
     expect(screen.getAllByRole("button", { name: "Copy command" })).toHaveLength(1);
     expect(screen.getByText(/GitHub rate-limited/)).toHaveTextContent(
-      new Date(generatedAt).toLocaleString(),
+      absoluteTimeFormatter.format(generatedAt),
     );
   });
 

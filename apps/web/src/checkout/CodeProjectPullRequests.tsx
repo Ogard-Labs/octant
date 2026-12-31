@@ -95,7 +95,7 @@ import {
   SurfaceToolsFrame,
 } from "../surface/SurfaceHeader";
 import { DiffStat } from "../ui/DiffStat";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { relativeTimeLabel, absoluteTimeFormatter } from "../lib/relativeTime";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
 import { pageGround } from "../theme/pageGround";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -2499,8 +2499,7 @@ function listEmptyCopy(freshness: CodeProjectPullRequestFreshness): string {
 }
 
 function formatUpdatedAt(value: string): string {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
+  return absoluteTimeFormatter.format(value);
 }
 
 import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";

@@ -14,6 +14,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { clockTime } from "../lib/relativeTime";
 
 /**
  * What this computer and the ones linked to it ask of each other: setup offers
@@ -654,8 +655,8 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
                   </span>
                   <p className="setrow-hint">
                     {request.state === "asked"
-                      ? `Nothing starts until you accept. Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
-                      : `${request.guidance ?? ""} Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`}
+                      ? `Nothing starts until you accept. Expires at ${clockTime(request.expiresAt)}.`
+                      : `${request.guidance ?? ""} Expires at ${clockTime(request.expiresAt)}.`}
                   </p>
                   <div className="setrow-control">
                     <div className="row">

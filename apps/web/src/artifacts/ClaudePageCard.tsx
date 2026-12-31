@@ -11,6 +11,7 @@ import { ArtifactField } from "../canvas/ArtifactParts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { absoluteDay } from "../lib/relativeTime";
 
 export interface ClaudePageActions {
   /**
@@ -71,7 +72,7 @@ export function ClaudePageCard(
     entry.threadTitle === undefined
       ? entry.projectName
       : `${entry.threadTitle} · ${entry.projectName}`,
-    new Date(entry.publishedAt).toLocaleDateString(),
+    absoluteDay(entry.publishedAt),
     entry.versionCount > 1 ? `${String(entry.versionCount)} versions` : undefined,
   ].filter((part): part is string => part !== undefined);
   const loadSnapshot = props.onLoadSnapshot;

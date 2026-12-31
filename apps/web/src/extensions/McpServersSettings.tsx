@@ -59,6 +59,7 @@ import {
 } from "./NewThreadOfferSwitch";
 import { ProjectConnectorOverridesList } from "./ProjectConnectorOverrideControl";
 import { providerFit } from "./providerFit";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export interface McpServersSettingsProps {
   readonly client: ExtensionClient;
@@ -95,10 +96,7 @@ function joinNames(names: ReadonlyArray<string>): string {
 }
 
 function checkedAt(value: string): string {
-  return new Date(value).toLocaleString(interfaceLocale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return absoluteTimeFormatter.format(value);
 }
 
 const trust =

@@ -52,6 +52,7 @@ import {
   type DesktopOverview,
   type DesktopPaneState,
 } from "./desktopPaneModel";
+import { clockTime } from "../lib/relativeTime";
 
 /** How often the pane asks for a frame while it is on screen, and while the window is hidden. */
 const FRAME_INTERVAL_MS = 250;
@@ -679,7 +680,7 @@ function dotFor(state: DesktopPaneState): "running" | "busy" | "lost" | "idle" {
 }
 
 function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return clockTime(ms);
 }
 
 /** The toolbar's state in words, with elapsed time and expiry and never a cost. */

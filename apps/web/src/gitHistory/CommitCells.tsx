@@ -1,6 +1,7 @@
 import type { GitHistoryCommit, GitHistoryPage } from "@octant/contracts/git-history";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import { GitBranch } from "../ui/icons";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /**
  * One commit as a line of a list: its subject, the branches and tags on it,
@@ -29,7 +30,7 @@ export function CommitCells(props: {
       <time
         className="git-history__date"
         dateTime={commit.authoredAt}
-        title={new Date(commit.authoredAt).toLocaleString(interfaceLocale)}
+        title={absoluteTimeFormatter.format(commit.authoredAt)}
       >
         {new Date(commit.authoredAt).toLocaleDateString(interfaceLocale, {
           month: "short",

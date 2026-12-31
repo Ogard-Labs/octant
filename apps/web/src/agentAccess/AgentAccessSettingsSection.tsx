@@ -49,6 +49,7 @@ import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
 import { ConnectAnApp } from "./ConnectAnApp";
 import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
 import "./agent-grant-dialog.css";
+import { absoluteTimeFormatter, absoluteDay } from "../lib/relativeTime";
 
 /**
  * A key that has just claimed a connection code waits for the person to
@@ -1014,7 +1015,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
   const lastUse =
     view.lastUsedAt === undefined
       ? "never used"
-      : `last used ${new Date(view.lastUsedAt).toLocaleString()} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
+      : `last used ${absoluteTimeFormatter.format(view.lastUsedAt)} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
   return [
     `${grant.scope.modes.map((mode) => THREAD_SCOPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
     isReadOnlyAgentGrant(grant.scope.tools)
@@ -1029,7 +1030,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
     lastUse,
     `${String(view.threadsStarted)} ${view.threadsStarted === 1 ? "thread" : "threads"} started`,
     `${String(view.turnsToday)} ${view.turnsToday === 1 ? "turn" : "turns"} today`,
-    grant.state === "active" ? `ends ${new Date(grant.expiresAt).toLocaleDateString()}` : undefined,
+    grant.state === "active" ? `ends ${absoluteDay(grant.expiresAt)}` : undefined,
   ]
     .filter((entry) => entry !== undefined)
     .join(" · ");

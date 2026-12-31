@@ -14,6 +14,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { MemberBuildDownloadStatus } from "./MemberBuildDownloadStatus";
 import { SshHostSessionBrowser, type SshSessionBrowser } from "./SshHostSessionBrowser";
+import { clockTime } from "../lib/relativeTime";
 
 const RENEWAL_INTERVAL_MS = 30_000;
 const REFRESH_PROBLEM = "Octant could not refresh the connection status.";
@@ -167,7 +168,7 @@ function detachedStatus(session: SshHostSessionView): string {
     }
     return "Disconnected. Octant is waiting to confirm the temporary copy is idle.";
   }
-  return `Disconnected. The temporary copy can stop after ${new Date(session.idleShutdownAt).toLocaleTimeString()} if it stays idle.`;
+  return `Disconnected. The temporary copy can stop after ${clockTime(session.idleShutdownAt)} if it stays idle.`;
 }
 
 function Connected({

@@ -19,6 +19,7 @@ import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ProjectConnectorOverrideControl } from "./ProjectConnectorOverrideControl";
 import "./thread-connectors-popover.css";
+import { clockTime } from "../lib/relativeTime";
 
 export type ThreadConnectorsClient = Pick<ExtensionClient, "projectPins" | "mcpServerSignIn"> &
   Partial<Pick<ExtensionClient, "threadMcpDiagnostics" | "relayMcpServerSignIn">>;
@@ -58,9 +59,7 @@ const RUNTIME_LABEL: Readonly<Record<ThreadConnectorRuntimeState, string>> = {
 };
 
 function formatTime(iso: string): string {
-  const parsed = Date.parse(iso);
-  if (Number.isNaN(parsed)) return iso;
-  return new Date(parsed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return clockTime(iso);
 }
 
 function connectorDisplayName(packageName: string, serverName: string): string {

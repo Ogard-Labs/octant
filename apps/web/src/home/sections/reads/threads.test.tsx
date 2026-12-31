@@ -16,6 +16,7 @@ import {
   renderSection,
 } from "../HomeSectionsView.test-fixtures";
 import type { HomeReadSources } from "./sources";
+import { absoluteDay } from "../../../lib/relativeTime";
 
 function thread(index: number, overrides: Partial<ThreadNavigationItem> = {}) {
   return {
@@ -659,7 +660,7 @@ describe("Handovers on Home", () => {
       name: /Continue from checkpoint \(\d{1,2}:09( [AP]M)?\)/,
     });
     expect(within(section).getByText(item.title)).toBeVisible();
-    expect(section).toHaveTextContent(new Date(item.takenAt).toLocaleDateString());
+    expect(section).toHaveTextContent(absoluteDay(item.takenAt));
     expect(open).not.toHaveBeenCalled();
     await userEvent.click(button);
     await waitFor(() =>

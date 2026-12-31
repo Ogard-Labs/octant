@@ -23,6 +23,7 @@ import {
 } from "./BrowserCaptureImage";
 import { BrowserProofPanel } from "./BrowserProofPanel";
 import "./browser-captures.css";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /**
  * Captures only appear when the agent takes a screenshot or the person does,
@@ -234,7 +235,7 @@ function BrowserCaptureView(props: {
             ? null
             : `Recording · ${recordingLength(recording.durationMs)} · ${recording.frames} ${recording.frames === 1 ? "frame" : "frames"}${recording.truncated === undefined ? "" : ` · ${RECORDING_TRUNCATION[recording.truncated]}`} · `}
           <span className="oct-meta--mono">{props.capture.url}</span>
-          <span> · {new Date(props.capture.capturedAt).toLocaleString()}</span>
+          <span> · {absoluteTimeFormatter.format(props.capture.capturedAt)}</span>
         </span>
       </figcaption>
     </figure>

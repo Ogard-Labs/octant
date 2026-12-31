@@ -55,6 +55,7 @@ import { DeckBlock } from "./blocks/DeckBlock";
 import { SharedReadingRows } from "./blocks/SheetReadings";
 import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
 import { CanvasLookContext } from "./canvasLookContext";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /**
  * Canvas sharing.
@@ -896,6 +897,5 @@ function AccessLog(props: { readonly overview: CanvasShareOverview }) {
 }
 
 function formatMoment(value: string): string {
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString() : value;
+  return absoluteTimeFormatter.format(value);
 }

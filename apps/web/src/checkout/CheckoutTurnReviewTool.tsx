@@ -24,6 +24,7 @@ import type { CodeReceiptFileRequest } from "./codeReviewNavigation";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { useCodeDiffIgnoreWhitespace } from "./codeDiffWhitespacePreference";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 interface Props {
   readonly client: CheckoutThreadClient;
@@ -243,7 +244,7 @@ function BoundTurnReview(props: Props) {
           <p>
             Viewing capture {display.capture.version} from{" "}
             <time dateTime={display.capture.capturedAt}>
-              {new Date(display.capture.capturedAt).toLocaleString()}
+              {absoluteTimeFormatter.format(display.capture.capturedAt)}
             </time>
             . Other writers may be included; later edits may be uncaptured.
           </p>

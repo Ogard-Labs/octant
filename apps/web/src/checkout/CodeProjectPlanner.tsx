@@ -15,6 +15,7 @@ import {
   usePlannerState,
   type PlannerState,
 } from "./plannerProposalReview";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const BOARD_SURVEY_RULE =
   "Choose one thread to survey this Project's board. Its workers need your approval even when you choose Start without asking.";
@@ -225,7 +226,7 @@ export function CodeProjectPlannerSection({
                         : "Awaiting your decision"}{" "}
                 ·{" "}
                 <time dateTime={entry.proposal.proposedAt}>
-                  {new Date(entry.proposal.proposedAt).toLocaleString()}
+                  {absoluteTimeFormatter.format(entry.proposal.proposedAt)}
                 </time>
               </p>
               <p className="code-project-planner__intent">{entry.proposal.intent}</p>

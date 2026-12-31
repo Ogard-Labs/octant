@@ -9,6 +9,7 @@ import { parseUnifiedDiff } from "../checkout/unifiedDiff";
 import { useDiffDisplay } from "../checkout/diffDisplayMask";
 import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { OctantButton } from "../ui/base/OctantButton";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export interface AgentResultReviewRequest {
   readonly packet: AgentRunResultPacket;
@@ -102,7 +103,7 @@ export function SavedAgentReview(props: {
                   <p>
                     Captured:{" "}
                     <time dateTime={snapshot.capturedAt}>
-                      {new Date(snapshot.capturedAt).toLocaleString()}
+                      {absoluteTimeFormatter.format(snapshot.capturedAt)}
                     </time>
                   </p>
                   <p>

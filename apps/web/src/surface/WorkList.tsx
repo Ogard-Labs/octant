@@ -3,7 +3,7 @@ import type { PullRequestStateKind } from "../checkout/pullRequestState";
 import type { IconComponent } from "../ui/icons";
 import { memo, type ReactNode } from "react";
 import { ArrowUpDown, ChevronDown } from "../ui/icons";
-import { compactRelativeTimeLabel } from "../lib/relativeTime";
+import { compactRelativeTimeLabel, absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import {
   OctantMenuCheckboxItem,
@@ -75,8 +75,7 @@ export interface WorkListRowProps {
 }
 
 function formatAt(value: string): string {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
+  return absoluteTimeFormatter.format(value);
 }
 
 /**
