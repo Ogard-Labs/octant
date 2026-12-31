@@ -1542,6 +1542,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         void openSettings({ section: "voice", setting: "custom-image-sources" })
                       }
                       onOpenConnectorSettings={() => void openSettings({ section: "connectors" })}
+                      onOpenPublicLinkSettings={() =>
+                        void openSettings({ section: "remote-access", setting: "public-links" })
+                      }
                       onOpenSettings={() => void openSettings()}
                       onOpenOrchestrationSettings={openModelRouting}
                     />

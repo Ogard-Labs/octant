@@ -40,6 +40,18 @@
   overflow-wrap: anywhere;
 }
 
+/* A place a note names and leads to: a link in the sentence, so the button's own
+   box and size stand down. */
+.artifact-panel__link {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
 /* What happened, said where the panel's facts stand. A refusal is in ink. */
 .artifact-panel__status {
   display: flex;

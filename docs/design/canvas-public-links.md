@@ -37,6 +37,8 @@ moved the reference app into this repository for one-command deploys. On
   can be tried on one computer.
 - While the switch is off, or no address is set, the Public link destination is
   not offered, no request reaches any service, and nothing is prepared for it.
+  Where the destination would stand, one line says that public links are off and
+  names their place in Settings, as a link where that window can open it.
   Turning the switch on sends nothing either: the first request is the person's
   first publish.
 - Turning the switch off does not delete links that exist. They live at the

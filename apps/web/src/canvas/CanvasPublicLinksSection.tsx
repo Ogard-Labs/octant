@@ -11,6 +11,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { ArtifactLine } from "./ArtifactParts";
 import { publicLinkEnds } from "./publicLinkEnds";
+import { PublicLinksOff } from "./PublicLinksOff";
 
 export interface CanvasPublicLinksSectionProps {
   readonly canvasId: CanvasId;
@@ -24,6 +25,8 @@ export interface CanvasPublicLinksSectionProps {
   readonly onUpdate?: (url: string) => void;
   /** Opens the export dialog on the Public link destination to make a link. */
   readonly onCreate?: () => void;
+  /** Opens Settings where public links are turned on. */
+  readonly onOpenSettings?: (() => void) | undefined;
   /** Changes when the list should be read again, such as after an export. */
   readonly revision?: number;
   /** Writes text to the clipboard; defaults to the browser's. */
@@ -133,12 +136,16 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
       </p>
     );
   }
+  const off = (
+    <PublicLinksOff
+      mayTurnOn={props.onRevoke !== undefined || props.onUpdate !== undefined}
+      onOpenSettings={props.onOpenSettings}
+    />
+  );
   if (!list.enabled && list.shares.length === 0) {
     return (
       <p className="artifact-panel__note" data-testid="canvas-public-links-off">
-        {props.onRevoke === undefined && props.onUpdate === undefined
-          ? "Public links are off on this computer."
-          : "Public links are off. Turn them on in Settings › Computers & devices › Public links."}
+        {off}
       </p>
     );
   }
@@ -149,11 +156,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
       data-testid="canvas-public-links"
     >
       <ArtifactLine
-        detail={
-          list.enabled
-            ? "Anybody with a public link can open it in a browser."
-            : "Public links are off on this computer."
-        }
+        detail={list.enabled ? "Anybody with a public link can open it in a browser." : off}
         title="Public links"
       >
         {!list.enabled || props.onCreate === undefined ? null : (

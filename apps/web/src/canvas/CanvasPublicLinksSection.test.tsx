@@ -303,6 +303,25 @@ describe("CanvasPublicLinksSection", () => {
     expect(screen.getByTestId(`canvas-public-link-${shareId}`)).toHaveTextContent("may still open");
   });
 
+  it("leads to the setting that turns public links on, also while old links stand", async () => {
+    const onOpenSettings = vi.fn();
+    render(
+      <CanvasPublicLinksSection
+        canvasId={canvasId}
+        headSequence={1}
+        onList={vi.fn(async () => list([record()], false))}
+        onOpenSettings={onOpenSettings}
+        onRevoke={vi.fn()}
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Settings › Computers & devices › Public links",
+      }),
+    );
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+  });
+
   it("points to Settings when public links are off and none exist", async () => {
     render(
       <CanvasPublicLinksSection
