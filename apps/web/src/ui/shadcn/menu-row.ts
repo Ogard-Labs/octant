@@ -20,7 +20,7 @@
  * 2026-11-16).
  */
 export const menuRow =
-  "relative flex min-h-(--oct-menu-row-h) has-[.oct-menu-detail]:min-h-(--oct-menu-row-two-h) cursor-default items-center gap-(--oct-menu-row-gap) rounded-md px-(--oct-menu-row-inset) py-1 oct-menu-option outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-(--oct-disabled-opacity) data-highlighted:bg-accent data-highlighted:text-accent-foreground active:bg-(--octant-float-pressed) [&>svg]:shrink-0 [&>svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) data-destructive:text-destructive data-destructive:data-highlighted:text-destructive data-destructive:[&_svg]:text-destructive";
+  "relative flex min-h-(--oct-menu-row-h) has-[.oct-menu-detail]:min-h-(--oct-menu-row-two-h) cursor-default items-center gap-(--oct-menu-row-gap) rounded-(--oct-radius-md) px-(--oct-menu-row-inset) py-1 oct-menu-option outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-(--oct-disabled-opacity) data-highlighted:bg-accent data-highlighted:text-accent-foreground active:bg-(--octant-float-pressed) [&>svg]:shrink-0 [&>svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) data-destructive:text-destructive data-destructive:data-highlighted:text-destructive data-destructive:[&_svg]:text-destructive";
 
 /** The 16px box an icon stands in, so labels without one can reserve it. */
 export const menuIconColumn =
@@ -30,8 +30,8 @@ export const menuIconColumn =
 export const menuGroupLabel =
   "oct-nav-group flex h-(--oct-space-6) items-center px-(--oct-menu-row-inset)";
 
-/** One hairline from edge to edge: it parts the panel, not only its rows. */
-export const menuSeparator = "-mx-(--oct-menu-inset) my-1 h-px bg-border";
+/** Mostly room, with a faint line on the rows' own inset: it parts two groups and never cuts the panel. */
+export const menuSeparator = "mx-(--oct-menu-row-inset) my-1 h-px bg-(--octant-float-rule)";
 
 /*
  * A list of two-line choice cards: each row leads with an optional semantic

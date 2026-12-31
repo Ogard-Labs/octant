@@ -224,8 +224,10 @@ them, so each stays narrower than 44px and never answers for its neighbour.
 
 **Radius** ([Radii](../../DESIGN.md#radii)). `--oct-radius-sm` (6px) is a control,
 a row or a chip. `--oct-radius-md` (8px) is a container: a group, a well, a
-message. `--oct-radius-lg` (10px) is what floats, the message box and a card.
-`--oct-radius-xl` (12px) is a dialog. `--oct-radius-inset` (6px) is an object
+message. `--oct-radius-lg` (12px) is what floats, and a card.
+`--oct-radius-xl` (14px) is a dialog, a sheet and what stands at a thread's foot.
+A menu's rows stand 4px inside its edge and take the 8px corner, so the two are
+concentric. `--oct-radius-inset` (6px) is an object
 resting inside a container. `--oct-radius-pill` is only for what is inherently
 round, never a control. A part inside a control takes the control radius less the
 padding between them, never below 2px. A radius is a token, `0`, `50%`, or the 1
@@ -281,30 +283,49 @@ ordinary card, a board card and the selected thread use `--octant-depth-sheen` a
 `none`. The window's frame, control fills, overlay separation, composer and
 decision card paint are independent of this setting.
 
-| Level      | What it is                                                   | Tokens                                                                                 |
-| ---------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| 0 Ground   | The sidebar's ground                                         | `--octant-sidebar-opaque`, no shadow                                                   |
-| 1 Pane     | The page's ground beside it; its panes share edges           | `--octant-workspace`, one line between two panes, no corner and no shadow              |
-| 2 Card     | An ordinary in-page card, one object acted on as a whole     | `--octant-card-surface`, hairline, and the chosen depth, none by default               |
-| 3 Control  | A filled button, a chip, a segmented thumb                   | `--octant-control`: a flat fill                                                        |
-| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search | `--octant-well` or the field fill, one hairline at most                                |
-| 4 Floating | A menu, popover, hover card, toast, dialog, sheet            | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop` |
+| Level      | What it is                                                   | Tokens                                                                                          |
+| ---------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| 0 Ground   | The sidebar's ground                                         | `--octant-sidebar-opaque`, no shadow                                                            |
+| 1 Pane     | The page's ground beside it; its panes share edges           | `--octant-workspace`, one line between two panes, no corner and no shadow                       |
+| 2 Card     | An ordinary in-page card, one object acted on as a whole     | `--octant-card-surface`, hairline, and the chosen depth, none by default                        |
+| 3 Control  | A filled button, a chip, a segmented thumb                   | `--octant-control`: a flat fill                                                                 |
+| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search | `--octant-well` or the field fill, one hairline at most                                         |
+| 4 Floating | A menu, popover, hover card, toast, dialog, sheet            | `--octant-float-glass` over `--octant-float-blur`, `--octant-glass-edge`, `--octant-shadow-pop` |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
   as names so a recipe reads what a surface is.
 - **Popups follow the workspace.** The theme derives the opaque base for menus,
   pickers, dialogs and sheets (`--octant-float`) from the page's colour. An
-  explicit floating override wins in its mode. What sits on a floating surface
-  steps up from it (`--octant-float-control`, `-hover`, `-pressed`, `-line`).
-- **Menus are glass, in the desktop app and in a browser.** `--octant-float-glass`
-  is the float's own colour, 84 % in dark and 86 % in light, over
-  `--octant-float-blur`, which blurs the page past reading and evens its light:
-  dimmed behind dark glass, lifted behind light. Dialogs and the Settings page
-  stay opaque. A float takes a backdrop filter only through `--octant-float-blur`
-  (`bun run ui:check`). A reduced-transparency or increased-contrast preference,
-  and a browser that draws no backdrop filter, put the opaque `--octant-float`
-  back.
+  explicit floating override wins in its mode. What sits on a floating surface is
+  a wash of the ink over it (`--octant-float-control`, `-hover`, `-pressed`,
+  `-line`).
+- **What floats, and a thread's foot, is polished glass** (maintainer request,
+  2026-12-31: few borders, and the background shining through). About half is
+  fill (`--octant-float-glass`, and `--octant-foot-glass` for the message box and
+  what stands over it) and half is what lies behind it, out of focus
+  (`--octant-float-blur`, `--octant-foot-blur`). A dialog and a sheet stand on a
+  dimmed window and take a fuller fill (`--octant-modal-glass`). One edge of light
+  is drawn inside the shape (`--octant-glass-edge`), and one soft drop stands it
+  off the page.
+- **The blur sets a brightest and a darkest tone.** Its last two steps cut what is
+  behind a dark glass off at white and then bring all of it down, and do the same
+  from the other end behind a light one. A dark landscape comes through as it is,
+  and a white photo is no brighter than the glass can carry. On a float the quiet
+  inks lean towards the words (`--octant-float-meta`, `-danger`, `-warning`,
+  `-success`, `-hint`). `floatContrastContract.test.ts` holds all of them at 4.5:1
+  over a white and a black page in every preset, on a lit row too.
+- **Few lines inside.** Room parts two groups, or `--octant-float-rule`, a line
+  just seen. The bar a panel ends in is a shade of its own (`--octant-panel-foot`)
+  with no line over it; increased contrast and forced colours draw one there
+  (`--octant-panel-foot-line`).
+- **Where glass gives way.** A float opened from a float is opaque and a step
+  lighter, since a glass on a glass would blur the same page twice. Under a window
+  that is glass itself the fills are fuller, because no filter in the page reaches
+  the desktop, and a sheet is solid. A float takes a backdrop filter only through
+  `--octant-float-blur` (`bun run ui:check`). A reduced-transparency or
+  increased-contrast preference, and a browser that draws no backdrop filter, put
+  the opaque `--octant-float` and a real edge back.
 - **Here and pointed-at are two states.** The row being shown is a flat fill, and
   the row under the pointer a lighter wash.
 - Forced colours drops every shadow, so a popup, card or chip takes a 1px
@@ -370,8 +391,8 @@ Source: [Motion](../../DESIGN.md#motion), [Type](../../DESIGN.md#type),
 - **Respect reduced motion and reduced transparency.** Under
   `prefers-reduced-motion`, or Octant's own Reduce motion setting, transitions (the
   spring included) and animations stop without removing state; a running indicator
-  keeps a shape that reads as busy. Under `prefers-reduced-transparency` frosted
-  panels go solid.
+  keeps a shape that reads as busy. Under `prefers-reduced-transparency` every
+  glass goes solid.
 - **Platform face at the plain weights,** with grayscale smoothing on a dense
   display and the system's own strokes on a standard one,
   `text-rendering: optimizeLegibility`, `font-optical-sizing: auto` and no
@@ -384,16 +405,16 @@ Source: [Motion](../../DESIGN.md#motion), [Type](../../DESIGN.md#type),
 or shadow of its own; a few tints are mixed from exported colour tokens. A test
 refuses a raw colour or a token the export does not define. Add `class="oct-root"` to the page and use:
 
-| Recipe      | Classes                                                                                               | Built from                                                                                                 |
-| ----------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                                   |
-| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                                     |
-| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                                         |
-| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                                       |
-| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                                         |
-| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--oct-hairline`, `--octant-shadow-pop`, `--oct-menu-row-h` |
-| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h`           |
-| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                             |
+| Recipe      | Classes                                                                                               | Built from                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                                        |
+| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                                          |
+| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                                              |
+| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                                            |
+| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                                              |
+| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--octant-glass-edge`, `--octant-shadow-pop`, `--oct-menu-row-h` |
+| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h`                |
+| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                                  |
 
 The button, in full, as the template for the others:
 
@@ -430,10 +451,9 @@ after a token change.
 
 ## Known limits
 
-- The recipes trail the app in four places, and the app is right. `--primary`
+- The recipes trail the app in three places, and the app is right. `--primary`
   still draws the strong ink where the app fills the primary button with the
-  accent. The controls still ease their colour on hover. The menu has the
-  container's corner and not the floating one. The pane layout still draws the
+  accent. The controls still ease their colour on hover. The pane layout still draws the
   stage as a sheet with a corner and an outline, where the app's panes are square
   and share edges.
 - The export carries each token's default value. The app overrides some of them

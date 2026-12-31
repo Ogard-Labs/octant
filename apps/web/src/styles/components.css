@@ -177,19 +177,27 @@ html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
   /* The soft line is mixed for the page: on a dark float it was one step from
      the fill, so the palette's footer had no line to see. */
   --oct-border-soft: var(--octant-float-line);
-  /* Muted read 3.6:1 on a dark float: meta takes the secondary ink. */
+  /* The page's quiet and status inks fall under 4.5:1 on a lit row over a
+     bright picture, so every name they go by is the float's own here. */
+  --octant-text-secondary: var(--octant-float-meta);
   --octant-text-muted: var(--octant-float-meta);
+  --oct-fg-2: var(--octant-float-meta);
+  --oct-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);
+  --octant-danger-text: var(--octant-float-danger);
+  --oct-danger-fg: var(--octant-float-danger);
+  --destructive: var(--octant-float-danger);
+  --octant-warning-text: var(--octant-float-warning);
+  --octant-success-text: var(--octant-float-success);
+  --oct-success-fg: var(--octant-float-success);
+  --oct-field-hint: var(--octant-float-hint);
 }
 
-/* Level 4, floating: frosted over the page content behind it (a blur and a
-   saturation lift), the in-page card's one hairline outline (drawn inside the
-   edge, so it follows the corner and no border or shadow ring doubles it), and
-   one drop that stands it off the page. A white ring and a lit top line made a
-   menu read as a different material from the cards (2026-12-09). The frost is
-   for content behind the window's own page; it is not asked to blur the
-   desktop. */
+/* Level 4, floating: polished glass over whatever is behind it, one edge of
+   light drawn inside the shape, so it follows the corner, and one soft drop
+   that stands it off the page (styles.css has the material). The frost is for
+   content behind the window's own page; it is not asked to blur the desktop. */
 .octant-dialog__popup,
 .octant-sheet__popup,
 .workspace-disclosure,
@@ -201,6 +209,9 @@ html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
 [data-slot="select-content"],
 [data-slot="combobox-content"],
 .octant-preview-card,
+.octant-tooltip--card,
+.workspace-drag-preview,
+.computer-use-activity,
 .guided-tour__card,
 .thread-info__panel,
 .floating-environment--card,
@@ -211,18 +222,17 @@ html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
   background: var(--octant-float-glass);
   background-image: var(--octant-depth-sheen);
   border: 0;
-  /* A float's corner is the large token (a menu's rows sit 8px inside it, so
-     the row's 8px corner is concentric); a dialog and a sheet take one more. */
+  /* A menu's rows stand 4px inside this corner and take the medium one, so the
+     two are concentric; a dialog and a sheet take one step more. */
   border-radius: var(--oct-radius-lg);
   box-shadow: var(--octant-shadow-pop);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
   backdrop-filter: var(--octant-float-blur);
 }
 
 /* The same glass on a part that stays where it is, over a picture: Zen's
-   windows, bars and sheets. Its line is the strong one, since the card's is lost
-   on a picture's middle tones, and weighs nothing, so the keyboard's edge wins
+   windows, bars and sheets. Its edge weighs nothing, so the keyboard's edge wins
    on a window that takes the focus. Its quiet ink is the secondary one, which
    reads over any picture. */
 .octant-glass {
@@ -234,7 +244,7 @@ html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
   backdrop-filter: var(--octant-float-blur);
 }
 :where(.octant-glass) {
-  outline: 1px solid var(--oct-hairline-strong);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
 }
 
@@ -246,15 +256,20 @@ html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
   border-radius: var(--oct-radius-xl);
 }
 
-/* Modal dialogs stand cleanly off the dimmed window with a crisp hairline
-   edge and deeper grounding drop shadow. */
-.octant-dialog__popup {
-  --octant-dialog-edge: var(--oct-hairline-strong);
-  box-shadow: var(--octant-shadow-dialog);
-  outline-color: var(--octant-dialog-edge);
-}
+/* A dialog's one drop is deeper: it stands over the dimmed window. */
+.octant-dialog__popup,
 .octant-sheet__popup {
-  --octant-dialog-edge: var(--oct-hairline);
+  --octant-dialog-edge: var(--octant-glass-edge);
+  --octant-float-glass: var(--octant-modal-glass);
+}
+/* Settings' sheet is solid while the window itself is glass: the apps behind the
+   window are sharp, no blur of the page reaches them, and another app's lines
+   stayed readable through its rows even at 96%. */
+html[data-octant-host-vibrancy="active"] .octant-sheet__popup {
+  --octant-modal-glass: var(--octant-float);
+}
+.octant-dialog__popup {
+  box-shadow: var(--octant-shadow-dialog);
 }
 .octant-dialog__popup p {
   text-wrap: wrap;
@@ -274,6 +289,9 @@ html[data-octant-reduced-transparency="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
     .octant-glass,
     .thread-info__panel,
@@ -296,6 +314,9 @@ html[data-octant-increased-contrast="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
     .octant-glass,
     .thread-info__panel,
@@ -311,29 +332,20 @@ html[data-octant-increased-contrast="true"]
 
 /* A float opened from inside another float (a tooltip over a picker, a select
    in a dialog, a submenu) stands in front of it: the lighter fill, always
-   opaque, and the strong hairline. Its controls step up from that fill. A
-   typeahead is opaque for another reason: the composer it hangs from already
-   has a backdrop filter, so its own blur sees nothing and the transcript's
-   words read through the command names. */
+   opaque, since a glass on a glass would blur the same page twice, and a real
+   edge. */
 [data-over-float][data-over-float] {
   --octant-float: var(--octant-float-over);
   --octant-float-glass: var(--octant-float-over);
   --octant-float-blur: none;
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--oct-wash-ink));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--oct-wash-ink));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--oct-wash-ink));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--oct-wash-ink));
   border-color: var(--oct-hairline-strong);
   outline-color: var(--oct-hairline-strong);
 }
 
-.folderless-composer__command-typeahead,
-.thread-mention__typeahead {
-  --octant-float-glass: var(--octant-float);
-  --octant-float-blur: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
+  html:root {
+    --octant-glass-edge: var(--oct-hairline-strong);
+  }
   :is(
     .octant-dialog__popup,
     .octant-sheet__popup,
@@ -346,6 +358,9 @@ html[data-octant-increased-contrast="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
     .octant-glass,
     .thread-info__panel,
@@ -536,6 +551,9 @@ html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus {
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
     .octant-glass,
     .thread-info__panel,
@@ -593,6 +611,9 @@ html[data-octant-increased-contrast="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
     .octant-glass,
     .thread-info__panel,
@@ -713,11 +734,10 @@ html[data-octant-increased-contrast="true"]
    rule does not ask for the Mac window's mark: that mark is absent in full
    screen, on Windows and Linux and in a browser, where a sheet is a sheet
    all the same. A dialog keeps the mark, as before. The sheet's scrim is its
-   own, lighter than a dialog's. Words never show THROUGH the sheet:
-   it is solid (rule below). Only paint changes: the content stays in place
+   own, lighter than a dialog's. Only paint changes: the content stays in place
    and inert, keeps its focus target and returns exactly as it was, and a
-   screen reader loses nothing. A menu or popover is not modal and keeps the
-   dense float; reduced transparency and increased contrast keep the opaque
+   screen reader loses nothing. A menu or popover is not modal and leaves the
+   window as it is; reduced transparency and increased contrast keep the opaque
    float and need neither.
    Navigator's panel is a sheet of its own, and what is softened is what it
    holds: its fill and its outline stay, as the stage's do, where a blur on the
@@ -783,105 +803,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     ) {
     transition: opacity var(--oct-motion-fast) var(--oct-ease-motion);
   }
-}
-
-html[data-octant-native-host="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: color-mix(in srgb, var(--octant-float) 66%, transparent);
-}
-
-html[data-octant-native-host="true"][data-octant-theme-mode="light"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: color-mix(in srgb, var(--octant-float) 78%, transparent);
-}
-
-/* Where a ground is drawn behind the window (a picture, pixels, flowing colour), a
-   modal surface keeps it out of its text: at 66% the pixel ground's ridges ran
-   across Settings' rows and swatches. The glass coat alone, with no ground
-   drawn, stays at the normal alpha above. */
-html[data-octant-native-host="true"][data-octant-app-backdrop="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: color-mix(in srgb, var(--octant-float) 96%, transparent);
-}
-
-/* A sheet is solid in the desktop app. Under Glass the window lets
-   the apps behind it through, and no blur in the page can reach them: at 80%
-   over a 28px backdrop blur, and again at 96%, another app's text stayed
-   readable through a sheet's rows. The doubled class wins over the modal rules
-   above whatever their order, and the second form repeats the backdrop mark so
-   it wins over the backdrop-modal rule too. The window is as transparent in
-   macOS full screen, so the rule follows the desktop window's mark, not the
-   titlebar inset's. */
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-sheet__popup.octant-sheet__popup,
-html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-sheet__popup.octant-sheet__popup {
-  background: var(--octant-float);
-  backdrop-filter: none;
-}
-
-/* Modal dialogs stay solid elevated floats in desktop windows as well so
-   background headings, sidebar rows, or backdrops never bleed through modal
-   text. The tour's card stands on the same ground: at 96% the page behind it
-   showed through its picture. */
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-dialog__popup.octant-dialog__popup,
-html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-dialog__popup.octant-dialog__popup,
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .guided-tour__card {
-  background: var(--octant-float);
-  backdrop-filter: none;
-}
-
-/* A dialog opened over a sheet is solid too. The window behind a dialog is
-   blurred past reading, which is what lets a dialog be 66% of its fill; the
-   sheet is not one of those layers, so its rows and headings stood sharp
-   behind the dialog and read through every line of it (2026-11-30). */
-html[data-octant-native-host="true"][data-octant-sheet-open="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-dialog__popup.octant-dialog__popup {
-  background: var(--octant-float);
-  backdrop-filter: none;
-}
-
-/* Outside the desktop window (paired browser / local CLI browser), dialogs do
-   not blur the shell behind them, and a 66% translucent sheet or modal lets
-   sharp workspace headings bleed directly through Settings, Welcome, and
-   Command Palette. Paint browser sheets and dialogs as solid floats. */
-html:not([data-octant-desktop-window="true"]):not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: var(--octant-float);
-  backdrop-filter: none;
 }
 
 /* A popup grows out of the point it is anchored to; a dialog has no anchor
@@ -1059,7 +980,7 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-fg);
   background: transparent;
   border: 0;
-  border-radius: var(--oct-radius-sm);
+  border-radius: var(--oct-radius-md);
   font: inherit;
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
@@ -1162,20 +1083,15 @@ html[data-octant-reduced-motion="true"]
   pointer-events: none;
 }
 
-/* The native activity overlay may keep translucency because it floats above
-   the workspace instead of behaving like an application menu or form. Its
-   edge is a float's: the card's one hairline outline inside the edge (it is
-   painted over the picture, so it follows the corner there too) and the drop.
-   A lit top line and a white border made it read as the glass the floats had
-   dropped (2026-12-09). */
+/* The activity overlay over the workspace is a float as the others are. */
 .thread-activity-pip__card,
 .thread-activity-pip__collapsed-controls {
-  background: var(--octant-glass-bg);
+  background: var(--octant-float-glass);
   border: 0;
   box-shadow: var(--octant-shadow-pop);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
-  backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
+  backdrop-filter: var(--octant-float-blur);
 }
 
 /* ── Accessibility and capability fallbacks ────────────────────────── */
@@ -1205,11 +1121,29 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 
 /* No backdrop-filter support: keep surfaces readable with an opaque fill. */
 @supports not (backdrop-filter: blur(1px)) {
-  .thread-activity-pip__card,
-  .thread-activity-pip__collapsed-controls {
-    background: var(--octant-floating);
-  }
-  .octant-glass {
+  :is(
+    .octant-dialog__popup,
+    .octant-sheet__popup,
+    .workspace-disclosure,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
+    .guided-tour__card,
+    .octant-glass,
+    .thread-info__panel,
+    .floating-environment--card,
+    .folderless-composer__command-typeahead,
+    .thread-mention__typeahead,
+    .thread-activity-pip__card,
+    .thread-activity-pip__collapsed-controls,
+    .toast
+  ) {
     background: var(--octant-float);
   }
 }

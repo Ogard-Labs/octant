@@ -751,17 +751,19 @@ describe("WindowChrome", () => {
 
   it("gives every popup one lit edge and the floating fill", () => {
     // The overlay shadow carries the popup's whole edge in both themes: one
-    // hairline outside it and one soft drop. A popup that also set a border
-    // showed two edges, and the strong border made a menu's heavier than a
-    // dialog's.
+    // breath of light and one soft drop, each a value of its own per theme. A
+    // popup that also set a border showed two edges, and the strong border made
+    // a menu's heavier than a dialog's.
     const overlays = [...styles.matchAll(/--octant-shadow-overlay:\s*([^;]+);/g)].map(
       (match) => match[1] ?? "",
     );
-    expect(overlays.length).toBeGreaterThanOrEqual(2);
-    for (const overlay of overlays) {
-      expect(overlay).not.toContain("inset");
-      expect(overlay).toMatch(/^0 0 0 1px rgb\(/);
-      expect(overlay).not.toContain("--octant-border-strong");
+    expect(overlays).toEqual(["0 0 0 1px var(--octant-glass-edge), var(--octant-shadow-pop)"]);
+    for (const token of ["glass-edge", "shadow-pop"]) {
+      const values = [...styles.matchAll(new RegExp(`--octant-${token}:\\s*([^;]+);`, "g"))].map(
+        (match) => match[1] ?? "",
+      );
+      expect(values.filter((value) => value.includes("rgb(")).length, token).toBe(2);
+      for (const value of values) expect(value, token).not.toContain("inset");
     }
     // What Settings says when it cannot load is on its own ground and in its
     // own box: the page colour at the window's height ran past the stage.

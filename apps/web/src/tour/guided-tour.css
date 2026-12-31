@@ -73,7 +73,7 @@
   gap: var(--oct-space-1);
   margin: 0 1px 1px;
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) calc(var(--oct-space-4) - 1px);
-  border-block-start: 1px solid var(--oct-hairline);
+  border-block-start: 1px solid var(--octant-panel-foot-line);
   border-radius: 0 0 calc(var(--oct-radius-lg) - 1px) calc(var(--oct-radius-lg) - 1px);
   background: var(--octant-panel-foot);
 }

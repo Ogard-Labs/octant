@@ -270,14 +270,15 @@
      crisp corners. A control's outline (a button, a field, a tab, a menu row, a
      chip, a track that groups controls) is the small token; a panel that lies in
      the page (a card, a list) the medium one; what floats (a menu, a popover)
-     the large one: its rows stand in by 4px, so the two corners are concentric.
+     the large one: its rows stand in by 4px and take the medium one, so the two
+     corners are concentric.
      The message box, what is docked on it and a dialog take the extra-large
      one. A part inside a control takes the small radius less the padding
      between them, never below 2px. */
   --oct-radius-sm: 6px;
   --oct-radius-md: 8px;
-  --oct-radius-lg: 10px;
-  --oct-radius-xl: 12px;
+  --oct-radius-lg: 12px;
+  --oct-radius-xl: 14px;
   /* The soft shadow a floating object casts, as the side panel's sheet and
      Design Studio's bars do. Ink at 7% on light, black at 30% on dark. */
   --oct-shadow-float: 0 6px 24px -10px rgb(0 0 0 / 30%);
@@ -2454,14 +2455,14 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   max-width: min(280px, calc(100vw - 24px));
   padding: var(--oct-space-1) var(--oct-space-2);
   /* The theme's own float, not the ink inverted: a white chip on a dark
-     window read as a browser tooltip, not part of the app. */
-  border: 1px solid var(--oct-border);
+     window read as a browser tooltip, not part of the app. It stays opaque:
+     one word is too small to be read through anything. */
   border-radius: var(--oct-radius-sm);
   background: var(--octant-float);
   color: var(--oct-fg);
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--octant-scrim) 20%, transparent),
-    0 8px 20px -10px color-mix(in srgb, var(--octant-scrim) 40%, transparent);
+  box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--octant-glass-edge);
+  outline-offset: -1px;
   font-size: var(--oct-text-xs);
   line-height: 1.4;
 }
@@ -2488,15 +2489,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   font-size: var(--oct-text-xs);
   line-height: 1.4;
 }
-/* Structured content gets the wider, roomier raised card. */
+/* Structured content gets the wider, roomier card, on the floats' glass
+   (components.css). */
 .octant-tooltip--card {
   max-width: min(320px, calc(100vw - 24px));
   padding: var(--oct-space-3);
-  border-color: var(--oct-border);
-  background: var(--oct-surface);
-  color: var(--oct-fg);
-  border-radius: var(--oct-radius-lg);
-  box-shadow: var(--oct-elev-overlay, var(--oct-elev-raised));
 }
 
 /* The preview card is the tooltip card's interactive sibling: the same raised
@@ -2510,15 +2507,9 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .octant-preview-card {
   max-width: min(320px, calc(100vw - 24px));
   padding: var(--oct-space-3);
-  /* No border of its own: the overlay shadow already carries the hairline, and
-     the two together drew a double ring. */
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-float);
   color: var(--oct-fg);
-  box-shadow: var(--octant-shadow-overlay);
   font-size: var(--oct-text-detail);
   line-height: 1.4;
-  outline: none;
 }
 
 /* ─── modal ───────────────────────────────────────────────────────────
@@ -2663,10 +2654,9 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   max-width: calc(100vw - 2 * var(--oct-rail-w));
   pointer-events: none;
 }
-/* components.css draws the float; over a thread's text it is opaque. As wide
+/* components.css draws the float. As wide
    as its words, up to the stack's: a two-word notice filled 420px. */
 .toast {
-  --octant-float-glass: var(--octant-float);
   pointer-events: auto;
   justify-self: center;
   display: flex;
@@ -5336,7 +5326,6 @@ html[data-octant-reduced-motion="true"]
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   clip-path: inset(-48px -48px 1px);
-  outline-color: var(--oct-hairline-strong);
 }
 .thread-composer__surface[data-typeahead-side="bottom"]
   > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead) {
@@ -5348,8 +5337,8 @@ html[data-octant-reduced-motion="true"]
   border-bottom-right-radius: var(--oct-radius-xl);
   clip-path: inset(1px -48px -48px);
 }
-/* The surface's blur makes it a layer of its own, so the typeahead's z-index
-   counts only inside it; what stands under the box comes later and painted
+/* The box is a layer of its own, so the typeahead's z-index counts only inside
+   it; what stands under the box comes later and painted
    through a typeahead opened below. Raised, the open box covers it. */
 .thread-composer__surface:has(
   > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead)
@@ -5408,8 +5397,9 @@ html[data-octant-reduced-motion="true"]
 .composer-frame--held {
   display: contents;
 }
-/* One glass at a thread's foot: the message box and the drawer over it. What scrolls or is drawn behind it comes through as colour
-   and never as words (`--octant-foot-blur`). It starts opaque, so an engine
+/* One glass at a thread's foot: the message box and the drawer over it. What
+   scrolls or is drawn behind it comes through as colour and never as words
+   (`--octant-foot-blur`). It starts opaque, so an engine
    without backdrop filters keeps a readable field, and stays opaque under
    reduced transparency, increased contrast and forced colours. Meta on it is
    the secondary ink, the quietest that reads over any picture. What a start
@@ -5439,7 +5429,7 @@ html[data-octant-reduced-motion="true"]
   border: 0;
   border-radius: var(--oct-radius-xl);
   box-shadow: var(--octant-shadow-card-float);
-  outline: 1px solid var(--oct-hairline-strong);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
 }
 /* The drawer: what a thread holds over its message box is one panel that comes
@@ -5476,14 +5466,16 @@ html[data-octant-reduced-motion="true"]
 }
 /* A list one of its rows opens is more of the same drawer: as wide, in the same
    glass, and joined to the row that opened it, on which it casts nothing. The
-   glass reaches it through the floats' own two values. */
+   glass reaches it through the floats' own two values, and a typeahead, which
+   comes out from behind the box, takes it the same way. */
+.folderless-composer__command-typeahead,
+.thread-mention__typeahead,
 .foot-list[data-slot="popover-content"] {
-  --octant-float-glass: color-mix(
-    in srgb,
-    var(--oct-composer-tint) var(--octant-foot-glass, 100%),
-    transparent
-  );
-  --octant-float-blur: var(--octant-foot-blur, none);
+  --octant-float-glass: var(--octant-foot-glass);
+  --octant-float-blur: var(--octant-foot-blur);
+  box-shadow: var(--octant-shadow-card-float);
+}
+.foot-list[data-slot="popover-content"] {
   width: var(--anchor-width);
   max-width: var(--available-width);
   padding: 0;
@@ -5491,9 +5483,7 @@ html[data-octant-reduced-motion="true"]
   border-top-right-radius: var(--oct-radius-xl);
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
-  box-shadow: var(--octant-shadow-card-float);
   clip-path: inset(-48px -48px 0);
-  outline-color: var(--oct-hairline-strong);
 }
 .foot-list[data-slot="popover-content"][data-side="bottom"] {
   border-top-left-radius: 0;
@@ -5507,13 +5497,12 @@ html[data-octant-reduced-motion="true"]
   --oct-radius-drawer: 0px;
 }
 .thread-composer__surface:where(:has(.composer-input:focus)) {
-  outline-color: color-mix(in srgb, var(--octant-text-strong) 22%, transparent);
+  outline-color: color-mix(in srgb, var(--octant-text-strong) 14%, transparent);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       :is(
-        .thread-composer__surface,
         .composer-row[data-start],
         .composer-handoff,
         .composer-pills:has(.work-pill),
@@ -5523,12 +5512,29 @@ html[data-octant-reduced-motion="true"]
         :is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
           :is(.code-home__project-setup, .new-thread-foot__pill)
       ) {
-      background-color: color-mix(
-        in srgb,
-        var(--oct-composer-tint) var(--octant-foot-glass),
-        transparent
-      );
+      background-color: var(--octant-foot-glass);
       backdrop-filter: var(--octant-foot-blur);
+    }
+
+    /* The box's own glass is a layer behind what it holds. On the box itself it
+       would be all that a typeahead inside it could see, and the list over the
+       box could not be glass too. */
+    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      .thread-composer__surface {
+      position: relative;
+      isolation: isolate;
+      background-color: transparent;
+    }
+    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      .thread-composer__surface::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: inherit;
+      background-color: var(--octant-foot-glass);
+      backdrop-filter: var(--octant-foot-blur);
+      content: "";
+      pointer-events: none;
     }
 
     /* Only an unobstructed prompt can take text beneath it. Empty pending

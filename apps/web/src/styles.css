@@ -82,14 +82,46 @@
   --octant-float-over: color-mix(in srgb, var(--octant-float) 95%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
-  /* What sits on a floating surface steps up from that surface: the page's
-     own control fills are darker than a lifted menu, so a pointed-at row
-     showed as a dent or not at all. */
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--oct-wash-ink));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--oct-wash-ink));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
-  --octant-float-meta: var(--octant-text-secondary);
+  /* What sits on a floating surface is a wash of the ink over whatever the
+     glass lets through: the page's own control fills are darker than a lifted
+     menu, so a pointed-at row showed as a dent or not at all. */
+  --octant-float-control: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
+  --octant-float-hover: color-mix(in srgb, var(--oct-wash-ink) 8%, transparent);
+  --octant-float-pressed: color-mix(in srgb, var(--oct-wash-ink) 10%, transparent);
+  --octant-float-line: color-mix(in srgb, var(--oct-wash-ink) 9%, transparent);
+  /* Between two groups of a menu, where room alone does not say it. */
+  --octant-float-rule: color-mix(in srgb, var(--oct-wash-ink) 6%, transparent);
+  /* Over the bar a panel ends in. The bar's own shade parts it; increased
+     contrast and forced colours draw a line there. */
+  --octant-panel-foot-line: transparent;
+  /* The quiet ink and the status inks lean towards the words on a float, so they
+     read on a lit row too with anything at all behind the glass. */
+  --octant-float-meta: color-mix(
+    in srgb,
+    var(--octant-text-secondary) 60%,
+    var(--octant-text-primary)
+  );
+  --octant-float-danger: color-mix(
+    in srgb,
+    var(--octant-danger-text) 72%,
+    var(--octant-text-strong)
+  );
+  --octant-float-warning: color-mix(
+    in srgb,
+    var(--octant-warning-text) 84%,
+    var(--octant-text-strong)
+  );
+  --octant-float-success: color-mix(
+    in srgb,
+    var(--octant-success-text) 84%,
+    var(--octant-text-strong)
+  );
+  /* No closer to the words than this, or a hint reads as typed. */
+  --octant-float-hint: color-mix(
+    in srgb,
+    var(--octant-text-secondary) 86%,
+    var(--octant-text-primary)
+  );
   --octant-text-strong: #f4f3f0;
   --octant-text-primary: #d8d7d3;
   --octant-text-secondary: #aaaaae;
@@ -124,41 +156,39 @@
   --octant-shadow-lg: none;
   --octant-shadow-primary: none;
   --octant-shadow-raised-glass: none;
-  /* Level 4: something that floats. A feature's small float (the overlay
-     token) keeps one hairline outside the edge and a soft drop. */
-  --octant-shadow-overlay: 0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px -12px rgb(0 0 0 / 70%);
-  /* On 2026-12-09 the maintainer saw menus and popovers that "still had glass"
-     (a white ring, a lit top line and a drop), so a float on the recipe in
-     components.css wears the in-page card's hairline outline and this token is
-     only the drop that stands it off the page. */
-  --octant-shadow-pop:
-    0 0 0 1px rgb(0 0 0 / 50%), 0 4px 12px -2px rgb(0 0 0 / 40%), 0 16px 32px -12px rgb(0 0 0 / 60%);
-  /* Modal dialogs sit above every in-page and floating layer with a deeper
-     grounding drop shadow and no lit inner rim. */
-  --octant-shadow-dialog:
-    0 0 0 1px rgb(0 0 0 / 55%), 0 8px 20px -4px rgb(0 0 0 / 45%), 0 28px 56px -16px rgb(0 0 0 / 70%);
-  /* The message box and the drawer over it: a dark line outside their own light
-     one, as a window's edge has, and a short drop. Cleared under increased
-     contrast and forced colours. */
-  --octant-shadow-card-float: 0 0 0 1px rgb(0 0 0 / 40%), 0 10px 24px -10px rgb(0 0 0 / 55%);
+  /* The one edge of everything that floats and of everything at a thread's
+     foot: a breath of light, drawn inside the shape. */
+  --octant-glass-edge: rgb(255 255 255 / 7%);
+  /* What stands off the page has one soft drop and no ring. A feature's small
+     float (the overlay token) has no outline, so its edge comes with it. */
+  --octant-shadow-pop: 0 18px 40px -18px rgb(0 0 0 / 60%);
+  --octant-shadow-overlay: 0 0 0 1px var(--octant-glass-edge), var(--octant-shadow-pop);
+  /* A dialog is a step above every menu, and stands off the page further. */
+  --octant-shadow-dialog: 0 28px 64px -24px rgb(0 0 0 / 70%);
+  /* The message box and the drawer over it. Cleared under increased contrast
+     and forced colours. */
+  --octant-shadow-card-float: 0 16px 36px -20px rgb(0 0 0 / 60%);
   /* The bar a panel's answers stand on, a shade under the panel it closes. */
   --octant-panel-foot: rgb(0 0 0 / 18%);
-  /* A float is glass: the page behind it is blurred past reading and dimmed, so
-     its colours come through and its words do not. Reduced transparency and
-     increased contrast keep the opaque fill. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 84%, transparent);
-  --octant-float-blur: blur(30px) saturate(150%) brightness(0.7);
-  /* The glass at a thread's foot: the message box, the pills and the cards
-     over it. It lies on whatever scrolls or is drawn there, so it is dimmed
-     until the quiet inks read over any picture. */
-  --octant-foot-glass: 76%;
-  --octant-foot-blur: blur(22px) saturate(170%) brightness(0.62);
+  /* Polished glass (maintainer request, 2026-12-31): about half fill, half what
+     lies behind it, out of focus. The first brightness lifts what is behind until
+     its bright parts are cut off at white, and the second brings all of it down:
+     dark colours come through as they are, and nothing, a white photo included,
+     is ever brighter than the second one's share. That is what keeps the quiet
+     ink readable over anything (floatContrastContract.test.ts). Reduced
+     transparency and increased contrast keep the opaque fill. */
+  --octant-float-glass: color-mix(in srgb, var(--octant-control) 52%, transparent);
+  --octant-float-blur: blur(28px) saturate(1.6) brightness(2.85) brightness(0.3);
+  /* A dialog lies over the dimmed window, where the same share would come out
+     as dark as what it stands on, or in light as a grey slab. */
+  --octant-modal-glass: color-mix(in srgb, var(--octant-control) 64%, transparent);
+  /* The glass at a thread's foot: the message box, the pills, and the cards and
+     lists over it. A step darker than what floats higher. */
+  --octant-foot-glass: color-mix(in srgb, var(--octant-floating) 50%, transparent);
+  --octant-foot-blur: blur(26px) saturate(1.6) brightness(2.5) brightness(0.32);
   --octant-accent-sheen: none;
   --octant-glass-blur: 24px;
   --octant-glass-saturate: 150%;
-  --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 72%, transparent);
-  --octant-glass-border: rgb(255 255 255 / 13%);
-  --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 18%);
   --octant-wide-primary-min: 360px;
   /* The least the thread column is ever given beside the dock. */
   --octant-narrow-primary-min: 360px;
@@ -309,37 +339,63 @@ html[data-octant-theme-mode="light"] {
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
   --octant-scrim: #000000;
-  /* A light menu keeps a fuller fill, and the blur draws what is behind it
-     toward a pale grey first (lower contrast, then brighter): a black page
-     behind a white menu cannot be dimmed out of the way. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 86%, transparent);
-  --octant-float-blur: blur(30px) saturate(160%) contrast(0.5) brightness(1.5);
-  --octant-foot-glass: 84%;
-  --octant-foot-blur: blur(22px) saturate(160%) contrast(0.5) brightness(1.5);
+  /* Clear white glass. The same cut from the other end: turned over, what is
+     behind it can be no darker than a pale tint of its own colour, so a black
+     photo under a white menu leaves the words readable, and what is pale comes
+     through as it is. */
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 44%, transparent);
+  --octant-float-blur: blur(28px) saturate(2) invert(1) brightness(4.7) brightness(0.18) invert(1);
+  --octant-modal-glass: color-mix(in srgb, var(--octant-float) 80%, transparent);
+  --octant-foot-glass: color-mix(in srgb, var(--octant-floating) 44%, transparent);
+  --octant-foot-blur: blur(26px) saturate(2) invert(1) brightness(4.7) brightness(0.18) invert(1);
   /* The theme's own control colour, so the tray keeps the hue of the surfaces
      round it: a wash of near-black ink on a white page is a plain grey. */
   --octant-well: color-mix(in srgb, var(--octant-control) 65%, transparent);
-  --octant-shadow-overlay: 0 0 0 1px rgb(45 36 20 / 10%), 0 12px 32px -12px rgb(70 50 20 / 28%);
-  --octant-shadow-pop:
-    0 0 0 1px rgb(70 50 20 / 6%), 0 4px 12px -2px rgb(70 50 20 / 10%),
-    0 16px 32px -12px rgb(70 50 20 / 24%);
-  --octant-shadow-dialog:
-    0 0 0 1px rgb(70 50 20 / 8%), 0 8px 20px -4px rgb(70 50 20 / 12%),
-    0 28px 56px -16px rgb(70 50 20 / 30%);
-  --octant-shadow-card-float: 0 0 0 1px rgb(70 50 20 / 4%), 0 10px 24px -12px rgb(70 50 20 / 22%);
+  --octant-float-meta: var(--octant-text-secondary);
+  --octant-float-hint: color-mix(
+    in srgb,
+    var(--octant-text-muted) 40%,
+    var(--octant-text-secondary)
+  );
+  --octant-glass-edge: rgb(70 50 20 / 8%);
+  --octant-shadow-pop: 0 20px 48px -20px rgb(70 50 20 / 30%);
+  --octant-shadow-dialog: 0 32px 72px -24px rgb(70 50 20 / 36%);
+  --octant-shadow-card-float: 0 18px 44px -22px rgb(70 50 20 / 26%);
   --octant-panel-foot: rgb(45 36 20 / 3%);
-  --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
-  --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
-  --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
+}
+
+/* The window is glass of its own, over the desktop. No filter of the page's
+   reaches what lies behind the window, so a fuller fill keeps the desktop out of
+   the words, and what asks before everything else keeps nearly all of its own. */
+html[data-octant-host-vibrancy="active"] {
+  --octant-float-glass: color-mix(in srgb, var(--octant-control) 66%, transparent);
+  --octant-foot-glass: color-mix(in srgb, var(--octant-floating) 64%, transparent);
+  --octant-modal-glass: color-mix(in srgb, var(--octant-control) 88%, transparent);
+}
+html[data-octant-host-vibrancy="active"][data-octant-theme-mode="light"] {
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 62%, transparent);
+  --octant-foot-glass: color-mix(in srgb, var(--octant-floating) 62%, transparent);
+  --octant-modal-glass: color-mix(in srgb, var(--octant-float) 92%, transparent);
+}
+
+/* Opaque floats have a real edge (the system's own request: components.css). */
+html[data-octant-reduced-transparency="true"] {
+  --octant-glass-edge: var(--oct-hairline-strong);
 }
 
 html[data-octant-increased-contrast="true"] {
   --octant-shadow-card-float: none;
+  --octant-glass-edge: var(--octant-border-strong);
+  --octant-float-rule: var(--octant-border-strong);
+  --octant-panel-foot-line: var(--octant-border-strong);
 }
 
 @media (forced-colors: active) {
   :root {
     --octant-shadow-card-float: none;
+    --octant-glass-edge: CanvasText;
+    --octant-float-rule: CanvasText;
+    --octant-panel-foot-line: CanvasText;
   }
 }
 
@@ -514,8 +570,7 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
 .thread-activity-pip__card {
   position: relative;
   overflow: hidden;
-  border-radius: var(--oct-radius-md);
-  box-shadow: var(--octant-shadow-overlay);
+  border-radius: var(--oct-radius-lg);
 }
 
 /* Name, status, and controls ride the picture's top edge and show under the
@@ -567,10 +622,7 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   gap: var(--oct-space-1);
   padding: var(--oct-space-2);
   color: var(--octant-text-primary);
-  background: var(--octant-surface-raised);
-  border: 1px solid var(--octant-border-strong);
-  border-radius: var(--oct-radius-sm);
-  box-shadow: var(--octant-shadow-overlay);
+  border-radius: var(--oct-radius-md);
   pointer-events: auto;
 }
 
@@ -893,12 +945,8 @@ html[data-octant-reduced-motion="true"] .thread-activity-pip__pulse[data-live="t
   max-height: min(440px, calc(100vh - 120px));
   overflow: auto;
   gap: var(--oct-space-2);
-  padding: 12px;
+  padding: var(--oct-space-3);
   color: var(--octant-text-primary);
-  background: var(--octant-surface-raised);
-  border: 1px solid var(--octant-border-strong);
-  border-radius: var(--oct-radius-md);
-  box-shadow: var(--octant-shadow-overlay);
   pointer-events: auto;
 }
 
@@ -2394,10 +2442,6 @@ html[data-octant-native-host="true"]
   padding: var(--oct-space-1) var(--oct-space-2);
   overflow: hidden;
   color: var(--octant-text-primary);
-  background: var(--octant-float);
-  border: 1px solid var(--octant-border-strong);
-  border-radius: var(--oct-radius-sm);
-  box-shadow: var(--octant-shadow-overlay);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
   pointer-events: none;

@@ -249,11 +249,19 @@ describe("window glass", () => {
   it("draws one glass float in the desktop app and in a browser, Thread info included", () => {
     // Electron draws a backdrop filter in a transparent window, over the
     // system's material too, so no rule of the desktop window's own makes a
-    // float solid.
+    // float solid. A Glass window lays more of the fill, since no filter reaches
+    // the desktop behind it.
     const css = flatten(read("styles.css"));
-    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!/--octant-float-(?:glass|blur):/.test(rule[2] ?? "")) continue;
-      expect(rule[1]).not.toMatch(/data-octant-(?:desktop-window|host-vibrancy|native-host)/);
+    for (const [, selector = "", body = ""] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/--octant-float-(?:glass|blur):/.test(body)) continue;
+      expect(selector).not.toMatch(/data-octant-(?:desktop-window|native-host)/);
+      if (!selector.includes("data-octant-host-vibrancy")) continue;
+      expect(body).not.toContain("--octant-float-blur:");
+      expect(
+        Number(
+          /--octant-float-glass: color-mix\(in srgb, [^ ]+ (\d+)%, transparent\)/.exec(body)?.[1],
+        ),
+      ).toBeLessThanOrEqual(75);
     }
     const floats = everyRule().filter(({ body }) =>
       body.includes("background: var(--octant-float-glass);"),
@@ -271,34 +279,58 @@ describe("window glass", () => {
     }
   });
 
-  it.each(MODES)("keeps the words on a float readable over any page behind it, in %s", (mode) => {
-    const css = flatten(read("styles.css"));
-    const block =
-      mode === "dark"
-        ? css
-        : (/html\[data-octant-theme-mode="light"\] \{([^}]*)\}/.exec(css)?.[1] ?? "");
-    const share = Number(
-      /--octant-float-glass: color-mix\(in srgb, var\(--octant-float\) (\d+)%, transparent\);/.exec(
-        block,
-      )?.[1],
-    );
-    const blur = /--octant-float-blur: ([^;]+);/.exec(block)?.[1] ?? "";
-    // Blurred past reading: a line of text is about 20px, so it becomes an even tone.
-    expect(Number(/blur\((\d+)px\)/.exec(blur)?.[1])).toBeGreaterThanOrEqual(20);
-    const tokens = mode === "dark" ? DEFAULT_DARK_TOKENS : DEFAULT_LIGHT_TOKENS;
-    const popup = parseHexColor(workspaceSurfaces(tokens, mode).popup);
-    const meta = mode === "dark" ? "text-secondary" : "text-muted";
-    for (const page of [0, 255]) {
-      const grey = throughGlass(blur, page);
-      const ground = blend(popup, share, { r: grey, g: grey, b: grey });
-      for (const ink of ["text-strong", "text-primary", "text-secondary", meta]) {
-        expect(
-          contrast(parseHexColor(tokens[ink]!), ground),
-          `${ink} with ${String(page)} behind`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
+  it.each(MODES)("blurs what is behind a float and a thread's foot past reading, in %s", (mode) => {
+    const window = paintWindow({ mode, glass: "off" });
+    // A line of text is about 20px, so it becomes an even tone.
+    for (const blur of ["--octant-float-blur", "--octant-foot-blur"]) {
+      expect(
+        Number(/blur\((\d+)px\)/.exec(window.token(blur) ?? "")?.[1]),
+        blur,
+      ).toBeGreaterThanOrEqual(20);
     }
   });
+
+  // The page's own filter reaches what the page draws and not the desktop behind
+  // a window that is glass itself: there the fill alone has to carry the words.
+  // Every preset is scored over a page that is all there is in
+  // floatContrastContract.test.ts.
+  it.each(WINDOW_GLASS)(
+    "keeps the words on a float, a dialog and a thread's foot readable over the worst desktop in $mode $glass, whatever the Tint",
+    ({ mode, glass }) => {
+      const desktop = mode === "dark" ? 255 : 0;
+      for (const tint of TINTS) {
+        const window = paintWindow({ mode, glass, ...(tint === undefined ? {} : { tint }) });
+        for (const [fill, blur] of [
+          ["--octant-float-glass", "--octant-float-blur"],
+          ["--octant-modal-glass", "--octant-float-blur"],
+          ["--octant-foot-glass", "--octant-foot-blur"],
+        ] as const) {
+          const filter = window.token(blur) ?? "";
+          const { r, g, b } = parseHexColor(window.page.color);
+          const seen: RgbChannels = {
+            r: throughGlass(filter, r),
+            g: throughGlass(filter, g),
+            b: throughGlass(filter, b),
+          };
+          const behind = blend(seen, window.page.percent, { r: desktop, g: desktop, b: desktop });
+          const { color, percent } = coat(window.token(fill) ?? "");
+          const ground = blend(parseHexColor(color), percent, behind);
+          for (const ink of [
+            "--octant-text-strong",
+            "--octant-text-primary",
+            "--octant-text-secondary",
+            "--octant-float-meta",
+            "--octant-danger-text",
+          ]) {
+            expect(
+              contrast(parseHexColor(coat(window.token(ink) ?? "").color), ground),
+              `${ink} on ${fill} at ${at(tint)}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    },
+  );
 
   it("paints the page under the whole desktop window while Glass is off, full screen included", () => {
     // macOS full screen drops the titlebar inset's mark; a page keyed on it
@@ -359,9 +391,10 @@ describe("window glass", () => {
     expect(recipe).toContain("backdrop-filter: var(--octant-float-blur);");
     // Each list that takes the frost off the floats names it too: the app's two
     // settings, the system's one, and forced colours, which draw its edge.
-    expect(css.match(/\.guided-tour__card, \.octant-glass,/g)).toHaveLength(5);
+    // And the one for an engine that draws no backdrop filter.
+    expect(css.match(/\.guided-tour__card, \.octant-glass,/g)).toHaveLength(6);
     expect(css).toMatch(
-      /@supports not \(backdrop-filter: blur\(1px\)\) \{[^@]*\.octant-glass \{ background: var\(--octant-float\); \}/,
+      /@supports not \(backdrop-filter: blur\(1px\)\) \{ :is\([^@{]*\.octant-glass,[^@{]*\) \{ background: var\(--octant-float\); \}/,
     );
     // A space with its own wish for less transparency.
     expect(flatten(read("styles/zen.css"))).toContain(
@@ -391,15 +424,24 @@ describe("window glass", () => {
       /@supports \(backdrop-filter: blur\(1px\)\)[^{]*\{ @media \(prefers-reduced-transparency: no-preference\) and \(forced-colors: none\) \{ (html:not\([^{]*)\{([^}]*)\}/.exec(
         css,
       );
+    // The box's glass is a layer behind what it holds, in the same block.
+    const box =
+      /^ (html:not\([^{]*) \.thread-composer__surface \{([^}]*)\} (html:not\([^{]*) \.thread-composer__surface::before \{([^}]*)\}/.exec(
+        css.slice((glazed?.index ?? 0) + (glazed?.[0].length ?? 0)),
+      );
+    const unless =
+      'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])';
     for (const part of parts) {
       expect(opaque, part).toContain(part);
-      expect(glazed?.[1], part).toContain(part);
+      if (part !== ".thread-composer__surface") expect(glazed?.[1], part).toContain(part);
     }
-    expect(glazed?.[1]).toContain(
-      'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])',
-    );
-    expect(glazed?.[2]).toContain("var(--octant-foot-glass), transparent");
-    expect(glazed?.[2]).toContain("backdrop-filter: var(--octant-foot-blur);");
+    expect(glazed?.[1]).toContain(unless);
+    expect([box?.[1], box?.[3]]).toEqual([unless, unless]);
+    expect(box?.[2]).toContain("isolation: isolate;");
+    for (const glass of [glazed?.[2], box?.[4]]) {
+      expect(glass).toContain("background-color: var(--octant-foot-glass);");
+      expect(glass).toContain("backdrop-filter: var(--octant-foot-blur);");
+    }
     // Nothing else paints one of them see-through, in a window or on a ground.
     for (const { file, body, selector } of everyRule()) {
       if (!/\.thread-pill(?![\w-])|\.ask-card(?![\w-])/.test(selector)) continue;
@@ -434,36 +476,20 @@ describe("window glass", () => {
     expect(systemReduced).toContain("opacity: 1;");
   });
 
-  it("draws Settings' sheet and a dialog over it solid, so nothing reads through their rows", () => {
-    const css = read("styles/components.css");
-    // Settings' rows read through every line of the thread rows editor at 66%.
-    const overSheet =
-      /\[data-octant-sheet-open="true"\]:not\([^)]*\)\s*\.octant-dialog__popup\.octant-dialog__popup \{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    expect(overSheet).toContain("background: var(--octant-float);");
-    expect(overSheet).toContain("backdrop-filter: none;");
-    // Under Glass the apps behind the window show through, and no blur in the
-    // page reaches them.
-    const sheet = /\.octant-sheet__popup\.octant-sheet__popup \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(sheet).toContain("background: var(--octant-float);");
-    expect(sheet).toContain("backdrop-filter: none;");
-    // The rule that thins a modal where a ground is drawn names the sheet too
-    // and carries a mark more: the solid rule repeats that form, or the sheet
-    // is thinned over a ground and the page's text reads through it.
-    expect(css).toMatch(
-      /\[data-octant-app-backdrop="true"\]:not\([^)]*\)\s*\.octant-sheet__popup\.octant-sheet__popup \{/,
+  it("draws a sheet solid in a window that is glass, so another app's lines never read through its rows", () => {
+    // The apps behind the window are sharp there, and no blur in the page
+    // reaches them. Every other sheet and dialog is the floats' glass, fuller.
+    const css = flatten(read("styles/components.css"));
+    expect(css).toContain(
+      'html[data-octant-host-vibrancy="active"] .octant-sheet__popup { --octant-modal-glass: var(--octant-float); }',
     );
-  });
-
-  it("keeps a picture behind the window out of a modal's text", () => {
-    const dense =
-      /\[data-octant-app-backdrop="true"\]:not\([^)]*\)\s*:is\(\.octant-sheet__popup, \.octant-dialog__popup\)\s*\{([^}]*)\}/.exec(
-        read("styles/components.css"),
-      )?.[1] ?? "";
-    expect(
-      Number(/var\(--octant-float\) (\d+)%, transparent/.exec(dense)?.[1]),
-    ).toBeGreaterThanOrEqual(92);
+    expect(css).toContain("--octant-float-glass: var(--octant-modal-glass);");
+    // Nothing paints a dialog or a sheet a fill of its own over that.
+    for (const { file, selector, body } of everyRule()) {
+      if (file !== "styles/components.css" || !/\.octant-(?:sheet|dialog)__popup$/.test(selector))
+        continue;
+      expect(body, selector).not.toMatch(/(?:^| )background(?:-color)?:/);
+    }
   });
 
   it("asks for no blur in the translucent shell, whose window draws none", () => {
@@ -765,7 +791,7 @@ describe("the ground behind a thread and Home", () => {
       `.follow-up-card, ${words} { --oct-meta: var(--octant-text-secondary); background-color: var(--oct-composer-tint); }`,
     );
     const glass =
-      /:is\( \.thread-composer__surface, \.composer-row\[data-start\], .*? \) \{ background-color: color-mix\([^{}]*backdrop-filter: var\(--octant-foot-blur\); \}/.exec(
+      /:is\( \.composer-row\[data-start\], .*? \) \{ background-color: var\(--octant-foot-glass\); backdrop-filter: var\(--octant-foot-blur\); \}/.exec(
         system,
       )?.[0];
     expect(glass).toContain(words);

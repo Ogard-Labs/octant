@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { parseHexColor } from "@octant/theme/color";
 import { cleanup, render } from "@testing-library/react";
 import { createElement, Fragment } from "react";
 import { ShellFrame } from "../shell/ShellFrame";
@@ -194,11 +195,24 @@ function followed(element: Element, value: string): string {
   return followed(element, value.slice(0, start) + read + value.slice(end));
 }
 
-/** Reads a hex colour, or a share of one over nothing. */
+/** Reads a hex colour, two of them mixed, or a share of one over nothing. */
 export function coat(value: string): Coat {
   if (/^#[0-9a-f]{6}$/i.test(value)) return { color: value.toLowerCase(), percent: 100 };
   const share =
     /^color-mix\(\s*in srgb\s*,\s*(#[0-9a-f]{6})\s+([\d.]+)%\s*,\s*transparent\s*\)$/i.exec(value);
+  const blend =
+    /^color-mix\(\s*in srgb\s*,\s*(#[0-9a-f]{6})\s+([\d.]+)%\s*,\s*(#[0-9a-f]{6})\s*\)$/i.exec(
+      value,
+    );
+  if (blend !== null) {
+    const [one, other] = [parseHexColor(blend[1] ?? ""), parseHexColor(blend[3] ?? "")];
+    const share = Number(blend[2]) / 100;
+    const channel = (key: "r" | "g" | "b") =>
+      Math.round(one[key] * share + other[key] * (1 - share))
+        .toString(16)
+        .padStart(2, "0");
+    return { color: `#${channel("r")}${channel("g")}${channel("b")}`, percent: 100 };
+  }
   if (share === null) throw new Error(`Not a colour or a share of one: "${value}"`);
   return { color: (share[1] ?? "").toLowerCase(), percent: Number(share[2]) };
 }
