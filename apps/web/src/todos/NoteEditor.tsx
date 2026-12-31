@@ -1,18 +1,23 @@
 import { SAVED_NOTE_TEXT_MAX_CHARACTERS, type SavedNoteKind } from "@octant/contracts/saved-notes";
 import { TODO_TITLE_MAX_CHARACTERS } from "@octant/contracts/todos";
-import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { Ellipsis, Trash2 } from "../ui/icons";
 import type { HeldNote, NoteWords } from "./noteDrafts";
 import { caretAfter, changedAgo, withText, wordsToUse, type NoteRow } from "./savedNoteModel";
 
 export const NOTE_NAMES: Record<SavedNoteKind, string> = { note: "note", prompt: "prompt" };
+
+const numberFormat = new Intl.NumberFormat("en-US");
+
+/** How many characters stand past what a note can hold. */
+const charactersOver = (words: NoteWords) => words.text.length - SAVED_NOTE_TEXT_MAX_CHARACTERS;
 
 /**
  * The open note or prompt, written straight on the page. It saves by itself
@@ -31,7 +36,7 @@ export function NoteEditor(props: {
   readonly start: ReactNode;
   readonly pageRef: Ref<HTMLElement>;
   readonly titleRef: Ref<HTMLInputElement>;
-  readonly textRef: Ref<HTMLTextAreaElement>;
+  readonly textRef: Ref<ComposerInputElement>;
   readonly onWrite: (words: NoteWords) => void;
   readonly onTryAgain: () => void;
   readonly onShowTheirs: () => void;
@@ -44,6 +49,7 @@ export function NoteEditor(props: {
   const [copied, setCopied] = useState<string>();
   const problem = held?.problem ?? props.problem;
   const deleted = held?.elsewhere === "deleted";
+  const stateId = useId();
   return (
     <article aria-label={props.row.title} className="note-page" ref={props.pageRef} tabIndex={-1}>
       <header className="note-page__head">
@@ -108,7 +114,7 @@ export function NoteEditor(props: {
       </header>
       <div className="note-page__line">
         {props.places}
-        <NoteState {...props} />
+        <NoteState {...props} id={stateId} />
       </div>
       {held?.elsewhere === undefined ? null : (
         <OctantAlert
@@ -135,6 +141,7 @@ export function NoteEditor(props: {
       )}
       <NoteText
         label="Text"
+        {...(charactersOver(words) > 0 ? { tooLong: stateId } : {})}
         locked={locked}
         onType={(text) => props.onWrite(withText(kind, words, text))}
         placeholder={`Write a ${name}`}
@@ -146,9 +153,19 @@ export function NoteEditor(props: {
 }
 
 /** The end of the quiet line: when it last changed, or what keeps it from being saved. */
-function NoteState(props: Parameters<typeof NoteEditor>[0]) {
+function NoteState(props: Parameters<typeof NoteEditor>[0] & { readonly id: string }) {
   const now = useMinuteTick();
   const { held, kind, row, words } = props;
+  const over = charactersOver(words);
+  if (over > 0) {
+    return (
+      <span className="note-page__state" id={props.id}>
+        {over === 1
+          ? "Too long to save. Take out 1 character."
+          : `Too long to save. Take out ${numberFormat.format(over)} characters.`}
+      </span>
+    );
+  }
   if (kind === "prompt" && words.title.trim() !== "" && words.text.trim() === "") {
     return (
       <span className="note-page__state" role="status">
@@ -186,16 +203,19 @@ function NoteState(props: Parameters<typeof NoteEditor>[0]) {
 }
 
 /**
- * The text, which fills the page and scrolls in itself. The list host may keep
- * other words than were typed (a secret is replaced), and the caret then stays
- * by the words it stood at.
+ * The text, which fills the page and scrolls in itself. It is the field of every
+ * message box, so a list, a box to tick or a heading looks here as it does there.
+ * The list host may keep other words than were typed (a secret is replaced), and
+ * the caret then stays by the words it stood at.
  */
 function NoteText(props: {
   readonly label: string;
   readonly placeholder: string;
   readonly value: string;
   readonly locked: boolean;
-  readonly textRef: Ref<HTMLTextAreaElement>;
+  /** What says that it is too long to save, while it is. */
+  readonly tooLong?: string;
+  readonly textRef: Ref<ComposerInputElement>;
   readonly onType: (text: string) => void;
 }) {
   const { value } = props;
@@ -209,28 +229,29 @@ function NoteText(props: {
       start: caretAfter(before.text, value, before.start),
       end: caretAfter(before.text, value, before.end),
     };
-    const field = box.current?.querySelector("textarea");
+    const field = box.current?.querySelector<ComposerInputElement>(".note-page__text");
     if (field === null || field === undefined || field !== document.activeElement) return;
     field.setSelectionRange(typed.current.start, typed.current.end);
   }, [value]);
-  const note = (field: HTMLTextAreaElement) => {
+  const note = (field: ComposerInputElement) => {
     typed.current = { text: field.value, start: field.selectionStart, end: field.selectionEnd };
   };
   return (
     <div className="note-page__writing" ref={box}>
-      <OctantTextarea
+      <ComposerInput
+        aria-describedby={props.tooLong}
+        aria-invalid={props.tooLong === undefined ? undefined : true}
         aria-label={props.label}
-        className="note-page__text oct-under-bar"
-        maxLength={SAVED_NOTE_TEXT_MAX_CHARACTERS}
+        className="note-page__text"
         onChange={(event) => {
-          note(event.currentTarget);
-          props.onType(event.currentTarget.value);
+          note(event.target);
+          props.onType(event.target.value);
         }}
-        onSelect={(event) => note(event.currentTarget)}
+        onSelect={(event) => note(event.target)}
         placeholder={props.placeholder}
         readOnly={props.locked}
         ref={props.textRef}
-        unstyled
+        savesItself
         value={value}
       />
     </div>

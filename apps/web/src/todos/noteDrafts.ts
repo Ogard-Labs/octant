@@ -1,5 +1,6 @@
 import {
   decodeSavedNoteCommand,
+  SAVED_NOTE_TEXT_MAX_CHARACTERS,
   type SavedNote,
   type SavedNoteCommand,
   type SavedNoteKind,
@@ -54,7 +55,7 @@ function isEmpty(draft: NoteWords): boolean {
   return draft.title.trim() === "" && draft.text.trim() === "";
 }
 
-/** The change that saves the draft, or nothing while there is too little to save. */
+/** The change that saves the draft, or nothing while there is too little or too much to save. */
 function commandFor(draft: NoteDraft): SavedNoteCommand | undefined {
   const { title, text } = wordsToSave(draft.kind, draft);
   if (title === "" || (draft.kind === "prompt" && text.trim() === "")) return undefined;
@@ -94,7 +95,8 @@ function draftFrom(stored: string | null): NoteDraft | undefined {
       noteId: draft.id,
       noteKind: draft.kind,
       title: "Read back",
-      text: draft.text,
+      // One too long to save waits here for the person to shorten it.
+      text: draft.text.slice(0, SAVED_NOTE_TEXT_MAX_CHARACTERS),
       projects: draft.projects,
       tags: draft.tags,
     };

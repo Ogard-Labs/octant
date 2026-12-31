@@ -127,11 +127,14 @@ const NOTES: ReadonlyArray<SceneNote> = [
     text: `The total is worked out once, on the order page, and the receipt reads it from there.
 
 Three things to keep in mind:
-- Refunds go back in the currency the order was paid in.
+- Refunds go back in the **currency the order was paid in**.
 - A voucher counts before the shipping, never after it.
 - Nobody rounds a line, only the sum.
 
-Ask Ingrid whether the old invoices need the same rule. If they do, it belongs in its own change, because the reports read those rows too.`,
+## Still open
+- [x] Ask Ingrid whether the old invoices need the same rule
+- [ ] Change \`totalOf\` in its own pull request, because the reports read those rows too
+- [ ] Tell support what a refund looks like now`,
     at: "2026-08-18T07:20:00.000Z",
     tags: ["billing"],
     projects: at(STOREFRONT),
@@ -257,7 +260,12 @@ function ArchiveScene() {
 
 export const DAY_PAGE_RENDERERS = [
   { id: "todos-page", render: () => pageScene("todos"), settled: drawn(".todo-row") },
-  { id: "notes-page", render: () => pageScene("note"), settled: drawn(".note-list__row") },
+  {
+    id: "notes-page",
+    render: () => pageScene("note"),
+    // The open note is formatted once that code has loaded; a narrow page is the list alone.
+    settled: drawn("[data-composer-box], .notes-split__list:only-child"),
+  },
   { id: "prompts-page", render: () => pageScene("prompt"), settled: drawn(".note-list__row") },
   {
     id: "archive-page",

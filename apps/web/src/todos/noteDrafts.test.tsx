@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeSavedNoteCommand, type SavedNote } from "@octant/contracts/saved-notes";
+import {
+  decodeSavedNoteCommand,
+  SAVED_NOTE_TEXT_MAX_CHARACTERS,
+  type SavedNote,
+} from "@octant/contracts/saved-notes";
 import { NoteDrafts } from "./noteDrafts";
 import type { SavedNoteChangeOutcome } from "./savedNotes";
 import { fakeNoteHost, fixtureNote, noteId } from "./savedNotes.test-fixtures";
@@ -138,6 +142,16 @@ describe("words the host does not have", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(change).not.toHaveBeenCalled();
     expect(drafts.held().get(noteId(1))).toMatchObject({ unsaved: true });
+  });
+
+  it("stay whole on this device while they are too long to save", async () => {
+    const { drafts, change, note, key } = over();
+    const text = "x".repeat(SAVED_NOTE_TEXT_MAX_CHARACTERS + 5);
+    drafts.write(noteId(1), { title: "Note 1", text }, note());
+    drafts.leave(noteId(1));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(change).not.toHaveBeenCalled();
+    expect(new NoteDrafts(key).held().get(noteId(1))?.draft.text).toBe(text);
   });
 
   it("are left out where storage holds something else under the name", () => {

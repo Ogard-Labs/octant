@@ -1623,7 +1623,8 @@ composer's "Enter saves a Markdown artifact" line, and While a turn runs.
 **Markdown as you type** (Settings › Keybindings › Composer, on by default, kept
 on this client only) makes the prompt read as it will send, while its value
 stays the plain Markdown text, markers included: that text is what is sent,
-queued, copied, stashed and drafted (maintainer decisions, 2026-12-07). A line
+queued, copied, stashed and drafted (maintainer decisions, 2026-12-07). The text
+of a [note or a saved prompt](todos.md#the-to-dos-destination) is the same field. A line
 break on a bullet (`- `, `* `, `+ `), a numbered item (`1. `, `1) `) or a task
 (`- [ ] `) starts the next item with the same indent, the next number and an
 empty box; on an item that holds only its marker it ends the list instead. One

@@ -319,6 +319,11 @@ A to-do may be started again; each start adds a link.
   words. Up and Down move through the list, Enter goes into the text, and Delete
   asks first. Search looks in titles, texts and tags, and Filter holds Project and
   tag. The bar says how many are saved.
+- **Writing.** The text is written in the field of every message box, so
+  [Markdown as you type](thread-view.md#composer-behavior) draws its lists, boxes
+  to tick, headings and code here too. What is kept, copied and put in a message
+  is the plain text. One past 20,000 characters stays on this device and says how
+  much to take out before it can be saved.
 - **Saving.** A note or prompt saves by itself: when the person opens another,
   leaves the view or the page or turns to another window, and ten seconds after
   the last key. One with no title goes by its first line, and its text stays whole.

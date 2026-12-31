@@ -19,6 +19,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import type { ComposerInputElement } from "../composer/ComposerInput";
 import { useNarrowerThan } from "../lib/useElementWidth";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
@@ -175,7 +176,7 @@ export function NotesView(
   }, [drafts, openId]);
 
   const title = useRef<HTMLInputElement>(null);
-  const text = useRef<HTMLTextAreaElement>(null);
+  const text = useRef<ComposerInputElement>(null);
   const page = useRef<HTMLElement>(null);
   /** Where the focus goes once what was asked for is drawn. */
   const [focus, setFocus] = useState<{

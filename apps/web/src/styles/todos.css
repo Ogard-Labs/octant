@@ -763,6 +763,9 @@
 }
 
 .note-page__text {
+  --composer-hint: var(--oct-field-hint, var(--octant-text-muted));
+  --composer-inset: var(--note-inset);
+
   width: 100%;
   padding: var(--oct-space-2) var(--note-inset) var(--oct-space-8);
   border: 0;

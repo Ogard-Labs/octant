@@ -3,7 +3,9 @@ import { decodeProjectId } from "@octant/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { SAVED_NOTE_TEXT_MAX_CHARACTERS } from "@octant/contracts/saved-notes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hasLiveComposerDrafts } from "../composer/liveComposerDrafts";
 import type { NoteToUse } from "./NotesView";
 import { fakeNoteHost, fixtureNote, NOTE_HOST, noteId } from "./savedNotes.test-fixtures";
 import { notesNeedNewerHost, SavedNotesProvider } from "./SavedNotesProvider";
@@ -64,6 +66,11 @@ const rows = () => within(screen.getByRole("listbox")).getAllByRole("option");
 const row = (name: RegExp) => screen.findByRole("option", { name });
 const title = () => screen.getByRole("textbox", { name: "Title" });
 const text = () => screen.getByRole("textbox", { name: "Text" });
+/** Goes on where the text ends; a click in jsdom, which has no layout, lands before it. */
+const writeOn = async (user: ReturnType<typeof userEvent.setup>, words: string) => {
+  act(() => text().focus());
+  await user.keyboard(words);
+};
 
 /** jsdom measures nothing, so the pane is given its width. */
 function paneIs(width: number) {
@@ -155,7 +162,7 @@ describe("writing", () => {
     const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
     render(<Page host={host} />);
     await row(/^Note 1/);
-    await user.type(text(), " and more");
+    await writeOn(user, " and more");
     expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
     expect(screen.queryByText("Not saved yet")).toBeNull();
     expect(host.change).not.toHaveBeenCalled();
@@ -168,15 +175,15 @@ describe("writing", () => {
     const host = fakeNoteHost([fixtureNote(1)]);
     const page = render(<Page host={host} />);
     await row(/^Note 1/);
-    await user.type(text(), "1");
+    await writeOn(user, "1");
     fireEvent.blur(window);
     await waitFor(() => expect(host.view().notes[0]?.text).toBe("The words of 11"));
-    await user.type(text(), "2");
+    await writeOn(user, "2");
     await user.click(screen.getByRole("button", { name: "Prompts" }));
     await waitFor(() => expect(host.view().notes[0]?.text).toBe("The words of 112"));
     expect(screen.getByRole("button", { name: "Prompts" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Notes" }));
-    await user.type(text(), "3");
+    await writeOn(user, "3");
     page.unmount();
     await waitFor(() => expect(host.view().notes[0]?.text).toBe("The words of 1123"));
   });
@@ -201,11 +208,44 @@ describe("writing", () => {
     const host = fakeNoteHost([fixtureNote(1, { text: "" })]);
     render(<Page host={host} />);
     await row(/^Note 1/);
-    await user.type(text(), "key hunter2 is old");
+    await writeOn(user, "key hunter2 is old");
     fireEvent.blur(window);
     await waitFor(() => expect(text()).toHaveValue("key [hidden] is old"));
     await user.keyboard("!");
     expect(text()).toHaveValue("key [hidden] is old!");
+  });
+
+  it("draws lists and boxes as a message box does, and a box can be ticked", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1, { text: "- **Lease**\n- [ ] Ask Jonas" })]);
+    render(<Page host={host} />);
+    await row(/^Note 1/);
+    const box = await within(text()).findByRole("checkbox", { name: "Task" });
+    expect(text().querySelector("[data-composer-line='bullet']")).toHaveTextContent("Lease");
+    expect(text().querySelector("[data-composer-style='bold']")).toHaveTextContent("Lease");
+    await user.click(box);
+    expect(text()).toHaveValue("- **Lease**\n- [x] Ask Jonas");
+    // It is kept as it is typed, so closing the window has nothing to ask about.
+    expect(hasLiveComposerDrafts()).toBe(false);
+  });
+
+  it("keeps a text too long to save, and says how much to take out", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([
+      fixtureNote(1, { text: "x".repeat(SAVED_NOTE_TEXT_MAX_CHARACTERS - 1) }),
+    ]);
+    render(<Page host={host} />);
+    await row(/^Note 1/);
+    await writeOn(user, "yz");
+    expect(screen.getByText("Too long to save. Take out 1 character.")).toBeVisible();
+    expect(text()).toHaveAccessibleDescription("Too long to save. Take out 1 character.");
+    expect(text()).toHaveAttribute("aria-invalid", "true");
+    fireEvent.blur(window);
+    expect(host.change).not.toHaveBeenCalled();
+    await user.keyboard("{Backspace}");
+    expect(screen.queryByText(/Too long to save/)).toBeNull();
+    fireEvent.blur(window);
+    await waitFor(() => expect(host.view().notes[0]?.text).toMatch(/xy$/));
   });
 
   it("says when a save failed, and tries again when asked", async () => {
@@ -214,7 +254,7 @@ describe("writing", () => {
     host.change.mockRejectedValueOnce(new Error("The connection was lost."));
     render(<Page host={host} />);
     await row(/^Note 1/);
-    await user.type(text(), "!");
+    await writeOn(user, "!");
     fireEvent.blur(window);
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(host.view().notes[0]?.text).toBe("The words of 1!"));
@@ -226,7 +266,7 @@ describe("writing", () => {
     const host = fakeNoteHost([fixtureNote(1)]);
     const page = render(<Page host={host} />);
     await row(/^Note 1/);
-    await user.type(text(), " mine");
+    await writeOn(user, " mine");
     host.apply({
       kind: "edit-saved-note",
       noteId: noteId(1),
@@ -249,7 +289,7 @@ describe("writing", () => {
     await user.click(await screen.findByRole("button", { name: "New prompt" }));
     await user.type(title(), "Review");
     expect(screen.getByText("Write the prompt's text to save it.")).toBeVisible();
-    await user.type(text(), "Read the change.");
+    await writeOn(user, "Read the change.");
     fireEvent.blur(window);
     await waitFor(() =>
       expect(host.view().notes[0]).toMatchObject({ kind: "prompt", title: "Review" }),
@@ -361,11 +401,11 @@ describe("what the page says", () => {
     const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
     const page = render(<Page host={host} />);
     await row(/^Note 1/);
-    await user.type(text(), " mine");
+    await writeOn(user, " mine");
     const away = "Studio Mac cannot be reached, so nothing can be changed.";
     page.rerender(<Page host={host} unreachable={away} />);
     expect(await screen.findByText(new RegExp(away))).toBeVisible();
-    await user.type(text(), " too");
+    await writeOn(user, " too");
     expect(text()).toHaveValue("The words of 1 mine too");
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
     await user.click(await row(/^Note 2/));
