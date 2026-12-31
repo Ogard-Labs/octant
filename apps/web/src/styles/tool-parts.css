@@ -203,3 +203,12 @@
 .tool-meter {
   margin-block: 0 calc(var(--oct-space-1) * -1);
 }
+
+/* Forced colours drops every shadow, and the bar's line is one. */
+@media (forced-colors: active) {
+  .tool-head,
+  .device-line,
+  .code-files-viewer__strip {
+    border-block-end: 1px solid CanvasText;
+  }
+}
