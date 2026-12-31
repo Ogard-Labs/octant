@@ -18,6 +18,7 @@ import {
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
+import { GitPullRequest } from "../ui/icons";
 import { startAutoFix, type AutoFixOfferClient } from "./AutoFixOffer";
 import type { CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 import "./coordinator-auto-fix-offers.css";
@@ -189,36 +190,38 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
   const [first] = open;
   if (first === undefined && receipt === undefined) return null;
   return (
-    <section
-      aria-label="Workers' pull requests"
-      className="pull-request-offers worker-offers thread-column"
-    >
-      <p className="checkout-turn-files__title">Workers' pull requests</p>
+    <section aria-label="Workers' pull requests" className="reply-card worker-offers thread-column">
       {first === undefined ? null : (
-        <div className="auto-fix-offer">
-          <strong>
-            {open.length === 1
-              ? `Watch #${String(first.offer.target.number)} and fix failing checks?`
-              : `Watch ${String(open.length)} pull requests and fix failing checks?`}
-          </strong>
-          <p>
-            Auto-fix wakes the worker when a required check fails, a review thread opens or the
-            branch conflicts with its base, at most {first.offer.attempts} times for each failure.
-            You can turn it off from the pull request.
+        <>
+          <p className="reply-card__head">
+            <GitPullRequest aria-hidden="true" size={16} />
+            <strong className="reply-card__title">
+              {open.length === 1
+                ? `Watch #${String(first.offer.target.number)} and fix failing checks?`
+                : `Watch ${String(open.length)} pull requests and fix failing checks?`}
+            </strong>
           </p>
-          {mayStart ? null : (
-            <p>Start it from this computer's Octant window or a device you paired at Full.</p>
-          )}
-          <ul>
+          <div className="reply-card__body">
+            <p>
+              Auto-fix wakes the worker when a required check fails, a review thread opens or the
+              branch conflicts with its base, at most {first.offer.attempts} times for each failure.
+              You can turn it off from the pull request.
+            </p>
+            {mayStart ? null : (
+              <p>Start it from this computer's Octant window or a device you paired at Full.</p>
+            )}
+          </div>
+          <ul className="reply-card__rows">
             {open.map(({ offer, title }) => {
               const name = pullRequestName(offer.target);
               const refusal = refusals.get(offerKey(offer));
               return (
-                <li className="worker-offer" key={offerKey(offer)}>
+                <li className="reply-card__row worker-offer" key={offerKey(offer)}>
                   <span className="worker-offer__worker">
                     <OctantButton
                       className="worker-offer__title"
                       onClick={() => props.onOpenWorker(String(offer.threadId))}
+                      size={null}
                       title={`${title}\n${name}`}
                       type="button"
                       variant="link"
@@ -228,27 +231,25 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
                     <span className="worker-offer__number">#{offer.target.number}</span>
                   </span>
                   {mayStart ? (
-                    <span className="auto-fix-offer__actions">
+                    <span className="reply-card__answers">
+                      <OctantButton
+                        aria-label={`Not now for ${name}`}
+                        disabled={busy}
+                        onClick={onFirstPress(() => void answer([offer], false))}
+                        type="button"
+                        variant="ghost"
+                      >
+                        Not now
+                      </OctantButton>
                       <OctantButton
                         aria-label={`Start Auto-fix for ${name}`}
                         disabled={busy}
                         onClick={onFirstPress(() => void answer([offer], true))}
                         onKeyDown={preventPermissionEnter}
-                        size="sm"
                         type="button"
-                        variant={open.length === 1 ? "secondary" : "ghost"}
+                        variant="secondary"
                       >
                         Start Auto-fix
-                      </OctantButton>
-                      <OctantButton
-                        aria-label={`Not now for ${name}`}
-                        disabled={busy}
-                        onClick={onFirstPress(() => void answer([offer], false))}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Not now
                       </OctantButton>
                     </span>
                   ) : null}
@@ -262,7 +263,7 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
             })}
           </ul>
           {mayStart && open.length > 1 ? (
-            <div className="auto-fix-offer__actions">
+            <div className="reply-card__foot">
               <OctantButton
                 disabled={busy}
                 onClick={() =>
@@ -272,7 +273,6 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
                   )
                 }
                 onKeyDown={preventPermissionEnter}
-                size="sm"
                 type="button"
                 variant="secondary"
               >
@@ -280,7 +280,7 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
               </OctantButton>
             </div>
           ) : null}
-        </div>
+        </>
       )}
       {receipt === undefined ? null : (
         <p className="worker-offers__started" role="status">

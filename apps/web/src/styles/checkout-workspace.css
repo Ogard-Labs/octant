@@ -10,43 +10,20 @@
   background: var(--oct-bg);
 }
 
-.pull-request-offers {
-  padding: var(--oct-space-3);
-  overflow-wrap: anywhere;
-  font-size: var(--oct-text-sm);
+/* The words over the first row stand as far from it as an offer's do. */
+.pull-request-offers > .reply-card__head {
+  padding-bottom: var(--oct-space-2);
 }
 
-.pull-request-offers ul {
-  display: grid;
-  gap: var(--oct-space-3);
-  margin: var(--oct-space-2) 0 0;
-  padding: 0;
-  list-style: none;
+/* An offer after a row, or a row after an offer, is parted from it by one line. */
+.reply-card__row + .pull-request-offers__ask {
+  border-top: 1px solid var(--oct-hairline);
 }
 
-/* A line's button stands beside its sentence, or the offer's own step under it
-   where the two do not fit on one line. */
-.pull-request-offers li:has(> span + button) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.auto-fix-offer {
-  display: grid;
-  gap: var(--oct-space-2);
-}
-
-.auto-fix-offer p {
+.reply-card__row > p[role="status"] {
+  flex: 1 1 100%;
   margin: 0;
-  color: var(--octant-text-secondary);
-}
-
-.auto-fix-offer__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
+  color: var(--oct-meta);
 }
 
 .checkout-workspace__tool {
@@ -116,6 +93,8 @@
 
 .checkout-workspace__row {
   display: grid;
+  /* A card's longest line must not make a narrow thread wider than its pane. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 
@@ -144,13 +123,11 @@
 /* What changed while a turn ran. A work product, so it is the one card
    in a transcript whose replies are bare prose: a hairline ring on the card
    fill, no lift. Rows carry no borders; file-type glyphs under Colour and the
-   diff counts are the only hue. What a watched pull request came to, and the
-   offer that follows, end a turn in the same frame. */
-.checkout-turn-files,
-.pull-request-offers {
+   diff counts are the only hue. */
+.checkout-turn-files {
   margin-top: var(--oct-space-3);
   background: var(--octant-card, var(--octant-workspace));
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
 }
 
 /* The tool calls' own card: one ground without an edge, 34px rows in one

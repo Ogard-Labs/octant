@@ -239,24 +239,42 @@
   margin-block: var(--oct-space-2);
 }
 
+/* Inside the transcript the column is taken already. */
+.thread-column > .coordinator-worker-cards,
+.thread-column > :not(.thread-column) .coordinator-worker-cards {
+  width: 100%;
+}
+
+/* A line in the thread, in the form of a message another thread sent. */
 .coordinator-worker-card {
   display: flex;
   min-width: 0;
+  height: 32px;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  padding: 0 var(--oct-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-card);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-detail);
   text-align: start;
+}
+
+.coordinator-worker-card:hover {
+  background: var(--octant-control-hover);
+}
+
+html[data-octant-increased-contrast="true"] .coordinator-worker-card {
+  border-color: var(--octant-border-strong);
 }
 
 .coordinator-worker-card__title {
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -292,7 +310,8 @@
 }
 
 .coordinator-worker-card__count {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -320,11 +339,13 @@
   transform: rotate(180deg);
 }
 
-/* The opened cards start where the line's words do. */
+/* The opened lines hang from the first one's mark, as a turn's calls do. */
 .coordinator-worker-cards__opened {
   display: grid;
-  gap: var(--oct-space-2);
-  padding-inline-start: var(--oct-space-4);
+  gap: var(--oct-space-1);
+  margin-inline-start: calc(var(--oct-space-2) + var(--oct-icon-md) / 2);
+  padding-inline-start: var(--oct-space-2);
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 @media (prefers-reduced-motion: reduce) {

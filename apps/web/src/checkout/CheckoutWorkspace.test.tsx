@@ -6684,7 +6684,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Complete follow-up" })).not.toBeInTheDocument();
   });
 
-  it("ends the last reply with what a pull request came to, on the tool calls' own ground", () => {
+  it("ends the last reply with what a pull request came to, on the card of an offer in a reply", () => {
     const base = controller({
       conversation: [
         { id: "turn:user", role: "user", text: "Open the pull request." },
@@ -6742,14 +6742,12 @@ describe("CheckoutWorkspace", () => {
       screen.getByText("It is open.").compareDocumentPosition(offers) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0);
-    const styles = readFileSync(
-      resolve(process.cwd(), "src/styles/checkout-workspace.css"),
-      "utf8",
-    );
+    expect(offers).toHaveClass("reply-card");
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
     expect(styles).toMatch(
-      /\n\.pull-request-offers \{[^}]*background: var\(--octant-card,[^}]*border-radius: var\(--oct-radius-md\);/,
+      /\n\.reply-card \{[^}]*background: var\(--octant-card\);[^}]*border-radius: var\(--oct-radius-lg\);/,
     );
-    expect(styles).not.toMatch(/\.pull-request-offers \{[^}]*border:/);
+    expect(styles).not.toMatch(/\n\.reply-card \{[^}]*border:/);
   });
 
   it("folds the workers one turn started into one line under that turn, and leaves a lone one its card", async () => {

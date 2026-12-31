@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts";
 import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
+import { GitPullRequest } from "../ui/icons";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
 
 export type AutoFixOfferClient = Pick<
@@ -115,20 +116,35 @@ export function AutoFixOffer({
       </span>
     );
   return (
-    <div className="auto-fix-offer">
-      <strong>Watch #{number} and fix failing checks?</strong>
-      <p>
-        Auto-fix wakes this thread when a required check fails, a review thread opens or the branch
-        conflicts with its base, at most {attempts} times for each failure. You can turn it off from
-        the pull request.
+    <>
+      <p className="reply-card__head">
+        <GitPullRequest aria-hidden="true" size={16} />
+        <strong className="reply-card__title">Watch #{number} and fix failing checks?</strong>
       </p>
-      {!mayStartAutoFix || !enable ? (
-        <p>Start it from this computer's Octant window or a device you paired at Full.</p>
-      ) : state === "reading" ? null : (
-        <div className="auto-fix-offer__actions">
+      <div className="reply-card__body">
+        <p>
+          Auto-fix wakes this thread when a required check fails, a review thread opens or the
+          branch conflicts with its base, at most {attempts} times for each failure. You can turn it
+          off from the pull request.
+        </p>
+        {!mayStartAutoFix || !enable ? (
+          <p>Start it from this computer's Octant window or a device you paired at Full.</p>
+        ) : null}
+        {message && <p role="status">{message}</p>}
+      </div>
+      {!mayStartAutoFix || !enable || state === "reading" ? null : (
+        <div className="reply-card__foot">
           <OctantButton
             type="button"
-            size="sm"
+            variant="ghost"
+            aria-label={`Not now for ${ref}`}
+            disabled={busy}
+            onClick={onFirstPress(() => void answer(false))}
+          >
+            Not now
+          </OctantButton>
+          <OctantButton
+            type="button"
             variant="secondary"
             aria-label={`Start Auto-fix for ${ref}`}
             disabled={busy}
@@ -137,19 +153,8 @@ export function AutoFixOffer({
           >
             Start Auto-fix
           </OctantButton>
-          <OctantButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label={`Not now for ${ref}`}
-            disabled={busy}
-            onClick={onFirstPress(() => void answer(false))}
-          >
-            Not now
-          </OctantButton>
         </div>
       )}
-      {message && <span role="status">{message}</span>}
-    </div>
+    </>
   );
 }

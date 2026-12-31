@@ -635,7 +635,10 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const open = disclosures.isOpen(
       id,
       opening.toolDetail ||
-        (row.state === "failed" && !stoppedTool(row) && !deniedTool(row)) ||
+        (row.state === "failed" &&
+          row.summary !== NO_REASON &&
+          !stoppedTool(row) &&
+          !deniedTool(row)) ||
         row.state === "waiting",
     );
     // A fragment for every row, app or not, so a call that gains its app as
@@ -943,12 +946,13 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           role="button"
         >
           <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
-          <span className="turn-activity__name">{summary}</span>
-          {files === undefined ? null : (
-            <span className="turn-activity__files" title={files}>
-              {files}
-            </span>
-          )}
+          <span
+            className="turn-activity__said"
+            title={files === undefined ? summary : `${summary}\n${files}`}
+          >
+            <span className="turn-activity__name">{summary}</span>
+            {files === undefined ? null : <span className="turn-activity__files">{files}</span>}
+          </span>
         </summary>
         <div className="turn-activity__toolchain">
           {rows.map((row) => renderDisclosure(row, open))}
@@ -1262,6 +1266,8 @@ function outsideContentText(mark: ToolOutsideContentMark): string {
 
 /** What a host records for a call whose provider said nothing about it. The row's tick says as much. */
 const NOTHING_TO_SAY = "Tool completed.";
+/** What a host records for a failed call whose provider gave no reason. The row's cross says as much. */
+const NO_REASON = "Tool failed.";
 
 function activityDetail(
   row: DisclosureRow,
@@ -1272,7 +1278,7 @@ function activityDetail(
   },
 ): ReactNode {
   const summary = row.summary;
-  if (summary === NOTHING_TO_SAY) {
+  if (summary === NOTHING_TO_SAY || summary === NO_REASON) {
     // The call's kept input and output stand below, where there are any.
     return props.onLoadRecords === undefined ? (
       <p className="turn-activity__empty-detail">Nothing more was recorded for this call.</p>

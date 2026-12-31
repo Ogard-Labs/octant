@@ -607,7 +607,8 @@ code 2."), or Claude Code's own refusal of a call, at most 240 characters of its
 first line, redacted and with folders left out. What a command printed and what
 a connector answered are the call's output, never part of the row, so those say
 "Tool failed." OpenCode and Pi report a failure without words that can be told
-apart from output, and say the same.
+apart from output, and say the same. A row that says why starts open; one that says
+only "Tool failed." starts shut, since opening it would repeat the row.
 
 A call whose approval was denied never ran, so it is not a failed one: its row
 stays shut, wears no mark and says "Denied", and inside it reads "Denied, so it
@@ -1435,6 +1436,7 @@ transcript, after the reply of the turn that offered it (an offer without a
 turn sits after the last reply), and not above the composer: it holds nothing up, so it is not in the stack of cards that ask
 ([Native harness: side tasks](native-harness.md#side-tasks)). It gives the
 title, the reason, the prompt on request and a way to dismiss it, and asks whether to start an agent for this or do it here.
+It is the [card every offer in a reply has](../../DESIGN.md#cards-above-the-composer), with the question and its two answers on the bar at its foot.
 
 - **Context.** Two choices, "Fresh" and "Include this conversation", start on
   the one the agent suggested. "Include this conversation" is held while the

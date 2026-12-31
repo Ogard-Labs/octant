@@ -1412,18 +1412,27 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   color: var(--oct-fg-strong);
 }
 
-/* What was done stays whole and the files' names give way first. */
-.turn-activity__disclosure--toolchain > summary > .turn-activity__name {
+/* What was done, and after it the files' names where they fit whole: the line
+   is one line tall, so names without room wrap out of sight. */
+.turn-activity__said {
+  display: flex;
+  height: 1lh;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  column-gap: var(--oct-space-2);
+  overflow: hidden;
+}
+
+.turn-activity__said > .turn-activity__name {
   flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .turn-activity__files {
-  flex: 0 1000 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: none;
   font-size: var(--oct-text-detail);
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 /* The calls a sentence opens onto hang from its arrow on one line. */
@@ -1691,6 +1700,116 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
+}
+
+/* A card in a reply that offers something and holds nothing up: the card fill
+   without an edge, its mark and its question on the first line, and its answers
+   on a bar at its foot, where a card over the message box has them. */
+.reply-card {
+  min-width: 0;
+  margin-top: var(--oct-space-3);
+  overflow: clip;
+  background: var(--octant-card);
+  border-radius: var(--oct-radius-lg);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  overflow-wrap: anywhere;
+}
+
+.reply-card__head {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--oct-space-2);
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-3) 0;
+  color: var(--oct-meta);
+}
+
+/* The mark is as tall as the first line, so it stands level with its words. */
+.reply-card__head > svg {
+  height: 1lh;
+}
+
+.reply-card__title {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+}
+
+.reply-card__body {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-3)
+    calc(var(--oct-space-5) + var(--oct-icon-md));
+}
+
+.reply-card__body p {
+  margin: 0;
+}
+
+/* One thing of several: its words, then what can be done with it. */
+.reply-card__rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reply-card__row {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2)
+    calc(var(--oct-space-5) + var(--oct-icon-md));
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.reply-card__row > :first-child {
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.reply-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2)
+    calc(var(--oct-space-5) + var(--oct-icon-md));
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.reply-card__asks {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--oct-meta);
+}
+
+/* Two answers to one question go to the next line together. */
+.reply-card__answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+@media (forced-colors: active) {
+  .reply-card {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+html[data-octant-increased-contrast="true"] .reply-card {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
 }
 
 /* A page a tool published outside this host (a Claude artifact): a quiet

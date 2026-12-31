@@ -18,6 +18,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { GitPullRequest } from "../ui/icons";
 import { type BabysitClient, targetFor } from "./BulkBabysitDialog";
 import { useMergeConfirmationSkips } from "./mergeConfirmationSkips";
 import { NewTestSkipNotice } from "./NewTestSkipNotice";
@@ -325,7 +326,7 @@ function ThreadHandoffLine({
   const [receipt, setReceipt] = useState(() => receipts?.get(line));
   if (receipt)
     return (
-      <li>
+      <li className="reply-card__row">
         <span role="status" title={line}>
           {receipt}
         </span>
@@ -336,7 +337,7 @@ function ThreadHandoffLine({
   if (offered !== undefined) {
     const target = { projectId, ...offered };
     return (
-      <li>
+      <li className={autoFix ? "pull-request-offers__ask" : "reply-card__row"}>
         {autoFix ? null : <span>{line} </span>}
         <Suspense fallback={null}>
           {autoFix ? (
@@ -355,11 +356,15 @@ function ThreadHandoffLine({
     );
   }
   if (!match)
-    return <li>{line.replace(` ${readyPullRequestNotice("")}`, " was ready to merge at ")}</li>;
+    return (
+      <li className="reply-card__row">
+        <span>{line.replace(` ${readyPullRequestNotice("")}`, " was ready to merge at ")}</span>
+      </li>
+    );
   const { row, sha } = match;
   const ref = pullRequestRef(row);
   return (
-    <li>
+    <li className="reply-card__row">
       <span title={line}>
         {ref} {readyPullRequestNotice(sha.slice(0, 12))}
       </span>{" "}
@@ -463,27 +468,31 @@ export function ThreadWatchHandoff({
       ? "Pull and merge request updates"
       : "Merge request updates"
     : "Pull request updates";
+  const lines = reason.slice(PULL_REQUEST_HANDOFF_HEADING.length).split("\n");
   return (
-    <section aria-label={heading} className="pull-request-offers">
-      <p className="checkout-turn-files__title">{heading}</p>
+    <section aria-label={heading} className="reply-card pull-request-offers">
+      {/* An offer that stands alone is its own heading. */}
+      {lines.every((line) => line.endsWith(AUTO_FIX_OFFER)) ? null : (
+        <p className="reply-card__head">
+          <GitPullRequest aria-hidden="true" size={16} />
+          <strong className="reply-card__title">{heading}</strong>
+        </p>
+      )}
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
-      <ul>
-        {reason
-          .slice(PULL_REQUEST_HANDOFF_HEADING.length)
-          .split("\n")
-          .map((line) => (
-            <ThreadHandoffLine
-              key={`${projectId}:${threadId}:${line}`}
-              line={line}
-              match={actions.get(line)}
-              client={client}
-              threadId={threadId}
-              receipts={receipts}
-              mayStartAutoFix={mayStartAutoFix}
-              onDismissLine={onDismissLine}
-              projectId={projectId}
-            />
-          ))}
+      <ul className="reply-card__rows">
+        {lines.map((line) => (
+          <ThreadHandoffLine
+            key={`${projectId}:${threadId}:${line}`}
+            line={line}
+            match={actions.get(line)}
+            client={client}
+            threadId={threadId}
+            receipts={receipts}
+            mayStartAutoFix={mayStartAutoFix}
+            onDismissLine={onDismissLine}
+            projectId={projectId}
+          />
+        ))}
       </ul>
     </section>
   );
