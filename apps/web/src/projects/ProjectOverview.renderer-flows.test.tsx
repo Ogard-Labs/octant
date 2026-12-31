@@ -1,6 +1,6 @@
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -88,10 +88,10 @@ describe("ProjectOverview renderer flows", () => {
       />,
     );
 
-    const overview = document.querySelector<HTMLElement>(".project-overview");
+    const overview = document.querySelector<HTMLElement>(".projects-workspace--detail-only");
     expect(overview).not.toBeNull();
-    expect(overview?.querySelector(".project-overview__toolbar")).toBeInTheDocument();
-    expect(overview?.querySelector(".project-overview__context")).toBeInTheDocument();
+    expect(overview?.querySelector(".surface-header")).toBeInTheDocument();
+    expect(overview?.querySelector(".project-overview__repo")).toBeInTheDocument();
     expect(overview?.querySelector(".project-overview__actions")).toBeInTheDocument();
     expect(overview?.querySelector(".project-binding")).not.toBeInTheDocument();
     expect(overview?.querySelector('[class*="project-memory-summary"]')).not.toBeInTheDocument();
@@ -112,6 +112,7 @@ describe("ProjectOverview renderer flows", () => {
     ).toBeVisible();
     fireEvent.click(page.getByRole("tab", { name: "Settings" }));
     const tools = page.getByRole("heading", { name: "Developer tools", level: 3 });
+    expect(page.getByRole("heading", { name: String(project.name), level: 1 })).toBeVisible();
     expect(page.getByRole("switch", { name: "Show developer tools" })).toBeChecked();
     for (const heading of page.getAllByRole("heading")) {
       if (heading !== tools) expect(Number(heading.tagName.slice(1))).toBeLessThanOrEqual(2);
@@ -131,8 +132,11 @@ describe("ProjectOverview renderer flows", () => {
       />,
     );
 
-    const name = screen.getByRole("textbox", { name: "Project name" });
-    expect(name).toHaveClass("project-overview__name");
+    // Rename… in the page's menu leads to the field, ready to type over.
+    await user.click(screen.getByRole("button", { name: "More Project actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename…" }));
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    await waitFor(() => expect(name).toHaveFocus());
     await user.clear(name);
     await user.type(name, "Compact repository{Enter}");
     expect(onRename).toHaveBeenLastCalledWith(projectId, "Compact repository");
@@ -144,7 +148,7 @@ describe("ProjectOverview renderer flows", () => {
     expect(onRename).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the Project's mark in its colour in the header and changes the colour from it", async () => {
+  it("shows the Project's mark in its colour among its settings and changes the colour from it", async () => {
     const user = userEvent.setup();
     const onColorChange = vi.fn(async () => true);
     const props = { onArchive: vi.fn(), onRelink: vi.fn(), onRename: vi.fn() };
@@ -154,6 +158,7 @@ describe("ProjectOverview renderer flows", () => {
       </ProjectMarkLooksContext.Provider>
     );
     const view = render(page(codeProject()));
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
 
     const trigger = screen.getByRole("button", { name: /Project color for/ });
     expect(trigger.querySelector(".project-mark")).not.toBeNull();

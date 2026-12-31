@@ -622,7 +622,7 @@ describe("App", () => {
       await waitFor(() => expect(pin).toHaveAccessibleName("Octant"));
       expect(screen.getByText(/Needs you \(1\)/)).toBeVisible();
       await user.click(within(views).getByRole("button", { name: "Overview" }));
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       expect(
         screen
           .getByRole("navigation", { name: "Project views" })
@@ -633,7 +633,7 @@ describe("App", () => {
         await screen.findByText("Retry coverage now includes interrupted downloads."),
       ).toBeVisible();
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       expect(localStorage.getItem(key)).toBe("overview");
     } finally {
       localStorage.removeItem(key);
@@ -696,7 +696,7 @@ describe("App", () => {
     expect(await screen.findByRole("dialog", { name: "Archive Board papers?" })).toBeVisible();
   });
 
-  it("pins a Project to the rail from its card, and the tile opens its conversation", async () => {
+  it("pins a Project to the rail from its row, and the tile opens its conversation", async () => {
     const user = userEvent.setup();
     const codeApi = await projectConversationCodes();
     const shell = checkoutShellBootstrap();
@@ -720,8 +720,8 @@ describe("App", () => {
     await user.click(within(rail).getByRole("button", { name: "Projects" }));
     expect(within(rail).queryByRole("button", { name: /^Octant/ })).toBeNull();
 
-    await user.click(await screen.findByRole("button", { name: "Pin Octant to rail" }));
-    expect(await screen.findByRole("button", { name: "Unpin Octant from rail" })).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Actions for Octant" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Pin to rail" }));
     await waitFor(() =>
       expect(shellApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1214,10 +1214,10 @@ describe("App", () => {
         />,
       );
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       await waitFor(() => expect(openConversation).toHaveBeenCalledOnce());
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       expect(openConversation).toHaveBeenCalledOnce();
       available = true;
       const views = screen.getByRole("navigation", { name: "Project views" });

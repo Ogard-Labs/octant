@@ -2,8 +2,9 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { DiffStat } from "../ui/DiffStat";
 import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
-import { StatusMark } from "../ui/StatusMark";
+import { StateWord } from "../ui/StatusMark";
 import "../styles/checkout-overview.css";
+import "../styles/page-list.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
@@ -557,9 +558,9 @@ function CodeProjectSessions(props: {
   });
   return (
     <section aria-label="Project threads" className="code-project-overview__sessions">
-      <header className="code-project-overview__section-header">
-        <h2>Threads</h2>
-        {count === undefined ? null : <span className="code-project-overview__count">{count}</span>}
+      <header className="page-section__head">
+        <h2 className="page-section__name">Threads</h2>
+        {count === undefined ? null : <span className="oct-meta page-section__count">{count}</span>}
       </header>
       {props.boardState.kind === "loading" ? (
         <p className="code-project-overview__note" role="status">
@@ -661,7 +662,7 @@ function CheckoutProjectThreadRow(props: {
           {tags.length === 0 ? null : (
             <span className="code-project-thread__tags">
               {tags.map((tag) => (
-                <span className="tag" key={tag}>
+                <span className="oct-meta" key={tag}>
                   {tag}
                 </span>
               ))}
@@ -729,8 +730,7 @@ function ThreadStateMark({ row }: { readonly row: ThreadRowModel }) {
   if (state === undefined) return null;
   return (
     <span className="code-project-thread__status">
-      <StatusMark state={state.shown} />
-      {state.shown.label}
+      <StateWord state={state.shown} />
     </span>
   );
 }

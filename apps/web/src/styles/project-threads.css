@@ -13,23 +13,6 @@
   gap: var(--oct-space-3);
 }
 
-/* Titled like the page's other groups, so a Work Project's threads read as
-   the same section a Code Project's do. */
-.project-overview__threads-header h2 {
-  margin: 0;
-  color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.project-overview__threads-header p {
-  margin: 2px 0 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-leading-snug);
-}
-
 /* The list, or the line that stands in for it, sits in the page's card. */
 .project-overview__threads > :not(.project-overview__threads-header) {
   padding: var(--oct-space-2) var(--oct-space-4);
@@ -514,20 +497,6 @@
   box-shadow: inset 0 0 0 1px var(--octant-border);
 }
 
-/* The overview's tile is the colour picker, so it is a menu trigger that
-   keeps the tile's own shape. */
-.project-overview__color {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  cursor: default;
-}
-
 .project-row__copy {
   display: grid;
   min-width: 0;
@@ -726,19 +695,10 @@
 }
 
 /* Project dialogs draw the shared field (`.oct-field`) untouched; only the
-   note field keeps room for a few lines. The title field on the Project page
-   is unstyled and paints itself here. */
+   note field keeps room for a few lines. */
 .project-overview__name {
   color: var(--oct-fg);
   border: 1px solid;
-}
-
-input.project-overview__name:hover {
-  background: var(--oct-fill-3);
-}
-
-.project-overview__name:focus-visible {
-  border-color: var(--input);
 }
 
 .project-dialog textarea {
@@ -1037,8 +997,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-transform: none;
 }
 
-/* The name is the page title, editable in place: it wears no field chrome
-   until pointed at, and keeps the same quiet focus treatment as the shell. */
 .project-overview__title {
   min-width: 0;
   margin: 0;
@@ -1058,10 +1016,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   font: inherit;
   letter-spacing: inherit;
   text-overflow: ellipsis;
-}
-
-input.project-overview__name:hover {
-  border-color: var(--octant-border);
 }
 
 /* Over a ground the title, subtitle, and section labels stand on the page
@@ -1448,37 +1402,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 .project-overview__warning p {
   margin: 2px 0 0;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-}
-
-.project-overview:has(.memory-project-overview--home) .project-overview__toolbar,
-.project-overview:has(.memory-project-overview--home) .project-overview__actions {
-  border-bottom-color: transparent;
-}
-
-.project-overview:has(.memory-project-overview--home) .project-overview__toolbar {
-  padding-bottom: 4px;
-}
-
-.project-overview:has(.memory-project-overview--home) .project-overview__name {
-  width: min(48vw, 420px);
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: -0.03em;
-}
-
-.project-overview:has(.memory-project-overview--home) .project-overview__actions {
-  min-height: 0;
-  padding-top: 0;
-}
-.memory-project-overview__items .project-button span:last-child {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.memory-project-overview__archived > .project-button {
-  min-height: 0;
-  padding: 0;
   font-size: var(--oct-text-xs);
 }
 

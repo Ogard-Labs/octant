@@ -1,59 +1,112 @@
-/* The Project page: a header, then three tabs. The first holds the Project's
-   threads, with where it lives in a card beside them; the others hold what
-   agents remember and the Project's own settings, as one column of rows. Rows
-   are the surface grammar (surface.css): a section label over a hairline, then
-   rows that each end on one. The one card is the Repository card: with the
-   thread list, Context and limits in cards too, five boxes competed on one
-   page.
+/* A Project's page. Its name, its tabs and its actions stand in the pane's
+   header (shell/draftHeaderTools.ts), and under it the page fills its pane from
+   edge to edge: the threads, with where the Project lives in a column beside
+   them behind one full line; what agents remember; and the Project's own
+   settings as rows. Parts are headed by the bar every list page has
+   (surface.css, page-section__head).
 
    Every rule is scoped to the page (`[data-project-type]`), so the thread
    Overview keeps the older layout this file overrides. */
 
 .projects-workspace--detail-only {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
   container: project-page / inline-size;
 }
 
 .projects-workspace--detail-only > .project-overview[data-project-type] {
-  /* The card fill, one step lighter than the ground in light and dark alike:
-     a mix toward the page's own ground stood darker than the pane in dark. */
-  --project-overview-card-fill: var(--octant-card);
-  --project-overview-side: 304px;
+  --project-overview-side: 320px;
 
-  display: grid;
-  max-width: clamp(var(--oct-surface-measure), 58%, var(--oct-surface-measure-wide));
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: auto;
-  align-content: start;
+  display: flex;
+  max-width: none;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
   gap: 0;
+  padding: 0;
+  overflow: auto;
 }
 
-.project-overview[data-project-type]
-  > :is(.project-overview__warning, .project-overview__toolbar, .folder-picker) {
-  min-width: 0;
-  margin-block-end: var(--oct-space-4);
+/* The one line under the page's bar, as under every other page's. */
+.workspace-pane[data-surface-kind="project"] > .workspace-pane__header {
+  box-shadow: 0 1px 0 var(--oct-hairline);
+}
+
+.workspace-pane__project-tabs,
+.workspace-pane__project-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+/* The page's actions end the header, or stand by the panel toggles that do. */
+.workspace-pane__project-actions {
+  order: 4;
+}
+
+.workspace-pane__project-actions:last-child {
+  margin-inline-end: var(--oct-space-2);
+}
+
+.workspace-pane__project-tabs {
+  margin-inline-start: var(--oct-space-1);
+}
+
+.workspace-pane__project-tabs:empty {
+  display: none;
+}
+
+.project-overview__parts {
+  max-width: 100%;
+}
+
+.projects-workspace--detail-only .project-overview__identity {
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.project-overview__identity > .project-overview__parts {
+  margin-inline-start: var(--oct-space-2);
+}
+
+/* With no room for them in the bar the tabs are a line of their own under it. */
+.project-overview__strip {
+  flex: none;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+/* What stands over the parts: a stale page, and how a change went. */
+.project-overview[data-project-type] > :is(.project-overview__warning, .project-overview__status) {
+  margin: var(--oct-space-3) var(--oct-surface-gutter) 0;
   text-align: start;
 }
 
-/* The tabs' first word stands on the text's edge, as in Settings. */
-.project-overview__parts {
-  max-width: 100%;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
+.project-overview[data-project-type] > .project-overview__status:empty {
+  display: none;
 }
 
-.project-overview__tabs > [hidden] {
+.project-overview__actions {
+  gap: var(--oct-space-2);
+}
+
+.project-overview > [role="tabpanel"][hidden] {
   display: none;
 }
 
 .project-overview__threads-part {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--oct-space-6);
-  margin-block-start: var(--oct-space-4);
+  align-content: start;
 }
 
 .project-overview__waiting {
   grid-column: 1 / -1;
+  margin: var(--oct-space-3) var(--oct-surface-gutter) 0;
 }
 
 .project-overview__waiting-copy {
@@ -64,136 +117,58 @@
   gap: var(--oct-space-2);
 }
 
-/* Rows are as wide as the header over them: narrower, New thread stood 200px
-   past the end of every line it heads. */
+.project-overview__primary,
+.project-overview__repo,
+.project-overview__rows-part {
+  min-width: 0;
+  padding: var(--oct-space-3) var(--oct-surface-gutter) var(--oct-space-8);
+}
+
 .project-overview__rows-part {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-8);
-  margin-block-start: var(--oct-space-4);
+  align-content: start;
+  gap: var(--oct-space-4);
 }
 
-/* Wide enough, the Repository card stands beside the list. */
+/* One under the other they keep a part's distance. */
+.project-overview__primary:not(:last-child) {
+  padding-block-end: var(--oct-space-1);
+}
+
+/* Wide enough, where the Project lives stands beside the list, and the line
+   between the two runs from the bar to the pane's foot. */
 @container project-page (min-width: 880px) {
   .project-overview[data-project-type]:not([data-project-type="chat"])
     .project-overview__threads-part {
+    grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr) var(--project-overview-side);
+  }
+
+  .project-overview__threads-part > :is(.project-overview__primary, .project-overview__repo) {
+    grid-row: 2;
+  }
+
+  .project-overview__threads-part > .project-overview__repo {
+    border-inline-start: 1px solid var(--oct-hairline);
   }
 }
 
-/* ---- header ---------------------------------------------------------- */
+/* ---- where the Project lives ------------------------------------------ */
 
-/* The mark and the actions stand on the name's own line. Centred on the name
-   and the line under it together, the mark and New thread sat 10px below the
-   name's middle (measured 2026-12-07). The line is the title's leading and the
-   name field's border. */
-.project-overview[data-project-type] {
-  --project-overview-title-line: calc(var(--oct-text-2xl) * 1.2 + 2px);
-}
-
-.project-overview[data-project-type] > .project-overview__toolbar {
-  align-items: start;
-}
-
-.project-overview[data-project-type]:not([data-project-type="chat"]) .project-overview__title {
-  font-size: var(--oct-text-2xl);
-}
-
-/* The mark stands where a destination's Back glyph does, on the content's
-   left edge, so the name starts 30px in like every other page title. */
-.project-overview[data-project-type] .project-overview__identity {
-  align-items: start;
-  /* 20px mark + 10px = the 30px a Back glyph leaves before a title. */
-  gap: calc(var(--oct-space-3) - 2px);
-}
-
-.project-overview[data-project-type]
-  .project-overview__identity
-  > :not(.project-overview__heading) {
-  margin-block-start: calc((var(--project-overview-title-line) - 20px) / 2);
-}
-
-.project-overview[data-project-type] .project-overview__heading {
-  gap: 0;
-}
-
-.project-overview[data-project-type] .project-overview__type {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: var(--oct-space-2);
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.project-overview[data-project-type] .project-overview__actions {
-  position: relative;
-  min-height: var(--project-overview-title-line);
-  gap: var(--oct-space-2);
-}
-
-/* A change's outcome ("Icon changed.", a refusal) is said under the buttons,
-   out of the row: beside them it pushed New thread left every time. */
-.project-overview[data-project-type] .project-overview__status {
-  position: absolute;
-  inset-block-start: calc(100% + var(--oct-space-1));
-  inset-inline-end: 0;
-  margin: 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-}
-
-.project-overview[data-project-type] .project-overview__status:empty {
-  display: none;
-}
-
-/* ---- cards ----------------------------------------------------------- */
-
-.project-overview[data-project-type] .project-overview__repo {
+.project-overview__repo {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  /* One rhythm for the card: title row over a hairline, the folders, one-line help. */
   gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: var(--project-overview-card-fill);
 }
 
-/* The planner, Starting workers and Show workers are the three parts of the
-   Planner and workers panel: a title row, one-line help and the control, each
-   part under a hairline. One column that may shrink under its content: a
-   planner thread's long title must not widen the panel. */
-.project-overview[data-project-type] .code-project-planner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--oct-space-2);
-}
-
-.project-overview[data-project-type] .code-project-planner + .code-project-planner {
-  padding-block-start: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.project-overview[data-project-type] .project-overview__card-title {
-  margin: 0;
-  color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-}
-
-/* The Project's folders: the main folder, then the extra ones the person added.
-   The availability note sits beside the first row, so the list takes the
-   first column and stays top-aligned with it. */
+/* The Project's folders: the main folder, then the extra ones the person added,
+   each the kind of folder over its path. */
 .project-folders {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
 }
 
 .project-folders__list {
@@ -201,46 +176,44 @@
   min-width: 0;
   margin: 0;
   padding: 0;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-3);
   list-style: none;
 }
 
 .project-folders__row {
   display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: 0 var(--oct-space-2);
 }
 
 .project-folders__label {
+  grid-column: 1 / -1;
   color: var(--oct-meta);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
 }
 
-/* A path here is read, not copied: the ordinary face, cut in the middle by
-   the row's text, with the whole path in its tooltip. */
-/* A folder's path wraps in the narrow card rather than being cut: cut in
-   the middle it hid the part of the path that told two folders apart. */
+/* A folder's path wraps rather than being cut: cut in the middle it hid the
+   part of the path that told two folders apart. */
 .project-folders__path {
   min-width: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
   overflow-wrap: anywhere;
 }
 
 .project-folders__note {
   margin: 0;
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-leading-snug);
 }
 
 .project-folders__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
 }
@@ -259,89 +232,32 @@
   color: var(--oct-fg);
 }
 
-/* The folder rows stack in a narrow card: the kind of folder above its path. */
-.project-overview[data-project-type] .project-folders__row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  row-gap: 0;
-}
-
-.project-overview[data-project-type] .project-folders__label {
-  grid-column: 1 / -1;
-  font-size: var(--oct-text-xs);
-}
-
-.project-overview[data-project-type] .project-folders__path {
-  grid-column: 1;
-}
-
-.project-overview[data-project-type] .project-folders__list {
-  gap: var(--oct-space-2);
-}
-
-.project-overview[data-project-type] .project-overview__card-header {
-  display: flex;
-  min-height: 28px;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-1) var(--oct-space-3);
-}
-
-.project-overview[data-project-type] .project-overview__availability {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-}
-
-.project-overview[data-project-type] .project-overview__availability-dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: var(--oct-radius-pill);
-  background: currentColor;
-}
-
-.project-overview[data-project-type]
-  .project-overview__availability[data-state="ok"]
-  .project-overview__availability-dot {
-  background: var(--oct-success);
-}
-
-:root[data-octant-style="mono"]
-  .project-overview[data-project-type]
-  .project-overview__availability[data-state="ok"]
-  .project-overview__availability-dot {
-  background: currentColor;
-}
-
-.project-overview[data-project-type]
-  .project-overview__availability[data-state="quiet"]
-  .project-overview__availability-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-}
-
-/* A card's notes wrap rather than stop at an ellipsis: cut at the side
-   column's width, "Extra folders share the main folder's acce…" was all a
-   person could read of the rule. */
 .project-overview[data-project-type] :is(.project-overview__description, .project-folders__note) {
-  grid-column: 1 / -1;
   overflow-wrap: anywhere;
 }
 
-.project-overview[data-project-type] .project-folders {
-  gap: var(--oct-space-3);
+.project-overview__repo > .project-overview__description {
+  color: var(--oct-meta);
 }
 
-.project-overview[data-project-type] .project-folders__status:empty {
-  display: none;
+.project-overview__repo .project-overview__warning {
+  text-align: start;
 }
 
-.project-overview[data-project-type] .project-overview__repo .project-overview__warning {
-  text-align: left;
+/* The planner, Starting workers and Show workers are the three parts of the
+   Planner and workers panel: a title row, one-line help and the control, each
+   part under a hairline. One column that may shrink under its content: a
+   planner thread's long title must not widen the panel. */
+.project-overview[data-project-type] .code-project-planner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--oct-space-2);
+}
+
+.project-overview[data-project-type] .code-project-planner + .code-project-planner {
+  padding-block-start: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 /* The planner and Starting workers: a short help line, then the one control. */
@@ -400,74 +316,39 @@
   flex: 0 1 22rem;
 }
 
-/* ---- sections: a label, a rule, rows ---------------------------------- */
+/* ---- parts and their rows --------------------------------------------- */
 
-/* A section is its label over a hairline, then rows that each end on one,
-   set straight on the page with no card around them. Text stands on the
-   column's edge, so the labels, the titles and the setting rows share one
-   left edge and the counts and chevrons one right edge. */
 .project-overview[data-project-type]
-  :is(.code-project-overview__sessions, .project-overview__group) {
+  :is(.code-project-overview__sessions, .project-overview__group, .project-overview__threads) {
+  display: grid;
+  align-content: start;
   gap: 0;
 }
 
-.project-overview[data-project-type]
-  :is(
-    .code-project-overview__sessions > .code-project-overview__section-header,
-    .project-overview__section-label
-  ) {
-  padding-block-end: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.project-overview[data-project-type]
-  :is(
-    .code-project-overview__sessions
-      > :is(.code-project-overview__threads, .code-project-overview__note),
-    .project-overview__card
-  ) {
+/* Setting rows are parted by a hairline, as Settings' own are; the bar over them
+   starts the part, so the first and the last draw none at its edges. */
+.project-overview[data-project-type] .project-overview__card {
   border: 0;
   border-radius: 0;
   background: transparent;
 }
 
-.project-overview[data-project-type]
-  :is(
-    .code-project-overview__threads > li,
-    .code-project-overview__sessions > .code-project-overview__note,
-    .code-project-overview__empty,
-    .project-overview-inspector
-  ) {
+.project-overview[data-project-type] .project-overview-inspector {
+  padding-inline: 0;
   border-bottom: 1px solid var(--oct-hairline);
 }
 
-/* Rules mark where a section starts, under its label, and stand between rows.
-   The last row of a list, the card's title row and Memory's filter row drew a
-   line of their own too: eight rules on one page with one thread. */
-.project-overview[data-project-type]
-  :is(
-    .code-project-overview__threads > li:last-child,
-    .project-overview-inspector:last-child,
-    .project-memory-inspector__toolbar
-  ) {
-  border-block: 0;
+.project-overview[data-project-type] .project-overview-inspector:last-child {
+  border-bottom: 0;
 }
 
 .project-overview[data-project-type]
-  :is(
-    .code-project-overview__threads > li + li,
-    .project-overview-inspector + .project-overview-inspector
-  )::before {
+  .project-overview-inspector
+  + .project-overview-inspector::before {
   content: none;
 }
 
-.project-overview[data-project-type]
-  .code-project-overview__sessions
-  > .code-project-overview__note {
-  padding: var(--oct-space-3) 0;
-}
-
-/* The place the Code overview draws its row into adds no box of its own. */
+/* The place the mode's overview draws its row into adds no box of its own. */
 .project-overview__mode-rows {
   display: contents;
 }
@@ -488,56 +369,63 @@
   display: none;
 }
 
-/* A Work Project's threads are the sidebar's rows under the same label and
-   rule. They keep the sidebar's height and its wash, and stand out by their
-   own inset, so a title starts on the label's edge and an age ends on the
-   rule's. The list closes on a hairline like the lists under it. */
-.project-overview[data-project-type] .project-overview__threads {
-  gap: 0;
-}
+/* ---- threads --------------------------------------------------------- */
 
-.project-overview[data-project-type] .project-overview__threads-header {
-  padding-block-end: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.project-overview[data-project-type] .project-overview__threads-header h2 {
-  color: var(--oct-muted);
-  font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-chrome);
-}
-
+/* A Work Project's threads are the sidebar's rows, a Code Project's its own;
+   both stand on the list pages' edges, under the same bar. */
 .project-overview[data-project-type]
   .project-overview__threads
   > :not(.project-overview__threads-header) {
-  padding: var(--oct-space-2) 0;
+  padding: var(--oct-space-1) 0 0;
   border: 0;
-  border-bottom: 1px solid var(--oct-hairline);
   border-radius: 0;
   background: transparent;
 }
 
 .project-overview[data-project-type] .project-overview__threads .sidebar-navigation__thread-row {
-  margin-inline: calc(-1 * var(--oct-space-3));
+  margin-inline: calc(-1 * var(--oct-surface-row-out));
 }
 
-/* The tab says Threads already, so the list is headed by what it holds: how
-   many there are and how many wait. */
-.project-overview__threads-part
-  :is(.code-project-overview__section-header, .project-overview__threads-header)
-  > h2:not(:only-child) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.project-overview[data-project-type] .project-overview__threads .sidebar-navigation__thread {
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
 }
 
-/* ---- threads --------------------------------------------------------- */
+/* The state, then the age, each in a column of its own on every Project page. */
+.project-overview__threads .sidebar-navigation__thread-main > .sidebar-navigation__thread-word,
+.code-project-thread__status {
+  width: 88px;
+  flex: none;
+}
 
-.project-overview[data-project-type] .code-project-overview__sessions {
-  align-content: start;
+.project-overview__threads .sidebar-navigation__thread-main > .sidebar-navigation__thread-when {
+  min-width: 2.25rem;
+  justify-content: flex-end;
+  order: 1;
+}
+
+.project-overview[data-project-type] .code-project-overview__threads {
+  margin: 0;
+  padding: var(--oct-space-1) 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.project-overview[data-project-type]
+  :is(.code-project-overview__threads > li, .code-project-overview__empty) {
+  border: 0;
+}
+
+.project-overview[data-project-type] .code-project-overview__threads > li + li::before {
+  content: none;
+}
+
+.project-overview[data-project-type]
+  .code-project-overview__sessions
+  > .code-project-overview__note {
+  padding: var(--oct-space-3) 0;
+  border: 0;
+  background: transparent;
 }
 
 .project-overview[data-project-type] .code-project-thread {
@@ -550,9 +438,11 @@
    columns of their own, so a list reads down its right side. The line keeps a
    slot at its end for the Details chevron whether the row has details or not. */
 .project-overview[data-project-type] .code-project-thread__row {
-  min-height: calc(44px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   gap: var(--oct-space-3);
-  padding-inline-end: var(--oct-space-8);
+  margin-inline: calc(-1 * var(--oct-surface-row-out));
+  padding-inline: var(--oct-surface-row-out) calc(var(--oct-space-8) + var(--oct-surface-row-out));
+  border-radius: var(--oct-radius-sm);
 }
 
 /* The title is a button with a 1px edge of its own; its text stands on the
@@ -562,16 +452,7 @@
   --oct-fill-4: transparent;
   align-self: stretch;
   margin-inline-start: -1px;
-}
-
-/* The row under the pointer takes the hover wash across the column, reaching
-   12px past the text as a setting row's does; the title's own pill lit only
-   its words. */
-.project-overview[data-project-type] .code-project-thread__row {
-  margin-inline: calc(-1 * var(--oct-space-3));
-  padding-inline-start: var(--oct-space-3);
-  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-3));
-  border-radius: var(--oct-radius-md);
+  font-weight: var(--oct-weight-regular);
 }
 
 .project-overview[data-project-type] .code-project-thread:hover .code-project-thread__row {
@@ -602,7 +483,7 @@
    others do. */
 .project-overview[data-project-type] .code-project-thread__pin {
   position: absolute;
-  top: var(--oct-list-row-pad, var(--oct-space-2));
+  top: calc((var(--oct-row-h) + var(--oct-list-row-step, 0px) - 28px) / 2);
   right: var(--oct-space-8);
   width: 28px;
   height: 28px;
@@ -647,10 +528,10 @@
 
 /* Details opens from a chevron at the end of the line, and its facts open
    under the line. The chevron's 28px target hangs 6px past the column's edge,
-   so its mark stands under the chevrons of the setting rows below. */
+   as a row's own menu does on a list page. */
 .project-overview[data-project-type] .code-project-thread__more > summary {
   position: absolute;
-  top: var(--oct-list-row-pad, var(--oct-space-2));
+  top: calc((var(--oct-row-h) + var(--oct-list-row-step, 0px) - 28px) / 2);
   right: -6px;
   display: inline-flex;
   width: 28px;
@@ -738,7 +619,7 @@
 }
 
 /* The status is its mark and word in a column of its own, so a list of threads
-   reads down its right edge. The mark carries the tone; the word stays quiet. */
+   reads down its right edge. */
 .code-project-thread__status {
   display: inline-flex;
   min-width: 5.75rem;
@@ -753,7 +634,7 @@
 /* An empty list is one row: the words, and New thread at its end. */
 .code-project-overview__empty {
   display: flex;
-  min-height: calc(44px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
@@ -765,11 +646,7 @@
   background: transparent;
 }
 
-/* ---- context and access ----------------------------------------------- */
-
-.project-overview[data-project-type] .project-overview-inspector {
-  padding-inline: 0;
-}
+/* ---- setting rows ------------------------------------------------------ */
 
 .project-overview[data-project-type] .project-overview-inspector__row {
   min-height: calc(var(--oct-settings-section-row-h) - var(--oct-space-2));
@@ -782,6 +659,8 @@
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row p {
+  max-width: 88ch;
+  color: var(--oct-meta);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -828,9 +707,6 @@
   gap: 2px;
 }
 
-/* A row's name sits under its section's 15px/600 heading, so it is a size smaller at 500 (14px/500 at the default text
-   size): a 600 name at the heading's size read as heavy as the heading over
-   it. The headings in what it opens (Active memory) are a size smaller again. */
 .project-overview[data-project-type] .project-overview-inspector__label {
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
@@ -862,11 +738,19 @@
   min-width: 0;
 }
 
+.project-overview__threads + .project-overview__stack {
+  margin-block-start: var(--oct-space-4);
+}
+
+.project-overview__name-field {
+  width: min(100%, 320px);
+}
+
 /* ---- Manage panels ------------------------------------------------------- */
 
 /* A panel opened from a row stands under that row on the page, on the
    column's edges, and ends on the row's hairline: one rhythm between its parts,
-   quiet 12px help, and buttons in a row. It repeats nothing the row above
+   quiet 13px help, and buttons in a row. It repeats nothing the row above
    already says. Drawn as a grey well, it put a second box inside the section
    and a third around the Memory lists (review, 2026-12-18). */
 .project-overview[data-project-type] .project-overview-inspector__content {
@@ -876,18 +760,10 @@
   padding: 0;
 }
 
-/* Memory's filter row and lists stand on the column's edges too. */
-.project-overview[data-project-type]
-  .project-overview__memory
-  :is(.project-memory-inspector__toolbar, .project-memory-scroll) {
-  overflow: visible;
-  padding-inline: 0;
-}
-
-/* The panel's own end margin closes it, as every open row's does: the list's
-   20px foot added to it stood Instructions about 100px under Audit history. */
+/* Memory's lists stand on the column's edges too. */
 .project-overview[data-project-type] .project-overview__memory .project-memory-scroll {
-  padding-block-end: 0;
+  overflow: visible;
+  padding: 0;
 }
 
 .project-overview[data-project-type]
@@ -1103,18 +979,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-2);
-}
-
-/* A section's label leads its rows in the page's ink, as strong as the row
-   names under it: a grey Context over a black Memory read lighter than the
-   rows it holds. Every section, More settings and the Repository card's
-   title included, takes this one heading style. */
-.project-overview[data-project-type]
-  :is(
-    .code-project-overview__sessions > .code-project-overview__section-header h2,
-    .project-overview__section-label
-  ) {
-  color: var(--oct-fg);
 }
 
 /* The instructions row is laid out as every other row on the page: its

@@ -93,7 +93,11 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { EnvironmentMark, type EnvironmentMarkProps } from "./EnvironmentMark";
 import { holdHandleMarksWhole } from "./headerMarkWhole";
 import { allDockToolButtons } from "./dockToolButtonsModel";
-import { DraftHeaderToolsContext, ThreadHeaderActionsContext } from "./draftHeaderTools";
+import {
+  DraftHeaderToolsContext,
+  ProjectPageHeaderContext,
+  ThreadHeaderActionsContext,
+} from "./draftHeaderTools";
 import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
@@ -775,6 +779,14 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   // person is not in has a header and no place in it, so the thread draws none.
   const hasThreadHeader = surface.kind === "thread" && (showHeader || showTabs);
   const [threadActions, setThreadActions] = useState<HTMLElement | null>(null);
+  // A Project's page draws its tabs and actions into the header that names it.
+  const [projectTabs, setProjectTabs] = useState<HTMLElement | null>(null);
+  const [projectActions, setProjectActions] = useState<HTMLElement | null>(null);
+  const headsProjectPage = surface.kind === "project" && showHeader && !showTabs;
+  const projectPageHeader = useMemo(
+    () => (headsProjectPage ? { tabs: projectTabs, actions: projectActions } : undefined),
+    [headsProjectPage, projectActions, projectTabs],
+  );
   const title = titleOf(surface);
   // A Project's own views (its page, its conversation) are named by the
   // Project alone: the name stands where it does in a thread's header, and the
@@ -786,9 +798,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   const namedByProject =
     projectName !== undefined &&
     (pageProjectId !== undefined || projectViews !== null || title.trim() === projectName.trim());
-  // The Project's name heads its conversation, which has no heading of its
-  // own. Its page has one, and a second there would name the page twice.
-  const headsConversation = namedByProject && projectViews !== null && pageProjectId === undefined;
+  // The Project's name heads its conversation and its page, which have no
+  // heading of their own.
+  const headsProject = namedByProject && (projectViews !== null || pageProjectId !== undefined);
   const lead = useRef<HTMLDivElement>(null);
   const nameFolded = usePaneNameFold(
     lead,
@@ -975,7 +987,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                         />
                         <span
                           className="workspace-pane__context-name"
-                          {...(headsConversation ? { role: "heading", "aria-level": 2 } : {})}
+                          {...(headsProject ? { role: "heading", "aria-level": 2 } : {})}
                         >
                           {projectName}
                         </span>
@@ -1178,6 +1190,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                 {active && (showHeader || showTabs) && surface.kind === "thread" ? (
                   <PaneActionsPlaces />
                 ) : null}
+                {headsProjectPage ? (
+                  <span className="workspace-pane__project-tabs" ref={setProjectTabs} />
+                ) : null}
                 <span aria-hidden="true" className="workspace-pane__window-drag-space" />
                 {/* With tabs open, each tab carries its own thread's state. */}
                 <PaneState active={active} alone={!inSplit} state={showTabs ? undefined : state} />
@@ -1185,6 +1200,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   <span
                     className="workspace-pane__thread-actions window-no-drag"
                     ref={setThreadActions}
+                  />
+                ) : null}
+                {headsProjectPage ? (
+                  <span
+                    className="workspace-pane__project-actions window-no-drag"
+                    ref={setProjectActions}
                   />
                 ) : null}
                 {showTools && !showDraftTools ? <PaneDockToolGroup /> : null}
@@ -1245,7 +1266,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   value={!hasThreadHeader ? undefined : active ? threadActions : null}
                 >
                   <ComposerRestContext.Provider value={rest}>
-                    {props.renderSurface(surface, pane.paneId)}
+                    <ProjectPageHeaderContext.Provider value={projectPageHeader}>
+                      {props.renderSurface(surface, pane.paneId)}
+                    </ProjectPageHeaderContext.Provider>
                   </ComposerRestContext.Provider>
                 </ThreadHeaderActionsContext.Provider>
               </DraftHeaderToolsContext.Provider>

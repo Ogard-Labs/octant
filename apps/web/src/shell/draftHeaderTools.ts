@@ -22,6 +22,22 @@ export const DraftHeaderToolsContext = createContext<HTMLElement | null>(null);
  */
 export const ThreadHeaderActionsContext = createContext<HTMLElement | null | undefined>(undefined);
 
+/** The two places a Project page's pane header offers it; null until they are drawn. */
+export interface ProjectPageHeader {
+  /** After the Project's name and the switch between its views. */
+  readonly tabs: HTMLElement | null;
+  /** At the header's end, before the panel toggles. */
+  readonly actions: HTMLElement | null;
+}
+
+/**
+ * Where a Project's own page draws its tabs and its actions: the header of its
+ * pane, which names the Project, so the page needs no title row of its own.
+ * Undefined where no header names the page (its pane holds tabs, or it stands
+ * alone), and the page then draws a bar itself.
+ */
+export const ProjectPageHeaderContext = createContext<ProjectPageHeader | undefined>(undefined);
+
 /** What a thread's own header menu needs to offer the row's Pin, Settle, Snooze and Archive. */
 export interface ThreadRestMenu {
   readonly actions: Readonly<Record<ThreadRoute, ThreadRestRowActions>>;

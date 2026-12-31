@@ -4,10 +4,9 @@
   height: 100%;
   grid-template-areas:
     "header"
-    "toolbar"
     "status"
     "scroll";
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -35,10 +34,9 @@
 .project-memory-inspector--embedded {
   grid-template-areas:
     "header"
-    "toolbar"
     "status"
     "scroll";
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -100,37 +98,9 @@
   background: var(--oct-wash-pressed);
 }
 
-.project-memory-inspector__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  grid-area: toolbar;
-  padding: var(--oct-space-3) 12px;
-  border-bottom: 1px solid var(--octant-border);
-}
-
-.project-memory-inspector__blank {
-  min-width: 0;
-  margin: 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.project-memory-inspector__toolbar > button {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-.project-memory-inspector__toolbar select {
-  min-height: 30px;
-  padding: 0 var(--oct-space-6) 0 var(--oct-space-2);
-  color: var(--octant-text-secondary);
-  background: var(--octant-control);
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-sm);
-  font: inherit;
-  font-size: var(--oct-text-xs);
+.project-memory-inspector .page-section__actions [data-slot="select-trigger"] {
+  height: 24px;
+  min-height: 24px;
 }
 
 .project-memory-status-stack {

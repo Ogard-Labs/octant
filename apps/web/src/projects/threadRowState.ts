@@ -51,7 +51,7 @@ export function threadListCount(count: {
 }): string | undefined {
   if (count.threads === 0) return undefined;
   return [
-    `${String(count.threads)} ${count.threads === 1 ? "thread" : "threads"}`,
+    String(count.threads),
     ...(count.needsYou > 0 ? [threadStatusCount("attention", count.needsYou)] : []),
     ...(count.waiting > 0 ? [`${String(count.waiting)} waiting`] : []),
     ...(count.finished > 0 ? [`${String(count.finished)} finished`] : []),

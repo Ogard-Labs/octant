@@ -237,7 +237,9 @@ async function openProjectMemory(
   user: ReturnType<typeof userEvent.setup>,
   overview: HTMLElement,
 ): Promise<void> {
-  await user.click(await within(overview).findByRole("tab", { name: /^Memory/ }));
+  // The page's tabs stand in the header of its own pane.
+  const pane = overview.closest<HTMLElement>(".workspace-pane") ?? overview;
+  await user.click(await within(pane).findByRole("tab", { name: /^Memory/ }));
 }
 
 describe("App", () => {

@@ -11,7 +11,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { shortFolderPath } from "../lib/homeRelativePath";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -212,7 +211,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
           path={props.project.binding.canonicalRoot}
           {...(mainBranch === undefined
             ? {}
-            : { trailing: <OctantBadge variant="secondary">{mainBranch}</OctantBadge> })}
+            : { trailing: <span className="oct-meta">{mainBranch}</span> })}
         />
         {extras.map((folder) => (
           <FolderRow
@@ -380,15 +379,15 @@ function RepositoryRow(props: { readonly repository: DiscoveredProjectRepository
         <span aria-hidden="true">{shortFolderPath(repository.canonicalRoot)}</span>
         <span className="sr-only">{repository.canonicalRoot}</span>
       </strong>
-      {headLabel === undefined ? null : <OctantBadge variant="secondary">{headLabel}</OctantBadge>}
+      {headLabel === undefined ? null : <span className="oct-meta">{headLabel}</span>}
       {repository.submodules !== undefined && repository.submodules.length > 0 ? (
         <ul aria-label={`Submodules in ${repository.name}`} className="project-folders__submodules">
           {repository.submodules.map((sub) => (
             <li key={sub.path} className="project-folders__submodule">
               <span>{sub.path}</span>
-              <OctantBadge variant="secondary">
+              <span className="oct-meta">
                 {sub.initialized ? "Submodule" : "Submodule · uninitialized"}
-              </OctantBadge>
+              </span>
             </li>
           ))}
         </ul>
