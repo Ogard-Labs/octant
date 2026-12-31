@@ -670,10 +670,10 @@ const COMPOSER_MESSAGES: ReadonlyArray<ComposerNoticeItem> = [
     more: (
       <>
         <OctantButton onClick={noop} size="sm" type="button" variant="secondary">
-          Allow for this session
+          Keep blocked
         </OctantButton>
         <OctantButton onClick={noop} size="sm" type="button" variant="secondary">
-          Keep blocked
+          Allow for this session
         </OctantButton>
       </>
     ),

@@ -120,7 +120,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-paired-devices-confirm",
     narrow: true,
-    open: '[aria-label="Every device"] .device-row__controls > button:nth-last-child(2)',
+    open: '[aria-label="Every device"] .device-row:nth-child(2) .device-row__controls > button',
   },
   { id: "qa-device-self-read-only", narrow: true },
   { id: "qa-device-self-full", narrow: true },
@@ -736,7 +736,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   {
     id: "shell-reader-scrolled",
-    scrollTo: ".inbox-layer .inbox-group:last-of-type .inbox-row:last-child",
+    scrollTo: ".inbox-layer .page-section:last-of-type .inbox-row:last-child",
     waitFor: READER_READY,
   },
   { id: "shell-panel-tabs", waitFor: ".rail-usage-ring" },
