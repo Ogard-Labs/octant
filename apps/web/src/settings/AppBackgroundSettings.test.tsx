@@ -99,12 +99,30 @@ describe("AppBackgroundSettings", () => {
     const names = within(screen.getByRole("radiogroup", { name: "Scenery" }))
       .getAllByRole("radio")
       .map((radio) => radio.getAttribute("aria-label") ?? "");
-    expect(names).toEqual(["Ridges", "Dunes", "Aurora", "Fjord", "Your photo", "None"]);
+    expect(names).toEqual([
+      "Ridges",
+      "Dunes",
+      "Aurora",
+      "Fjord",
+      "Lighthouse",
+      "Undersea",
+      "Your photo",
+      "None",
+    ]);
     const drawn = names.map(
       (name) => tile(name).querySelector<HTMLElement>(".app-backdrop")?.dataset["scene"],
     );
     // Your photo has none to draw until one is chosen.
-    expect(drawn).toEqual(["ridges", "dunes", "aurora", "fjord", undefined, undefined]);
+    expect(drawn).toEqual([
+      "ridges",
+      "dunes",
+      "aurora",
+      "fjord",
+      "lighthouse",
+      "undersea",
+      undefined,
+      undefined,
+    ]);
     expect(tile("Ridges")).toBeChecked();
   });
 
@@ -145,7 +163,12 @@ describe("AppBackgroundSettings", () => {
   });
 
   it.each([
-    ["a landscape", { kind: "pixels", scene: "fjord" }, ["dots", "strength", "scope"]],
+    ["a landscape", { kind: "pixels", scene: "fjord" }, ["dots", "strength", "motion", "scope"]],
+    [
+      "a landscape behind everything, which is still there",
+      { kind: "pixels", scene: "fjord", scope: "everywhere" },
+      ["dots", "strength", "scope"],
+    ],
     [
       "a photo",
       { kind: "photo", backgroundId: PHOTO_ID, effect: "none" },
@@ -205,7 +228,7 @@ describe("AppBackgroundSettings", () => {
   it.each([
     [
       { scene: "ridges", scope: "welcome" },
-      /behind the message box\. The sun rises/,
+      /behind the message box and your start screens\. Its light comes on/,
       "Message box",
     ],
     [{ scene: "ridges", scope: "everywhere" }, /behind everything in the window/, "Everything"],
