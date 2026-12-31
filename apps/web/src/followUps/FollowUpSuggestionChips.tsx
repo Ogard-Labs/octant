@@ -729,7 +729,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
               onClick={() => void activate(suggestion, newTarget, "new")}
               size="sm"
               type="button"
-              variant={prefersHere ? "secondary" : "default"}
+              variant={prefersHere ? "ghost" : "secondary"}
             >
               {busyHere === "new" ? "Starting…" : "New thread"}
             </OctantButton>
@@ -740,7 +740,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
             onClick={() => void activate(suggestion, "same-thread", "here")}
             size="sm"
             type="button"
-            variant={prefersHere ? "default" : "secondary"}
+            variant={prefersHere ? "secondary" : "ghost"}
           >
             {busyHere === "here" ? "Sending…" : "Do it here"}
           </OctantButton>

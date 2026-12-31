@@ -141,13 +141,14 @@
   color: var(--oct-fg);
 }
 
-/* A paired browser's device list: each group closed by a line, 24px apart. */
+/* A paired browser's device list: groups 24px apart, each opened by its first
+   row's line and the last one closed by a line of its own. */
 .remote-paired-devices {
   display: grid;
   gap: var(--oct-space-6);
 }
 
-.remote-paired-devices > .device-rows {
+.remote-paired-devices > .device-rows:last-of-type {
   border-bottom: 1px solid var(--oct-hairline);
 }
 

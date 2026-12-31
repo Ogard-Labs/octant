@@ -64,7 +64,7 @@
 
 .unified-diff__path {
   min-width: 0;
-  flex: 1 1 20ch;
+  flex: 1 1 16ch;
   margin: 0;
   overflow: hidden;
   font-size: var(--oct-text-detail);
