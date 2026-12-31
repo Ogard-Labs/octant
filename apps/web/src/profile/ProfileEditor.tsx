@@ -219,7 +219,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
       <SettingField
         hint={
           emailProblem ??
-          `Kept on ${computer}. Gravatar sends a one-time email hash to gravatar.com to fetch your picture.`
+          "Gravatar sends a one-time email hash to gravatar.com to fetch your picture."
         }
         hintId={`${emailId}-hint`}
         hintRole="status"

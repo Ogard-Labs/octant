@@ -394,7 +394,7 @@ any of its four limits open the switch in Experimental.
 **Data & storage** opens on **Your data**: **Data folder**, **Backup**,
 **Restore** and **Export my data**. Backup's sentence names the newest backup's
 date and size once there is one, read from the backups on the computer and not
-from the last button press. Its name is optional, beside **Create backup**, and
+from the last button press. Its name is optional, which that sentence says too, and
 a name the host would refuse is said under the field while the person types: a
 name is lowercase letters, digits and dashes and starts with a letter or a
 digit, since it becomes part of a file's name. **Data folder**, in Octant's
@@ -1620,7 +1620,9 @@ holds it now. **Skills** lists discovered `SKILL.md` skills and the **Skill
 folders**, with no Marketplace view. A connector row says what the service is,
 from the bundled list's own description. An installed item or a found server
 says where it comes from instead, or its category where that differs from the
-fold it sits in. The list has one **Filter** menu (Kind, State and, with more
+fold it sits in. A service's mark is drawn bare and in the words' ink, under the
+fold's own mark, in every colour style. A switch ends its row, on these pages as
+on every other: what else a row offers stands before it. The list has one **Filter** menu (Kind, State and, with more
 than one, Provider). A row says **High authority** in words only on an item that
 has it, and the level of the others is kept for assistive technology. A search
 or filter that leaves nothing says **No tools match.** with **Clear search**

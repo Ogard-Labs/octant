@@ -5,6 +5,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
 import { ProfileEditor } from "./ProfileEditor";
+import { UserProfileSettingsView } from "./UserProfileSettingsView";
 import type { AvatarImageEnvironment } from "./avatarImage";
 
 const empty: UserProfile = { accent: "indigo", avatar: { kind: "initials" } };
@@ -184,21 +185,17 @@ describe("ProfileEditor", () => {
     expect(screen.getByText(/sends a one-time email hash to gravatar.com/)).toBeVisible();
   });
 
-  it("says the profile is kept on the host's computer, a Mac or not", () => {
-    const { unmount } = render(
-      <HostPlatformContext.Provider value="linux">
-        <Harness />
-      </HostPlatformContext.Provider>,
+  it("says once that the profile is kept on the host's computer, a Mac or not", async () => {
+    const row = (platform: "linux" | "darwin") => (
+      <HostPlatformContext.Provider value={platform}>
+        <UserProfileSettingsView onSettingsChange={vi.fn()} profile={empty} />
+      </HostPlatformContext.Provider>
     );
-    expect(screen.getByText(/^Kept on this computer\./)).toBeVisible();
-    unmount();
-
-    render(
-      <HostPlatformContext.Provider value="darwin">
-        <Harness />
-      </HostPlatformContext.Provider>,
-    );
-    expect(screen.getByText(/^Kept on this Mac\./)).toBeVisible();
+    const { rerender } = render(row("linux"));
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getAllByText(/Kept on this computer/)).toHaveLength(1);
+    rerender(row("darwin"));
+    expect(screen.getAllByText(/Kept on this Mac/)).toHaveLength(1);
   });
 
   it("imports a Gravatar and records where the picture came from", async () => {

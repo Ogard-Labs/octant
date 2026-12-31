@@ -3309,9 +3309,9 @@ describe("SettingsView", () => {
     ).toBeVisible();
     expect(localUsageHistoryClient.load).toHaveBeenCalled();
     // Both sources stay one control away from each other.
-    const source = screen.getByRole("group", { name: "Usage source" });
-    expect(within(source).getByRole("button", { name: "Spending" })).toBeVisible();
-    expect(within(source).getByRole("button", { name: "Requests" })).toBeVisible();
+    const source = screen.getByRole("tablist", { name: "Usage source" });
+    expect(within(source).getByRole("tab", { name: "Spending" })).toBeVisible();
+    expect(within(source).getByRole("tab", { name: "Requests" })).toBeVisible();
     // The embedded view contributes its controls, not a second page title.
     expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
   });
@@ -3368,7 +3368,7 @@ describe("SettingsView", () => {
     );
     // Each tab draws the tabs in its own toolbar, so they are found afresh.
     const tab = (name: string) =>
-      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", { name });
+      within(screen.getByRole("tablist", { name: "Usage source" })).getByRole("tab", { name });
     await user.click(tab("Requests"));
     expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
     expect(scopeLine()).toBeNull();
@@ -3417,7 +3417,7 @@ describe("SettingsView", () => {
     );
 
     fireEvent.click(
-      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", {
+      within(screen.getByRole("tablist", { name: "Usage source" })).getByRole("tab", {
         name: "Turn health",
       }),
     );

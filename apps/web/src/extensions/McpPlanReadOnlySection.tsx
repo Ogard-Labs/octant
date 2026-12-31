@@ -183,7 +183,7 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
           )}
           <form className="setgroup" noValidate onSubmit={(event) => void add(event)}>
             <SettingField
-              hint="As the provider's settings name it."
+              hint="As the provider names it."
               hintId={`${ids}-name-hint`}
               htmlFor={`${ids}-name`}
               label="Server name"

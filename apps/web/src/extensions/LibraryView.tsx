@@ -38,7 +38,6 @@ import {
 } from "../settings/primitives";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -46,7 +45,6 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
-import { connectorLogoInks } from "../theme/connectorBrandColors";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectionStatus, connectionNeedsAttention } from "./ConnectionStatus";
@@ -733,7 +731,7 @@ function LibraryRow(props: LibraryRowProps) {
             On
           </span>
         ) : (
-          <OctantStatusChip tone="neutral">{item.stateLabel}</OctantStatusChip>
+          <span className="oct-meta">{item.stateLabel}</span>
         )}
       </span>
     </article>
@@ -747,7 +745,7 @@ const OWN_LETTERS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * Two letters, so "Stripe", "Sentry" and "Supabase" are three different tiles.
+ * Two letters, so "Stripe", "Sentry" and "Supabase" are three different marks.
  * Google's apps share their first word, so theirs come from the app's own name:
  * Drive and Docs were both "Gd".
  */
@@ -768,18 +766,9 @@ export function monogramFor(name: string): string {
   return `${text.slice(0, 1).toLocaleUpperCase()}${text.slice(1).toLocaleLowerCase()}`;
 }
 
-function logoInkStyle(connectorId: string): CSSProperties {
-  const inks = connectorLogoInks(connectorId);
-  return {
-    ...(inks.light === undefined ? {} : { "--library-logo-light": inks.light }),
-    ...(inks.dark === undefined ? {} : { "--library-logo-dark": inks.dark }),
-  } as CSSProperties;
-}
-
 export function LibraryMark(props: { readonly item: LibraryItem; readonly large?: boolean }) {
   const { item } = props;
-  // Logos fill the tile. The fallback server icon keeps its native 16px size.
-  const size = props.large === true ? 24 : 20;
+  const size = props.large === true ? 24 : 16;
   const logo = item.connectorId === undefined ? undefined : CONNECTOR_LOGOS[item.connectorId];
   let mark: ReactNode;
   if (item.providerLogo !== undefined) {
@@ -790,7 +779,6 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
         aria-hidden="true"
         className="library__logo"
         focusable="false"
-        style={logoInkStyle(item.connectorId ?? "")}
         height={size}
         viewBox="0 0 24 24"
         width={size}
@@ -805,7 +793,7 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
       </span>
     );
   } else {
-    mark = <Monitor aria-hidden="true" size={16} />;
+    mark = <Monitor aria-hidden="true" size={size} />;
   }
   return (
     <span

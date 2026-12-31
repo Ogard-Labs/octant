@@ -301,7 +301,8 @@ Project.
 contents travel with its edge. The window's controls and the part of the window that drags
 it do not move. The slide is for opening and shutting only: dragging the sidebar's edge or
 resizing the window follows the pointer exactly. There is no motion under the system's
-reduced-motion setting or the app's own.
+reduced-motion setting or the app's own. Nor is there any beside Settings, whose
+list of pages stands where it stood.
 Dragging the sidebar's edge also hides and shows it, with the same one hidden
 state as **Hide sidebar** and **Show sidebar**, in whichever collapsed form the
 Icon rail setting names, and with the same slide. A drag past the minimum width stops at the minimum;

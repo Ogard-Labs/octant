@@ -13164,6 +13164,7 @@ function LaunchedShell(
                   onSidebarCollapsedChange: (collapsed: boolean) =>
                     setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
                 })}
+            settingsBeside={controller.settingsOpen}
             sidebarCollapsed={presentedSidebarCollapsed}
             sidebarRail={sidebarRail}
             sidebarRailBeside={sidebarRailBeside}
