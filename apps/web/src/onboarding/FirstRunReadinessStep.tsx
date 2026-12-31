@@ -133,7 +133,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           <FirstRunRow
             icon={<RefreshCw size={16} />}
             name="May Octant check for updates?"
-            note="Checks send only the version, platform and architecture. You choose when to install and relaunch."
+            note="Checks send only the version, platform and architecture. You choose when to install and relaunch. Change automatic checks in Settings."
             control={
               <OctantSwitch
                 checked={props.updateChecks.allowed}

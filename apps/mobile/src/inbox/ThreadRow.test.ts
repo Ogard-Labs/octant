@@ -171,9 +171,9 @@ it("fills the row that is open or picked, in the open row's own colour", async (
     return [getComputedStyle(button).backgroundColor, getComputedStyle(word).color];
   };
   const open = openRowColors(lightColors, "light");
-  expect(drawn()).toEqual(["rgba(0, 0, 0, 0)", rgb(lightColors.paletteBlue)]);
+  expect(drawn()).toEqual(["rgba(0, 0, 0, 0)", rgb(lightColors.textSecondary)]);
   await renderRow(row({ live: "working" }), true, [], true);
-  expect(drawn()).toEqual([rgb(open.selection), rgb(open.paletteBlue)]);
+  expect(drawn()).toEqual([rgb(open.selection), rgb(open.textSecondary)]);
 });
 
 it("expands compact rows from their menu without opening the thread or exposing hidden fields", async () => {

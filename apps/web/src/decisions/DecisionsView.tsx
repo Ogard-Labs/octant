@@ -628,6 +628,7 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
         <WaitingLine
           answers={actions}
           cut
+          prose
           line={[
             snoozed === undefined ? undefined : `Suggested · ${snoozed}`,
             words,

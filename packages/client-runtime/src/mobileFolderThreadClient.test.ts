@@ -83,6 +83,31 @@ describe("mobile work create", () => {
     ]);
   });
 
+  it("marks a Project as the desktop does once an older one is archived", async () => {
+    const older = {
+      ...workSummary,
+      id: "20000000-0000-4000-8000-000000000017",
+      name: "Older",
+      lifecycle: "archived",
+      createdAt: "2026-08-01T09:30:00.000Z",
+    } as const;
+    const listed = await fetchMobileFolderProjects({
+      hostId,
+      authenticatedFetch: async ({ path }) =>
+        path === "/api/projects/bootstrap"
+          ? Response.json({
+              active: [workSummary],
+              archived: [older],
+              availability: [],
+              memory: [],
+            })
+          : new Response("missing", { status: 404 }),
+    });
+    expect(listed.map((project) => project.name)).toEqual(["Atlas Work"]);
+    // The archived Project keeps the colour both would have had.
+    expect(listed[0]?.mark).toEqual({ ...mark, hue: 25 });
+  });
+
   it("carries scratch origin, saved actions, and developer tools flag on active Work projects", () => {
     const action = {
       id: "40000000-0000-4000-8000-000000000011",

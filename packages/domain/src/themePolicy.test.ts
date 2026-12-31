@@ -378,6 +378,20 @@ describe("application background policy", () => {
     });
   });
 
+  it("keeps characters that stood still standing still as pixels", () => {
+    const saved = {
+      ...baseSettings.appBackground,
+      kind: "characters" as const,
+      scene: "ridges" as const,
+    };
+    const ground = (characterSpeed: number) => ({
+      ...baseSettings,
+      appBackground: { ...saved, characterSpeed },
+    });
+    expect(resolveAppBackground(ground(0)).backgroundAnimated).toBe(false);
+    expect(resolveAppBackground(ground(50)).backgroundAnimated).toBe(true);
+  });
+
   it("dithers a picture that was printed in characters, with cells a dither can use", () => {
     const saved = {
       ...baseSettings.appBackground,

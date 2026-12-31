@@ -1,5 +1,6 @@
 import { decodeThreadPendingRequest, decodeUtcTimestamp } from "@octant/contracts";
 import { decodeWaitingAsk, type ThreadPendingRequest } from "@octant/contracts/pending-requests";
+import type { ApprovalPendingRequest } from "../palette/needsYouCommands";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -859,6 +860,42 @@ describe("a waiting request as a row of the Inbox", () => {
     expect(onAnswer).not.toHaveBeenCalled();
     await user.keyboard(" ");
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(expect.anything(), { kind: "approve" });
+  });
+
+  it("draws a call exactly as it would run, and an agent's own words as prose", () => {
+    const call = "Bash · echo `rm -rf ~`\n# tidy up\nrm -rf  build";
+    const line = () => document.querySelector(".waiting-line__ask");
+    const { rerender } = render(
+      <PendingRequestRow
+        {...shared}
+        onAnswer={vi.fn()}
+        request={{ ...workApproval(), text: call }}
+      />,
+    );
+    expect(line()?.textContent).toBe(call);
+    // Where the host sends what a denial may say, the call has a well of its own and stands there alone.
+    rerender(
+      <PendingRequestRow
+        {...shared}
+        onAnswer={vi.fn()}
+        request={{
+          ...workApproval(),
+          text: call,
+          answers: { reason: true } as NonNullable<ApprovalPendingRequest["answers"]>,
+        }}
+      />,
+    );
+    expect(line()?.textContent).toBe("Run this command?");
+    expect(screen.getByLabelText("The call it asks about")).toHaveTextContent("echo `rm -rf ~`");
+    rerender(
+      <PendingRequestRow
+        {...shared}
+        onAnswer={vi.fn()}
+        onShowChoices={vi.fn()}
+        request={{ ...codeQuestion(), text: "Keep `main` as the base?" }}
+      />,
+    );
+    expect(line()?.querySelector("code")).toHaveTextContent("main");
   });
 
   it("says a tool's whole input where it is allowed, in its line or under it", () => {

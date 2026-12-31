@@ -209,6 +209,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   // Focusing the action below a long provider list scrolls the step title out
   // of view on open. Start at the heading; Tab still reaches the step's controls.
   const stepHeading = useRef<HTMLHeadingElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const blocked = controller.blockedMessage !== undefined;
 
@@ -406,6 +407,8 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       ? "ask-first"
       : (chosenMode ?? (autoSupported ? "auto" : "ask-first"));
 
+  const accessUnanswered = props.onSetDefaultMode !== undefined && permissionMode !== chosenMode;
+
   function recordMode(mode: PermissionMode) {
     if (!props.onSetDefaultMode) return;
     setChosenMode(mode);
@@ -448,7 +451,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       return;
     }
     // Only Start accepts the visible default. Skip never changes permissions.
-    if (permissionMode !== chosenMode) recordMode(permissionMode);
+    if (accessUnanswered) recordMode(permissionMode);
     void resolveWith(() => {
       const draft = currentDraft.current;
       if (draft === undefined || draft.projectId !== primary.projectId || draft.mode !== mode)
@@ -584,7 +587,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                           : { text: "" },
                       ),
                     onStart: () => {
-                      if (!busy && !blocked) finish();
+                      if (busy || blocked) return;
+                      // Writing answers no question: with the proposed access
+                      // still unanswered, Start is where a person accepts it.
+                      if (accessUnanswered) startButton.current?.focus();
+                      else finish();
                     },
                   }}
                   onConnect={
@@ -737,7 +744,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 <FirstRunModelStep
                   ariaLabel="Model for new threads"
                   groups={modeGroups}
-                  intro="Your first thread starts with it. You can switch in the message box."
+                  intro="Your first thread starts with it. You can switch in the message box. Existing threads keep their model."
                   onOpenProviderSettings={leaveForProviderSettings}
                   onSelect={(selection) => track(props.onSelectModel(mode, selection))}
                   unsetNote="No model is chosen. Octant will start with a ready model and show you which one it chose."
@@ -784,6 +791,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 <OctantButton
                   disabled={busy || blocked || importingProjects}
                   onClick={finish}
+                  // The key that brought the focus here may still be held.
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && event.repeat) event.preventDefault();
+                  }}
+                  ref={startButton}
                   size="lg"
                   type="button"
                 >

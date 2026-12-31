@@ -40,7 +40,8 @@ export async function sendWithNewField<Settings, Answer>(
   }
 }
 
-function refusedAsInvalid(error: unknown): boolean {
+/** Whether the host refused what it was sent as something it does not understand. */
+export function refusedAsInvalid(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&

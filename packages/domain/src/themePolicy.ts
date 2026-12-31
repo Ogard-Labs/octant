@@ -100,6 +100,8 @@ export function currentAppBackground(saved: AppBackground): CurrentAppBackground
       effectTones,
       ...pixels?.print,
       ...(pixels?.backgroundId === undefined ? {} : { backgroundId: pixels.backgroundId }),
+      // A field with no speed stood still.
+      ...(saved.characterSpeed === 0 ? { motion: "still" as const } : {}),
       kind: "pixels",
       scene: saved.scene ?? "ridges",
     };

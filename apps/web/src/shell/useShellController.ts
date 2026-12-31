@@ -73,7 +73,7 @@ import { enabledModes } from "@octant/domain/mode-policy";
 import { sideChatTitle } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { reapplyChange, SAVE_ATTEMPTS } from "../lib/reapplyChange";
-import { sendWithNewField } from "../lib/sendWithNewField";
+import { refusedAsInvalid, sendWithNewField } from "../lib/sendWithNewField";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import { threadSurface, type ThreadPaneTarget } from "./threadSurface";
 import type { ProjectWindowTarget } from "./hostBridge";
@@ -589,12 +589,19 @@ export function useShellController(options: ShellControllerOptions) {
     const preview = previewWorkspaceOperation(previous.workspace, operation);
     setAuthoritative({ ...previous, workspace: preview });
     setResizePreview(undefined);
-    try {
-      const result = await client.execute({
+    const send = (sent: WorkspaceOperation) =>
+      client.execute({
         kind: "apply-workspace-operation",
         windowId: options.windowId,
         expectedVersion: previous.workspaceVersion,
-        operation,
+        operation: sent,
+      });
+    try {
+      const result = await send(operation).catch((error: unknown) => {
+        // An older host wants the new pane's share named, and splits in halves.
+        if (operation.kind !== "split-pane" || operation.ratio !== undefined) throw error;
+        if (!refusedAsInvalid(error)) throw error;
+        return send({ ...operation, ratio: 0.5 as SplitRatio });
       });
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
       if (result.kind !== "workspace-replaced") throw invalidResult();

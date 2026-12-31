@@ -20,11 +20,12 @@ export const FIRST_RUN_MEMORY_NOTICE =
 
 /** Everything a first thread does not need, on a page of its own behind the last step. */
 export function FirstRunOptionalSetup(props: FirstRunOptionalSetupProps) {
-  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
   return (
     <div className="first-run__step">
       <div className="first-run__intro">
         <p>None of this is needed for a first thread. It is all in Settings later.</p>
+        <p role="note">{FIRST_RUN_MEMORY_NOTICE}</p>
       </div>
       {props.connect}
       <section aria-label="Optional setup" className="first-run__options">
@@ -32,16 +33,15 @@ export function FirstRunOptionalSetup(props: FirstRunOptionalSetupProps) {
         {props.options}
         {props.dataFolder}
         {props.sessionImport}
-        <FirstRunOption
-          label={props.children === null ? "Memory" : "Memory and capabilities"}
-          open={memoryOpen}
-          onOpenChange={setMemoryOpen}
-        >
-          <p className="first-run__caveat" role="note">
-            {FIRST_RUN_MEMORY_NOTICE}
-          </p>
-          {memoryOpen ? props.children : null}
-        </FirstRunOption>
+        {props.children === null ? null : (
+          <FirstRunOption
+            label="Memory and capabilities"
+            open={capabilitiesOpen}
+            onOpenChange={setCapabilitiesOpen}
+          >
+            {capabilitiesOpen ? props.children : null}
+          </FirstRunOption>
+        )}
       </section>
     </div>
   );

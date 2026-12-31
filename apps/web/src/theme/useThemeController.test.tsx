@@ -466,6 +466,23 @@ describe("useThemeController", () => {
     expect(sent).toHaveLength(3);
   });
 
+  it("hands over the ground as it is drawn, not the retired one it was saved as", async () => {
+    const saved: ThemeSettings = {
+      ...DEFAULT_THEME_SETTINGS,
+      appBackground: {
+        ...DEFAULT_THEME_SETTINGS.appBackground,
+        kind: "characters",
+        scene: "dunes",
+      },
+    };
+    const { client } = refusingClient(() => false, saved);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    const handed = JSON.parse(view.result.current.exportJson() ?? "{}");
+    expect(JSON.stringify(handed)).not.toContain("characters");
+    expect(JSON.stringify(handed)).toContain('"kind":"pixels"');
+  });
+
   it("asks once, and keeps the choice on the page, when the host cannot be reached", async () => {
     let asked = 0;
     const client = {

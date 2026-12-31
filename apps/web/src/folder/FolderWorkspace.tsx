@@ -739,8 +739,10 @@ function FolderTurnHeader(props: {
   readonly onOpenProviders?: (() => void) | undefined;
   /** The thread's resume record, when it names this turn's stop. */
   readonly usageResume?: UsageResumeThreadState;
-  /** What the card above the composer asks, which holds the running turn. */
+  /** What the thread asks the person, which holds the running turn. */
   readonly heldOn?: AskPresentationState | undefined;
+  /** A card above the composer says so already. */
+  readonly askedByCard: boolean;
 }) {
   const outcome = turnHeaderOutcome(props.turn);
   const usageLimit = props.turn.failure?.usageLimit;
@@ -757,7 +759,7 @@ function FolderTurnHeader(props: {
         startedAt={props.turn.acceptedAt}
         step={runningStepTitle(activity)}
         held={folderTurnHeld(props.turn, props.heldOn)}
-        askedByCard={props.heldOn !== undefined && outcome === "running"}
+        askedByCard={props.askedByCard && props.heldOn !== undefined && outcome === "running"}
         {...(props.turn.failure === undefined ? {} : { reason: props.turn.failure.message })}
       />
       {props.turn.inputReceipt === undefined ? null : (
@@ -1482,6 +1484,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // several, the stack shows the first and a later one waits behind it.
   const heldOn =
     pendingRequests.find((request) => request.status === "pending")?.detail.kind ?? harnessAsk;
+  // A thread that is only read shows a provider's request, and no card of a lead's.
+  const askedByCard = !readOnly || pendingRequests.some((request) => request.status === "pending");
   const [providerChanging, setProviderChanging] = useState(false);
   const [completing, setCompleting] = useState(false);
   const changeDriven = props.changeRevision !== undefined;
@@ -4390,6 +4394,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                   providerGroups={props.providerGroups ?? []}
                                   turn={row.head}
                                   heldOn={heldOn}
+                                  askedByCard={askedByCard}
                                   previousStrictKept={previousStrictKeptOf(row.head)}
                                   {...(readOnly ||
                                   props.turnClient === undefined ||
@@ -4487,6 +4492,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                             providerGroups={props.providerGroups ?? []}
                             turn={row.turn}
                             heldOn={heldOn}
+                            askedByCard={askedByCard}
                             previousStrictKept={previousStrictKeptOf(row.turn)}
                             {...(readOnly ||
                             props.turnClient === undefined ||

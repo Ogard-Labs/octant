@@ -597,12 +597,14 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     : props.settled === true
       ? NO_LONGER_WAITING
       : undefined;
+  // The call stands once: after the words, in the well under them, or in them.
+  const callShown = said.command !== undefined && !deferred && ended === undefined;
   const askedParts = [
     deferred
       ? snoozedUntilWords(request.deferredUntil ?? "", props.now, timestampFormat)
       : undefined,
     child === undefined ? undefined : childRequestHeadline(child),
-    said.summary,
+    callShown ? (said.question ?? said.summary) : said.summary,
     questionnaire === undefined ? undefined : questionnaireWords(questionnaire),
     lead?.lostInRestart === true
       ? "Octant restarted while this was waiting, so it did not run."
@@ -641,6 +643,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       line={answering ? undefined : (ended ?? askedParts.join(" · "))}
       lineId={questionId}
       lineIsStatus={ended !== undefined}
+      prose={request.kind !== "approval"}
       now={props.now}
       onOpen={() => props.onOpenThread(request)}
       projectId={request.projectId === undefined ? undefined : String(request.projectId)}

@@ -11,7 +11,7 @@ export interface FirstRunMessageProps {
   readonly suggested: boolean;
   readonly onWrite: (text: string) => void;
   readonly onSuggest: (text: string | undefined) => void;
-  /** Enter opens the draft, as the button in the foot does. */
+  /** Enter goes on as the button in the foot does, a held key only once. */
   readonly onStart: () => void;
 }
 
@@ -30,7 +30,7 @@ export function FirstRunMessage(props: FirstRunMessageProps) {
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            props.onStart();
+            if (!event.repeat) props.onStart();
           }}
           placeholder={draftThreadModePresentation(handoff.mode).composerPlaceholder}
           rows={1}

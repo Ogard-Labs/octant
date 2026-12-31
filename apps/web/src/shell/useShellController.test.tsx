@@ -3418,6 +3418,33 @@ describe("useShellController", () => {
     expect(firstPane(remaining).surface.kind).toBe("welcome");
   });
 
+  it("splits in halves on an older host, which wants the new pane's share named", async () => {
+    const server = statefulClient();
+    const answer = server.execute.getMockImplementation();
+    const shares: Array<number | undefined> = [];
+    server.execute.mockImplementation(async (command) => {
+      if (command.kind === "apply-workspace-operation" && command.operation.kind === "split-pane") {
+        shares.push(command.operation.ratio);
+        if (command.operation.ratio === undefined)
+          throw new ShellClientFailure({
+            category: "invalid",
+            message: "Shell command is invalid.",
+          });
+      }
+      return answer!(command);
+    });
+    const { result } = renderHook(() =>
+      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const source = firstPane(result.current.workspace!.layouts.code);
+    await act(async () => result.current.splitPane(source.paneId, "horizontal"));
+
+    expect(shares).toEqual([undefined, 0.5]);
+    expect(result.current.workspace!.layouts.code).toMatchObject({ kind: "split", ratio: 0.5 });
+    expect(result.current.errorMessage).toBeUndefined();
+  });
+
   it("presents the authoritative active pane at narrow widths without rewriting the split tree", async () => {
     const server = statefulClient();
     const { result } = renderHook(() =>

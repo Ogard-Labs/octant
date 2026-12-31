@@ -17,7 +17,7 @@ import {
 import type { ProjectId } from "@octant/contracts/projects";
 import { buildModelPickerGroups, defaultShellSettings, type PickerGroup } from "@octant/domain";
 import { decodeCodeNativeSessionId, type FirstRunSessionList } from "@octant/contracts";
-import { act, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -256,6 +256,45 @@ describe("FirstRunOnboarding", () => {
     );
   });
 
+  it("answers no access question from the message box: Enter goes to Start, and Start accepts it", async () => {
+    const user = userEvent.setup();
+    const onSetDefaultMode = vi.fn(async () => true);
+    const view = mount({ ...readyHandoff(), autoSupportedFor: () => true, onSetDefaultMode });
+    const box = screen.getByRole("textbox", { name: "First message" });
+    await user.type(box, "Fix the login{Enter}");
+    const start = screen.getByRole("button", { name: "Start a thread" });
+    expect(start).toHaveFocus();
+    expect(onSetDefaultMode).not.toHaveBeenCalled();
+    expect(view.controller.complete).not.toHaveBeenCalled();
+
+    // The key may still be held as the focus lands.
+    expect(fireEvent.keyDown(start, { key: "Enter", repeat: true })).toBe(false);
+    fireEvent.keyDown(box, { key: "Enter", repeat: true });
+    expect(onSetDefaultMode).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    expect(onSetDefaultMode).toHaveBeenCalledExactlyOnceWith("auto");
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({
+        mode: "code",
+        projectId: checkoutProjectId,
+        prompt: "Fix the login",
+      }),
+    );
+  });
+
+  it("starts from the message box once the person has chosen their access", async () => {
+    const user = userEvent.setup();
+    const onSetDefaultMode = vi.fn(async () => true);
+    const view = mount({ ...readyHandoff(), autoSupportedFor: () => true, onSetDefaultMode });
+    const modes = await openAccess(user);
+    await user.click(within(modes).getByRole("menuitemradio", { name: /Ask first/ }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Say hello{Enter}");
+    await waitFor(() => expect(view.onStartThread).toHaveBeenCalledOnce());
+    expect(onSetDefaultMode).toHaveBeenCalledExactlyOnceWith("ask-first");
+  });
+
   it("goes to Optional setup and back without answering anything", async () => {
     const user = userEvent.setup();
     const view = mount(readyHandoff());
@@ -334,11 +373,11 @@ describe("FirstRunOnboarding", () => {
     expect(memory.read).not.toHaveBeenCalled();
     const optional = await openOptional(user);
     expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
-    expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
+    // Memory starts on, so what it keeps is said on the page, not in a fold.
+    expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Start a thread" })).toBeVisible();
     expect(within(optional).getByLabelText("Computer use status")).toBeVisible();
     await user.click(within(optional).getByText("Memory and capabilities"));
-    expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
     expect(screen.getByLabelText("Explore capabilities")).toBeVisible();
     expect(helpers.current).toHaveBeenCalledOnce();
     expect(memory.read).toHaveBeenCalledOnce();
@@ -593,6 +632,9 @@ describe("FirstRunOnboarding", () => {
 
     const answer = screen.getByRole("switch", { name: "Check for updates automatically" });
     expect(answer).not.toBeChecked();
+    expect(
+      screen.getByText(/send only the version, platform and architecture.*in Settings\./),
+    ).toBeVisible();
     expect(onSetUpdateChecks).not.toHaveBeenCalled();
     await user.click(answer);
     expect(onSetUpdateChecks).toHaveBeenCalledExactlyOnceWith(true);
@@ -1744,16 +1786,27 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
   it("keeps a pending session selection while opening and closing another setup option", async () => {
     const user = userEvent.setup();
     const { client, list, importSessions } = fakeClient();
-    mount({ ...readyHandoff(), sessionImport: client });
+    const unread = vi.fn(async () => {
+      throw new Error("not reported");
+    });
+    mount({
+      ...readyHandoff(),
+      sessionImport: client,
+      capabilities: {
+        helpers: { current: unread },
+        memory: { read: unread },
+        computerUse: undefined,
+      },
+    });
     await openOptional(user);
     await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
-    const memory = screen.getByText("Memory");
-    await user.click(memory);
-    expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
+    const capabilities = screen.getByText("Memory and capabilities");
+    await user.click(capabilities);
+    expect(screen.getByLabelText("Explore capabilities")).toBeVisible();
     expect(screen.getByRole("checkbox", { name: "Fix the login" })).toBeChecked();
-    await user.click(memory);
-    expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
+    await user.click(capabilities);
+    expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
     expect(list).toHaveBeenCalledTimes(1);
     expect(importSessions).not.toHaveBeenCalled();
   });

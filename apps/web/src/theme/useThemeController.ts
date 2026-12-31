@@ -13,7 +13,7 @@ import {
   serializeOctantTheme,
   type MissingThemePhoto,
 } from "@octant/theme/import";
-import { landscapeOf } from "@octant/domain/theme-policy";
+import { currentAppBackground, landscapeOf } from "@octant/domain/theme-policy";
 import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@octant/theme/export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reapplyChange, sameValue, SAVE_ATTEMPTS } from "../lib/reapplyChange";
@@ -337,10 +337,15 @@ export function useThemeController(options: {
     [applyExact, showDraft],
   );
 
-  const exportJson = useCallback(
-    () => (settings === undefined ? undefined : serializeOctantTheme(draft ?? settings)),
-    [draft, settings],
-  );
+  const exportJson = useCallback(() => {
+    const source = draft ?? settings;
+    if (source === undefined) return undefined;
+    // The ground as it is drawn, not a retired one it was saved as.
+    return serializeOctantTheme({
+      ...source,
+      appBackground: currentAppBackground(source.appBackground),
+    });
+  }, [draft, settings]);
   // Exports the draft when there is one: what the user is looking at is what
   // they mean to hand to the project.
   const exportTokens = useCallback(

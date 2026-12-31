@@ -109,9 +109,12 @@ button.waiting-line__title::after {
   content: "";
 }
 
+/* Line breaks and spaces are part of a call, so a command after a comment never
+   reads as more of it. */
 .waiting-line__ask {
   margin: 0;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .waiting-line__ask[data-cut="true"] {

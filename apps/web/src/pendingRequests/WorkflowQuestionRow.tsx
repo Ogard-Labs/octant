@@ -201,6 +201,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
       headingId={headingId}
       line={answering ? undefined : question.title}
       lineId={questionId}
+      prose={!confirmation}
       now={props.now}
       {...(access === undefined ? {} : { onOpen: () => access.openRun(target) })}
       projectId={String(question.projectId)}

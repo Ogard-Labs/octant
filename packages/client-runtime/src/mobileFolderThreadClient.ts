@@ -477,7 +477,8 @@ export async function fetchMobileFolderProjects(
   let local: ReadonlyArray<MobileFolderProjectOption>;
   try {
     const bootstrap = decodeHostAnswer(ProjectBootstrap)(await response.json());
-    local = listMobileFolderProjects(bootstrap.active);
+    // Marks are given out over every Project, the archived ones too.
+    local = listMobileFolderProjects([...bootstrap.active, ...bootstrap.archived]);
   } catch {
     throw new MobileInboxFailure("unavailable", "Host returned an invalid project bootstrap.");
   }

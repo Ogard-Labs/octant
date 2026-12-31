@@ -72,6 +72,31 @@ describe("creating a thread with a checkout from the phone", () => {
     ]);
   });
 
+  it("marks a Project as the desktop does once an older one is archived", async () => {
+    const older = {
+      ...codeProject,
+      id: "20000000-0000-4000-8000-000000000017",
+      name: "Older",
+      lifecycle: "archived",
+      createdAt: "2026-08-01T09:30:00.000Z",
+    } as const;
+    const listed = await fetchMobileCheckoutProjects({
+      hostId,
+      authenticatedFetch: async ({ path }) =>
+        path === "/api/projects/bootstrap"
+          ? Response.json({
+              active: [codeProject],
+              archived: [older],
+              availability: [{ projectId, status: "available", observedAt: now }],
+              memory: [],
+            })
+          : new Response("missing", { status: 404 }),
+    });
+    expect(listed.map((project) => project.name)).toEqual(["Octant"]);
+    // The archived Project keeps the colour both would have had.
+    expect(listed[0]?.mark).toEqual({ ...mark, hue: 25 });
+  });
+
   it("carries a stored new-thread workspace habit with the listed Project", () => {
     expect(
       listMobileCheckoutProjects([

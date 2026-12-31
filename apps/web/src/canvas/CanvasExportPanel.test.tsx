@@ -163,6 +163,10 @@ describe("CanvasExportPanel", () => {
       ["Approve export", "default"],
     ]);
     expect(answers).not.toContainElement(document.activeElement as HTMLElement);
+    // Review export stood here: a double click on it has read no question.
+    for (const name of ["Don't export", "Approve export"])
+      fireEvent.click(screen.getByRole("button", { name }), { detail: 2 });
+    expect(onDecide).not.toHaveBeenCalled();
   });
 
   it("shows each image a share document sends beside its text before anything is sent", async () => {

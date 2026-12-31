@@ -34,6 +34,7 @@ import type { FolderCandidateId } from "@octant/contracts/folder-browse";
 import { canvasExportLinkExpiryChoices } from "@octant/domain/canvas-export-link-policy";
 import { useLayoutEffect, useMemo, useRef, useId, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -1039,7 +1040,7 @@ function ExportForm(props: CanvasExportPanelProps) {
         <OctantDialogFooter key="approve">
           <OctantButton
             disabled={busy}
-            onClick={() => void decide("denied")}
+            onClick={onFirstPress(() => void decide("denied"))}
             type="button"
             variant="secondary"
           >
@@ -1047,7 +1048,7 @@ function ExportForm(props: CanvasExportPanelProps) {
           </OctantButton>
           <OctantButton
             disabled={busy || approvalBlocked}
-            onClick={() => void decide("approved")}
+            onClick={onFirstPress(() => void decide("approved"))}
             type="button"
           >
             {card.targetId === FOLDER_TARGET &&

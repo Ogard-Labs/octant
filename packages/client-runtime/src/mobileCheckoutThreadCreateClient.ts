@@ -207,9 +207,11 @@ export async function fetchMobileCheckoutProjects(
       .filter((entry) => entry.status === "unavailable")
       .map((entry) => String(entry.projectId)),
   );
-  const local = listMobileCheckoutProjects(bootstrap.active, options).filter(
-    (project) => !unavailable.has(project.projectId),
-  );
+  // Marks are given out over every Project, the archived ones too.
+  const local = listMobileCheckoutProjects(
+    [...bootstrap.active, ...bootstrap.archived],
+    options,
+  ).filter((project) => !unavailable.has(project.projectId));
   const seen = new Set(local.map((project) => project.projectId));
   const remote: MobileCheckoutProjectOption[] = [];
   for (const entry of serverProjects) {
