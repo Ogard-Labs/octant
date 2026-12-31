@@ -51,6 +51,15 @@
   max-width: 100%;
 }
 
+/* The thread's two choices stand in a small dialog, where a name keeps to one
+   line and the choice gives way. */
+.pr-reviewer-settings__rows[data-scope="thread"]
+  .setrow-control
+  > .contents
+  > .pr-reviewer-settings__select {
+  width: 208px;
+}
+
 .pr-reviewer-banner {
   display: grid;
   gap: var(--oct-space-1);

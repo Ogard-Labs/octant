@@ -562,7 +562,7 @@ export function ThreadPullRequestReviewerSection(props: ThreadPullRequestReviewe
 
   return (
     <SettingsPageScope.Provider value="thread">
-      <div className="pr-reviewer-settings__rows">
+      <div className="pr-reviewer-settings__rows" data-scope="thread">
         <SettingRow label="Thread override" scope="thread" settingId="thread-pr-review">
           <OctantSelectField
             aria-label="Pull request review override for this thread"
