@@ -179,6 +179,58 @@ describe("the visual language", () => {
     expect(strays).toEqual([]);
   });
 
+  it("asks for no outlined button: the ordinary one is a fill", () => {
+    // A badge keeps its outline; it is a label and nothing to press.
+    const asked = /variant(?:=|:\s*)(?:\{[^{}]*)?["']outline["']/g;
+    const framed = sourceFiles(webRoot, ".tsx")
+      .filter((path) => !path.includes(".test."))
+      .flatMap((path) => {
+        const source = readFileSync(path, "utf8");
+        return [...source.matchAll(asked)]
+          .map((match) =>
+            source
+              .slice(0, match.index)
+              .match(/<[A-Z][\w.]*/g)
+              ?.at(-1),
+          )
+          .filter((tag) => tag === undefined || !tag.endsWith("Badge"))
+          .map((tag) => `${relative(webRoot, path)}: ${tag ?? "an outline variant"}`);
+      });
+
+    expect(framed).toEqual([]);
+    expect(readFileSync(join(webRoot, "ui/shadcn/button.tsx"), "utf8")).not.toMatch(
+      /^\s+outline:/m,
+    );
+  });
+
+  it("outlines a chosen tab, page, row or choice in forced colours, where its fill is dropped", () => {
+    const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
+    const chosen = [...components.matchAll(/\n {2}([^{}]+?)\{([^{}]*)\}/g)].find((match) =>
+      /outline:\s*2px solid Highlight;/.test(match[2] ?? ""),
+    );
+    const selectors = (chosen?.[1] ?? "").replace(/\s+/g, " ");
+    for (const state of [
+      '[aria-current]:not([aria-current="false"])',
+      '[role="tab"][aria-selected="true"]',
+      '[data-slot="toggle-group-item"][data-pressed]',
+      '[data-slot="radio-group-item"][data-checked]',
+      ".oct-menu-option[data-highlighted]",
+    ]) {
+      expect(selectors, `${state} is outlined in forced colours`).toContain(state);
+    }
+    // The rule stands inside the forced-colours block and nowhere else.
+    const before = components.slice(0, chosen?.index ?? 0);
+    expect(before.lastIndexOf("@media (forced-colors: active)")).toBeGreaterThan(
+      before.lastIndexOf("\n}\n"),
+    );
+    for (const [file, slot] of [
+      ["ui/shadcn/toggle-group.tsx", "toggle-group-item"],
+      ["ui/shadcn/radio-group.tsx", "radio-group-item"],
+    ] as const) {
+      expect(readFileSync(join(webRoot, file), "utf8")).toContain(`data-slot="${slot}"`);
+    }
+  });
+
   it("keeps every edge a surface needs when forced colours drop the shadows, and the strong line under increased contrast", () => {
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
     const forced =
