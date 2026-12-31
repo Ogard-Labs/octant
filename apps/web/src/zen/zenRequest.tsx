@@ -144,10 +144,10 @@ function keepCaret(surface: HTMLElement, atComposer: boolean): void {
     if (composer?.contains(caret) === true) surface.focus({ preventScroll: true });
   } else if (surface.hasAttribute("tabindex")) {
     surface.removeAttribute("tabindex");
-    // On nothing once the answer that was pressed is gone, and on the request's
-    // own line once it is folded.
+    // On nothing or where the last card stood once the answer that was pressed is
+    // gone, and on the request's own line once it is folded.
     const free = caret === null || caret === document.body || caret === surface;
-    if (free || caret.matches("[data-folded] .ask-fold"))
+    if (free || caret.matches("[data-ask-settled], [data-folded] .ask-fold"))
       composer?.querySelector<HTMLElement>(".composer-input")?.focus({ preventScroll: true });
   }
 }

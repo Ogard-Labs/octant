@@ -577,7 +577,7 @@ function SettledPlace(props: { readonly onLeave: () => void }) {
     if (document.activeElement !== place.current) props.onLeave();
   };
   return (
-    <span className="visually-hidden" onBlur={leave} ref={place} tabIndex={-1}>
+    <span className="visually-hidden" data-ask-settled="" onBlur={leave} ref={place} tabIndex={-1}>
       Nothing more is waiting on you here
     </span>
   );
