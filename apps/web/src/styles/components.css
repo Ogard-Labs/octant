@@ -2200,6 +2200,82 @@ html[data-octant-window-inactive="true"] .octant-slider-field {
     block-size: 44px;
   }
 }
+/* A finger has 44px of every button, and the button looks as it did: what grows
+   is a clear area over it. A button with words grows up and down only, since its
+   neighbour in the row begins where it ends. A small tool takes 4px at each side
+   too, half the gap a row of tools has or more; one that stands alone takes all
+   it needs. A choice in a list is left out: the
+   next one touches it, so the row itself is made taller. The rule stands in the
+   base layer, so a button placed by its feature stays where that put it. */
+@layer base {
+  @media (pointer: coarse) {
+    :is(
+      button.octant-control-line,
+      button.shell-icon-button,
+      button.sidebar-navigation__thread-action,
+      button.sidebar-rail__button,
+      button.automation-row__menu-toggle,
+      button.code-project-views__filter,
+      button.todo-row__check,
+      button.work-pill__open,
+      button.pr-checks-trigger,
+      .octant-switch
+    ):not([role="option"], [role="radio"], [role="treeitem"], [data-slot="listbox-option"]) {
+      position: relative;
+    }
+    :is(button[data-size^="icon"], button.shell-icon-button, button.code-project-views__filter) {
+      --touch-side: min(0px, max(-4px, (100% - var(--oct-touch-min)) / 2));
+    }
+    :is(
+      button.sidebar-navigation__thread-action,
+      button.sidebar-rail__button,
+      button.automation-row__menu-toggle,
+      button.todo-row__check,
+      .octant-switch
+    ) {
+      --touch-side: min(0px, (100% - var(--oct-touch-min)) / 2);
+    }
+    :is(
+        button.octant-control-line,
+        button.shell-icon-button,
+        button.sidebar-navigation__thread-action,
+        button.sidebar-rail__button,
+        button.automation-row__menu-toggle,
+        button.code-project-views__filter,
+        button.todo-row__check,
+        button.work-pill__open,
+        button.pr-checks-trigger,
+        .octant-switch
+      ):not(
+        [role="option"],
+        [role="radio"],
+        [role="treeitem"],
+        [data-slot="listbox-option"]
+      )::after {
+      position: absolute;
+      inset: min(0px, (100% - var(--oct-touch-min)) / 2) var(--touch-side, 0px);
+      content: "";
+    }
+  }
+}
+/* What opens a whole row or a part of a page is as tall as the finger needs. */
+@media (pointer: coarse) {
+  html
+    :is(
+      .turn-activity__disclosure > summary,
+      .home-section__head,
+      .home-section__face,
+      .home-section__destination,
+      .page-section__fold,
+      .page-row__open,
+      .todo-row__open,
+      .sidebar-fold,
+      .review-file,
+      .questionnaire__option
+    ) {
+    min-height: var(--oct-touch-min);
+  }
+}
 @media (forced-colors: active) {
   /* The fill of an icon button that is on is dropped here, so it takes the
      system's selected colours, as a checked box does. A button with a tooltip

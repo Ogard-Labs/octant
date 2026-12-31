@@ -369,6 +369,14 @@ html[data-octant-density="spacious"] {
     --oct-list-row-pad: 8px;
   }
 }
+/* Rows that touch each other cannot share a target, so they are as tall as one. */
+@media (pointer: coarse) {
+  :root {
+    --oct-row-h: 44px;
+    --oct-menu-row-h: 44px;
+    --oct-menu-row-two-h: 52px;
+  }
+}
 
 /* ─── text smoothing ────────────────────────────────────────────────
    Grayscale smoothing thins every stroke. A dense display has the pixels to

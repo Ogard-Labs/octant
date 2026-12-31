@@ -593,6 +593,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     transparent
   );
 }
+/* A finger has 44px of each: the button and half the room on both sides. */
+@media (pointer: coarse) {
+  .sidebar-rail__scroll {
+    gap: var(--oct-space-2);
+  }
+}
 
 .sidebar-rail__scroll::-webkit-scrollbar {
   display: none;

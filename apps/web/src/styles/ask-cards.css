@@ -258,7 +258,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@container decision (width < 26rem) {
+@container decision (width < 30rem) {
   .ask-card__answers:has(> [data-ask-answer="proceed"]):has(> [data-ask-answer="way-out"]) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

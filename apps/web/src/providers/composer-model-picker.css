@@ -608,6 +608,13 @@
   opacity: 1;
 }
 
+/* Without a pointer there is no row in hand, so the star is always there. */
+@media (hover: none) {
+  .composer-model-picker__star {
+    opacity: 1;
+  }
+}
+
 .composer-model-picker__star:hover,
 .composer-model-picker__star--on {
   color: var(--octant-text-strong);

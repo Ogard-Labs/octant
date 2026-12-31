@@ -251,6 +251,26 @@ describe("the visual language", () => {
     );
   });
 
+  it("gives a finger 44px of every button without moving it, and of every row that touches the next", () => {
+    const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
+    // In the base layer, or it would take the place of a button its feature put
+    // somewhere with `absolute`.
+    const finger =
+      /@layer base \{\s*@media \(pointer: coarse\) \{([\s\S]*?)\n {2}\}\n\}/.exec(
+        components,
+      )?.[1] ?? "";
+    for (const part of ["button.octant-control-line", "button.shell-icon-button", ".octant-switch"])
+      expect(finger).toContain(part);
+    expect(finger).toMatch(
+      /::after \{\s*position: absolute;\s*inset: min\(0px, \(100% - var\(--oct-touch-min\)\) \/ 2\) var\(--touch-side, 0px\);/,
+    );
+    // Rows in a list touch, so one's clear area would lie over the next.
+    expect(finger).toContain('[data-slot="listbox-option"]');
+    expect(readFileSync(join(webRoot, "styles/octant-bridge.css"), "utf8")).toMatch(
+      /@media \(pointer: coarse\) \{\s*:root \{\s*--oct-row-h: 44px;\s*--oct-menu-row-h: 44px;/,
+    );
+  });
+
   it("keeps every edge a surface needs when forced colours drop the shadows, and the strong line under increased contrast", () => {
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
     const forced =
