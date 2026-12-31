@@ -34,6 +34,8 @@ export interface PaneDockTools {
     readonly count: number;
     /** What they all ask for; absent when some ask a question and some a permission. */
     readonly asks?: AskPresentationState | undefined;
+    /** Octant read them out of finished replies, so the thread does not wait. */
+    readonly suggested?: boolean | undefined;
     readonly onOpen: () => void;
   };
   /** The bottom panel is on screen; absent where the thread can have none. */

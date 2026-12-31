@@ -2021,9 +2021,10 @@ html[data-octant-native-host="true"]
   white-space: nowrap;
 }
 
-/* Work under way and a finished turn are said in the quiet ink; the mark has
-   the colour. */
-.workspace-pane__status > .state-word:is([data-tone="progress"], [data-tone="positive"]) {
+/* Work under way, a finished turn and a decision only suggested are said in the
+   quiet ink; the mark has the colour. */
+.workspace-pane__status
+  > .state-word:is([data-tone="progress"], [data-tone="positive"], :not([data-tone])) {
   color: var(--oct-meta);
 }
 

@@ -75,4 +75,14 @@ describe("a thread with the window to itself", () => {
     state({ alone: true }, { count: 1, onOpen: vi.fn() });
     expect(screen.getByRole("button", { name: "Decisions, 1 waiting" })).toBeVisible();
   });
+
+  it.each([
+    [1, "1 decision"],
+    [2, "2 decisions"],
+  ])("never says it waits for %i read out of a finished reply", (count, words) => {
+    state({ alone: true }, { count, suggested: true, onOpen: vi.fn() });
+    const button = screen.getByRole("button", { name: `Decisions, ${count} suggested` });
+    expect(button).toHaveTextContent(words);
+    expect(button.querySelector('[data-tone="held"]')).toBeNull();
+  });
 });

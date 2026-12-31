@@ -9321,15 +9321,18 @@ function LaunchedShell(
     subagentWaitRead,
   ]);
   const bottomPanelToggled = bottomPanelAvailable && !isNarrow;
-  const { count: decisionsWaiting, asks: decisionsAsk } =
-    decisionSubject === undefined
-      ? { count: 0, asks: undefined }
-      : waitingDecisions(
-          answeredRead.read,
-          snoozeClockNow.getTime(),
-          decisionSubject,
-          otherComputerAsks,
-        );
+  const {
+    count: decisionsWaiting,
+    asks: decisionsAsk,
+    suggested: decisionsSuggested,
+  } = decisionSubject === undefined
+    ? { count: 0, asks: undefined, suggested: undefined }
+    : waitingDecisions(
+        answeredRead.read,
+        snoozeClockNow.getTime(),
+        decisionSubject,
+        otherComputerAsks,
+      );
   const paneDockTools = useMemo<PaneDockTools>(
     () => ({
       model: dockToolButtons,
@@ -9343,6 +9346,7 @@ function LaunchedShell(
             decisions: {
               count: decisionsWaiting,
               asks: decisionsAsk,
+              suggested: decisionsSuggested,
               onOpen: actions.openDecisions,
             },
           }),
