@@ -1840,7 +1840,7 @@ function PullRequestMenuScene() {
   if (detail.state !== "observed") return null;
   return (
     <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
-      <div className="visual-check__pane">
+      <div className="visual-check__tool">
         <ProjectPullRequestReviewPane
           detail={detail}
           freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
@@ -2021,7 +2021,7 @@ function EnterprisePullRequestScene() {
   if (detail.state !== "observed") return null;
   return (
     <PullRequestActionsContext.Provider value={ENTERPRISE_PULL_REQUEST_ACTIONS}>
-      <div className="visual-check__pane">
+      <div className="visual-check__tool">
         <ProjectPullRequestReviewPane
           detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
           freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}

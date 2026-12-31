@@ -193,9 +193,8 @@ const PARTS: ReadonlyArray<Renderer> = [
 ];
 
 /**
- * Each part in the page's column and gutter, as the page draws it: a table's
- * row lines and wash reach into the gutter, and nothing runs to the window's
- * edges.
+ * Each part filling the pane inside its gutter, as the page draws it: a row's
+ * wash reaches into the gutter, and nothing runs to the window's edges.
  */
 export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<Renderer> = PARTS.map(({ id, render }) => ({
   id,
@@ -204,9 +203,7 @@ export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<Renderer> = PARTS.map(({ id, 
       className="visual-check__pane visual-check__pane--padded"
       style={{ paddingBlock: "var(--oct-space-4)" }}
     >
-      <div style={{ marginInline: "auto", maxInlineSize: "var(--oct-surface-measure)" }}>
-        {render()}
-      </div>
+      {render()}
     </div>
   ),
 }));

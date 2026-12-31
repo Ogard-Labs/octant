@@ -354,14 +354,16 @@ function WebhookConditionsScene(props: {
     if (props.asked === true) setSaveAttempts(1);
   }, [props.asked]);
   return (
-    <Pane padded>
+    <Pane>
       <form className="automation-editor" aria-label="Webhook routine" noValidate>
-        <RoutineEventFields
-          onChange={setTrigger}
-          saveAttempts={saveAttempts}
-          sources={[WEBHOOK_SOURCE]}
-          trigger={trigger}
-        />
+        <div className="automation-editor__fields">
+          <RoutineEventFields
+            onChange={setTrigger}
+            saveAttempts={saveAttempts}
+            sources={[WEBHOOK_SOURCE]}
+            trigger={trigger}
+          />
+        </div>
       </form>
     </Pane>
   );
@@ -1869,19 +1871,21 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     // case with the most to say before it is turned on.
     id: "routine-file-form",
     render: () => (
-      <Pane padded>
+      <Pane>
         <form className="automation-editor" aria-label="File routine" noValidate>
-          <RoutineFileArrivalFields
-            mode={THREAD_ROUTE.checkout}
-            trigger={initialRoutineScheduleState(undefined, {
-              kind: "file-arrival",
-              fileDirectory: "Inbox",
-              fileExtensions: "pdf, txt",
-              fileExclusions: "processed",
-              automaticStartLimit: "8",
-            })}
-            onChange={noop}
-          />
+          <div className="automation-editor__fields">
+            <RoutineFileArrivalFields
+              mode={THREAD_ROUTE.checkout}
+              trigger={initialRoutineScheduleState(undefined, {
+                kind: "file-arrival",
+                fileDirectory: "Inbox",
+                fileExtensions: "pdf, txt",
+                fileExclusions: "processed",
+                automaticStartLimit: "8",
+              })}
+              onChange={noop}
+            />
+          </div>
         </form>
       </Pane>
     ),
