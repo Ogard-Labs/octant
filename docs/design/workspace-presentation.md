@@ -13,11 +13,15 @@ holds here. Navigation and authority are in [Workspace](workspace.md), and tool 
 
 - It [always stays](../../DESIGN.md#what-binds), with activity status and grouping, the Project tree and the saved Project views (2026-12-30).
 - Its three views are called Activity, Projects and Groups, and are chosen on the list, not on the rail (2026-11-25, 2026-12-27).
+- The search is a plain row that ends in the list's menu and New thread, and no heading row stands under it (maintainer request, 2026-12-31).
+- The person's groups lead the list. A line runs from a group's arrow to each of its threads, which take two lines (maintainer request, 2026-12-31).
+- A pinned thread has a pin on its row, under no heading. Working, Snoozed and Settled stand at the foot, each with its count and then its arrow (maintainer request, 2026-12-31).
+- Working is one calm blue (maintainer request, 2026-12-31).
 - Saved Project views stand as buttons, or as a dropdown for who prefers one (2026-12-26).
 - A thread's row has three lines: its Project and state, its title, then its computer and linked work (2026-12-27). A thread at rest has one (2026-12-28).
 - A row says its state once, with a mark and one word (2026-12-07, 2026-12-27), and how much work the thread carries (2026-11-26).
 - Activity and Projects each have their own row layout, made in one editor that is the same from Settings and from the list (2026-11-29, 2026-12-20).
-- The Project tree has two columns, marks and words. Only a folded heading shows an arrow at rest (2026-12-30).
+- The Project tree has two columns, marks and words. Only a folded heading shows an arrow at rest there (2026-12-30).
 - The list's menu says what each choice is set to, and archived threads are easy to find there (2026-12-27).
 
 **The rail and the window**
@@ -248,8 +252,9 @@ preserves its identity. Confirm deletion across devices and refuse stale edits.
 **Settings › Sidebar** says how the **saved Project views** stand. A choice already saved stays.
 The button of
 the chosen view reports its pressed state. Every view's full name appears on hover and
-keyboard focus and is part of the control's accessible name. **New view** is in the
-list's own menu with the filters.
+keyboard focus and is part of the control's accessible name. The views stand on one row under
+the search while there is a saved one, and with no heading over the list the chosen view says its
+name there. **New view…** is in the list's menu.
 
 In both sidebars the Project view editor has **Icon and color** beside the name. Each group names
 its current choice and takes one Tab stop. Arrow keys change the selection.
@@ -269,7 +274,7 @@ change disables **Delete** while it has focus, focus returns to **Cancel**.
 Otherwise, focus stays on the current control. As the confirmation starts
 to close, focus returns to the view selector or the inline view button so
 an immediate Tab moves on from there. If that button disappeared, focus
-returns to **Project view filters**.
+returns to **List options**.
 
 The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
@@ -375,10 +380,10 @@ Un-settle. Pin and the rest are in the row's menu. Nothing moves and the title n
 when they appear. On touch and at widths up to 560px the overflow button stays in view, and so
 does what ends the row.
 
-**Projects filter.** **Projects** in the Project view filters chooses Active,
+**Projects filter.** **Projects** in the list's menu chooses Active,
 Archived or All Projects. Lifecycle belongs to a Project, so the Archived
 choice lists only archived Projects and their threads, never the threads in no
-Project. While it is on, the list's heading reads **Archived Projects** with
+Project. While it is on, a row under the search reads **Archived Projects** with
 **Show active Projects** beside it, one click back to the active list. With no
 archived Project the list says so, with **Open Archive**, which opens Account › Archive where archived
 threads are listed.
@@ -420,9 +425,16 @@ then state or time. A state is never colour alone.
   tooltip or on the hover card. A fact the person hid from the view's rows is not drawn here
   either. The customizer changes nothing else about these rows, says so, and leaves threads at
   rest out of **Your threads**.
+- **A thread in a group** takes two lines: the Project's mark, the title, the pin and the
+  state's mark, then the computer, the linked work and the provider's mark. The state's word
+  and its time are in the tooltip and the accessible name. A fact the person hid stays off here too.
 - **In the Project tree** a row leaves out the Project's name, which its heading says, and
   names only remote computers. The state's word may be in the tooltip and the accessible name alone.
-- **The age** reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit; it updates once a
+- **A pinned thread** has a small pin before its Project's name, before its title where the
+  row has one line, and at the end of the first line in a group. Its accessible name says
+  Pinned.
+- **The age** reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit. A running turn's time
+  keeps its minutes through the first day (1h 27m). It updates once a
   minute from one shared clock and carries the full date and time as its tooltip and
   accessible label. It counts from when the thread last moved for real, a message, a turn, a
   wake or a move, and never from a pin, a rename, a snooze or the Undo of a Settle
@@ -438,7 +450,9 @@ then state or time. A state is never colour alone.
 
 **States on a row.** **Needs you** is a thread that wants something of the person, with its
 kind, Permission or Input, in the mark. **Finished** is a turn that ended and is unread.
-**Working** runs. Else a row says Limited, Failed, Waiting or Snooze ended. The tooltip and the
+**Working** runs, and it is the one state besides a request whose word on a row takes its mark's
+colour: work under way is blue in its mark everywhere, and in its word and time on these rows,
+which are what a person looks down to see what runs. Else a row says Limited, Failed, Waiting or Snooze ended. The tooltip and the
 accessible name carry the whole of it (**Needs you:
 input**, **Needs you: permission**, **Finished**, "Limited, resets in 2 hours", "Working, 9
 minutes"), and the hover card and the request's own card name the kind of request. A thread in
@@ -569,10 +583,20 @@ controls if folding would hide nothing.
 Under checkout headings each checkout folds its own list, so a worktree's
 threads are never hidden behind the primary checkout's Show more.
 
-**The Groups view** shows [thread groups](workspace.md#thread-groups). Working, Snoozed and
-Settled keep their places and their rows at the foot (maintainer decision, 2026-12-27).
-Its head offers **New group**, and **Ask an agent to organize** while agents may suggest groups
-and there is one. A group's mark is an icon, an emoji or up to three letters. Folded, a group
+**Groups in the list.** A person who has [thread groups](workspace.md#thread-groups) finds them
+first in Activity, over the pinned threads and the rest, with no heading over what is in no
+group. A group holds all its open threads, the pinned and the running ones too; its snoozed and
+settled ones are on their shelves at the foot. While a filter is on, a group with no match is left out.
+
+A group's row is its arrow, its name, how many pull requests its threads carry, each counted
+once, and how many threads it holds. Its look is drawn only when the person chose one, since a
+plain folder says nothing the row's place does not. A line one pixel wide runs from the arrow
+down past the threads with a rounded arm to each, and ends at the last.
+
+**The Groups view** draws the same groups the same way. Working, Snoozed and
+Settled keep their places and their rows at the foot (maintainer decision, 2026-12-27), so a
+running thread is there and not in its group, and what is in no group stands under **Ungrouped**.
+A group's look is an icon, an emoji or up to three letters. Folded, a group
 shows a mark for each state its threads are
 in, the working ones on the shelf among them, and keeps the open thread's row. A long group
 ends in **Show more (n)**.
@@ -581,8 +605,8 @@ A thread is dragged by the sidebar's row drag. The dragged label says what letti
 to Release 2.4", "New group", "Remove from group"). While a drag is under way and every thread
 is in a group, an **Ungrouped** slot appears to take one out. A new group's name is
 a field in its row's place, with the name selected; Enter keeps it and Escape keeps
-"New group". A group's header drags on its own to change the order. With no groups yet the view
-says how to make one.
+"New group". A group's header drags on its own to change the order. With no groups yet the Groups
+view says how to make one.
 
 A group's menu, the same by its button and by right click, holds Rename, Customize…,
 Pin group; Collect new threads… (a rule, with what it matches shown before saving)
@@ -593,9 +617,13 @@ deletes the group and keeps its threads. An agent's proposal is one card over th
 list in every view, with **Approve**, **Edit groups** (untick or move threads, rename
 groups) and **Dismiss**, and one **Undo** after approval.
 
-**The sidebar's head** holds **Search threads** and **New thread**, and when there is no
+**The sidebar's head** is one row in every view: the search, the list's menu and
+**New thread**, and when there is no
 rail also Home. The search is a field that is always there (maintainer decision,
-2026-12-30). It, the buttons after it and the rows under them are equally wide, whichever
+2026-12-30), drawn as one of the list's rows: a magnifier and "Search" with no fill and no
+frame, a row's wash under the pointer and the app's edge under the keyboard. The two buttons are
+glyphs on the same ground. While the search shows results the list's menu is away. The row and
+the rows under it are equally wide, whichever
 scrollbar the system draws: the list scrolls in the room beside its rows. No line stands
 between the rail and the list, which share one ground, so the list starts right after the
 rail.
@@ -618,16 +646,25 @@ count.
 The stored switch of the former count tiles is kept so stored settings events
 decode as before, and is not read.
 
-**The list's order.** Under a **Pinned** heading stand the pins and coordinators. What waits
+**The list's menu**, **List options**, holds everything that works on the whole list: **Show
+threads as** (which says the view the list is in, as a heading does for a screen reader),
+the filters, **View options**, **Collapse all** or **Expand all**, **New group…**, **Add
+Project…**, **New view…**, **Ask an agent to organize** while agents may suggest groups and there
+is one, and **Reset filters**. With a filter on, the button has a dot and its name says how many.
+New group… is not offered in Projects, which shows no groups.
+
+**The list's order.** After the person's groups come the pins and coordinators. What waits
 on the person comes next, then every other thread newest first (maintainer decision,
-2026-12-26). With nothing pinned it is one run with no heading at all. **Working** (with the
+2026-12-26). It is one run with no heading at all, at one distance from row to row. **Working** (with the
 threads that wait on a pull request), **Snoozed** and **Settled** are docked at the foot of
 the sidebar, in every arrangement, so what runs keeps one place while the list
-scrolls. An open group shows its rows there; the three together take half the sidebar's
+scrolls. Each heading ends in its count and then its arrow, open or folded, so the three make one
+column. An open one shows its rows there; the three together take half the sidebar's
 height at most and scroll inside it.
 
 **Settings › Sidebar › Headings in the thread list** groups the run under state
-headings instead: **Needs you**, **Finished** and **Earlier**. A
+headings instead: **Needs you**, **Finished** and **Earlier**. The pinned rows still lead, with
+none. A
 saved choice wins over the default. Each group lists its newest threads first, where a pin, a rename,
 a snooze and the Undo of a Settle are not activity
 ([Workspace](workspace.md#thread-visibility-and-completion)). No heading
@@ -643,22 +680,24 @@ name still says Finished.
 and by one control: the group's whole heading. It folds the state headings, Snoozed and
 Settled, the archived Projects, each Project and No Project in the Project
 tree, the Projects on a server, another computer's threads and Saved drafts.
-Pinned, each group and Ungrouped fold with it in the Groups view. Checkout
+Each group folds with it wherever it is drawn, and Ungrouped in the Groups view. The pinned rows
+have no heading and do not fold. Checkout
 headings and coordinators keep the folds they have.
 
 - An open heading has its rows under it to say so. Its arrow shows under the pointer and with
   keyboard focus, where its count stands, so nothing in the heading moves. A folded heading always
-  ends in its arrow, and on touch every heading does (maintainer decision, 2026-12-30).
+  ends in its arrow, and on touch every heading does (maintainer decision, 2026-12-30). The
+  foot's headings always end in theirs, and a group's row starts with its own.
 - Folded, a group keeps its count and Needs you its tone, and the one thread
   the window has open stays drawn under the heading. A folded Project also
   shows one mark for each state its threads are in, the person's first, and so
-  do folded Pinned and Earlier, whose threads can be in any state, so nothing
+  do a folded group and Earlier, whose threads can be in any state, so nothing
   that needs them disappears.
 - A search or a filter shows every match whatever is folded. A fold made while
   a filter is on lasts as long as the filter, and neither changes what is kept.
 - A thread that moves into a folded group does not unfold it. Snoozed, Settled
   and the archived Projects start folded; every other group starts open.
-- **Collapse all** and **Expand all** are one button among the list's controls,
+- **Collapse all** and **Expand all** are one command in the list's menu,
   in the list and in the tree; its label says which it does, and it reaches
   every group the arrangement shows.
 - Folds are kept on this device, across reload and restart, for each mode and
@@ -669,7 +708,7 @@ headings and coordinators keep the folds they have.
   Down move between rows and headings, and Home and End reach the first and
   last. Folding a group from inside it moves the focus to its heading.
 - A row dragged onto a folded heading is taken as by the open group. Pinned
-  and Settled stand in as slots while a row is dragged and neither is listed.
+  and Settled stand in as slots, with their names, while a row is dragged and neither is listed.
   A row dragged onto Pinned is pinned, and one dragged out of it is unpinned.
 
 The primary sidebar destinations are Inbox, Issues, Pull requests, Linear and
@@ -688,9 +727,9 @@ The person's name heads it.
 `thread-search` (Mod+Shift+K by default) puts the keyboard in it. Escape clears it, and on
 the empty field gives the keyboard back to where it came from. While the sidebar is hidden, in
 Zen, or behind the Usage page, which stands in for the shell, the key
-opens the full search instead. The empty field names that key where there is room, and
+opens the full search instead. The field's tooltip names that key, and
 its accessible name is always Search threads. Once
-it holds text, a Clear button stands there instead, and the results take
+it holds text, a Clear button stands at its end, and the results take
 the place of the list. The list stays drawn underneath,
 hidden, so each Project's fold and the list's scroll are where the person left
 them when the field is cleared.
@@ -2443,7 +2482,7 @@ covered: the card stands on any side with room.
 | Step | Points at                                            | Says                                                                        |
 | ---- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
 | 1    | The composer's box, without the queue held over it   | Write what you want done, then choose the Project, the agent and its access |
-| 2    | The head of the thread list (or the rail's button)   | Each one names its Project, and those at work gather at the foot            |
+| 2    | The first thread in the list (or the rail's button)  | Each one names its Project, and those at work gather at the foot            |
 | 3    | The side panel's button in the thread's header       | Files, Review, Browser and Terminal open beside the thread                  |
 | 3    | The account face or row, where no thread is open yet | Settings holds providers, look and feel, and permissions                    |
 

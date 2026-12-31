@@ -564,8 +564,9 @@ and Chat in that order. Leave those older choices intact. Use **Activity** if
 there is no saved choice. The stored values are `status` for Activity, `off` for
 Projects and `folders` for Groups. Treat an older `on` as Activity.
 
-By default the list has one heading, **Pinned**, which also holds the
-coordinators. The rest follows with no heading of its own in the order a person
+By default the list has no heading. The person's [groups](#thread-groups) lead it,
+then the pinned threads, each with a pin on its row, and the
+coordinators. The rest follows in the order a person
 acts on it: the threads waiting on the person first, then every other thread
 newest first. Newest first counts from when a thread last moved, which a pin, a
 rename, a snooze and the Undo of a Settle do not change ([Thread visibility and
@@ -904,7 +905,7 @@ where a coordinator and its workers appear.
   open drafts, search, Needs you, and Inbox independent. An empty filtered list
   explains that nothing was deleted and offers **Clear filters**.
 - **List.** Activity remains the default arrangement when no saved choice
-  exists. Named coordinators stay under **Pinned** while coordinating (once per
+  exists. Named coordinators stay among the pinned threads while coordinating (once per
   assignment, alongside manual pins). Used permanent Project conversations
   appear by activity when **Project conversations** is enabled, and can be
   pinned or unpinned in Activity independently of the icon rail. **Needs you**
@@ -1164,7 +1165,7 @@ the list answers, and each list says which it is (maintainer decision,
   reads the sidebar's own rule over the same rows (`isFinishedThread`), so a
   thread is in the one list exactly when it is in the other, a Chat thread and a
   thread with No Project included, whichever thread is in front. Where the
-  sidebar keeps a finished thread under **Pinned**, its row says Finished there
+  sidebar keeps a finished thread among the pinned ones, its row says Finished there
   and Home lists it. Settled, snoozed and archived threads are in neither.
 - **What is not settled.** On the [Board](workspace-presentation.md#board) and
   in the [Inbox](#inbox-finished), a Work or Code thread whose latest turn came to
@@ -1265,7 +1266,7 @@ cannot rank the same facts differently.
   every reporting Project in that same recency-then-name order.
 
 The [desktop sidebar](workspace-presentation.md#sidebar) has one set of
-saved views across Chat, Work and Code. **Project view filters** controls
+saved views across Chat, Work and Code. The list's menu, **List options**, controls
 status filtering and ordering. Until the person saves a view in the
 unified list, the sidebar reads the older Work and Code views together
 without rewriting either set.
@@ -1287,20 +1288,23 @@ how many.
 ### Thread groups
 
 A **thread group** is the person's own set of open threads, of any kind and from
-any Project. **Groups** is the sidebar's third view, beside Activity and
-Projects. Choosing Groups turns **Settings › Sidebar › Thread groups** on
-(`threadFoldersEnabled`, stored off), so the choice needs no visit to Settings.
+any Project. The person's groups lead Activity's list, and **Groups** is the sidebar's third
+view, beside Activity and Projects. Choosing Groups, **New group…** in the list's menu, or
+dropping one thread on another turns **Settings › Sidebar › Thread groups** on
+(`threadFoldersEnabled`, stored off), so none of them needs a visit to Settings.
 While it is off the host runs no group rules, registers no group agent tools and
 serves no sidebar group reads. Groups, what is in them, rules and the two
 choices under the switch stay on disk. A host too old to keep groups is offered
-no Groups view.
+no Groups view and no new group.
 
-- **Dragging makes a group.** Dropping a thread on another in Ungrouped puts
+- **Dragging makes a group.** Dropping a thread on another in no group puts
   both in a new group and asks for its name. Dropping one on a group files it
-  there, and on Ungrouped takes it out. Either also unpins, wakes or un-settles
-  a thread that was pinned or put away, so it lands where it was dropped. The
+  there, and among the threads in no group takes it out. Either also wakes or un-settles
+  a thread that was put away, so it lands where it was dropped. In the Groups view it
+  unpins a pinned one too; in Activity, where a pinned thread stands in its group, the
+  pin stays. The
   row's menu does the same with **Move to group…**, and with several rows
-  selected files them all. **New group** in the head makes an empty one. Every
+  selected files them all. **New group…** in the list's menu makes an empty one. Every
   drop has that menu as its keyboard path.
 - **One group for every kind.** The host keeps one list for Chat and Work and one
   for Code, and a thread is in at most one group. The sidebar shows two groups of
@@ -1321,7 +1325,7 @@ no Groups view.
   rule only while **Sort new threads into groups** is on (off by default).
 - **Nothing is lost.** Moving a thread into or out of a group never changes its
   status, Project, branch or worktree. Deleting a group returns its threads to
-  Ungrouped and deletes none.
+  those in no group and deletes none.
 - **On the phone.** The person's own paired phone offers the same Groups view and
   turns the setting on for the computers it is chosen for. It reads the groups,
   files threads and changes groups on the computers that keep them. The host
@@ -1360,9 +1364,9 @@ be ahead. Settling drops the pin and any snooze.
 (`pinned`; absent and `false` mean the same, and unpinning drops the field), set
 and cleared by the mode's own pin command ([host
 commands](host-reads-and-commands.md#thread-pin-and-archive-commands)). A pinned
-Chat, Work or Code thread is listed under **Pinned** in the list, with the
+Chat, Work or Code thread leads the threads in no group, with a pin on its row and the
 status headings on or off, and keeps its place there while it runs instead of
-moving to Working. A Code Project's page marks it and offers Pin and Unpin on
+moving to Working. In a group it keeps its place in the group. A Code Project's page marks it and offers Pin and Unpin on
 its row, and a Work or Chat Project's page offers Pin and Unpin on its rows
 (maintainer request, 2026-12-19). A Chat Project's **Show archived threads**
 lists that Project's archived threads from the host's Chat archive read, a page
@@ -1751,15 +1755,15 @@ offered on hover or keyboard focus. It returns the thread to the list without
 opening it and offers the same Undo as the menu.
 
 **Dragging a row within the sidebar** (maintainer decision, 2026-11-26) uses the
-same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Chat,
+same pointer drag as a drop on a pane. Dropped among the pinned threads a Chat,
 Work or Code row is pinned; on the **Settled** shelf a row is settled. Dragged
-out of the Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere
+out from among the pinned threads, the Settled shelf or the Snoozed shelf, onto anywhere
 else in the list, a row is unpinned, un-settled or woken (in the Project tree a
-pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never
+pinned row stands in its Project, so no drop unpins it). Snoozed is never
 a target, because snoozing requires a choice in the row menu or the palette.
 While the row is over a target, that group or shelf is marked and the dragged
-label says what letting go does; a list that shows no Pinned group (the Project
-tree, or the list with nothing pinned) or no Settled shelf draws a slot for it
+label says what letting go does; a list that shows no pinned run (the Project
+tree, or the list with nothing pinned) or no Settled shelf draws a named slot for it
 while a row is dragged. Each drop sends the mode's ordinary command through the
 row menu's own handler, so the host decides and a refusal shows its sentence.
 Every drop has the row menu's item as its keyboard path.
