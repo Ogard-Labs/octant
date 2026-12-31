@@ -83,15 +83,11 @@ describe("Environment of a thread on a server", () => {
     const onCreatePullRequest = vi.fn();
     render(<OnServers>{checkoutEnvironment({ onCreatePullRequest, onOpenGit })}</OnServers>);
     await screen.findByRole("region", { name: "Environment details" });
-    expect(rowsOf("Computer")).toEqual(["devbox"]);
+    expect(rowsOf("Computer and folder")).toEqual(["devbox", "Service/home/build/service"]);
     expect(screen.getByTitle("devbox, a server")).toBeVisible();
     expect(screen.getByRole("button", { name: "Copy path" })).toBeVisible();
-    // The folder's row says where on the server, under the Project's name.
-    expect(rowsOf("Folder and Git")).toEqual([
-      "Service/home/build/service",
-      "Git on the server",
-      "Create pull request",
-    ]);
+    // The folder's row says where on the server, under the Project's name; then Git.
+    expect(rowsOf("Git")).toEqual(["Git on the server", "Create pull request"]);
     expect(screen.queryByText("Studio")).toBeNull();
     expect(screen.queryByText("Repository unavailable")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Git on the server" }));
@@ -115,12 +111,8 @@ describe("Environment of a thread on a server", () => {
   it("still says it is a server before the catalog has been read", async () => {
     render(<OnServers known={false}>{checkoutEnvironment()}</OnServers>);
     await screen.findByRole("region", { name: "Environment details" });
-    expect(rowsOf("Computer")).toEqual(["Server"]);
-    expect(rowsOf("Folder and Git")).toEqual([
-      "Add a health check",
-      "Git on the server",
-      "Create pull request",
-    ]);
+    expect(rowsOf("Computer and folder")).toEqual(["Server", "Add a health check"]);
+    expect(rowsOf("Git")).toEqual(["Git on the server", "Create pull request"]);
   });
 
   it("names the folder a Work thread uses on its server", async () => {
@@ -152,8 +144,7 @@ describe("Environment of a thread on a server", () => {
       </OnServers>,
     );
     await screen.findByRole("region", { name: "Environment details" });
-    expect(rowsOf("Computer")).toEqual(["devbox"]);
-    expect(rowsOf("Folder")).toEqual(["Service/home/build/service/notes"]);
+    expect(rowsOf("Computer and folder")).toEqual(["devbox", "Service/home/build/service/notes"]);
     expect(screen.queryByText("No folder Project")).toBeNull();
   });
 });

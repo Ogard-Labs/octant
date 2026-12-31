@@ -8,7 +8,7 @@ const styles = readFileSync(resolve(process.cwd(), "src/styles/environment.css")
 );
 
 function rule(selector: string): string {
-  const at = styles.indexOf(`${selector} {`);
+  const at = styles.indexOf(`\n${selector} {`);
   if (at < 0) return "";
   return styles.slice(at, styles.indexOf("}", at));
 }
@@ -17,7 +17,7 @@ describe("the Environment list", () => {
   it("hides an agent's menu only where a pointer hovers, and shows it again on keyboard focus", () => {
     const hover = styles.slice(
       styles.lastIndexOf("@media", styles.indexOf(".environment-subagent-item:hover >")),
-      styles.indexOf(".environment-subagents__more {"),
+      styles.indexOf(".environment-subagents__mark {"),
     );
     expect(hover).toMatch(/^@media \(hover: hover\)/);
     // A menu drawn as nothing takes no press meant for the row.

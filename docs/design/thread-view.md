@@ -1249,7 +1249,7 @@ waiting children appear first, followed by the other active children
 with their status, task, and run time — measured from request (or first
 sight of a provider's own) until the last update for settled runs, or now for
 active runs — with **Stop** where an active one is stoppable (withheld while a Chat thread's host connection
-is lost); finished, stopped, or failed children fold under **Previous agents**. Every row opens the child as a thread
+is lost); finished, stopped, or failed children stand under **Previous agents**, newest first. Every row opens the child as a thread
 of its own in Agents. Task-plan completion is never counted as child completion.
 Raw identifiers and workspace paths belong in details.
 

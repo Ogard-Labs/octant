@@ -2,10 +2,10 @@ import type { OpenInApplicationId } from "@octant/contracts/shell";
 import { ChevronDown, Code, Folder, Wrench, Terminal, type IconComponent } from "../ui/icons";
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
-import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { WindowNoticeContext } from "../shell/windowNotice";
+import { EnvironmentItem } from "./EnvironmentGroup";
 
 export interface OpenInOptions {
   /** False where no folder on this computer can be opened: the list is not even read. */
@@ -15,7 +15,7 @@ export interface OpenInOptions {
   readonly threadId: string;
 }
 
-/** What the Open in buttons draw: the detected applications and the one the first button opens. */
+/** What the Open in row draws: the detected applications and the one a press opens. */
 export interface OpenInChoices {
   readonly visible: ReadonlyArray<OpenInApplicationDescriptor>;
   readonly primary: OpenInApplicationDescriptor;
@@ -45,7 +45,7 @@ const PREFERRED_STORAGE_KEY = "octant.openIn.preferred.v1";
 /**
  * The last catalogue each host answered. Environment draws Open in only while
  * it is open, and a thread switch mounts a new Environment: starting from the
- * last answer keeps the buttons in place on the first frame.
+ * last answer keeps the row in place on the first frame.
  */
 const knownCatalogues = new WeakMap<object, ReadonlyArray<OpenInApplicationDescriptor>>();
 
@@ -68,7 +68,7 @@ function rememberPreferredApplication(id: OpenInApplicationId): void {
 
 /**
  * Open in's state, held by a component that stays mounted while the thread is
- * in view. The buttons live in Environment and go when Environment closes,
+ * in view. The row lives in Environment and goes when Environment closes,
  * so a failed open is said in the window's notice stack, which outlives them.
  */
 export function useOpenIn(options: OpenInOptions): OpenInState {
@@ -160,50 +160,54 @@ function ApplicationIcon(props: { readonly entry: OpenInApplicationDescriptor })
 }
 
 /**
- * Open in, at the end of the computer's row: one control in two halves. The
- * first opens the checkout in the application last chosen (else the first in
- * Settings' order) and the chevron lists every detected one. Choosing from the list opens it and
- * makes it the button's. With one application there is nothing to choose, so
- * the chevron is left out. Only an application's id leaves the window; the
- * desktop app and the host decide which program and which folder that means.
+ * Open in, a row of its own under the folder. The row opens the checkout in the
+ * application last chosen (else the first in Settings' order), with that
+ * application's icon in the icons' column, and the chevron at its end lists
+ * every detected one. Choosing from the list opens it and makes it the row's.
+ * With one application there is nothing to choose, so the chevron is left out.
+ * Only an application's id leaves the window; the desktop app and the host
+ * decide which program and which folder that means.
  */
-export function OpenInButtons(props: { readonly choices: OpenInChoices }) {
+export function OpenInRow(props: { readonly choices: OpenInChoices }) {
   const { choices } = props;
   const { primary, visible } = choices;
-  const name = `Open in ${primary.label}`;
   return (
-    <div className="environment-item__actions" data-ends="face">
-      <div
-        aria-label="Open checkout in an application"
-        className="environment-open-in"
-        role="group"
-      >
-        <OctantTooltip align="end" label={name}>
-          <OctantIconButton label={name} onClick={() => choices.launch(primary)} title="">
+    <div aria-label="Open checkout in an application" role="group">
+      <EnvironmentItem>
+        <OctantButton
+          className="environment-row environment-link window-no-drag"
+          onClick={() => choices.launch(primary)}
+          type="button"
+          variant="bare"
+        >
+          <span aria-hidden="true" className="environment-tile">
             <ApplicationIcon entry={primary} />
-          </OctantIconButton>
-        </OctantTooltip>
+          </span>
+          <span className="environment-row__title">{`Open in ${primary.label}`}</span>
+        </OctantButton>
         {visible.length < 2 ? null : (
-          <OctantMenu
-            align="end"
-            items={visible.map((entry) => ({
-              icon: <ApplicationIcon entry={entry} />,
-              label: entry.label,
-              value: entry.id,
-            }))}
-            onValueChange={(value) => {
-              const selected = visible.find((entry) => entry.id === value);
-              if (selected !== undefined) choices.choose(selected);
-            }}
-            selectionMode="action"
-            trigger={<ChevronDown aria-hidden="true" size={12} />}
-            triggerClassName="environment-menu-trigger"
-            triggerLabel="Choose the application to open in"
-            triggerTooltip="Choose the application to open in"
-            value={primary.id}
-          />
+          <div className="environment-item__actions">
+            <OctantMenu
+              align="end"
+              items={visible.map((entry) => ({
+                icon: <ApplicationIcon entry={entry} />,
+                label: entry.label,
+                value: entry.id,
+              }))}
+              onValueChange={(value) => {
+                const selected = visible.find((entry) => entry.id === value);
+                if (selected !== undefined) choices.choose(selected);
+              }}
+              selectionMode="action"
+              trigger={<ChevronDown aria-hidden="true" size={16} />}
+              triggerClassName="environment-menu-trigger"
+              triggerLabel="Choose the application to open in"
+              triggerTooltip="Choose the application to open in"
+              value={primary.id}
+            />
+          </div>
         )}
-      </div>
+      </EnvironmentItem>
     </div>
   );
 }

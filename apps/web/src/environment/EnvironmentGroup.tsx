@@ -30,6 +30,55 @@ export function EnvironmentMenuMark() {
 const isFigure = (value: ReactNode): boolean => typeof value === "string" && /^\d/.test(value);
 
 /**
+ * The one quiet row a list folds behind: the arrow in the icons' column and how
+ * many more there are. It stands right after the rows always in view, and the
+ * rest unfold under it, so neither the row nor the keyboard's place in it moves
+ * when it is pressed. `count` is what a press really shows.
+ */
+export function EnvironmentMore(props: {
+  readonly count: number;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+  /** What one row is and what several are, for assistive technology. */
+  readonly of: readonly [one: string, several: string];
+}) {
+  const label = props.open ? "Show less" : `Show ${String(props.count)} more`;
+  return (
+    <OctantButton
+      aria-expanded={props.open}
+      aria-label={
+        props.open ? `${label}: ${props.of[1]}` : `${label} ${props.of[props.count === 1 ? 0 : 1]}`
+      }
+      className="environment-row environment-link environment-more window-no-drag"
+      onClick={props.onToggle}
+      type="button"
+      variant="bare"
+    >
+      <EnvironmentTile icon={ChevronDown} />
+      <span className="environment-row__title">{label}</span>
+    </OctantButton>
+  );
+}
+
+/** What the host left out of a list, in the text column under it. */
+export function EnvironmentNotShown(props: { readonly count: number }) {
+  if (props.count === 0) return null;
+  return <p className="environment-not-shown">{`${String(props.count)} more not shown`}</p>;
+}
+
+/** The small name over a list whose rows do not say what they are, and what stands at its end. */
+export function EnvironmentHead(props: { readonly title: string; readonly children?: ReactNode }) {
+  return (
+    <div className="environment-head">
+      <span aria-hidden="true" className="environment-head__title">
+        {props.title}
+      </span>
+      {props.children}
+    </div>
+  );
+}
+
+/**
  * Words that stand whole or not at all. They take what their line has left,
  * and with too little of it they are gone rather than cut: "4 to com…" beside
  * a branch said less than the branch alone.
@@ -64,6 +113,8 @@ export function EnvironmentRow(props: {
   readonly title?: string;
   readonly ariaLabel?: string;
   readonly muted?: boolean;
+  /** Where the work is rather than something to act on: the name stands in the meta ink. */
+  readonly quiet?: boolean;
   readonly onClick?: () => void;
 }) {
   const content = (
@@ -89,7 +140,7 @@ export function EnvironmentRow(props: {
     return (
       <p
         className="environment-row"
-        data-muted={props.muted === true ? "true" : undefined}
+        data-muted={props.muted === true || props.quiet === true ? "true" : undefined}
         title={props.title}
       >
         {props.ariaLabel === undefined ? (
@@ -125,15 +176,15 @@ export function EnvironmentRow(props: {
 }
 
 /**
- * One of Environment's parts: the computer, the folder and its Git, what
- * runs, and usage. An inset hairline parts it from the one above. Its name
+ * One of Environment's parts: the place (computer, folder and Open in), its
+ * Git, what runs, and usage. Room parts it from the one above. Its name
  * goes to assistive technology only, because the rows name themselves. A part
- * whose rows all declined to render is gone, line and all.
+ * whose rows all declined to render is gone, room and all.
  */
 export function EnvironmentPart(props: {
   readonly label: string;
   /** What a press from outside the panel (the composer's strip) looks for. */
-  readonly group: "place" | "folder" | "running" | "usage";
+  readonly group: "place" | "git" | "running" | "usage";
   readonly children: ReactNode;
 }) {
   return (
@@ -184,10 +235,15 @@ export interface EnvironmentGroupProps {
   /** Lets a parent react to open/close, e.g. to pause polling while collapsed. */
   readonly onOpenChange?: (open: boolean) => void;
   /**
-   * What stands in the body: words and fields under the title ("text"), or
-   * more rows of the same grammar, one step in ("rows").
+   * What stands in the body: words and fields under the title ("text"), more
+   * rows of the same grammar one step in ("rows"), or a list whose rows stand
+   * in the header's own columns ("list").
    */
-  readonly body?: "text" | "rows";
+  readonly body?: "text" | "rows" | "list";
+  /** Draws the fold arrow at the header's end, for a header that names a list. */
+  readonly arrow?: boolean;
+  /** The header names where the work is, in the meta ink. */
+  readonly quiet?: boolean;
   /** The disclosure button, for a parent that returns keyboard focus to this row. */
   readonly headerRef?: Ref<HTMLButtonElement>;
   readonly children: ReactNode;
@@ -225,11 +281,16 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
           {props.summary}
         </span>
       )}
+      {props.arrow !== true ? null : (
+        <span aria-hidden="true" className="environment-group__arrow">
+          <ChevronDown size={16} />
+        </span>
+      )}
     </>
   );
   if (props.expandable === false) {
     return (
-      <section className="environment-group">
+      <section className="environment-group" data-quiet={props.quiet === true || undefined}>
         <p
           className="environment-group__header environment-group__header--static"
           title={props.hint}
@@ -240,7 +301,10 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
     );
   }
   return (
-    <section className={`environment-group${open ? " environment-group--open" : ""}`}>
+    <section
+      className={`environment-group${open ? " environment-group--open" : ""}`}
+      data-quiet={props.quiet === true || undefined}
+    >
       <OctantButton
         aria-expanded={open}
         aria-label={

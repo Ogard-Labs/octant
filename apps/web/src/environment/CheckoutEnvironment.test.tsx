@@ -752,11 +752,12 @@ describe("CheckoutEnvironment", () => {
       </CheckoutEnvironment>,
     );
     await openEnvironment();
-    expect(screen.getByRole("group", { name: "Computer" })).toHaveTextContent("Build host");
-    const header = screen.getByRole("group", { name: "Folder and Git" });
+    const header = screen.getByRole("group", { name: "Computer and folder" });
+    expect(header).toHaveTextContent("Build host");
     expect(header).toHaveTextContent(
-      /Octant.*packages\/app.*Worktree.*Working folder.*packages\/app.*feature\/issue-204/,
+      /Octant.*packages\/app.*Worktree.*Working folder.*packages\/app/,
     );
+    expect(screen.getByRole("group", { name: "Git" })).toHaveTextContent("feature/issue-204");
     expect(within(header).queryByRole("button", { name: /^Working folder/ })).toBeNull();
     expect(screen.queryByText(observation.worktreeRoot)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Paths" }));
@@ -1756,6 +1757,41 @@ describe("CheckoutEnvironment branch and move actions", () => {
     expect(screen.queryByRole("group", { name: "Pull requests" })).toBeNull();
   });
 
+  it.each(["plain-folder", "remote-root"] as const)(
+    "shows the pull requests the host joined to a thread on a %s, where this computer reads no Git",
+    async (checkoutKind) => {
+      const onOpenThreadPullRequest = vi.fn();
+      const { user } = await openBranchMenu({
+        checkoutKind,
+        onOpenThreadPullRequest,
+        threadPullRequests: decodeThreadBoardPullRequestSummaries({
+          items: [
+            {
+              identity: {
+                projectId: codeProject().id,
+                repositoryOwner: "acme",
+                repositoryName: "octant",
+                number: 3102,
+              },
+              title: "Keep the queue across a restart",
+              state: "open",
+              checks: "unknown",
+              review: "none",
+              mergeability: "unknown",
+              readyToMerge: false,
+              freshness: "fresh",
+            },
+          ],
+          hiddenCount: 0,
+        }),
+      });
+      await user.click(await screen.findByRole("button", { name: /^Pull request 3102/ }));
+      expect(onOpenThreadPullRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ number: 3102 }),
+      );
+    },
+  );
+
   it("opens thread folders and repositories from Environment on a plain folder", async () => {
     const execute = vi.fn().mockResolvedValue(
       decodeThreadRepositoryResult({
@@ -2247,14 +2283,15 @@ describe("CheckoutEnvironment branch and move actions", () => {
     const parts = [...container.querySelectorAll(".environment-part")];
     expect(parts.map((part) => part.getAttribute("data-environment-group"))).toEqual([
       "place",
-      "folder",
+      "git",
       "running",
       "usage",
     ]);
-    const git = screen.getByRole("group", { name: "Folder and Git" });
-    expect(git).toHaveTextContent(
-      /Octant.*Worktree.*feature\/issue-204.*3 files.*Changes.*\+84.*−61.*3101/,
+    expect(screen.getByRole("group", { name: "Computer and folder" })).toHaveTextContent(
+      /Octant.*Worktree/,
     );
+    const git = screen.getByRole("group", { name: "Git" });
+    expect(git).toHaveTextContent(/feature\/issue-204.*3 files.*3101.*Changes.*\+84.*−61/);
     // Rows with nothing to say are absent: no agent runs, so no Agents row.
     expect(screen.queryByText("Agents")).toBeNull();
     expect(screen.queryByText("None")).toBeNull();
@@ -2291,13 +2328,15 @@ describe("CheckoutEnvironment branch and move actions", () => {
         </CheckoutEnvironment>,
       );
       await openEnvironment({ folder: "closed" });
-      const computer = screen.getByRole("group", { name: "Computer" });
+      const computer = screen.getByRole("group", { name: "Computer and folder" });
       expect(
         await within(computer).findByRole("button", {
           name: offered ? "Open in Finder" : "Copy path",
         }),
       ).toBeVisible();
-      expect(within(computer).getAllByRole("button")).toHaveLength(1);
+      expect(
+        within(computer).queryByRole("button", { name: offered ? "Copy path" : /^Open in/ }),
+      ).toBeNull();
       // Not listed at all, so nothing can open a folder here with the same path.
       expect(hostBridge.listOpenInApplications).toHaveBeenCalledTimes(offered ? 1 : 0);
     });

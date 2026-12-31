@@ -642,7 +642,7 @@ const CODE_OBSERVATION = {
   observedAt: "2026-08-18T08:55:00.000Z",
 } as unknown as CheckoutEnvironmentObservation;
 
-function threadPullRequest(
+export function threadPullRequest(
   number: number,
   title: string,
   facts: Readonly<Record<string, unknown>>,

@@ -6,7 +6,7 @@ import { EnvironmentComputerRow } from "./EnvironmentComputerRow";
 import { EnvironmentGroup, EnvironmentPart } from "./EnvironmentGroup";
 import { EnvironmentUsage, type EnvironmentUsageSource } from "./EnvironmentUsage";
 import { focusAfterMenu } from "./focusAfterMenu";
-import type { OpenInState } from "./OpenInMenu";
+import { OpenInRow, type OpenInState } from "./OpenInMenu";
 import {
   moveNeedsAttention,
   offersThreadMove,
@@ -62,7 +62,7 @@ export interface ThreadEnvironmentPanelProps {
   readonly contextSubjectKey?: string;
   /** The computer the thread runs on and how it moves to another; absent, no computer row. */
   readonly threadMove?: ThreadMoveEnvironment | undefined;
-  /** The checkout in an application on this computer; its buttons end the computer's row. */
+  /** The checkout in an application on this computer, a row under the folder. */
   readonly openIn?: OpenInState;
   /**
    * The rare things about the folder, which its row opens to: Move to Project,
@@ -98,8 +98,8 @@ const NEXT_DOCK_HOST_WAIT_MS = 250;
 
 /**
  * Routes the active pane's authoritative Environment into the floating
- * Environment card, in four parts: the computer; the folder with its branch,
- * changes and pull requests; what runs; and usage. Without a dock host the
+ * Environment card, in four parts: the computer, the folder and Open in; the
+ * branch, pull requests, issues and changes; what runs; and usage. Without a dock host the
  * content renders in place, which is how component tests and non-shell hosts
  * see it; when the host it stood in goes away, it waits a moment for the next
  * host first.
@@ -252,7 +252,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           parts below read in the order they are used. */}
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
-        <EnvironmentPart label="Computer" group="place">
+        <EnvironmentPart label={PLACE_NAME[props.mode]} group="place">
           {server !== undefined ? (
             <EnvironmentComputerRow hostName={server} isServer isThisComputer={false} path={path} />
           ) : threadMove === undefined ? null : (
@@ -263,8 +263,6 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
               path={path}
             />
           )}
-        </EnvironmentPart>
-        <EnvironmentPart label={PLACE_NAME[props.mode]} group="folder">
           <EnvironmentGroup
             ariaLabel={[
               `${props.mode === THREAD_ROUTE.text ? "Project" : "Folder"} ${identity.label}`,
@@ -279,6 +277,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
             note={note}
             onOpenChange={setFolderOpen}
             open={folderOpen}
+            quiet
             summary={value}
             title={identity.label}
           >
@@ -292,6 +291,14 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
               />
             )}
           </EnvironmentGroup>
+          {/* Only the desktop app on the thread's own computer has a choice to offer. */}
+          {server !== undefined ||
+          threadMove === undefined ||
+          props.openIn?.choices === undefined ? null : (
+            <OpenInRow choices={props.openIn.choices} />
+          )}
+        </EnvironmentPart>
+        <EnvironmentPart label={GIT_NAME[props.mode]} group="git">
           {props.git}
         </EnvironmentPart>
         <EnvironmentPart label="Running" group="running">
@@ -332,11 +339,18 @@ function dismissOnEscape(event: KeyboardEvent<HTMLElement>): void {
   card.dispatchEvent(new Event(ENVIRONMENT_DISMISS_EVENT));
 }
 
-/** What the second part is called for assistive technology, by what the mode keeps there. */
+/** What the first part is called for assistive technology, by where the mode's work is. */
 const PLACE_NAME: Readonly<Record<MovedThreadReference["mode"], string>> = {
-  [THREAD_ROUTE.checkout]: "Folder and Git",
-  [THREAD_ROUTE.folder]: "Folder",
-  [THREAD_ROUTE.text]: "Project",
+  [THREAD_ROUTE.checkout]: "Computer and folder",
+  [THREAD_ROUTE.folder]: "Computer and folder",
+  [THREAD_ROUTE.text]: "Computer and Project",
+};
+
+/** The second: a checkout's Git, or what a Chat has counted. */
+const GIT_NAME: Readonly<Record<MovedThreadReference["mode"], string>> = {
+  [THREAD_ROUTE.checkout]: "Git",
+  [THREAD_ROUTE.folder]: "Thread",
+  [THREAD_ROUTE.text]: "Thread",
 };
 
 function summaryFacts(summary: ThreadEnvironmentSummaryFacts): ReadonlyArray<string> {

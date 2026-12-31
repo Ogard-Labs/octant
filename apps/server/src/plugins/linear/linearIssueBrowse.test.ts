@@ -68,6 +68,7 @@ describe("linear issue browse", () => {
                     project: { id: "proj-1" },
                     state: { name: "Backlog", type: "backlog" },
                     assignee: { name: "Henrik" },
+                    priority: 2,
                     comments: { nodes: [] },
                   },
                 ],
@@ -95,6 +96,8 @@ describe("linear issue browse", () => {
         teamId: "team-oct",
         teamKey: "OCT",
         projectId: "proj-1",
+        assignee: "Henrik",
+        priority: "high",
       },
     });
     const request = fetch.mock.calls[0]?.[0];

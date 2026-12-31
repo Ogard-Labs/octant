@@ -842,6 +842,23 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
       />
     ),
   ].filter((row) => row !== null);
+  // Why there is no reading of the repository comes before everything else it
+  // would have said. While it is read, and once it is, the row is Changes.
+  const gitUnread =
+    props.checkoutAvailability === "waiting" ||
+    (readyObservation === undefined && controller.status !== "loading");
+  const changesRow = (
+    <EnvironmentGitGroup
+      action={freshThreadAction}
+      connecting={props.checkoutAvailability === "waiting"}
+      errorMessage={controller.errorMessage}
+      failureRef={failure}
+      menu={gitMenuButton}
+      observation={controller.observation}
+      onOpenChanges={props.onOpenChanges}
+      status={controller.status}
+    />
+  );
   const sourceCount = props.sources?.length ?? 0;
   const summary: ThreadEnvironmentSummaryFacts = {
     // The Git rows say what is being read or cannot be; a folder row that
@@ -891,6 +908,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             )}
             {!showGit ? null : (
               <>
+                {gitUnread ? changesRow : null}
                 {readyObservation === undefined ? null : (
                   <EnvironmentBranchRow
                     branch={readyObservation.branch}
@@ -961,40 +979,32 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
                     }
                   />
                 ) : null}
-                <EnvironmentGitGroup
-                  action={freshThreadAction}
-                  connecting={props.checkoutAvailability === "waiting"}
-                  errorMessage={controller.errorMessage}
-                  failureRef={failure}
-                  menu={gitMenuButton}
-                  observation={controller.observation}
-                  onOpenChanges={props.onOpenChanges}
-                  status={controller.status}
-                />
-                {!showPullRequests ? null : (
-                  <EnvironmentThreadPullRequests
-                    onOpen={props.onOpenThreadPullRequest}
-                    onOpenExternal={props.onOpenThreadPage}
-                    onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
-                    repositoryHost={
-                      project === undefined
-                        ? undefined
-                        : projectRepositoryHost([project], String(project.id))
-                    }
-                    summaries={props.threadPullRequests}
-                    threadId={props.tab.threadId}
-                  />
-                )}
-                {!offersPullRequest ? null : (
-                  <EnvironmentRow
-                    icon={GitPullRequest}
-                    label="Create pull request"
-                    {...(props.onCreatePullRequest === undefined
-                      ? {}
-                      : { onClick: props.onCreatePullRequest })}
-                  />
-                )}
               </>
+            )}
+            {/* The pull requests come with the thread, so they stand also where
+                this computer reads no Git: a checkout on a server, a plain folder. */}
+            {!developerControls ? null : (
+              <EnvironmentThreadPullRequests
+                onOpen={props.onOpenThreadPullRequest}
+                onOpenExternal={props.onOpenThreadPage}
+                onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
+                repositoryHost={
+                  project === undefined
+                    ? undefined
+                    : projectRepositoryHost([project], String(project.id))
+                }
+                summaries={props.threadPullRequests}
+                threadId={props.tab.threadId}
+              />
+            )}
+            {!offersPullRequest ? null : (
+              <EnvironmentRow
+                icon={GitPullRequest}
+                label="Create pull request"
+                {...(props.onCreatePullRequest === undefined
+                  ? {}
+                  : { onClick: props.onCreatePullRequest })}
+              />
             )}
             <EnvironmentThreadIssues
               issues={props.threadIssues}
@@ -1004,6 +1014,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
               }
               onOpen={props.onOpenThreadPage}
             />
+            {!showGit || gitUnread ? null : changesRow}
             {sourceCount === 0 ? null : (
               <EnvironmentGroup icon={Paperclip} summary={String(sourceCount)} title="Sources">
                 <CheckoutAttachmentGallery

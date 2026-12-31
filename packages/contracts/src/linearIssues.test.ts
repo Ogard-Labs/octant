@@ -124,6 +124,13 @@ describe("Linear issue contracts", () => {
     ).toBe("bearer abcdef");
   });
 
+  it("carries an issue's priority, and still reads an issue from a host that sends none", () => {
+    const detail = { ...row, description: "", descriptionTruncated: false, comments: [] };
+    expect(decodeLinearIssueDetail({ ...detail, priority: "high" }).priority).toBe("high");
+    expect(decodeLinearIssueDetail(detail).priority).toBeUndefined();
+    expect(() => decodeLinearIssueDetail({ ...detail, priority: "soon" })).toThrow();
+  });
+
   it("accepts a bounded issue detail and filter options", () => {
     expect(
       decodeLinearIssueDetail({

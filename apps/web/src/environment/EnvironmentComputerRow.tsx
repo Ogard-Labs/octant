@@ -1,15 +1,15 @@
 import { Monitor } from "../ui/icons";
 import { EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentPathButton } from "./EnvironmentPathButton";
-import { OpenInButtons, type OpenInState } from "./OpenInMenu";
+import type { OpenInState } from "./OpenInMenu";
 
 /**
  * Environment's first row: the computer the thread runs on, by name, or the
  * server that holds its folder. Only the desktop app on that computer can open
- * the folder there, so only it gets the application buttons; a browser, another
- * computer's thread and a folder on a server get Copy path, once the path is
- * known, and never a button that could open a local folder that happens to have
- * the same path.
+ * the folder there, so only it has the Open in row under the folder; a browser,
+ * another computer's thread and a folder on a server get Copy path here, once
+ * the path is known, and never a button that could open a local folder that
+ * happens to have the same path.
  */
 export function EnvironmentComputerRow(props: {
   /** The host's name as the window lists it. */
@@ -33,12 +33,11 @@ export function EnvironmentComputerRow(props: {
       <EnvironmentRow
         icon={Monitor}
         label={hostName}
+        quiet
         spoken={kind === undefined ? undefined : `, ${kind}`}
         title={kind === undefined ? hostName : `${hostName}, ${kind}`}
       />
-      {openIn?.choices !== undefined ? (
-        <OpenInButtons choices={openIn.choices} />
-      ) : openIn?.reading === true || path === undefined ? null : (
+      {openIn?.choices !== undefined || openIn?.reading === true || path === undefined ? null : (
         <div className="environment-item__actions">
           <EnvironmentPathButton key={path} label="Copy path" path={path} worded />
         </div>
