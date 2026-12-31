@@ -82,7 +82,7 @@ const TRACKERS: TrackerReferenceResolvePorts = {
     getIssue: async (key) => ({
       kind: "resolved",
       title: "Refresh and polish the whole interface: one calm base and one type scale",
-      url: `https://linear.app/ogard/issue/${key}`,
+      url: `https://linear.app/example/issue/${key}`,
       state: "open",
       issueState: "open",
       stateName: "In Progress",
