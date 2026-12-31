@@ -31,7 +31,7 @@ import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
-import { SideTaskProvider } from "./SideTaskCards";
+import { SideTaskProvider, type SideTaskStartedThread } from "./SideTaskCards";
 import { FinishedReceiptProvider } from "../finishedReceipts/FinishedReceiptProvider";
 import "./follow-up-suggestions.css";
 
@@ -88,6 +88,24 @@ export function ComposerFollowUpSuggestions() {
   return <FollowUpSuggestionChips {...chips} />;
 }
 
+/** Opens a thread that this pane's own thread started, as a follow-up opens the one it made. */
+export function useOpenStartedThread(): ((started: SideTaskStartedThread) => void) | undefined {
+  const onCreated = useContext(FollowUpSuggestionContext)?.onCreated;
+  if (onCreated === undefined) return undefined;
+  return (started) =>
+    onCreated({
+      mode: started.mode,
+      created: {
+        kind: "new-thread",
+        mode: started.mode,
+        ...(started.projectId === undefined ? {} : { projectId: started.projectId }),
+        title: started.title,
+        threadId: started.threadId,
+      },
+      prompt: "",
+    });
+}
+
 /**
  * Loads the pane thread's side-task offers and finished receipts once for the
  * transcript's inline cards, and opens the thread an older side-task start
@@ -100,24 +118,13 @@ export function PaneSideTasks(props: {
   readonly sideTaskNavigationRevision?: number | undefined;
 }) {
   const context = useContext(FollowUpSuggestionContext);
+  const openStarted = useOpenStartedThread();
   return (
     <SideTaskProvider
       client={context?.sideTaskClient}
       threadId={context?.threadId}
       navigationRevision={props.sideTaskNavigationRevision}
-      onOpenThread={(started) =>
-        context?.onCreated({
-          mode: started.mode,
-          created: {
-            kind: "new-thread",
-            mode: started.mode,
-            ...(started.projectId === undefined ? {} : { projectId: started.projectId }),
-            title: started.title,
-            threadId: started.threadId,
-          },
-          prompt: "",
-        })
-      }
+      onOpenThread={openStarted}
     >
       <FinishedReceiptProvider client={context?.finishedReceiptClient} threadId={context?.threadId}>
         {props.children}

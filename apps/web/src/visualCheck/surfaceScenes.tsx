@@ -6,6 +6,9 @@ import {
   PULL_REQUEST_HANDOFF_HEADING,
 } from "@octant/domain/code-pull-request-switch-policy";
 import { RowWatchHandoff, ThreadWatchHandoff } from "../checkout/PullRequestHandoff";
+import { LinkedThreadAggregateView } from "../linkedThread/LinkedThreadAggregateView";
+import { reviewedAttempts } from "../linkedThread/parallelRunComparison.test-support";
+import "../linkedThread/parallel-runs.css";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
@@ -28,6 +31,7 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
+import { decodeLinkedThreadAggregate } from "@octant/contracts/linked-thread-aggregation";
 import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
 import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
@@ -1727,6 +1731,53 @@ function ThreadAutoFixOfferScene() {
   );
 }
 
+/** The threads a parallel review started, with what each made, and one that did not start. */
+function ParallelReviewScene() {
+  const attempts = reviewedAttempts.entries.map((entry, index) => ({
+    ...entry,
+    threadId: `40000000-0000-4000-8000-00000000001${String(index)}`,
+  }));
+  return (
+    <section className="checkout-workspace" aria-label="Thread conversation">
+      <div className="thread-column">
+        <LinkedThreadAggregateView
+          onOpenThread={noop}
+          aggregate={decodeLinkedThreadAggregate({
+            aggregateId: "40000000-0000-4000-8000-000000000001",
+            requestId: "40000000-0000-4000-8000-000000000002",
+            sourceThreadId: SURFACE_IDS.thread,
+            skillName: "review-in-parallel",
+            requestedCount: 4,
+            status: "partial",
+            results: [
+              ...attempts.map(({ label, threadId }, index) => ({
+                targetIndex: index + 1,
+                label,
+                status: "created",
+                threadId,
+              })),
+              {
+                targetIndex: 4,
+                label: "Attempt D",
+                status: "rejected",
+                reason: "The provider takes three threads at a time.",
+              },
+            ],
+            createdAt: VISUAL_NOW,
+            updatedAt: VISUAL_NOW,
+          })}
+          runs={{
+            comparison: { ...reviewedAttempts, entries: attempts },
+            busy: false,
+            onBringHome: noop,
+            onRefresh: noop,
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
 /**
  * A pull request opened beside a thread in its own `#42` side-panel tab,
  * showing the styled GFM prose (table, blockquote, inline code, task list).
@@ -2531,6 +2582,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
       await drawn("button[aria-label='Merge octant/app#42 when ready']")();
     },
   },
+  { id: "thread-parallel-review", render: () => <ParallelReviewScene /> },
   {
     id: "pull-request-side-panel",
     render: () => <PullRequestSidePanelScene />,

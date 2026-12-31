@@ -666,6 +666,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "review-pane", narrow: true },
   { id: "thread-auto-fix-offer", narrow: true },
+  { id: "thread-parallel-review", narrow: true },
   { id: "pull-request-side-panel", narrow: true },
   {
     id: "pull-request-redraft",

@@ -2395,6 +2395,14 @@ function OrdinaryFolderlessWorkspace(
               threadKind="thread.text"
             />
           </ThreadFoot>
+          <LinkedThreadParallelReviewFlow
+            controller={parallelReview}
+            {...(view?.thread.projectId === undefined ? {} : { projectId: view.thread.projectId })}
+            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+            {...(props.windowCapability === undefined
+              ? {}
+              : { windowCapability: props.windowCapability })}
+          />
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
               <RewindDialog
@@ -3130,13 +3138,6 @@ function OrdinaryFolderlessWorkspace(
                   sendDisabledStands: false,
                 }
               : {})}
-          />
-          <LinkedThreadParallelReviewFlow
-            controller={parallelReview}
-            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-            {...(props.windowCapability === undefined
-              ? {}
-              : { windowCapability: props.windowCapability })}
           />
         </section>
       </ThreadConnectionLostContext>

@@ -6,7 +6,8 @@
   flex-direction: column;
   gap: var(--oct-space-2);
   min-width: 0;
-  margin: var(--oct-space-1) 0 var(--oct-space-2);
+  /* A tool row reaches 8px past the text on each side; its app does not. */
+  margin: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
 }
 
 /* In a narrow pane the buttons take a line of their own before the name is cut. */
@@ -50,7 +51,7 @@
 }
 
 .connector-app__note--alone {
-  margin: var(--oct-space-1) 0 var(--oct-space-2);
+  margin: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
 }
 
 .connector-app__frame {
