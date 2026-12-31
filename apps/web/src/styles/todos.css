@@ -33,6 +33,14 @@
   &:focus-within {
     border-color: var(--oct-meta);
   }
+
+  /* Every line has one colour there, so the row says it with a second one. */
+  @media (forced-colors: active) {
+    &:has(.todo-quick-add__input:focus) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
 }
 
 .todo-quick-add__row[data-on-page="true"] {

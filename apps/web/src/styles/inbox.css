@@ -2,6 +2,11 @@
   container: inbox-cards / inline-size;
 }
 
+/* The first part stands as far under the bar as on every other page. */
+.inbox-page__cards > [role="tabpanel"] {
+  margin-block-start: 0;
+}
+
 .inbox-card {
   min-width: 0;
 }
