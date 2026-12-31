@@ -232,3 +232,46 @@
     border-block-end: 1px solid CanvasText;
   }
 }
+
+/* A wash is all that holds these together, and it is too faint to be an edge
+   for someone who asked for more contrast. Forced colours drop it altogether. */
+html[data-octant-increased-contrast="true"]
+  :is(
+    .turn-user .bubble,
+    .code-block,
+    .child-result,
+    .browser-capture,
+    .finished-receipt,
+    .finished-receipt__output,
+    .published-snapshot__markdown,
+    .coordinator-unanswered-notice,
+    .code-delivery-pane__evidence,
+    .agent-run-detail__brief,
+    .delegation-preview,
+    .rendered-file-preview__image,
+    .unified-diff__comment td > div > *
+  ) {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+
+@media (forced-colors: active) {
+  :is(
+    .turn-user .bubble,
+    .code-block,
+    .child-result,
+    .browser-capture,
+    .finished-receipt,
+    .finished-receipt__output,
+    .published-snapshot__markdown,
+    .coordinator-unanswered-notice,
+    .code-delivery-pane__evidence,
+    .agent-run-detail__brief,
+    .delegation-preview,
+    .rendered-file-preview__image,
+    .unified-diff__comment td > div > *
+  ) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
