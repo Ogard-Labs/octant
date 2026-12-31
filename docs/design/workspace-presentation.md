@@ -1703,7 +1703,8 @@ unlinks; an older one lapses. The page says when the unlink is done or why it
 was refused. Only a person may unlink (maintainer decision,
 2026-11-24), at a window on this computer or on a device they paired at Full; a
 routine, an agent grant, a device paired at a narrower level and an unproved device are refused
-(maintainer decision, 2026-11-25). A menu at the row's end offers Open on
+(maintainer decision, 2026-11-25). A menu beside the row, shown on hover and keyboard focus and
+always on touch, offers Open on
 GitHub and Copy link. The list is the host's cached reading: opening the card
 reaches no forge, and the link is built from the repository and number, never
 taken as text. The host sends at most 50 and a count of the rest, which the
