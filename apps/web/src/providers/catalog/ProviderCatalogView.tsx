@@ -17,7 +17,7 @@ import {
   bundledProviderDriverCatalog,
   type ProviderDriverCatalogListing,
 } from "@octant/plugin-host/provider-drivers";
-import { ArrowLeft, Check, ChevronRight } from "../../ui/icons";
+import { Check, ChevronRight } from "../../ui/icons";
 import {
   useEffect,
   useId,
@@ -30,7 +30,8 @@ import {
 import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { SettingsSection } from "../../settings/primitives";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { SettingsSubPageHead } from "../../settings/SettingsPageBar";
 import { ProviderGlyph } from "../ProviderGlyph";
 import { PROVIDER_LOGOS } from "../providerLogoPaths";
 import type { ProviderCliInstallOutcome } from "../providerCliInstallRequests";
@@ -286,6 +287,7 @@ function ProviderCatalogDetail(
   const { entry } = props;
   const { state } = entry;
   const root = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   useEffect(() => {
@@ -294,7 +296,9 @@ function ProviderCatalogDetail(
   }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
+    const { target } = event;
+    if (!(target instanceof Node)) return;
+    if (!root.current?.contains(target) && !head.current?.contains(target)) return;
     event.preventDefault();
     event.stopPropagation();
     props.onBack();
@@ -314,27 +318,20 @@ function ProviderCatalogDetail(
       ref={root}
       role="region"
     >
-      {/* Back sits on the title's row, as the shared page header's does, so
-          the title stands where every Settings page's does. */}
-      <header className="settings-view__header endpoint-detail__head">
-        <OctantIconButton
-          className="endpoint-detail__back"
-          label="Back to Provider catalog"
-          onClick={props.onBack}
-          type="button"
-        >
-          <ArrowLeft aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <div className="settings-view__header-text">
-          <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
-            {entry.name}
-          </h1>
-          <p className="settings-view__description endpoint-detail__state">
+      <SettingsSubPageHead
+        backLabel="Back to Provider catalog"
+        headingId={headingId}
+        headingRef={heading}
+        name={entry.name}
+        onBack={props.onBack}
+        ref={head}
+        state={
+          <>
             <CatalogState status={status} />
             <span>· {kindLabel(state)}</span>
-          </p>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <SettingsSection title="Set up">
         <SetupSteps {...props} />

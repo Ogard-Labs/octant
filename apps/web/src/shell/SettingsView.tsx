@@ -90,6 +90,7 @@ import { SettingsOutline } from "./SettingsOutline";
 import {
   SettingsNavigation,
   SettingsPageParts,
+  settingsPartsNamePage,
   type SettingsNavigationItem,
 } from "./SettingsNavigation";
 import { useSettingsSaved, type SettingsWriteResult } from "./useSettingsSaved";
@@ -278,6 +279,7 @@ import {
   PackageDownloadSettings,
 } from "../settings/PackageDownloadSettings";
 import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings";
+import { SettingsPageBarPlace } from "../settings/SettingsPageBar";
 import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import {
@@ -600,6 +602,7 @@ export function SettingsView(props: SettingsViewProps) {
   const pageColumn = useRef<HTMLDivElement>(null);
   const listTitle = useRef<HTMLHeadingElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
+  const [barPlace, setBarPlace] = useState<HTMLElement | null>(null);
   const navigationScroll = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const keyboardInList = useRef<HTMLElement | null>(null);
@@ -943,6 +946,7 @@ export function SettingsView(props: SettingsViewProps) {
   const currentSectionLabel = hasQuery
     ? "Search settings"
     : (settingsPageOf(route.activeSection)?.label ?? "Settings");
+  const namedByParts = !hasQuery && settingsPartsNamePage(availableSections, route.activeSection);
   useLayoutEffect(() => {
     if (navigationScroll.current !== null) settleSettingsRail(navigationScroll.current);
   }, [route.activeSection, listPlace]);
@@ -1041,6 +1045,48 @@ export function SettingsView(props: SettingsViewProps) {
         {listPlace === null ? list : createPortal(list, listPlace)}
         <div className="settings-view__page" ref={pageColumn}>
           <div className="settings-view__page-bar">
+            {/* A sub-page brings its own heading and Back control. */}
+            <header className="settings-view__header" hidden={subPage !== undefined}>
+              {/* Drawn only where the page has replaced the list. */}
+              <OctantIconButton
+                className="settings-view__back"
+                label="Back to Settings"
+                onClick={showIndex}
+                type="button"
+              >
+                <ArrowLeft aria-hidden="true" size={16} />
+              </OctantIconButton>
+              {/* Where the first of its parts has the page's own name, the
+                  parts beside it say it, and the name is only heard. */}
+              <h1
+                className={namedByParts ? "sr-only" : "oct-page-title"}
+                id="settings-heading"
+                ref={pageTitle}
+                tabIndex={-1}
+              >
+                {currentSectionLabel}
+              </h1>
+              {/* A page of another computer's settings says whose they are. */}
+              {hasQuery || otherComputer === undefined ? null : (
+                <p className="settings-view__description">
+                  <span className="settings-view__description-text">{otherComputer}</span>
+                </p>
+              )}
+              {/* The page's scope stands in for every matching row's own mark. */}
+              {hasQuery ||
+              activeSectionScope === undefined ||
+              activePageScope?.line !== undefined ? null : (
+                <ScopeIndicator scope={activeSectionScope} />
+              )}
+              {hasQuery ? null : (
+                <SettingsPageParts
+                  activeSection={route.activeSection}
+                  onSelect={route.openSection}
+                  sections={availableSections}
+                />
+              )}
+            </header>
+            <div className="settings-view__bar-place" ref={setBarPlace} />
             {/* A slot of fixed size, so the mark arriving and leaving moves
                 nothing around it. The status is inserted only while the mark
                 shows, which is what makes a screen reader announce it. */}
@@ -1052,6 +1098,17 @@ export function SettingsView(props: SettingsViewProps) {
                 </span>
               ) : null}
             </span>
+            {hasQuery ||
+            route.activeSection !== "appearance" ||
+            props.themeController === undefined ? null : (
+              <SettingAnchor
+                className="settings-view__header-action"
+                focused={route.focusedSetting === settingId("reset-appearance")}
+                settingId="reset-appearance"
+              >
+                <ResetTheme controller={props.themeController} />
+              </SettingAnchor>
+            )}
           </div>
           <main
             aria-labelledby="settings-heading"
@@ -1069,62 +1126,6 @@ export function SettingsView(props: SettingsViewProps) {
               />
             )}
             <div className="settings-view__content-inner">
-              {/* A sub-page brings its own heading and Back control. */}
-              <div className="settings-view__page-head" hidden={subPage !== undefined}>
-                <header className="settings-view__header">
-                  {/* Drawn only where the page has replaced the list. */}
-                  <OctantIconButton
-                    className="settings-view__back"
-                    label="Back to Settings"
-                    onClick={showIndex}
-                    type="button"
-                  >
-                    <ArrowLeft aria-hidden="true" size={16} />
-                  </OctantIconButton>
-                  <div className="settings-view__header-text">
-                    <h1
-                      className="oct-page-title"
-                      id="settings-heading"
-                      ref={pageTitle}
-                      tabIndex={-1}
-                    >
-                      {currentSectionLabel}
-                    </h1>
-                    {/* A page of another computer's settings says whose they
-                      are. */}
-                    {hasQuery || otherComputer === undefined ? null : (
-                      <p className="settings-view__description">
-                        <span className="settings-view__description-text">{otherComputer}</span>
-                      </p>
-                    )}
-                    {/* The page's scope stands in for every matching row's own
-                      mark. */}
-                    {hasQuery ||
-                    activeSectionScope === undefined ||
-                    activePageScope?.line !== undefined ? null : (
-                      <ScopeIndicator scope={activeSectionScope} />
-                    )}
-                  </div>
-                  {hasQuery ||
-                  route.activeSection !== "appearance" ||
-                  props.themeController === undefined ? null : (
-                    <SettingAnchor
-                      className="settings-view__header-action"
-                      focused={route.focusedSetting === settingId("reset-appearance")}
-                      settingId="reset-appearance"
-                    >
-                      <ResetTheme controller={props.themeController} />
-                    </SettingAnchor>
-                  )}
-                </header>
-                {hasQuery ? null : (
-                  <SettingsPageParts
-                    activeSection={route.activeSection}
-                    onSelect={route.openSection}
-                    sections={availableSections}
-                  />
-                )}
-              </div>
               {hasQuery ? null : (
                 <SettingsLinkNotShown
                   inBrowser={props.hostBridge === undefined}
@@ -1139,63 +1140,65 @@ export function SettingsView(props: SettingsViewProps) {
                   {unsaved.refusal ?? "Make it again to save it."}
                 </OctantAlert>
               )}
-              <SettingsPages page={hasQuery ? "search" : route.activeSection}>
-                {hasQuery ? (
-                  <SettingsSearchResults
-                    inBrowser={props.hostBridge === undefined}
-                    query={props.search}
-                    results={searchResults}
-                    sectionLabels={SECTION_PATHS}
-                    onSelect={handleSearchSelect}
-                    // The way back leaves the person in the field, to type again.
-                    onEscape={() => {
-                      props.onSearchChange("");
-                      searchInput.current?.focus();
-                    }}
-                  />
-                ) : (
-                  <SettingsOutlineRegistration.Provider value={registerSection}>
-                    <SettingsPageScope.Provider
-                      value={
-                        selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"
-                      }
-                    >
-                      <SettingsLinkedSetting.Provider value={route.focusedSetting}>
-                        <SettingsLinkedWhole.Provider value={linkedWhole}>
-                          <SecretStoresClientContext.Provider
-                            value={
-                              props.hostBridge?.worktreeFrontendReady === undefined
-                                ? props.secretStoresClient
-                                : undefined
-                            }
-                          >
-                            <ActiveSectionContent
-                              activeSection={route.activeSection}
-                              capabilities={capabilities}
-                              focusedSetting={route.focusedSetting}
-                              localProviderComputerLabel={localProviderComputerLabel}
-                              onApplyDeepLink={route.applyDeepLink}
-                              onHarnessEndpointChange={setHarnessEndpoint}
-                              onCatalogEntryChange={setCatalogEntry}
-                              onUsageRowsShownChange={setUsageRowsShown}
-                              onPhoneRowShownChange={setPhoneRowShown}
-                              onAutomationRowShownChange={setAutomationRowShown}
-                              onSelectProviderHost={selectProviderHost}
-                              harnessEndpointOpen={subPage !== undefined}
-                              catalogEntryOpen={catalogEntry !== undefined}
-                              integrationEntryPoints={integrationEntryPoints}
-                              props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
-                              remoteProviderComputers={remoteProviderComputers}
-                              selectedProviderHostId={effectiveProviderHostId}
-                              selectedRemoteProviderHost={selectedRemoteProviderHost}
-                            />
-                          </SecretStoresClientContext.Provider>
-                        </SettingsLinkedWhole.Provider>
-                      </SettingsLinkedSetting.Provider>
-                    </SettingsPageScope.Provider>
-                  </SettingsOutlineRegistration.Provider>
-                )}
-              </SettingsPages>
+              <SettingsPageBarPlace.Provider value={barPlace}>
+                <SettingsPages page={hasQuery ? "search" : route.activeSection}>
+                  {hasQuery ? (
+                    <SettingsSearchResults
+                      inBrowser={props.hostBridge === undefined}
+                      query={props.search}
+                      results={searchResults}
+                      sectionLabels={SECTION_PATHS}
+                      onSelect={handleSearchSelect}
+                      // The way back leaves the person in the field, to type again.
+                      onEscape={() => {
+                        props.onSearchChange("");
+                        searchInput.current?.focus();
+                      }}
+                    />
+                  ) : (
+                    <SettingsOutlineRegistration.Provider value={registerSection}>
+                      <SettingsPageScope.Provider
+                        value={
+                          selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"
+                        }
+                      >
+                        <SettingsLinkedSetting.Provider value={route.focusedSetting}>
+                          <SettingsLinkedWhole.Provider value={linkedWhole}>
+                            <SecretStoresClientContext.Provider
+                              value={
+                                props.hostBridge?.worktreeFrontendReady === undefined
+                                  ? props.secretStoresClient
+                                  : undefined
+                              }
+                            >
+                              <ActiveSectionContent
+                                activeSection={route.activeSection}
+                                capabilities={capabilities}
+                                focusedSetting={route.focusedSetting}
+                                localProviderComputerLabel={localProviderComputerLabel}
+                                onApplyDeepLink={route.applyDeepLink}
+                                onHarnessEndpointChange={setHarnessEndpoint}
+                                onCatalogEntryChange={setCatalogEntry}
+                                onUsageRowsShownChange={setUsageRowsShown}
+                                onPhoneRowShownChange={setPhoneRowShown}
+                                onAutomationRowShownChange={setAutomationRowShown}
+                                onSelectProviderHost={selectProviderHost}
+                                harnessEndpointOpen={subPage !== undefined}
+                                catalogEntryOpen={catalogEntry !== undefined}
+                                integrationEntryPoints={integrationEntryPoints}
+                                props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
+                                remoteProviderComputers={remoteProviderComputers}
+                                selectedProviderHostId={effectiveProviderHostId}
+                                selectedRemoteProviderHost={selectedRemoteProviderHost}
+                              />
+                            </SecretStoresClientContext.Provider>
+                          </SettingsLinkedWhole.Provider>
+                        </SettingsLinkedSetting.Provider>
+                      </SettingsPageScope.Provider>
+                    </SettingsOutlineRegistration.Provider>
+                  )}
+                </SettingsPages>
+              </SettingsPageBarPlace.Provider>
               {/* Only where the page's rows differ: on a page of one place the
                 line would be the same on every page. */}
               {hasQuery || subPage !== undefined || activePageScope?.line === undefined ? null : (

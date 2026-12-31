@@ -1,7 +1,6 @@
 /* The pill's popover: every message whole, one under the other, with its
    buttons at the end of its own words. A long list scrolls. */
 .composer-notice-popup {
-  width: min(440px, var(--available-width));
   max-height: min(420px, var(--available-height));
   padding: 0;
   overflow-y: auto;

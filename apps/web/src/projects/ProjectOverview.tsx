@@ -603,7 +603,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 {/* The name is the page title, edited in place: the heading carries
                   the page title role every destination uses (22px), and the
                   field inherits its type. */}
-                <h1 className="oct-page-title project-overview__title">
+                <h1 className="oct-subject-title project-overview__title">
                   {/* A name that cannot be changed is text: as a field it took the
                     focus the archive left behind and drew a frame around it. */}
                   {archived || connectionStale ? (

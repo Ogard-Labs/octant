@@ -81,7 +81,7 @@ import {
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -384,7 +384,7 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
       measure="wide"
       header={<SurfaceHeader title="Board" refresh={refresh} />}
     >
-      <div aria-label="Board controls" className="surface-toolbar" role="group">
+      <SurfaceTools label="Board controls">
         <label className="surface-toolbar__search code-board__search">
           <span className="sr-only">Search threads</span>
           <Search aria-hidden="true" size={16} />
@@ -422,7 +422,7 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
             ...(canSizeColumns ? [boardColumnsChoice(allColumns, setAllColumns)] : []),
           ]}
         />
-      </div>
+      </SurfaceTools>
 
       <BoardFiltersBar bar={filtersBar}>
         <BoardGroupFilter

@@ -20,10 +20,6 @@
   margin-inline-start: auto;
 }
 
-.home-section__count + .home-section__hide {
-  margin-inline-start: 0;
-}
-
 .home-section[draggable="true"] {
   cursor: grab;
 }

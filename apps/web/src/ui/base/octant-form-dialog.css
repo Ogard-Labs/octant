@@ -38,11 +38,10 @@
   padding-inline: 0;
 }
 
-/* A body that scrolls ends on the hairline the answers stand under, and rows
-   still to come fade into it; a row cut by the answers looked broken. A form
-   that fits draws neither. Its margins take back its height and the
-   gap, so drawing it never changes how far the body scrolls; a grid's row
-   cannot be less than nothing and kept the gap. */
+/* Rows still to come fade into the bar the answers stand on; a row cut by it
+   looked broken. A form that fits draws no fade. Its margins take back its
+   height and the gap, so drawing it never changes how far the body scrolls; a
+   grid's row cannot be less than nothing and kept the gap. */
 @container scroll-state(scrollable: y) {
   .octant-form-dialog__body::after {
     position: sticky;
@@ -50,7 +49,6 @@
     height: var(--oct-dialog-inset);
     margin: calc(var(--oct-space-1) - var(--octant-form-gap) - var(--oct-dialog-inset))
       calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-space-1));
-    border-bottom: 1px solid var(--oct-hairline);
     content: "";
     pointer-events: none;
   }

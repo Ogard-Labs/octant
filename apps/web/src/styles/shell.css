@@ -329,7 +329,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
 
 /* A page's header stands in the row too. Its controls are the pages' own, so
    they are named by what they are rather than each by the class. */
-.surface__head :is(button, a, input, select, label),
+:is(.surface__head, .settings-view__page-bar) :is(button, a, input, select, label),
 .window-no-drag,
 .window-no-drag * {
   -webkit-app-region: no-drag;
@@ -2579,6 +2579,9 @@ html[data-octant-density="compact"]
   }
 
   .shell-frame.shell--sidebar-collapsed .primary-workspace-layer .surface__head,
+  .shell-frame.shell--sidebar-collapsed
+    .settings-layer
+    :is(.settings-view__page-bar, .settings-view__list-head),
   .shell-frame.shell--sidebar-collapsed
     .primary-workspace-layer
     .workspace-pane[data-top-left-pane="true"]

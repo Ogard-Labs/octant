@@ -20,10 +20,8 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
-  /* A field in a card is as tall as the answers under it. Its hint is a step
-     stronger than on the page: on the glass, over a bright picture, the page's
-     own hint fell to 3.2:1. */
-  --octant-field-h: round(2.286rem, 2px);
+  /* A field's hint is a step stronger than on the page: on the glass, over a
+     bright picture, the page's own hint fell to 3.2:1. */
   --oct-field-hint: color-mix(
     in srgb,
     var(--octant-text-secondary) 72%,
@@ -35,11 +33,10 @@
   display: none;
 }
 /* A card that asks is narrower than the composer at every width: the composer
-   stays the widest thing at a thread's foot, and a question is read at a card's
-   measure (maintainer decisions, 2026-12-23 and 2026-12-27). The one expression
-   is `--oct-foot-width`, which the folded line and the notice pill take as
-   their widest. It follows the stack, never the window, and has no breakpoint:
-   in a narrow pane the card keeps 16px inside the composer at each side. */
+   stays the widest thing at a thread's foot (maintainer decisions, 2026-12-23
+   and 2026-12-27). The one expression is `--oct-foot-width`, which every row
+   of the drawer over the message box takes. It follows the stack, never the
+   window, and has no breakpoint. */
 .ask-stack > :not(.thread-pill, .visually-hidden, .scenery) {
   width: var(--oct-foot-width);
   margin-inline: auto;
@@ -52,18 +49,14 @@
 .ask-stack[data-folded] > :not(.thread-pill, .visually-hidden, .scenery) {
   display: none;
 }
-/* The line stands 8px above the composer and 24px under the transcript, as
-   every pill there does, where the card keeps 24px and 4px (maintainer
-   decision, 2026-12-25). It casts no shadow, so it has 16px of room under it
-   where the card has 32px; the stack takes back 32px for both and the composer's
-   margin is 24px (pending-requests.css), which leaves 8px. */
+/* The line stands on the message box as the card does, 24px under the
+   transcript. */
 .ask-stack.thread-pending-requests[data-folded]:has(+ .composer.thread-composer) {
-  padding-block: var(--oct-space-6) var(--oct-space-4);
+  padding-block-start: var(--oct-space-6);
 }
-/* Passing progress, which had the card's 24px, stands above the line instead,
-   as above any pill. */
+/* Passing progress stands above the line, as above any row of the drawer. */
 .ask-stack[data-folded] + .composer.thread-composer .composer-progress {
-  bottom: calc(100% + 36px + var(--oct-space-2));
+  bottom: calc(100% + 34px);
 }
 /* The folded request: the pill every one-line thing at a thread's foot wears
    (`.thread-pill`). Quiet ink but for the question, in the strong one. */
@@ -80,6 +73,7 @@
   color: var(--oct-fg-strong);
 }
 .ask-fold > .thread-pill__words {
+  margin-inline-end: auto;
   font-weight: var(--oct-weight-medium);
 }
 .ask-fold__waiting,
@@ -115,7 +109,7 @@
   align-items: start;
   row-gap: 2px;
   min-width: 0;
-  padding: var(--oct-space-4) var(--oct-space-4) 0;
+  padding: var(--oct-space-3) var(--oct-space-3) 0 var(--oct-space-4);
 }
 .ask-card__glyph {
   flex: none;
@@ -196,9 +190,9 @@
   grid-area: 1 / 2;
   min-width: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-reading);
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 .ask-card__reason,
@@ -209,41 +203,37 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
 }
 .ask-card__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
-  /* No rule and no band: a banded footer made the card two surfaces. */
-  margin-top: var(--oct-space-4);
-  padding: 0 var(--oct-space-4) var(--oct-space-4) var(--oct-ask-indent);
+  margin-top: var(--oct-space-3);
 }
-/* On a line of its own, so the answers stand in the same places on every card. */
+/* Where the answer applies closes what is read, over the bar, so the answers
+   stand in the same places on every card. */
 .ask-card__where {
   display: flex;
-  flex: 1 0 100%;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-4) var(--oct-space-3) var(--oct-ask-indent);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
-/* The answers are one row on every card: the way out at the question's edge,
-   its word on that edge and not its padding or its clear border, and the answers that proceed at
-   the trailing one, wrapping onto a second row from there in a narrow pane. */
+/* The answers stand on the card's own bar, edge to edge: the way out with its
+   word at the question's edge, and the answers that proceed at the trailing
+   one, wrapping onto a second row from there in a narrow pane. */
 .ask-card__answers {
   display: flex;
-  flex: 1 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
-  max-width: 100%;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-ask-indent);
+  border-top: 1px solid var(--oct-hairline);
+  background: var(--octant-panel-foot);
 }
 .ask-card__answers > [data-ask-answer="way-out"]:first-child {
   margin-inline: calc(-1 * var(--oct-space-3) - 1px) auto;
@@ -262,7 +252,7 @@
 }
 .ask-card__answers > .ask-card__answer {
   height: auto;
-  min-height: 32px;
+  min-height: 28px;
   padding-inline: var(--oct-space-3);
   max-width: 100%;
   white-space: normal;
@@ -321,11 +311,6 @@
 }
 .ask-card__tail .thread-harness-steering {
   margin-bottom: 0;
-}
-/* One line for the agent, not one of the card's own form fields: an ordinary
-   field's height, beside its button. */
-.ask-card__tail {
-  --octant-field-h: initial;
 }
 .ask-card__error {
   margin: 0;

@@ -9,7 +9,7 @@ import { homeRelativePath } from "../lib/homeRelativePath";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ProjectMark } from "./ProjectMark";
@@ -119,7 +119,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
     >
       {/* A page with nothing on it is its empty state alone: search appears once there is something to filter. */}
       {props.projects.length === 0 ? null : (
-        <div className="surface-toolbar surface-toolbar--table">
+        <SurfaceTools label="Project controls">
           <label className="surface-toolbar__search">
             <Search aria-hidden="true" size={16} />
             <span className="sr-only">Search Projects</span>
@@ -131,7 +131,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
               value={query}
             />
           </label>
-        </div>
+        </SurfaceTools>
       )}
       {visibleProjects.length === 0 && filtered ? (
         // No match stands where the rows would, under the search, as Artifacts'

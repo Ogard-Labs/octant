@@ -64,7 +64,7 @@ import {
   type ActiveFilterLabel,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
@@ -197,7 +197,7 @@ export function FolderBoard(props: FolderBoardProps) {
       measure="wide"
       header={<SurfaceHeader title="Board" refresh={refresh} />}
     >
-      <div aria-label="Board controls" className="surface-toolbar" role="group">
+      <SurfaceTools label="Board controls">
         <label className="surface-toolbar__search code-board__search">
           <span className="sr-only">Search threads</span>
           <Search aria-hidden="true" size={16} />
@@ -225,7 +225,7 @@ export function FolderBoard(props: FolderBoardProps) {
             ...(canSizeColumns ? [boardColumnsChoice(allColumns, setAllColumns)] : []),
           ]}
         />
-      </div>
+      </SurfaceTools>
 
       <BoardFiltersBar bar={filtersBar}>
         <BoardGroupFilter

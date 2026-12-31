@@ -9,7 +9,7 @@ import { ProjectNamed } from "../projects/ProjectMark";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { PageSection } from "../surface/PageSection";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { Age } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -163,7 +163,7 @@ export function ArchiveView(props: ArchiveViewProps) {
   return (
     <Surface ariaLabel="Archive" header={<SurfaceHeader title="Archive" />}>
       {nothingArchived || firstLoad ? null : (
-        <div className="surface-toolbar surface-toolbar--table">
+        <SurfaceTools label="Archive controls">
           <label className="surface-toolbar__search">
             <span className="sr-only">Search archived threads</span>
             <Search aria-hidden="true" size={16} />
@@ -192,7 +192,7 @@ export function ArchiveView(props: ArchiveViewProps) {
               value={projectFilter}
             />
           </FilterMenu>
-        </div>
+        </SurfaceTools>
       )}
 
       {firstLoad || archivedProjects.length === 0 ? null : (

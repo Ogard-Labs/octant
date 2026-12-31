@@ -933,10 +933,11 @@
   gap: var(--oct-space-1);
 }
 
-/* The side panel with no tool open: the tools that fit the thread as tiles,
-   the thread's pull requests, and the other tools behind one row. The column
-   hangs from a fixed distance under the bar, so nothing in it moves when a
-   late count arrives or the other tools unfold below. */
+/* The side panel with no tool open: the tools that fit the thread, one line
+   each with its key at the end, the thread's pull requests, and the other tools
+   behind one row. The column hangs from a fixed distance under the bar, so
+   nothing in it moves when a late count arrives or the other tools unfold
+   below. */
 .right-utility-dock__content:has(> .side-panel-empty) {
   overflow-y: auto;
 }
@@ -946,49 +947,26 @@
   align-items: flex-start;
   justify-content: center;
   padding: clamp(var(--oct-space-5), 12vh, 128px) var(--oct-space-5) var(--oct-space-5);
-  container: side-panel-empty / inline-size;
 }
 
 .side-panel-empty__menu {
   display: flex;
-  width: min(100%, 440px);
+  width: min(100%, 320px);
   flex-direction: column;
-  gap: var(--oct-space-5);
+  gap: var(--oct-space-2);
 }
 
 .side-panel-empty__title {
   margin: 0;
+  padding-inline: var(--oct-space-2);
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--octant-ui-font-size);
+  font-weight: var(--oct-weight-strong);
 }
 
 .side-panel-empty__tiles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--oct-space-2);
-}
-
-@container side-panel-empty (max-width: 359px) {
-  .side-panel-empty__tiles {
-    grid-template-columns: 1fr;
-  }
-}
-
-.side-panel-empty__tile {
-  width: 100%;
-  height: auto;
-  min-height: 56px;
-  justify-content: flex-start;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-}
-
-.side-panel-empty__tile:hover:not(:disabled) {
-  background: var(--oct-wash-hover);
+  display: flex;
+  flex-direction: column;
 }
 
 .side-panel-empty__icon {
@@ -998,17 +976,8 @@
   color: var(--oct-muted);
 }
 
-.side-panel-empty__tile .side-panel-empty__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-control);
-}
-
-.side-panel-empty__tile:hover:not(:disabled) .side-panel-empty__icon,
-.side-panel-empty__tile:focus-visible:not(:disabled) .side-panel-empty__icon,
-.side-panel-empty__item:hover:not(:disabled) .side-panel-empty__icon,
-.side-panel-empty__item:focus-visible:not(:disabled) .side-panel-empty__icon {
+:is(.side-panel-empty__tile, .side-panel-empty__item):is(:hover, :focus-visible):not(:disabled)
+  .side-panel-empty__icon {
   color: var(--oct-fg-strong);
 }
 
@@ -1020,15 +989,7 @@
   gap: var(--oct-space-2);
 }
 
-.side-panel-empty__tile .side-panel-empty__words {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-  text-align: start;
-  line-height: var(--oct-leading-body);
-}
-
-/* The reason a tool is dimmed stands under its name, in a tile or a row. */
+/* The reason a tool is dimmed stands under its name. */
 .side-panel-empty__words[data-reason] {
   flex-direction: column;
   align-items: stretch;
@@ -1036,14 +997,14 @@
   text-align: start;
 }
 
-.side-panel-empty__item:has([data-reason]) {
+:is(.side-panel-empty__tile, .side-panel-empty__item):has([data-reason]) {
   height: auto;
   align-items: flex-start;
   padding-block: calc((var(--oct-nav-row-h) - 1lh) / 2);
 }
 
 /* The icon stands on the name's line, level with the tool beside it. */
-.side-panel-empty__item:has([data-reason]) .side-panel-empty__icon {
+:is(.side-panel-empty__tile, .side-panel-empty__item):has([data-reason]) .side-panel-empty__icon {
   height: 1lh;
 }
 
@@ -1064,7 +1025,7 @@
   white-space: nowrap;
 }
 
-/* What is going on in the tool now: under a tile's name, at a row's end. */
+/* What is going on in the tool now, at the row's end. */
 .side-panel-empty__state {
   flex: none;
   color: var(--oct-meta);
@@ -1073,16 +1034,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* On its own line the state starts one: "Running", where a row's end reads "running". */
-.side-panel-empty__tile .side-panel-empty__state::first-letter {
-  text-transform: uppercase;
-}
-
 .side-panel-empty__group,
 .side-panel-empty__rest {
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
 .side-panel-empty__rest[hidden] {
@@ -1090,17 +1045,11 @@
 }
 
 .side-panel-empty__rows {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px var(--oct-space-2);
+  display: flex;
+  flex-direction: column;
 }
 
-@container side-panel-empty (max-width: 359px) {
-  .side-panel-empty__rows {
-    grid-template-columns: 1fr;
-  }
-}
-
+.side-panel-empty__tile,
 .side-panel-empty__item {
   width: 100%;
   height: var(--oct-nav-row-h);
@@ -1901,7 +1850,7 @@
   }
 }
 
-/* One inset for every dialog: the corner's own radius, so words never stand
+/* One inset for every dialog, wider than its corner, so words never stand
    closer to an edge than the corner does. `:where()` keeps this at zero
    specificity, so a dialog that draws to its edges (the palette, a player, a
    sheet with its own head and foot) still says so with one class. */
@@ -1922,14 +1871,14 @@
 :where(.octant-dialog__popup) h2 {
   margin: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-lg);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  line-height: 1.3;
+  line-height: 1.35;
 }
 :where(.octant-dialog__popup) h3 {
   margin: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
   line-height: 1.35;
 }
@@ -1939,9 +1888,9 @@
 .octant-dialog__title {
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  line-height: 1.35;
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
@@ -1952,10 +1901,8 @@
   gap: var(--oct-space-3);
 }
 
-/* The quiet answer first, the answer that acts last, at the trailing edge, one
-   step taller than a control in a page's row: these are what a dialog is for. */
+/* The quiet answer first, the answer that acts last, at the trailing edge. */
 .octant-dialog__actions {
-  --octant-button-h: round(2.286rem, 2px);
   --octant-button-inset: var(--oct-space-3);
   display: flex;
   flex-wrap: wrap;
@@ -1965,11 +1912,13 @@
   margin-top: var(--octant-dialog-part-margin, var(--oct-space-4));
 }
 
-/* A dialog longer than the window scrolls behind its answers, which keep the
-   foot of the dialog on its own ground and reach its edges, so Cancel and the
-   answer that acts are in view however far a person has scrolled. The popup is
-   the scroller, so its scroll state says when a hairline and a fade are due; a
-   dialog that fits draws neither. */
+/* What closes a dialog is a bar: the answers on a shade of their own from edge
+   to edge, under one hairline. A dialog longer than the window scrolls behind
+   it, so Cancel and the answer that acts are in view however far a person has
+   scrolled. The popup is the scroller, so its scroll state says when the bar
+   needs a ground that hides what runs under it, and a fade over it. The
+   dialog's own edge is drawn inside it, so the bar stops 1px short and turns the
+   same corner. */
 .octant-dialog__actions:where(
   .octant-dialog__popup > :last-child,
   .octant-dialog__popup > form:last-child > :last-child
@@ -1977,23 +1926,23 @@
   position: sticky;
   z-index: 1;
   bottom: calc(-1 * var(--oct-dialog-inset));
-  margin: calc(var(--octant-dialog-part-margin, var(--oct-space-4)) - var(--oct-space-3))
-    calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset));
-  padding: var(--oct-space-3) var(--oct-dialog-inset) var(--oct-dialog-inset);
+  margin: var(--octant-dialog-part-margin, var(--oct-space-4)) calc(-1 * var(--oct-dialog-inset))
+    calc(-1 * var(--oct-dialog-inset));
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-dialog-inset);
+  border: 1px solid transparent;
+  border-block-start-color: var(--oct-hairline);
+  border-end-start-radius: var(--oct-radius-xl);
+  border-end-end-radius: var(--oct-radius-xl);
+  background: var(--octant-panel-foot) padding-box;
 }
 @container scroll-state(scrollable: y) {
   .octant-dialog__actions:where(
     .octant-dialog__popup > :last-child,
     .octant-dialog__popup > form:last-child > :last-child
   ) {
-    /* The dialog's own edge is drawn inside it, so the ground stops 1px short
-       and turns the same corner. */
-    border: 1px solid transparent;
-    border-block-start: 0;
-    border-end-start-radius: var(--oct-radius-lg);
-    border-end-end-radius: var(--oct-radius-lg);
-    background: var(--octant-float) padding-box;
-    box-shadow: 0 -1px var(--oct-hairline);
+    background:
+      linear-gradient(var(--octant-panel-foot) 0 0) padding-box,
+      var(--octant-float) padding-box;
   }
 }
 @container scroll-state(scrollable: bottom) {

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { createContext, use, useEffect, useState, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -26,6 +27,15 @@ export interface SurfaceProps {
   readonly children: ReactNode;
 }
 
+/** Where the page's bar holds its search and filters; null until the bar is drawn. */
+const SurfaceToolsPlace = createContext<
+  | {
+      readonly place: HTMLElement | null;
+      readonly setPlace: (place: HTMLElement | null) => void;
+    }
+  | undefined
+>(undefined);
+
 /**
  * The one page shell for lists, boards, readers, and preference pages. It
  * owns the list measure and the ground, and with a `header` the scrolling
@@ -33,6 +43,7 @@ export interface SurfaceProps {
  * and the `surface-*` recipes.
  */
 export function Surface(props: SurfaceProps) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
   const classes = ["surface"];
   if (props.measure === "wide") classes.push("surface--wide");
   if (props.header !== undefined) classes.push("surface--headed");
@@ -43,15 +54,36 @@ export function Surface(props: SurfaceProps) {
       {props.header === undefined ? (
         <div className="surface__inner">{props.children}</div>
       ) : (
-        <>
+        <SurfaceToolsPlace value={{ place, setPlace }}>
           <SurfaceHead>{props.header}</SurfaceHead>
           <div className="surface__body" ref={props.bodyRef}>
             <div className="surface__inner">{props.children}</div>
           </div>
-        </>
+        </SurfaceToolsPlace>
       )}
     </Landmark>
   );
+}
+
+/**
+ * A page's search, filters and view switch. They stand in the page's bar beside
+ * its title, wherever in the page the code that owns them is; in a narrow pane
+ * they take a line of their own under it. On a page with no bar they are a
+ * strip where they are drawn.
+ */
+export function SurfaceTools(props: {
+  /** Names the group: "Board controls". */
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  const bar = use(SurfaceToolsPlace);
+  const tools = (
+    <div aria-label={props.label} className="surface-tools" role="group">
+      {props.children}
+    </div>
+  );
+  if (bar === undefined) return tools;
+  return bar.place === null ? null : createPortal(tools, bar.place);
 }
 
 /** The row a page's header stands in, for a page that lays out its own columns under it. */
@@ -106,12 +138,13 @@ export interface SurfaceHeaderProps {
 }
 
 /**
- * The page's toolbar: one row, at the size of the Settings page title, so a
- * destination opens on its content rather than on a heading about it. It reads
- * in one order on every page: the title, its line of state, what the page
- * shows, how fresh that is with Refresh, then the page's actions.
+ * The page's bar, in the window's own top row, so a destination opens on its
+ * content rather than on a heading about it. It reads in one order on every
+ * page: the title, its line of state, what the page shows, its search and
+ * filters (`SurfaceTools`), how fresh it is with Refresh, then its actions.
  */
 export function SurfaceHeader(props: SurfaceHeaderProps) {
+  const bar = use(SurfaceToolsPlace);
   return (
     <header className="surface-header">
       {props.onBack === undefined ? null : (
@@ -139,6 +172,7 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
           <div className="surface-header__scope">{props.scope}</div>
         )}
       </div>
+      {bar === undefined ? null : <div className="surface-header__tools" ref={bar.setPlace} />}
       {props.actions === undefined && props.refresh === undefined ? null : (
         <div className="surface-header__actions">
           {props.refresh === undefined ? null : <HeaderRefresh {...props.refresh} />}

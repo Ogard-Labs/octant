@@ -28,7 +28,6 @@
 /* The pill's popover: every message whole, one row under the other with its
    controls at the end of its own words, as the composer's messages are. */
 .thread-message-queue__popup {
-  width: min(440px, var(--available-width));
   max-height: min(420px, var(--available-height));
   padding: 0;
   overflow-y: auto;

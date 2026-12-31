@@ -234,8 +234,12 @@
   --oct-focus-ring:
     0 0 0 1px var(--octant-workspace), 0 0 0 2px color-mix(in srgb, var(--oct-fg) 62%, transparent);
   /* The theme role is an opaque hex by contract, so the wash is mixed here:
-     applying it directly painted a solid black sheet behind every dialog. */
-  --oct-scrim: color-mix(in srgb, var(--octant-scrim) 62%, transparent);
+     applying it directly painted a solid black sheet behind every dialog. A
+     light page is set back by far less than a dark one. */
+  --oct-scrim: light-dark(
+    color-mix(in srgb, var(--octant-scrim) 24%, transparent),
+    color-mix(in srgb, var(--octant-scrim) 46%, transparent)
+  );
 
   /* Chart chrome, derived so it tracks the theme. The grid stays
      fainter than border-soft: a gridline is a reading aid and must

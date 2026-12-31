@@ -57,13 +57,19 @@
     ) {
     background: transparent;
   }
+}
 
-  /* The thread is set in from the window's edges there, and the light over a
-     card runs on to them. */
-  .workspace[data-octant-scenery] .thread-activity-frame {
-    overflow: clip;
-    overflow-clip-margin: var(--oct-space-6);
-  }
+/* A thread can be set in from its pane's edges, by a narrow window or by
+   Environment beside it, and the light over a card runs on to them. */
+.workspace[data-octant-scenery]
+  .workspace-pane:is(
+    [data-surface-kind="thread"],
+    [data-surface-kind="side-chat"],
+    [data-surface-kind="agent-run"]
+  )
+  > .workspace-pane__panel,
+.workspace[data-octant-scenery] .thread-activity-frame {
+  overflow: visible clip;
 }
 
 /* A start screen's words stand higher where a landscape stands under them, and
@@ -86,7 +92,10 @@
 /* The way to the tour is the one thing that stands on the picture itself, so it
    takes the glass of what stands at a thread's foot. */
 .workspace[data-octant-scenery] .new-thread-foot > .thread-pill {
+  width: fit-content;
+  height: 30px;
   padding: 0;
+  border-radius: var(--oct-radius-md);
 }
 
 .workspace[data-octant-scenery] .new-thread-foot > .thread-pill > button {

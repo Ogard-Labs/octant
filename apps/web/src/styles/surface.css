@@ -9,19 +9,22 @@
    ───────────────────────────────────────────────────────────────────────── */
 
 :root {
-  /* The one list measure: every list page is this column, centred, and none
-     sets its own. Boards, and pages with a reader beside their list, opt out
-     with `.surface--wide`. On a stage wider than about 1650px the column takes
-     58% of it, up to the wide measure: at 960px a 2400px window was two empty
-     sides with a page between them. */
+  /* A page that is read rather than scanned (a Project's overview) keeps this
+     column. A list fills its pane. */
   --oct-surface-measure: 960px;
   --oct-surface-measure-wide: 1240px;
-  --oct-surface-gutter: 24px;
+  /* Where a pane's words start: on the line a thread's title starts on. */
+  --oct-surface-gutter: var(--oct-space-5);
+  /* How far a row's wash reaches past its words. */
+  --oct-surface-row-out: var(--oct-space-3);
+  /* A list's row of one line, and of two. */
+  --oct-row-h: 40px;
+  --oct-row-two-h: 52px;
   /* A window toolbar's row: the 28px rail button with 6px either side. */
   --oct-surface-header-h: 40px;
   /* The room over a page's header. In the window's frame there is none: the
      header stands in the stage's top row (shell.css). */
-  --oct-surface-head-pad: var(--oct-space-6);
+  --oct-surface-head-pad: 0px;
   /* What a header pinned inside its scroller fills with once something is
      under it: the page's colour. */
   --oct-surface-header-fill: var(--octant-workspace, var(--oct-bg));
@@ -35,12 +38,12 @@
 }
 
 /* ── Type roles ─────────────────────────────────────────────────────────
-   Six roles cover every heading and label. Weight is 500 by default and
+   Seven roles cover every heading and label. Weight is 500 by default and
    700 only for the large title and the welcome greeting it grows into;
    uppercase and letter-spaced eyebrows are not part of the language. The
-   large title is for a page about one thing (a Project, a thread under
-   review). A destination or Settings page is a place the sidebar already
-   named, so it takes the smaller page title. */
+   large title is for a page about one thing (a thread under review). A
+   destination or a Settings page is a place, and its name stands in the
+   window's bar; the subject title names the one thing a reader shows. */
 
 .oct-title {
   margin: 0;
@@ -59,28 +62,32 @@
   line-height: 1.1;
 }
 
-/* The page title: 26px at the default, in the strong weight and drawn
-   together a little. Every destination and every Settings page share it, so the
-   name keeps its size and place from one page to the next. At a phone's width
-   it steps down. A thread's title in its pane's header is a name in navigation,
-   not a page title. */
+/* The page title: the name in the window's bar, at the size a thread's title
+   has there, so a name keeps its size and place from a thread to a page and
+   from one page to the next. */
 .oct-page-title {
   margin: 0;
   overflow: hidden;
   color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-type-page-title);
+  font-size: var(--octant-ui-font-size);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-tight);
+  letter-spacing: 0;
   line-height: var(--oct-line-snug);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@media (max-width: 680px) {
-  .oct-page-title {
-    font-size: var(--oct-text-xl);
-  }
+/* The one thing a reader shows: a pull request, an issue, a Project. */
+.oct-subject-title {
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-snug);
+  line-height: var(--oct-line-snug);
+  overflow-wrap: anywhere;
 }
 
 .oct-section-label {
@@ -223,113 +230,58 @@
   background: var(--octant-app-background);
 }
 
-/* A list page is one centred column, as a thread's text is, so a wide window
-   has its room on both sides rather than all of it at the right. Every list
-   page takes the same measure, so their titles open at one x. */
+/* A page fills its pane from edge to edge, as a thread, a file and a terminal
+   do: its words start one gutter in, and a row's wash reaches past them. */
 .surface__inner {
-  width: min(
-    100% - var(--oct-surface-gutter) * 2,
-    clamp(var(--oct-surface-measure), 58%, var(--oct-surface-measure-wide))
-  );
+  width: calc(100% - var(--oct-surface-gutter) * 2);
   min-width: 0;
-  padding: var(--oct-surface-head-pad) 0 64px;
+  padding: var(--oct-space-4) 0 var(--oct-space-8);
   margin: 0 auto;
-}
-
-/* Every page opens on its name in the large type, with its line of state under
-   it, clear of the window's own row: a list in its column, and a board or a
-   page with a reader across the pane. Those two kept a small title in the
-   window's row, so the name changed size and place from one page to the next. */
-@media (min-width: 681px) {
-  .surface,
-  .pr-page {
-    --oct-surface-head-pad: max(var(--oct-pane-header-h, 44px), min(7vh, 64px));
-  }
-
-  :is(.surface > :is(.surface__head, .surface__inner), .pr-page__frame > .surface__head)
-    .surface-header {
-    align-items: flex-end;
-    min-height: 0;
-    padding-block: 0;
-    padding-inline-start: var(--oct-surface-gutter);
-  }
-
-  :is(.surface, .pr-page) .surface-header__copy {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    gap: var(--oct-space-1);
-  }
-
-  :is(.surface, .pr-page) .surface-header .oct-page-title {
-    max-width: 100%;
-    text-wrap: balance;
-  }
-
-  :is(.surface, .pr-page) .surface-header__detail {
-    max-width: 100%;
-    font-size: var(--oct-text-sm);
-    text-wrap: pretty;
-    white-space: normal;
-  }
-
-  :is(.surface, .pr-page) .surface-header__scope {
-    align-self: flex-start;
-  }
-
-  /* Part of the gap stands in the header, so a row that passes under it fades
-     out short of the line below the title, and a page's tools stand at one
-     height, on the Board too. */
-  .surface > .surface__head {
-    padding-bottom: var(--oct-space-2);
-  }
-
-  .surface:not(.surface--wide) > .surface__body > .surface__inner {
-    padding-top: var(--oct-space-4);
-  }
 }
 
 /* A page with a header scrolls inside itself, and the header stands over the
    scroller instead of pinning in it. A pinned header has to paint over the rows
    that pass under it, and on glass that paint was a dark bar across the page,
    80px tall once it covered the sheet's top row too (maintainer, 2026-12-03:
-   "hideous"). Here nothing is painted: the scroller's own edge cuts the rows
-   where the header ends, and the header's ground is the page's, unbroken, in
-   an opaque window and on glass alike. */
+   "hideous"). Here nothing is painted: the scroller's own edge cuts the rows at
+   the bar's one line, and the bar's ground is the page's, unbroken, in an
+   opaque window and on glass alike. */
 .surface--headed {
   height: 100%;
   min-height: 0;
 }
 
-/* Both columns keep the room of the scroll bar, so the header's edges stay on
-   the content's when a bar is drawn in the scroller. */
+/* The page's bar: the window's top row, one line under it from edge to edge. */
 .surface__head {
   container: surface-head / inline-size;
-  overflow: hidden;
   flex: 0 0 auto;
   padding-top: var(--oct-surface-head-pad);
-  scrollbar-gutter: stable;
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
-/* Rows fade out over the gap that stands under the header at rest, so a row
-   leaves under the title rather than against a line that is not drawn. */
 .surface__body {
   display: flex;
   overflow: auto;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
   scrollbar-gutter: stable;
 }
 
 .surface__head > .surface__inner {
+  width: 100%;
   padding: 0;
 }
 
+/* The scroll bar's lane stands at the pane's end, so the room there is a row's
+   reach alone and the two sides look alike. */
 .surface__body > .surface__inner {
+  width: auto;
   flex: 0 0 auto;
-  padding-top: var(--oct-space-4);
+  align-self: stretch;
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-surface-row-out) var(--oct-space-8)
+    var(--oct-surface-gutter);
 }
 
 /* A page's empty line: one box, the body under the title row, just above its
@@ -346,12 +298,6 @@
   position: absolute;
   top: calc(50% - 88px);
   inset-inline: 0;
-}
-
-.surface--wide > .surface__inner,
-.surface--wide > :is(.surface__head, .surface__body) > .surface__inner {
-  width: calc(100% - var(--oct-surface-gutter) * 2);
-  max-width: none;
 }
 
 /* A toolbar, not a page heading: it stays in place while the body scrolls
@@ -393,14 +339,15 @@
   }
 }
 
-/* Over the scroller the header neither pins nor fills, and the gap under it
-   belongs to the scroller, where the rows fade. */
+/* Over the scroller the header neither pins nor fills. Its last tool stands as
+   far from the pane's end as from the bar's top, where a thread's do. */
 .surface__head .surface-header {
   position: static;
-  margin-bottom: 0;
+  margin: 0;
   /* With the sidebar hidden the window's own controls stand first in the
      stage's top row, and the title starts after them (shell.css). */
-  padding-inline-start: max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1)
+    max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));
   animation: none;
   background-color: transparent;
 }
@@ -418,25 +365,81 @@
   display: flex;
   /* Actions wrap to their own row before the title shrinks to a word. */
   flex: 1 1 160px;
-  /* The line of state drops under the title rather than losing its end: at
-     420px the Inbox read "2 threads are waiting o…" beside its title. */
-  flex-wrap: wrap;
   min-width: 0;
   align-items: baseline;
-  gap: 0 var(--oct-space-2);
+  gap: 0 var(--oct-space-3);
 }
 
-/* Every destination page opens on one header: the large page title, and the
-   one line of state on its baseline as a subtitle in the secondary ink at the
-   detail role. Inbox and Projects read alike. */
+.surface-header__copy > .oct-page-title {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/* The line of state, on the title's own line in the quiet ink. It gives up its
+   room first, and in a narrow pane it takes the line under the title rather
+   than lose its end: at 420px the Inbox read "2 threads are waiting o…". */
 .surface-header__detail {
   overflow: hidden;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
   min-width: 0;
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container surface-head (width < 592px) {
+  .surface-header__copy {
+    flex-wrap: wrap;
+  }
+
+  .surface-header__detail {
+    white-space: normal;
+  }
+}
+
+/* The page's own search and filters, before how fresh it is and what it does. */
+.surface-header__tools {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+
+.surface-header__tools:empty {
+  display: none;
+}
+
+.surface-tools {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* The search has one width in every bar, and gives up some of it first. */
+.surface-tools > .surface-toolbar__search {
+  width: 240px;
+  min-width: 120px;
+  flex: 0 1 240px;
+}
+
+/* A pane too narrow for one line has them on a second, the search first and as
+   wide as it can be. */
+@container surface-head (width < 880px) {
+  .surface-header__tools:not(:empty) {
+    order: 1;
+    flex: 1 0 100%;
+    padding-block-end: var(--oct-space-1);
+    padding-inline-end: var(--oct-space-2);
+  }
+
+  .surface-tools > .surface-toolbar__search {
+    flex: 1 1 240px;
+    margin-inline-end: auto;
+  }
 }
 
 /* What the page shows, picked beside its title. */
@@ -517,43 +520,56 @@
 }
 
 /* ── Sections and rows ─────────────────────────────────────────────────
-   A page section's heading: the label in ink over a hairline. */
+   A part of a page has one heading, a list page's (page-list.css) and Home's
+   included: a slim bar on the rows' own two edges, as a list in a window has. */
+
+:is(.page-section__head, .home-section__head) {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline: calc(var(--oct-surface-row-out) * -1);
+  padding-inline: var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
+}
+
+:is(.page-section__name, .home-section__name),
+.surface :is(.surface-section, .surface-section__head) > .oct-section-label {
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+}
 
 .surface-section {
   display: grid;
-  margin: 0 0 var(--oct-space-6);
+  margin: 0 0 var(--oct-space-4);
 }
 
-.surface-section > :where(:first-child) {
-  border-bottom: 1px solid var(--oct-hairline);
+.surface-section > .oct-section-label,
+.surface-section__head {
+  min-height: 32px;
+  margin-inline: calc(var(--oct-surface-row-out) * -1);
+  padding: 0 var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .surface-section > .oct-section-label {
-  padding: var(--oct-space-3) 0 8px;
+  align-content: center;
 }
 
 /* A section label may carry the ghost actions that act on the whole section
-   ("Refresh", "Export CSV"). They sit on the label's line at the control
-   edge; the head takes the label's padding and rule. */
+   ("Refresh", "Export CSV"), at the bar's end. */
 .surface-section__head {
   display: flex;
-  min-height: 40px;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: 4px 0 2px;
-}
-
-.surface-section__head > .oct-section-label {
-  padding: 0;
-}
-
-/* A part of a page has one heading, a list page's (page-list.css) included.
-   Not in Settings. */
-.surface :is(.surface-section, .surface-section__head) > .oct-section-label {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
 }
 
 .surface-section__actions {
@@ -1624,32 +1640,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-shadow: inherit;
 }
 
-/* Under the box a start screen says where and how the thread runs, what a
-   draft still needs and the way to the tour. No glow carries a quiet ink over a
-   bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. Over a
-   ground each stands in a pill of the box's own glass (octant.css), at the box's
-   edges. */
-.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-  padding-inline: 0;
-}
-
-.shell-frame:has(> .app-backdrop)
-  :is(
-    .composer-row[data-start] > .composer-row__where,
-    .composer-row[data-start] > .composer-row__how,
-    .code-home__project-setup,
-    .new-thread-foot__open
-  ) {
+/* Under the box a start screen says what a draft still needs and the way to
+   the tour. No glow carries a quiet ink over a bright picture: it read at 1.8:1
+   over an aurora and at 3:1 over wood. Over a ground each stands on the box's
+   own glass (octant.css). */
+.shell-frame:has(> .app-backdrop) :is(.code-home__project-setup, .new-thread-foot__open) {
   --octant-text-muted: var(--octant-text-secondary);
   box-sizing: border-box;
   flex: 0 1 auto;
   max-width: 100%;
   border: 1px solid var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-lg);
+  border-radius: var(--oct-radius-md);
   color: var(--octant-text-secondary);
 }
 
@@ -1660,18 +1661,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* Behind start screens a landscape begins under this line, and a box that grows
    with what is typed takes the line out over it. There it lies on a soft strip
-   of the page and steps its ink up as a page does. */
-.workspace[data-octant-scenery] :is(.composer-row[data-start], .code-home__project-setup) {
+   of the page. */
+.workspace[data-octant-scenery] .code-home__project-setup {
   position: relative;
   isolation: isolate;
 }
 
-.workspace[data-octant-scenery] .composer-row[data-start] {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-}
-
-.workspace[data-octant-scenery] :is(.composer-row[data-start], .code-home__project-setup)::before {
+.workspace[data-octant-scenery] .code-home__project-setup::before {
   position: absolute;
   z-index: -1;
   inset: var(--oct-space-1) calc(-1 * var(--oct-space-2)) 0;
@@ -1993,15 +1989,22 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* The one line that says which Projects the page's numbers cover. */
+/* The one line that says which Projects the page's numbers cover, at the
+   pane's foot under a line of its own. */
 .home-page__scope {
-  margin: var(--oct-space-6) 0 0;
+  margin: auto calc(var(--oct-surface-row-out) * -1) 0 calc(var(--oct-surface-gutter) * -1);
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 /* What stands under the header is laid out by the page's own width, never the
-   window's. */
+   window's, and fills the pane to its foot. */
 .home-page > .surface__body > .surface__inner {
   container: home-page / inline-size;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding-block: 0;
 }
 
 /* The work, and beside it the plan's limits and the week's numbers, which go
@@ -2010,8 +2013,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    waiting does not leave half the page empty. */
 .home-columns {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-8);
+  align-content: start;
 }
 
 .home-columns__main,
@@ -2019,21 +2023,29 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: var(--oct-space-8);
+  gap: var(--oct-space-4) calc(var(--oct-surface-row-out) * 2 + var(--oct-space-2));
+  padding-block: var(--oct-space-3) var(--oct-space-6);
 }
 
 .home-columns__side {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 
+/* Side by side they are two panes with one line between them. */
 @container home-page (width >= max(720px, 45rem)) {
   .home-columns[data-columns="both"] {
-    grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr);
-    column-gap: var(--oct-space-12);
+    align-content: stretch;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 32%, 420px);
+  }
+
+  .home-columns[data-columns="both"] > .home-columns__main {
+    padding-inline-end: var(--oct-surface-gutter);
   }
 
   .home-columns[data-columns="both"] > .home-columns__side {
     grid-template-columns: minmax(0, 1fr);
+    padding-inline-start: var(--oct-surface-gutter);
+    border-inline-start: 1px solid var(--oct-hairline);
   }
 }
 
@@ -2043,22 +2055,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   align-content: start;
 }
 
-/* The name at the row's start, its count at the end, over the one line that
-   is drawn a little stronger than those between the rows. */
-.home-section__head {
-  display: flex;
-  min-width: 0;
-  min-height: 34px;
-  align-items: center;
-  gap: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline-strong);
-}
-
 /* The rows reach a little past the words, so the wash under the pointer does
    not cut into them and the marks stay on the page's left edge. */
 .home-section__rows {
-  margin: 0 calc(var(--oct-space-2) * -1);
-  padding: 0;
+  margin: 0 calc(var(--oct-surface-row-out) * -1);
+  padding: var(--oct-space-1) 0 0;
   list-style: none;
 }
 
@@ -2067,23 +2068,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   position: relative;
   display: grid;
   min-width: 0;
-  min-height: calc(46px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-3);
-  padding: var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-surface-row-out);
 }
 
 /* A row with something to press says what it is about on a second line. */
 .home-section__row[data-lines="two"] {
-  min-height: calc(60px + var(--oct-list-row-step, 0px));
-}
-
-.home-section__row::after {
-  position: absolute;
-  inset: auto var(--oct-space-2) 0;
-  border-bottom: 1px solid var(--oct-border-faint);
-  content: "";
+  min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
 }
 
 .home-section__text {

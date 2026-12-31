@@ -2,23 +2,20 @@
   container: inbox-cards / inline-size;
 }
 
-/* With nothing in the list, the count row has nothing under it to divide
-   from, so it keeps no rule. */
-.inbox-page__cards:has(> [role="tabpanel"]:not([hidden]) .surface-page-empty)
-  > .inbox-page__toolbar {
-  border-bottom: 0;
-}
-
-.inbox-page__toolbar {
+.inbox-page__toolbar:not([hidden]) {
   display: flex;
   align-items: center;
-  min-height: 34px;
+  min-height: var(--oct-space-8);
   gap: var(--oct-space-1);
-  border-bottom: 1px solid var(--oct-hairline-strong);
 }
 
-.inbox-page__toolbar:has([role="tab"] + [role="tab"]) {
-  padding-bottom: var(--oct-space-2);
+/* With no other source its one tab is the list's heading: the part's bar every
+   list has (surface.css). */
+.inbox-page__toolbar:has([role="tab"]:only-child) {
+  margin-inline: calc(var(--oct-surface-row-out) * -1);
+  padding-inline: var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .inbox-page__toolbar [role="tablist"] {
@@ -35,18 +32,17 @@
   font-size: var(--octant-ui-font-size);
 }
 
-/* With no other source the one tab is the list's heading, not a control to
-   pick: it reads as a page section's (page-list.css), its count at the end. */
+/* A heading is not a control to pick. */
 .inbox-page__toolbar [role="tablist"] > [role="tab"]:only-child {
   flex: 1 1 auto;
-  justify-content: space-between;
+  justify-content: flex-start;
   /* No edge of its own either: its words start where the title's do. */
   padding-inline: 0;
   border-inline-width: 0;
   background: transparent;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
   pointer-events: none;
 }
 
@@ -83,11 +79,7 @@
 }
 
 .inbox-card__body > :is(.page-section, .decisions-view) {
-  margin-block-start: var(--oct-space-8);
-}
-
-.inbox-card__body > :is(.page-section, .decisions-view):first-child {
-  margin-block-start: var(--oct-space-6);
+  margin-block-start: var(--oct-space-4);
 }
 
 /* Its parts keep the page's own distance between sections. */
@@ -221,9 +213,10 @@
 
 .inbox-group__head {
   display: flex;
+  min-height: var(--oct-space-8);
   align-items: center;
   gap: var(--oct-space-2);
-  margin: var(--oct-space-4) 0 var(--oct-space-1);
+  margin: var(--oct-space-1) 0 0;
   font: inherit;
 }
 

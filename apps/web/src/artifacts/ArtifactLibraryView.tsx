@@ -12,7 +12,7 @@ import type { CanvasId, MediaArtifactTagTarget, ThreadRoute, ProjectId } from "@
 import { useId, type ReactNode } from "react";
 import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
 import { ChevronDown, Layers, Plus, Search } from "../ui/icons";
-import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
+import { SurfaceHeader, SurfaceSection, SurfaceTools } from "../surface/SurfaceHeader";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -298,7 +298,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
 
       {nothingMade ? null : (
         <>
-          <div className="surface-toolbar surface-toolbar--table">
+          <SurfaceTools label="Artifact controls">
             <label className="surface-toolbar__search">
               <span className="sr-only">Search artifacts</span>
               <Search aria-hidden="true" size={16} />
@@ -440,7 +440,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
               <OctantToggleGroupItem value="gallery">Grid</OctantToggleGroupItem>
               <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
             </OctantToggleGroup>
-          </div>
+          </SurfaceTools>
         </>
       )}
 

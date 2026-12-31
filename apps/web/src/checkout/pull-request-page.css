@@ -27,15 +27,9 @@
   min-height: 0;
 }
 
-/* The page's header spans the columns, at the full width a page with a reader
-   beside its list takes. It ends on the edge the column under it ends on. */
+/* The page's bar spans the columns. */
 .pr-page__frame > .surface__head {
   grid-column: 1 / -1;
-}
-
-.pr-page__frame > .surface__head > .surface__inner {
-  width: auto;
-  margin: 0 var(--oct-space-4) 0 var(--oct-surface-gutter);
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {

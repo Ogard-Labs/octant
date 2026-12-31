@@ -773,37 +773,6 @@
   gap: var(--oct-space-6);
 }
 
-/* Back is the shared header's icon control on the title's row, standing in
-   the margin before the column so the title starts where every other page's
-   does; above the title it put the title 48px below every other page's, and
-   on the column's edge it pushed the title 38px in. Check now ends on the
-   controls' edge, 16px inside the column, as the rows' controls do. */
-.endpoint-detail__head {
-  position: relative;
-}
-
-.endpoint-detail__back {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: calc(100% + var(--oct-space-2));
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-}
-
-.endpoint-detail__head > .settings-view__header-action {
-  margin-inline-end: var(--oct-settings-row-inset);
-}
-
-/* The state line under the page title: the state's dot and word, then its
-   facts, all in the description's size. */
-.endpoint-detail__state {
-  align-items: center;
-}
-
-.endpoint-detail__state > .endpoint-state {
-  font-size: inherit;
-}
-
 .endpoint-detail__rename {
   display: inline-flex;
   flex-wrap: wrap;

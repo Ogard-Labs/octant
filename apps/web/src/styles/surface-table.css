@@ -15,12 +15,12 @@
    list and the thread lists do: a white box with its own border made the one
    table look unlike every other list (review, 2026-12-18). */
 
-/* The words stand on the content's edge, under the title and the search field,
-   and a row's wash reaches 12px past it as a list row's does: inset, the
-   column heads and names stood at a third left edge. */
+/* The words stand on the pane's edge, under the title, and a row's wash reaches
+   past it as a list row's does: inset, the column heads and names stood at a
+   third left edge. */
 .surface-table__head,
 .surface-table__rows {
-  margin-inline: calc(-1 * var(--oct-space-3));
+  margin-inline: calc(-1 * var(--oct-surface-row-out));
 }
 
 .surface-table__head,
@@ -29,13 +29,14 @@
   grid-template-columns: var(--surface-table-columns);
   align-items: center;
   column-gap: var(--oct-space-4);
-  padding-inline: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-faint);
+  padding-inline: var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
 }
 
+/* The column heads are the table's one bar, as a part's heading is a list's. */
 .surface-table__head {
   min-height: var(--oct-space-8);
-  border-bottom-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
@@ -45,18 +46,14 @@
   display: flex;
   flex-direction: column;
   margin-block: 0;
-  padding: 0;
+  padding: var(--oct-space-1) 0 0;
   list-style: none;
 }
 
 /* A row is as tall as its two lines and the open button's padding; the
    floor is for a row that holds one line. */
 .surface-table__row {
-  min-height: calc(3.25rem + var(--oct-list-row-step, 0px));
-}
-
-.surface-table__rows:last-child > .surface-table__row:last-child {
-  border-bottom: 0;
+  min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
 }
 
 .surface-table__row:hover,
@@ -163,16 +160,4 @@
 .surface-table__figure {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-/* The three page tables (Agents, Artifacts, Automations) share one toolbar:
-   the search field at one width from the content's left edge, and the rest
-   (totals, Filter, the view switch, More) ending on the right edge. A search
-   that grew into whatever its neighbours left ended at a different x on each
-   page (maintainer request, 2026-11-29). */
-/* The search holds the room after it, so the controls stay at the end while an
-   open menu puts a focus guard of its own beside its button. */
-.surface-toolbar--table > .surface-toolbar__search {
-  flex: 0 1 20rem;
-  margin-inline-end: auto;
 }

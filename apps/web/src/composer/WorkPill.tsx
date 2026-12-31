@@ -1,14 +1,11 @@
 import { useRef, type ReactNode } from "react";
 import { OctantPopover } from "../ui/base/OctantPopover";
 
-/** The room between the row of pills and what one of them opens. */
-const POPOVER_OFFSET = 8;
-
 /**
- * One kind of work the thread carries, as a pill above the composer: its mark,
- * how much of it there is, and a few quiet words. Pressing it opens the whole
- * of it above, in the middle of the row whichever pill was pressed. A pill that
- * offers one action keeps it as its last word.
+ * One kind of work the thread carries, as a pill on the bar over the message
+ * box: its mark, how much of it there is, and a few quiet words. Pressing it
+ * opens the whole of it as more of that bar, whichever pill was pressed. A pill
+ * that offers one action keeps it as its last word.
  */
 export function WorkPill(props: {
   readonly glyph: ReactNode;
@@ -41,12 +38,12 @@ export function WorkPill(props: {
       <OctantPopover
         align="center"
         anchor={() => pill.current?.closest(".composer-pills") ?? pill.current}
-        className={props.popoverClassName ?? "work-pill__popup"}
+        className={`foot-list ${props.popoverClassName ?? "work-pill__popup"}`}
         initialFocus="popup"
         onOpenChange={props.onOpenChange}
         open={props.open}
         side="top"
-        sideOffset={POPOVER_OFFSET}
+        sideOffset={-1}
         title={props.popoverTitle}
         trigger={
           <>

@@ -649,7 +649,7 @@ function IssueDetail(props: {
               </OctantButton>
             )}
           </div>
-          <h1 className="oct-page-title pr-detail__title">{detail.title}</h1>
+          <h1 className="oct-subject-title pr-detail__title">{detail.title}</h1>
           <div className="github-issue-browser__byline">
             <p className="pr-detail__meta">
               <span>{detail.assignee ?? "Unassigned"}</span>

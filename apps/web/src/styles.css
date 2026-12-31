@@ -130,16 +130,18 @@
      (a white ring, a lit top line and a drop), so a float on the recipe in
      components.css wears the in-page card's hairline outline and this token is
      only the drop that stands it off the page. */
-  --octant-shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 76%);
+  --octant-shadow-pop:
+    0 0 0 1px rgb(0 0 0 / 50%), 0 4px 12px -2px rgb(0 0 0 / 40%), 0 16px 32px -12px rgb(0 0 0 / 60%);
   /* Modal dialogs sit above every in-page and floating layer with a deeper
      grounding drop shadow and no lit inner rim. */
-  --octant-shadow-dialog: 0 20px 56px -12px rgb(0 0 0 / 72%);
-  /* Elevated material shared by the composer and the ask cards stacked above
-     it (maintainer decision, 2026-12-11): a quiet specular top highlight and
-     soft grounding drop, cleared under increased contrast and forced colours. */
-  --octant-shadow-card-float:
-    inset 0 1px 0 rgb(255 255 255 / 4%), 0 18px 40px -12px rgb(0 0 0 / 60%),
-    0 2px 8px rgb(0 0 0 / 30%);
+  --octant-shadow-dialog:
+    0 0 0 1px rgb(0 0 0 / 55%), 0 8px 20px -4px rgb(0 0 0 / 45%), 0 28px 56px -16px rgb(0 0 0 / 70%);
+  /* The message box and the drawer over it: a dark line outside their own light
+     one, as a window's edge has, and a short drop. Cleared under increased
+     contrast and forced colours. */
+  --octant-shadow-card-float: 0 0 0 1px rgb(0 0 0 / 40%), 0 10px 24px -10px rgb(0 0 0 / 55%);
+  /* The bar a panel's answers stand on, a shade under the panel it closes. */
+  --octant-panel-foot: rgb(0 0 0 / 18%);
   /* A float is glass: the page behind it is blurred past reading and dimmed, so
      its colours come through and its words do not. Reduced transparency and
      increased contrast keep the opaque fill. */
@@ -315,11 +317,14 @@ html[data-octant-theme-mode="light"] {
      round it: a wash of near-black ink on a white page is a plain grey. */
   --octant-well: color-mix(in srgb, var(--octant-control) 65%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(45 36 20 / 10%), 0 12px 32px -12px rgb(70 50 20 / 28%);
-  --octant-shadow-pop: 0 16px 40px -14px rgb(70 50 20 / 28%);
-  --octant-shadow-dialog: 0 20px 56px -12px rgb(70 50 20 / 32%);
-  --octant-shadow-card-float:
-    inset 0 1px 0 rgb(255 255 255 / 70%), 0 16px 36px -14px rgb(70 50 20 / 24%),
-    0 1px 3px rgb(70 50 20 / 8%);
+  --octant-shadow-pop:
+    0 0 0 1px rgb(70 50 20 / 6%), 0 4px 12px -2px rgb(70 50 20 / 10%),
+    0 16px 32px -12px rgb(70 50 20 / 24%);
+  --octant-shadow-dialog:
+    0 0 0 1px rgb(70 50 20 / 8%), 0 8px 20px -4px rgb(70 50 20 / 12%),
+    0 28px 56px -16px rgb(70 50 20 / 30%);
+  --octant-shadow-card-float: 0 0 0 1px rgb(70 50 20 / 4%), 0 10px 24px -12px rgb(70 50 20 / 22%);
+  --octant-panel-foot: rgb(45 36 20 / 3%);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);

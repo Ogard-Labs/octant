@@ -661,7 +661,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   </a>
                 )}
               </p>
-              <h1 className="oct-page-title pr-detail__title" ref={merge.headingRef} tabIndex={-1}>
+              <h1
+                className="oct-subject-title pr-detail__title"
+                ref={merge.headingRef}
+                tabIndex={-1}
+              >
                 {title}
               </h1>
               <div className="pr-detail__meta-strip">

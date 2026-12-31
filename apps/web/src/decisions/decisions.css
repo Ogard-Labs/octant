@@ -61,10 +61,6 @@
   justify-self: start;
 }
 
-.page-section > .decisions-view__group {
-  padding-block-start: var(--oct-space-3);
-}
-
 /* The computers stand in one column, however long the states before them are. */
 .decisions-view__computer {
   width: 128px;
@@ -356,6 +352,28 @@
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-snug);
+}
+
+/* Where the page has the width, what a row can answer stands at its end, on the
+   middle of its two lines, as on Home. */
+@container inbox-cards (min-width: 720px) {
+  .inbox-row.decisions-view__card:not([data-open])
+    .pending-request:is([data-kind="approval"], [data-kind="tool-approval"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--oct-space-4);
+
+    > * {
+      grid-column: 1;
+    }
+
+    > .pending-request__actions {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: center;
+      margin: 0;
+    }
+  }
 }
 
 /* The mark stands in a column of its own, under the Project's, so the name, the

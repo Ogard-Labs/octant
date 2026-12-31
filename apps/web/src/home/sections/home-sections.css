@@ -13,11 +13,6 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-snug);
 }
 
 .home-section__label {
@@ -27,21 +22,44 @@
   white-space: nowrap;
 }
 
-/* The heading that opens its page is the words themselves, on the page's left
-   edge like one that opens nothing. */
+/* A heading that opens its page is pressed anywhere on its bar; the words are
+   what is named, on the page's left edge like one that opens nothing. */
 .home-section__name .home-section__destination {
+  position: static;
   min-width: 0;
   flex-shrink: 1;
-  gap: var(--oct-space-1);
   padding: 0;
   border: 0;
+  background: none;
   font: inherit;
   letter-spacing: inherit;
 }
 
-/* The way to the whole list shows itself on the name that opens it, so a page
-   at rest is names and numbers. */
+.home-section__destination::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.home-section__destination:hover::after {
+  background: var(--oct-wash-hover);
+}
+
+.home-section__destination:focus-visible {
+  outline: 0;
+}
+
+.home-section__destination:focus-visible::after {
+  outline: 2px solid var(--oct-accent-fg);
+  outline-offset: -2px;
+}
+
+/* The way to the whole list shows itself at the bar's end, so a page at rest is
+   names and numbers. */
 .home-section__destination > svg {
+  position: absolute;
+  inset-inline-end: var(--oct-space-2);
   color: var(--oct-meta);
   opacity: 0;
 }
@@ -52,7 +70,6 @@
 
 .home-section__count {
   flex: none;
-  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
 }
 
@@ -71,6 +88,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
+  min-height: var(--oct-space-8);
   margin: 0;
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
@@ -657,8 +675,8 @@
   border-color: transparent;
   background: transparent;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
   text-transform: lowercase;
 }
 

@@ -26,7 +26,7 @@ import { ProjectNamed } from "../projects/ProjectMark";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { PageSection } from "../surface/PageSection";
 import { StateWord } from "../ui/StatusMark";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
@@ -368,11 +368,7 @@ function AgentsCenterToolbar(props: {
     controller.setModeFilter("all");
   };
   return (
-    <div
-      aria-label="Agents controls"
-      className="surface-toolbar surface-toolbar--table"
-      role="group"
-    >
+    <SurfaceTools label="Agents controls">
       <label className="surface-toolbar__search agents-center__search">
         <span className="sr-only">Search agent runs</span>
         <Search aria-hidden="true" size={16} />
@@ -424,7 +420,7 @@ function AgentsCenterToolbar(props: {
           </OctantMenuPortal>
         </OctantMenuRoot>
       )}
-    </div>
+    </SurfaceTools>
   );
 }
 

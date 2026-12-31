@@ -502,6 +502,7 @@ export function AskStack(props: {
         className={cn("ask-stack", props.className)}
         ref={root}
         role="group"
+        {...(asks ? { "data-asks": "true" } : {})}
         {...(folded === undefined ? {} : { "data-folded": "true" })}
       >
         {asks ? props.behind : null}

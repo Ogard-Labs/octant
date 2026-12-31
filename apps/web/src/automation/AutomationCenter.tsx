@@ -71,7 +71,7 @@ import {
 } from "@octant/domain/routine-presentation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
-import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
+import { Surface, SurfaceHeader, SurfaceSection, SurfaceTools } from "../surface/SurfaceHeader";
 import { EmptyCell, LeadingMark, StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -555,6 +555,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
           // The title names the page the switch shows: "Automations" over
           // the Workflows page read as the wrong page.
           title={showingWorkflows ? "Workflows" : "Automations"}
+          {...(showingWorkflows || listTotals === undefined || listTotals.automations === 0
+            ? {}
+            : { detail: automationTotalsLine(listTotals) })}
         />
       }
     >
@@ -650,11 +653,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
                 !hasActiveFilters ? null : (
-                  <div
-                    aria-label="Automation controls"
-                    className="surface-toolbar surface-toolbar--table"
-                    role="group"
-                  >
+                  <SurfaceTools label="Automation controls">
                     <label className="surface-toolbar__search automation-center__search">
                       <span className="sr-only">Search automations</span>
                       <Search aria-hidden="true" size={16} />
@@ -665,11 +664,6 @@ export function AutomationCenter(props: AutomationCenterProps) {
                         value={controller.search}
                       />
                     </label>
-                    {listTotals === undefined ? null : (
-                      <span className="oct-meta automation-center__totals">
-                        {automationTotalsLine(listTotals)}
-                      </span>
-                    )}
                     {props.playbooks === undefined || coordinators.length === 0 ? null : (
                       <AutomationPlaybooksControl
                         coordinators={coordinators}
@@ -736,7 +730,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                         Calendar
                       </OctantToggleGroupItem>
                     </OctantToggleGroup>
-                  </div>
+                  </SurfaceTools>
                 )}
 
                 {controller.list.status === "ready" &&

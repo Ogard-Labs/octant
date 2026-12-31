@@ -321,13 +321,14 @@ html[data-octant-theme-mode="light"] .zen-surface {
   flex-wrap: wrap;
   gap: 2px var(--oct-space-2);
   justify-content: flex-start;
+  width: fit-content;
   max-width: 100%;
   height: auto;
   min-height: 30px;
   margin-inline: 0;
   padding-block: var(--oct-space-1);
   padding-inline-start: calc(16px + 2 * var(--oct-space-2));
-  border-radius: var(--oct-radius-lg);
+  border-radius: var(--oct-radius-md);
   text-align: start;
 }
 

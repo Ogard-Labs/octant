@@ -1,9 +1,8 @@
 /*
- * Follow-up suggestions are cards at the foot of the thread, just above the
- * composer, so the next task reads as the last thing the agent offered rather
- * than as a row of chips inside what the person types. A card is always
- * narrower than the composer: over it the card stands in the middle, and in a
- * transcript it starts where the replies do.
+ * Follow-up suggestions stand at the foot of the thread, so the next task reads
+ * as the last thing the agent offered rather than as a row of chips inside what
+ * the person types. Over a message box each is a row of the drawer there
+ * (octant.css); in a transcript it is a card that starts where the replies do.
  */
 .follow-up-cards {
   display: grid;
@@ -21,13 +20,20 @@
   justify-items: center;
 }
 
+.thread-composer .follow-up-cards {
+  gap: 0;
+  margin-bottom: calc(-1 * var(--oct-space-1) - 1px);
+}
+
+.thread-composer .follow-up-card + .follow-up-card {
+  margin-top: -1px;
+}
+
 .follow-up-card {
   display: grid;
   box-sizing: border-box;
   gap: var(--oct-space-1);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-lg);
 }
 
 .follow-up-card__head {

@@ -13,7 +13,7 @@ export function Section(props: {
   return (
     <section className="gallery-section" id={props.id}>
       <header className="gallery-section__head">
-        <h2 className="oct-page-title">{props.title}</h2>
+        <h2 className="oct-subject-title">{props.title}</h2>
         <p className="oct-row-detail">{props.caption}</p>
       </header>
       <div className="gallery-section__body">{props.children}</div>

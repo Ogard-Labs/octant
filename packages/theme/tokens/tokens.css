@@ -222,8 +222,8 @@
   --oct-role-meta-size: var(--oct-type-meta);
   --oct-role-page-title-family: var(--oct-font-display);
   --oct-role-page-title-leading: var(--oct-line-snug);
-  --oct-role-page-title-size: var(--oct-type-page-title);
-  --oct-role-page-title-tracking: var(--oct-tracking-tight);
+  --oct-role-page-title-size: var(--octant-ui-font-size);
+  --oct-role-page-title-tracking: 0;
   --oct-role-page-title-weight: var(--oct-weight-strong);
   --oct-role-row-detail-leading: var(--oct-leading-detail);
   --oct-role-row-detail-size: var(--oct-text-detail);
@@ -258,8 +258,8 @@
   --oct-control-height: 44px;
   --oct-control-height-sm: 34px;
   --oct-menu-inset: var(--oct-space-1);
-  --oct-menu-row-h: 32px;
-  --oct-menu-row-inset: var(--oct-space-3);
+  --oct-menu-row-h: 28px;
+  --oct-menu-row-inset: var(--oct-space-2);
   --oct-nav-inset: 12px;
   --oct-nav-row-h: 32px;
   --oct-pane-header-h: 42px;
@@ -279,13 +279,13 @@
   --oct-radius-bubble-tail: 8px;
   --oct-radius-card-m: 26px;
   --oct-radius-device: 44px;
-  --oct-radius-inset: 9px;
-  --oct-radius-lg: 18px;
-  --oct-radius-md: 12px;
+  --oct-radius-inset: 6px;
+  --oct-radius-lg: 10px;
+  --oct-radius-md: 8px;
   --oct-radius-pill: 9999px;
   --oct-radius-sheet: 30px;
-  --oct-radius-sm: 9px;
-  --oct-radius-xl: 20px;
+  --oct-radius-sm: 6px;
+  --oct-radius-xl: 12px;
   /* ── Icon sizes ── */
   --oct-icon-gap: 6px;
   --oct-icon-lg: 20px;
@@ -298,17 +298,17 @@
   --oct-elev-raised: var(--octant-shadow-overlay);
   --oct-elev-ring: var(--octant-shadow-hairline);
   --oct-elev-subtle: none;
-  --octant-shadow-card-float:
-    inset 0 1px 0 rgb(255 255 255 / 4%), 0 18px 40px -12px rgb(0 0 0 / 60%),
-    0 2px 8px rgb(0 0 0 / 30%);
+  --octant-shadow-card-float: 0 0 0 1px rgb(0 0 0 / 40%), 0 10px 24px -10px rgb(0 0 0 / 55%);
   --octant-shadow-control: none;
   --octant-shadow-control-pressed: none;
-  --octant-shadow-dialog: 0 20px 56px -12px rgb(0 0 0 / 72%);
+  --octant-shadow-dialog:
+    0 0 0 1px rgb(0 0 0 / 55%), 0 8px 20px -4px rgb(0 0 0 / 45%), 0 28px 56px -16px rgb(0 0 0 / 70%);
   --octant-shadow-hairline: 0 0 0 1px var(--octant-border);
   --octant-shadow-lg: none;
   --octant-shadow-md: none;
   --octant-shadow-overlay: 0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px -12px rgb(0 0 0 / 70%);
-  --octant-shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 76%);
+  --octant-shadow-pop:
+    0 0 0 1px rgb(0 0 0 / 50%), 0 4px 12px -2px rgb(0 0 0 / 40%), 0 16px 32px -12px rgb(0 0 0 / 60%);
   --octant-shadow-primary: none;
   --octant-shadow-raised-glass: none;
   --octant-shadow-selected: none;
@@ -328,7 +328,7 @@
   --oct-glass-stroke-strong: rgba(240, 240, 240, 0.22);
   --oct-glass-thick: color-mix(in srgb, var(--octant-floating) 56%, transparent);
   --oct-glass-thin: rgba(27, 27, 27, 0.28);
-  --oct-scrim: color-mix(in srgb, var(--octant-scrim) 62%, transparent);
+  --oct-scrim: color-mix(in srgb, var(--octant-scrim) 46%, transparent);
   --oct-sheen: rgba(240, 240, 240, 0.08);
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
@@ -377,7 +377,7 @@
   --oct-dock-w: 320px;
   --oct-gutter: var(--oct-container-gutter-desktop);
   --oct-sidebar-w: 236px;
-  --oct-surface-gutter: 24px;
+  --oct-surface-gutter: var(--oct-space-5);
   --oct-surface-measure: 960px;
   --oct-surface-measure-wide: 1240px;
   --oct-z-base: 1;
@@ -392,7 +392,6 @@
   --oct-line-meta: round(calc(var(--oct-leading-meta) * 1em), 1px);
   --oct-line-snug: round(calc(var(--oct-leading-snug) * 1em), 1px);
   --oct-type-meta: var(--oct-text-xs);
-  --oct-type-page-title: round(calc(24 * var(--oct-text-step)), 1px);
   --oct-type-row-label: var(--oct-text-detail);
   --oct-wash-ink: var(--octant-text-strong);
   --octant-card-surface: color-mix(
@@ -467,12 +466,14 @@
   --octant-palette-yellow: #8a6218;
   --octant-focus: #1c1b18;
   --octant-focus-ring: #1c1b18;
-  --octant-shadow-card-float:
-    inset 0 1px 0 rgb(255 255 255 / 70%), 0 16px 36px -14px rgb(70 50 20 / 24%),
-    0 1px 3px rgb(70 50 20 / 8%);
-  --octant-shadow-dialog: 0 20px 56px -12px rgb(70 50 20 / 32%);
+  --octant-shadow-card-float: 0 0 0 1px rgb(70 50 20 / 4%), 0 10px 24px -12px rgb(70 50 20 / 22%);
+  --octant-shadow-dialog:
+    0 0 0 1px rgb(70 50 20 / 8%), 0 8px 20px -4px rgb(70 50 20 / 12%),
+    0 28px 56px -16px rgb(70 50 20 / 30%);
   --octant-shadow-overlay: 0 0 0 1px rgb(45 36 20 / 10%), 0 12px 32px -12px rgb(70 50 20 / 28%);
-  --octant-shadow-pop: 0 16px 40px -14px rgb(70 50 20 / 28%);
+  --octant-shadow-pop:
+    0 0 0 1px rgb(70 50 20 / 6%), 0 4px 12px -2px rgb(70 50 20 / 10%),
+    0 16px 32px -12px rgb(70 50 20 / 24%);
   --oct-glass-highlight: rgba(255, 255, 255, 0.85);
   --oct-glass-regular: rgba(255, 255, 255, 0.42);
   --oct-glass-stroke: rgba(27, 27, 27, 0.1);
@@ -567,12 +568,14 @@
     --octant-palette-yellow: #8a6218;
     --octant-focus: #1c1b18;
     --octant-focus-ring: #1c1b18;
-    --octant-shadow-card-float:
-      inset 0 1px 0 rgb(255 255 255 / 70%), 0 16px 36px -14px rgb(70 50 20 / 24%),
-      0 1px 3px rgb(70 50 20 / 8%);
-    --octant-shadow-dialog: 0 20px 56px -12px rgb(70 50 20 / 32%);
+    --octant-shadow-card-float: 0 0 0 1px rgb(70 50 20 / 4%), 0 10px 24px -12px rgb(70 50 20 / 22%);
+    --octant-shadow-dialog:
+      0 0 0 1px rgb(70 50 20 / 8%), 0 8px 20px -4px rgb(70 50 20 / 12%),
+      0 28px 56px -16px rgb(70 50 20 / 30%);
     --octant-shadow-overlay: 0 0 0 1px rgb(45 36 20 / 10%), 0 12px 32px -12px rgb(70 50 20 / 28%);
-    --octant-shadow-pop: 0 16px 40px -14px rgb(70 50 20 / 28%);
+    --octant-shadow-pop:
+      0 0 0 1px rgb(70 50 20 / 6%), 0 4px 12px -2px rgb(70 50 20 / 10%),
+      0 16px 32px -12px rgb(70 50 20 / 24%);
     --oct-glass-highlight: rgba(255, 255, 255, 0.85);
     --oct-glass-regular: rgba(255, 255, 255, 0.42);
     --oct-glass-stroke: rgba(27, 27, 27, 0.1);

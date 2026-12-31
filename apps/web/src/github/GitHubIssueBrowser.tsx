@@ -1277,7 +1277,7 @@ function IssueDetailPane(props: {
               </OctantButton>
             )}
           </div>
-          <h1 className="oct-page-title pr-detail__title">{issue.title}</h1>
+          <h1 className="oct-subject-title pr-detail__title">{issue.title}</h1>
           <div className="github-issue-browser__byline">
             <p className="pr-detail__meta">
               <span title={`Opened ${absoluteTimeFormatter.format(new Date(issue.createdAt))}`}>

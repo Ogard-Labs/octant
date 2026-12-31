@@ -211,11 +211,6 @@
   }
 }
 
-/* The first row stands beside the window's own controls and is as tall as a
-   pane's header. It holds only the Saved mark, so the title starts under it,
-   where every other page's does. The shell gives the row no height at phone
-   width, where its own bar stands over the page, and the mark then lies over
-   the title's end. */
 .settings-view__page {
   position: relative;
   display: grid;
@@ -223,43 +218,44 @@
   container: settings-page / inline-size;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: var(--settings-window-row, var(--oct-pane-header-h)) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: clip;
 }
 
+/* The page's bar, in the window's own top row as every page's is: its name and
+   its parts at the start, the Saved mark and one action at the end, and one
+   line under it from edge to edge. */
 .settings-view__page-bar {
-  position: absolute;
-  z-index: 1;
+  --octant-button-h: var(--oct-rail-button-h);
   display: flex;
-  height: var(--oct-pane-header-h);
-  align-items: center;
-  inset: 0 0 auto;
-  padding: 0 var(--oct-settings-gutter);
-  pointer-events: none;
-}
-
-/* The page head is a preference window's: the title at the section-label
-   scale, at most one line under it, and an optional ghost action at the far
-   edge, with the "On this page" row under it on a page of four sections or
-   more. The list already names the page, so the head only has to anchor it. */
-.settings-view__page-head {
-  display: grid;
-  gap: var(--oct-space-3);
-  margin-bottom: var(--oct-space-6);
-}
-
-.settings-view__header {
-  display: flex;
+  min-height: calc(var(--oct-pane-header-h) + 1px);
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
-.settings-view__header-text {
-  display: grid;
+/* What a page puts in the bar itself stands among the bar's own parts. */
+.settings-view__bar-place {
+  display: contents;
+}
+
+.settings-view__header:not([hidden]) {
+  display: flex;
   min-width: 0;
-  flex: 1 1 min(100%, 9em);
-  gap: var(--oct-space-1);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-3);
+}
+
+/* A sub-page's action ends the bar. */
+.settings-view__bar-place > .settings-view__header {
+  flex: 1 1 auto;
+}
+
+.settings-view__header > .settings-view__header-action {
+  margin-inline-start: auto;
 }
 
 .settings-view__header-action {
@@ -295,43 +291,33 @@
   flex: 0 0 auto;
 }
 
+/* A sub-page's state: its dot and word, then its facts. */
+.settings-view__description--state {
+  align-items: center;
+}
+
+.settings-view__description--state > .endpoint-state {
+  font-size: inherit;
+}
+
 /* On a narrow page it wraps as the line under it does. Cut, its end stood only
    in a tooltip. */
-@container settings-content (max-width: 720px) {
+@container settings-page (max-width: 720px) {
   .settings-view__description {
     white-space: normal;
   }
 }
 
-/* A page read in parts has them as tabs under its title: the shared tabs,
-   whose first word stands on the text's edge. */
+/* A page read in parts has them as tabs beside its title. Where they say the
+   page's name themselves, the first word stands on the title's edge. */
 .settings-view__parts {
   max-width: 100%;
   flex-wrap: wrap;
   height: auto;
+}
+
+.settings-view__header > .sr-only + * {
   margin-inline-start: calc(-1 * var(--oct-space-2));
-}
-
-/* A page's own tabs take the place a page's parts have in its head. */
-.settings-section-stack > .settings-view__parts {
-  align-self: start;
-  justify-self: start;
-}
-
-/* And the first heading under them stands where it does on every other page.
-   The row is a block of its own width: laid out as a word in its wrapper's
-   line, the line kept the room the margin takes back. */
-.settings-section-stack > * > .settings-view__parts {
-  display: flex;
-  width: fit-content;
-  margin-bottom: calc(var(--oct-space-6) - var(--oct-settings-section-gap));
-}
-
-/* The page's own tabs stand where the shell's parts stand on every other page:
-   12px under the description. The tabs' own wrapper stands between the stack
-   and the row of tabs. */
-.settings-view__page-head:has(+ * .settings-section-stack > * > .settings-view__parts) {
-  margin-bottom: var(--oct-space-3);
 }
 
 .settings-section-stack[hidden] {
@@ -731,13 +717,21 @@
 
   /* The field above the results already says this is a search. The page's name
      stays for a screen reader. */
-  .settings-view[data-view="search"] .settings-view__page-head {
+  .settings-view[data-view="search"] .settings-view__page-bar {
     position: absolute;
     width: 1px;
     height: 1px;
+    min-height: 0;
     margin: 0;
+    padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  /* With one column the window's own controls stand first in the row. */
+  .settings-view__page-bar,
+  .settings-view__list-head {
+    padding-inline-start: max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));
   }
 
   /* The index is a page: its column is the pages' own, its name a page's
@@ -755,17 +749,10 @@
     padding-top: 0;
   }
 
-  /* Its name stands where a page's title does. */
+  /* Its name stands where a page's title does, over the same line. */
   .settings-view__list-head {
-    min-height: 0;
-    padding-top: calc(var(--settings-window-row, var(--oct-pane-header-h)) + var(--oct-space-6));
-    padding-inline-start: var(--settings-list-inset);
-  }
-
-  .settings-view__list-title {
-    font-size: var(--oct-text-xl);
-    letter-spacing: var(--oct-tracking-snug);
-    line-height: var(--oct-rail-button-h);
+    margin-bottom: var(--oct-space-3);
+    border-bottom: 1px solid var(--oct-hairline);
   }
 
   .settings-navigation .setnav-item {
@@ -1489,13 +1476,7 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  /* Text that has scrolled off the top fades out, as the page list beside it
-     does: cut hard by the box, a heading read as half printed. */
   scroll-padding-block-start: var(--oct-space-6);
-  mask-image: linear-gradient(to bottom, transparent, var(--oct-fg) var(--settings-rail-fade-top));
-  animation: settings-rail-fade-top linear both;
-  animation-range: 0 var(--oct-space-6);
-  animation-timeline: scroll(self block);
 }
 
 /* Settings reads down a single control edge. Left to size itself, every

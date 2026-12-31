@@ -30,8 +30,8 @@ export const menuIconColumn =
 export const menuGroupLabel =
   "oct-nav-group flex h-(--oct-space-6) items-center px-(--oct-menu-row-inset)";
 
-/** One hairline, as wide as the rows: it stands in from the popup's edge by the same inset as they do. */
-export const menuSeparator = "my-1 h-px bg-border";
+/** One hairline from edge to edge: it parts the panel, not only its rows. */
+export const menuSeparator = "-mx-(--oct-menu-inset) my-1 h-px bg-border";
 
 /*
  * A list of two-line choice cards: each row leads with an optional semantic
@@ -43,6 +43,7 @@ export const menuChoiceList = "flex flex-col gap-px";
 /*
  * Added to `menuRow` for a row of `menuChoiceList`: top-aligned so leading
  * icons and the trailing check sit on the title line while the description
- * wraps comfortably within a compact popup width.
+ * wraps comfortably within a compact popup width. As tall as any row with a
+ * second line.
  */
-export const menuChoiceRow = "group items-start gap-2 py-2";
+export const menuChoiceRow = "group items-start gap-2 py-1";

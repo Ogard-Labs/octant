@@ -25,9 +25,6 @@ const NoticeList = lazyOr<ComposerNoticeListProps>(
   ),
 );
 
-/** The room between the pill and the popover above or under it, from the button inside the pill. */
-const POPOVER_OFFSET = 13;
-
 /** The composer width under which the words come before the button beside them. */
 const NARROW_COMPOSER = 440;
 
@@ -150,7 +147,8 @@ function Pill(props: {
       {more ? (
         <OctantPopover
           align="end"
-          className="composer-notice-popup"
+          anchor={() => words.current?.closest(".thread-pill") ?? null}
+          className="foot-list composer-notice-popup"
           initialFocus="popup"
           keepMounted={opened}
           onOpenChange={(next) => {
@@ -159,7 +157,7 @@ function Pill(props: {
           }}
           open={open && !props.hidden}
           side={props.start ? "bottom" : "top"}
-          sideOffset={POPOVER_OFFSET}
+          sideOffset={-1}
           title="Messages"
           trigger={
             <>

@@ -181,27 +181,6 @@
   border-bottom: 0;
 }
 
-.automation-center__totals {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* Beside an open automation the toolbar is two whole lines: what narrows and
-   switches the list, then its numbers. Left to wrap, it broke into three. */
-@container (max-width: 40rem) {
-  .automation-center__list-pane .surface-toolbar > .surface-toolbar__search {
-    min-width: 8rem;
-    flex: 1 1 8rem;
-  }
-
-  .automation-center__list-pane .surface-toolbar > .automation-center__totals {
-    order: 1;
-    flex: 1 1 100%;
-    margin-inline-start: 0;
-    white-space: normal;
-  }
-}
-
 /* The open button spans the routine, runs, next-run and state columns, so a click
    anywhere on them opens the routine, while the switch and the menu stay
    their own controls. */

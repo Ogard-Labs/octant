@@ -293,7 +293,7 @@ function LiveDialogs() {
       ) : null}
       <OctantSheet label="Sheet specimen" onClose={() => setSheet(false)} open={sheet}>
         <div className="gallery-sheet">
-          <p className="oct-page-title">A sheet</p>
+          <p className="oct-subject-title">A sheet</p>
           <p className="oct-row-detail">It lays itself out to its edges and closes with Escape.</p>
           <OctantButton onClick={() => setSheet(false)} type="button" variant="secondary">
             Close

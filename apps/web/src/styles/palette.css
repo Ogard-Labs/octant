@@ -121,6 +121,10 @@
 
 .command-palette {
   --octant-dialog-width: var(--oct-dialog-md);
+  /* One line a row, name then detail: the list is read down, and twice as much
+     of it is in view. */
+  --oct-menu-row-h: var(--oct-space-8);
+  --oct-menu-row-two-h: var(--oct-space-8);
 
   /* The box stands where its full list would put it, so filtering shortens
      the list under the field and the field never moves while typing. */
@@ -173,12 +177,13 @@
 
 .command-palette__footer {
   display: flex;
-  min-height: 38px;
+  min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: 8px var(--oct-space-4);
+  padding: 4px var(--oct-space-4);
   border-top: 1px solid var(--oct-border-soft);
+  background: var(--octant-panel-foot);
 }
 
 .command-palette__footer-keys {
@@ -288,17 +293,21 @@
   color: var(--oct-held-mark);
 }
 
-/* A described row: the name over its detail in grey, 44px as a menu's. */
+/* A described row: the name, then its detail in grey on the same line. */
 .command-palette__result:has(> * > .command-palette__result-detail) {
   min-height: var(--oct-menu-row-two-h);
 }
 
 .command-palette__result-copy {
-  display: flex;
+  display: grid;
   min-width: 0;
   flex: 1 1 auto;
-  flex-direction: column;
-  gap: 1px;
+  grid-template-columns: fit-content(70%) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--oct-space-2);
+}
+.command-palette__result-title:only-child {
+  grid-column: 1 / -1;
 }
 
 .command-palette__result-title,
@@ -351,6 +360,9 @@
   .command-palette {
     --oct-menu-row-h: var(--oct-control-height);
     --oct-menu-row-two-h: calc(var(--oct-control-height) + var(--oct-space-2));
+  }
+  .command-palette__result-copy {
+    grid-template-columns: minmax(0, 1fr);
   }
   .command-palette :is(.command-palette__shortcut, .command-palette__result-hint),
   .command-palette__footer {

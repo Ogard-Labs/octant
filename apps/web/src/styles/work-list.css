@@ -21,7 +21,7 @@ span + .work-list__active-dot {
 .work-list__groups {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-3);
 }
 
 .work-list__group {
@@ -29,22 +29,27 @@ span + .work-list__active-dot {
   min-width: 0;
 }
 
+/* A part's heading is the list pages' own bar (surface.css), on the rows' two edges. */
 .work-list__group-head {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
   min-height: var(--oct-space-8);
+  margin: 0 calc(var(--oct-space-2) * -1) var(--oct-space-1);
+  padding-inline: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .work-list__group-title {
   overflow: hidden;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   margin: 0;
-  color: var(--oct-meta);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
