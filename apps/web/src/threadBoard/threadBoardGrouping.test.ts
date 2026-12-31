@@ -170,6 +170,19 @@ describe("grouping the board by Project", () => {
       "a-done",
     ]);
   });
+
+  it("puts threads with no listed Project together under No Project, last", () => {
+    const columns = groupThreadBoardCards(
+      [
+        card("loose", "idle-unmet-delivery", { projectId: projectB }),
+        card("listed", "idle-unmet-delivery"),
+      ],
+      "project",
+      { projects: projects.slice(0, 1) },
+    );
+    expect(columns.map((column) => column.label)).toEqual(["Project A", "No Project"]);
+    expect(columns[1]?.cards.map((entry) => entry.threadId)).toEqual(["loose"]);
+  });
 });
 
 describe("asking the host for some groups", () => {

@@ -330,8 +330,8 @@ describe("FolderBoard", () => {
 
     await screen.findByRole("button", { name: "Full card" });
     const article = cardFor("Full card");
-    // The Project is the card's eyebrow, the latest child-run line its
-    // activity; both stay off the facts line.
+    // The Project stands on the card's line, the latest child-run line above
+    // it; both stay off what the card waits for.
     expect(article).toHaveTextContent("Project A");
     expect(article).toHaveTextContent("Drafting the export outline");
     const facts = article.querySelector(".board-card-facts");
@@ -341,12 +341,12 @@ describe("FolderBoard", () => {
     expect(facts).toHaveTextContent("Follow-up");
     expect(facts).toHaveTextContent("Recovering");
     expect(facts).toHaveTextContent("Goal · active");
-    // Age sits with the Project and the provider closes the card.
+    // The Project, the provider and the age are one line.
     const meta = article.querySelector(".board-card-meta");
-    if (meta === null) throw new Error("Expected the card footer");
+    if (meta === null) throw new Error("Expected the card's line");
     expect(meta).toHaveTextContent("Studio");
     // One age scale for every thread: days up to a week, then weeks, then years.
-    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/^\d+[dwy]$/);
+    expect(article.querySelector(".board-card-meta time")).toHaveTextContent(/^\d+[dwy]$/);
     expect(meta.querySelector(".board-card-meta__branch")).toBeNull();
     expect(meta.querySelector(".board-card-meta__diff")).toBeNull();
     // Folder, model, artifacts and citations wait for the list view.
@@ -476,7 +476,6 @@ describe("FolderBoard", () => {
   });
 
   it("truncates long card titles and wraps facts instead of letting metadata overlap", async () => {
-    expect(octantCss).toMatch(/\.board-card\s*\{[^}]*border:\s*1px solid var\(--oct-border\)/s);
     expect(octantCss).toMatch(/\.board-card-title\s*\{[^}]*overflow:\s*hidden[^}]*\}/s);
     expect(octantCss).toMatch(/\.board-card-title\s*\{[^}]*-webkit-line-clamp:\s*2[^}]*\}/s);
     expect(octantCss).toMatch(/\.board-card-facts\s*\{[^}]*flex-wrap:\s*wrap[^}]*\}/s);

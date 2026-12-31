@@ -29,6 +29,7 @@ function Board(props: { readonly cards: ReadonlyArray<Card> }) {
       <ThreadBoardBody<Card, Column, ReadonlyArray<Card>>
         activeFilterSummary={undefined}
         columnMode="focus"
+        onEmptyLanes={() => undefined}
         board={{ status: "ready", view: props.cards }}
         cardsOf={(view) => view}
         copy={{ eyebrow: "Board", emptyDetail: "", emptyFilteredTitle: "", emptyTitle: "Empty" }}

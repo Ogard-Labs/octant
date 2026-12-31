@@ -1853,12 +1853,18 @@ and a request put a thread in their own lane, whatever old mark it carries. The
 host keeps its original status names for older clients: Ready, In progress,
 Waiting and Done.
 
-**Focus**, the default, names the empty lanes in one line. **All columns** shows all five.
+Lanes are panes side by side, parted by one line from top to foot. Each stands under the slim
+heading bar every list has (mark, name, count and why its threads are there) and scrolls inside
+itself; a wide lane sets its cards side by side. **Focus**, the default, names the empty lanes in
+one line at the page's foot. **All columns** shows all five.
 The choice is **Columns** in the View menu, beside grouping
 and Code's layout. It applies only to the open status board, including
 its narrow layout. Project grouping and Code's List layout keep their own
 presentation. A board with no thread at all says so once and draws no lane.
 
+A card is a quiet fill without an edge: its title, then what it does or waits for, then one line
+with its Project, branch, changes, provider and age. A card that asks shows the question and its
+answers last, and its age is how long it has waited. The whole card opens the thread.
 A card says what is its own: what it asks, that it was cut off, or that it is catching up after a
 restart. Missing Git facts alone never
 imply a blocker or a finished turn.
@@ -1877,8 +1883,9 @@ board's age.
 once. Each pair has a **Preview branches** action and
 closing the dialog returns focus to that action while it remains visible.
 
-A narrow window stacks the lanes as a grouped list. A card's status word is then said only to a
-screen reader. A stale read of
+A narrow window stacks the lanes as a grouped list. Under a heading that is not a status, a card
+says its own with a mark and the word; elsewhere that word is only for a screen reader. Threads
+with no Project stand together under **No Project**. A stale read of
 something the row shows says "Details may be out of date".
 
 A card shows the thread's live activity (the latest subagent line, and nothing while none has

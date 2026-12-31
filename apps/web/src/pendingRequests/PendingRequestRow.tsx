@@ -4,7 +4,6 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import {
-  ArrowRight,
   ArrowUp,
   Check,
   ChevronDown,
@@ -443,8 +442,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const status = (
     <>
       {tags}
-      {props.outcome === undefined ? (
-        // A clock and the age: Waiting and the pause mark are the names of
+      {props.outcome === undefined && props.presentation === "board" ? null : props.outcome ===
+        undefined ? (
+        // A clock and the age, which a Board card carries itself: Waiting and the pause mark are the names of
         // other states, and this one waits on the person.
         <span
           className="oct-meta pending-request__wait"
@@ -709,7 +709,12 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       ) : (
         <div
           className={
-            collapsed && decision?.urgent !== true && !differs ? "sr-only" : "pending-request__head"
+            props.presentation === "board" &&
+            props.outcome === undefined &&
+            decision?.urgent !== true &&
+            !differs
+              ? "sr-only"
+              : "pending-request__head"
           }
         >
           {embedded ? null : (
@@ -830,10 +835,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           disabled={busy}
           onClick={() => setExpanded(!expanded)}
           type="button"
-          variant={expanded ? "ghost" : "solid"}
+          variant={expanded ? "ghost" : "secondary"}
         >
           {expanded ? "Hide choices" : "Answer"}
-          {expanded ? null : <ArrowRight aria-hidden="true" size={16} />}
         </OctantButton>
       ) : null}
       {open && !deferred && !collapsed ? (

@@ -3330,76 +3330,45 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
    ══════════════════════════════════════════════════════════════════════ */
 
 /* ─── kanban ──────────────────────────────────────────────────────────
-   The state columns are soft wells: a faint tint of the text ink over
-   the workspace colour inside a hairline, with the head and the cards
-   resting in it. The lanes share the board's width and scroll sideways in
-   their own row when they do not fit (board.css), never the page. Project
-   grouping stacks full-width sections instead. */
+   The state columns are panes side by side, parted by one line from top to
+   foot, each under the slim heading bar every list has. They share the
+   board's width and scroll sideways in their own row when they do not fit
+   (board.css), never the page. Project grouping stacks sections instead. */
 .board {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4);
   align-items: stretch;
   overflow: visible;
 }
 .board[data-grouping="project"] {
   align-items: start;
 }
-.board:not([data-grouping="project"]) .board-col {
-  min-height: min(calc(100vh - 260px), 520px);
-}
 .board-col {
-  /* One definition of the well's paint, read by the head too so the sticky
-     head never shows as a patch of another colour. */
-  --board-well: color-mix(in oklab, var(--octant-text-strong) 3%, var(--octant-workspace));
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   max-height: 100%;
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--board-well);
 }
-/* Under Glass a lane's well is a step of ink on the coat, as a card is: mixed
-   into the opaque page colour it stood as four dark slabs on the grey glass
-   (packaged app, macOS 27, 2026-11-29). */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .board-col {
-  --board-well: color-mix(in oklab, var(--oct-wash-ink) 3%, transparent);
-}
-/* A see-through wash laid twice reads darker, so under Glass the head shows
-   the lane's own wash instead of a band of its own over it. */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .board-col-head {
-  background: transparent;
-}
-/* A lane is named once, quietly: mark, label, count, no rule underneath.
-   The well and the cards carry the edges, so a rule under each head drew a
-   second grid inside every column. */
 .board-col-head {
   display: flex;
+  flex: none;
+  min-width: 0;
+  min-height: 32px;
   align-items: center;
   gap: var(--oct-space-2);
-  position: sticky;
-  top: 0;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
-  background: var(--board-well);
+  background: var(--oct-fill-4);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
 }
-/* A lane's name is the section-label step in the secondary ink; the count
-   ends the line at the lane's trailing edge. */
 .board-col-head > .oct-section-label {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
 }
 .board-col-head .count {
-  margin-left: auto;
+  flex: none;
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
 }
@@ -3408,56 +3377,39 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: 0;
   max-height: calc(100vh - 220px);
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  align-content: start;
   gap: var(--oct-space-2);
   padding: 0;
   scrollbar-width: thin;
 }
-/* An empty column still shows so the workflow stays legible, but four quiet
-   lines must not fill the window. */
-.board-col .surface-empty {
-  padding: var(--oct-space-5) var(--oct-space-3);
-}
 
 /* ─── board card ──────────────────────────────────────────────────────
-   Title first, then activity, then compact facts, then blocked/plan
-   reason. Every layer is readable on its own line so long text does not
-   push into neighbours. */
-/* A card is a flat object with its own hairline edge: on a board full of
-   them, a shadow under each one read as clutter, and a hover fill that
-   changed the ground made the lane flicker. Hover firms the edge instead. */
+   A quiet fill without an edge: title first, then what it does or waits for,
+   then one line of facts. */
 .board-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--oct-space-2);
   width: 100%;
   min-width: 0;
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-inset);
-  background: var(--octant-card);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-3);
   color: inherit;
   text-align: left;
   text-decoration: none;
 }
 .board-card:hover {
-  border-color: var(--octant-border-strong);
+  background: var(--oct-fill-2);
 }
 .board-card-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--oct-space-2);
   min-width: 0;
-}
-.board-card-eyebrow {
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .board-card-title {
   /* Two lines, then ellipsis — a long title must not make one card tower
@@ -3526,51 +3478,23 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* why a card cannot move — the one thing a triager needs and boards hide */
-.board-card-blocked {
-  display: block;
-  max-width: 100%;
-  min-width: 0;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-fg-strong);
-  font-family: var(--oct-font-transcript);
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ─── issue list ──────────────────────────────────────────────────────
    The same facts, one row per thread, for scanning rather than triaging. */
-.issuelist {
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  overflow: hidden;
-}
 .issuerow {
   display: flex;
   align-items: center;
   gap: var(--oct-space-3);
   width: 100%;
   min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border: 0;
-  border-top: 1px solid var(--oct-border-soft);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
   background: none;
   color: inherit;
   text-align: left;
   text-decoration: none;
 }
-.issuerow:first-child {
-  border-top: 0;
-}
 .issuerow:hover {
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-hover);
 }
 .issuerow:active:not(:has(:is(button, a, [role="button"]):active)) {
   background: var(--oct-wash-pressed);

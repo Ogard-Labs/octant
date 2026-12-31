@@ -17,10 +17,10 @@ import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { GitBranch, GitPullRequest, Network, Search, Shield } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ThreadBoardCardEyebrow,
   ThreadBoardCardFinishedMark,
   ThreadBoardCardLive,
   ThreadBoardCardMeta,
+  ThreadBoardCardState,
   ThreadBoardDiff,
   type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
@@ -59,6 +59,7 @@ import {
   boardViewChoice,
   useBoardFiltersBar,
   useBoardRefresh,
+  useEmptyLanesFoot,
   cardViewExtras,
   EMPTY_BOARD_DETAIL,
   ThreadBoardBody,
@@ -377,12 +378,14 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
       </SettleThread>
     );
   };
+  const emptyLanes = useEmptyLanesFoot();
   return (
     <Surface
       ariaLabel="Thread board"
       className="code-board"
       measure="wide"
       header={<SurfaceHeader title="Board" refresh={refresh} />}
+      {...emptyLanes.foot}
     >
       <SurfaceTools label="Board controls">
         <label className="surface-toolbar__search code-board__search">
@@ -613,6 +616,7 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
         isNarrow={props.isNarrow === true || layout === "list"}
         layout={props.isNarrow === true || layout === "list" ? "list" : "columns"}
         narrowCardLayout={layout === "list" ? "list" : "card"}
+        onEmptyLanes={emptyLanes.onEmptyLanes}
         onClearFilters={() => {
           setFilters(DEFAULT_FILTERS);
           searchRef.current?.focus();
@@ -808,6 +812,8 @@ function CodeBoardCardView(props: {
   const { card } = props;
   // The thread's own last move, as its sidebar row ages it.
   const at = useThreadAgeAt(String(card.threadId), card.lastMeaningfulActivityAt);
+  // A row that asks is as old as its question, which is what its group is ordered by.
+  const age = props.request?.entry.request.requestedAt ?? at;
   const resolveStep = props.onResolveStep;
   const group = threadBoardCardGroup(card);
   // The question itself says what the thread waits for.
@@ -821,13 +827,6 @@ function CodeBoardCardView(props: {
       data-follow-up={card.followUp ? "true" : "false"}
       data-group={group}
     >
-      {props.layout === "card" ? (
-        <ThreadBoardCardEyebrow
-          activity={at ?? null}
-          projectId={String(card.projectId)}
-          projectName={props.projectName}
-        />
-      ) : null}
       <span className={props.layout === "list" ? "issuerow-main" : "board-card-top"}>
         {props.unread ? <span className="sr-only">Unread</span> : null}
         {props.coordinatorTitle === undefined ? null : (
@@ -858,14 +857,11 @@ function CodeBoardCardView(props: {
         {card.outsideContent === undefined ? null : (
           <OutsideContentCardMark found={card.outsideContent === "flagged"} />
         )}
-        {/*
-         * The status is always text: a compact chip where the column does not
-         * state it, and screen-reader-only where the Status column header
-         * already does. The column head's dot is the only decorative dot.
-         */}
-        <span className={props.statusPresentation === "visible" ? "badge" : "sr-only"}>
-          {threadBoardGroupLabel(group)}
-        </span>
+        <ThreadBoardCardState
+          group={group}
+          presentation={props.statusPresentation}
+          running={card.executing}
+        />
       </span>
       {/* An executing thread says what it is doing under its title, unless it
           is parked on a question: then the question is the card's news and a
@@ -873,14 +869,14 @@ function CodeBoardCardView(props: {
       {props.layout === "card" && card.executing && props.request === undefined ? (
         <ThreadBoardCardLive summary={card.childAgents.latestSummary} />
       ) : null}
-      {/* A card says what the thread is waiting on or doing now. The footer
-          names who runs it, its branch and diff. The
-          checkout, plan, and review facts live in the list view and on the
-          thread. Stacked on the card they made every thread a wall of
-          metadata with the same weight as its title. */}
+      {/* A card says what the thread is waiting on or doing now. The checkout,
+          plan and review facts live in the list and on the thread. */}
       <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
         {(props.layout === "list"
-          ? cardFacts(card, props.projectName, props.providerLabel, at)
+          ? [
+              ...(reason === undefined ? [] : [{ key: "waiting", text: reason }]),
+              ...cardFacts(card, props.projectName, props.providerLabel, age),
+            ]
           : cardSummary(card, reason)
         ).map((fact) => (
           <span className={fact.className ?? "fact"} key={fact.key} title={fact.title ?? fact.text}>
@@ -904,6 +900,29 @@ function CodeBoardCardView(props: {
           </span>
         </span>
       )}
+      {props.layout === "card" ? (
+        <ThreadBoardCardMeta
+          activity={at ?? null}
+          waiting={
+            props.request && {
+              since: props.request.entry.request.requestedAt,
+              now: props.request.now,
+            }
+          }
+          projectId={String(card.projectId)}
+          {...(props.projectName === undefined ? {} : { projectName: props.projectName })}
+          {...cardMeta(card, props.providerLabel, props.providerKind)}
+          settle={props.settle}
+        />
+      ) : null}
+      <ThreadBoardCardFinishedMark mark={card.finishedReceipt} />
+      <ThreadBoardPullRequestSummaries
+        {...(props.onSelectPullRequest === undefined
+          ? {}
+          : { onSelect: props.onSelectPullRequest })}
+        summaries={card.pullRequestSummaries}
+      />
+      {/* What it asks is the card's last part, with the answers at its foot. */}
       {props.request === undefined ? null : (
         <ThreadBoardCardRequest onOpenThread={onOpenThread} request={props.request} />
       )}
@@ -916,22 +935,7 @@ function CodeBoardCardView(props: {
               onResolve={(outcome) => resolveStep(step.workId, outcome)}
             />
           ))}
-      <ThreadBoardCardFinishedMark mark={card.finishedReceipt} />
-      <ThreadBoardPullRequestSummaries
-        {...(props.onSelectPullRequest === undefined
-          ? {}
-          : { onSelect: props.onSelectPullRequest })}
-        summaries={card.pullRequestSummaries}
-      />
-      {props.layout === "card" ? (
-        <ThreadBoardCardMeta {...cardMeta(card, props.providerLabel, props.providerKind)} />
-      ) : null}
-      {props.layout === "list" && reason !== undefined ? (
-        <span className="board-card-blocked" title={reason}>
-          {reason}
-        </span>
-      ) : null}
-      {props.settle}
+      {props.layout === "list" ? props.settle : null}
       {props.layout === "list" ? (
         <OctantCollapsible
           chevron="end"
@@ -993,12 +997,12 @@ function cardSummary(
   return facts;
 }
 
-/** The card footer: provider, worktree branch and diff size. */
+/** The facts on a card's line: provider, worktree branch and diff size. */
 function cardMeta(
   card: CodeBoardCard,
   providerLabel: string | undefined,
   providerKind: string | undefined,
-): ThreadBoardCardMetaProps {
+): Pick<ThreadBoardCardMetaProps, "provider" | "branch" | "diff"> {
   const { worktree, changedFiles } = card;
   return {
     ...(providerLabel === undefined
