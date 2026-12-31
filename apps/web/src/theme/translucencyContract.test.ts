@@ -687,13 +687,19 @@ describe("the ground behind the whole window", () => {
   });
 
   it("reads a conversation from edge to edge on the page itself where transparency is reduced or contrast increased", () => {
-    const whole = "--oct-sheet-column: linear-gradient(currentColor, currentColor);";
-    expect(ground).toContain(
-      `html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--app-backdrop.shell-frame { ${whole} }`,
-    );
-    expect(ground).toContain(
-      `@media (prefers-reduced-transparency: reduce) { .shell--app-backdrop.shell-frame { ${whole} } }`,
-    );
+    const guard =
+      'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) ';
+    const system =
+      /@media \(prefers-reduced-transparency: reduce\) \{ (.*? \}) \}/.exec(ground)?.[1] ?? "";
+    // The column first, then the strip under a rail that floats alone, which
+    // stays open beside a start screen.
+    for (const rule of [
+      ".shell--app-backdrop.shell-frame { --oct-sheet-column: linear-gradient(currentColor, currentColor); }",
+      '.shell--sidebar-rail:not( [data-octant-stage="page"], :has(main.workspace[data-octant-start-only]:not([hidden])) ) > .app-backdrop[data-placement="shell"]::before { mask-image: none; }',
+    ]) {
+      expect(ground).toContain(`${guard}${rule}`);
+      expect(system).toContain(rule);
+    }
   });
 
   it("leaves no picture in forced colours, the frost in a sheet included", () => {
