@@ -6203,8 +6203,8 @@ describe("App", () => {
         await user.click(
           await within(environment).findByRole("button", { name: /^Inspect parser/ }),
         );
-        // A row in Environment's Running group opens the subagent as a thread of
-        // its own, beside its parent; clicking Agents opens the full Agents list.
+        // An agent's row in Environment opens it as a thread of its own, beside
+        // its parent, and Open Agents opens the full list.
         expect(await screen.findByRole("region", { name: "Agent" })).toBeVisible();
       } else {
         await showRightUtilityDock(user);
@@ -6224,7 +6224,9 @@ describe("App", () => {
           });
           if (parentPane !== null) await user.click(parentPane);
           const environment = await openEnvironmentCard();
-          await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
+          await user.click(
+            await within(environment).findByRole("button", { name: /^Open Agents/ }),
+          );
         } else {
           const dock = screen.getByRole("complementary", { name: "Side panel" });
           await user.click(within(dock).getByRole("button", { name: /Back to agents/i }));
@@ -6390,11 +6392,9 @@ describe("App", () => {
       await user.click(within(originalPane).getByRole("button", { name: "Environment" }));
       const environment = await screen.findByRole("region", { name: "Environment" });
       if (returnThrough === "its subagent tab") {
-        await user.click(
-          await within(environment).findByRole("button", { name: /^Previous agents/ }),
-        );
-        // Opened from the subagent's own tab, the saved review's Back leaves
-        // that tab in view, and on a wide window the dock stays as it was.
+        // Previous agents stand open. Opened from the subagent's own tab, the
+        // saved review's Back leaves that tab in view, and on a wide window the
+        // dock stays as it was.
         await user.click(
           await within(environment).findByRole("button", { name: /^Review parser/ }),
         );
@@ -6422,7 +6422,7 @@ describe("App", () => {
         ).not.toBeInTheDocument();
         return;
       }
-      await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
+      await user.click(await within(environment).findByRole("button", { name: /^Open Agents/ }));
       const dock = screen.getByRole("complementary", { name: "Side panel" });
       await user.click(await within(dock).findByRole("button", { name: /Review parser/ }));
       await user.click(within(dock).getByRole("button", { name: /^Attempt 1/ }));

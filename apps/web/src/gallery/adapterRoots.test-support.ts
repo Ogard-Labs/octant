@@ -105,6 +105,7 @@ export const ADAPTER_ROOTS: Readonly<Record<string, AdapterRoot>> = {
   OctantSelectItem: { selector: '[data-slot="select-item"]', portalled: true },
   OctantCollapsible: { selector: "details.group\\/collapsible" },
   OctantKbd: { selector: "kbd.octant-kbd" },
+  OctantEnterKey: { selector: "kbd.octant-kbd > .sr-only" },
   OctantSeparator: { selector: '[data-slot="separator"]' },
   OctantSeparatorWithLabel: { selector: '[data-slot="separator-label"]' },
   OctantSpinner: { selector: ".octant-spinner" },

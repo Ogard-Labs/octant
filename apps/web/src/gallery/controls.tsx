@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { IconButton } from "../shell/IconButton";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { OctantKbd } from "../ui/base/OctantKbd";
+import { OctantEnterKey, OctantKbd } from "../ui/base/OctantKbd";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -583,7 +583,7 @@ function Labels() {
         </div>
       </Specimen>
       <Specimen
-        adapters={["OctantKbd"]}
+        adapters={["OctantKbd", "OctantEnterKey"]}
         props={`form="cap | bare"; decorative hides it where the control already says the chord`}
         note="a chord: a boxed cap in a sentence or a field, a bare hint at the end of a row"
       >
@@ -593,6 +593,9 @@ function Labels() {
           </span>
           <span className="oct-row-detail">
             New thread <OctantKbd form="bare">⌘N</OctantKbd>
+          </span>
+          <span className="oct-row-detail">
+            Open <OctantEnterKey />
           </span>
         </div>
       </Specimen>
