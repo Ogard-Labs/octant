@@ -73,7 +73,7 @@ describe("the floating Environment card", () => {
     try {
       render(
         <FloatingEnvironment note="Nothing starts until you send." onClose={vi.fn()}>
-          <EnvironmentPart group="folder" label="Folder and Git">
+          <EnvironmentPart group="git" label="Git">
             <p>Checkout facts</p>
           </EnvironmentPart>
         </FloatingEnvironment>,
@@ -130,7 +130,7 @@ describe("the floating Environment card", () => {
     const onClose = vi.fn();
     const content = (arrived: boolean) =>
       arrived ? (
-        <EnvironmentPart group="folder" label="Folder and Git">
+        <EnvironmentPart group="git" label="Git">
           <p>Checkout facts</p>
         </EnvironmentPart>
       ) : (
@@ -143,7 +143,7 @@ describe("the floating Environment card", () => {
     act(() => close.focus());
     expect(close).toHaveFocus();
     rerender(<FloatingEnvironment onClose={onClose}>{content(true)}</FloatingEnvironment>);
-    expect(screen.getByRole("group", { name: "Folder and Git" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Git" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Close Environment" })).toBe(close);
     expect(close).toHaveFocus();
     fireEvent.keyDown(close, { key: "Escape" });
@@ -158,7 +158,7 @@ describe("the floating Environment card", () => {
     try {
       const content = (arrived: boolean) =>
         arrived ? (
-          <EnvironmentPart group="folder" label="Folder and Git">
+          <EnvironmentPart group="git" label="Git">
             <p>Checkout facts</p>
           </EnvironmentPart>
         ) : (

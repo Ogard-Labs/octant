@@ -457,7 +457,6 @@ html[data-octant-increased-contrast="true"]
   :is(
     .oct-field,
     .sidebar-search__field,
-    .environment-open-in,
     .sidebar__head-row > .shell-icon-button,
     .sidebar__list-menu > .code-project-views__filter
   ) {

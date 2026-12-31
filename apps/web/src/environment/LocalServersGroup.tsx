@@ -21,7 +21,13 @@ import {
 import { OctantButton } from "../ui/base/OctantButton";
 import { groupLocalServerListeners, type LocalServerListenerGroup } from "./localServerGroups";
 import type { LocalServersController } from "./useLocalServersController";
-import { EnvironmentGroup, EnvironmentItem, EnvironmentTile } from "./EnvironmentGroup";
+import {
+  EnvironmentGroup,
+  EnvironmentHead,
+  EnvironmentItem,
+  EnvironmentMore,
+  EnvironmentTile,
+} from "./EnvironmentGroup";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { localServerName } from "@octant/domain/local-server-name";
 
@@ -40,10 +46,13 @@ export interface LocalServersGroupProps {
   readonly onCopyUrl?: (url: string) => void | Promise<void>;
 }
 
+/** This checkout's servers always in view; the rest stand behind "Show N more". */
+const SERVERS_IN_VIEW = 4;
+
 /**
- * The servers Octant knows on this computer, as Environment rows: each of this
- * checkout's by its address, and the ones elsewhere behind one row with their
- * number. Nothing running draws nothing.
+ * The servers Octant knows on this computer, under their small name: each of
+ * this checkout's by its address with what it is under it, and the ones
+ * elsewhere behind one row with their number. Nothing running draws nothing.
  *
  * Rows are grouped by process and port so a dual-stack loopback listener is
  * one server. Stop is exactly what the host classified: Octant-owned safe
@@ -53,6 +62,7 @@ export interface LocalServersGroupProps {
  */
 export function LocalServersGroup(props: LocalServersGroupProps) {
   const [confirming, setConfirming] = useState<LocalServerListenerId>();
+  const [showingAll, setShowingAll] = useState(false);
   const { controller } = props;
   if (controller.status === "error") {
     return (
@@ -103,17 +113,33 @@ export function LocalServersGroup(props: LocalServersGroupProps) {
       );
     });
 
+  const foldedCount = currentCheckout.length - SERVERS_IN_VIEW;
   return (
-    <div aria-label="Local servers" className="environment-servers" role="group">
+    <div
+      aria-label="Local servers"
+      className="environment-section environment-servers"
+      role="group"
+    >
+      <EnvironmentHead title="Servers" />
       {controller.failure === undefined ? null : (
         <OctantAlert className="environment-servers__alert" layout="row" tone="danger">
           {controller.failure.message}
         </OctantAlert>
       )}
-      {rows(currentCheckout)}
+      {rows(currentCheckout.slice(0, SERVERS_IN_VIEW))}
+      {foldedCount <= 0 ? null : (
+        <EnvironmentMore
+          count={foldedCount}
+          of={["server", "servers"]}
+          onToggle={() => setShowingAll((current) => !current)}
+          open={showingAll}
+        />
+      )}
+      {showingAll ? rows(currentCheckout.slice(SERVERS_IN_VIEW)) : null}
       {other.length === 0 ? null : (
         <EnvironmentGroup
-          body="rows"
+          arrow
+          body="list"
           hint="Servers running elsewhere on this computer"
           icon={Monitor}
           summary={String(other.length)}
@@ -166,9 +192,22 @@ function LocalServerRow(props: {
   const content = (
     <>
       <EnvironmentTile icon={Globe} />
-      <span className="environment-row__title">{serverAddress(url)}</span>
-      <span className="environment-row__detail">
-        {copied ? <span role="status">Copied</span> : (health.short ?? localServerName(listener))}
+      <span className="environment-server__text">
+        <span className="environment-row__title">{serverAddress(url)}</span>
+        <span className="environment-server__what">
+          {copied ? (
+            <span role="status">Copied</span>
+          ) : (
+            [
+              localServerName(listener),
+              // "Vite" alone says less than what runs it.
+              listener.framework === undefined ? undefined : listener.processName,
+              health.short,
+            ]
+              .filter((part) => part !== undefined)
+              .join(" \u00b7 ")
+          )}
+        </span>
       </span>
     </>
   );
@@ -329,7 +368,7 @@ function bindScopeLabel(listeners: ReadonlyArray<LocalServerListener>): string {
 }
 
 /**
- * What is wrong with a server, in the word at the row's end, and the whole
+ * What is wrong with a server, in a word on its second line, and the whole
  * sentence for its tooltip and description. One that answers needs no word: it
  * stands in the list because it runs, and the row says what it is instead.
  */

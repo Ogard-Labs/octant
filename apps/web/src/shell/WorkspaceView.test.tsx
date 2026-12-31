@@ -1950,7 +1950,8 @@ describe("WorkspaceView subagent tray", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Release plan" });
     // Subagents live in Environment rather than a composer tray.
-    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
+    const agents = screen.queryByRole("group", { name: "Agents" });
+    expect(agents?.closest(".composer") ?? null).toBeNull();
     expect(onOpenSubagent).not.toHaveBeenCalled();
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });

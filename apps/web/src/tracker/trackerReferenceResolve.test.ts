@@ -196,6 +196,8 @@ describe("tracker reference helpers", () => {
       identifier: "OCT-42",
       title: "Direct chip lookup",
       state: { name: "Shipped", type: "completed" },
+      assignee: "Ada Berg",
+      priority: "high",
       url: "https://linear.app/ogard-labs/issue/OCT-42",
       description: "",
       descriptionTruncated: false,
@@ -225,6 +227,8 @@ describe("tracker reference helpers", () => {
         state: "closed",
         issueState: "completed",
         stateName: "Shipped",
+        assignees: ["Ada Berg"],
+        priority: "high",
       },
     ]);
   });
@@ -240,6 +244,7 @@ describe("tracker reference helpers", () => {
           identifier: "ENG-99",
           title: "Fallback chip lookup",
           state: { name: "Todo", type: "unstarted" },
+          assignee: "Ada Berg",
           url: "https://linear.app/ogard-labs/issue/ENG-99",
         },
       ],
@@ -268,6 +273,7 @@ describe("tracker reference helpers", () => {
         state: "open",
         issueState: "open",
         stateName: "Todo",
+        assignees: ["Ada Berg"],
       },
     ]);
   });
