@@ -542,7 +542,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   ) : null;
   // What a request that is not a choice offers. A button that only opens the
   // thread stays quiet in a list, so the one loud answer is the one that proceeds.
-  const opensThread = page ? "quiet" : "proceed";
+  const opensThread = page || props.presentation === "board" ? "quiet" : "proceed";
   const plainAnswers =
     (isFindOnlyPendingRequest(request) && questionnaire === undefined) ||
     approvedOnlyInThread(request) ? (

@@ -7734,9 +7734,13 @@
 .decision-form__question {
   display: grid;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
+}
+
+/* An option is a quiet fill. Only the chosen one has a line round it, so the
+   choice never rests on the step of fill alone. */
+.decision-form .provider-question-card__choice:not([data-checked]) {
+  border-color: transparent;
+  background: var(--oct-fill-4);
 }
 
 .decision-form__optional,
