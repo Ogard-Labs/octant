@@ -277,18 +277,36 @@
   }
 }
 
-/* A comment is written under its line, in the app's words and type rather than
-   the code's, and stays in view however far long lines scroll sideways. */
+/* A comment is written under its line, on a card of its own that starts where
+   the code does, in the app's words and type rather than the code's. It stays
+   in view however far long lines scroll sideways. */
 .unified-diff__comment td {
-  padding: 0;
-  border-block: 1px solid var(--oct-border);
-  font-family: var(--oct-font-body);
-  line-height: normal;
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
   white-space: normal;
 }
 
 .unified-diff__comment td > div {
   position: sticky;
   left: 0;
-  max-width: 100cqw;
+  /* The numbers and the sign, in the code's own letters. */
+  margin-inline-start: calc((var(--unified-diff-digits, 4) * 2 + 3) * 1ch + 4 * var(--oct-space-2));
+  max-width: 640px;
+}
+
+.unified-diff__comment td > div > * {
+  padding: var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  /* Clear of the file's heading, with its own line still in sight. */
+  scroll-margin-block: 72px var(--oct-space-3);
+  font-family: var(--oct-font-body);
+  font-size: var(--oct-text-detail);
+  line-height: normal;
+}
+
+@container unified-diff (max-width: 559px) {
+  .unified-diff__comment td > div {
+    margin-inline-start: 0;
+  }
 }

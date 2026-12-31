@@ -11,22 +11,62 @@
 .code-review-pane__findings li {
   display: grid;
   gap: var(--oct-space-1);
-  min-height: 54px;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
+  font-size: var(--oct-text-detail);
 }
 
-.code-review-pane__findings li:hover {
-  background: var(--oct-fg-soft);
+.code-review-pane__findings li > p {
+  margin: 0;
+  color: var(--oct-fg-2);
 }
 
-.code-review-pane__findings span {
+.code-review-pane__findings li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
+.code-review-pane__findings li > .code-review-pane__finding-head {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.code-review-pane__findings strong {
+  min-width: 0;
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* A finding that is answered steps back behind the ones still open. */
+.code-review-pane__findings li:not([data-open]) strong {
   color: var(--oct-meta);
 }
 
-.code-review-pane__findings div {
+/* What it is and where, as plain words on one line. Only a blocking finding is
+   in colour. */
+.code-review-pane__findings li > .code-review-pane__facts {
   display: flex;
-  gap: var(--oct-space-2);
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0 var(--oct-space-3);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.code-review-pane__facts > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.code-review-pane__facts > [data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}
+
+.code-review-pane__findings li > .code-review-pane__provenance {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .code-review-pane__form-actions {
@@ -41,34 +81,30 @@
 
 .code-review-pane__header {
   display: flex;
-  height: 28px;
+  height: 32px;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  padding: 0 var(--oct-space-4);
+  background: var(--oct-fill-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
 }
 
 .code-review-pane__header h2 {
   margin: 0;
-  font-size: var(--oct-text-xs);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
 
-.code-review-pane__select {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-/* The block's own action and note keep the panel's 12px inset, and the action its own width. */
+/* The block's own action and note keep the panel's 16px inset, and the action its own width. */
 .code-review-pane > button {
   align-self: flex-start;
-  margin: var(--oct-space-2) var(--oct-space-3) 0;
+  margin: var(--oct-space-2) var(--oct-space-4) 0;
 }
 
 .code-review-pane > p {
-  margin: var(--oct-space-2) var(--oct-space-3);
+  margin: var(--oct-space-2) var(--oct-space-4);
   color: var(--oct-meta);
 }
 

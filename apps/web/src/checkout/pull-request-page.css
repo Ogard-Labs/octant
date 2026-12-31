@@ -117,10 +117,8 @@
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
-  margin-block: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
+  padding-block: var(--oct-space-3) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   overflow-wrap: anywhere;
@@ -152,6 +150,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
+  max-width: 640px;
   margin-top: var(--oct-space-2);
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
   border-radius: var(--oct-radius-md);
@@ -987,7 +986,7 @@
   display: flex;
   min-width: 0;
   max-width: 100%;
-  flex: 1 1 auto;
+  flex: 1 1 240px;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--oct-space-3);
