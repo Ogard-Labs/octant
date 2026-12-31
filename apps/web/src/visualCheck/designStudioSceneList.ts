@@ -79,7 +79,7 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
     waitFor: '[role="menu"]',
   },
   { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, waitFor: '[data-testid="canvas-export-frames"]' },
-  { id: DESIGN_STUDIO_SEND_TO_PHONE_SCENE, waitFor: ".continuation-dialog__input-choice" },
+  { id: DESIGN_STUDIO_SEND_TO_PHONE_SCENE, waitFor: ".octant-option" },
   {
     id: DESIGN_STUDIO_CONNECT_SCENE,
     open: '[data-testid="design-studio-connect-handle"]',

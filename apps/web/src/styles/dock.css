@@ -2018,6 +2018,16 @@
 .octant-option:is(:disabled, [aria-disabled="true"], [data-disabled]) {
   color: var(--oct-meta);
 }
+/* A row that acts at once, such as a phone a thread is offered to, has an icon
+   of its own where a choice has the mark. */
+.octant-option[data-acts]::before {
+  content: none;
+}
+.octant-option[data-acts] > svg {
+  flex: none;
+  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
+  color: var(--oct-fg-2);
+}
 .octant-option__text {
   display: grid;
   flex: 1 1 0;
