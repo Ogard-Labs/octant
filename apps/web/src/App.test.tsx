@@ -3155,7 +3155,7 @@ describe("App", () => {
     const pane = await screen.findByRole("region", {
       name: "Workspace pane: Controller foundation",
     });
-    await within(pane).findByRole("button", { name: "Decisions, 1 waiting: input" });
+    await within(pane).findByRole("button", { name: "Decisions, 1 suggested" });
     const rail = screen.getByRole("navigation", { name: "Destinations" });
     // A place's name without its count, which changes with what is new there.
     const places = () =>
@@ -3354,7 +3354,7 @@ describe("App", () => {
     expect(await screen.findByRole("button", { name: "Inbox, 2 waiting" })).toBeVisible();
     // The thread's own header counts what waits on it; the rail has no place for it.
     const waiting = await within(pane).findByRole("button", {
-      name: "Decisions, 1 waiting: input",
+      name: "Decisions, 1 suggested",
     });
     expect(
       within(screen.getByRole("navigation", { name: "Destinations" })).queryByRole("button", {
