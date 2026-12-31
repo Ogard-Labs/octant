@@ -237,7 +237,7 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
         </>
       )}
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Close
         </OctantButton>
       </OctantDialogFooter>
@@ -274,7 +274,7 @@ function ThreadChoice(props: {
               New thread
             </OctantButton>
           )}
-          <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+          <OctantButton onClick={props.onClose} size="sm" type="button" variant="secondary">
             Keep it in the library
           </OctantButton>
         </div>

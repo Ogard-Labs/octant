@@ -384,7 +384,7 @@ describe("the workflow run detail", () => {
     );
     expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
   });
 

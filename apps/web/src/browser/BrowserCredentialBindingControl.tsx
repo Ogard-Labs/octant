@@ -518,7 +518,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                     <OctantButton
                       size="sm"
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       disabled={pending || !props.held}
                       onClick={() => void send("prepare-fill", grant.grantId)}
                     >
@@ -527,7 +527,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                     <OctantButton
                       size="sm"
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       disabled={pending}
                       onClick={() => void send("revoke", grant.grantId)}
                     >

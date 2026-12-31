@@ -226,7 +226,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
           onClick={() => props.onOpenThread(ask)}
           size="sm"
           type="button"
-          variant={answerable ? "ghost" : "outline"}
+          variant={answerable ? "ghost" : "secondary"}
         >
           Open thread
         </OctantButton>

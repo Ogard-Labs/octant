@@ -129,7 +129,7 @@ export function AutoFixOffer({
           <OctantButton
             type="button"
             size="sm"
-            variant="outline"
+            variant="secondary"
             aria-label={`Start Auto-fix for ${ref}`}
             disabled={busy}
             onKeyDown={preventPermissionEnter}

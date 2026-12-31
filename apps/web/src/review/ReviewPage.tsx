@@ -611,7 +611,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     onClick={() => void run(selected, () => props.onComplete(selected))}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     <Check aria-hidden="true" size={16} />
                     Settle <OctantKbd>{chord("review-complete")}</OctantKbd>
@@ -635,7 +635,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     }}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     <CornerUpLeft aria-hidden="true" size={16} />
                     Send back <OctantKbd>{chord("review-send-back")}</OctantKbd>
@@ -652,7 +652,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     }
                     triggerDisabled={pending}
                     triggerLabel="Snooze"
-                    triggerVariant="outline"
+                    triggerVariant="secondary"
                     className="review-snooze"
                   >
                     <SnoozeChoices
@@ -741,7 +741,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     onClick={() => access.onOpenProject(selected)}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Open {selected.projectName}
                   </OctantButton>

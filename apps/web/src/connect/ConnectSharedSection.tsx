@@ -177,7 +177,7 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
             disabled={shares.busy}
             onClick={() => void shares.run({ kind: "look" })}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             <RefreshCw aria-hidden="true" size={16} />
             Check now
@@ -246,7 +246,7 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
                     onClick={() => void declineAsker(asker)}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     No
                   </OctantButton>
@@ -317,7 +317,7 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
                       onClick={() => props.onOpenShared({ kind: "share", share: item.share })}
                       size="sm"
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Open
                     </OctantButton>
@@ -426,7 +426,7 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
                       onClick={() => setManagingOwn(item)}
                       size="sm"
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Manage…
                     </OctantButton>
@@ -474,7 +474,7 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
                     onClick={() => props.onOpenShared({ kind: "work", workId: item.workId })}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     View
                   </OctantButton>
@@ -628,7 +628,12 @@ function ConnectWorkMissingMediaDialog(props: {
         titleId={titleId}
       />
       <OctantDialogFooter>
-        <OctantButton disabled={props.busy} onClick={props.onClose} type="button" variant="outline">
+        <OctantButton
+          disabled={props.busy}
+          onClick={props.onClose}
+          type="button"
+          variant="secondary"
+        >
           Cancel
         </OctantButton>
         {props.onRetryFull === undefined ? null : (
@@ -873,7 +878,7 @@ function ConnectPasteInvitationDialog(props: {
                 </OctantAlert>
               )}
               <OctantDialogFooter>
-                <OctantButton onClick={props.onClose} type="button" variant="outline">
+                <OctantButton onClick={props.onClose} type="button" variant="secondary">
                   Cancel
                 </OctantButton>
                 <OctantButton
@@ -955,7 +960,7 @@ function ConnectPasteInvitationDialog(props: {
                         : undefined
                 }
               >
-                <OctantButton onClick={props.onClose} type="button" variant="outline">
+                <OctantButton onClick={props.onClose} type="button" variant="secondary">
                   Cancel
                 </OctantButton>
                 {found.hasAsked === true ? null : (

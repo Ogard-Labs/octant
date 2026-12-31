@@ -59,7 +59,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
     props.onDismiss === undefined ? undefined : (
       <>
         {props.onCloneRepositories === undefined ? null : (
-          <OctantButton onClick={props.onCloneRepositories} type="button" variant="outline">
+          <OctantButton onClick={props.onCloneRepositories} type="button" variant="secondary">
             <Folder aria-hidden="true" size={16} />
             Clone repositories
           </OctantButton>
@@ -103,7 +103,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
           ? {}
           : {
               action: (
-                <OctantButton onClick={props.onAddProject} type="button" variant="outline">
+                <OctantButton onClick={props.onAddProject} type="button" variant="secondary">
                   Add Project
                 </OctantButton>
               ),

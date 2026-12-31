@@ -7,11 +7,10 @@
   border-top: 0;
 }
 
-/* Sections stand 24px apart, as on every Settings page: at 16px the sections
-   after Model endpoints read closer than the ones above them. */
+/* Sections stand as far apart as on every Settings page. */
 #settings-providers {
   display: grid;
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
 }
 
 /* Discovery is an open section of .setrow candidates (octant.css); only the
@@ -215,8 +214,6 @@
    rules below are the app-side residue that vocabulary does not cover. */
 
 .provider-settings__summary {
-  margin: 0;
-  padding: 0 0 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -255,7 +252,7 @@
   gap: var(--oct-space-1) var(--oct-space-3);
   min-height: calc(60px + var(--oct-list-row-step, 0px));
   margin-inline: calc(-1 * var(--oct-space-2));
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-space-2);
+  padding: var(--oct-settings-row-pad) var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: inherit;
   text-decoration: none;
@@ -961,7 +958,7 @@
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
-  min-height: var(--oct-settings-section-row-h, 56px);
+  min-height: var(--oct-settings-section-row-h);
   padding: var(--oct-space-2) var(--oct-space-4);
 }
 
@@ -1636,8 +1633,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-6);
-  min-height: var(--oct-settings-section-row-h, 56px);
-  padding-block: var(--oct-settings-row-pad, var(--oct-space-3));
+  min-height: var(--oct-settings-section-row-h);
+  padding-block: var(--oct-settings-row-pad);
   color: var(--octant-text-primary);
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
@@ -1694,8 +1691,18 @@
 
 /* Advanced holds whole sections, each a section's step from the next, and the
    catalog last, under a hairline of its own. */
+/* The page's two folds are one list, with the endpoints between them while there
+   is one: with none they share the line. */
+.settings-section-stack:has(.agent-eligible-models)
+  + .settings-beside-providers[hidden]
+  + .settings-beside-providers
+  > .provider-advanced {
+  margin-top: calc(-1 * var(--oct-settings-section-gap));
+  border-top: 0;
+}
+
 .settings-view .provider-advanced > .setfold > .setfold__body {
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
   padding-block: var(--oct-space-5) 0;
 }
 

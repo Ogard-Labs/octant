@@ -78,7 +78,7 @@ export function HostConnectionNotice(props: {
           <span>
             <strong>Can't reach this computer</strong> · Reconnecting. Your drafts are kept.
           </span>
-          <OctantButton onClick={props.onRetry} size="sm" type="button" variant="outline">
+          <OctantButton onClick={props.onRetry} size="sm" type="button" variant="secondary">
             Retry now
           </OctantButton>
           {props.onViewUpdate === undefined ? null : (

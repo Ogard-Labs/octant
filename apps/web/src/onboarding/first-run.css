@@ -689,7 +689,7 @@ button.first-run__fact-action {
    same; a row list inside an open fold is that fold's rows, not a second
    card. */
 .first-run .setfold > .setfold__head {
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h);
 }
 
 .first-run .setfold__body > .setgroup,

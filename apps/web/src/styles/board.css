@@ -540,15 +540,6 @@ ul.board-col-body {
   margin-inline-start: auto;
 }
 
-/* Its recipe paints hover, press and open. It carries no
-   count: the row of active filters under the toolbar names each one, and a
-   count beside it said the same thing twice. */
-.code-board__filters-toggle {
-  gap: var(--oct-icon-gap);
-  height: var(--oct-rail-button-h);
-  padding: 0 12px;
-}
-
 /* The filters open as a bar under the toolbar and push the lanes down: as a
    popover they covered the first lanes' cards. Status, each choice and Reset
    are items of one wrapping row, tops aligned so every label sits on one
@@ -678,8 +669,8 @@ ul.board-col-body {
   padding: 0 var(--oct-space-2);
 }
 
-/* Every control on the Board toolbar is one 28px rail control: the search,
-   Filter, a branch preview and View. */
+/* Every control on the Board toolbar is one 28px control: the search, Filter, a
+   branch preview and View. */
 .code-board .surface-toolbar > button {
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);

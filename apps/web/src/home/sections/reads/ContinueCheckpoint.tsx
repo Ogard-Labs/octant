@@ -46,7 +46,7 @@ export default function ContinueCheckpoint({
   }
   return (
     <>
-      <OctantButton size="sm" variant="outline" disabled={pending} onClick={() => void start()}>
+      <OctantButton size="sm" variant="secondary" disabled={pending} onClick={() => void start()}>
         {pending ? "Checking…" : "Continue from checkpoint (" + time + ")"}
       </OctantButton>
       {error && (

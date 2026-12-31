@@ -87,7 +87,7 @@ export interface HomeRow {
   readonly custom?: (settled: boolean) => ReactNode;
 }
 
-/** One outline button after a section's sentence, for the one next step. */
+/** One ordinary button after a section's sentence, for the one next step. */
 export interface HomeAction {
   readonly label: string;
   readonly onSelect: () => void;

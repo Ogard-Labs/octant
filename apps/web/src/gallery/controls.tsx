@@ -38,7 +38,6 @@ const BUTTON_VARIANTS = [
   "default",
   "solid",
   "destructive",
-  "outline",
   "secondary",
   "ghost",
   "link",
@@ -77,7 +76,13 @@ function Buttons() {
       >
         <div className="gallery-row">
           {ICON_SIZES.map((size) => (
-            <OctantButton aria-label={size} key={size} size={size} type="button" variant="outline">
+            <OctantButton
+              aria-label={size}
+              key={size}
+              size={size}
+              type="button"
+              variant="secondary"
+            >
               <Bell aria-hidden="true" size={16} />
             </OctantButton>
           ))}
@@ -92,7 +97,7 @@ function Buttons() {
           Bare button
         </OctantButton>
       </Specimen>
-      {(["default", "outline", "secondary", "ghost", "destructive"] as const).map((variant) => (
+      {(["default", "secondary", "ghost", "destructive"] as const).map((variant) => (
         <StateRow
           cells={[
             {

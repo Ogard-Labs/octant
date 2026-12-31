@@ -168,7 +168,7 @@ export function DesktopPreview(props: {
                   disabled={!available || pending}
                   size="sm"
                   type="submit"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Review preview
                 </OctantButton>
@@ -189,7 +189,7 @@ export function DesktopPreview(props: {
             }
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Stop sharing
           </OctantButton>

@@ -851,7 +851,7 @@ function AvailableDiff(
           <strong>{props.staleNotice.message}</strong>
           <OctantButton
             size="sm"
-            variant="outline"
+            variant="secondary"
             onClick={props.staleNotice.onRefresh}
             type="button"
           >
@@ -1051,7 +1051,7 @@ function AvailableDiff(
               selected.nonUtf8Path !== true ? (
                 <OctantButton
                   size="default"
-                  variant="outline"
+                  variant="secondary"
                   type="button"
                   onClick={() => readProviderFile(selected.path)}
                 >
@@ -1068,7 +1068,7 @@ function AvailableDiff(
               selected.nonUtf8Path === true ? null : (
                 <OctantButton
                   size="default"
-                  variant="outline"
+                  variant="secondary"
                   onClick={() => props.onOpenFile?.(selected.path)}
                   type="button"
                 >

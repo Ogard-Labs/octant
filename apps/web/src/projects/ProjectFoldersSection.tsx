@@ -285,7 +285,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
             disabled={pending}
             onClick={() => void choose()}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Add folder…
           </OctantButton>

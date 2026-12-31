@@ -26,8 +26,7 @@ const badgeVariants = cva(
         dashed: "border-dashed border-border text-foreground",
         // What Octant or an agent points out among equals, such as a recommended
         // answer: the accent as a wash, never the accent's fill, which is a button's.
-        accent:
-          "bg-[color-mix(in_oklab,var(--octant-accent)_20%,transparent)] text-(--octant-accent-text)",
+        accent: "bg-(--oct-accent-soft) text-(--octant-accent-text)",
         success: "bg-[var(--octant-success-surface)] text-[var(--octant-success-text)]",
       },
     },

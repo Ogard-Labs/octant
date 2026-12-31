@@ -731,7 +731,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             disabled={busy || blocked || importingProjects}
             onClick={skip}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
           </OctantButton>
@@ -750,7 +750,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               type="button"
               // Until a provider is ready, setting one up is this step's lead.
               variant={
-                step === "providers" && props.readiness.overall !== "ready" ? "outline" : "default"
+                step === "providers" && props.readiness.overall !== "ready"
+                  ? "secondary"
+                  : "default"
               }
             >
               Continue <ArrowRight aria-hidden="true" size={16} />

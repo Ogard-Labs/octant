@@ -42,7 +42,7 @@ export function ToolUnavailable(props: ToolUnavailableProps) {
         ? {}
         : {
             action: (
-              <OctantButton onClick={action.onClick} type="button" variant="outline">
+              <OctantButton onClick={action.onClick} type="button" variant="secondary">
                 {action.glyph === undefined ? null : <action.glyph aria-hidden="true" size={16} />}
                 {action.label}
               </OctantButton>

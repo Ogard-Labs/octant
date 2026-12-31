@@ -545,7 +545,7 @@ export function HomeNote(props: { readonly sentence: string; readonly action: Ho
         onClick={props.action.onSelect}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         {props.action.label}
       </OctantButton>

@@ -65,7 +65,7 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
                       onClick={props.onOpenSettings}
                       size="sm"
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Add an image profile
                     </OctantButton>

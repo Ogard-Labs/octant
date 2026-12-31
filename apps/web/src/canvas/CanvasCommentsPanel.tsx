@@ -993,7 +993,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                     onClick={() => void sendToAgent(thread, onLabel)}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Send to agent
                   </OctantButton>

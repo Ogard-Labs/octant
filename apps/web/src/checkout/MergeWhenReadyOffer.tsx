@@ -84,7 +84,7 @@ export function MergeWhenReadyOffer(props: {
         }}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         Merge when ready…
       </OctantButton>

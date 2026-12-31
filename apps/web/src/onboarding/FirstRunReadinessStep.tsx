@@ -141,7 +141,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
                       aria-label={`Change ${fact.label}`}
                       onClick={() => props.onChange(fact.id === "project" ? "project" : "model")}
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Change
                     </OctantButton>
@@ -150,7 +150,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
                       aria-label={`Set up ${fact.label}`}
                       onClick={() => props.onSetup(FACT_TARGET[fact.id])}
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Set up
                     </OctantButton>

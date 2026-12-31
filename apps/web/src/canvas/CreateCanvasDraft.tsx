@@ -262,7 +262,7 @@ export function CreateCanvasDraft({
         {...(leadingAction === undefined ? {} : { leading: leadingAction })}
       >
         {onCancel === undefined ? null : (
-          <OctantButton onClick={onCancel} type="button" variant="outline">
+          <OctantButton onClick={onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
         )}

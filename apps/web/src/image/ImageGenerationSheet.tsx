@@ -322,7 +322,7 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
         </>
       )}
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Close
         </OctantButton>
         {inFlight && props.onCancelJob !== undefined ? (

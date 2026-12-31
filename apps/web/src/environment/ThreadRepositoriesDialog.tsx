@@ -480,12 +480,12 @@ export default function ThreadRepositoriesDialog(
         <OctantButton type="button" variant="ghost" disabled={locked} onClick={refresh}>
           Refresh
         </OctantButton>
-        <OctantButton type="button" variant="outline" onClick={close}>
+        <OctantButton type="button" variant="secondary" onClick={close}>
           Close
         </OctantButton>
         <OctantButton
           type="button"
-          variant="outline"
+          variant="secondary"
           disabled={attachVersion === undefined}
           onClick={() => attach(THREAD_COMMAND.checkout.selectFolder)}
         >
@@ -617,7 +617,7 @@ function RepositorySection(props: {
                 <OctantButton
                   key={which}
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   disabled={locked}
                   onClick={() => props.onDiff(which)}
                 >
@@ -659,7 +659,7 @@ function RepositorySection(props: {
                 onChange={(event) => setPath(event.currentTarget.value)}
               />
             </label>
-            <OctantButton type="submit" variant="outline" disabled={locked || path === ""}>
+            <OctantButton type="submit" variant="secondary" disabled={locked || path === ""}>
               Open file
             </OctantButton>
           </form>
@@ -687,7 +687,12 @@ function IndexAction(props: {
   const label = action + " changes";
   return (
     <div className="thread-repositories__actions">
-      <OctantButton ref={opener} type="button" variant="outline" onClick={() => setReview(changes)}>
+      <OctantButton
+        ref={opener}
+        type="button"
+        variant="secondary"
+        onClick={() => setReview(changes)}
+      >
         {label}
       </OctantButton>
       <OctantDialogPresence>

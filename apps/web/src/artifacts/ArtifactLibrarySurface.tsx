@@ -448,7 +448,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                   {exportMessage}
                 </p>
                 <OctantDialogFooter>
-                  <OctantButton onClick={closeExport} type="button" variant="outline">
+                  <OctantButton onClick={closeExport} type="button" variant="secondary">
                     Close
                   </OctantButton>
                   <OctantButton

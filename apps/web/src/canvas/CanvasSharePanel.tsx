@@ -359,7 +359,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
           {props.onExport === undefined ? null : (
             <div className="canvas-share__export">
               <span className="canvas-share__note">A file or a page they can open.</span>
-              <OctantButton onClick={props.onExport} size="sm" type="button" variant="outline">
+              <OctantButton onClick={props.onExport} size="sm" type="button" variant="secondary">
                 Export a copy…
               </OctantButton>
             </div>
@@ -481,7 +481,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         reasonId="canvas-share-reason"
       >
         {props.onClose === undefined ? null : (
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             {props.overview.sharingEnabled ? "Cancel" : "Close"}
           </OctantButton>
         )}

@@ -334,7 +334,7 @@ export function CoordinatorBoundsDialog(props: {
               onClick={addItem}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Add condition
             </OctantButton>
@@ -351,7 +351,7 @@ export function CoordinatorBoundsDialog(props: {
         go();
       })}
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} ref={cancel} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} ref={cancel} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton onClick={save} type="button">

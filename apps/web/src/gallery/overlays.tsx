@@ -253,13 +253,18 @@ function LiveDialogs() {
   const formOpener = useRef<HTMLButtonElement>(null);
   return (
     <div className="gallery-row">
-      <OctantButton onClick={() => setDialog(true)} ref={opener} type="button" variant="outline">
+      <OctantButton onClick={() => setDialog(true)} ref={opener} type="button" variant="secondary">
         Open the confirm dialog
       </OctantButton>
-      <OctantButton onClick={() => setForm(true)} ref={formOpener} type="button" variant="outline">
+      <OctantButton
+        onClick={() => setForm(true)}
+        ref={formOpener}
+        type="button"
+        variant="secondary"
+      >
         Open the form dialog
       </OctantButton>
-      <OctantButton onClick={() => setSheet(true)} type="button" variant="outline">
+      <OctantButton onClick={() => setSheet(true)} type="button" variant="secondary">
         Open the sheet
       </OctantButton>
       {dialog ? (
@@ -290,7 +295,7 @@ function LiveDialogs() {
         <div className="gallery-sheet">
           <p className="oct-page-title">A sheet</p>
           <p className="oct-row-detail">It lays itself out to its edges and closes with Escape.</p>
-          <OctantButton onClick={() => setSheet(false)} type="button" variant="outline">
+          <OctantButton onClick={() => setSheet(false)} type="button" variant="secondary">
             Close
           </OctantButton>
         </div>
@@ -435,7 +440,7 @@ export function OverlaySections() {
               title="Details"
               trigger="Details"
               triggerLabel="Details"
-              triggerVariant="outline"
+              triggerVariant="secondary"
             >
               <div className="gallery-popover">
                 <p className="oct-row-label">Popover content</p>
@@ -450,7 +455,7 @@ export function OverlaySections() {
           note="opens on hover or focus; the adapter has no open prop"
         >
           <OctantTooltip label="Copy path">
-            <OctantButton type="button" variant="outline">
+            <OctantButton type="button" variant="secondary">
               Hover or focus me
             </OctantButton>
           </OctantTooltip>
@@ -464,7 +469,7 @@ export function OverlaySections() {
             label={<span className="oct-row-detail">Structured content on the card surface</span>}
             surface="card"
           >
-            <OctantButton type="button" variant="outline">
+            <OctantButton type="button" variant="secondary">
               Hover or focus me (card)
             </OctantButton>
           </OctantTooltip>
@@ -483,7 +488,7 @@ export function OverlaySections() {
             }
             label="Project preview"
           >
-            <OctantButton type="button" variant="outline">
+            <OctantButton type="button" variant="secondary">
               Hover or focus me (preview card)
             </OctantButton>
           </OctantPreviewCard>
@@ -503,7 +508,7 @@ export function OverlaySections() {
             <h2 className="octant-dialog__title">Remove this Project?</h2>
             <p className="octant-confirmation__description">Its threads stay in the archive.</p>
             <div className="octant-dialog__actions">
-              <OctantButton type="button" variant="outline">
+              <OctantButton type="button" variant="secondary">
                 Cancel
               </OctantButton>
               <OctantButton type="button" variant="destructive">
@@ -526,7 +531,7 @@ export function OverlaySections() {
               titleId="gallery-dialog-title"
             />
             <OctantDialogFooter reason="Name the branch to move." reasonId="gallery-dialog-reason">
-              <OctantButton type="button" variant="outline">
+              <OctantButton type="button" variant="secondary">
                 Cancel
               </OctantButton>
               <OctantButton
@@ -555,7 +560,7 @@ export function OverlaySections() {
           >
             <OctantAlert
               action={
-                <OctantButton size="sm" type="button" variant="outline">
+                <OctantButton size="sm" type="button" variant="secondary">
                   Review
                 </OctantButton>
               }
@@ -627,7 +632,7 @@ export function OverlaySections() {
                   <p className="oct-row-detail">Body copy inside the card.</p>
                 </OctantCardContent>
                 <OctantCardFooter>
-                  <OctantButton size="sm" type="button" variant="outline">
+                  <OctantButton size="sm" type="button" variant="secondary">
                     Action
                   </OctantButton>
                 </OctantCardFooter>

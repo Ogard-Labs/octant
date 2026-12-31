@@ -520,7 +520,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   }
                   // An open form ends in its own bright Save, so this steps back.
                   triggerClassName={octantButtonClassName({
-                    variant: editor.kind === "closed" ? "default" : "outline",
+                    variant: editor.kind === "closed" ? "default" : "secondary",
                   })}
                   triggerLabel="New automation"
                   value=""
@@ -896,7 +896,7 @@ function AutomationPlaybooksControl(props: {
         onClick={(event) => props.onOpen(first, event.currentTarget)}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         Playbooks
       </OctantButton>
@@ -906,7 +906,7 @@ function AutomationPlaybooksControl(props: {
     <OctantMenuRoot>
       <OctantMenuTrigger
         ref={menuTriggerRef}
-        render={<OctantButton size="sm" type="button" variant="outline" />}
+        render={<OctantButton size="sm" type="button" variant="secondary" />}
       >
         Playbooks
       </OctantMenuTrigger>
@@ -1423,7 +1423,7 @@ function AutomationDetail(props: {
           {automation.displayName}
         </h3>
         {props.narrow ? (
-          <OctantButton onClick={props.onBack} type="button" variant="outline">
+          <OctantButton onClick={props.onBack} type="button" variant="secondary">
             Back to list
           </OctantButton>
         ) : (
@@ -1512,19 +1512,19 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Run now
           </OctantButton>
         )}
-        <OctantButton onClick={() => props.onEdit(automation)} type="button" variant="outline">
+        <OctantButton onClick={() => props.onEdit(automation)} type="button" variant="secondary">
           Edit
         </OctantButton>
         {playbookTarget === undefined ? null : (
           <OctantButton
             onClick={(event) => props.onOpenPlaybooks?.(playbookTarget, event.currentTarget)}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Playbooks
           </OctantButton>
@@ -1542,7 +1542,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Pause
           </OctantButton>
@@ -1559,7 +1559,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Resume
           </OctantButton>
@@ -1580,7 +1580,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel current run
           </OctantButton>

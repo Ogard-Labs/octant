@@ -829,7 +829,7 @@ function ExportForm(props: CanvasExportPanelProps) {
           ) : null}
           <OctantDialogFooter reason={deckReason} reasonId="canvas-export-deck-unavailable">
             {props.onClose === undefined ? null : (
-              <OctantButton onClick={props.onClose} type="button" variant="outline">
+              <OctantButton onClick={props.onClose} type="button" variant="secondary">
                 Cancel
               </OctantButton>
             )}

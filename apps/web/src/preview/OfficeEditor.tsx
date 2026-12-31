@@ -175,7 +175,7 @@ export function OfficeEditorScope(props: {
               )}
             </div>
             <OctantDialogFooter>
-              <OctantButton type="button" variant="outline" onClick={close}>
+              <OctantButton type="button" variant="secondary" onClick={close}>
                 Cancel
               </OctantButton>
             </OctantDialogFooter>
@@ -488,7 +488,7 @@ function ReviewOfficeEdit({
             Retry preview
           </OctantButton>
         )}
-        <OctantButton type="button" variant="outline" disabled={saving} onClick={close}>
+        <OctantButton type="button" variant="secondary" disabled={saving} onClick={close}>
           Cancel
         </OctantButton>
         {/* Once Save is over, the way on stands in its place. */}

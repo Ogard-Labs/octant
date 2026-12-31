@@ -114,7 +114,7 @@ export function CanvasPublishingReceipt({
           <OctantButton
             aria-describedby="canvas-export-description canvas-export-address"
             aria-disabled={copyState === "copying"}
-            variant="outline"
+            variant="secondary"
             type="button"
             onClick={() => void copy()}
           >

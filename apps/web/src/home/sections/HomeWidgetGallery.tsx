@@ -263,7 +263,7 @@ function YoursSection(props: {
           Yours
         </h3>
         {props.onStartMake === undefined || props.making ? null : (
-          <OctantButton onClick={props.onStartMake} type="button" variant="outline">
+          <OctantButton onClick={props.onStartMake} type="button" variant="secondary">
             Make a widget
           </OctantButton>
         )}
@@ -442,7 +442,7 @@ function MakeWidgetForm(props: {
       </div>
       <div className="home-gallery__maker-actions">
         <OctantButton type="submit">Create &amp; add</OctantButton>
-        <OctantButton onClick={props.onCancel} type="button" variant="outline">
+        <OctantButton onClick={props.onCancel} type="button" variant="secondary">
           Cancel
         </OctantButton>
       </div>

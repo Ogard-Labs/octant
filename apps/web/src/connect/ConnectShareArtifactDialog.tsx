@@ -300,7 +300,7 @@ export function ConnectShareArtifactDialog(props: ConnectShareArtifactDialogProp
               end-to-end so whoever runs Connect cannot read your artifact.
             </OctantAlert>
             <OctantDialogFooter>
-              <OctantButton onClick={props.onClose} type="button" variant="outline">
+              <OctantButton onClick={props.onClose} type="button" variant="secondary">
                 Close
               </OctantButton>
               {props.onOpenConnectSettings === undefined ? null : (
@@ -509,7 +509,7 @@ export function ConnectShareArtifactDialog(props: ConnectShareArtifactDialogProp
                         }
                         size="sm"
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                       >
                         {copiedFlag ? "Copied" : "Copy invitation again"}
                       </OctantButton>
@@ -620,7 +620,7 @@ export function ConnectShareArtifactDialog(props: ConnectShareArtifactDialogProp
                                 onClick={() => setEndingPerson(person)}
                                 size="sm"
                                 type="button"
-                                variant="outline"
+                                variant="secondary"
                               >
                                 Stop sharing
                               </OctantButton>
@@ -664,7 +664,7 @@ export function ConnectShareArtifactDialog(props: ConnectShareArtifactDialogProp
                                 }}
                                 size="sm"
                                 type="button"
-                                variant="outline"
+                                variant="secondary"
                               >
                                 Copy
                               </OctantButton>
@@ -704,7 +704,7 @@ export function ConnectShareArtifactDialog(props: ConnectShareArtifactDialogProp
                 )
               }
             >
-              <OctantButton onClick={props.onClose} type="button" variant="outline">
+              <OctantButton onClick={props.onClose} type="button" variant="secondary">
                 Done
               </OctantButton>
             </OctantDialogFooter>

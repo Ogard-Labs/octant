@@ -257,7 +257,7 @@ function BoundTurnReview(props: Props) {
             <OctantButton
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={loading}
               onClick={() => void load(newer)}
             >
@@ -268,7 +268,7 @@ function BoundTurnReview(props: Props) {
         <OctantButton
           type="button"
           size="sm"
-          variant="outline"
+          variant="secondary"
           disabled={
             capturing || latest.settled === true || props.view.thread.executionPolicy === "plan"
           }
@@ -285,7 +285,7 @@ function BoundTurnReview(props: Props) {
         <OctantButton
           type="button"
           size="sm"
-          variant="outline"
+          variant="secondary"
           onClick={() => {
             setNotice(undefined);
             setUpdates((value) => value + 1);
@@ -302,7 +302,7 @@ function BoundTurnReview(props: Props) {
             <OctantButton
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={loading}
               onClick={() => void load(newer ?? props.capture)}
             >

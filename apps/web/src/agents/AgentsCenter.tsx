@@ -674,7 +674,7 @@ function AgentRunRow(props: {
               }
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Open thread
             </OctantButton>

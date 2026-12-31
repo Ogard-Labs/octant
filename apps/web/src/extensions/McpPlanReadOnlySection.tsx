@@ -4,7 +4,12 @@ import type {
   McpPlanServerProvider,
 } from "@octant/contracts/mcp-plan-read-only";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { SettingsSection, SettingsState } from "../settings/primitives";
+import {
+  SettingField,
+  SettingsAddField,
+  SettingsSection,
+  SettingsState,
+} from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -129,22 +134,22 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
           {props.listed === undefined || props.listed.names.length === 0 ? null : (
             <ul
               aria-label={`${PRODUCT[props.listed.provider]} servers with Plan access`}
-              className="connectors"
+              className="setgroup"
             >
               {props.listed.names.map((serverName) => {
                 const listedProvider = props.listed?.provider ?? "claude";
                 return (
-                  <li className="connectors__row" key={serverName}>
-                    <span className="connectors__text">
-                      <span className="connectors__name">{serverName}</span>
-                      <span className="connectors__detail">{PLAN_READ_ONLY_LABEL}</span>
-                    </span>
-                    <OctantSwitch
-                      checked={marked(listedProvider, serverName)}
-                      disabled={busy}
-                      label={`${serverName}: ${PLAN_READ_ONLY_LABEL}`}
-                      onCheckedChange={(checked) => void set(listedProvider, serverName, checked)}
-                    />
+                  <li className="setrow" key={serverName}>
+                    <span className="setrow-label">{serverName}</span>
+                    <p className="setrow-hint">{PLAN_READ_ONLY_LABEL}</p>
+                    <div className="setrow-control">
+                      <OctantSwitch
+                        checked={marked(listedProvider, serverName)}
+                        disabled={busy}
+                        label={`${serverName}: ${PLAN_READ_ONLY_LABEL}`}
+                        onCheckedChange={(checked) => void set(listedProvider, serverName, checked)}
+                      />
+                    </div>
                   </li>
                 );
               })}
@@ -155,67 +160,65 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
               No server is allowed with Plan access. Plan starts only Octant&apos;s own tools.
             </SettingsState>
           ) : (
-            <ul aria-label="Servers allowed with Plan access" className="connectors">
+            <ul aria-label="Servers allowed with Plan access" className="setgroup">
               {loaded.settings.servers.map((server) => (
-                <li className="connectors__row" key={`${server.provider}:${server.serverName}`}>
-                  <span className="connectors__text">
-                    <span className="connectors__name">{server.serverName}</span>
-                    <span className="connectors__detail">
-                      {PRODUCT[server.provider]} · {PLAN_READ_ONLY_LABEL}
-                    </span>
-                  </span>
-                  <span className="connectors__actions">
+                <li className="setrow" key={`${server.provider}:${server.serverName}`}>
+                  <span className="setrow-label">{server.serverName}</span>
+                  <p className="setrow-hint">
+                    {PRODUCT[server.provider]} · {PLAN_READ_ONLY_LABEL}
+                  </p>
+                  <div className="setrow-control">
                     <OctantButton
                       aria-label={`Withhold ${server.serverName} from Plan`}
                       disabled={busy}
                       onClick={() => void set(server.provider, server.serverName, false)}
-                      size="sm"
                       variant="secondary"
                     >
                       Withhold from Plan
                     </OctantButton>
-                  </span>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
-          <form className="endpoint-flow__form" noValidate onSubmit={(event) => void add(event)}>
-            <div className="endpoint-flow__field">
-              <label htmlFor={`${ids}-provider`}>Provider</label>
-              <OctantSelectField
-                aria-label="Provider"
-                id={`${ids}-provider`}
-                onValueChange={(value) => {
-                  const next = PROVIDERS.find((id) => id === value);
-                  if (next !== undefined) setProvider(next);
-                }}
-                options={PROVIDERS.map((id) => ({
-                  id,
-                  label: PRODUCT[id],
-                }))}
-                value={provider}
-              />
-            </div>
-            <div className="endpoint-flow__field">
-              <label htmlFor={`${ids}-name`}>
-                Server name, as the provider&apos;s settings name it
-              </label>
-              <OctantInput
-                id={`${ids}-name`}
-                onChange={(event) => setName(event.target.value)}
-                value={name}
-              />
-            </div>
-            <OctantButton
-              disabled={busy || name.trim().length === 0}
-              size="sm"
-              type="submit"
-              variant="secondary"
+          <form className="setgroup" noValidate onSubmit={(event) => void add(event)}>
+            <SettingField
+              hint="As the provider's settings name it."
+              hintId={`${ids}-name-hint`}
+              htmlFor={`${ids}-name`}
+              label="Server name"
             >
-              Allow with Plan access
-            </OctantButton>
+              <SettingsAddField>
+                <OctantInput
+                  aria-describedby={`${ids}-name-hint`}
+                  id={`${ids}-name`}
+                  onChange={(event) => setName(event.target.value)}
+                  value={name}
+                />
+                <OctantSelectField
+                  aria-label="Provider"
+                  id={`${ids}-provider`}
+                  onValueChange={(value) => {
+                    const next = PROVIDERS.find((id) => id === value);
+                    if (next !== undefined) setProvider(next);
+                  }}
+                  options={PROVIDERS.map((id) => ({
+                    id,
+                    label: PRODUCT[id],
+                  }))}
+                  value={provider}
+                />
+                <OctantButton
+                  disabled={busy || name.trim().length === 0}
+                  type="submit"
+                  variant="secondary"
+                >
+                  Allow with Plan access
+                </OctantButton>
+              </SettingsAddField>
+            </SettingField>
           </form>
-          <p className="endpoint-flow__hint">
+          <p className="settings-section-line">
             A hosted server works with Plan access. A server that runs on this computer may not
             start, because Plan&apos;s sandbox can refuse to start programs: OpenCode on macOS
             starts none.

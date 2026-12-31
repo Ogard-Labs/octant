@@ -151,7 +151,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
               reasonId: `${fieldId}-reason`,
             })}
       >
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton

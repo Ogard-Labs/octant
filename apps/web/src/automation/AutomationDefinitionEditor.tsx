@@ -760,7 +760,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
               {footerProblem}
             </OctantFieldError>
           )}
-          <OctantButton onClick={cancel} type="button" variant="outline">
+          <OctantButton onClick={cancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton disabled={submitting} type="submit" variant="default">

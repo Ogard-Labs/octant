@@ -365,7 +365,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
                               }
                               size="sm"
                               type="button"
-                              variant={chosen || decision === undefined ? "outline" : "ghost"}
+                              variant={chosen || decision === undefined ? "secondary" : "ghost"}
                             >
                               {chosen ? <Check aria-hidden="true" size={12} /> : null}
                               {answer.word}
@@ -407,7 +407,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
           disabled={props.busy}
           onClick={() => props.onDecide({ kind: "all" }, "rejected")}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Reject all
         </OctantButton>

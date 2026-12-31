@@ -393,7 +393,7 @@ export function ThreadSpendCeiling(props: {
                 disabled={controls.submitDisabled}
                 size="sm"
                 type="submit"
-                variant="outline"
+                variant="secondary"
               >
                 {threadCeilingSet ? "Raise" : "Set"}
               </OctantButton>

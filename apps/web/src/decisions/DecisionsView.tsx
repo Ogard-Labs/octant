@@ -197,7 +197,7 @@ export function PairedDecisionCards({
                     onClick={() => retry(hostId)}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Try again
                   </OctantButton>

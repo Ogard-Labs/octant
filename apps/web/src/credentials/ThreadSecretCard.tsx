@@ -281,7 +281,7 @@ function PendingCard({
         {link === undefined ? null : (
           <div className="thread-secret-card__link">
             <a
-              className={octantButtonClassName({ variant: "outline", size: "sm" })}
+              className={octantButtonClassName({ variant: "secondary", size: "sm" })}
               href={link.href}
               target="_blank"
               rel="noopener noreferrer"

@@ -95,10 +95,10 @@
    are balanced: a wrapping flex row left "Service manager" alone under five. */
 #settings-diagnostics .host-settings__capability-tags {
   display: block;
-  min-height: var(--oct-settings-section-row-h, 56px);
+  min-height: var(--oct-settings-section-row-h);
   align-content: center;
   margin: 0;
-  padding-block: var(--oct-settings-row-pad, var(--oct-space-3));
+  padding-block: var(--oct-settings-row-pad);
   padding-inline: var(--oct-settings-row-start, var(--oct-settings-row-inset))
     var(--oct-settings-row-inset);
   line-height: 0;

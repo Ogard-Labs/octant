@@ -121,7 +121,7 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
           onClick={() => setOpen(true)}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Import HTML…
         </OctantButton>
@@ -245,7 +245,7 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
           }}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>

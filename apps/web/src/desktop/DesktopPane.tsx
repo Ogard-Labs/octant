@@ -914,7 +914,7 @@ function DesktopCard(props: {
             disabled={props.action.busy === true}
             onClick={props.action.run}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             <DesktopActionIcon icon={props.action.icon} />
             {props.action.busy === true ? "Working…" : props.action.label}

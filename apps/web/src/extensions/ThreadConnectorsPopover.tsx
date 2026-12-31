@@ -397,7 +397,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
                                 onClick={() => setMountedSignInKey(itemKey)}
                                 size="sm"
                                 type="button"
-                                variant="outline"
+                                variant="secondary"
                               >
                                 Sign in to {item.serverName}
                               </OctantButton>

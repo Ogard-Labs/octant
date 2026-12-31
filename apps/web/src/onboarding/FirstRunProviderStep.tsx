@@ -394,7 +394,7 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
             onClick={action.run}
             size="sm"
             type="button"
-            variant={action.quiet === true ? "ghost" : "outline"}
+            variant={action.quiet === true ? "ghost" : "secondary"}
           >
             {action.text}
             {action.expanded === undefined ? null : action.expanded ? (
@@ -511,7 +511,7 @@ function ManageButton(props: {
       onClick={props.onClick}
       size="sm"
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       {props.children}
     </OctantButton>
@@ -695,7 +695,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               ref={ref}
               size="sm"
               type="button"
-              variant={readiness.overall === "ready" ? "outline" : "default"}
+              variant={readiness.overall === "ready" ? "secondary" : "default"}
             >
               <Plus aria-hidden="true" size={16} />{" "}
               <span>

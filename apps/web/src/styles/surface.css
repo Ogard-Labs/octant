@@ -40,7 +40,7 @@
    uppercase and letter-spaced eyebrows are not part of the language. The
    large title is for a page about one thing (a Project, a thread under
    review). A destination or Settings page is a place the sidebar already
-   named, so it takes the smaller page title on a toolbar's row. */
+   named, so it takes the smaller page title. */
 
 .oct-title {
   margin: 0;
@@ -59,22 +59,28 @@
   line-height: 1.1;
 }
 
-/* The page title: a crisp native heading (22px at the default) in strong
-   weight with snug display tracking, so utility destinations and Settings open
-   as native app surfaces rather than oversized marketing pages. Destinations
-   and Settings share it so the two page heads cannot drift. A thread's title in
-   its pane's header is a name in navigation, not a page title. */
+/* The page title: 26px at the default, in the strong weight and drawn
+   together a little. Every destination and every Settings page share it, so the
+   name keeps its size and place from one page to the next. At a phone's width
+   it steps down. A thread's title in its pane's header is a name in navigation,
+   not a page title. */
 .oct-page-title {
   margin: 0;
   overflow: hidden;
   color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xl);
+  font-size: var(--oct-type-page-title);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-snug);
-  line-height: 1.2;
+  letter-spacing: var(--oct-tracking-tight);
+  line-height: var(--oct-line-snug);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .oct-page-title {
+    font-size: var(--oct-text-xl);
+  }
 }
 
 .oct-section-label {
@@ -257,8 +263,6 @@
 
   :is(.surface, .pr-page) .surface-header .oct-page-title {
     max-width: 100%;
-    font-size: var(--oct-text-2xl);
-    letter-spacing: var(--oct-tracking-tight);
     text-wrap: balance;
   }
 
@@ -274,8 +278,9 @@
   }
 
   /* Part of the gap stands in the header, so a row that passes under it fades
-     out short of the line below the title. */
-  .surface:not(.surface--wide) > .surface__head {
+     out short of the line below the title, and a page's tools stand at one
+     height, on the Board too. */
+  .surface > .surface__head {
     padding-bottom: var(--oct-space-2);
   }
 

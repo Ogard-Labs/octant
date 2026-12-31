@@ -353,7 +353,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 className="text-xs"
                 onClick={() => void run()}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 <Play aria-hidden="true" size={16} />
                 Run
@@ -435,7 +435,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 onClick={props.onOpenModeMenu}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Change access
               </OctantButton>
@@ -450,7 +450,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 onClick={props.onOpenResourceSettings}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Open Settings
               </OctantButton>
@@ -591,7 +591,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     }
     if (activeRun.state === "approval") {
       return (
-        <OctantButton disabled type="button" variant="outline">
+        <OctantButton disabled type="button" variant="secondary">
           Starting…
         </OctantButton>
       );
@@ -601,7 +601,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         disabled={activeRun.state === "cancelling"}
         onClick={() => void cancel()}
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         {activeRun.state === "cancelling" ? "Cancelling…" : "Cancel test"}
       </OctantButton>

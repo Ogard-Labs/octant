@@ -2278,7 +2278,7 @@ function AddTile(props: {
       disabled={props.disabled === true}
       onClick={props.onClick}
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       <Icon aria-hidden="true" size={16} />
       <span>{props.text}</span>

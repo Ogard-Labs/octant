@@ -430,7 +430,7 @@ function WaitingQuestion(props: {
               onClick={() => props.onAnswer(choice, reason.trim())}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               {choice}
             </OctantButton>

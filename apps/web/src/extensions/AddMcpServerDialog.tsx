@@ -407,7 +407,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
         </OctantAlert>
       )}
       <div className="endpoint-flow__actions">
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton

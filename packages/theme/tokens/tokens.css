@@ -221,9 +221,9 @@
   --oct-role-meta-mono-tracking: 0;
   --oct-role-meta-size: var(--oct-type-meta);
   --oct-role-page-title-family: var(--oct-font-display);
-  --oct-role-page-title-leading: 1.2;
-  --oct-role-page-title-size: var(--oct-text-xl);
-  --oct-role-page-title-tracking: var(--oct-tracking-snug);
+  --oct-role-page-title-leading: var(--oct-line-snug);
+  --oct-role-page-title-size: var(--oct-type-page-title);
+  --oct-role-page-title-tracking: var(--oct-tracking-tight);
   --oct-role-page-title-weight: var(--oct-weight-strong);
   --oct-role-row-detail-leading: var(--oct-leading-detail);
   --oct-role-row-detail-size: var(--oct-text-detail);
@@ -390,7 +390,9 @@
   --oct-contrast-scale: 1;
   --oct-line-chrome: round(calc(1.23 * 1em), 2px);
   --oct-line-meta: round(calc(var(--oct-leading-meta) * 1em), 1px);
+  --oct-line-snug: round(calc(var(--oct-leading-snug) * 1em), 1px);
   --oct-type-meta: var(--oct-text-xs);
+  --oct-type-page-title: round(calc(24 * var(--oct-text-step)), 1px);
   --oct-type-row-label: var(--oct-text-detail);
   --oct-wash-ink: var(--octant-text-strong);
   --octant-card-surface: color-mix(

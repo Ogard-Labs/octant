@@ -229,7 +229,7 @@ export function AutomationEventSourceStatus(props: {
             <OctantDialogFooter>
               <OctantButton
                 type="button"
-                variant="outline"
+                variant="secondary"
                 disabled={busy}
                 onClick={() => setReview(undefined)}
               >

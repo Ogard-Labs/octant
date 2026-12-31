@@ -499,7 +499,7 @@ const HELD_QUEUE: QueueState = {
  */
 /**
  * The recipes a page's controls share, side by side: the solid primary beside
- * the outlined way out, a status chip in each tone, a notice and a card in the
+ * the ordinary way out, a status chip in each tone, a notice and a card in the
  * one in-page card recipe, and a tooltip whose words wrap. No other scene
  * draws a notice or a wrapped tooltip, so their look had no picture.
  */
@@ -511,7 +511,7 @@ function ControlRecipesScene() {
     >
       <div className="flex items-center gap-2">
         <OctantButton type="button">Save changes</OctantButton>
-        <OctantButton type="button" variant="outline">
+        <OctantButton type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton type="button" variant="ghost">

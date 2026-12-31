@@ -26,7 +26,7 @@ export function ToggleGroupItem<Value extends string>({
   return (
     <Toggle<Value>
       className={cn(
-        "octant-control-line inline-flex h-[round(1.714rem,2px)] cursor-default items-center justify-center gap-1 rounded-sm border border-transparent px-2 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground data-pressed:bg-(--oct-tray-thumb) data-pressed:shadow-(--oct-tray-thumb-shadow) data-pressed:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)",
+        "octant-control-line inline-flex h-[calc(var(--octant-field-h,round(2rem,2px))-4px)] cursor-default items-center justify-center gap-1 rounded-sm border border-transparent px-(--octant-choice-inset,8px) text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground data-pressed:bg-(--oct-tray-thumb) data-pressed:shadow-(--oct-tray-thumb-shadow) data-pressed:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)",
         className,
       )}
       data-slot="toggle-group-item"

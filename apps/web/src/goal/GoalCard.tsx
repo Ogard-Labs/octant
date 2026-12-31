@@ -36,12 +36,12 @@ function GoalCardControls(props: { readonly goal: ThreadGoal } & GoalCardActions
   return (
     <div role="group" aria-label="Goal actions">
       {(goal.status === "active" || goal.status === "budget-limited") && (
-        <OctantButton type="button" onClick={props.onPause} size="sm" variant="outline">
+        <OctantButton type="button" onClick={props.onPause} size="sm" variant="secondary">
           Pause
         </OctantButton>
       )}
       {(goal.status === "paused" || goal.status === "budget-limited") && (
-        <OctantButton type="button" onClick={props.onResume} size="sm" variant="outline">
+        <OctantButton type="button" onClick={props.onResume} size="sm" variant="secondary">
           Resume
         </OctantButton>
       )}

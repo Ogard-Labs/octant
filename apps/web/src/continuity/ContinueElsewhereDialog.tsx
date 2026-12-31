@@ -214,7 +214,7 @@ export default function ContinueElsewhereDialog(
       )}
       {notice === undefined ? null : <p role="status">{notice}</p>}
       <OctantDialogFooter>
-        <OctantButton variant="outline" onClick={props.onClose}>
+        <OctantButton variant="secondary" onClick={props.onClose}>
           Close
         </OctantButton>
       </OctantDialogFooter>

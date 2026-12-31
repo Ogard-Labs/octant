@@ -891,7 +891,7 @@ function TodoEditor(props: {
       )}
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="todo-editor__actions">
-        <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+        <OctantButton onClick={props.onClose} size="sm" type="button" variant="secondary">
           {props.readOnly ? "Close" : "Cancel"}
         </OctantButton>
         {props.readOnly ? null : (
@@ -944,7 +944,7 @@ function TodoStartControl(props: {
   // A to-do an agent already has can be started once more, but that is not
   // the row's main answer.
   const again = isStarted(props.todo);
-  const variant = again ? "outline" : "default";
+  const variant = again ? "secondary" : "default";
   const words = again ? (
     <span>Start again</span>
   ) : (
@@ -1034,7 +1034,7 @@ function TodoUnlinkedLine(props: { readonly todo: Todo; readonly start: TodoStar
         onClick={() => props.start.onLink(String(props.todo.id))}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         Link
       </OctantButton>

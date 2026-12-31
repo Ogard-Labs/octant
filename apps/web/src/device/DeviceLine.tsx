@@ -42,7 +42,12 @@ export function DeviceLine(props: { readonly content: DeviceLineContent }) {
         <CircleAlert aria-hidden="true" className="device-line__mark" size={16} />
         <span className="device-line__message">{content.problem.message}</span>
         {content.problem.fix === undefined ? null : (
-          <OctantButton onClick={content.problem.fix.run} size="sm" type="button" variant="outline">
+          <OctantButton
+            onClick={content.problem.fix.run}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
             {content.problem.fix.label}
           </OctantButton>
         )}
@@ -60,7 +65,7 @@ export function DeviceLine(props: { readonly content: DeviceLineContent }) {
       <Info aria-hidden="true" className="device-line__mark" size={16} />
       <span className="device-line__message">{content.problem.message}</span>
       {content.problem.fix === undefined ? null : (
-        <OctantButton onClick={content.problem.fix.run} size="sm" type="button" variant="outline">
+        <OctantButton onClick={content.problem.fix.run} size="sm" type="button" variant="secondary">
           {content.problem.fix.label}
         </OctantButton>
       )}

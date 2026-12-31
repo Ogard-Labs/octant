@@ -199,7 +199,7 @@ function CanvasInventoryHarness() {
           data-canvas-inventory-evidence="reload"
           onClick={reloadTabs}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Reload shell
         </OctantButton>

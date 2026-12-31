@@ -113,7 +113,7 @@ export function CloudDocumentsView(props: {
               </ul>
               {creations.available.length > 0 && !display.enabled && (
                 <div>
-                  <OctantButton variant="outline" onClick={() => setCreating(true)}>
+                  <OctantButton variant="secondary" onClick={() => setCreating(true)}>
                     <Plus size={16} aria-hidden="true" />
                     New document…
                   </OctantButton>

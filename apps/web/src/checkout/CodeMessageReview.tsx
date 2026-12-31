@@ -69,7 +69,7 @@ export function CodeMessageReview({ client, view, request, onFullReview }: Props
     <section className="code-diff-pane" aria-label="Changes since this message">
       <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <h1>Changes since this message</h1>
-        <OctantButton size="sm" variant="outline" type="button" onClick={onFullReview}>
+        <OctantButton size="sm" variant="secondary" type="button" onClick={onFullReview}>
           Full review
         </OctantButton>
       </header>

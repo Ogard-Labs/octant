@@ -77,7 +77,7 @@ export function FirstRunConnect(props: FirstRunConnectProps) {
                 aria-label="Set up Octant Connect"
                 onClick={() => setOpen(true)}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Set up
               </OctantButton>

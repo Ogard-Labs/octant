@@ -189,7 +189,7 @@ export function HomePage(props: HomePageProps) {
                     onClick={() => (galleryOpen ? closeGallery() : setGalleryOpen(true))}
                     ref={addRef}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     <Plus aria-hidden="true" size={16} />
                     Add a widget

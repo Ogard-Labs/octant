@@ -591,7 +591,7 @@ export function SshHostSessionSheet({
             Disconnect
           </OctantButton>
         ) : (
-          <OctantButton type="button" onClick={onClose} variant="outline">
+          <OctantButton type="button" onClick={onClose} variant="secondary">
             Close
           </OctantButton>
         )}

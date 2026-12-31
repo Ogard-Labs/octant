@@ -219,7 +219,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
               onClick={() => setConfirming("cancel")}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               {workflowButtonLabel("cancel", pause)}
             </OctantButton>
@@ -279,7 +279,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                 <OctantButton
                   onClick={props.onOpenSwitch}
                   type="button"
-                  variant={answersBelow ? "outline" : "default"}
+                  variant={answersBelow ? "secondary" : "default"}
                 >
                   Open Settings
                 </OctantButton>
@@ -295,7 +295,11 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                   }}
                   type="button"
                   variant={
-                    button === "cancel" ? "ghost" : button === primaryButton ? "default" : "outline"
+                    button === "cancel"
+                      ? "ghost"
+                      : button === primaryButton
+                        ? "default"
+                        : "secondary"
                   }
                 >
                   {workflowButtonLabel(button, pause)}
@@ -503,7 +507,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
                     }
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Open thread
                   </OctantButton>
@@ -539,7 +543,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
           disabled={props.loadingMoreSteps === true}
           onClick={props.onLoadMoreSteps}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.loadingMoreSteps === true ? "Loading more…" : "Show more steps"}
         </OctantButton>
@@ -749,7 +753,7 @@ function WorkflowQuestionForm(props: {
               }
               title={choice.description}
               type="button"
-              variant={index === 0 ? "default" : "outline"}
+              variant={index === 0 ? "default" : "secondary"}
             >
               {choice.label ?? choice.value}
             </OctantButton>

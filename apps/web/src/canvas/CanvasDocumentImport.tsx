@@ -202,7 +202,7 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
           disabled={busy}
           onClick={() => fileInput.current?.click()}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {file === undefined ? "Choose a file…" : "Choose another…"}
         </OctantButton>
@@ -240,7 +240,7 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
             props.onClose();
           }}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>

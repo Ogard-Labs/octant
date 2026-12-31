@@ -16,7 +16,7 @@ export function ComboboxInputGroup({
     <ComboboxPrimitive.InputGroup
       className={cn(
         fieldPaint,
-        "relative flex h-[round(2rem,2px)] w-full min-w-0 items-center outline-none window-no-drag",
+        "relative flex h-(--octant-field-h,round(2rem,2px)) w-full min-w-0 items-center outline-none window-no-drag",
         className,
       )}
       data-slot="combobox-input-group"

@@ -203,7 +203,7 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
         </p>
       ) : (
         // One choice among the branches, drawn as the radio rows the move
-        // dialog uses: as outlined buttons they read as a stack of text fields.
+        // dialog uses: as buttons they read as a stack of text fields.
         <OctantRadioGroup
           aria-label="Local branches"
           className="move-thread__when-choices"
@@ -237,7 +237,7 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
           disabled={busy}
           onClick={() => props.onClose()}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>
@@ -250,7 +250,7 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
                   props.onClose();
                 }}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Commit in Git
               </OctantButton>

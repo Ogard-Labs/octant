@@ -560,7 +560,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                   }}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {question}
                 </OctantButton>

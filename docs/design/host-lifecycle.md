@@ -210,7 +210,7 @@ and what to change, never by the check's code: until 2026-11-29 a data folder
 made with the system's default permissions (0755) read "Octant host path
 validation failed (unsafe-mode)" with only Quit (maintainer request). For that
 one refusal, a folder that is the person's own and only too open, the window
-adds **Make it private**: the one solid button, after an outlined Quit at the
+adds **Make it private**: the one solid button, after an ordinary Quit at the
 trailing edge, as a dialog puts its way out before its primary, both 28px as
 the app's buttons are (at 31px they matched none). The reason says
 only what is wrong; the command a person can run themselves (`chmod 700` on the
@@ -235,7 +235,7 @@ folder from `~`, because the whole absolute path filled its first lines, and
 the command under the fold writes it the same way, with `~/` left outside the
 quotes so the shell expands it: the whole path there and `~` a few lines above
 read as two folders. Every other button in these windows (Quit alone, a notice's
-Close, the data move's Cancel) is outlined, and the data move's Open Octant is
+Close, the data move's Cancel) is the ordinary quiet one, and the data move's Open Octant is
 solid after Quit. It re-checks the folder on the opened
 directory itself (a real directory, no symbolic link on its path, owned by the
 person) and only then sets it to 0700, relaunches, and lets the unchanged

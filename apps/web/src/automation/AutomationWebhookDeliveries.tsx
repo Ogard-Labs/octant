@@ -280,7 +280,7 @@ export function AutomationWebhookDeliveries(props: {
             )}
             {opened.promptCut === true ? <p>The prompt is cut at 64 KiB.</p> : null}
             <OctantDialogFooter>
-              <OctantButton type="button" variant="outline" onClick={() => setOpened(undefined)}>
+              <OctantButton type="button" variant="secondary" onClick={() => setOpened(undefined)}>
                 Close
               </OctantButton>
             </OctantDialogFooter>

@@ -311,7 +311,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --octant-control: color-mix(in srgb, var(--oct-wash-ink) 7%, transparent);
   --octant-control-hover: color-mix(in srgb, var(--oct-wash-ink) 11%, transparent);
   --octant-control-pressed: color-mix(in srgb, var(--oct-wash-ink) 15%, transparent);
-  --secondary: var(--octant-control);
   --muted: var(--octant-control);
   --accent: var(--octant-control-hover);
   --oct-surface-warm: var(--octant-control);
@@ -332,20 +331,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --oct-glass-chrome: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
 }
 
-/* A switch's track at rest on translucent glass uses the pressed tint directly
-   instead of lowering `--input` for every text field. */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .octant-switch[data-slot="switch"][data-unchecked] {
-  background: var(--octant-control-pressed);
-}
-
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
-   navigation and menu rows from 32px to 28px, the Settings section row from 56px to
+   navigation and menu rows from 32px to 28px, the Settings section row from 58px to
    44px (and a row's padding with it), a list page's row by the same 8px, and
-   the thread's gutter from 40px to 32px. Controls stay 28px: density changes room,
-   never what is pressed. The values hang on properties so a feature stylesheet
+   the thread's gutter from 40px to 32px. Controls keep their height: density changes
+   room, never what is pressed. The values hang on properties so a feature stylesheet
    reads one name and never a density. */
 html[data-octant-density="compact"] {
   --oct-nav-row-h: 28px;

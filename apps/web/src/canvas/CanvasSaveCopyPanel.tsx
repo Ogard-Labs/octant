@@ -69,7 +69,7 @@ export function CanvasSaveCopyPanel({
         </p>
         {panel.onClose === undefined ? null : (
           <OctantDialogFooter>
-            <OctantButton type="button" variant="outline" onClick={panel.onClose}>
+            <OctantButton type="button" variant="secondary" onClick={panel.onClose}>
               Cancel
             </OctantButton>
           </OctantDialogFooter>

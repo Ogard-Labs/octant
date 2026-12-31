@@ -220,7 +220,7 @@ export function CloudCopyForm(props: {
       <OctantDialogFooter {...(props.busy ? {} : { reason, reasonId })}>
         <OctantButton
           type="button"
-          variant="outline"
+          variant="secondary"
           disabled={props.busy}
           onClick={props.onCancel}
         >

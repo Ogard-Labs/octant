@@ -8,11 +8,11 @@ import {
   type UserProfile,
 } from "@octant/contracts/user-profile";
 import { canImportGravatar } from "@octant/domain";
-import { useId, useRef, useState, type ChangeEvent, type RefObject } from "react";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
+import { SettingField } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
-import { UserAvatar } from "./UserAvatar";
 import {
   browserAvatarEnvironment,
   importAvatarFromFile,
@@ -32,26 +32,10 @@ export interface ProfileEditorProps {
    * on every keystroke.
    */
   readonly onCommit?: (next: UserProfile) => void;
-  readonly disabled?: boolean;
-  /**
-   * Fires while an avatar import is in flight. A surface that can be dismissed
-   * needs this: the import's result arrives as a later `onChange`, which is
-   * lost if the surface resolved in the meantime.
-   */
-  readonly onBusyChange?: (busy: boolean) => void;
   /** Browser seam for image decoding and the Gravatar request. Tests supply their own. */
   readonly environment?: AvatarImageEnvironment;
-  /** Lets a dialog put initial focus on the first field the user should fill. */
-  readonly nameRef?: RefObject<HTMLInputElement | null>;
-  /** Makes the shared name field required for flows that cannot continue unnamed. */
-  readonly requiredNameMessage?: string;
-  /**
-   * The flow has been asked to go on without the required name. Until then the
-   * requirement reads as help under the field, not as an error: a field that
-   * opens already marked invalid tells a reader they did something wrong
-   * before they have done anything.
-   */
-  readonly requiredNameAsked?: boolean;
+  /** What the button that unfolds the fields names as its own. */
+  readonly id?: string;
 }
 
 const ACCENT_NAMES: Record<AvatarAccent, string> = {
@@ -66,14 +50,13 @@ const ACCENT_NAMES: Record<AvatarAccent, string> = {
 };
 
 /**
- * Name, address, and avatar for the person using this host.
+ * Name, address, and avatar for the person using this host, as setting rows.
  *
- * Everything here is optional by default and stays on the host. A flow that
- * cannot continue unnamed may require the shared name field without changing
- * the profile contract. The one external action is the Gravatar button, which
- * says that it contacts gravatar.com, is offered only once an address has been
- * typed, and never runs on its own. A failed import leaves the previous avatar
- * alone and reports why, rather than quietly falling back to initials.
+ * Everything here is optional and stays on the host. The one external action is
+ * the Gravatar button, which says that it contacts gravatar.com, is offered only
+ * once an address has been typed, and never runs on its own. A failed import
+ * leaves the previous avatar alone and reports why, rather than quietly falling
+ * back to initials.
  */
 export function ProfileEditor(props: ProfileEditorProps) {
   // The profile is saved on the host, so the host names its computer.
@@ -115,15 +98,8 @@ export function ProfileEditor(props: ProfileEditorProps) {
     }
   }
 
-  const disabled = props.disabled === true || busy !== undefined;
-  const nameInvalidMessage = nameValidationMessage(nameDraft);
-  const nameRequirement =
-    props.requiredNameMessage !== undefined && nameDraft.trim() === ""
-      ? props.requiredNameMessage
-      : undefined;
-  const nameProblem =
-    nameInvalidMessage ?? (props.requiredNameAsked === true ? nameRequirement : undefined);
-  const nameMessage = nameProblem ?? nameRequirement;
+  const importing = busy !== undefined;
+  const nameProblem = nameValidationMessage(nameDraft);
   const emailProblem = emailValidationMessage(emailDraft);
   const gravatarReady = emailProblem === undefined && canImportGravatar({ email: emailDraft });
 
@@ -185,7 +161,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
     run: (environment: AvatarImageEnvironment) => ReturnType<typeof importAvatarFromFile>,
   ) {
     setBusy(kind);
-    props.onBusyChange?.(true);
     setNotice(undefined);
     // An import that fails in an unforeseen way must still end as a message,
     // not as a button that spun and then said nothing.
@@ -198,7 +173,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
     }));
     setBusy(undefined);
     if (result.kind === "failed") {
-      props.onBusyChange?.(false);
       setNotice({ tone: "attention", message: result.failure.message });
       return;
     }
@@ -207,9 +181,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
       source: kind === "upload" ? "upload" : "gravatar",
       dataUrl: result.dataUrl,
     });
-    // Released only after the avatar has been handed over, so an owner that was
-    // waiting on this import resolves with the picture rather than without it.
-    props.onBusyChange?.(false);
     setNotice(
       kind === "gravatar"
         ? { tone: "info", message: `Gravatar imported and saved on ${computer}.` }
@@ -226,19 +197,55 @@ export function ProfileEditor(props: ProfileEditorProps) {
   }
 
   return (
-    <div className="profile-editor">
-      <div className="profile-editor__identity">
-        <UserAvatar
-          profile={
-            display.enabled
-              ? { avatar: props.profile.avatar, accent: props.profile.accent }
-              : props.profile
-          }
-          size={56}
+    <div aria-label="Your profile's fields" className="profile-editor" id={props.id} role="group">
+      <SettingField
+        hint={nameProblem}
+        hintId={`${nameId}-problem`}
+        hintRole="alert"
+        htmlFor={nameId}
+        label="Name"
+      >
+        <OctantInput
+          aria-describedby={nameProblem === undefined ? undefined : `${nameId}-problem`}
+          aria-invalid={nameProblem !== undefined}
+          autoComplete="name"
+          className="setrow-text profile-editor__name"
+          id={nameId}
+          onBlur={display.enabled ? undefined : (event) => setName(event.target.value, true)}
+          placeholder="Your name"
+          {...display.field(nameDraft, (value) => setName(value, false), "account")}
         />
-        <div className="profile-editor__identity-actions">
+      </SettingField>
+      <SettingField
+        hint={
+          emailProblem ??
+          `Kept on ${computer}. Gravatar sends a one-time email hash to gravatar.com to fetch your picture.`
+        }
+        hintId={`${emailId}-hint`}
+        hintRole="status"
+        htmlFor={emailId}
+        label="Email"
+      >
+        <OctantInput
+          aria-describedby={`${emailId}-hint`}
+          aria-invalid={emailProblem !== undefined}
+          autoComplete="email"
+          className="setrow-text"
+          id={emailId}
+          onBlur={display.enabled ? undefined : (event) => setEmail(event.target.value, true)}
+          placeholder="you@example.com"
+          type="email"
+          {...display.field(emailDraft, (value) => setEmail(value, false), "account")}
+        />
+      </SettingField>
+      <SettingField
+        hint={notice?.message}
+        hintRole={notice?.tone === "attention" ? "alert" : "status"}
+        label="Picture"
+      >
+        <div className="profile-editor__picture-actions">
           <OctantButton
-            disabled={disabled}
+            disabled={importing}
             onClick={() => fileInput.current?.click()}
             type="button"
             variant="secondary"
@@ -246,7 +253,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
             {busy === "upload" ? "Reading photo…" : "Upload photo"}
           </OctantButton>
           <OctantButton
-            disabled={disabled || !gravatarReady}
+            disabled={importing || !gravatarReady}
             onClick={() =>
               void runImport("gravatar", (environment) =>
                 importAvatarFromGravatar(emailDraft, environment),
@@ -259,7 +266,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
           </OctantButton>
           {props.profile.avatar.kind === "image" ? (
             <OctantButton
-              disabled={disabled}
+              disabled={importing}
               onClick={() => {
                 setNotice(undefined);
                 setAvatar({ kind: "initials" });
@@ -281,76 +288,11 @@ export function ProfileEditor(props: ProfileEditorProps) {
             type="file"
           />
         </div>
-      </div>
-
-      {notice === undefined ? null : (
-        /* ui-boundary-exception: compact-status */
-        <p
-          className="profile-editor__notice"
-          data-tone={notice.tone}
-          role={notice.tone === "attention" ? "alert" : "status"}
-        >
-          {notice.message}
-        </p>
-      )}
-
-      <div className="profile-editor__field profile-editor__field--name">
-        <label className="profile-editor__label" htmlFor={nameId}>
-          Name
-        </label>
-        <OctantInput
-          aria-describedby={nameMessage === undefined ? undefined : `${nameId}-problem`}
-          aria-invalid={nameProblem !== undefined}
-          autoComplete="name"
-          disabled={props.disabled === true}
-          id={nameId}
-          onBlur={display.enabled ? undefined : (event) => setName(event.target.value, true)}
-          placeholder="Your name"
-          required={props.requiredNameMessage !== undefined}
-          {...(props.nameRef === undefined ? {} : { ref: props.nameRef })}
-          {...display.field(nameDraft, (value) => setName(value, false), "account")}
-        />
-        {nameMessage === undefined ? null : (
-          /* ui-boundary-exception: inline-field-error */
-          <p
-            className="profile-editor__hint"
-            id={`${nameId}-problem`}
-            role={nameProblem === undefined ? undefined : "alert"}
-          >
-            {nameMessage}
-          </p>
-        )}
-      </div>
-
-      <div className="profile-editor__field profile-editor__field--email">
-        <label className="profile-editor__label" htmlFor={emailId}>
-          Email
-        </label>
-        <OctantInput
-          aria-describedby={`${emailId}-hint`}
-          aria-invalid={emailProblem !== undefined}
-          autoComplete="email"
-          disabled={props.disabled === true}
-          id={emailId}
-          onBlur={display.enabled ? undefined : (event) => setEmail(event.target.value, true)}
-          placeholder="you@example.com"
-          type="email"
-          {...display.field(emailDraft, (value) => setEmail(value, false), "account")}
-        />
-        <p className="profile-editor__hint" id={`${emailId}-hint`} role="status">
-          {emailProblem ??
-            `Kept on ${computer}. Gravatar sends a one-time email hash to gravatar.com to fetch your picture.`}
-        </p>
-      </div>
-
+      </SettingField>
       {props.profile.avatar.kind === "image" ? null : (
-        <fieldset
-          aria-label="Avatar color"
-          className="profile-editor__field profile-editor__field--accent"
-          disabled={props.disabled === true}
-        >
-          <legend className="profile-editor__label">Avatar color</legend>
+        <SettingField label="Avatar color">
           <OctantRadioGroup
+            aria-label="Avatar color"
             className="profile-editor__accents"
             onValueChange={(accent) => apply({ ...props.profile, accent }, true)}
             value={props.profile.accent}
@@ -371,7 +313,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
               </OctantRadioGroupItem>
             ))}
           </OctantRadioGroup>
-        </fieldset>
+        </SettingField>
       )}
     </div>
   );

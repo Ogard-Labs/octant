@@ -94,10 +94,10 @@ describe("OctantEmpty states", () => {
     expect(screen.getByRole("alert").querySelector('[data-slot="empty-media"]')).not.toHaveClass(
       "text-[var(--octant-warning-text)]",
     );
-    // The way back wears the outline look every Retry beside a failure wears.
+    // The way back wears the ordinary look every Retry beside a failure wears.
     expect(screen.getByRole("button", { name: "Retry connection" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
     await user.click(screen.getByRole("button", { name: "Retry connection" }));
     expect(onAction).toHaveBeenCalledOnce();

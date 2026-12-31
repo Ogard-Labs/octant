@@ -36,6 +36,13 @@
      do not touch the wash's end. */
   --oct-settings-row-inset: 0px;
   --oct-settings-row-bleed: 8px;
+  /* The room over a section's heading. */
+  --oct-settings-section-gap: var(--oct-space-8);
+  /* A field, a menu, a choice and a button are one height. */
+  --octant-field-h: var(--oct-settings-control-height);
+  --octant-choice-inset: var(--oct-space-3);
+  --octant-button-h: var(--oct-settings-control-height);
+  --octant-button-inset: var(--oct-space-3);
 }
 
 /* A boxed section (`boxed` on `SettingsSection`) insets its rows instead. */
@@ -311,6 +318,15 @@
   justify-self: start;
 }
 
+/* And the first heading under them stands where it does on every other page.
+   The row is a block of its own width: laid out as a word in its wrapper's
+   line, the line kept the room the margin takes back. */
+.settings-section-stack > * > .settings-view__parts {
+  display: flex;
+  width: fit-content;
+  margin-bottom: calc(var(--oct-space-6) - var(--oct-settings-section-gap));
+}
+
 /* The page's own tabs stand where the shell's parts stand on every other page:
    12px under the description. The tabs' own wrapper stands between the stack
    and the row of tabs. */
@@ -415,14 +431,12 @@
    never the accent. A section's own collapse toggle is its heading, and a
    compact row's name is the row's label: both open what is under them and
    keep no fill. */
-/* Use background-color rather than the background shorthand so ghost buttons
-   keep the shared button recipe's background-clip: padding-box and paint at the
-   same height as adjacent default, secondary, and outline buttons. */
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
   ):not(.crow__line > *, .mcp-server-row__text > *) {
   background-color: var(--oct-fill-4);
+  background-clip: border-box;
 }
 
 .settings-view
@@ -438,7 +452,9 @@
   background-color: var(--oct-wash-pressed);
 }
 
+/* A link is words: it stands on the edge the words around it stand on. */
 .settings-view [data-slot="button"][data-variant="link"] {
+  padding-inline: 0;
   color: var(--foreground);
 }
 
@@ -974,7 +990,6 @@
    until what they open (the file's review, an export's receipt) needs the
    row's width. */
 .setrow[data-setting-id="environment-presentation"],
-.setrow[data-setting-id="user-profile"],
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review),
 .setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt),
 .setrow[data-setting-id="text-personality"],
@@ -993,7 +1008,6 @@
 }
 
 .setrow[data-setting-id="environment-presentation"] > .setrow-control,
-.setrow[data-setting-id="user-profile"] > .setrow-control,
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review) > .setrow-control,
 .setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt) > .setrow-control,
 .setrow[data-setting-id="text-personality"] > .setrow-control,
@@ -1015,15 +1029,98 @@
   margin-top: var(--oct-space-3);
 }
 
+/* A row about a person or a thing has its picture before its words, centred on
+   both lines as the control at the other end is. */
+.setrow[data-lead="true"] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.setrow-lead {
+  display: grid;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  /* 14px to the words: the row's column gap is for the control. */
+  margin-inline-end: calc(var(--oct-space-1) * -2.5);
+}
+
+.setrow[data-lead="true"] > :is(.setrow-label, .setrow-hint, .setrow-note) {
+  grid-column: 2;
+}
+
+.setrow[data-lead="true"] > .setrow-control {
+  grid-column: 3;
+}
+
 /* A row with no sentence is its name and its control on one line. The empty
    second line shared the control's height, so the name stood 2 to 4px above
-   the middle of its control. */
-:where(.settings-view) .setrow:has(> .setrow-hint[data-holds="nothing"]) {
+   the middle of its control. A line that only tells a screen reader where the
+   setting applies is out of the row's flow for the same reason. */
+:where(.settings-view)
+  .setrow:has(> .setrow-hint:is([data-holds="nothing"], [data-holds="scope"])) {
   grid-template-rows: auto;
 }
 
 :where(.settings-view) .setrow > .setrow-hint[data-holds="nothing"] {
   display: none;
+}
+
+:where(.settings-view) .setrow > .setrow-hint[data-holds="scope"] {
+  position: absolute;
+}
+
+/* A row whose heading has already named it is its sentence and its control on
+   one line, the sentence in a row label's size as an empty list's is. */
+:where(.settings-view) .setrow:has(> .setrow-label[data-labelled-by-section="true"]) {
+  grid-template-rows: auto;
+}
+
+.settings-view .setrow-label[data-labelled-by-section="true"] + .setrow-hint {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-label);
+}
+
+/* A field of a form on a page (`SettingField`). What a person types whole, a
+   name, an address or a command, takes a wider field than a menu does. */
+.setrow-text {
+  width: 288px;
+  max-width: 100%;
+}
+
+/* A form's last row: what is wrong stands where a row's words do and the button
+   where its control is. */
+.setform-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2) var(--oct-space-6);
+  min-height: var(--oct-settings-section-row-h);
+  padding: var(--oct-settings-row-pad) var(--oct-settings-row-inset);
+}
+
+.settings-view .setform-foot > .callout.octant-card {
+  flex: 1 1 18em;
+  padding: 0;
+}
+
+/* Beside a field this wide the hint stood one word to a line on a narrow page. */
+@container settings-content (max-width: 560px) {
+  .setrow[data-field="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .setrow[data-field="true"] > .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    margin-top: var(--oct-space-2);
+  }
+
+  .setrow-text {
+    width: 100%;
+  }
 }
 
 .settings-view .settings-link-missing {
@@ -1084,7 +1181,7 @@
 /* That third track pulled a name with no sentence above the middle of its
    control, so with nothing refused the name spans the row. */
 .setrow:has(> .setrow-control > .setadd):not(:has(.setadd > [data-slot="field-error"]))
-  > .setrow-label:has(+ .setrow-hint[data-holds="nothing"]) {
+  > .setrow-label:has(+ .setrow-hint:is([data-holds="nothing"], [data-holds="scope"])) {
   grid-row: 1 / -1;
   align-self: center;
 }
@@ -1513,7 +1610,7 @@
 
 .settings-section-stack {
   display: grid;
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap, var(--oct-space-8));
 }
 
 /* All preference sections share an open layout, including expanded editors.
@@ -1558,7 +1655,7 @@
 .settings-card-section.settings-card-section
   > *
   + :is(h2, h3, summary, legend, .settings-section-head) {
-  padding-top: var(--oct-space-6);
+  padding-top: var(--oct-settings-section-gap, var(--oct-space-8));
 }
 
 /* The group is a transparent row list. Its children own the separators, so a
@@ -1608,6 +1705,17 @@
   max-width: 100%;
   align-items: center;
   gap: var(--oct-space-2);
+}
+
+/* The buttons stand on the heading's line without making it taller, so a
+   heading is on the same place on a page whether it has any. */
+.settings-view .settings-section-head__actions {
+  --settings-head-over: calc(
+    var(--oct-settings-control-height) -
+      round(calc(var(--oct-leading-label) * var(--oct-text-sm)), 1px)
+  );
+  margin-block: round(down, calc(var(--settings-head-over) / -2), 1px)
+    round(up, calc(var(--settings-head-over) / -2), 1px);
 }
 
 /* On the page ground the head spans the group's outer edge, so its actions
@@ -1764,7 +1872,7 @@
 .settings-disclosure--section > summary {
   width: 100%;
   justify-content: space-between;
-  min-height: var(--oct-settings-section-row-h, 56px);
+  min-height: var(--oct-settings-section-row-h);
   padding-block: 12px;
   border-top: 1px solid var(--oct-hairline);
 }
@@ -1793,8 +1901,8 @@
    card for one line, an indented chevron line, a bold category head) made one
    control read as five different ones. */
 .setfold > .setfold__head {
-  min-height: calc(var(--oct-settings-section-row-h, 56px) - var(--oct-space-2));
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
+  min-height: calc(var(--oct-settings-section-row-h) - var(--oct-space-2));
+  padding: var(--oct-settings-row-pad) var(--oct-settings-row-inset);
   color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
@@ -2006,7 +2114,7 @@
 .setrow {
   column-gap: 24px;
   min-height: 44px;
-  padding: var(--oct-settings-row-pad, 12px) 0;
+  padding: var(--oct-settings-row-pad) 0;
   font-family: var(--oct-font-display);
 }
 
@@ -2045,10 +2153,11 @@
 
 .setrow-hint {
   max-width: none;
+  margin: 0;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-detail);
+  line-height: var(--oct-line-meta);
 }
 
 /* A field of several lines stands taller than the label and its sentence.
@@ -2118,10 +2227,8 @@
   font-family: var(--oct-font-display);
 }
 
-/* One control height across Settings: 28px, the recipe's own default. The older
-   field rows set 32px here while the newer sections took the recipe's 28px, so
-   a select was 32px on Appearance and 28px on Threads, and a default button
-   beside a field was 4px shorter than it.
+/* One control height across Settings (`--oct-field-height`, 32px at the
+   default), for a field, a menu, a choice and a button alike.
 
    One row height. The controls are all one height now, so the rows that hold them
    differed only by whatever their control's recipe happened to measure — 38 for
@@ -2154,7 +2261,6 @@
 :where(.settings-view) input[data-slot="input"],
 :where(.settings-view) input[role="combobox"],
 :where(.settings-view) textarea[data-slot="textarea"],
-.settings-view .octant-number-field__input,
 .settings-view .octant-number-stepper__input {
   font-size: var(--oct-text-detail);
 }
@@ -2171,8 +2277,7 @@
    class was being squeezed to one line, which is why multi-line instructions
    arrived as a clipped strip: it has rows to honour, so only its minimum joins
    the rhythm. The height is named here too: a Settings dialog stands outside
-   the page that declares it, and a select there fell back to its own 31px
-   beside 28px fields. */
+   the page that declares it. */
 .settings-view__select,
 .settings-view__text-input:not([type="color"], textarea) {
   height: var(--oct-settings-control-height, var(--oct-field-height));
@@ -2242,11 +2347,9 @@ textarea.settings-view__text-input {
 
 /* Appearance's blocks are sections of the same page as General's, so they take
    the same rhythm between them rather than a tighter one of their own. */
-/* The editor's sections are Settings sections, so they keep the page's
-   24px rhythm; at 16px Appearance read as one crowded section. */
 .settings-theme-editor {
   display: grid;
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
   padding: 0;
   margin: 0;
 }
@@ -2333,114 +2436,9 @@ textarea.settings-view__text-input {
   padding-inline: 0;
 }
 
-/* Profile is a discrete object, but it should not become the whole General
-   page. Its name, email and avatar colour are rows like every other: the
-   label (and its hint) on the left, the control at the row's end, a hairline
-   between. Labels above two half-width fields were a third form style on a
-   page of rows. */
-.settings-view .profile-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-
-.settings-view .profile-editor__identity {
-  padding-block: var(--oct-space-1) var(--oct-space-3);
-}
-
-.settings-view .profile-editor__notice {
-  margin-block-end: var(--oct-space-3);
-}
-
-/* Name and email are text a person types whole, so their fields take the
-   wide control (288), as a bucket's endpoint does: at 180 a long name
-   scrolled inside its field. */
-.settings-view .profile-editor__field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(1.6 * var(--oct-settings-control));
-  align-items: center;
-  gap: 2px 16px;
-  padding-block: var(--oct-space-3);
+/* The profile's fields unfold under its row as rows of the same list. */
+.settings-view .profile-editor > .setrow {
   border-top: 1px solid var(--oct-hairline);
-}
-
-.settings-view .profile-editor__field > .profile-editor__label {
-  grid-area: 1 / 1;
-  font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
-}
-
-.settings-view .profile-editor__field > input {
-  grid-area: 1 / 2 / span 2;
-  width: 100%;
-}
-
-.settings-view .profile-editor__field > .profile-editor__hint {
-  grid-area: 2 / 1;
-}
-
-/* Without a hint the label and the field share one line. */
-.settings-view .profile-editor__field:not(:has(> .profile-editor__hint)) > input {
-  grid-row: 1;
-}
-
-/* The name grows with what is typed, leftward from the row's end, so a long
-   name shows whole (Octant keeps 64 characters): at a fixed 288px it scrolled
-   inside its field. It never draws narrower than the email field under it. */
-.settings-view .profile-editor__field--name {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.settings-view .profile-editor__field--name > input {
-  justify-self: end;
-  width: auto;
-  min-width: calc(1.6 * var(--oct-settings-control));
-  max-width: 100%;
-  field-sizing: content;
-}
-
-/* Where the page's rows stack, these do too: beside a 288px field the hint
-   stood one word to a line and the label ran under the field. */
-@container settings-content (max-width: 560px) {
-  .settings-view .profile-editor__field {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-view .profile-editor__field > input,
-  .settings-view .profile-editor__field:not(:has(> .profile-editor__hint)) > input {
-    grid-area: auto;
-    justify-self: stretch;
-    width: 100%;
-    min-width: 0;
-  }
-}
-
-/* A floated legend is an ordinary child, so the colour row lays out as the
-   others do: its name on the left, the swatches at the row's end. */
-.settings-view fieldset.profile-editor__field {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  padding-block: var(--oct-space-3) 0;
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.settings-view fieldset.profile-editor__field > legend {
-  float: left;
-  margin: 0;
-}
-
-.settings-view .profile-editor__hint,
-.settings-view .profile-editor__notice {
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-leading-meta);
-}
-
-/* A hint is Meta: regular weight in the muted ink, full strength. */
-.settings-view .profile-editor__hint {
-  color: var(--oct-meta);
-  font-weight: var(--oct-weight-regular);
-  opacity: 1;
 }
 
 .settings-theme-editor .setgroup > .settings-view__field:first-child {
@@ -3007,7 +3005,7 @@ html[data-octant-increased-contrast="true"]
 
 .settings-code-stack {
   display: grid;
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
 }
 
 /* The folder path reads as a path and stays on one line; the row's control
@@ -3269,7 +3267,7 @@ html[data-octant-increased-contrast="true"]
 
 .code-settings {
   display: grid;
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
 }
 
 /* Chat and Code defaults read down the same control edge as Appearance: a
@@ -3415,7 +3413,12 @@ html[data-octant-increased-contrast="true"]
 /* The rows under Scenery and the ones for the glass, the accent and the density
    are one group. They are two sections for a screen reader and for a link. */
 .settings-theme-editor > .settings-theme-editor__look {
-  margin-top: calc(-1 * var(--oct-space-6));
+  margin-top: calc(-1 * var(--oct-settings-section-gap));
+}
+
+/* The line that closes the first is the line over the second's first row. */
+.settings-view .settings-theme-editor > .settings-theme-editor__look > .setgroup {
+  border-top: 0;
 }
 
 .settings-ground-tile__page.settings-theme-tile {
@@ -3662,16 +3665,14 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* In a row the chooser is a select, so it wears the select's paint (the
-   shared field's wash and hairline, `.oct-field`): drawn as the composer's
-   bare text, Default model read as a word beside the bordered selects. */
+   shared field's wash, `.oct-field`): drawn as the composer's bare text,
+   Default model read as a word beside the filled selects. */
 .settings-view .setrow-control .composer-model-picker__trigger:not(:disabled) {
   height: var(--oct-settings-control-height);
-  border-color: var(--oct-hairline);
-  background: var(--oct-fill-4);
+  background: var(--oct-fill-3);
 }
 .settings-view .setrow-control .composer-model-picker__trigger:not(:disabled):hover {
-  border-color: var(--oct-hairline-strong);
-  background: var(--oct-fill-3);
+  background: var(--oct-fill-2);
 }
 
 /* The photo in use wears a ring drawn over its picture, inside the tile. */
@@ -3899,8 +3900,8 @@ html[data-octant-increased-contrast="true"]
    one-line description in muted ink, a hairline, then its rows on the page's
    ground, divided by hairlines, their text on the label's left edge. A box
    (the window frame's card radius, one hairline, no shadow) is drawn only
-   round an object of its own: `boxed` on the section, and every destructive
-   section. First run's answers are boxed groups under its own root.
+   round an object of its own: `boxed` on the section. First run's answers are
+   boxed groups under its own root.
 
    The rules are placed last so they win over the open-section recipes above,
    which other surfaces share. The section itself stays `overflow: visible`:
@@ -3910,7 +3911,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section.settings-card-section--open > h2,
 .settings-view .settings-card-section.settings-card-section--open > .settings-section-head > h2 {
   padding: 0;
-  color: var(--octant-text-primary);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-line-label);
@@ -3921,14 +3922,21 @@ html[data-octant-increased-contrast="true"]
   padding-bottom: var(--oct-space-3);
 }
 
+/* It ends clear of the button at the heading's far end. */
+.settings-view
+  .settings-section-head:has(> .settings-section-head__actions)
+  + .settings-section-note {
+  --settings-note-w: 600px;
+}
+
 .settings-view .settings-card-section--open > .settings-section-note {
-  max-width: none;
-  /* One rule for what follows a label and what follows a note: 12px, whole
-     pixels (the label's and the note's lines are role leadings rounded to a
-     pixel, not 1.45 of the size). */
+  max-width: var(--settings-note-w, 680px);
+  text-wrap: pretty;
+  /* It belongs to the heading, so it stands under it and 12px over the rows. */
+  margin-top: calc(-1 * var(--oct-space-2));
   padding: 0 0 var(--oct-space-3);
-  line-height: var(--oct-line-detail);
-  color: var(--octant-text-secondary);
+  line-height: var(--oct-line-meta);
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
 }
 
@@ -3953,6 +3961,20 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .settings-card-section--open > .setgroup:empty {
   border-top: 0;
+}
+
+/* A line closes a section, so the next heading stands clear of the rows over
+   it and not among them. A section that ends in a box of its own is closed by
+   the box, and one that holds whole sections by the last of them. */
+.settings-view .settings-card-section--open:not([data-boxed="true"], .provider-list),
+.settings-view .provider-list > .provlist,
+.settings-view .setgroup:not(.settings-card-section .setgroup, .setfold__body .setgroup) {
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.settings-view
+  .settings-card-section--open:has(> :is(.octant-card, .settings-card):not(.callout):last-child) {
+  border-bottom: 0;
 }
 
 :is(.settings-view [data-boxed="true"], .first-run .settings-card-section--open)
@@ -4033,8 +4055,8 @@ html[data-octant-increased-contrast="true"]
   > .setgroup
   > .setgroup-note
   + .setrow {
-  min-height: var(--oct-settings-section-row-h, 56px);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
+  min-height: var(--oct-settings-section-row-h);
+  padding: var(--oct-settings-row-pad) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4042,8 +4064,8 @@ html[data-octant-increased-contrast="true"]
   .settings-card-section--open
   > .settings-fact-list
   > .settings-fact-list__row {
-  min-height: var(--oct-settings-section-row-h, 56px);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
+  min-height: var(--oct-settings-section-row-h);
+  padding: var(--oct-settings-row-pad) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4061,8 +4083,15 @@ html[data-octant-increased-contrast="true"]
   padding-inline: var(--oct-settings-row-inset);
 }
 
+/* A list inside a section has its name over its first row, with no line between
+   the two: the line is over the name, between this list and the one before. */
 .settings-view .settings-card-section--open > .setgroup > .setgroup-head {
-  padding: var(--oct-space-3) var(--oct-settings-row-inset) 0;
+  padding: var(--oct-space-4) var(--oct-settings-row-inset) var(--oct-space-1);
+  border-bottom: 0;
+}
+
+.settings-view .settings-card-section--open > .setgroup > .setgroup-head + * {
+  background-image: none;
 }
 
 .settings-view .settings-card-section--open > .setgroup > .setgroup-note {
@@ -4074,10 +4103,42 @@ html[data-octant-increased-contrast="true"]
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
+/* A notice on a Settings page, a failure too, is a line among the rows: the
+   mark in its tone, what it says, and its button where a row's control is, all
+   on the first line of its words. In a frame of its own it was the loudest
+   thing on the page and stood against the lines round it. */
+.settings-view .callout.octant-card {
+  align-items: baseline;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--octant-text-secondary);
+  outline: 0;
+}
+
+/* No sheen either. The rule is light so that a notice between two rows keeps
+   the hairline a row draws over itself in the same place. */
+:where(.settings-view) .callout.octant-card {
+  background-image: none;
+}
+
+/* The mark has no baseline of its own: 3px lower it is on the words' middle. */
+.settings-view .callout.octant-card > svg {
+  position: relative;
+  top: 3px;
+}
+
+.settings-view .settings-card-section--open > .callout.octant-card {
+  border-top: 1px solid var(--oct-hairline);
+}
+
 /* Inline row notices, release/channel notes, and disclosures inside a group
    share the rows' inset and 12px block rhythm. */
 :is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .callout--row {
-  align-items: center;
   margin: 0;
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
@@ -4165,7 +4226,7 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .settings-card-section--open > .settings-disclosure > summary {
   width: 100%;
-  min-height: var(--oct-settings-section-row-h, 56px);
+  min-height: var(--oct-settings-section-row-h);
 }
 
 .settings-view .settings-card-section--open > .settings-disclosure > .settings-disclosure__body {
@@ -4201,6 +4262,8 @@ html[data-octant-increased-contrast="true"]
   [data-slot="button"][data-variant="link"] {
   height: auto;
   padding: 0;
+  /* Its clear border would open a gap before the full stop. */
+  margin-inline: -1px;
   vertical-align: baseline;
   background: none;
   font-size: inherit;
@@ -4272,23 +4335,7 @@ html[data-octant-increased-contrast="true"]
   overflow-wrap: anywhere;
 }
 
-/* A failure is the one line that keeps a box of its own, so it stands clear of
-   the rows; and boxes in one section, whatever each holds, stand a step apart. */
-.settings-view .settings-card-section--open > .settings-state--error {
-  margin-block: var(--oct-space-3);
-}
-
-.settings-view
-  .settings-card-section--open
-  > :is(h2, .settings-section-head, .settings-section-note)
-  + .settings-state--error {
-  margin-top: 0;
-}
-
-.settings-view .settings-card-section--open > .settings-state--error:last-child {
-  margin-bottom: 0;
-}
-
+/* Boxes in one section, whatever each holds, stand a step apart. */
 .settings-view
   [data-boxed="true"]
   > :is(
@@ -4317,7 +4364,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view__content-inner :has(> .settings-card-section--open) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
 }
 
 .settings-view .settings-card-section--open {
@@ -4329,7 +4376,7 @@ html[data-octant-increased-contrast="true"]
   .settings-card-section--open
   > .setgroup
   > .settings-view__field {
-  min-height: var(--oct-settings-section-row-h, 56px);
+  min-height: var(--oct-settings-section-row-h);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 0;
 }
@@ -4430,7 +4477,7 @@ html[data-octant-increased-contrast="true"]
    and one open card among nine shut ones ran to about eight screens. */
 
 .settings-view .provider-list > .settings-card-section {
-  margin-top: var(--oct-space-6);
+  margin-top: var(--oct-settings-section-gap);
 }
 
 /* The group sections nest inside Configured providers, so the shared rule that
@@ -4451,8 +4498,8 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   gap: 0 var(--oct-space-3);
   min-width: 0;
-  min-height: var(--oct-settings-section-row-h, 56px);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
+  min-height: var(--oct-settings-section-row-h);
+  padding: var(--oct-settings-row-pad) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4475,10 +4522,17 @@ html[data-octant-increased-contrast="true"]
   color: var(--octant-text-primary);
 }
 
+/* A provider's name and the line under it stand as a row's name and sentence
+   do. */
 .settings-view .provlist > .provrow > .prov-main {
   display: grid;
   grid-area: main;
-  gap: var(--oct-space-1);
+}
+
+.settings-view .provlist > .provrow > .prov-main > .prov-name {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-label);
 }
 
 .settings-view .provlist .prov-observation {
@@ -4533,10 +4587,8 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .provider-settings__summary {
-  display: block;
-  padding: var(--oct-space-1) 0 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
 }
 
 /* Add image provider and Add video provider are their list's last row, with
@@ -5145,7 +5197,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view
   .settings-card-section--open
   > .settings-section-head.settings-section-head--collapsible {
-  min-height: var(--oct-settings-section-row-h, 56px);
+  min-height: var(--oct-settings-section-row-h);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 1px solid var(--oct-hairline);
 }
@@ -5227,6 +5279,12 @@ html[data-octant-increased-contrast="true"]
    is at the trailing edge. 36px is the least a 28px control stands in, so
    Compact leaves it and Spacious takes its step. */
 .crow {
+  /* Twenty numbers in a list stand in rows of 36px, so their fields are a step
+     lower than an ordinary row's. */
+  --oct-settings-control-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));
+  --octant-field-h: var(--oct-settings-control-height);
+  --octant-button-h: var(--oct-settings-control-height);
+  --octant-button-inset: var(--oct-space-2);
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -5321,94 +5379,6 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-fg-2);
   font-size: var(--oct-type-meta);
   overflow-wrap: anywhere;
-}
-
-/* Seconds between fetches is a number like the others: the number field's
-   width and right-aligned figure, not a 174px text box read from the left. */
-.settings-view .setrow[data-setting-id="code-background-fetch"] input {
-  min-width: 0;
-  text-align: end;
-}
-
-/* A number is the shared field (`oct-field`) at the width of a number,
-   right-aligned, with its unit as text after it and no buttons; the arrow
-   keys step it. In a Settings row the unit moves inside the field (below). */
-.octant-number-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-/* In a Settings row the unit stands inside the field, in a slot at its
-   trailing end that every number field keeps, unit or not: the field ends on
-   the content edge with the selects and switches, every number on a page ends
-   on one x and the units read down one column. With the slot after the field,
-   the fields ended at 1160 beside controls ending at 1200, two right edges on
-   one page. The slot holds the longest unit ("lines", "USD") with 4px on each
-   side and grows with the text size: a fixed 32px left "lines" 0.1px from the
-   field's edge at the default size. The number's room grows with it too: at
-   the largest size a fixed 88px cut "10000" under its unit. The slot takes no pointer, so a click on
-   the unit lands in the field. */
-.settings-view .octant-number-field {
-  --oct-number-unit-slot: calc(2 * var(--oct-space-1) + 2.25 * var(--oct-text-xs));
-  position: relative;
-  display: inline-grid;
-  grid-template-columns: auto;
-}
-
-.settings-view .octant-number-field > input {
-  width: calc(max(88px, 4em) + var(--oct-number-unit-slot));
-  padding-inline-end: var(--oct-number-unit-slot);
-}
-
-/* The slot is as tall as the field, not as its box: a number outside the range
-   puts the range's note under the field in the same box, and a slot that ran
-   to the box's foot centred the unit between the field and the note. */
-.settings-view .octant-number-field > .octant-number-field__suffix {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  display: flex;
-  align-items: center;
-  width: var(--oct-number-unit-slot);
-  height: var(--oct-settings-control-height, var(--oct-field-height));
-  padding-inline: var(--oct-space-1);
-  pointer-events: none;
-}
-
-/* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
-.octant-number-field:focus-within {
-  --octant-text-muted: var(--octant-text-primary);
-  --oct-meta: var(--octant-text-primary);
-  --muted-foreground: var(--octant-text-primary);
-}
-
-.octant-number-field__input {
-  width: 88px;
-  min-width: 0;
-  height: var(--oct-settings-control-height, var(--oct-field-height));
-  padding: 0 var(--oct-space-2);
-  appearance: textfield;
-  color: var(--foreground);
-  font-size: var(--oct-text-sm);
-  text-align: right;
-}
-
-/* Worktrees' fetch interval saves when it loses focus, so it is a Settings
-   text field drawn as a number field, with its unit in the slot. */
-.settings-view .worktree-fetch-seconds {
-  text-align: right;
-}
-
-.octant-number-field__suffix {
-  color: var(--muted-foreground);
-  font-size: var(--oct-text-xs);
-}
-
-.octant-number-field__input::-webkit-inner-spin-button,
-.octant-number-field__input::-webkit-outer-spin-button {
-  margin: 0;
-  appearance: none;
 }
 
 /* A scan finding or an error is its own 12px line under the provider's name,
@@ -5600,7 +5570,6 @@ html[data-octant-increased-contrast="true"]
 
 /* A notice between a fold's rows starts and ends where the rows do. */
 .setfold__body:has(> :is(.setrow, .setgroup)) > .callout--row {
-  align-items: center;
   padding: var(--oct-space-3) var(--oct-settings-row-inset) var(--oct-space-3)
     var(--oct-settings-row-start);
 }
@@ -5687,10 +5656,14 @@ html[data-octant-increased-contrast="true"]
    a 12px note were three more looks of it. */
 .settings-view .setempty,
 .settings-view .settings-card-section--open > .setgroup > .setempty {
-  min-height: calc(var(--oct-settings-section-row-h, 56px) - var(--oct-space-2));
+  min-height: calc(var(--oct-settings-section-row-h) - var(--oct-space-2));
   margin: 0;
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset)
-    var(--oct-settings-row-pad, var(--oct-space-3))
+  /* What is left of the row's height, over and under one line of words. */
+  padding: calc(
+      (var(--oct-settings-section-row-h) - var(--oct-space-2) - var(--oct-line-label)) / 2
+    )
+    var(--oct-settings-row-inset)
+    calc((var(--oct-settings-section-row-h) - var(--oct-space-2) - var(--oct-line-label)) / 2)
     var(--oct-settings-row-start, var(--oct-settings-row-inset));
   border: 0;
   color: var(--octant-text-secondary);
@@ -5743,6 +5716,12 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2) var(--oct-space-6);
 }
 
+/* With a button in it the row has the padding every row with a control has. */
+.settings-view .setempty.setempty--action,
+.settings-view .settings-card-section--open > .setgroup > .setempty.setempty--action {
+  padding-block: var(--oct-settings-row-pad);
+}
+
 .setempty--action > p {
   flex: 1 1 18em;
   margin: 0;
@@ -5760,18 +5739,16 @@ html[data-octant-increased-contrast="true"]
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* A page with nothing on it yet (`SettingsEmptyPage`): one box with the page's
-   own mark on a tint of the accent, what the page gives, and its one button. */
+/* A page with nothing on it yet (`SettingsEmptyPage`): one tall row between
+   two hairlines with the page's own mark, what the page gives, and its one
+   button. */
 .setpage-empty {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-4);
-  padding: var(--oct-space-5) var(--oct-space-4);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-settings-card-fill);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  padding-block: var(--oct-space-5);
+  border-block: 1px solid var(--oct-hairline);
 }
 
 .setpage-empty__mark {
@@ -5780,8 +5757,8 @@ html[data-octant-increased-contrast="true"]
   height: 40px;
   place-items: center;
   border-radius: var(--oct-radius-md);
-  background: color-mix(in oklab, var(--oct-accent) 14%, transparent);
-  color: var(--oct-accent-fg);
+  background: var(--oct-fill-2);
+  color: var(--oct-fg);
 }
 
 .setpage-empty__brands {
@@ -5792,7 +5769,6 @@ html[data-octant-increased-contrast="true"]
 
 .setpage-empty__text {
   display: grid;
-  gap: 2px;
 }
 
 .setpage-empty__text > :is(h2, p) {
@@ -5800,16 +5776,17 @@ html[data-octant-increased-contrast="true"]
 }
 
 .setpage-empty__text > h2 {
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
 }
 
 .setpage-empty__text > p {
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: var(--oct-line-detail);
+  max-width: 470px;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
   text-wrap: pretty;
 }
 
@@ -5871,19 +5848,9 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-type-meta);
 }
 
-/* The range the field takes, under it while a typed number is outside it. */
-.octant-number-field__note {
-  grid-column: 1 / -1;
-  flex-basis: 100%;
-}
-
-.octant-number-field:has(> .octant-number-field__note) {
-  flex-wrap: wrap;
-}
-
 /* Every button in a Settings row, a row's add form or a section's head stands
-   at the control height, 28px, with the controls beside it. Pages that asked
-   the recipe for its small size drew 24px buttons beside 28px fields. The add
+   at the control height with the controls beside it, also where a page asked
+   the recipe for its small size. The add
    action at a group's foot (Add image source, and the button that opens a
    provider form), an empty line's one action, a Library row's and an
    Integrations card's answers, a server form's answers, a set-up step's
@@ -5893,6 +5860,7 @@ html[data-octant-increased-contrast="true"]
   :is(
     .setrow-control,
     .setadd__line,
+    .crow__control,
     .settings-section-head__actions,
     .settings-view__actions,
     .setempty,
@@ -5903,13 +5871,20 @@ html[data-octant-increased-contrast="true"]
     .integration-card__actions,
     .shield-servers__actions,
     .remote-setup__steps,
-    .provider-card__actions
+    .provider-card__actions,
+    .callout__actions
   )
-  [data-slot="button"][data-size="sm"],
+  [data-slot="button"][data-size="sm"]:not([data-variant="link"]),
 .settings-view .library__more[data-slot="button"][data-size="sm"],
 .settings-view .provider-settings__manual > [data-slot="button"][data-size="sm"] {
   height: var(--oct-settings-control-height);
+  padding-inline: var(--octant-button-inset);
   font-size: var(--oct-text-detail);
+}
+
+/* Two controls at a row's end stand as far apart wherever they are. */
+.settings-view .setrow-control > .row {
+  gap: var(--oct-space-3);
 }
 
 /* A font's Custom font stack belongs to the font row above it, so it stands
@@ -5925,16 +5900,18 @@ html[data-octant-increased-contrast="true"]
    row's badge follows the row's label; actions keep the line's far end. */
 .settings-section-head > .settings-section-head__badge {
   display: inline-flex;
+  margin-block: calc(-1 * var(--oct-space-1));
+  line-height: var(--oct-line-meta);
   margin-inline-start: calc(var(--oct-space-2) - var(--oct-space-3));
   margin-inline-end: auto;
 }
 
-/* A select's list is as wide as its select: grown to its longest choice, the
-   Default mode list stood 7px out of line under its 180px select. A list whose
-   choices say what they do keeps its own width. */
+/* A select's list is at least as wide as its select, and wider when a choice
+   would break over two lines ("Start without / asking"). It hangs from the
+   select's end, so the controls' edge holds and it grows to the left. A list
+   whose choices say what they do keeps its own width. */
 [data-slot="select-content"][data-fits-select] {
-  width: var(--anchor-width);
-  max-width: var(--anchor-width);
+  width: max-content;
 }
 
 /* A list names the step that takes a thing away on every row, so at rest it

@@ -226,7 +226,7 @@ export function CanvasExportRecovery(
         {!uncertain || loadHistory === undefined ? null : (
           <OctantButton
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={history === undefined}
             onClick={() => {
               // The button can disappear when this read finds a receipt.
@@ -269,7 +269,7 @@ export function CopySavedPath({
         type="button"
         aria-describedby={describedBy}
         size="sm"
-        variant="outline"
+        variant="secondary"
         onClick={() => void copy()}
       >
         {label}

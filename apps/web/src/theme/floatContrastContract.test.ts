@@ -711,7 +711,7 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
 
   it("keeps a focused number field's unit readable", () => {
     for (const [css, field, suffix] of [
-      [settings, ".octant-number-field:focus-within", ".octant-number-field__suffix"],
+      [components, ".octant-number-field:focus-within", ".octant-number-field__suffix"],
       [components, ".octant-number-stepper:focus-within", ".octant-number-stepper__suffix"],
     ] as const) {
       const lit = root(scheme).child(declarations(css, field));
@@ -818,11 +818,11 @@ describe.each(["dark", "light"] as const)(
       for (const [part, ratio] of low) expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
     });
 
-    it("keeps a field's hint readable in its well, and lighter than typed text", () => {
+    it("keeps a field's hint readable on its fill, and lighter than typed text", () => {
       const ink = utility(fieldPaint, "placeholder:text-") ?? "var(--oct-fg-faint)";
       for (const grey of [0, 255]) {
         const { card, ground } = foot("system", grey);
-        const field = card.child(declarations(components, ".ask-card .oct-field"));
+        const field = card.child(declarations(components, ".oct-field"));
         const hint = score(field.child(new Map([["color", ink]])), [field], ground);
         const typed = score(
           field.child(new Map([["color", "var(--oct-fg-strong)"]])),

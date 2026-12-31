@@ -20,6 +20,15 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
+  /* A field in a card is as tall as the answers under it. Its hint is a step
+     stronger than on the page: on the glass, over a bright picture, the page's
+     own hint fell to 3.2:1. */
+  --octant-field-h: round(2.286rem, 2px);
+  --oct-field-hint: color-mix(
+    in srgb,
+    var(--octant-text-secondary) 72%,
+    var(--octant-text-primary)
+  );
 }
 /* Author display rules can override the browser's hidden attribute. */
 .ask-card[hidden] {
@@ -224,7 +233,7 @@
   font-size: var(--oct-text-xs);
 }
 /* The answers are one row on every card: the way out at the question's edge,
-   its word on that edge and not its padding, and the answers that proceed at
+   its word on that edge and not its padding or its clear border, and the answers that proceed at
    the trailing one, wrapping onto a second row from there in a narrow pane. */
 .ask-card__answers {
   display: flex;
@@ -237,7 +246,7 @@
   max-width: 100%;
 }
 .ask-card__answers > [data-ask-answer="way-out"]:first-child {
-  margin-inline: calc(-1 * var(--oct-space-3)) auto;
+  margin-inline: calc(-1 * var(--oct-space-3) - 1px) auto;
 }
 /* Permission choices keep their reading and keyboard order at every width. In
    narrow cards the one-call pair share the first row and each longer choice
@@ -313,10 +322,10 @@
 .ask-card__tail .thread-harness-steering {
   margin-bottom: 0;
 }
-/* One line for the agent, not one of the card's own form fields: the
-   composer's height for it, beside its button. */
-.ask-card .ask-card__tail .oct-field {
-  min-height: round(2rem, 2px);
+/* One line for the agent, not one of the card's own form fields: an ordinary
+   field's height, beside its button. */
+.ask-card__tail {
+  --octant-field-h: initial;
 }
 .ask-card__error {
   margin: 0;
@@ -392,7 +401,7 @@
 }
 .approval-row__well > .approval-row__well-toggle {
   grid-column: 1 / -1;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
+  margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
 }
 
 /* The questions a turn asks, one alone or a set, on the card that asks.
@@ -401,6 +410,10 @@
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
+}
+/* As tall as the other controls on the question's line. */
+.questionnaire__layout {
+  --octant-field-h: round(1.714rem, 2px);
 }
 .questionnaire__layout [data-slot="toggle-group-item"] {
   inline-size: 28px;

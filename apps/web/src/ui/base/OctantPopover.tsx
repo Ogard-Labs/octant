@@ -101,7 +101,7 @@ export interface OctantPopoverProps {
   /** Adds a hover tooltip over the trigger, for a compact icon-only trigger the visible label alone won't identify. */
   readonly triggerTooltip?: ReactNode;
   /** Paints the trigger with the owned button recipe, so a custom-content trigger (icon, label, chevron) still reads as a button. */
-  readonly triggerVariant?: "ghost" | "ghost-icon" | "outline";
+  readonly triggerVariant?: "ghost" | "ghost-icon" | "secondary";
 }
 
 /** Product-facing popover adapter over the owned shadcn/Base UI recipe. */

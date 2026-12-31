@@ -360,7 +360,7 @@ function MailAttachments(props: ReaderProps) {
     />
   ) : (
     <div>
-      <OctantButton variant="outline" onClick={() => setShow(true)}>
+      <OctantButton variant="secondary" onClick={() => setShow(true)}>
         Show attachments
       </OctantButton>
     </div>
@@ -694,7 +694,7 @@ function Selection(
                   {canCopy && (
                     <div>
                       <OctantButton
-                        variant="outline"
+                        variant="secondary"
                         disabled={display.enabled}
                         onClick={() => {
                           setEdit(base.content);
@@ -758,7 +758,7 @@ function Selection(
               )}
               {canCopy && !reviewFile && (
                 <OctantButton
-                  variant="outline"
+                  variant="secondary"
                   disabled={display.enabled || busy || changedAnchor}
                   onClick={() => setCopy(true)}
                 >
@@ -1045,7 +1045,7 @@ function NativeSelection(props: {
             }
           />
         </OctantField>
-        <OctantButton type="submit" variant="outline" disabled={disabled || !anchor.trim()}>
+        <OctantButton type="submit" variant="secondary" disabled={disabled || !anchor.trim()}>
           Open selection
         </OctantButton>
       </form>

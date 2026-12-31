@@ -107,7 +107,7 @@ export function MemoryEntryDialog(props: MemoryEntryDialogProps) {
             disabled={props.busy}
             onClick={requestClose}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>

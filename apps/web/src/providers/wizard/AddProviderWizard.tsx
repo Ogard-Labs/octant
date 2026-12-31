@@ -866,7 +866,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
         reasonId="add-provider-wizard-reason"
       >
         {step === "done" || (endpointFlow !== undefined && endpointStep === "done") ? null : (
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             {afterCreate || endpointAdded ? "Close" : "Cancel"}
           </OctantButton>
         )}
@@ -882,7 +882,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               if (previous !== undefined) setStep(previous);
             }}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Back
           </OctantButton>

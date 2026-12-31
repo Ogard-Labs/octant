@@ -1050,7 +1050,7 @@ function ConnectStep(props: ConnectStepProps) {
         </SettingsDisclosure>
       ) : null}
       <FlowActions>
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton disabled={props.busy || submitting} form={formId} type="submit">
@@ -1227,7 +1227,7 @@ function BedrockConnectForm(props: ConnectStepProps) {
         sign-in code.
       </p>
       <FlowActions>
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton disabled={props.busy || submitting} form={formId} type="submit">

@@ -457,7 +457,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               onClick={() => props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Open Navigator settings
             </OctantButton>

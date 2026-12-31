@@ -124,7 +124,7 @@ export function RoutineComposer(props: RoutineComposerProps) {
         reason={draft === undefined ? "Say what to automate first." : undefined}
         reasonId="routine-composer-reason"
       >
-        <OctantButton onClick={close} type="button" variant="outline">
+        <OctantButton onClick={close} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton

@@ -3698,7 +3698,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           className="canvas-workspace-tab__compare"
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Compare with v{previousEntry.sequence}
         </OctantButton>

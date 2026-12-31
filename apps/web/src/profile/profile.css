@@ -1,11 +1,12 @@
 /*
  * User profile surfaces.
  *
- * Accents are named in the contract, not stored as hex, so the pairs below are
- * the only place a colour is decided. Each pair carries its own foreground so
- * initials stay legible on the accent in every theme, and the whole set is
- * reinforcement: an avatar never carries information the name beside it does
- * not already say.
+ * Accents are named in the contract, not stored as hex, so the hues below are
+ * the only place a colour is decided. A face is the raised surface with some of
+ * its hue in it: at full strength one saturated disc was the loudest thing in
+ * the window. The initials are in the strong ink, so they read on every accent
+ * in every theme, and the colour is reinforcement: a face never says something
+ * the name beside it does not.
  */
 
 .user-avatar {
@@ -14,124 +15,64 @@
   justify-content: center;
   flex: none;
   border-radius: var(--oct-radius-pill);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
   letter-spacing: 0.01em;
   line-height: 1;
   user-select: none;
-  background: var(--octant-avatar-bg, color-mix(in srgb, CanvasText 18%, Canvas));
-  color: var(--octant-avatar-fg, Canvas);
+  background: color-mix(
+    in oklab,
+    var(--octant-avatar-hue, var(--oct-fg)) var(--octant-avatar-hue-share, 38%),
+    var(--octant-floating)
+  );
+  color: var(--oct-fg-strong);
 }
 
 .user-avatar--image {
   object-fit: cover;
-  background: color-mix(in srgb, CanvasText 10%, Canvas);
+  background: var(--oct-fill-1);
 }
 
 .user-avatar[data-accent="slate"] {
-  --octant-avatar-bg: #55606f;
-  --octant-avatar-fg: #f7f8fa;
+  --octant-avatar-hue: #7b8696;
+  --octant-avatar-hue-share: 24%;
 }
 .user-avatar[data-accent="indigo"] {
-  --octant-avatar-bg: #4f56c9;
-  --octant-avatar-fg: #f6f7ff;
+  --octant-avatar-hue: #6a71e0;
 }
 .user-avatar[data-accent="violet"] {
-  --octant-avatar-bg: #7b45c4;
-  --octant-avatar-fg: #f9f5ff;
+  --octant-avatar-hue: #9a5fe6;
 }
 .user-avatar[data-accent="teal"] {
-  --octant-avatar-bg: #12706c;
-  --octant-avatar-fg: #f0fdfa;
+  --octant-avatar-hue: #1c9e98;
 }
 .user-avatar[data-accent="green"] {
-  --octant-avatar-bg: #2c6b3c;
-  --octant-avatar-fg: #f2fbf4;
+  --octant-avatar-hue: #3f9a57;
 }
 .user-avatar[data-accent="amber"] {
-  --octant-avatar-bg: #8a5a08;
-  --octant-avatar-fg: #fffaf0;
+  --octant-avatar-hue: #c4851a;
 }
 .user-avatar[data-accent="rose"] {
-  --octant-avatar-bg: #a83250;
-  --octant-avatar-fg: #fff5f7;
+  --octant-avatar-hue: #d4486c;
 }
 .user-avatar[data-accent="cyan"] {
-  --octant-avatar-bg: #1e5f86;
-  --octant-avatar-fg: #f0faff;
+  --octant-avatar-hue: #2f8dc4;
 }
 
-.profile-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  min-width: 0;
-}
-
-.profile-editor__identity {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  min-width: 0;
-}
-
-.profile-editor__identity-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
-.profile-editor__field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  min-width: 0;
-}
-
-/* The colour group is a fieldset for grouping, not for the browser's frame. */
-fieldset.profile-editor__field {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-fieldset.profile-editor__field > legend {
-  padding: 0;
-  margin-block-end: 0.3rem;
-}
-
-.profile-editor__label {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-label);
-}
-
-.profile-editor__hint,
-.profile-editor__notice {
-  margin: 0;
-  font-size: var(--oct-text-sm);
-  opacity: 0.85;
-}
-
-.profile-editor__notice[data-tone="attention"] {
-  opacity: 1;
-  padding: 0.45rem 0.6rem;
-  border: 1px dashed var(--octant-border, color-mix(in srgb, CanvasText 25%, transparent));
-  border-radius: var(--oct-radius-md);
-}
-
+.profile-editor__picture-actions,
 .profile-editor__accents {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+.profile-editor__accents {
+  gap: var(--oct-space-1);
 }
 
 .profile-editor__accent {
-  inline-size: 1.6rem;
-  block-size: 1.6rem;
+  inline-size: 24px;
+  block-size: 24px;
   padding: 0;
 }
 
@@ -139,6 +80,7 @@ fieldset.profile-editor__field > legend {
   inline-size: 100%;
   block-size: 100%;
   border: 2px solid transparent;
+  background-clip: padding-box;
   box-sizing: border-box;
 }
 
@@ -147,5 +89,26 @@ fieldset.profile-editor__field > legend {
  * so the chosen accent is not communicated by colour alone.
  */
 .profile-editor__accent[aria-checked="true"] .profile-editor__swatch {
-  border-color: CanvasText;
+  border-color: var(--oct-fg-strong);
+}
+
+/* The name grows with what is typed, leftward from the row's end, so a long one
+   shows whole (Octant keeps 64 characters). */
+.setrow-text.profile-editor__name {
+  width: auto;
+  min-width: 288px;
+  max-width: 100%;
+  field-sizing: content;
+}
+
+@container settings-content (max-width: 560px) {
+  .setrow-text.profile-editor__name {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .profile-editor__picture-actions,
+  .profile-editor__accents {
+    justify-content: flex-start;
+  }
 }

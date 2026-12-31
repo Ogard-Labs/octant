@@ -161,7 +161,7 @@ export function AutomationFileSourceStatus(props: {
                     ref={reviewRef}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => {
                       setMessage(
                         requiresRefresh
@@ -342,7 +342,7 @@ export function AutomationFileSourceStatus(props: {
               </p>
             ) : null}
             <OctantDialogFooter>
-              <OctantButton ref={closeRef} type="button" variant="outline" onClick={close}>
+              <OctantButton ref={closeRef} type="button" variant="secondary" onClick={close}>
                 Close review
               </OctantButton>
               {requiresRefresh || stale ? (
@@ -448,7 +448,7 @@ function AutomationFileActivityWindow(props: {
             />
             <OctantButton
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={busy || !raiseValid}
               onClick={() =>
                 void change(
@@ -466,7 +466,7 @@ function AutomationFileActivityWindow(props: {
           <OctantButton
             aria-describedby={clearNoteId}
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={busy}
             onClick={() => void change({ kind: "clear" }, "Activity history cleared.")}
           >

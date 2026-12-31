@@ -772,9 +772,9 @@
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row {
-  min-height: calc(var(--oct-settings-section-row-h, 56px) - var(--oct-space-2));
+  min-height: calc(var(--oct-settings-section-row-h) - var(--oct-space-2));
   gap: var(--oct-space-6);
-  padding-block: var(--oct-settings-row-pad, var(--oct-space-3));
+  padding-block: var(--oct-settings-row-pad);
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row > div {

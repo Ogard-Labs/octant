@@ -22,7 +22,7 @@ export function loadedAgoCopy(at: number, now: number): string {
 /**
  * The one notice an issue list shows when it cannot be read, the same on
  * GitHub and Linear: the warning mark at the start, a heading, the reason and
- * Retry in the outline look every Retry beside a failure wears. Over rows from
+ * Retry in the ordinary look every Retry beside a failure wears. Over rows from
  * an earlier read it spans the whole column instead: the heading after the
  * mark with Retry at its end, then the reason and how old the rows are as one
  * paragraph, each sentence kept whole on a line where the column allows.
@@ -51,7 +51,7 @@ export function IssueListNotice(props: {
   const role = props.role ?? "alert";
   const title = props.title ?? "Issues unavailable";
   const retry = (
-    <OctantButton disabled={props.busy} onClick={props.onRetry} type="button" variant="outline">
+    <OctantButton disabled={props.busy} onClick={props.onRetry} type="button" variant="secondary">
       <RefreshCw aria-hidden="true" size={16} />
       <span>Retry</span>
     </OctantButton>

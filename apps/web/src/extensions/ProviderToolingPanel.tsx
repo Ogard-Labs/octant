@@ -22,7 +22,9 @@ import {
 import {
   SettingGroup,
   SettingRow,
-  SettingsDisclosure,
+  SettingField,
+  SettingsFold,
+  SettingsFormFoot,
   SettingsOutputWell,
   SettingsSection,
   SettingsSkeletonRows,
@@ -345,25 +347,23 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
               value={account.id}
             />
           </SettingRow>
+          <OctantAlert
+            action={
+              <OctantButton
+                onClick={() => props.onOpenRunAsItself(account.id)}
+                type="button"
+                variant="secondary"
+              >
+                Open account settings
+              </OctantButton>
+            }
+            tone={runsAsItself ? "neutral" : "warning"}
+          >
+            {runsAsItself
+              ? "Threads in Octant use what you add here, because Run as itself is on for this account."
+              : `${product} gets what you add here, but threads in Octant use it only once you turn on Run as itself for this account.`}
+          </OctantAlert>
         </div>
-        <OctantAlert
-          action={
-            <OctantButton
-              onClick={() => props.onOpenRunAsItself(account.id)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Open account settings
-            </OctantButton>
-          }
-          className="provider-tooling__reach"
-          tone={runsAsItself ? "neutral" : "warning"}
-        >
-          {runsAsItself
-            ? "Threads in Octant use what you add here, because Run as itself is on for this account."
-            : `${product} gets what you add here, but threads in Octant use it only once you turn on Run as itself for this account.`}
-        </OctantAlert>
       </SettingsSection>
 
       <ConfiguredSection
@@ -393,25 +393,26 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
           confirmCommand(step)
         ) : (
           <>
-            <div className="endpoint-flow__field">
-              <span id={`${ids}-kind`}>What to add</span>
-              <OctantToggleGroup<AddKind>
-                aria-labelledby={`${ids}-kind`}
-                onValueChange={(next) => {
-                  const selected = next[0];
-                  if (selected !== undefined) {
-                    setAddKind(selected);
-                    setRefusal(undefined);
-                  }
-                }}
-                value={[addKind]}
-              >
-                <OctantToggleGroupItem value="mcp">MCP server</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="marketplace">
-                  Plugin marketplace
-                </OctantToggleGroupItem>
-                <OctantToggleGroupItem value="plugin">Plugin</OctantToggleGroupItem>
-              </OctantToggleGroup>
+            <div className="setgroup">
+              <SettingField label="What to add" labelId={`${ids}-kind`}>
+                <OctantToggleGroup<AddKind>
+                  aria-labelledby={`${ids}-kind`}
+                  onValueChange={(next) => {
+                    const selected = next[0];
+                    if (selected !== undefined) {
+                      setAddKind(selected);
+                      setRefusal(undefined);
+                    }
+                  }}
+                  value={[addKind]}
+                >
+                  <OctantToggleGroupItem value="mcp">MCP server</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="marketplace">
+                    Plugin marketplace
+                  </OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="plugin">Plugin</OctantToggleGroupItem>
+                </OctantToggleGroup>
+              </SettingField>
             </div>
             {addKind === "mcp" ? (
               <AddMcpForm
@@ -442,13 +443,15 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
           </>
         )}
         {asked === undefined ? progress : null}
-        <SettingsDisclosure title="Keys and secrets" variant="inline">
-          {PROVIDER_TOOLING_NOTES[account.driverKind].map((note) => (
-            <p className="endpoint-flow__hint" key={note}>
-              {note}
-            </p>
-          ))}
-        </SettingsDisclosure>
+        <div className="setgroup">
+          <SettingsFold title="Keys and secrets">
+            {PROVIDER_TOOLING_NOTES[account.driverKind].map((note) => (
+              <p className="setrow-hint" key={note}>
+                {note}
+              </p>
+            ))}
+          </SettingsFold>
+        </div>
       </SettingsSection>
       <OctantDialogPresence>
         {asked === undefined || (step.kind === "idle" && refusal === undefined) ? null : (
@@ -502,7 +505,7 @@ function RowQuestion(props: {
       {props.children}
       {props.settled ? (
         <div className="endpoint-flow__actions">
-          <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+          <OctantButton onClick={props.onClose} size="sm" type="button" variant="secondary">
             Close
           </OctantButton>
         </div>
@@ -739,7 +742,7 @@ function ConfirmCommand(props: {
       ref={review}
       tabIndex={-1}
       aria-label="Review the command"
-      className="endpoint-flow__form"
+      className="endpoint-flow__form provider-tooling__review"
       role="group"
     >
       <p className="endpoint-flow__detail">{plan.summary}</p>
@@ -768,7 +771,7 @@ function ConfirmCommand(props: {
           onClick={props.onCancel}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>
@@ -853,24 +856,17 @@ function AddMcpForm(props: {
   };
 
   return (
-    <form
-      aria-label="Add an MCP server"
-      className="endpoint-flow__form"
-      noValidate
-      onSubmit={submit}
-    >
-      <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-name`}>Name</label>
+    <form aria-label="Add an MCP server" className="setgroup" noValidate onSubmit={submit}>
+      <SettingField htmlFor={`${ids}-name`} label="Name">
         <OctantInput
-          className="settings-view__text-input"
+          className="setrow-text"
           id={`${ids}-name`}
           onChange={(event) => setName(event.currentTarget.value)}
           spellCheck={false}
           value={name}
         />
-      </div>
-      <div className="endpoint-flow__field">
-        <span id={`${ids}-how`}>How it is reached</span>
+      </SettingField>
+      <SettingField label="How it is reached" labelId={`${ids}-how`}>
         <OctantToggleGroup<"command" | "address">
           aria-labelledby={`${ids}-how`}
           onValueChange={(next) => {
@@ -882,58 +878,57 @@ function AddMcpForm(props: {
           <OctantToggleGroupItem value="command">Command</OctantToggleGroupItem>
           <OctantToggleGroupItem value="address">Address</OctantToggleGroupItem>
         </OctantToggleGroup>
-      </div>
+      </SettingField>
       {how === "command" ? (
         <>
-          <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-command`}>Command</label>
+          <SettingField htmlFor={`${ids}-command`} label="Command">
             <OctantInput
-              className="settings-view__text-input"
+              className="setrow-text"
               id={`${ids}-command`}
               onChange={(event) => setCommand(event.currentTarget.value)}
               placeholder="npx"
               spellCheck={false}
               value={command}
             />
-          </div>
-          <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-args`}>Arguments</label>
+          </SettingField>
+          <SettingField
+            hint="One per line. Each line is passed as one argument, exactly as written."
+            hintId={`${ids}-args-hint`}
+            htmlFor={`${ids}-args`}
+            label="Arguments"
+          >
             <OctantTextarea
               aria-describedby={`${ids}-args-hint`}
-              className="settings-view__text-input"
+              className="setrow-text"
               id={`${ids}-args`}
               onChange={(event) => setArgs(event.currentTarget.value)}
               rows={3}
               spellCheck={false}
               value={args}
             />
-            <span className="endpoint-flow__hint" id={`${ids}-args-hint`}>
-              One per line. Each line is passed as one argument, exactly as written.
-            </span>
-          </div>
-          <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-settings`}>Plain settings</label>
+          </SettingField>
+          <SettingField
+            hint="NAME=value, one per line. Not for keys: the command line shows them, and Octant refuses a value that looks like one."
+            hintId={`${ids}-settings-hint`}
+            htmlFor={`${ids}-settings`}
+            label="Plain settings"
+          >
             <OctantTextarea
               aria-describedby={`${ids}-settings-hint`}
-              className="settings-view__text-input"
+              className="setrow-text"
               id={`${ids}-settings`}
               onChange={(event) => setSettings(event.currentTarget.value)}
-              rows={2}
+              rows={3}
               spellCheck={false}
               value={settings}
             />
-            <span className="endpoint-flow__hint" id={`${ids}-settings-hint`}>
-              NAME=value, one per line. Not for keys: the command line shows them, and Octant
-              refuses a value that looks like one.
-            </span>
-          </div>
+          </SettingField>
         </>
       ) : (
         <>
-          <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-url`}>Address</label>
+          <SettingField htmlFor={`${ids}-url`} label="Address">
             <OctantInput
-              className="settings-view__text-input"
+              className="setrow-text"
               id={`${ids}-url`}
               inputMode="url"
               onChange={(event) => setUrl(event.currentTarget.value)}
@@ -941,11 +936,10 @@ function AddMcpForm(props: {
               spellCheck={false}
               value={url}
             />
-          </div>
+          </SettingField>
           {props.driverKind === "claude" ? (
             <>
-              <div className="endpoint-flow__field">
-                <span id={`${ids}-transport`}>Protocol</span>
+              <SettingField label="Protocol" labelId={`${ids}-transport`}>
                 <OctantToggleGroup<"http" | "sse">
                   aria-labelledby={`${ids}-transport`}
                   onValueChange={(next) => {
@@ -957,60 +951,58 @@ function AddMcpForm(props: {
                   <OctantToggleGroupItem value="http">HTTP</OctantToggleGroupItem>
                   <OctantToggleGroupItem value="sse">SSE</OctantToggleGroupItem>
                 </OctantToggleGroup>
-              </div>
-              <div className="endpoint-flow__field">
-                <label htmlFor={`${ids}-client-id`}>OAuth client ID (optional)</label>
+              </SettingField>
+              <SettingField htmlFor={`${ids}-client-id`} label="OAuth client ID (optional)">
                 <OctantInput
-                  className="settings-view__text-input"
+                  className="setrow-text"
                   id={`${ids}-client-id`}
                   onChange={(event) => setClientId(event.currentTarget.value)}
                   spellCheck={false}
                   value={clientId}
                 />
-              </div>
-              <div className="endpoint-flow__field">
-                <label htmlFor={`${ids}-client-secret`}>OAuth client secret (optional)</label>
+              </SettingField>
+              <SettingField
+                hint="Held by Octant until you run the command, then given to Claude Code through its environment. It never appears in the command shown or in the record Octant keeps."
+                hintId={`${ids}-client-secret-hint`}
+                htmlFor={`${ids}-client-secret`}
+                label="OAuth client secret (optional)"
+              >
                 <OctantInput
                   aria-describedby={`${ids}-client-secret-hint`}
                   autoComplete="off"
-                  className="settings-view__text-input"
+                  className="setrow-text"
                   id={`${ids}-client-secret`}
                   onChange={(event) => setClientSecret(event.currentTarget.value)}
                   type="password"
                   value={clientSecret}
                 />
-                <span className="endpoint-flow__hint" id={`${ids}-client-secret-hint`}>
-                  Held by Octant until you run the command, then given to Claude Code through its
-                  environment. It never appears in the command shown or in the record Octant keeps.
-                </span>
-              </div>
+              </SettingField>
             </>
           ) : (
-            <div className="endpoint-flow__field">
-              <label htmlFor={`${ids}-token-variable`}>Bearer token variable (optional)</label>
+            <SettingField
+              hint="The name of the environment variable Codex reads the token from. Enter the name, never the token."
+              hintId={`${ids}-token-variable-hint`}
+              htmlFor={`${ids}-token-variable`}
+              label="Bearer token variable (optional)"
+            >
               <OctantInput
                 aria-describedby={`${ids}-token-variable-hint`}
-                className="settings-view__text-input"
+                className="setrow-text"
                 id={`${ids}-token-variable`}
                 onChange={(event) => setTokenVariable(event.currentTarget.value)}
                 placeholder="EXAMPLE_TOKEN"
                 spellCheck={false}
                 value={tokenVariable}
               />
-              <span className="endpoint-flow__hint" id={`${ids}-token-variable-hint`}>
-                The name of the environment variable Codex reads the token from. Enter the name,
-                never the token.
-              </span>
-            </div>
+            </SettingField>
           )}
         </>
       )}
-      {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
-      <div className="endpoint-flow__actions">
-        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
+      <SettingsFormFoot problem={problem}>
+        <OctantButton disabled={props.busy} type="submit" variant="secondary">
           Review command
         </OctantButton>
-      </div>
+      </SettingsFormFoot>
     </form>
   );
 }
@@ -1025,7 +1017,7 @@ function AddMarketplaceForm(props: {
   return (
     <form
       aria-label="Add a plugin marketplace"
-      className="endpoint-flow__form"
+      className="setgroup"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -1034,28 +1026,27 @@ function AddMarketplaceForm(props: {
         props.onReview({ kind: "marketplace-add", source: source.trim() });
       }}
     >
-      <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-source`}>Marketplace</label>
+      <SettingField
+        hint="A GitHub repository as owner/repo, an https:// address, or a folder path that starts with /. Adding it installs no plugin."
+        hintId={`${ids}-source-hint`}
+        htmlFor={`${ids}-source`}
+        label="Marketplace"
+      >
         <OctantInput
           aria-describedby={`${ids}-source-hint`}
-          className="settings-view__text-input"
+          className="setrow-text"
           id={`${ids}-source`}
           onChange={(event) => setSource(event.currentTarget.value)}
           placeholder="owner/repo"
           spellCheck={false}
           value={source}
         />
-        <span className="endpoint-flow__hint" id={`${ids}-source-hint`}>
-          A GitHub repository as owner/repo, an https:// address, or a folder path that starts with
-          /. Adding it installs no plugin.
-        </span>
-      </div>
-      {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
-      <div className="endpoint-flow__actions">
-        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
+      </SettingField>
+      <SettingsFormFoot problem={problem}>
+        <OctantButton disabled={props.busy} type="submit" variant="secondary">
           Review command
         </OctantButton>
-      </div>
+      </SettingsFormFoot>
     </form>
   );
 }
@@ -1071,7 +1062,7 @@ function InstallPluginForm(props: {
   return (
     <form
       aria-label="Install a plugin"
-      className="endpoint-flow__form"
+      className="setgroup"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -1084,36 +1075,35 @@ function InstallPluginForm(props: {
         });
       }}
     >
-      <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-plugin`}>Plugin</label>
+      <SettingField htmlFor={`${ids}-plugin`} label="Plugin">
         <OctantInput
-          className="settings-view__text-input"
+          className="setrow-text"
           id={`${ids}-plugin`}
           onChange={(event) => setPlugin(event.currentTarget.value)}
           spellCheck={false}
           value={plugin}
         />
-      </div>
-      <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-marketplace`}>Marketplace</label>
+      </SettingField>
+      <SettingField
+        hint="The marketplace's name as listed above. Add the marketplace first if it is not there."
+        hintId={`${ids}-marketplace-hint`}
+        htmlFor={`${ids}-marketplace`}
+        label="Marketplace"
+      >
         <OctantInput
           aria-describedby={`${ids}-marketplace-hint`}
-          className="settings-view__text-input"
+          className="setrow-text"
           id={`${ids}-marketplace`}
           onChange={(event) => setMarketplace(event.currentTarget.value)}
           spellCheck={false}
           value={marketplace}
         />
-        <span className="endpoint-flow__hint" id={`${ids}-marketplace-hint`}>
-          The marketplace's name as listed above. Add the marketplace first if it is not there.
-        </span>
-      </div>
-      {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
-      <div className="endpoint-flow__actions">
-        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
+      </SettingField>
+      <SettingsFormFoot problem={problem}>
+        <OctantButton disabled={props.busy} type="submit" variant="secondary">
           Review command
         </OctantButton>
-      </div>
+      </SettingsFormFoot>
     </form>
   );
 }

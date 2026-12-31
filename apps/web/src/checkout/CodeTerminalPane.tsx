@@ -1093,7 +1093,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               onClick={() => void control("restart")}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Restart terminal
             </OctantButton>
@@ -1120,7 +1120,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               onClick={() => void switchBrowserOff()}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Switch off
             </OctantButton>
@@ -1153,7 +1153,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
                     onClick={props.onOpenModeMenu}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Change access
                   </OctantButton>

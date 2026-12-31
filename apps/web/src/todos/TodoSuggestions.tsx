@@ -177,7 +177,7 @@ export function TodoSuggestions(props: {
                 onClick={() => void add(suggestion, link)}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Add
               </OctantButton>

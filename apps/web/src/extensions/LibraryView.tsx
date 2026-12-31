@@ -520,7 +520,7 @@ export function LibraryView(props: LibraryViewProps) {
           ) : shown.length === 0 ? (
             // No match is the Settings empty line with its one way back, as every
             // Settings list says it; a 480px card with an icon, a title, a
-            // sentence and an outlined button was a look of its own.
+            // sentence and a button was a look of its own.
             <div className="library__none">
               <SettingsEmptyRow>
                 {filtering ? (

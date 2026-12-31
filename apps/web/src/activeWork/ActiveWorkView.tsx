@@ -121,7 +121,7 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
               ? {}
               : {
                   action: (
-                    <OctantButton onClick={props.onStartThread} type="button" variant="outline">
+                    <OctantButton onClick={props.onStartThread} type="button" variant="secondary">
                       Start a thread
                     </OctantButton>
                   ),

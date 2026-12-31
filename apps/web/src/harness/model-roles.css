@@ -46,7 +46,7 @@
 .model-roles-table thead th {
   padding-block: var(--oct-space-3) var(--oct-space-2);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   text-align: start;
 }
@@ -62,9 +62,16 @@
 }
 
 .model-role-row > * {
-  padding-block: var(--oct-space-3);
+  height: var(--oct-settings-section-row-h, 58px);
+  padding-block: var(--oct-settings-row-pad, var(--oct-space-2));
   border-top: 1px solid var(--oct-hairline);
   text-align: start;
+  vertical-align: middle;
+}
+
+/* A role with models of its own is as tall as their list, and its words stay at
+   the top beside the first. */
+.model-role-row[data-chosen="true"] > * {
   vertical-align: top;
 }
 
@@ -88,18 +95,17 @@
 /* A role's name and its sentence are a Settings row's label and hint. */
 .model-role__name {
   display: block;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
 }
 
 .model-role__meaning {
   display: block;
-  margin-top: 2px;
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-detail);
+  line-height: var(--oct-line-meta);
   text-wrap: pretty;
 }
 
@@ -124,7 +130,9 @@
     width: auto;
   }
 
+  /* A cell's height is a floor and a block's is not. */
   .model-role-row > * {
+    height: auto;
     border-top: 0;
   }
 
@@ -137,11 +145,11 @@
   }
 
   .model-role-row > th {
-    padding-block: var(--oct-space-3) var(--oct-space-1);
+    padding-block: var(--oct-settings-row-pad, var(--oct-space-2)) 0;
   }
 
   .model-role-row > td {
-    padding-block: var(--oct-space-1) var(--oct-space-3);
+    padding-block: var(--oct-space-3) var(--oct-settings-row-pad, var(--oct-space-2));
   }
 
   .model-role-row .model-role__empty {
@@ -395,15 +403,23 @@
   .composer-model-picker
   .composer-model-picker__trigger:not(:disabled) {
   height: var(--oct-settings-control-height, var(--oct-field-height));
-  border-color: var(--oct-hairline);
-  background: var(--oct-fill-4);
+  border-color: transparent;
+  background: var(--oct-fill-3);
+  background-clip: border-box;
 }
 
 :is(.model-role, .review-flow__new-role)
   .composer-model-picker
   .composer-model-picker__trigger:not(:disabled):hover {
-  border-color: var(--oct-hairline-strong);
-  background: var(--oct-fill-3);
+  background: var(--oct-fill-2);
+  background-clip: border-box;
+}
+
+html[data-octant-increased-contrast="true"]
+  :is(.model-role, .review-flow__new-role)
+  .composer-model-picker
+  .composer-model-picker__trigger:not(:disabled) {
+  border-color: var(--octant-border-strong);
 }
 
 :is(.model-role, .review-flow__new-role)
@@ -442,7 +458,6 @@
 
 .native-harness-suggestion__copy {
   display: grid;
-  gap: var(--oct-space-1);
   min-width: 0;
   flex: 1 1 16rem;
 }

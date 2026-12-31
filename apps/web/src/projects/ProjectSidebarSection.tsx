@@ -1851,7 +1851,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                                 onClick={props.onOpenArchive}
                                 size="sm"
                                 type="button"
-                                variant="outline"
+                                variant="secondary"
                               >
                                 <Archive aria-hidden="true" size={16} />
                                 Open Archive

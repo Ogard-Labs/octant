@@ -731,7 +731,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                       onClick={() => setPart("settings")}
                       size="sm"
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Review
                     </OctantButton>

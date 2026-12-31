@@ -490,7 +490,7 @@ export function InboxView(props: InboxViewProps) {
               className="inbox-page__filter"
               onClick={() => setFiltersOpen(!filtersOpen)}
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               <Filter aria-hidden="true" size={16} />
               <span>Filter</span>
@@ -625,7 +625,7 @@ export function InboxView(props: InboxViewProps) {
                             onClick={() => setFilter("all")}
                             size="sm"
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                           >
                             Show all
                           </OctantButton>
@@ -638,7 +638,7 @@ export function InboxView(props: InboxViewProps) {
                               onClick={props.onStartThread}
                               size="sm"
                               type="button"
-                              variant="outline"
+                              variant="secondary"
                             >
                               Start a thread
                             </OctantButton>

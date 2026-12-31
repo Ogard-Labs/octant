@@ -209,7 +209,7 @@ export function RewindDialog(props: RewindDialogProps) {
           onClick={props.onClose}
           ref={cancel}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>

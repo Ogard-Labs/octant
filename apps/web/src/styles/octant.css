@@ -170,12 +170,19 @@
   --oct-type-section-head: var(--oct-text-2xs);
   --oct-type-row-label: var(--oct-text-detail);
   --oct-type-meta: var(--oct-text-xs);
-  /* A form control's height and the Settings column its fields and menus
-     share. Both grow with the interface size from 28px and 180px at the
-     default: held still, a 32px number stood taller than its field and menus
-     cut their own value. */
-  --oct-field-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));
+  /* The name at the top of every page, 26px at the default. */
+  --oct-type-page-title: round(calc(24 * var(--oct-text-step)), 1px);
+  /* The height of what stands in a row of settings (a field, a menu, a choice,
+     a button) and the column its fields and menus share. Both grow with the
+     interface size from 32px and 180px at the default: held still, a 32px
+     number stood taller than its field and menus cut their own value. */
+  --oct-field-height: max(32px, round(calc(30 * var(--oct-text-step)), 1px));
   --oct-control-column: max(180px, round(calc(167 * var(--oct-text-step)), 1px));
+  /* A row of settings, as tall with one line of words as with two: a label's
+     20px and a sentence's 18px between two pads of 10px. Density changes both
+     (octant-bridge.css). */
+  --oct-settings-section-row-h: 58px;
+  --oct-settings-row-pad: calc(var(--oct-space-1) * 2.5);
   --oct-fs-h1: clamp(56px, 11vw, 132px);
   --oct-fs-h2: clamp(30px, 3.6vw, 44px);
 
@@ -1525,25 +1532,23 @@ input.switch:checked::after {
 /* The Base UI switch adapter (.octant-switch) is sized and coloured here
    rather than by its utility classes: the utility track and thumb left the
    "on" thumb flush with the track's edge under a drop shadow, which read as
-   a clipped half-moon. A page-coloured thumb looked hollow when off, so the
-   neutral track carries a solid thumb: the ink in dark, white in light, where
-   a black knob made off the heaviest mark on a page. On fills the track and edge with `--oct-accent`
-   (Cobalt blue by default under Colour style, and the neutral primary ink
-   under Mono and Increased contrast) with the knob in `--oct-accent-on`.
+   a clipped half-moon. Off is the quiet state: a wash with a faint edge and a
+   solid knob in the meta ink, which is what finds it on any ground (4.5:1).
+   On fills the track and edge with `--oct-accent` (the ink by default) with
+   the knob in `--oct-accent-on`.
    Unfocused desktop windows step `--oct-accent` and `--oct-accent-on` back
    to neutral in `window-inactive.css`. Neither state carries a drop shadow on
    the thumb. */
 .octant-switch[data-slot="switch"] {
-  --oct-switch-knob: var(--octant-text-strong);
-  --oct-switch-off: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
-  width: 38px;
-  height: 22px;
-  /* The off edge is the strong divider: the strong border measured 1.65:1 on
-     a card in light, too faint to find an off switch. It is a border, not an
-     inset shadow: the track keeps no box-shadow so a focus halo cannot creep
-     back in (visual language contract). Both states keep the 1px border so
-     the knob's travel is the same; on paints it the fill colour. */
-  border: 1px solid var(--octant-divider-strong);
+  --oct-switch-knob: var(--oct-meta);
+  --oct-switch-off: var(--oct-fill-2);
+  width: 34px;
+  height: 20px;
+  /* The edge is a border, not an inset shadow: the track keeps no box-shadow
+     so a focus halo cannot creep back in (visual language contract). Both
+     states keep the 1px border so the knob's travel is the same; on paints it
+     the fill colour. */
+  border: 1px solid var(--oct-hairline-strong);
   border-radius: var(--oct-radius-pill);
   background: var(--oct-switch-off);
   box-shadow: none;
@@ -1551,8 +1556,8 @@ input.switch:checked::after {
     background var(--oct-motion-base) var(--oct-ease-standard),
     border-color var(--oct-motion-base) var(--oct-ease-standard);
 }
-.octant-switch[data-slot="switch"]:focus-visible:not([data-checked]) {
-  background: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control-hover));
+.octant-switch[data-slot="switch"]:is(:hover, :focus-visible):not([data-checked]) {
+  background: var(--oct-fill-1);
 }
 .octant-switch[data-slot="switch"][data-checked] {
   background: var(--oct-accent);
@@ -1569,21 +1574,13 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
 }
-/* White on a mid grey, so off is told by its knob's place as on is. */
-html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"] {
-  --oct-switch-knob: var(--octant-workspace-base);
-  --oct-switch-off: color-mix(in srgb, var(--octant-divider-strong) 60%, var(--octant-control));
-}
-html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unchecked] {
-  background: var(--oct-switch-off);
-}
-/* Its off knob takes the muted ink there, so on stays the stronger state. */
-[data-octant-window-inactive="true"] .octant-switch[data-unchecked] {
-  --octant-text-strong: var(--octant-text-muted);
+/* A request for more contrast draws the edge of an off switch, not only its knob. */
+html[data-octant-increased-contrast="true"] .octant-switch[data-slot="switch"][data-unchecked] {
+  border-color: var(--octant-divider-strong);
 }
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: var(--oct-radius-pill);
   background: var(--oct-switch-knob);
   box-shadow: none;
@@ -1592,7 +1589,7 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
 }
 .octant-switch[data-slot="switch"][data-checked] > [data-slot="switch-thumb"] {
   background: var(--oct-accent-on);
-  translate: 18px 0;
+  translate: 16px 0;
 }
 /* Forced colours paint both fills Canvas by default, which left
    an empty outline that looked the same on and off: the mode menu's Strict
@@ -7851,6 +7848,27 @@ html[data-octant-desktop-window="true"]
     grid-row: auto;
     justify-self: start;
     margin-top: var(--oct-space-3);
+  }
+
+  /* A row that only tells takes no room for a control. */
+  .setrow-control:empty {
+    display: none;
+  }
+
+  /* A switch is no wider than a word, so it stays at the row's end; so does the
+     button on a row that starts with a picture. */
+  .setrow:has(> .setrow-control > .octant-switch__frame:only-child) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setrow:has(> .setrow-control > .octant-switch__frame:only-child) > .setrow-control,
+  .setrow[data-lead="true"] > .setrow-control {
+    grid-row: 1 / -1;
+    align-self: center;
+    justify-self: end;
+    margin-top: 0;
+  }
+  .setrow:has(> .setrow-control > .octant-switch__frame:only-child) > .setrow-control {
+    grid-column: 2;
   }
 
   /* Identity and controls share the first row; observation remains one line. */

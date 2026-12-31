@@ -490,7 +490,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                 }}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 <RotateCw aria-hidden="true" size={16} />
                 Restart {restartConfiguration.name}
@@ -642,7 +642,7 @@ function Configurations(props: {
         action={
           <div className="run-debug__empty-actions">
             {openSettings === undefined ? null : (
-              <OctantButton onClick={openSettings} type="button" variant="outline">
+              <OctantButton onClick={openSettings} type="button" variant="secondary">
                 <Plug aria-hidden="true" size={16} />
                 Open Editor & terminal
               </OctantButton>
@@ -650,7 +650,7 @@ function Configurations(props: {
             <OctantButton
               onClick={props.onRefresh}
               type="button"
-              variant={openSettings === undefined ? "outline" : "ghost"}
+              variant={openSettings === undefined ? "secondary" : "ghost"}
             >
               <RotateCw aria-hidden="true" size={16} />
               Check again

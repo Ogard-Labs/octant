@@ -210,7 +210,7 @@ export function WorkflowTriggerFields(props: {
         ) ? null : (
           <div className="workflow-sheet__picker" key={index}>
             <span>{workflowTriggerLabel(trigger)}</span>
-            <OctantButton variant="outline" size="sm" onClick={() => add(trigger, "skip")}>
+            <OctantButton variant="secondary" size="sm" onClick={() => add(trigger, "skip")}>
               Use proposed schedule
             </OctantButton>
           </div>
@@ -262,7 +262,7 @@ export function WorkflowTriggerFields(props: {
                   </OctantButton>
                   <OctantButton
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => setEditingInput(undefined)}
                   >
                     Cancel input edit
@@ -272,7 +272,7 @@ export function WorkflowTriggerFields(props: {
                 <span>
                   <OctantButton
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() =>
                       setEditingInput({
                         index,
@@ -313,10 +313,10 @@ export function WorkflowTriggerFields(props: {
       ))}
       {adding === undefined ? (
         <div>
-          <OctantButton size="sm" variant="outline" onClick={() => setAdding("routine")}>
+          <OctantButton size="sm" variant="secondary" onClick={() => setAdding("routine")}>
             Add trigger
           </OctantButton>
-          <OctantButton size="sm" variant="outline" onClick={() => setAdding("finish")}>
+          <OctantButton size="sm" variant="secondary" onClick={() => setAdding("finish")}>
             Add thread-finished trigger
           </OctantButton>
         </div>
@@ -387,7 +387,7 @@ export function WorkflowTriggerFields(props: {
             >
               Add to review
             </OctantButton>
-            <OctantButton size="sm" variant="outline" onClick={() => setAdding(undefined)}>
+            <OctantButton size="sm" variant="secondary" onClick={() => setAdding(undefined)}>
               Cancel
             </OctantButton>
           </div>
@@ -433,7 +433,7 @@ function BoundTriggerControls(props: {
             <>
               <OctantButton
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={props.busy}
                 onClick={() => setReview(!review)}
               >
@@ -501,7 +501,7 @@ function BoundTriggerControls(props: {
           ) : file.reviewDigest === undefined || !routineFileSourceAwaitsReview(file) ? null : (
             <OctantButton
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={props.busy}
               onClick={() => setReview(!review)}
             >
@@ -527,7 +527,7 @@ function BoundTriggerControls(props: {
               </OctantButton>
               <OctantButton
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={props.busy || file.heldFiles.length === 0}
                 onClick={() => rearm("run-once")}
               >
@@ -542,7 +542,7 @@ function BoundTriggerControls(props: {
             <OctantButton
               size="sm"
               disabled={props.busy}
-              variant="outline"
+              variant="secondary"
               onClick={() =>
                 onControl({
                   ...base,
@@ -559,7 +559,7 @@ function BoundTriggerControls(props: {
           )}
           <OctantButton
             size="sm"
-            variant="outline"
+            variant="secondary"
             disabled={props.busy}
             onClick={() => setClearing(!clearing)}
           >
@@ -590,7 +590,7 @@ function BoundTriggerControls(props: {
             <OctantButton
               size="sm"
               disabled={props.busy}
-              variant="outline"
+              variant="secondary"
               onClick={() =>
                 onControl({ ...base, kind: "cancel-finish-wait", waitId: wait.waitId })
               }
@@ -618,7 +618,7 @@ function BoundTriggerControls(props: {
             <OctantButton
               size="sm"
               disabled={props.busy}
-              variant="outline"
+              variant="secondary"
               onClick={() => onControl({ ...base, kind: "arm-finish-wait" })}
             >
               Wait again

@@ -149,7 +149,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
     return undefined;
   }
 
-  // A list of options with Move at the foot, not a column of outlined
+  // A list of options with Move at the foot, not a column of
   // buttons: each name over its folder in a box read as a heading, not as a
   // choice. The only Project that can take the thread is chosen already.
   const [chosen, setChosen] = useState<string>();
@@ -290,7 +290,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       )}
       {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
       <OctantDialogFooter>
-        <OctantButton disabled={busy} onClick={dismiss} type="button" variant="outline">
+        <OctantButton disabled={busy} onClick={dismiss} type="button" variant="secondary">
           {pending === undefined ? "Cancel" : "Cancel move"}
         </OctantButton>
         {candidates.length === 0 ? (

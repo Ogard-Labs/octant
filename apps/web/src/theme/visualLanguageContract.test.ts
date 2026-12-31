@@ -359,7 +359,7 @@ describe("the visual language", () => {
     expect(answers).toMatch(/justify-content:\s*flex-end/);
     expect(answers).toMatch(/flex:\s*1 1 auto/);
     expect(cards).toMatch(
-      /\.ask-card__answers > \[data-ask-answer="way-out"\]:first-child \{\s*margin-inline: calc\(-1 \* var\(--oct-space-3\)\) auto;/,
+      /\.ask-card__answers > \[data-ask-answer="way-out"\]:first-child \{\s*margin-inline: calc\(-1 \* var\(--oct-space-3\) - 1px\) auto;/,
     );
     // Where the answer applies has a line of its own, so it never moves them.
     expect(block(cards, ".ask-card__where")).toContain("flex: 1 0 100%;");
@@ -394,11 +394,10 @@ describe("the visual language", () => {
     expect(block(cards, ".approval-row__well > .approval-row__well-copy")).toContain(
       "grid-column: 2",
     );
-    // A card takes the floats' own roles, so an answer with an edge rests clear
-    // on it and its lines are the float's.
+    // A card takes the floats' own roles, so its lines are the float's.
     const flat = components.replace(/\s+/g, " ");
     expect(flat).toMatch(
-      /\.floating-environment, \.ask-card:not\(\.canvas-choice \*\),[^{]*\{ \/\*[^*]*\*\/ --oct-surface: var\(--octant-float\); --octant-outline-rest: transparent;/,
+      /\.floating-environment, \.ask-card:not\(\.canvas-choice \*\),[^{]*\{ \/\*[^*]*\*\/ --oct-surface: var\(--octant-float\);/,
     );
     // Increased contrast and forced colours give it a strong edge and clear
     // its shadow.
@@ -712,6 +711,7 @@ describe("the visual language", () => {
       ".octant-sheet__popup",
       ".folder-picker__search input",
       ".octant-popover-search input",
+      ".octant-number-field__input",
       ".composer-model-picker__search input",
       ".command-palette__field > input",
       ".artifact-tags__input",
@@ -722,8 +722,9 @@ describe("the visual language", () => {
       // On the To-dos page the line round it is the field and takes the edge.
       ".todo-quick-add__input",
       // Static cards that draw a fill and no edge; nothing in them takes focus
-      // for the card itself.
+      // for the card itself. A notice on a Settings page is a line of the list.
       ".turn-user .bubble",
+      ".settings-view .callout.octant-card",
       // A request standing in one of Home's own sections is a row of it, with the
       // section's lines and not a card's edge; its answers take focus.
       '.home-section__custom > .pending-request[data-presentation="slot"]',
@@ -836,10 +837,11 @@ describe("the visual language", () => {
       expect(rule(shell, selector)).not.toBe("");
       expect(rule(shell, selector)).not.toMatch(/opacity/);
     }
-    // An off switch's edge and an unchecked checkbox take the divider that is
-    // strong enough to be found; the softer borders fell under 3:1.
+    // An unchecked checkbox is an empty box, so its edge takes the divider that
+    // is strong enough to be found; the softer borders fell under 3:1. An off
+    // switch is found by its knob, in the meta ink, and its track stays quiet.
     expect(rule(system, '\\.octant-switch\\[data-slot="switch"\\]')).toMatch(
-      /border:[^;]*var\(--octant-divider-strong\)/,
+      /--oct-switch-knob:\s*var\(--oct-meta\)/,
     );
     expect(readFileSync(join(webRoot, "ui/shadcn/checkbox.tsx"), "utf8")).toContain(
       "border-(--octant-divider-strong)",
@@ -914,7 +916,10 @@ describe("the visual language", () => {
     const heights = [...settings.matchAll(/--oct-settings-control-height:\s*([^;]+);/g)].map(
       (match) => match[1],
     );
-    expect(new Set(heights)).toEqual(new Set(["var(--oct-field-height)"]));
+    // The page's own, and the lower one of the long lists of limits and keys.
+    expect(heights.length).toBeGreaterThan(0);
+    for (const height of heights)
+      expect(height).toMatch(/var\(--oct-field-height\)|var\(--oct-text-step\)/);
     expect(readFileSync(join(webRoot, "styles/octant.css"), "utf8")).toMatch(
       /--oct-field-height:[^;]*var\(--oct-text-step\)/,
     );

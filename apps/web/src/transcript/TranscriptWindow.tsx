@@ -1428,7 +1428,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
             onClick={jumpToLatest}
             size="icon"
             title="Jump to latest"
-            variant="outline"
+            variant="secondary"
           >
             <ArrowDown aria-hidden="true" />
           </OctantButton>

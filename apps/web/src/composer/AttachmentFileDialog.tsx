@@ -195,7 +195,7 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
           ? { leading: <div className="attachment-file-dialog__pdf-bar" ref={setPdfControls} /> }
           : {})}
       >
-        <OctantButton onClick={props.onClose} ref={close} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} ref={close} type="button" variant="secondary">
           Close
         </OctantButton>
         {shows || cannotRead !== undefined ? null : (

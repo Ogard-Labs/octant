@@ -197,7 +197,7 @@ function Refusal(props: { readonly message: string; readonly onClose: () => void
         {display.enabled ? "Octant could not complete the server request." : props.message}
       </OctantAlert>
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Close
         </OctantButton>
       </OctantDialogFooter>
@@ -314,7 +314,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             onReady={readAgain}
           />
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               Close
             </OctantButton>
           </OctantDialogFooter>
@@ -402,7 +402,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
           </dl>
           <StepList labels={labels} steps={MEMBER_UPDATE_STEPS.map((step) => ({ step }))} />
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               Cancel
             </OctantButton>
             <OctantButton
@@ -436,7 +436,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             ) : null}
           </div>
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
           </OctantDialogFooter>
@@ -589,7 +589,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
             ).map((step) => ({ step }))}
           />
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               Cancel
             </OctantButton>
             <OctantButton
@@ -620,7 +620,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
             ) : null}
           </div>
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
           </OctantDialogFooter>

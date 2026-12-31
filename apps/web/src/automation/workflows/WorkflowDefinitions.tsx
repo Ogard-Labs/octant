@@ -189,7 +189,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                     onClick={() => next.onSelect()}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     {next.label}
                   </OctantButton>
@@ -227,7 +227,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
           disabled={props.loadingMore === true}
           onClick={props.onLoadMore}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.loadingMore === true ? "Loading more…" : "Show more"}
         </OctantButton>

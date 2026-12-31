@@ -239,7 +239,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
           onClick={props.onCreate}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Make a public link…
         </OctantButton>

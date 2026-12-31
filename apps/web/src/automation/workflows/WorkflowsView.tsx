@@ -437,7 +437,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       {offNotice ? (
         <OctantAlert
           action={
-            <OctantButton onClick={openSwitch} size="sm" type="button" variant="outline">
+            <OctantButton onClick={openSwitch} size="sm" type="button" variant="secondary">
               Open Settings
             </OctantButton>
           }
@@ -479,7 +479,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
                       <OctantButton
                         onClick={() => openProject(project.projectId)}
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                       >
                         {`Open ${project.name}`}
                       </OctantButton>
@@ -503,7 +503,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
                   ? {}
                   : {
                       action: (
-                        <OctantButton onClick={() => describe()} type="button" variant="outline">
+                        <OctantButton onClick={() => describe()} type="button" variant="secondary">
                           Describe a workflow
                         </OctantButton>
                       ),
@@ -536,7 +536,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               <OctantEmpty
                 layout="line"
                 action={
-                  <OctantButton onClick={openSwitch} type="button" variant="outline">
+                  <OctantButton onClick={openSwitch} type="button" variant="secondary">
                     Open Settings
                   </OctantButton>
                 }
@@ -584,7 +584,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               )}
               {projectSelect}
               {describe === undefined || hideList ? null : (
-                <OctantButton onClick={() => describe()} type="button" variant="outline">
+                <OctantButton onClick={() => describe()} type="button" variant="secondary">
                   Describe a workflow
                 </OctantButton>
               )}

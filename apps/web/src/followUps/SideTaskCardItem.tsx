@@ -223,7 +223,7 @@ export function SideTaskCard(props: {
           onClick={() => value.act(task, "continue")}
           size="xs"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {busyHere === "continue" ? "Sending…" : "Do it here"}
         </OctantButton>

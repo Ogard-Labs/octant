@@ -632,7 +632,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                   <OctantButton
                     onClick={() => props.onFiltersChange({ tab: "all", query: "" })}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     View all artifacts
                   </OctantButton>

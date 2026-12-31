@@ -150,7 +150,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
               <OctantButton
                 onClick={() => setPhase({ kind: "ready" })}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Add more folders
               </OctantButton>
@@ -181,7 +181,12 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
               </p>
             ) : null}
             <OctantDialogFooter>
-              <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
+              <OctantButton
+                disabled={busy}
+                onClick={props.onClose}
+                type="button"
+                variant="secondary"
+              >
                 Cancel
               </OctantButton>
               <OctantButton

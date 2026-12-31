@@ -226,7 +226,7 @@ function MemoryProjectCreateDialog(props: ProjectCreateDialogProps) {
             disabled={submitting}
             onClick={requestClose}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>
@@ -496,7 +496,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         onClick={() => setAddingSeveral(true)}
         type="button"
         size="sm"
-        variant="outline"
+        variant="secondary"
       >
         Add several folders…
       </OctantButton>
@@ -551,7 +551,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
           reason={submitting || choosing ? undefined : createHeld}
           reasonId="create-project-reason"
         >
-          <OctantButton onClick={requestClose} type="button" variant="outline">
+          <OctantButton onClick={requestClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           {/* One filled button, the next thing to do: a folder first, then the
@@ -576,7 +576,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         </div>
         <AddProjectFailure>{failure}</AddProjectFailure>
         <OctantDialogFooter>
-          <OctantButton onClick={requestClose} type="button" variant="outline">
+          <OctantButton onClick={requestClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton
@@ -640,7 +640,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
           Electron needs the native picker bridge.
         </OctantAlert>
         <OctantDialogFooter>
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             Close
           </OctantButton>
         </OctantDialogFooter>

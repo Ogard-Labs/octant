@@ -55,8 +55,9 @@
 
 .library__note {
   margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* The categories are the list's fold rows, Settings' one fold: each closed
@@ -83,16 +84,16 @@
   min-width: 0;
 }
 
-/* One line per item, the same height all down the list. The hairline between
-   rows is inset to the mark, so the list reads as one object, not a stack of
-   boxes. */
+/* One line per item, the same height all down the list, with the room round its
+   button that a Settings row has. The hairline between rows is inset to the
+   mark, so the list reads as one object, not a stack of boxes. */
 .library__row {
   display: grid;
   grid-template-columns: 28px minmax(0, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-3);
   min-width: 0;
-  min-height: max(36px, calc(36px + var(--oct-list-row-step, 0px)));
+  min-height: calc(var(--oct-space-12) + var(--oct-list-row-step, 0px));
   padding: var(--oct-space-1) 0;
   color: inherit;
 }
@@ -136,8 +137,9 @@
   margin-inline-start: calc(-1 * var(--oct-space-2));
   border-radius: var(--oct-radius-sm);
   overflow: hidden;
+  color: var(--oct-fg-strong);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -155,7 +157,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

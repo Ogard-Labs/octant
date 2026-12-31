@@ -248,7 +248,7 @@ function CustomSnoozeTime(props: {
         {summary}
       </p>
       <div className="octant-dialog__actions">
-        <OctantButton variant="outline" type="button" onClick={props.onClose}>
+        <OctantButton variant="secondary" type="button" onClick={props.onClose}>
           Cancel
         </OctantButton>
         <OctantButton ref={submitRef} type="submit" disabled={value.until === undefined}>

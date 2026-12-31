@@ -129,7 +129,7 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
             })}
       >
         {props.onCancel === undefined ? null : (
-          <OctantButton onClick={props.onCancel} type="button" variant="outline">
+          <OctantButton onClick={props.onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
         )}

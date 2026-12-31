@@ -502,43 +502,6 @@ const SECTION_PATHS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obje
   octantSettingsRegistry.sections.map((s) => [s.id, settingsPath(s.id) ?? s.label]),
 );
 
-const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
-  general: "Your profile, updates, and where Octant keeps files.",
-  notifications: "What Octant tells you, on this computer and on your phone.",
-  appearance: "Theme, scenery, glass, and colors.",
-  text: "Fonts and sizes for the interface, code, terminals and transcripts.",
-  sidebar: "What the sidebar lists, and in what order.",
-  keybindings: "The keys for each command.",
-  providers: "Connect the AI services you use, and choose which of their models you see.",
-  navigator: "Navigator, Octant's assistant, and the models Octant uses by itself.",
-  voice: "Dictation, reading aloud, and the services that make images and video.",
-  usage: "What your threads used and how turns went.",
-  threads: "How a new thread starts, what sending does, and when a thread settles.",
-  instructions: "Guidance for agents across threads.",
-  orchestration: "How threads split work between agents, and the checks a change gets.",
-  compaction: "How and when a long thread is compacted to make room.",
-  worktrees: "Where worktrees are made, and when Octant cleans them up.",
-  editor: "Where files open, how changes are drawn, and what terminals keep.",
-  connectors: "Connect services, and choose which of their tools agents can use.",
-  "mcp-servers": "Every MCP server agents can use here, and a switch for each.",
-  "claude-codex": "Tools you add to Claude Code and Codex themselves, not to Octant.",
-  skills: "Skills are instructions that teach agents a job. Choose which ones agents may use.",
-  integrations: "The services Octant connects to on this computer.",
-  browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
-  "computer-use":
-    "Let agents use apps and disposable desktops, and keep the simulator tools current.",
-  permissions: "What you have allowed, files agents may not touch, and places they may reach.",
-  limits: "How far an agent runs on its own before Octant stops it or asks you.",
-  "secret-stores":
-    "Keep API keys in your password manager, and let providers and commands use them.",
-  memory: "What Octant remembers about you, and how to keep things out.",
-  "remote-access": "Your computers, phones and servers, and how they reach this computer.",
-  host: "Octant's background service, and how much of this computer it may use.",
-  data: "What this computer stores, how to back it up, and how to erase it.",
-  diagnostics: "Whether Octant is well on this computer, and what to send with a problem.",
-  experimental: "Try features that are still in development.",
-};
-
 const HOST_SECTION = (): SettingsSectionEntry => findSection(octantSettingsRegistry, "host")!;
 
 /** What an Escape closes before it reaches the page: an open menu or list, and an editor's own widgets. */
@@ -964,14 +927,14 @@ export function SettingsView(props: SettingsViewProps) {
           ),
         });
   const activeSectionScope = activePageScope?.scope;
-  const activeSectionDescription =
-    selectedRemoteProviderHost !== undefined
-      ? route.activeSection === "providers"
+  const otherComputer =
+    selectedRemoteProviderHost === undefined
+      ? undefined
+      : route.activeSection === "providers"
         ? `The AI services on ${selectedRemoteProviderHost.displayName}, and the models each offers.`
         : route.activeSection === "threads"
           ? `Thread rules on ${selectedRemoteProviderHost.displayName}.`
-          : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`
-      : SECTION_DESCRIPTIONS[route.activeSection];
+          : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`;
   const subPage = hasQuery
     ? undefined
     : route.activeSection === "providers"
@@ -1127,26 +1090,20 @@ export function SettingsView(props: SettingsViewProps) {
                     >
                       {currentSectionLabel}
                     </h1>
-                    {/* The page scope stands in for every matching row's own mark,
-                      so it shows whether or not the page has a description:
-                      a page without one left its host-scoped rows with no
-                      scope at all. The description wraps in a narrow window and
-                      the scope stands after it, so a long one never hides the
-                      scope. */}
-                    {!hasQuery &&
-                    (activeSectionDescription !== undefined || activeSectionScope !== undefined) ? (
+                    {/* A page of another computer's settings says whose they
+                      are. */}
+                    {hasQuery || otherComputer === undefined ? null : (
                       <p className="settings-view__description">
-                        {activeSectionDescription === undefined ? null : (
-                          <span className="settings-view__description-text">
-                            {activeSectionDescription}
-                          </span>
-                        )}
-                        {activeSectionScope === undefined ||
-                        activePageScope?.line !== undefined ? null : (
-                          <ScopeIndicator scope={activeSectionScope} />
-                        )}
+                        <span className="settings-view__description-text">{otherComputer}</span>
                       </p>
-                    ) : null}
+                    )}
+                    {/* The page's scope stands in for every matching row's own
+                      mark. */}
+                    {hasQuery ||
+                    activeSectionScope === undefined ||
+                    activePageScope?.line !== undefined ? null : (
+                      <ScopeIndicator scope={activeSectionScope} />
+                    )}
                   </div>
                   {hasQuery ||
                   route.activeSection !== "appearance" ||
@@ -2941,26 +2898,45 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
     );
   return (
     <section aria-label="General" className="settings-section-stack" id="settings-general">
-      <SettingsSection
-        description={`Everything is optional and kept on ${thisComputerName(hostPlatform)}.`}
-        title="Your identity"
-      >
+      <section aria-label="Your profile" className="setgroup">
+        <UserProfileSettingsView
+          focused={focusedSetting === settingId("user-profile")}
+          onSettingsChange={props.onSettingsChange}
+          profile={props.settings.userProfile}
+        />
+        <HideAccountIdentitiesSettings
+          focused={focusedSetting === settingId("hide-account-identities")}
+        />
+      </section>
+      <BackgroundHostSettings
+        bridge={props.hostBridge}
+        focusedSetting={focusedSetting}
+        frame={(rows) =>
+          rows === null && quitRow === null ? null : (
+            <SettingsSection title="Starting and quitting">
+              <div className="setgroup">
+                {rows}
+                {quitRow}
+              </div>
+            </SettingsSection>
+          )
+        }
+      />
+      <SettingsSection title="Files">
         <div className="setgroup">
           <SettingRow
-            focused={focusedSetting === settingId("user-profile")}
-            accessibleLabel="Your profile"
-            label="Picture"
-            scope="app"
-            settingId="user-profile"
+            description="Where Octant keeps the Projects it makes for you and copies of your artifacts."
+            more="A Project can keep its artifact copies in a folder of its own."
+            focused={focusedSetting === settingId("default-folder")}
+            label="Default folder"
+            scope="host"
+            settingId="default-folder"
           >
-            <UserProfileSettingsView
-              onSettingsChange={props.onSettingsChange}
-              profile={props.settings.userProfile}
+            <DefaultFolderSettings
+              folder={props.settings.defaultFolder}
+              onFolderChange={(folder) => props.onSettingsChange({ defaultFolder: folder })}
             />
           </SettingRow>
-          <HideAccountIdentitiesSettings
-            focused={focusedSetting === settingId("hide-account-identities")}
-          />
         </div>
       </SettingsSection>
       <SettingsSection
@@ -3007,37 +2983,6 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
               props.onSettingsChange({ updateChannel, releaseRing })
             }
           />
-        </div>
-      </SettingsSection>
-      <BackgroundHostSettings
-        bridge={props.hostBridge}
-        focusedSetting={focusedSetting}
-        frame={(rows) =>
-          rows === null && quitRow === null ? null : (
-            <SettingsSection title="Starting and quitting">
-              <div className="setgroup">
-                {rows}
-                {quitRow}
-              </div>
-            </SettingsSection>
-          )
-        }
-      />
-      <SettingsSection title="Files">
-        <div className="setgroup">
-          <SettingRow
-            description="Where Octant keeps the Projects it makes for you and copies of your artifacts."
-            more="A Project can keep its artifact copies in a folder of its own."
-            focused={focusedSetting === settingId("default-folder")}
-            label="Default folder"
-            scope="host"
-            settingId="default-folder"
-          >
-            <DefaultFolderSettings
-              folder={props.settings.defaultFolder}
-              onFolderChange={(folder) => props.onSettingsChange({ defaultFolder: folder })}
-            />
-          </SettingRow>
         </div>
       </SettingsSection>
       <BuiltInWorkspacesSection client={props.extensionClient} focusedSetting={focusedSetting} />
@@ -3755,8 +3700,8 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
         </div>
       </SettingsSection>
-      <SettingsSection boxed title="Thread rows">
-        <div className="settings-panel__body">
+      <SettingsSection title="Thread rows">
+        <div className="setgroup">
           <SidebarRowDetailsSettings
             focusedSetting={focusedSetting}
             onChange={(sidebarRowLayouts) =>

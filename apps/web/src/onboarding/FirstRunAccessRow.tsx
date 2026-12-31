@@ -51,7 +51,7 @@ export function FirstRunAccessRow(props: FirstRunAccessRowProps) {
         <OctantMenuRoot>
           <OctantMenuTrigger
             aria-label="Change Access"
-            render={<OctantButton type="button" variant="outline" />}
+            render={<OctantButton type="button" variant="secondary" />}
           >
             Change
           </OctantMenuTrigger>

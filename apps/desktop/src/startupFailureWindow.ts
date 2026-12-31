@@ -43,7 +43,7 @@ const CHEVRON =
  * resized, so the reason is bounded: however long it is, the heading and the
  * buttons stay in view.
  *
- * Buttons are outlined, as a dialog's Cancel is, except the one `primary`
+ * Buttons are the ordinary quiet fill, as a dialog's Cancel is, except the one `primary`
  * names: the way forward, drawn solid and placed last, at the trailing edge,
  * both at the app's 28px. A fix the person can make themselves (`byHand`) is
  * folded between the reason and the buttons, in the reason's ink, so a shell
@@ -95,10 +95,10 @@ export function startupFailureDocument(input: {
     overflow-wrap: anywhere; user-select: text; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   a.action { display: inline-flex; align-items: center; box-sizing: border-box; height: 28px;
-    padding: 0 12px; border: 1px solid;
-    border-color: color-mix(in srgb, CanvasText 22%, transparent); border-radius: 8px;
+    padding: 0 12px; border: 1px solid transparent; border-radius: 9px;
+    background: color-mix(in srgb, CanvasText 8%, transparent) border-box;
     color: inherit; font-weight: 500; text-decoration: none; }
-  a.action.primary { border-color: CanvasText; background: CanvasText; color: Canvas; }
+  a.action.primary { background: CanvasText border-box; color: Canvas; }
   /* The app's one focus edge: 2px of the ink at 62%, inside the button, the
      solid one's in the page colour. The system ring was the accent, orange in
      light and blue in dark. */

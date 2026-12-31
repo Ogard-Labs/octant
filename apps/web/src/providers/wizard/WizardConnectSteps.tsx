@@ -154,7 +154,7 @@ export function WizardConnectStep(
             onClick={() => void copy()}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {copyState === "copied" ? <Check size={16} /> : <Copy size={16} />}
             <span aria-live="polite">{copyState === "copied" ? "Copied" : "Copy"}</span>

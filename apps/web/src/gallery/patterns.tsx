@@ -272,7 +272,7 @@ export function PatternSections() {
       >
         <OctantEmpty
           action={
-            <OctantButton size="sm" type="button" variant="outline">
+            <OctantButton size="sm" type="button" variant="secondary">
               Open terminal
             </OctantButton>
           }

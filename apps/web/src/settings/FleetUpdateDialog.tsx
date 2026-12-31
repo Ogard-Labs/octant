@@ -409,7 +409,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
           )}
 
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               {plan.steps.length > 0 ? "Cancel" : "Close"}
             </OctantButton>
             {plan.hasLocalAppUpdate ? (
@@ -488,7 +488,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
           </div>
 
           <OctantDialogFooter>
-            <OctantButton onClick={handleClose} type="button" variant="outline">
+            <OctantButton onClick={handleClose} type="button" variant="secondary">
               {running ? "Hide" : "Close"}
             </OctantButton>
           </OctantDialogFooter>

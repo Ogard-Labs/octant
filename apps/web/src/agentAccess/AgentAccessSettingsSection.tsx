@@ -892,7 +892,7 @@ function GrantForm(props: {
             disabled={props.busy}
             onClick={props.onCancel}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>

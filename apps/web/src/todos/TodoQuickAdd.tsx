@@ -208,7 +208,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           reason={held ? "Type a to-do to add it." : undefined}
           reasonId={reasonId}
         >
-          <OctantButton onClick={props.onCancel} type="button" variant="outline">
+          <OctantButton onClick={props.onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
           {submit}

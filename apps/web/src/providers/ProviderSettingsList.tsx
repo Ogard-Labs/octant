@@ -585,24 +585,20 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         className={
           detailInstance === undefined ? "provider-list" : "provider-list provider-list--detail"
         }
-        {...(note === undefined && readiness === ""
+        {...(readiness === ""
           ? {}
           : {
-              description: (
-                <>
-                  {note}
-                  {readiness === "" ? null : (
-                    <span
-                      aria-label="Provider readiness summary"
-                      className="provider-settings__summary"
-                      role="status"
-                    >
-                      {readiness}
-                    </span>
-                  )}
-                </>
+              badge: (
+                <span
+                  aria-label="Provider readiness summary"
+                  className="provider-settings__summary"
+                  role="status"
+                >
+                  {readiness}
+                </span>
               ),
             })}
+        {...(note === undefined ? {} : { description: note })}
         title={props.heading ?? "Configured providers"}
       >
         {detailInstance === undefined ? null : (

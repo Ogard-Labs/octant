@@ -308,7 +308,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                     )
                   }
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Save this look
                 </OctantButton>

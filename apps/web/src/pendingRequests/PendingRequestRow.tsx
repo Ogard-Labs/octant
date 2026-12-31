@@ -818,7 +818,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                         : (choice.description ?? choice.label)
                     }
                     type="button"
-                    variant={confirmChoice ? (selectedChoice ? "secondary" : "ghost") : "outline"}
+                    variant={confirmChoice ? (selectedChoice ? "secondary" : "ghost") : "secondary"}
                   >
                     {confirmChoice ? (
                       <>

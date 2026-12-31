@@ -835,7 +835,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               onClick={() => setRepositoryPickerOpen(true)}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Choose a repository
             </OctantButton>

@@ -226,7 +226,7 @@ export function StudioExploreDialog({
             disabled={drafts.length >= STUDIO_EXPLORE_MAX_DIRECTIONS}
             onClick={() => setDrafts((current) => [...current, starterDraft(current.length)])}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Add a direction
           </OctantButton>
@@ -235,7 +235,7 @@ export function StudioExploreDialog({
           {problem}
         </p>
         <OctantDialogFooter {...(checked.ok ? {} : { reason: checked.reason, reasonId })}>
-          <OctantButton disabled={busy} onClick={onClose} type="button" variant="outline">
+          <OctantButton disabled={busy} onClick={onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton
@@ -357,7 +357,7 @@ export function StudioStartFromDialog({
           {problem}
         </p>
         <OctantDialogFooter {...(reason === undefined ? {} : { reason, reasonId })}>
-          <OctantButton disabled={busy} onClick={onClose} type="button" variant="outline">
+          <OctantButton disabled={busy} onClick={onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton
@@ -449,7 +449,7 @@ export function StudioPhoneDialog({
             );
           }}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Copy address
         </OctantButton>

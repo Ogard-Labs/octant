@@ -438,7 +438,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                     disabled={busy || chosen.length >= CANVAS_GENERATOR_MAX_IMAGES}
                     onClick={() => void openPictures()}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Add a generated picture…
                   </OctantButton>
@@ -508,7 +508,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                     disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
                     onClick={addFile}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Add
                   </OctantButton>
@@ -535,7 +535,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
               props.onClose();
             }}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>

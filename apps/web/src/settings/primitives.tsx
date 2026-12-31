@@ -246,6 +246,8 @@ export interface SettingRowProps {
    */
   readonly accessibleLabel?: string;
   readonly badge?: ReactNode;
+  /** The face or picture of whom or what the row is about, before its words. */
+  readonly lead?: ReactNode;
   readonly htmlFor?: string;
   readonly description?: ReactNode;
   readonly scope: SettingsScope;
@@ -317,6 +319,7 @@ export function SettingRow({
   label,
   accessibleLabel,
   badge,
+  lead,
   htmlFor,
   description,
   scope,
@@ -349,7 +352,7 @@ export function SettingRow({
   const hint = (
     <p
       className="setrow-hint"
-      data-holds={description === undefined && scopeKnown ? "nothing" : "something"}
+      data-holds={description !== undefined ? "something" : scopeKnown ? "nothing" : "scope"}
       id={`${settingId}-description`}
     >
       {description === undefined ? null : (
@@ -375,12 +378,14 @@ export function SettingRow({
       className="setrow"
       data-dependent={dependent}
       data-focused={focused ? "true" : "false"}
+      data-lead={lead === undefined ? undefined : "true"}
       data-setting-id={settingId}
       data-testid="setting-row"
       ref={rowRef}
       role="group"
       tabIndex={-1}
     >
+      {lead === undefined ? null : <div className="setrow-lead">{lead}</div>}
       {/* The label always exists — Settings search and deep links resolve
           against it, and a screen reader still needs it to say which setting
           the control belongs to. When the section heading is the same phrase,
@@ -450,6 +455,66 @@ export function SettingRow({
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * One field of a form that stands on a page, drawn as the setting rows it stands
+ * among: its name, what to write in it, and the field where a row's control is.
+ * The fields of one form are the rows of a `<form className="setgroup">`, which
+ * a {@link SettingsFormFoot} ends. A form of one field is a
+ * {@link SettingsAddField}, and one that opens in a dialog a `SettingsFormDialog`.
+ */
+export function SettingField(props: {
+  readonly label: ReactNode;
+  /** The field the label names. */
+  readonly htmlFor?: string;
+  /** The label's own id, for a choice of several buttons that is named by it. */
+  readonly labelId?: string;
+  readonly hint?: ReactNode;
+  readonly hintId?: string;
+  /** Says the hint aloud when it changes: a refused value, an answer. */
+  readonly hintRole?: "alert" | "status";
+  readonly children: ReactNode;
+}) {
+  const said = props.hint !== undefined && props.hint !== null;
+  return (
+    <div className="setrow" data-field="true">
+      {props.htmlFor === undefined ? (
+        <span className="setrow-label" id={props.labelId}>
+          {props.label}
+        </span>
+      ) : (
+        <label className="setrow-label" htmlFor={props.htmlFor} id={props.labelId}>
+          {props.label}
+        </label>
+      )}
+      {/* ui-boundary-exception: inline-field-error */}
+      <p
+        className="setrow-hint"
+        data-holds={said ? "something" : "nothing"}
+        id={props.hintId}
+        role={said ? props.hintRole : undefined}
+      >
+        {props.hint}
+      </p>
+      <div className="setrow-control">{props.children}</div>
+    </div>
+  );
+}
+
+/** The last row of a form on a page: what is wrong with what was written, and the button that goes on. */
+export function SettingsFormFoot(props: {
+  readonly problem?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="setform-foot">
+      {props.problem === undefined ? null : (
+        <OctantAlert tone="warning">{props.problem}</OctantAlert>
+      )}
+      {props.children}
     </div>
   );
 }
@@ -585,16 +650,15 @@ export interface SettingsSectionProps {
   readonly id?: string;
   readonly className?: string;
   /**
-   * A destructive section. It sits last on its page and its box holds the
-   * destructive row; the heading keeps its ink, so danger is carried by the
-   * placement and the confirm control, not by a coloured label.
+   * A destructive section. It sits last on its page and its rows look like any
+   * others: the danger is in the confirm control, whose ink stays red at rest
+   * here, and not in a coloured label or a frame round the row.
    */
   readonly tone?: "danger";
   /**
    * Draws the section's group as a box. A section is a heading, a hairline and
-   * its rows on the page's ground; a box is for what is an object of its own: a
-   * live preview, the Thread rows editor, a set-up card. A `danger` section is
-   * always boxed.
+   * its rows on the page's ground; a box is for what is an object of its own, a
+   * set-up card.
    */
   readonly boxed?: boolean;
   /** Ghost actions that act on the whole section, on the label's own line. */
@@ -642,7 +706,7 @@ export function SettingsSection({
   id,
   className,
   tone,
-  boxed = tone === "danger",
+  boxed = false,
   actions,
   badge,
   mark,

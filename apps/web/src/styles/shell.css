@@ -123,7 +123,6 @@
   --octant-veil-surface: var(--octant-workspace-translucent);
   --octant-card: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
   --card: var(--octant-card);
-  --octant-outline-rest: var(--octant-card);
 }
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"] {
@@ -157,7 +156,6 @@ html[data-octant-desktop-window="true"]:not(
     transparent
   );
   --card: var(--octant-card);
-  --octant-outline-rest: var(--octant-card);
 }
 
 /* Glass: over a bright desktop the quiet inks fall under 4.5:1, so under Glass
@@ -235,7 +233,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-reading-surface-keep: 100%;
   --octant-card: inherit;
   --card: inherit;
-  --octant-outline-rest: initial;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -258,7 +255,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-reading-surface-keep: 100%;
     --octant-card: inherit;
     --card: inherit;
-    --octant-outline-rest: initial;
   }
 }
 
@@ -865,10 +861,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   white-space: nowrap;
 }
 
-/* An outline button rests clear on the list's ground, as on a float: the
-   page's ground drew it as a black slab on the dark sidebar. */
 .sidebar__primary {
-  --octant-outline-rest: transparent;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -1962,6 +1955,13 @@ html[data-octant-density="compact"]
   content: "·";
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
+}
+
+/* A computer after the state keeps its glyph whole: the dot's room comes on top
+   of the glyph's, or a full line cut the glyph in half. */
+.sidebar-navigation__thread-state[data-leads="true"]
+  + .sidebar-navigation__thread-environment:not([data-display="name-only"]) {
+  min-width: calc(16px + var(--oct-space-3));
 }
 
 /* The labelled state's mark and word; the time after them stays a time. */

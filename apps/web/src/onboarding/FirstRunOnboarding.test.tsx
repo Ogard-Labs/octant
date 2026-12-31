@@ -893,7 +893,7 @@ describe("FirstRunOnboarding", () => {
     );
     expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(railStep("First thread")).toHaveAttribute("aria-current", "page");

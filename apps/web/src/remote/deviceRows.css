@@ -21,11 +21,11 @@ html[data-octant-increased-contrast="true"] .device-rows {
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h);
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2) var(--oct-space-6);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-space-4);
+  padding: var(--oct-settings-row-pad) var(--oct-space-4);
 }
 
 .device-row + .device-row::before {
@@ -168,8 +168,8 @@ html[data-octant-increased-contrast="true"] .device-rows {
 /* A setting that rides with the devices (Pause remote access) takes the same
    card and inset, in and out of the Settings window. */
 .device-rows > .setrow {
-  min-height: var(--oct-settings-section-row-h, 52px);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-space-4);
+  min-height: var(--oct-settings-section-row-h);
+  padding: var(--oct-settings-row-pad) var(--oct-space-4);
   border-top: 0;
 }
 

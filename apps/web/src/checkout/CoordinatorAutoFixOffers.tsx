@@ -236,7 +236,7 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
                         onKeyDown={preventPermissionEnter}
                         size="sm"
                         type="button"
-                        variant={open.length === 1 ? "outline" : "ghost"}
+                        variant={open.length === 1 ? "secondary" : "ghost"}
                       >
                         Start Auto-fix
                       </OctantButton>
@@ -274,7 +274,7 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
                 onKeyDown={preventPermissionEnter}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Start Auto-fix for all {open.length}
               </OctantButton>

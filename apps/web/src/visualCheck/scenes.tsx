@@ -665,10 +665,10 @@ const COMPOSER_MESSAGES: ReadonlyArray<ComposerNoticeItem> = [
     text: "The last command tried to write to ~/Library/Caches, outside this thread's folder.",
     more: (
       <>
-        <OctantButton onClick={noop} size="sm" type="button" variant="outline">
+        <OctantButton onClick={noop} size="sm" type="button" variant="secondary">
           Allow for this session
         </OctantButton>
-        <OctantButton onClick={noop} size="sm" type="button" variant="outline">
+        <OctantButton onClick={noop} size="sm" type="button" variant="secondary">
           Keep blocked
         </OctantButton>
       </>

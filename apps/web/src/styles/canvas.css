@@ -6205,9 +6205,9 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The outline button's own rest fill, so the shared recipe keeps the paint. */
+/* The ordinary button's own fill, so the shared recipe keeps the paint. */
 .canvas-suggestion-review__chosen {
-  --octant-outline-rest: var(--canvas-suggestion-answer-tint);
+  --secondary: var(--canvas-suggestion-answer-tint);
 }
 
 .canvas-suggestion-review__actions {

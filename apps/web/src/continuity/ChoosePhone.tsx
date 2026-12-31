@@ -249,7 +249,7 @@ export default function ChoosePhone({
             {stage === "expired" ? "Offer again" : "Try again"}
           </OctantButton>
         ) : null}
-        <OctantButton variant="outline" onClick={onClose}>
+        <OctantButton variant="secondary" onClick={onClose}>
           Close
         </OctantButton>
       </OctantDialogFooter>

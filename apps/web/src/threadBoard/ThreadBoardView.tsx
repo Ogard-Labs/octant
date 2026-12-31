@@ -103,7 +103,7 @@ export function BoardViewMenu(props: { readonly choices: ReadonlyArray<BoardView
         }
         triggerClassName="code-board__view-toggle"
         triggerLabel="View"
-        triggerVariant="outline"
+        triggerVariant="secondary"
       >
         {props.choices.map((choice) => (
           <div className="code-board__view-row" key={choice.label}>
@@ -172,11 +172,10 @@ export function BoardFiltersToggle(props: {
       aria-controls={props.bar.open ? props.bar.id : undefined}
       aria-expanded={props.bar.open}
       aria-label={props.activeCount === 0 ? "Filter" : `Filter, ${props.activeCount} active`}
-      className="code-board__filters-toggle"
       onClick={() => props.bar.setOpen(!props.bar.open)}
       ref={props.bar.toggleRef}
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       <Filter aria-hidden="true" size={16} />
       <span>Filter</span>
@@ -562,7 +561,7 @@ export function ThreadBoardBody<
         title: props.copy.emptyFilteredTitle,
         detail: props.activeFilterSummary,
         action: (
-          <OctantButton onClick={props.onClearFilters} size="sm" type="button" variant="outline">
+          <OctantButton onClick={props.onClearFilters} size="sm" type="button" variant="secondary">
             Clear filters
           </OctantButton>
         ),
@@ -573,7 +572,7 @@ export function ThreadBoardBody<
           title: props.copy.emptyTitle,
           detail: props.copy.emptyDetail,
           action: (
-            <OctantButton onClick={props.onStartThread} type="button" variant="outline">
+            <OctantButton onClick={props.onStartThread} type="button" variant="secondary">
               New thread
             </OctantButton>
           ),

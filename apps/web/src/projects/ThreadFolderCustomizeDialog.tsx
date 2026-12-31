@@ -195,7 +195,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
         </div>
 
         <OctantDialogFooter>
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton disabled={trimmedName.length === 0} type="submit" variant="solid">

@@ -325,7 +325,7 @@ export function DecisionForm(props: DecisionFormProps) {
             {eligible.length > 0 ? (
               <OctantButton
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => void acceptRecommendations()}
               >

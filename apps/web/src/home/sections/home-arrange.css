@@ -130,8 +130,6 @@
   padding: var(--oct-space-3);
   border-radius: var(--oct-radius-md);
   background: var(--oct-fill-4);
-  /* Add is a step above the card it lies on, not the sheet's own control fill. */
-  --secondary: var(--oct-fill-2);
 }
 
 .home-preview {

@@ -777,7 +777,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   gap: var(--oct-space-5);
 }
 
-/* The tile is the outline recipe, sized into a square-ish key; its mark
+/* The tile is the ordinary button, sized into a square-ish key; its mark
    is quiet until the tile is pointed at or open. */
 .zen-add__tiles > .zen-add__tile {
   display: grid;

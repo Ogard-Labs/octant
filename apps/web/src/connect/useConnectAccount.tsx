@@ -812,7 +812,7 @@ export function useConnectAccount(props: {
                 disabled={connect.busy}
                 onClick={() => hold({ question: undefined })}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Cancel
               </OctantButton>

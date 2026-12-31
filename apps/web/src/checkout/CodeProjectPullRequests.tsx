@@ -1040,7 +1040,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 ? {}
                 : {
                     action: (
-                      <OctantButton onClick={props.onAddProject} type="button" variant="outline">
+                      <OctantButton onClick={props.onAddProject} type="button" variant="secondary">
                         Add Project
                       </OctantButton>
                     ),
@@ -1060,11 +1060,16 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             // stands in its Project's thread.
             action={
               dock || props.onOpenProjects === undefined ? (
-                <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
+                <OctantButton
+                  disabled={busy}
+                  onClick={refreshList}
+                  type="button"
+                  variant="secondary"
+                >
                   Check again
                 </OctantButton>
               ) : (
-                <OctantButton onClick={props.onOpenProjects} type="button" variant="outline">
+                <OctantButton onClick={props.onOpenProjects} type="button" variant="secondary">
                   Open Projects
                 </OctantButton>
               )
@@ -1091,7 +1096,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             <OctantEmpty
               layout="line"
               action={
-                <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
+                <OctantButton
+                  disabled={busy}
+                  onClick={refreshList}
+                  type="button"
+                  variant="secondary"
+                >
                   {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
                 </OctantButton>
               }
@@ -1174,7 +1184,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   }}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Clear filters
                 </OctantButton>
@@ -1428,7 +1438,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     !firstLoad &&
     watchAction &&
     babysitRows.filter((row) => row.linkedThreads.length > 0).length > 1 ? (
-      <OctantButton onClick={() => setBulkRows(babysitRows)} type="button" variant="outline">
+      <OctantButton onClick={() => setBulkRows(babysitRows)} type="button" variant="secondary">
         Babysit pull requests
       </OctantButton>
     ) : null;
@@ -2354,7 +2364,7 @@ function PullRequestSignIn(props: {
           onClick={props.onRetry}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.busy ? "Retrying…" : "Retry"}
         </OctantButton>
