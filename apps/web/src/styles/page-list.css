@@ -186,6 +186,13 @@
   font-weight: var(--oct-weight-regular);
 }
 
+/* A second line that is one line, whatever it says. */
+.page-row__title > .page-row__line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A row of two lines keeps the room above and under them. */
 .page-row__open:has(> .page-row__title > .oct-meta) {
   padding-block: var(--oct-list-row-pad, var(--oct-space-2));
@@ -288,23 +295,57 @@
   }
 }
 
+/* A narrow row is two lines: its name over its facts, with its age and then
+   where it belongs at its end. */
 @container page-list (width < 560px) {
   .page-row__open {
-    flex-wrap: wrap;
-    gap: 0 var(--oct-space-3);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 2px 0;
     padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   }
 
-  .page-row__title {
-    flex-basis: 100%;
+  .page-row__open > .status-mark {
+    grid-row: 1 / span 2;
+    margin-inline-end: var(--oct-space-2);
   }
 
-  .page-row__meta {
+  .page-row__title {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .page-row__name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .page-row__meta,
+  .page-row__age {
     width: auto;
-    max-width: 100%;
+    max-width: 8rem;
+    min-width: 0;
+    grid-column: 3;
+    justify-self: end;
+    margin-inline-start: var(--oct-space-3);
   }
 
   .page-row__age {
-    min-width: 0;
+    order: -1;
+  }
+
+  /* One of the two has room there, and a state is what a row is read for. */
+  .page-row__meta--project:has(+ .page-row__meta--state) {
+    display: none;
+  }
+
+  .page-list
+    > li:is(:hover, :focus-within, [data-selected="true"], :has([aria-busy="true"]))
+    .page-row:has(> :is(.settle-thread, .page-row__actions--quiet))
+    .page-row__meta {
+    opacity: 0;
   }
 }

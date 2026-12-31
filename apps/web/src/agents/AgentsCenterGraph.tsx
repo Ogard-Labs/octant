@@ -139,11 +139,12 @@ function GraphCard(props: {
             : ` · ${box.summary.normalizedReasoning}`}
           {" · "}
           {agentRunRouteLabel(box.summary, modelNameIn(providers))}
+          {" · "}
+          {recency}
         </span>
         {usageLine === undefined ? null : (
           <span className="agents-center-graph__usage">{usageLine}</span>
         )}
-        <span className="agents-center-graph__meta">{recency}</span>
       </OctantButton>
     </div>
   );

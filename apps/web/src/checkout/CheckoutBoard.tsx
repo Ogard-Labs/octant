@@ -61,7 +61,6 @@ import {
   useBoardRefresh,
   useEmptyLanesFoot,
   cardViewExtras,
-  EMPTY_BOARD_DETAIL,
   ThreadBoardBody,
 } from "../threadBoard/ThreadBoardView";
 import {
@@ -604,7 +603,7 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
           eyebrow: "Thread board",
           emptyTitle: partial ? "No threads to show" : "No open threads",
           emptyFilteredTitle: "No threads match these filters",
-          emptyDetail: partial ? "Some results are unavailable." : EMPTY_BOARD_DETAIL,
+          ...(partial ? { emptyDetail: "Some results are unavailable." } : {}),
         }}
         groupCards={(cards) =>
           needsYouColumnOldestFirst(

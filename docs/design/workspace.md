@@ -3207,9 +3207,11 @@ and the host has used it.
 
 **Agents.** The page has Active work, Runs and Graph, reachable at every width,
 and opens on [Active work](#active-work). Runs and Graph have search, one Filter
-menu and Save as artifact, and say that they cover the threads open in this
-window. Runs are grouped as Working, Waiting and Ended. Pressing a run's row
-opens its detail, and **Open thread** opens its thread. The detail says the
+menu and Save as artifact, and say at the page's foot that they cover the
+threads open in this window. Runs are grouped as Working, Waiting and Ended. Pressing a run's row
+opens its detail, a pane beside the list parted from it by one line, and **Open
+thread** opens its thread. What agents said to each other stands under the
+runs. The detail says the
 run's state and why it waits or stopped, and holds its actions, a note to a
 running agent, and its facts. Escape closes it and puts focus back on the run,
 also after a click on its words or on the page around it, unless a note is being
@@ -3454,8 +3456,10 @@ When the person selects computers, it reads, lists and names only those
 
 - **Rows** are grouped by the [Board](workspace-presentation.md#board)'s own
   states in its order, Needs you, Working, Finished, Waiting and Paused, newest
-  first, with the same derivation, marks and counts. A row adds only what its
-  group leaves out: what it asks, that it was cut off, that it is catching up,
+  first, with the same derivation, marks and counts. A row leads with its
+  state's mark, and its heading has the name and the count alone. In a narrow
+  window a row is two lines: its name over its facts, its age over its Project.
+  A row adds only what its group leaves out: what it asks, that it was cut off, that it is catching up,
   that it waits for its agents. A finished thread the Inbox lists because its
   reply asked something is under Needs you here too, with what it asks. A row is
   a thread, a coordinator, a subagent under the thread it works for, or a thread
@@ -3802,8 +3806,7 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty Board says that there are no open threads and that it lists a thread
-until it is settled, while text conversations stay in the sidebar. A ready,
+An empty Board says that there are no open threads. A ready,
 unfiltered Board offers **New thread** when the window can open the usual draft.
 It sends nothing. A filtered Board offers **Clear filters** instead. Clearing
 the filters returns focus to **Search threads**. **Filter** opens with focus on

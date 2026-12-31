@@ -580,9 +580,7 @@ export function InboxView(props: InboxViewProps) {
               <div className="surface-page-empty">
                 <OctantEmpty
                   layout="line"
-                  {...(filter === "all"
-                    ? { title: NOTHING_ASKED, detail: activeFilter?.empty ?? "" }
-                    : { title: activeFilter?.empty ?? "" })}
+                  title={activeFilter?.empty ?? ""}
                   {...(filter !== "all"
                     ? {
                         action: (

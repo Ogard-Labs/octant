@@ -30,10 +30,6 @@ import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
 import { ThreadGroupHeading } from "./ThreadGroupHeading";
 import { threadBoardFilterKeeps, type ThreadBoardGrouping } from "./threadBoardGrouping";
 
-/** What an empty board shows once there is something, beside a sidebar that lists more than it. */
-export const EMPTY_BOARD_DETAIL =
-  "Each one shows here until you settle it, and text conversations stay in the sidebar.";
-
 /** One choice in a board's View: its name and what it can be. */
 export interface BoardViewChoice {
   readonly label: string;
@@ -468,7 +464,8 @@ export interface ThreadBoardBodyProps<
     readonly eyebrow: string;
     readonly emptyTitle: string;
     readonly emptyFilteredTitle: string;
-    readonly emptyDetail: string;
+    /** Why an empty board may not be the whole answer. */
+    readonly emptyDetail?: string;
   };
   readonly activeFilterSummary: string | undefined;
   readonly onStartThread?: (() => void) | undefined;
@@ -586,10 +583,13 @@ export function ThreadBoardBody<
       ? held.columns
       : held.columns.filter((column) => column.cards.length > 0);
   const filtered = props.activeFilterSummary !== undefined;
+  const partialEmpty = {
+    title: props.copy.emptyTitle,
+    ...(props.copy.emptyDetail === undefined ? {} : { detail: props.copy.emptyDetail }),
+  };
   const emptyProps = filtered
     ? {
         title: props.copy.emptyFilteredTitle,
-        detail: props.activeFilterSummary,
         action: (
           <OctantButton onClick={props.onClearFilters} size="sm" type="button" variant="secondary">
             Clear filters
@@ -597,10 +597,9 @@ export function ThreadBoardBody<
         ),
       }
     : props.onStartThread === undefined
-      ? { title: props.copy.emptyTitle, detail: props.copy.emptyDetail }
+      ? partialEmpty
       : {
-          title: props.copy.emptyTitle,
-          detail: props.copy.emptyDetail,
+          ...partialEmpty,
           action: (
             <OctantButton onClick={props.onStartThread} type="button" variant="secondary">
               New thread

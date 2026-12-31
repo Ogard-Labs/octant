@@ -1,11 +1,8 @@
 /* Active work. The overview is a page's list (page-list.css); what follows is
    the digest's row, for a surface with room for a glance. */
 
-.page-row__title > .active-work__ask {
-  overflow: hidden;
+.active-work__ask {
   color: var(--oct-fg-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .active-work__notes {

@@ -151,18 +151,18 @@ export type InboxFilter = "all" | "urgent" | "decide" | "stuck" | "finished";
 export const INBOX_FILTERS: ReadonlyArray<{
   readonly id: InboxFilter;
   readonly label: string;
-  /** The line shown when the filter matches nothing. */
+  /** The page's line when the choice holds nothing. */
   readonly empty: string;
 }> = [
   {
     id: "all",
     label: "All",
-    empty: "Threads that need an answer or an approval show here.",
+    empty: "Nothing needs you",
   },
-  { id: "urgent", label: "Urgent", empty: "Nothing urgent." },
-  { id: "decide", label: "Decide", empty: "No decisions waiting." },
-  { id: "stuck", label: "Stuck", empty: "Nothing stuck." },
-  { id: "finished", label: "Finished", empty: "No finished threads." },
+  { id: "urgent", label: "Urgent", empty: "Nothing urgent" },
+  { id: "decide", label: "Decide", empty: "No decisions waiting" },
+  { id: "stuck", label: "Stuck", empty: "Nothing stuck" },
+  { id: "finished", label: "Finished", empty: "No finished threads" },
 ];
 
 /**

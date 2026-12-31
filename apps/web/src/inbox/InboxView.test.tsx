@@ -752,9 +752,7 @@ describe("InboxView", () => {
     const onStartThread = vi.fn();
     render(<InboxView attentionItems={[]} onStartThread={onStartThread} onOpenThread={vi.fn()} />);
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Threads that need an answer or an approval show here.",
-    );
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing needs you");
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalledOnce();
   });
@@ -1045,7 +1043,6 @@ describe("InboxView page", () => {
     // No heading stands over nothing.
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.getAllByText("Nothing needs you")).toHaveLength(1);
-    expect(screen.getByText("Threads that need an answer or an approval show here.")).toBeVisible();
     expect(document.querySelector(".surface-header__detail")).toBeNull();
   });
 

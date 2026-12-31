@@ -109,7 +109,6 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
       ) : (
         <div className="surface-page-empty">
           <OctantEmpty
-            detail="Threads that are working, need you or have finished show here."
             icon={<Bot size={24} />}
             layout="line"
             title={
@@ -163,10 +162,6 @@ function ActiveWorkSection(props: {
       ariaLabel={`${label} (${String(props.rows.length)})`}
       count={props.rows.length}
       label={label}
-      mark={{
-        state: WORK_GROUP_PRESENTATION[props.group],
-        still: !props.rows.some(({ row }) => row.board.reason === "executing"),
-      }}
       note={threadBoardGroupNote(props.group)}
     >
       <ul className="page-list">
@@ -229,9 +224,7 @@ function ActiveWorkSection(props: {
 
 /**
  * One row of active work, as the overview and Navigator's digest both show it.
- * Under a group's heading the heading says the state, so the row leads with its
- * Project's mark; a list with no headings leads with the state's mark. Only
- * work on another computer names its computer: naming this one on every row
+ * Each leads with its state's mark, as the Inbox's rows do. Only work on another computer names its computer: naming this one on every row
  * made it look like one more place to go.
  */
 export function ActiveWorkRowItem(props: {
@@ -241,8 +234,8 @@ export function ActiveWorkRowItem(props: {
   readonly onOpen?: (() => void) | undefined;
   /** When the row's work last moved; the host's time when absent. */
   readonly at?: string;
-  /** Draws the group's mark on the row, for a list with no group headings. */
-  readonly marked?: boolean;
+  /** The digest's own row, for a surface with room for a glance. */
+  readonly glance?: boolean;
   /** What the thread asks, in its own words, where this window has read them. */
   readonly asks?: string | undefined;
   /** How many agents the row stands for; one when absent. */
@@ -285,7 +278,7 @@ export function ActiveWorkRowItem(props: {
   const project = row.projectName === undefined ? [] : [row.projectName];
   const age = (
     <time
-      className={props.marked === true ? undefined : "page-row__age"}
+      className={props.glance === true ? undefined : "page-row__age"}
       dateTime={at}
       title={absoluteTimeFormatter.format(new Date(at))}
     >
@@ -294,13 +287,16 @@ export function ActiveWorkRowItem(props: {
   );
   const reason =
     props.asks ?? threadBoardReasonBesideGroup(row.board.reason, row.board.waitingForAgents);
-  if (props.marked !== true) return listRow();
+  const mark = (
+    <StatusMark
+      state={WORK_GROUP_PRESENTATION[threadBoardGroup(row.board)]}
+      still={row.board.reason !== "executing"}
+    />
+  );
+  if (props.glance !== true) return listRow();
   const body = (
     <>
-      <StatusMark
-        state={WORK_GROUP_PRESENTATION[threadBoardGroup(row.board)]}
-        still={row.board.reason !== "executing"}
-      />
+      {mark}
       <span className="active-work__title">{title}</span>
       {reason === undefined ? null : (
         <span className="active-work__reason oct-meta" title={reason}>
@@ -338,22 +334,28 @@ export function ActiveWorkRowItem(props: {
   );
 
   /**
-   * The overview's row: the page list's own, with the place and branch under
-   * the title. What the thread asks stands there first, on the title's own
-   * edge: beside the title it took the room of the title.
+   * The overview's row: the page list's own, its second line what the thread
+   * asks and then where it is.
    */
   function listRow() {
     const facts = [...place, ...details];
     const words = (
       <>
+        {mark}
         <span className="page-row__title">
-          {title}
-          {reason === undefined ? null : (
-            <span className="active-work__ask oct-meta" title={reason}>
-              {reason}
+          <span className="page-row__name" title={title}>
+            {title}
+          </span>
+          {reason === undefined && facts.length === 0 ? null : (
+            <span
+              className="page-row__line oct-meta"
+              title={[reason, ...facts].filter((fact) => fact !== undefined).join(" · ")}
+            >
+              {reason === undefined ? null : <span className="active-work__ask">{reason}</span>}
+              {reason === undefined || facts.length === 0 ? null : " · "}
+              {facts.length === 0 ? null : <span>{facts.join(" · ")}</span>}
             </span>
           )}
-          {facts.length === 0 ? null : <span className="oct-meta">{facts.join(" · ")}</span>}
         </span>
         {row.projectName === undefined ? null : (
           <span className="page-row__meta page-row__meta--project">

@@ -1,7 +1,6 @@
 import "../styles/board.css";
 import "./active-work.css";
 import { threadBoardGroup, type ThreadBoardGroup } from "@octant/domain/thread-board-policy";
-import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useContext } from "react";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
 import { PageSection } from "../surface/PageSection";
@@ -93,7 +92,7 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
                 asks={props.inbox === undefined ? undefined : activeWorkAsk(props.inbox, host, row)}
                 at={at}
                 host={host}
-                marked
+                glance
                 now={now}
                 row={row}
                 {...(props.canOpen(host, row) ? { onOpen: () => props.onOpen(host, row) } : {})}
@@ -129,7 +128,6 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
       <section aria-label="Active work" className="active-work-digest active-work-digest--whole">
         {parts.length > 0 || asking ? null : (
           <OctantEmpty
-            detail="Threads that are working, need you or have finished show here."
             icon={<Bot size={24} />}
             layout="line"
             title="Nothing is running and nothing waits for you"
@@ -142,10 +140,6 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
             count={rows.length}
             key={group}
             label={threadBoardGroupLabel(group)}
-            mark={{
-              state: WORK_GROUP_PRESENTATION[group],
-              still: !rows.some(({ row }) => row.board.reason === "executing"),
-            }}
             note={threadBoardGroupNote(group)}
           >
             <ul className="page-list">
