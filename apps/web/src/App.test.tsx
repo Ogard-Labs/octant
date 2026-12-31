@@ -3434,9 +3434,9 @@ describe("App", () => {
 
     await user.click(await screen.findByRole("button", { name: /^Inbox/ }));
 
-    expect(
-      await screen.findByText("Threads that need an answer or an approval show here."),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(document.querySelector(".surface-page-empty")).toHaveTextContent(/^Nothing needs you/),
+    );
     // Opening one used to hide the workspace and render no page in its place.
     expect(screen.queryByRole("button", { name: "Open the Board" })).toBeNull();
   });
