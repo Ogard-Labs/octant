@@ -98,7 +98,7 @@ Where everyday work starts from. Each file that owns a screen marks its own.
 
 ## Voice and words
 
-The same words, face and hierarchy travel to every surface. Sentence case everywhere. Product nouns keep their capital: Project, Chat, Work, Code, Environment, Agents, Automations. A note or a row's description is one sentence, and an empty state's title has no closing period. Numbers use English separators ("1,024", "4.1k"). A date that spells a weekday or a month is in English, with the day, month and clock in the order the computer's own region uses. A clock time follows the person's 12 or 24-hour setting.
+The same words, face and hierarchy travel to every surface. Sentence case everywhere. Product nouns keep their capital: Project, Chat, Work, Code, Environment, Agents, Automations. A note or a row's description is one sentence, and an empty state's title has no closing period. Numbers use English separators ("1,024", "4.1k"). A date that spells a weekday or a month is in English, with the day, month and clock in the order the computer's own region uses.
 
 **One name for one thing** (maintainer decisions, 2026-12-28 and 2026-12-29).
 
@@ -235,6 +235,7 @@ The platform's own face for the interface, and Geist Mono for code, paths and id
 - Text is smoothed on a dense display and left to the system on a standard one, where smoothing breaks its strokes (maintainer decision, 2026-12-26).
 - A title is never the size and weight of the text it heads. Figures that change or stand in a column are tabular. Nothing essential is under 12px at the default size.
 - A feature reads a type token and never computes a size.
+- A clock time is written through `theme/timestampFormat.ts`, which follows the person's 12 or 24-hour setting.
 
 **Window manners.** Chrome text does not select, controls keep the arrow and only a link shows the hand, nothing in chrome underlines when pointed at, and icons do not drag. What is read can still be selected and copied. A desktop window that is not in front steps its toolbar and its accent back at once and moves nothing. The desktop host says which window is in front, since a page loses its focus to a Browser page in the same window, and a browser tab is never stepped back.
 

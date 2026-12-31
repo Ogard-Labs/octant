@@ -222,6 +222,9 @@ and `--oct-menu-row-two-h` 52px. A button keeps the size it is drawn at and gets
 a clear area 44px high around it. Icon tools side by side share the room between
 them, so each stays narrower than 44px and never answers for its neighbour.
 
+**Marks over an artwork** (`--oct-artwork-mark` and `-on`). What marks a part of a design, a picture or
+a preview is one blue on every theme, since the ink accent was lost on the artwork's own ink.
+
 **Radius** ([Radii](../../DESIGN.md#radii)). `--oct-radius-sm` (6px) is a control,
 a row or a chip. `--oct-radius-md` (8px) is a container: a group, a well, a
 message. `--oct-radius-lg` (12px) is what floats, and a card.
