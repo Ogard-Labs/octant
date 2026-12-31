@@ -553,7 +553,8 @@ listed with it and is not taken to be working on it: while every record of the
 pull request in its journal is a read and the pull request is not on its
 branch, the second-model reviewer neither runs for that thread nor hands
 findings back to it, and failing checks open no follow-up on it. Its first
-write to the pull request ends that. What a person starts by hand (Auto-fix, a
+write to the pull request ends that. A pull request a person linked by hand
+counts as one the thread only read. What a person starts by hand (Auto-fix, a
 watch, a guide) may still name such a thread. The Claude and
 Codex adapters report them, and an adapter that cannot see a call's command and
 result reports none.
@@ -1525,8 +1526,8 @@ technology.
 
 **Add…** at the end holds what a person can give
 the thread: New automation, Follow up later, Wait for another thread,
-Set a goal… (Work, while it has none) and Link an issue… (Code). What it opens
-comes into view and takes the keyboard.
+Set a goal… (Work, while it has none), and Link an issue… and Link a pull request… (Code).
+What it opens comes into view and takes the keyboard.
 
 **A thread on a server.** This computer reads nothing of such a checkout or folder, so Environment
 claims nothing about them. Its first row names the server, with **Copy path** for the folder there.
@@ -1697,15 +1698,16 @@ opens that pull request as a tab of the thread's pane, named by its number
 **Unlink from thread**, which journals the
 person's unlink on the thread: the thread stops listing the pull request and
 stops being one of its linked threads (for babysitting and line notes too)
-until the thread touches it again, whatever the branch or an earlier
+until the thread touches it again or a person links it, whatever the branch or an earlier
 operation said, and across a repository rename. The thread keeps its newest 50
 unlinks; an older one lapses. The page says when the unlink is done or why it
 was refused. Only a person may unlink (maintainer decision,
 2026-11-24), at a window on this computer or on a device they paired at Full; a
 routine, an agent grant, a device paired at a narrower level and an unproved device are refused
 (maintainer decision, 2026-11-25). A menu beside the row, shown on hover and keyboard focus and
-always on touch, offers Open on
-GitHub and Copy link. The list is the host's cached reading: opening the card
+always on touch, holds what a pull request's menu holds everywhere, and ends with **Unlink from
+thread**; a refusal is said in the window's notices.
+The list is the host's cached reading: opening the card
 reaches no forge, and the link is built from the repository and number, never
 taken as text. The host sends at most 50 and a count of the rest, which the
 list says as "N more not shown". With no linked requests nothing is drawn.
@@ -1717,6 +1719,18 @@ whose Merge asks for the method before it acts. A pull request already in the
 merge queue or set to merge on its own offers no Merge, and a merged or closed
 one offers no step (maintainer decision, 2026-11-24).
 The Project's own open pull requests are under **More Git actions**.
+
+A person can also link a pull request by hand (maintainer request, 2026-12-31), in every kind of
+Code thread and under the same rule for who may. **Link a pull request…** under Add… opens the
+thread's pull requests, each with Unlink, and one field that searches the open ones the host already
+holds for the Project, by title, number, author or branch. The field also takes an address on the
+Project's GitHub host, `owner/repo#12`, or `#12` in the thread's own repository. One the host does
+not hold is read once, because the person asked for it, so it is listed with its title and state.
+When that read fails the dialog says so and still offers to link it by its number. A pull
+request outside the Project's repository is refused with the repository that is read, since it could
+never be listed, and a GitLab merge request is refused as its unlink is. The thread keeps its newest
+50 links. Of a link and an unlink of one pull request the newer holds, across letter case and a
+repository rename. A window that may not link, or whose host is too old to, is not offered it.
 
 **The thread's issues.** After its pull requests come
 the issues the thread is linked to, then every other GitHub and Linear issue its
