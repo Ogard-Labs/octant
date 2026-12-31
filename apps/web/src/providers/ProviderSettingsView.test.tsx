@@ -4269,7 +4269,7 @@ describe("ProviderSettingsView", () => {
     expect(hiddenProps.onHiddenModelsChange).toHaveBeenCalledWith([]);
   });
 
-  it("labels a detected but disabled provider with detected-host enable copy", () => {
+  it("says once that a disabled provider was found on this computer", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
@@ -4287,8 +4287,11 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Detected Codex" });
-    expect(within(card).getByText("Detected on this computer — enable to use")).toBeVisible();
-    expect(within(card).getByText("Found on this computer")).toBeVisible();
+    expect(within(card).getAllByText(/on this computer/i, { selector: ".prov-models, p" })).toEqual(
+      [within(card).getByText("Found on this computer")],
+    );
+    // The list's own empty line stays with the list.
+    expect(screen.queryByText("No provider is switched on yet.")).not.toBeInTheDocument();
   });
 
   it("marks and enables a disabled provider the current scan found", () => {

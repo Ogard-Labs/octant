@@ -1139,7 +1139,9 @@ function LibraryDetail(props: LibraryDetailProps) {
   const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
   const keyErrorId = `${titleId}-key-error`;
   const authority = item.authority;
+  // A server whose one ability is its own description would say it twice.
   const abilities = item.abilities;
+  const summary = abilities.includes(item.summary ?? "") ? undefined : item.summary;
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
   const google =
@@ -1212,9 +1214,7 @@ function LibraryDetail(props: LibraryDetailProps) {
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </header>
-      {item.summary === undefined ? null : (
-        <p className="library-detail__summary">{item.summary}</p>
-      )}
+      {summary === undefined ? null : <p className="library-detail__summary">{summary}</p>}
       {props.options.length === 0 ? null : (
         <section aria-label="Other connection options" className="library-detail__review">
           <h4 className="library-detail__label">Other connection options</h4>

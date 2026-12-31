@@ -1272,7 +1272,6 @@ export function RemoteAccess({
                   <OctantButton
                     aria-label={`Deny ${requestNameOf(request)}`}
                     onClick={onFirstPress(() => void decide(request, "deny"))}
-                    size="sm"
                     type="button"
                     variant="secondary"
                   >
@@ -1281,7 +1280,6 @@ export function RemoteAccess({
                   <OctantButton
                     aria-label={`Approve ${requestNameOf(request)}`}
                     onClick={onFirstPress(() => void decide(request, "approve"))}
-                    size="sm"
                     type="button"
                     variant="default"
                   >

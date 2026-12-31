@@ -637,12 +637,16 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           // Each group's list is a direct child of its section so it takes the
           // Settings grouped-row surface, the same as every other row list.
           <>
+            {/* One provider's page is about that provider: that no other is on yet
+                belongs to the list. */}
             {groups.configured.length === 0 ? (
-              <SettingsEmptyRow
-                {...(props.addAction === undefined ? {} : { action: props.addAction })}
-              >
-                No provider is switched on yet.
-              </SettingsEmptyRow>
+              detailInstance !== undefined ? null : (
+                <SettingsEmptyRow
+                  {...(props.addAction === undefined ? {} : { action: props.addAction })}
+                >
+                  No provider is switched on yet.
+                </SettingsEmptyRow>
+              )
             ) : (
               <div className="provlist setgroup">
                 {groups.configured.map(({ instance, index }) => renderProviderRow(instance, index))}
@@ -1085,9 +1089,7 @@ function ProviderRow(props: ProviderRowProps) {
     props.observed,
   );
   const hasSetupGuidance =
-    detectedButDisabled ||
-    usesCredential ||
-    (setupGuidance !== null && setupGuidance !== undefined);
+    usesCredential || (setupGuidance !== null && setupGuidance !== undefined);
   const ownCliSignIn = props.instance.enabled && signsInWithOwnCli(props.instance);
   // A standalone logout can target the computer's personal login.
   const isolated = isIsolatedAcpAuthentication(acpInstance?.configuration.authentication);
@@ -1361,9 +1363,6 @@ function ProviderRow(props: ProviderRowProps) {
               aria-label={`Setup for ${name}`}
               className="provider-details__section provider-details__section--connection"
             >
-              {detectedButDisabled ? (
-                <p className="provider-card__guidance">Detected on this computer — enable to use</p>
-              ) : null}
               {!browserClaudeKeySetup ||
               readiness !== "unauthenticated" ||
               providerRefusalGuidance(props.instance, props.observed) !== undefined
@@ -1862,7 +1861,7 @@ function ProviderRow(props: ProviderRowProps) {
                   </div>
                   <span className="provider-model-visibility__count" aria-live="polite">
                     {props.observed.models.length === 0
-                      ? "No models"
+                      ? ""
                       : modelSearch === ""
                         ? `${props.observed.models.length} model${props.observed.models.length === 1 ? "" : "s"} · ${shownModelCount} shown`
                         : visibleModelRows.length === 0

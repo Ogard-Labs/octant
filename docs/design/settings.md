@@ -1095,7 +1095,8 @@ key. This computer's own facts are its state, its address and who can reach it;
 every other address, the certificate and its fingerprint wait behind **Other
 addresses and certificate**. A control's accessible name has the device's name.
 
-A paired browser's Computer settings uses the same rows, followed by New device
+A paired browser's Computer settings uses the same rows, flat on the page with no
+box around them, followed by New device
 and Every device. Signing out the others, pausing and revoking every device each
 say what they do to this browser. **Sign out all other devices** and its
 confirmation say which browser stays paired. When the current session matches an
@@ -1501,7 +1502,8 @@ Provider and skill lists say how many are ready. On Providers & Models a
 provider is one row: its mark (the licensed bundled mark, or a monogram when
 there is none, never an approximation of a brand mark), its name, its state, its
 switch and the way in (`aria-expanded`). A provider a person opens becomes the
-page, with every control and fact. **Providers** (Back), the row's own control,
+page, with every control and fact, and says nothing about the other providers.
+**Providers** (Back), the row's own control,
 or Escape returns to the list and puts focus back on that control. The page
 opens at most one row by itself, in place in the list, the first that needs
 attention (a sign-in, or a binary the scan found for a broken runtime), and none

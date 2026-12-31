@@ -357,6 +357,10 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   gap: var(--oct-space-2);
 }
 
+.library-detail__actions:empty {
+  display: none;
+}
+
 .library-detail__options {
   display: flex;
   flex-wrap: wrap;
