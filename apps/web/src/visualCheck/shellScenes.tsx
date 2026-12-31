@@ -110,6 +110,8 @@ import {
   SHELL_THREAD,
   SHELL_THREAD_ID,
   SHELL_ARCHIVED_THREADS,
+  SHELL_FULL_LIST_GROUPS,
+  SHELL_FULL_LIST_THREADS,
   SHELL_THREAD_GROUPS,
   SHELL_RESTING_THREADS,
   SHELL_THREADS,
@@ -197,9 +199,10 @@ interface ShellWindow {
   /**
    * The other Project lives on a server, so its row names that computer on
    * its third line; with `headings` the Status list is grouped under its
-   * headings, as the Sidebar setting does.
+   * headings, as the Sidebar setting does. `full` is a day's work: groups, a
+   * pin, an ask, six running threads and long shelves.
    */
-  readonly sidebarRows?: "flat" | "headings";
+  readonly sidebarRows?: "flat" | "headings" | "full";
   /** The list stands as Projects, under two saved Project views, or as the person's Groups. */
   readonly arrangement?: "projects" | "folders";
   /** The archived threads are shown too, last at the sidebar's foot. */
@@ -472,6 +475,18 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     dock: "environment",
     projectAction: false,
     sidebarRows: "headings",
+  },
+  {
+    // The list the sidebar opens on, with all it can hold: groups on their
+    // tree lines, a pinned thread and an ask under them, and Working, Snoozed
+    // and Settled at the foot.
+    id: "shell-sidebar-full",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "full",
   },
   {
     // Projects with two saved Project views beside All Projects.
@@ -861,6 +876,12 @@ const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
   agentProposalsEnabled: true,
   onAskAgentToOrganize: noop,
   onTurnOn: noop,
+  onNewGroup: noop,
+};
+
+const FULL_LIST_GROUPS: ThreadGroupsSidebarBinding = {
+  ...SHELL_GROUPS,
+  controller: SHELL_FULL_LIST_GROUPS,
 };
 
 const ARCHIVED_THREADS: ArchivedThreadsSource = {
@@ -875,12 +896,15 @@ function ThreadList(props: {
   readonly reader: boolean;
   readonly headings?: boolean;
   readonly pinned?: boolean;
+  readonly full?: boolean;
   readonly arrangement?: SidebarThreadArrangement | undefined;
 }) {
   const { arrangement = "status" } = props;
   // Groups hold threads of every kind, so there a thread is known by both.
   const openThread =
-    arrangement === "folders" ? `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
+    arrangement === "folders" || props.full === true
+      ? `${THREAD_ROUTE.checkout}:${SHELL_THREAD_ID}`
+      : SHELL_THREAD_ID;
   useStoredList(arrangement, props.archived === true, props.resting === true);
   return (
     <ThreadSnoozeProvider>
@@ -905,7 +929,11 @@ function ThreadList(props: {
             openThreadIds={[openThread]}
             archivedThreads={ARCHIVED_THREADS}
             onOpenArchive={noop}
-            {...(arrangement === "folders" ? { ownGroups: SHELL_GROUPS } : {})}
+            {...(props.full === true
+              ? { ownGroups: FULL_LIST_GROUPS }
+              : arrangement === "folders"
+                ? { ownGroups: SHELL_GROUPS }
+                : {})}
             projects={SHELL_PROJECTS}
             projectViewsEnabled
             projectViewsMode={THREAD_ROUTE.checkout}
@@ -915,16 +943,18 @@ function ThreadList(props: {
             statusHeadings={props.headings === true}
             threadActions={ROW_ACTIONS}
             threads={
-              props.resting === true
-                ? [
-                    ...PINNED_SHELL_THREADS.filter((thread) => !("shelf" in thread)),
-                    ...SHELL_RESTING_THREADS,
-                  ]
-                : arrangement === "folders"
-                  ? GROUPED_SHELL_THREADS
-                  : props.pinned === true
-                    ? PINNED_SHELL_THREADS
-                    : SHELL_THREADS
+              props.full === true
+                ? SHELL_FULL_LIST_THREADS
+                : props.resting === true
+                  ? [
+                      ...PINNED_SHELL_THREADS.filter((thread) => !("shelf" in thread)),
+                      ...SHELL_RESTING_THREADS,
+                    ]
+                  : arrangement === "folders"
+                    ? GROUPED_SHELL_THREADS
+                    : props.pinned === true
+                      ? PINNED_SHELL_THREADS
+                      : SHELL_THREADS
             }
             unfiledLabel="No Project"
           />
@@ -1213,6 +1243,7 @@ function ShellWindowScene(props: {
                     <ThreadList
                       archived={props.window.archivedThreads === true}
                       resting={props.window.restingThreads === true}
+                      full={props.window.sidebarRows === "full"}
                       headings={props.window.sidebarRows === "headings"}
                       pinned={props.window.sidebarRows === "flat"}
                       reader={false}

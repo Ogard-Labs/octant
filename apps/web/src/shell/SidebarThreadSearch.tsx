@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
-import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantListboxInput, useOctantListbox } from "../ui/base/OctantListbox";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Search, X } from "../ui/icons";
 import { IconButton } from "./IconButton";
 import type {
@@ -274,30 +274,25 @@ export function SidebarSearchField(props: {
       role="search"
     >
       <Search aria-hidden="true" className="sidebar-search__icon" size={16} />
-      <OctantListboxInput
-        activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
-        aria-label="Search threads"
-        autoComplete="off"
-        className="sidebar-search__field"
-        controlsId={RESULTS_ID}
-        expanded={searching}
-        onChange={(event) => search.onQueryChange(event.currentTarget.value)}
-        onKeyDown={onKeyDown}
-        // Off the Mac the key hint reads "Ctrl+Shift+K", which ran into "Search
-        // threads" at the sidebar's default width; the field's name stays whole.
-        placeholder="Search"
-        ref={inputRef}
-        spellCheck={false}
-        unstyled
-        value={search.query}
-      />
-      {search.query === "" ? (
-        shortcut === undefined ? null : (
-          <OctantKbd className="sidebar-search__hint" decorative form="bare">
-            {shortcut}
-          </OctantKbd>
-        )
-      ) : (
+      {/* The row says "Search" alone; what it searches and its key wait in the tip. */}
+      <OctantTooltip disabled={searching} label="Search threads" shortcut={shortcut}>
+        <OctantListboxInput
+          activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
+          aria-label="Search threads"
+          autoComplete="off"
+          className="sidebar-search__field"
+          controlsId={RESULTS_ID}
+          expanded={searching}
+          onChange={(event) => search.onQueryChange(event.currentTarget.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Search"
+          ref={inputRef}
+          spellCheck={false}
+          unstyled
+          value={search.query}
+        />
+      </OctantTooltip>
+      {search.query === "" ? null : (
         <IconButton
           className="sidebar-search__clear"
           icon={X}

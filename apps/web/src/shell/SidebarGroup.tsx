@@ -17,6 +17,8 @@ export function SidebarFoldButton(props: {
   readonly folded: boolean;
   readonly onFold: (folded: boolean) => void;
   readonly count: number;
+  /** What else the row says of the group, before its count. */
+  readonly facts?: ReactNode;
   readonly className?: string;
   /** Its spoken name, where its own words do not say enough. */
   readonly label?: string;
@@ -24,6 +26,8 @@ export function SidebarFoldButton(props: {
   readonly children: ReactNode;
 }) {
   const countId = useId();
+  const factsId = useId();
+  const hasFacts = props.facts !== undefined;
   const fold = (button: HTMLElement) => {
     // The rows about to leave must not take the focus with them.
     if (
@@ -39,7 +43,13 @@ export function SidebarFoldButton(props: {
     <OctantButton
       aria-controls={props.controls}
       // A spoken name of its own leaves out the count the row shows.
-      aria-describedby={props.label === undefined || props.count === 0 ? undefined : countId}
+      aria-describedby={
+        props.label === undefined || props.count === 0
+          ? undefined
+          : hasFacts
+            ? `${factsId} ${countId}`
+            : countId
+      }
       aria-expanded={!props.folded}
       aria-label={props.label}
       className={`sidebar-fold ${props.className ?? ""}`}
@@ -55,6 +65,11 @@ export function SidebarFoldButton(props: {
       variant="bare"
     >
       {props.children}
+      {hasFacts ? (
+        <span className="sidebar-fold__facts" id={factsId}>
+          {props.facts}
+        </span>
+      ) : null}
       {props.count === 0 ? null : (
         <span className="sidebar-fold__count" id={countId}>
           {props.count}
@@ -132,6 +147,7 @@ export function SidebarFoldRow(props: {
   readonly folded: boolean;
   readonly onFold: (folded: boolean) => void;
   readonly count: number;
+  readonly facts?: ReactNode;
   readonly name: string;
   readonly title?: string;
   readonly active?: boolean;
@@ -152,6 +168,7 @@ export function SidebarFoldRow(props: {
         folded={props.folded}
         label={`${props.folded ? "Expand" : "Collapse"} ${props.name}`}
         onFold={props.onFold}
+        {...(props.facts === undefined ? {} : { facts: props.facts })}
         {...(props.title === undefined ? {} : { title: props.title })}
       >
         <span className="project-row__name">{props.children}</span>

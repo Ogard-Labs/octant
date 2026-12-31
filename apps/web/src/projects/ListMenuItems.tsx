@@ -26,7 +26,7 @@ export interface ArchivedThreadsChoice {
 }
 
 /** What the items read that the sidebar also holds; handed in, so this module imports none of it. */
-export interface ProjectViewFilterKit {
+export interface ListMenuKit {
   readonly normalizeFilters: (filters: undefined) => ProjectViewFilters;
   readonly statusOrder: ReadonlyArray<SidebarThreadStatus>;
   readonly statusLabel: Readonly<Record<SidebarThreadStatus, string>>;
@@ -62,52 +62,49 @@ const PROJECT_VIEW_ACTIVITY_OPTIONS = [
   { id: "custom", label: "Custom range" },
 ] as const;
 
-/**
- * The Project view filter menu's items, loaded when the menu first opens
- * rather than with the sidebar.
- */
-export function ProjectViewFilterMenuItems(props: {
-  readonly kit: ProjectViewFilterKit;
-  readonly activeCount: number;
-  readonly coordinatorFilter?: CoordinatorFilter | undefined;
-  /** Whether the list shows archived threads too; absent where it cannot read them. */
-  readonly archivedThreads?: ArchivedThreadsChoice | undefined;
+/** What works on the whole list; each is absent where it does not apply. */
+export interface ListCommands {
+  readonly foldAll?: { readonly label: "Collapse all" | "Expand all"; readonly run: () => void };
+  readonly onNewGroup?: () => void;
+  readonly onAddProject?: () => void;
+  readonly onCreateView?: () => void;
+  readonly onAskAgentToOrganize?: () => void;
+}
+
+export interface ListMenuViews {
   readonly environmentOptions: ReadonlyArray<ProjectViewEnvironment>;
   readonly filters: ProjectViewFilters;
   readonly onChange: (filters: ProjectViewFilters) => void;
   readonly onRangeOpen: () => void;
   readonly presentation: ProjectViewSwitcherPresentation;
   readonly onPresentationChange?: (presentation: ProjectViewSwitcherPresentation) => void;
+}
+
+/**
+ * The items of the list's menu, loaded when it first opens rather than with
+ * the sidebar: the arrangement, what the list keeps to, how it looks, and what
+ * works on the whole of it.
+ */
+export function ListMenuItems(props: {
+  readonly kit: ListMenuKit;
+  readonly activeCount: number;
+  readonly commands: ListCommands;
+  readonly coordinatorFilter?: CoordinatorFilter | undefined;
+  /** Whether the list shows archived threads too; absent where it cannot read them. */
+  readonly archivedThreads?: ArchivedThreadsChoice | undefined;
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
-  readonly onCreateView?: () => void;
-  /** Absent where the row beside the menu already offers it. */
-  readonly onAddProject?: () => void;
   readonly onCustomizeRows?: () => void;
+  /** Absent where the list has no Projects to filter by. */
+  readonly views?: ListMenuViews;
 }) {
-  const environmentSelection = props.filters.environmentIds;
+  const { commands, views } = props;
   // Grouping and empty Projects are about Projects; the other views list threads.
   const listsProjects = props.arrangement === undefined || props.arrangement === "projects";
-  const statuses = props.filters.statuses ?? [];
-  const computer = props.environmentOptions.find(({ id }) => id === environmentSelection[0]);
-  function update(change: Partial<ProjectViewFilters>): void {
-    props.onChange({ ...props.filters, ...change });
-  }
-
-  function toggleEnvironment(id: string): void {
-    if (environmentSelection.length === 0) {
-      update({ environmentIds: [id] });
-      return;
-    }
-    const next = environmentSelection.includes(id)
-      ? environmentSelection.filter((candidate) => candidate !== id)
-      : [...environmentSelection, id];
-    update({ environmentIds: next });
-  }
   return (
     <OctantMenuPortal>
       <OctantMenuPositioner align="end" className="outline-none window-no-drag" side="bottom">
-        <OctantMenuPopup aria-label="Project view filters" className="min-w-[14rem]">
+        <OctantMenuPopup aria-label="List options" className="min-w-[14rem]">
           {props.arrangement === undefined || props.onArrangementChange === undefined ? null : (
             <>
               <props.kit.ThreadListViewGroup
@@ -128,102 +125,49 @@ export function ProjectViewFilterMenuItems(props: {
               <OctantMenuSeparator />
             </>
           )}
-          {/* Each row says what it is set to, so the menu is read without
-              opening any of them. */}
-          <OctantMenuGroup aria-label="Filters">
-            <ProjectViewStatusMenu
-              kit={props.kit}
-              onChange={(next) => update({ statuses: next })}
-              statuses={statuses}
-            />
-            {props.environmentOptions.length < 2 && environmentSelection.length === 0 ? null : (
-              <OctantMenuSub>
-                <FilterSubTrigger
-                  label="Computer"
-                  value={
-                    environmentSelection.length === 0
-                      ? "All"
-                      : environmentSelection.length === 1 && computer !== undefined
-                        ? computer.name
-                        : String(environmentSelection.length)
-                  }
-                />
-                <OctantMenuSubPopup>
-                  <OctantMenuCheckboxItem
-                    checked={environmentSelection.length === 0}
-                    onCheckedChange={(checked) => {
-                      if (checked) update({ environmentIds: [] });
-                    }}
-                  >
-                    All computers
-                  </OctantMenuCheckboxItem>
-                  {props.environmentOptions.map((option) => (
-                    <OctantMenuCheckboxItem
-                      checked={environmentSelection.includes(option.id)}
-                      key={option.id}
-                      onCheckedChange={() => toggleEnvironment(option.id)}
-                    >
-                      {option.name}
-                    </OctantMenuCheckboxItem>
-                  ))}
-                </OctantMenuSubPopup>
-              </OctantMenuSub>
-            )}
-            <FilterRadioSubmenu
-              closeOnPick
-              label="Last active"
-              onValueChange={(activity) => {
-                update({ activity });
-                if (activity === "custom") props.onRangeOpen();
-              }}
-              options={PROJECT_VIEW_ACTIVITY_OPTIONS}
-              value={props.filters.activity}
-            />
-            <FilterRadioSubmenu
-              label="Sort by"
-              onValueChange={(sorting) => update({ sorting })}
-              options={PROJECT_VIEW_SORTING_OPTIONS}
-              value={props.filters.sorting}
-            />
-            {listsProjects ? (
-              <FilterRadioSubmenu
-                label="Group by"
-                onValueChange={(grouping) => update({ grouping })}
-                options={PROJECT_VIEW_GROUPING_OPTIONS}
-                value={props.filters.grouping}
-              />
-            ) : null}
-          </OctantMenuGroup>
-          <OctantMenuSeparator />
+          {views === undefined ? null : (
+            <>
+              <ListFilters kit={props.kit} listsProjects={listsProjects} views={views} />
+              <OctantMenuSeparator />
+            </>
+          )}
           {/* How the list looks, set once and seldom changed, waits one level down. */}
-          {!listsProjects &&
-          props.onPresentationChange === undefined &&
-          props.onCustomizeRows === undefined ? null : (
+          {views === undefined ? (
+            props.onCustomizeRows === undefined ? null : (
+              <OctantMenuActionItem onClick={props.onCustomizeRows}>
+                Customize thread rows…
+              </OctantMenuActionItem>
+            )
+          ) : !listsProjects &&
+            views.onPresentationChange === undefined &&
+            props.onCustomizeRows === undefined ? null : (
             <OctantMenuSub>
               <OctantMenuSubTrigger>View options</OctantMenuSubTrigger>
               <OctantMenuSubPopup>
                 {listsProjects ? (
                   <OctantMenuCheckboxItem
-                    checked={props.filters.showEmptyProjects}
-                    onCheckedChange={(checked) => update({ showEmptyProjects: checked })}
+                    checked={views.filters.showEmptyProjects}
+                    onCheckedChange={(checked) =>
+                      views.onChange({ ...views.filters, showEmptyProjects: checked })
+                    }
                   >
                     Show empty Projects
                   </OctantMenuCheckboxItem>
                 ) : null}
-                {props.onPresentationChange === undefined ? null : (
+                {views.onPresentationChange === undefined ? null : (
                   <>
                     {listsProjects ? <OctantMenuSeparator /> : null}
                     <FilterRadioGroup
                       label="Show views as"
-                      onValueChange={props.onPresentationChange}
+                      onValueChange={views.onPresentationChange}
                       options={PROJECT_VIEW_PRESENTATION_OPTIONS}
-                      value={props.presentation}
+                      value={views.presentation}
                     />
                   </>
                 )}
                 {props.onCustomizeRows === undefined ? null : (
                   <>
-                    {listsProjects || props.onPresentationChange !== undefined ? (
+                    {listsProjects || views.onPresentationChange !== undefined ? (
                       <OctantMenuSeparator />
                     ) : null}
                     <OctantMenuActionItem onClick={props.onCustomizeRows}>
@@ -234,12 +178,12 @@ export function ProjectViewFilterMenuItems(props: {
               </OctantMenuSubPopup>
             </OctantMenuSub>
           )}
-          {props.onCreateView === undefined ? null : (
-            <OctantMenuActionItem onClick={props.onCreateView}>New view</OctantMenuActionItem>
+          {commands.foldAll === undefined ? null : (
+            <OctantMenuActionItem onClick={commands.foldAll.run}>
+              {commands.foldAll.label}
+            </OctantMenuActionItem>
           )}
-          {props.onAddProject === undefined ? null : (
-            <OctantMenuActionItem onClick={props.onAddProject}>Add Project</OctantMenuActionItem>
-          )}
+          <NewInList commands={commands} />
           {props.activeCount === 0 ? null : (
             <>
               <OctantMenuSeparator />
@@ -252,7 +196,7 @@ export function ProjectViewFilterMenuItems(props: {
                     props.coordinatorFilter?.onShowProjectConversationsChange?.(true);
                     props.coordinatorFilter?.onShowNamedCoordinatorsChange?.(true);
                   }
-                  props.onChange(props.kit.normalizeFilters(undefined));
+                  views?.onChange(props.kit.normalizeFilters(undefined));
                 }}
               >
                 Reset filters
@@ -265,6 +209,128 @@ export function ProjectViewFilterMenuItems(props: {
   );
 }
 
+/** What the person can add to the list, and who may help to order it. */
+function NewInList(props: { readonly commands: ListCommands }) {
+  const { onAddProject, onAskAgentToOrganize, onCreateView, onNewGroup } = props.commands;
+  if ([onAddProject, onAskAgentToOrganize, onCreateView, onNewGroup].every((run) => !run)) {
+    return null;
+  }
+  return (
+    <>
+      <OctantMenuSeparator />
+      {onNewGroup === undefined ? null : (
+        <OctantMenuActionItem onClick={onNewGroup}>New group…</OctantMenuActionItem>
+      )}
+      {onAddProject === undefined ? null : (
+        <OctantMenuActionItem onClick={onAddProject}>Add Project…</OctantMenuActionItem>
+      )}
+      {onCreateView === undefined ? null : (
+        <OctantMenuActionItem onClick={onCreateView}>New view…</OctantMenuActionItem>
+      )}
+      {onAskAgentToOrganize === undefined ? null : (
+        <OctantMenuActionItem onClick={onAskAgentToOrganize}>
+          Ask an agent to organize
+        </OctantMenuActionItem>
+      )}
+    </>
+  );
+}
+
+/**
+ * The filters over Projects and their threads. Each row says what it is set to,
+ * so the menu is read without opening any of them.
+ */
+function ListFilters(props: {
+  readonly kit: ListMenuKit;
+  readonly listsProjects: boolean;
+  readonly views: ListMenuViews;
+}) {
+  const { environmentOptions, filters, onRangeOpen } = props.views;
+  const environmentSelection = filters.environmentIds;
+  const statuses = filters.statuses ?? [];
+  const computer = environmentOptions.find(({ id }) => id === environmentSelection[0]);
+  function update(change: Partial<ProjectViewFilters>): void {
+    props.views.onChange({ ...filters, ...change });
+  }
+
+  function toggleEnvironment(id: string): void {
+    if (environmentSelection.length === 0) {
+      update({ environmentIds: [id] });
+      return;
+    }
+    const next = environmentSelection.includes(id)
+      ? environmentSelection.filter((candidate) => candidate !== id)
+      : [...environmentSelection, id];
+    update({ environmentIds: next });
+  }
+  return (
+    <OctantMenuGroup aria-label="Filters">
+      <ProjectViewStatusMenu
+        kit={props.kit}
+        onChange={(next) => update({ statuses: next })}
+        statuses={statuses}
+      />
+      {environmentOptions.length < 2 && environmentSelection.length === 0 ? null : (
+        <OctantMenuSub>
+          <FilterSubTrigger
+            label="Computer"
+            value={
+              environmentSelection.length === 0
+                ? "All"
+                : environmentSelection.length === 1 && computer !== undefined
+                  ? computer.name
+                  : String(environmentSelection.length)
+            }
+          />
+          <OctantMenuSubPopup>
+            <OctantMenuCheckboxItem
+              checked={environmentSelection.length === 0}
+              onCheckedChange={(checked) => {
+                if (checked) update({ environmentIds: [] });
+              }}
+            >
+              All computers
+            </OctantMenuCheckboxItem>
+            {environmentOptions.map((option) => (
+              <OctantMenuCheckboxItem
+                checked={environmentSelection.includes(option.id)}
+                key={option.id}
+                onCheckedChange={() => toggleEnvironment(option.id)}
+              >
+                {option.name}
+              </OctantMenuCheckboxItem>
+            ))}
+          </OctantMenuSubPopup>
+        </OctantMenuSub>
+      )}
+      <FilterRadioSubmenu
+        closeOnPick
+        label="Last active"
+        onValueChange={(activity) => {
+          update({ activity });
+          if (activity === "custom") onRangeOpen();
+        }}
+        options={PROJECT_VIEW_ACTIVITY_OPTIONS}
+        value={filters.activity}
+      />
+      <FilterRadioSubmenu
+        label="Sort by"
+        onValueChange={(sorting) => update({ sorting })}
+        options={PROJECT_VIEW_SORTING_OPTIONS}
+        value={filters.sorting}
+      />
+      {props.listsProjects ? (
+        <FilterRadioSubmenu
+          label="Group by"
+          onValueChange={(grouping) => update({ grouping })}
+          options={PROJECT_VIEW_GROUPING_OPTIONS}
+          value={filters.grouping}
+        />
+      ) : null}
+    </OctantMenuGroup>
+  );
+}
+
 /**
  * Which thread statuses a saved view lists.
  *
@@ -274,7 +340,7 @@ export function ProjectViewFilterMenuItems(props: {
  * way back to that state without unticking each word.
  */
 function ProjectViewStatusMenu(props: {
-  readonly kit: ProjectViewFilterKit;
+  readonly kit: ListMenuKit;
   readonly onChange: (statuses: ReadonlyArray<SidebarThreadStatus>) => void;
   readonly statuses: ReadonlyArray<SidebarThreadStatus>;
 }) {

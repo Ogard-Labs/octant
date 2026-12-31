@@ -273,7 +273,7 @@ import {
 import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import type { ThreadGroupsController } from "./projects/threadGroupStore";
-import { useThreadGroups } from "./projects/useThreadGroups";
+import { useNewThreadGroup, useThreadGroups } from "./projects/useThreadGroups";
 import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
 import { samePollingData } from "./polling/samePollingData";
@@ -2365,6 +2365,7 @@ function LaunchedShell(
   // carry it.
   const sidebarRowDropRules = useRef<typeof import("./projects/sidebarRowDropRules")>(undefined);
   const threadGroupsRef = useRef<ThreadGroupsController | undefined>(undefined);
+  const newThreadGroup = useRef<ReturnType<typeof useNewThreadGroup>>(undefined);
   // The Chat list's thread ids, read when a drag starts; filled in below once
   // the Chat controller exists.
   const folderlessThreadIdsForDrag = useRef<ReadonlySet<string>>(new Set());
@@ -2391,6 +2392,7 @@ function LaunchedShell(
           row,
           threadRestRowActions(actions)[row.mode],
           threadGroupsRef.current,
+          newThreadGroup.current,
         );
         return;
       }
@@ -4300,9 +4302,14 @@ function LaunchedShell(
     fetchPort: globalThis.fetch,
     refreshToken: machineChanges.toolApprovals,
   });
+  const makeThreadGroup = useNewThreadGroup({
+    groups: threadGroups,
+    turnOn: () => controller.updateSettings({ threadFoldersEnabled: true }),
+  });
   useLayoutEffect(() => {
     threadGroupsRef.current = threadGroups;
-  }, [threadGroups]);
+    newThreadGroup.current = makeThreadGroup;
+  }, [makeThreadGroup, threadGroups]);
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
@@ -8811,8 +8818,9 @@ function LaunchedShell(
       agentProposalsEnabled: agentsProposeGroups,
       ...(navigatorAvailable ? { onAskAgentToOrganize: () => actions.openNavigator() } : {}),
       onTurnOn: () => void actions.updateSettings({ threadFoldersEnabled: true }),
+      onNewGroup: makeThreadGroup,
     }),
-    [actions, agentsProposeGroups, navigatorAvailable, threadGroups],
+    [actions, agentsProposeGroups, makeThreadGroup, navigatorAvailable, threadGroups],
   );
 
   // The sidebar is memoized, so its Drafts keep one identity while the shell

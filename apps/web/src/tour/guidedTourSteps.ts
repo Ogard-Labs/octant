@@ -43,11 +43,12 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     id: "threads",
     title: "Every thread stays in the list",
     body: "Each one names its Project, and those at work gather at the foot.",
-    // The row that heads the list, not the whole panel, which is as tall as
-    // the window and leaves nothing to point at.
+    // The first thread, or what stands there while there is none, not the whole
+    // panel, which is as tall as the window and leaves nothing to point at.
     targets: [
-      ".project-nav__toolbar",
-      'nav[aria-label="Projects"] .project-nav__list h2',
+      ".project-nav__list button[data-thread-id]",
+      ".project-nav__list .project-row",
+      ".project-nav__list .project-nav__empty",
       'button[aria-label="Projects"]',
     ],
     // Beside the sidebar: under its head the card lay over the list it explains.

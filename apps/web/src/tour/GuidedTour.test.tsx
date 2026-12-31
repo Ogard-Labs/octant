@@ -30,7 +30,7 @@ function Window(props: GuidedTourProps & { readonly withTools?: boolean }) {
       <button aria-label="New thread" ref={placed(box(240, 8, 28, 28))} type="button" />
       <nav aria-label="Projects" ref={placed(box(52, 56, 312, 600))}>
         <div className="project-nav__list">
-          <div className="project-nav__toolbar" ref={placed(box(52, 56, 312, 32))} />
+          <button data-thread-id="first" ref={placed(box(52, 56, 312, 32))} type="button" />
         </div>
       </nav>
       {withTools ? (

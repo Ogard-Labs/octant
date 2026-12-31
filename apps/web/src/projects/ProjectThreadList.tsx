@@ -984,6 +984,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...rowCounts,
         ...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount }),
         ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
+        ...(props.thread.pinned === true ? { pinned: true } : {}),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
         ...workingLine,
         ...(coordinatorProgress === undefined ? {} : { activity: coordinatorProgress }),
@@ -1071,6 +1072,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...drawnCounts}
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
+        {...(props.thread.pinned === true ? { pinned: true } : {})}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
         {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
@@ -1291,6 +1293,8 @@ export function VirtualThreadRows<T>(props: {
   readonly activeId?: string | undefined;
   /** A row being renamed: kept mounted so its field keeps what was typed. */
   readonly keptId?: string | undefined;
+  /** The room between two rows, as the list's own stylesheet gives a short one. */
+  readonly gap?: number;
   readonly row: (item: T) => ReactNode;
 }) {
   const { items, id } = props;
@@ -1306,7 +1310,7 @@ export function VirtualThreadRows<T>(props: {
       return item === undefined ? index : id(item);
     },
     getScrollElement: () => nearestScrollableAncestor(listRef.current),
-    gap: 2,
+    gap: props.gap ?? 2,
     overscan: THREAD_ROW_OVERSCAN,
     rangeExtractor: (range) => {
       const indexes = defaultRangeExtractor(range);

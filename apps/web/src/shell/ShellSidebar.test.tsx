@@ -551,9 +551,10 @@ describe("ShellSidebar", () => {
       );
     const folded = head(false);
     const row = () =>
-      [...(folded.container.querySelector(".sidebar__find")?.children ?? [])].map(
-        (part) => part.getAttribute("aria-label") ?? part.getAttribute("role"),
-      );
+      [...(folded.container.querySelector(".sidebar__find")?.children ?? [])]
+        // The place the list's menu takes, empty while there is no list.
+        .filter((part) => !part.classList.contains("sidebar__list-menu"))
+        .map((part) => part.getAttribute("aria-label") ?? part.getAttribute("role"));
     expect(row()).toEqual(["search", "Home", "New thread"]);
     folded.unmount();
 
@@ -633,7 +634,7 @@ describe("ShellSidebar", () => {
     });
   });
 
-  it("keeps Search and New thread together above the shared list controls", () => {
+  it("keeps Search, the list's menu and New thread on one row above the list", () => {
     window.localStorage.clear();
     const newThread = vi.fn();
     const { container } = render(
@@ -678,16 +679,15 @@ describe("ShellSidebar", () => {
     expect(screen.getAllByRole("button", { name: "New thread" })).toHaveLength(1);
     fireEvent.click(create);
     expect(newThread).toHaveBeenCalledOnce();
-    // With no Project views to filter, the arrangement choice sits behind its
-    // own glyph. The list hands it up into the head's scope row, so the list
+    // The list hands its one menu up to the end of the search row, so the list
     // itself starts with its rows.
-    const listView = screen.getByRole("button", { name: "Thread list view" });
-    expect(container.querySelector(".sidebar__head-scope-slot")).toContainElement(listView);
-    const [first, second] = [...container.querySelectorAll<HTMLElement>(".sidebar__head-row")];
-    expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(2);
+    const listView = screen.getByRole("button", { name: "List options" });
+    const first = container.querySelector<HTMLElement>(".sidebar__head-row");
     expect(first).toContainElement(search);
-    expect(second).toContainElement(listView);
+    expect(first).toContainElement(listView);
     expect(first).toContainElement(create);
+    expect(listView.compareDocumentPosition(create)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(container.querySelector(".sidebar__head-scope-slot")).toBeEmptyDOMElement();
     expect(chrome?.firstElementChild).toBe(first);
     expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
     expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
@@ -719,7 +719,7 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Thread list view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "List options" })).not.toBeInTheDocument();
   });
 
   it("draws no tiles over the list, whatever an older store says, and keeps Inbox as a row", () => {
@@ -996,13 +996,13 @@ describe("ShellSidebar", () => {
       // The list's own control stands over the threads. While results show it
       // is hidden with the list, since search reads every thread whatever the
       // view, and it is back once the search ends.
-      const view = () => screen.getByRole("button", { name: "Thread list view" });
+      const view = () => screen.getByRole("button", { name: "List options" });
       const field = await openSearchField(user);
       expect(view()).toBeVisible();
       expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
 
       await user.type(field, "plan");
-      expect(screen.queryByRole("button", { name: "Thread list view" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "List options" })).toBeNull();
       expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
 
       // Cleared, the field keeps the keyboard.
@@ -1011,7 +1011,7 @@ describe("ShellSidebar", () => {
       expect(view()).toBeVisible();
     });
 
-    it("lets Tab pass from the search to New thread and the list's view control", async () => {
+    it("lets Tab pass from the search to the list's menu and New thread", async () => {
       const user = userEvent.setup();
       render(
         <SearchingSidebar projectSection={headSection()} search={vi.fn(async () => NO_HITS)} />,
@@ -1019,9 +1019,9 @@ describe("ShellSidebar", () => {
       await user.tab();
       expect(screen.getByRole("combobox", { name: "Search threads" })).toHaveFocus();
       await user.tab();
-      expect(bandButton("New thread")).toHaveFocus();
+      expect(screen.getByRole("button", { name: "List options" })).toHaveFocus();
       await user.tab();
-      expect(screen.getByRole("button", { name: "Thread list view" })).toHaveFocus();
+      expect(bandButton("New thread")).toHaveFocus();
     });
 
     it("clears on the first Escape and gives the keyboard back to where it came from on the second", async () => {
