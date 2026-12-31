@@ -117,7 +117,7 @@ type ComposerStashNotice = {
 };
 
 /** How long "Draft saved" stands: news that passes, and untrue over the next words. */
-const SAVED_NOTICE_MS = 5_000;
+export const SAVED_NOTICE_MS = 5_000;
 
 export function useComposerStash(
   binding: ComposerStashBinding,

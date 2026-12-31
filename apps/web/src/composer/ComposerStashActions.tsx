@@ -15,6 +15,7 @@ import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { useComposerNoticeSink } from "./ComposerNotice";
 import { useComposerStash } from "./useComposerStash";
 import { DRAFT_NEEDS_WORDS, usePromptLinkActions } from "./PromptLinkActions";
+import { useSavePromptAction } from "./SavePromptAction";
 
 import {
   ComposerStashScopeContext,
@@ -117,6 +118,7 @@ function BoundComposerStashActions(
     onSelect: () => void stash.open(false),
   };
   useRegisterComposerMenuAction("composer-stash", save);
+  const promptNotice = useSavePromptAction(binding.draft);
   useRegisterComposerMenuAction("composer-saved-drafts", browse);
   usePromptLinkActions(binding);
   useRegisterComposerMenuAction("composer-discard-draft", discard);
@@ -136,6 +138,7 @@ function BoundComposerStashActions(
 
   return (
     <>
+      {promptNotice}
       {noticeInComposer || stash.entries !== undefined || stash.notice === undefined ? null : (
         <OctantAlert tone={stash.notice.tone} layout="row">
           {stash.notice.text}
