@@ -3201,10 +3201,10 @@ links to Linear for the rest.
 
 ### List pages and empty states
 
-An empty list page has at most one action, the page's own next step: Inbox
-offers Start a thread; To review and Agents' Runs and Graph offer none and say
-when something arrives. Artifacts, a page for making things, shows [start
-tiles](canvas.md#artifact-library-and-tags) instead. The empty Projects page
+An empty list page is its words, with no mark over them, and at most one action,
+the page's own next step: Inbox offers Start a thread; To review and Agents'
+Runs and Graph offer none and say when something arrives. Artifacts, a page for
+making things, shows [start tiles](canvas.md#artifact-library-and-tags) instead. The empty Projects page
 says what a Project is and offers **Add Project**. A state that needs the person
 (Archived, Relink required, Unverified) is said in words on the Projects list.
 The Projects page is a table, a Project a row: its mark and name, its folder, its
