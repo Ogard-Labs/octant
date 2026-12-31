@@ -280,7 +280,7 @@ type WorkspaceIntent =
       /** Omitted for an empty split: the new pane opens on the mode welcome. */
       readonly surface?: WorkspaceTab;
       readonly projectId?: ProjectId;
-      /** The first child's share; half when omitted. */
+      /** The first child's share; left out, the panes in that row or column share it equally. */
       readonly ratio?: number;
     }
   | {
@@ -2081,7 +2081,7 @@ function createWorkspaceMutation(
           newPaneId: newPaneId(),
           orientation: intent.orientation,
           placement: intent.placement,
-          ratio: (intent.ratio ?? 0.5) as SplitRatio,
+          ...(intent.ratio === undefined ? {} : { ratio: intent.ratio as SplitRatio }),
         },
         message: `${intent.orientation === "horizontal" ? "Horizontal" : "Vertical"} split created.`,
         activatedSurfaceId: existing?.surface.id ?? surface.id,
@@ -2115,7 +2115,6 @@ function createWorkspaceMutation(
           newPaneId: newPaneId(),
           orientation: "horizontal",
           placement: "after",
-          ratio: 0.5 as SplitRatio,
         },
         message: `${intent.surface.title} pinned.`,
         activatedSurfaceId: intent.surface.id,

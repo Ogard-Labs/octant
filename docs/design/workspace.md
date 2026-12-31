@@ -2368,7 +2368,10 @@ menu, lay out in that pane: two side by side, three in equal columns, four as a
 2×2 grid, in tab order. More than four keeps the first four and says the rest
 stayed as tabs. With no selection, **Show side by side** puts the right-clicked
 tab beside the open one. The layout is made of ordinary split commands, so
-closing or resizing a pane afterwards works as for any split, and a placement
+closing or resizing a pane afterwards works as for any split. Panes in a row or
+column share it equally as they are opened, closed and moved, until somebody
+drags a line between two of them; from then on that row keeps its widths and a
+new pane halves the one it opens beside. A placement
 the window's authority refuses (another mode or host) is refused with the usual
 message. Threads of one mode and host can be pinned or dropped into that tree,
 from any of that mode's Projects; pointer activity and keyboard input make

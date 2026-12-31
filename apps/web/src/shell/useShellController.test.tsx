@@ -3468,9 +3468,12 @@ describe("useShellController", () => {
           targetPaneId: targetPane.paneId,
           orientation: "vertical",
           placement: "before",
-          ratio: 0.5,
         }),
       }),
+    );
+    // The panes in a row or column share it, so a drop names no share of its own.
+    expect(vi.mocked(server.client.execute).mock.lastCall?.[0]).not.toHaveProperty(
+      "operation.ratio",
     );
     expect(result.current.workspace!.layouts.code).toMatchObject({
       kind: "split",

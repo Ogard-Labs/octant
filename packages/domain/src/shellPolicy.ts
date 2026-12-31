@@ -1871,6 +1871,89 @@ function removePane(
   return { layout, pane: undefined };
 }
 
+type WorkspaceSplit = Extract<WorkspaceLayoutNode, { kind: "split" }>;
+
+/** How many parts a node takes of a row or column: a split the other way is one. */
+function partsAlong(
+  layout: WorkspaceLayoutNode,
+  orientation: WorkspaceSplit["orientation"],
+): number {
+  return layout.kind === "pane" || layout.orientation !== orientation
+    ? 1
+    : partsAlong(layout.first, orientation) + partsAlong(layout.second, orientation);
+}
+
+function equalRatio(split: WorkspaceSplit): SplitRatio {
+  const { orientation } = split;
+  return clamp(
+    partsAlong(split.first, orientation) / partsAlong(split, orientation),
+    MIN_SPLIT_RATIO,
+    MAX_SPLIT_RATIO,
+  ) as SplitRatio;
+}
+
+/** The row or column `paneId` stands in, as its outermost split; none for a pane that shares neither. */
+function runOf(
+  layout: WorkspaceLayoutNode,
+  paneId: PaneId,
+  orientation: WorkspaceSplit["orientation"],
+  outer?: WorkspaceSplit,
+): WorkspaceSplit | undefined {
+  if (layout.kind === "pane") return String(layout.paneId) === String(paneId) ? outer : undefined;
+  const run = layout.orientation === orientation ? (outer ?? layout) : undefined;
+  return (
+    runOf(layout.first, paneId, orientation, run) ?? runOf(layout.second, paneId, orientation, run)
+  );
+}
+
+function sharesEqually(
+  layout: WorkspaceLayoutNode,
+  orientation: WorkspaceSplit["orientation"],
+): boolean {
+  return (
+    layout.kind === "pane" ||
+    layout.orientation !== orientation ||
+    (Math.abs(layout.ratio - equalRatio(layout)) < 0.005 &&
+      sharesEqually(layout.first, orientation) &&
+      sharesEqually(layout.second, orientation))
+  );
+}
+
+function shareEqually(
+  layout: WorkspaceLayoutNode,
+  orientation: WorkspaceSplit["orientation"],
+): WorkspaceLayoutNode {
+  return layout.kind === "pane" || layout.orientation !== orientation
+    ? layout
+    : {
+        ...layout,
+        ratio: equalRatio(layout),
+        first: shareEqually(layout.first, orientation),
+        second: shareEqually(layout.second, orientation),
+      };
+}
+
+/**
+ * Panes in a row or column share it equally for as long as nobody has dragged a
+ * line between them: `before` is the run as it was, and `layout` the whole
+ * layout after a pane joined or left it.
+ */
+function keepEqualShares(
+  layout: WorkspaceLayoutNode,
+  before: WorkspaceSplit | undefined,
+): WorkspaceLayoutNode {
+  if (before === undefined || !sharesEqually(before, before.orientation)) return layout;
+  return mapSplit(layout, before.nodeId, (split) => shareEqually(split, before.orientation)).layout;
+}
+
+/** Takes a pane out and gives its room to the others in its row or column. */
+function closePane(layout: WorkspaceLayoutNode, paneId: PaneId): ReturnType<typeof removePane> {
+  const removed = removePane(layout, paneId);
+  if (removed.pane === undefined || removed.layout === undefined) return removed;
+  const run = runOf(layout, paneId, "horizontal") ?? runOf(layout, paneId, "vertical");
+  return { ...removed, layout: keepEqualShares(removed.layout, run) };
+}
+
 function replaceLayout(
   workspace: WindowWorkspace,
   mode: ThreadRoute,
@@ -2154,7 +2237,7 @@ function applyOperation(
         // A center drop of a surface that is already visible moves it: the
         // source pane collapses and its surface object survives the move so
         // per-surface state keyed by its id (environment presentation) does.
-        const removed = removePane(layout, source.paneId);
+        const removed = closePane(layout, source.paneId);
         const removedPane = removed.pane;
         const remainingLayout = removed.layout;
         if (removedPane === undefined || remainingLayout === undefined) {
@@ -2202,7 +2285,7 @@ function applyOperation(
         // An edge drop of a visible surface moves its pane into the split
         // rather than duplicating the surface; the surface object survives so
         // per-surface state keyed by its id does.
-        const removed = removePane(layout, source.paneId);
+        const removed = closePane(layout, source.paneId);
         if (removed.pane === undefined || removed.layout === undefined) {
           reject("missing-pane", "source pane could not be removed");
         }
@@ -2211,6 +2294,7 @@ function applyOperation(
       } else if (hasSurfaceIdInWorkspace(workspace, operation.surface.id)) {
         reject("duplicate-id", "workspace surface ID already exists");
       }
+      const run = runOf(working, operation.targetPaneId, operation.orientation);
       const newPane: WorkspacePane = {
         kind: "pane",
         nodeId: operation.newPaneNodeId,
@@ -2221,18 +2305,20 @@ function applyOperation(
         kind: "split",
         nodeId: operation.splitNodeId,
         orientation: operation.orientation,
-        ratio: clamp(operation.ratio, MIN_SPLIT_RATIO, MAX_SPLIT_RATIO) as SplitRatio,
+        ratio: clamp(operation.ratio ?? 0.5, MIN_SPLIT_RATIO, MAX_SPLIT_RATIO) as SplitRatio,
         first: operation.placement === "before" ? newPane : target,
         second: operation.placement === "before" ? target : newPane,
       }));
       if (!mapped.found) reject("missing-pane", "target pane became unreachable");
+      const laidOut =
+        operation.ratio === undefined ? keepEqualShares(mapped.layout, run) : mapped.layout;
       return finishOperation(
-        activatePane(replaceLayout(workspace, mode, mapped.layout), mode, operation.newPaneId),
+        activatePane(replaceLayout(workspace, mode, laidOut), mode, operation.newPaneId),
       );
     }
 
     case "close-pane": {
-      const removed = removePane(layout, operation.paneId);
+      const removed = closePane(layout, operation.paneId);
       if (removed.pane === undefined) reject("missing-pane", "operation references a missing pane");
       // Closing the last pane leaves the mode's default welcome pane rather
       // than an empty tree: a mode always shows something.
