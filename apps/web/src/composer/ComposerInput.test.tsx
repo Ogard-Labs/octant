@@ -1045,6 +1045,27 @@ describe("the composer's first focus", () => {
     expect(onPick).toHaveBeenCalledExactlyOnceWith("snooze");
   });
 
+  it.each([false, true])(
+    "hands focus to the new draft only when the picker is inert (%s)",
+    (leaving) => {
+      const picker = (loaded: boolean) => (
+        <>
+          <div role="dialog" data-open="" inert={loaded && leaving}>
+            <input aria-label="Search Projects" />
+          </div>
+          {loaded && (
+            <ComposerInput aria-label="First message" autoFocus onChange={() => {}} value="" />
+          )}
+        </>
+      );
+      const view = render(picker(false));
+      const search = screen.getByLabelText("Search Projects");
+      search.focus();
+      view.rerender(picker(true));
+      expect(leaving ? screen.getByLabelText("First message") : search).toHaveFocus();
+    },
+  );
+
   it("leaves the caret alone in a card on the Zen desk", async () => {
     const user = userEvent.setup();
     const desk = (loaded: boolean) => (

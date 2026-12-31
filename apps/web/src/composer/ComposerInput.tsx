@@ -302,7 +302,14 @@ const OPEN_POPUP =
  */
 function openPopupHoldsFocus(root: HTMLElement): boolean {
   const popup = document.activeElement?.closest(OPEN_POPUP);
-  return popup !== undefined && popup !== null && !popup.contains(root);
+  // A closing picker becomes inert before its data-open flag clears. Its
+  // search field can still be the active element as the new draft mounts.
+  return (
+    popup !== undefined &&
+    popup !== null &&
+    popup.closest("[inert]") === null &&
+    !popup.contains(root)
+  );
 }
 
 function isElement(node: Node): node is HTMLElement {
