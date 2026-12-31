@@ -418,7 +418,6 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         <ToolUnavailable
           reason="Select a thread to use this tool."
           title={toolCannotOpen(tool.id)}
-          tool={tool.id}
         />
       );
     }

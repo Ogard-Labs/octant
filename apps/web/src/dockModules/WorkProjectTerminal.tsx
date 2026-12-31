@@ -161,7 +161,6 @@ export function WorkProjectTerminal(props: {
         action={{ label: "Start terminal", onClick: () => setAsked(true) }}
         reason="Octant never restarts a terminal on its own."
         title="No terminal attached"
-        tool="terminal"
       />
     );
   }
@@ -174,7 +173,6 @@ export function WorkProjectTerminal(props: {
         reason={shell.message}
         failed
         title="No terminal attached"
-        tool="terminal"
       />
     );
   }

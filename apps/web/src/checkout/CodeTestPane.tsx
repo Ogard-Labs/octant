@@ -21,7 +21,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { DotMeter } from "../ui/DotMeter";
 import { StatusMark } from "../ui/StatusMark";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
-import { ChevronDown, ChevronRight, FlaskConical, Play } from "../ui/icons";
+import { ChevronDown, ChevronRight, Play } from "../ui/icons";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import {
   readTestOutput,
@@ -360,7 +360,6 @@ export function CodeTestPane(props: CodeTestPaneProps) {
               </OctantButton>
             }
             className="shell-state outline-0"
-            icon={<FlaskConical aria-hidden="true" size={16} />}
             message={
               <>
                 Runs <code className="code">{selected.argv.join(" ")}</code> in{" "}

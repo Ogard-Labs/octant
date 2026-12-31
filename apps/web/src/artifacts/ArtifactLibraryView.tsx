@@ -11,7 +11,7 @@ import type {
 import type { CanvasId, MediaArtifactTagTarget, ThreadRoute, ProjectId } from "@octant/contracts";
 import { useId, type ReactNode } from "react";
 import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
-import { ChevronDown, Layers, Plus, Search } from "../ui/icons";
+import { ChevronDown, Plus, Search } from "../ui/icons";
 import { PageSection } from "../surface/PageSection";
 import { SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -647,7 +647,6 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                 ),
               }
             : {})}
-          icon={<Layers size={24} />}
           detail={
             filters.tab === "shared"
               ? "Artifacts you share will appear here."

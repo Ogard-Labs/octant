@@ -737,9 +737,7 @@ function DesktopStage(props: {
     case "loading":
       return <DesktopCard busy title="Checking for desktops" />;
     case "unavailable":
-      return (
-        <ToolUnavailable reason={state.message} title={toolCannotOpen("desktop")} tool="desktop" />
-      );
+      return <ToolUnavailable reason={state.message} title={toolCannotOpen("desktop")} />;
     case "setup":
       return state.start.status === "available" ? (
         <DesktopCard

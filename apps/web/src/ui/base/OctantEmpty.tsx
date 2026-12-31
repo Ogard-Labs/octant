@@ -68,15 +68,13 @@ export interface OctantEmptyStateProps {
   readonly title: string;
 }
 
-/** The quiet line: a line of text, not a card. An optional icon and a real button frame it. */
+/** The quiet line: words, not a card, and at most one button under them. */
 export interface OctantEmptyLineProps {
   readonly layout: "line";
   readonly state?: undefined;
   readonly title: string;
   readonly detail?: string;
   readonly action?: ReactNode;
-  /** A quiet mark above the line, for a page with nothing on it. Decorative. */
-  readonly icon?: ReactNode;
   /** The line is all a pane shows, so its title is that pane's heading. */
   readonly heading?: boolean;
   /** "alert" for a line that says something just failed; a status otherwise. */
@@ -251,11 +249,6 @@ function DottedMark(props: { readonly state: OctantEmptyState }) {
 function LineEmpty(props: OctantEmptyLineProps) {
   return (
     <div className="surface-empty" data-tone={props.tone ?? "page"} role={props.role ?? "status"}>
-      {props.icon === undefined ? null : (
-        <span aria-hidden="true" className="surface-empty__icon">
-          {props.icon}
-        </span>
-      )}
       <span
         className={props.tone === "lane" ? "oct-meta" : "oct-row-label"}
         {...(props.heading === true ? { "aria-level": 2, role: "heading" } : {})}

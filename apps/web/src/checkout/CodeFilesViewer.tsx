@@ -636,7 +636,6 @@ function ActiveFile(props: {
         failed
         reason={display.text(editorFile.openError)}
         title={`${pathBasename(display.text(props.path))} can't be opened`}
-        tool="files"
       />
     );
   }

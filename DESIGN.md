@@ -185,7 +185,7 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 - Held is ember, positive is green, negative is red, in progress is one calm blue, and neutral is ink. A run adds Queued, Starting, Interrupted, Cancelled, Stopped and Skipped, and a worker adds Idle and In review.
 - The word takes the tone's colour only for what waits on the person or went wrong. Elsewhere the glyph carries it. A sidebar row also says Working and its time in the blue, since that list is what a person looks down to see what runs (maintainer request, 2026-12-31). A row under a heading that names the state draws neither (maintainer decision, 2026-12-27).
 - Ember is the held tone and nothing else: never work under way, a changed file or a favourite. A plan that is nearly used up is held, since the person has to choose something else. No card, notice, chip or border is ember (maintainer decisions, 2026-12-07 and 2026-12-08). Two controls wear it: **Needs you** in a thread's header (maintainer decision, 2026-12-27), and the one answer that lets a request go on.
-- An empty, waiting or failed page draws its mark in neutral ink, whatever went wrong.
+- A page that waits or failed draws its mark in neutral ink, whatever went wrong. An empty one has no mark.
 - Lists that are cut into groups draw them in one order: Needs you, Working, Finished, Waiting, Paused, Settled. An empty group is left out, and its heading says once what its items share.
 
 **Pull requests and issues** take the host's own state colours (`--oct-pr-*`), so a state reads as it does there. The colour is for the state alone. Checks and reviews have marks of their own. Additions are green and deletions red, with their signs.

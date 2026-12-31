@@ -57,15 +57,7 @@ export function IssueListNotice(props: {
     </OctantButton>
   );
   if (props.placement === "reader") {
-    return (
-      <OctantEmpty
-        action={retry}
-        detail={props.message}
-        icon={<TriangleAlert aria-hidden="true" size={16} />}
-        layout="line"
-        title={title}
-      />
-    );
+    return <OctantEmpty action={retry} detail={props.message} layout="line" title={title} />;
   }
   if (props.loadedAt !== undefined) {
     return (

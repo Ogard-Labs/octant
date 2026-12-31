@@ -718,22 +718,6 @@ html[data-octant-increased-contrast="true"]
   text-wrap: balance;
 }
 
-/* One mark size whatever glyph a page hands in: two empty pages side by side
-   must not draw two marks. The box is the 24px drawing's own, and a dock
-   tool's line sets it smaller (panels.css), where the glyph follows it. */
-.surface-empty__icon {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  margin-bottom: var(--oct-space-2);
-  color: var(--oct-muted);
-}
-
-.surface-empty__icon > svg {
-  width: 100%;
-  height: 100%;
-}
-
 /* The next step sits apart from the sentence so a button reads as a button,
    not as a third line of text. */
 .surface-empty__action {

@@ -999,7 +999,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           <ToolUnavailable
             reason="Choose a Project with a GitHub repository to see pull requests."
             title={toolCannotOpen("pull-requests")}
-            tool="pull-requests"
           />
         ) : (
           <div className="surface-page-empty">

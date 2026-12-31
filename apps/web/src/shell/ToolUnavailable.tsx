@@ -1,15 +1,12 @@
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { IconComponent } from "../ui/icons";
-import { DockToolIcon } from "./dockToolIcons";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
   type RightUtilityDockSurfaceId,
 } from "./rightUtilityDockModel";
 
 export interface ToolUnavailableProps {
-  /** The tool whose mark the state wears. */
-  readonly tool: RightUtilityDockSurfaceId;
   readonly title: string;
   /** Why, in one plain sentence: never a host's own words about authority. */
   readonly reason: string;
@@ -30,9 +27,9 @@ export function toolCannotOpen(tool: RightUtilityDockSurfaceId): string {
 }
 
 /**
- * The one state every tool draws when it cannot show anything here: the tool's
- * own mark, a title, one reason and at most one button, in the pane's middle.
- * It is all the pane shows; nothing that cannot work stands beside it.
+ * The one state every tool draws when it cannot show anything here: a title, one
+ * reason and at most one button, in the pane's middle. It is all the pane shows;
+ * nothing that cannot work stands beside it.
  */
 export function ToolUnavailable(props: ToolUnavailableProps) {
   const { action } = props;
@@ -50,7 +47,6 @@ export function ToolUnavailable(props: ToolUnavailableProps) {
           })}
       detail={props.reason}
       heading
-      icon={<DockToolIcon surface={props.tool} />}
       layout="line"
       {...(props.failed === true ? { role: "alert" } : {})}
       title={props.title}

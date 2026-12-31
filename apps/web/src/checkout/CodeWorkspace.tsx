@@ -60,7 +60,6 @@ import {
   type ReactNode,
 } from "react";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
-import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CheckoutUnreadable } from "./CheckoutUnreadable";
@@ -456,7 +455,6 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
       <ToolUnavailable
         reason="It does not work for a Project on a server yet."
         title={`${props.tab.title} can't open here`}
-        tool={toolOfTab(props.tab.kind)}
       />
     );
   }
@@ -468,7 +466,6 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
       <ToolUnavailable
         reason="This thread's checkout is a folder on a remote computer, which Octant no longer supports."
         title={`${props.tab.title} can't open here`}
-        tool={toolOfTab(props.tab.kind)}
       />
     );
   }
@@ -590,7 +587,6 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
             props.projections?.fileOpenError ?? "This file cannot be read yet. Your layout is kept."
           }
           title={`${props.tab.relativePath} can't be read`}
-          tool="files"
         />
       );
     }
@@ -659,19 +655,12 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
               ? {}
               : { reason: props.checkoutUnavailableReason })}
             threadId={view.thread.id}
-            tool="tests"
           />
         );
       }
       const unreadable = props.projections?.testsUnreadable;
       if (tests === undefined && unreadable !== undefined) {
-        return (
-          <CheckoutUnreadable
-            onRetry={unreadable.onRetry}
-            reason={unreadable.reason}
-            tool="tests"
-          />
-        );
+        return <CheckoutUnreadable onRetry={unreadable.onRetry} reason={unreadable.reason} />;
       }
       if (tests === undefined && props.projections?.testsReading === true) {
         return <OctantEmpty state="loading" title="Loading tests" />;
@@ -681,7 +670,6 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           <ToolUnavailable
             reason="This restored tab has no tests to show."
             title={toolCannotOpen("tests")}
-            tool="tests"
           />
         );
       }
@@ -739,7 +727,6 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           <ToolUnavailable
             reason="It returns when this window reaches the computer again."
             title={toolCannotOpen("ios-simulator")}
-            tool="ios-simulator"
           />
         );
       }
@@ -1500,7 +1487,6 @@ function GitWorkspaceSurface(
           reason={failure}
           failed
           title="Git can't be read"
-          tool="review"
         />
       </>
     );
@@ -1514,7 +1500,6 @@ function GitWorkspaceSurface(
       <ToolUnavailable
         reason="Octant is still reading what this thread may do."
         title="Git can't open yet"
-        tool="review"
       />
     );
   }
@@ -1661,7 +1646,6 @@ function PullRequestWorkspaceSurface(
           reason={failure}
           failed
           title="This pull request can't be read"
-          tool="pull-request"
         />
       </>
     );
@@ -1680,7 +1664,6 @@ function PullRequestWorkspaceSurface(
       <ToolUnavailable
         reason="Octant is still reading what this thread may do."
         title="This pull request can't open yet"
-        tool="pull-request"
       />
     );
   }
@@ -1794,7 +1777,6 @@ function ThreadCheckoutUnavailable(props: {
   readonly controller: CheckoutThreadController;
   readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
   readonly reason?: string;
-  readonly tool: "terminal" | "tests";
 }) {
   const [refusal, setRefusal] = useState<string>();
   const rebind = async () => {
@@ -1812,7 +1794,6 @@ function ThreadCheckoutUnavailable(props: {
     <CheckoutUnreadable
       action={{ label: "Use the Project's checkout", onClick: () => void rebind(), glyph: Folder }}
       reason={refusal ?? props.reason ?? "The thread's checkout is unavailable."}
-      tool={props.tool}
     />
   );
 }
@@ -2068,7 +2049,6 @@ function TerminalWorkspaceSurface(
         <ToolUnavailable
           reason={cleanedUpWorktreeSentence(cleanedUp)}
           title="This worktree was cleaned up"
-          tool="terminal"
         />
       );
     }
@@ -2079,7 +2059,6 @@ function TerminalWorkspaceSurface(
           ? {}
           : { reason: props.checkoutUnavailableReason })}
         threadId={props.scope.threadId}
-        tool="terminal"
       />
     );
   }
@@ -2190,7 +2169,6 @@ function TerminalWorkspaceSurface(
       }
       failed={failure !== undefined}
       title="No terminal attached"
-      tool="terminal"
     />
   );
 }
@@ -2207,7 +2185,6 @@ function ApprovalUnavailable(props: { readonly tool: "pull-request" | "review" |
     <ToolUnavailable
       reason="This thread asks before it acts, and this window can't ask. Open it in the desktop app."
       title={APPROVAL_TITLES[props.tool]}
-      tool={props.tool}
     />
   );
 }
@@ -2217,21 +2194,3 @@ const APPROVAL_TITLES = {
   review: "Git can't open here",
   tests: "Tests can't open here",
 } as const;
-
-/** The panel tool whose mark a restored tab's state wears. */
-function toolOfTab(kind: CodeWorkspaceProps["tab"]["kind"]): RightUtilityDockSurfaceId {
-  switch (kind) {
-    case "code-file":
-      return "files";
-    case "code-terminal":
-      return "terminal";
-    case "code-test":
-      return "tests";
-    case "code-pr":
-      return "pull-request";
-    case "apple-workbench":
-      return "ios-simulator";
-    default:
-      return "review";
-  }
-}

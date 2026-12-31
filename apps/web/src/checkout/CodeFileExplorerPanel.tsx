@@ -83,7 +83,6 @@ export function CodeFileExplorerPanel(props: CodeFileExplorerPanelProps) {
       <ToolUnavailable
         reason="This thread has no checkout, so there are no repository files to list."
         title={toolCannotOpen("files")}
-        tool="files"
       />
     );
   }
@@ -99,7 +98,6 @@ export function CodeFileExplorerPanel(props: CodeFileExplorerPanelProps) {
       <CheckoutUnreadable
         onRetry={() => void controller.refresh()}
         reason={controller.errorMessage ?? "Repository files are unavailable."}
-        tool="files"
       />
     );
   }

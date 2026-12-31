@@ -140,7 +140,6 @@ function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () =
       <ToolUnavailable
         reason="Side Chat is not available on this computer."
         title={toolCannotOpen("side-chat")}
-        tool="side-chat"
       />
     );
   }
@@ -149,7 +148,6 @@ function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () =
       <ToolUnavailable
         reason="Open a thread to ask about it here."
         title="Side Chat needs a thread"
-        tool="side-chat"
       />
     );
   }
@@ -163,7 +161,6 @@ function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () =
         reason="This computer did not open a Side Chat for this thread."
         failed
         title={toolCannotOpen("side-chat")}
-        tool="side-chat"
       />
     );
   }

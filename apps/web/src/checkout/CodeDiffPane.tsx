@@ -266,7 +266,6 @@ function ChangesUnreadable(props: {
     <CheckoutUnreadable
       {...(props.onRetry === undefined ? {} : { onRetry: props.onRetry })}
       reason={props.message}
-      tool="review"
     />
   );
 }

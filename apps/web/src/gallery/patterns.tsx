@@ -1,5 +1,5 @@
 import "../styles/surface-table.css";
-import { Inbox, Play, Settings as SettingsIcon, Layers } from "../ui/icons";
+import { Inbox, Play, Settings as SettingsIcon } from "../ui/icons";
 import { useState } from "react";
 import { SettingGroup, SettingRow, SettingsPageScope } from "../settings/primitives";
 import { IconButton } from "../shell/IconButton";
@@ -277,7 +277,6 @@ export function PatternSections() {
             </OctantButton>
           }
           detail="Open one from the dock."
-          icon={<Layers aria-hidden="true" size={24} />}
           layout="line"
           title="No terminals open"
         />

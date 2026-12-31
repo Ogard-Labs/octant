@@ -1176,7 +1176,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         <ToolUnavailable
           reason="Open it from a thread with folder access. A page is isolated to the thread that owns it."
           title="Browser needs a thread"
-          tool="browser"
         />
       </section>
     );
@@ -2304,7 +2303,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           reason="The thread may have moved to another Project, or this window no longer has access to it."
           failed
           title={WINDOW_REFUSED}
-          tool="browser"
         />
       </section>
     );

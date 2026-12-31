@@ -33,7 +33,7 @@ import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { getInjectedHostBridge, hubAdministrationOf } from "../shell/hostBridge";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { relativeTimeLabel } from "../lib/relativeTime";
-import { ArrowLeft, Compass, RotateCw, SquarePen } from "../ui/icons";
+import { ArrowLeft, RotateCw, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -539,7 +539,6 @@ export default function ArtifactsModule(props: Props) {
             </OctantButton>
           }
           detail="Artifacts created in this thread show here."
-          icon={<Compass size={16} />}
           layout="line"
           title="No artifacts yet"
         />

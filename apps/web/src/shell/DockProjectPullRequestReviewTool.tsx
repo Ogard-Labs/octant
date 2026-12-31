@@ -670,7 +670,6 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       <ToolUnavailable
         reason={workspace.status === "error" ? workspace.message : "Its detail could not be read."}
         title={toolCannotOpen("review")}
-        tool="review"
       />
     );
   }
@@ -698,7 +697,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       ? "GitLab could not return detail for this merge request."
       : "GitHub could not return detail for this pull request.";
     if (page) return quiet(unavailable);
-    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} tool="review" />;
+    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} />;
   }
 
   // A snapshot that includes GitLab also carries GitHub rows.

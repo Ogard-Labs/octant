@@ -137,8 +137,7 @@
 /* Words are enough: the tab over them has the tool's mark. */
 :is(.right-utility-dock__tool:not([data-dock-inset="true"]), .bottom-utility-panel__content)
   .shell-state:not(.shell-state--page, [data-state="loading"])
-  [data-slot="empty-media"],
-:is(.right-utility-dock__tool, .bottom-utility-panel__content) .surface-empty__icon {
+  [data-slot="empty-media"] {
   display: none;
 }
 
