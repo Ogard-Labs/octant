@@ -826,30 +826,23 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: var(--oct-space-1);
 }
 
-/* Every frame size drawn to the same measure, three to a row. */
+/* Every frame size as a row: its shape, drawn to one measure, and its name. */
 .design-studio__preset-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--oct-space-1);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .design-studio__preset {
-  display: grid;
-  justify-items: center;
-  gap: var(--oct-space-1);
-  height: auto;
-  /* A name on one line keeps to its drawing beside a name on two. */
-  align-content: start;
-  padding: var(--oct-space-2) var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  white-space: normal;
+  justify-content: flex-start;
+  min-width: 0;
 }
 
 .design-studio__preset-art {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 16px;
+  height: 16px;
 }
 
 .design-studio__preset-outline {
@@ -1070,10 +1063,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   line-height: 1.45;
 }
 
-.design-studio__asset-grid {
+/* What can be placed, one name a line. */
+.design-studio__rows {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-1);
 }
 
 .design-studio__component-make {
@@ -1092,6 +1084,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__link-row {
   width: 100%;
   justify-content: flex-start;
+}
+
+.design-studio__link-row--code {
   font-family: var(--oct-font-mono);
 }
 
@@ -1128,9 +1123,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   min-width: 0;
 }
 
+.design-studio-agent-dialog__add {
+  justify-self: start;
+}
+
 .design-studio-agent-dialog__problem {
   margin: 0;
-  min-height: 1lh;
   font-size: var(--oct-text-xs);
   color: var(--oct-danger-fg);
 }

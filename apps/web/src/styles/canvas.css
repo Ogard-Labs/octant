@@ -3184,49 +3184,17 @@
   min-width: 0;
 }
 
-/* The group is the toolbar's 28px: its segments are 28px buttons and its
-   edge is drawn over them rather than around them, which stood it 26px tall
-   on 24px segments. */
+/* The zoom's buttons stand side by side like the bar's others, with no frame
+   round them and no line between them. */
 .canvas-board__zoom-group {
-  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   max-width: 100%;
   align-items: center;
-  border-radius: var(--oct-radius-sm);
 }
 
 .canvas-board__zoom-group > * {
   flex: none;
-}
-
-.canvas-board__zoom-group::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--oct-border);
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.canvas-board__zoom-group > button {
-  border-radius: 0;
-}
-
-.canvas-board__zoom-group > button:first-child {
-  border-start-start-radius: inherit;
-  border-end-start-radius: inherit;
-}
-
-.canvas-board__zoom-group > button:last-child {
-  border-start-end-radius: inherit;
-  border-end-end-radius: inherit;
-}
-
-.canvas-board__zoom-divider {
-  align-self: stretch;
-  width: 1px;
-  background: var(--oct-border);
 }
 
 .canvas-board__zoom {

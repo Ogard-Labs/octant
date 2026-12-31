@@ -55,7 +55,6 @@ export function BoardZoomControls(props: {
       >
         <Plus aria-hidden="true" size={16} />
       </OctantIconButton>
-      <span aria-hidden="true" className="canvas-board__zoom-divider" />
       <OctantButton
         aria-label={fitLabel}
         onClick={props.onFit}
@@ -65,12 +64,7 @@ export function BoardZoomControls(props: {
       >
         Fit
       </OctantButton>
-      {props.children === undefined ? null : (
-        <>
-          <span aria-hidden="true" className="canvas-board__zoom-divider" />
-          {props.children}
-        </>
-      )}
+      {props.children}
     </span>
   );
 }

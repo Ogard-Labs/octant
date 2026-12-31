@@ -194,16 +194,17 @@ export function StudioAssetsPanel({
             Make a layer a component to place copies of it that change together.
           </p>
         ) : (
-          <div className="design-studio__asset-grid">
+          <div className="design-studio__rows">
             {components.map((component) => (
               <OctantButton
                 aria-label={`Place ${component.name}`}
                 data-testid={`design-studio-component-${String(component.componentId)}`}
                 key={String(component.componentId)}
+                className="design-studio__link-row"
                 onClick={() => onPlaceComponent(String(component.componentId))}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="ghost"
               >
                 {component.name}
               </OctantButton>
@@ -215,20 +216,18 @@ export function StudioAssetsPanel({
             <p className="design-studio__panel-note">
               {`From ${systemComponents.systemName}, built by the agent in this design's look:`}
             </p>
-            <div
-              className="design-studio__asset-grid"
-              data-testid="design-studio-system-components"
-            >
+            <div className="design-studio__rows" data-testid="design-studio-system-components">
               {systemComponents.components.map((component) => (
                 <OctantButton
                   aria-label={`Ask the agent to add ${component.name}`}
                   data-testid={`design-studio-system-component-${component.id}`}
                   disabled={systemBusy}
                   key={component.id}
+                  className="design-studio__link-row"
                   onClick={() => askForSystemComponent(component.id, component.name)}
                   size="sm"
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                 >
                   {component.name}
                 </OctantButton>
@@ -501,7 +500,7 @@ export function StudioPrototypePanel({
             {links.map((link) => (
               <li key={link.layerId}>
                 <OctantButton
-                  className="design-studio__link-row"
+                  className="design-studio__link-row design-studio__link-row--code"
                   onClick={() => onSelectLayer(activeFrameId, link.layerId)}
                   size="sm"
                   type="button"
