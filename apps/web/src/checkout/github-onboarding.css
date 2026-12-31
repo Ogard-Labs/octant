@@ -121,7 +121,7 @@
 
 .github-bulk__queue {
   padding-inline-start: var(--oct-space-3);
-  border-inline-start: 1px solid var(--oct-hairline);
+  border-inline-start: 1px solid var(--oct-part-line);
 }
 
 /* Side by side, the dialog keeps one height: the queue has room for the
@@ -269,6 +269,6 @@
     padding-inline-start: 0;
     padding-top: var(--oct-space-3);
     border-inline-start: none;
-    border-top: 1px solid var(--oct-hairline);
+    border-top: 1px solid var(--oct-part-line);
   }
 }

@@ -47,7 +47,7 @@
   margin-block-start: var(--oct-space-4);
 }
 
-/* A run beside the list: two panes parted by one line from the page's bar to its
+/* A run beside the list: two panes parted by room from the page's bar to its
    foot, each scrolling inside itself. A page too short for that scrolls whole. */
 .agents-center--split > .surface__body > .surface__inner {
   display: flex;
@@ -59,7 +59,7 @@
 .agents-center--split .agents-center__notice {
   margin: 0;
   padding: var(--oct-space-2) var(--oct-surface-gutter);
-  border-block-end: 1px solid var(--oct-hairline);
+  border-block-end: 1px solid var(--oct-part-line);
 }
 
 .agents-center--split .agents-center__body {
@@ -77,7 +77,7 @@
 }
 
 .agents-center--split .agents-center__detail-pane {
-  border-inline-start: 1px solid var(--oct-hairline);
+  border-inline-start: 1px solid var(--oct-part-line);
 }
 
 /* Acknowledge's column, held on every row when any row offers it. */

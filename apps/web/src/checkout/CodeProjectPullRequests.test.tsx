@@ -2487,7 +2487,8 @@ describe("CodeProjectPullRequests", () => {
     for (const bar of ["\n.pr-detail__bar", "\n.pr-detail__foot"]) {
       expect(ruleBody(page, bar)).toMatch(/flex: (0 0 auto|none);/);
       expect(ruleBody(page, bar)).not.toContain("sticky");
-      expect(ruleBody(page, bar)).not.toContain("background");
+      // The foot may stand on a quiet fill, since nothing passes under it.
+      expect(ruleBody(page, bar)).not.toMatch(/background(?!: var\(--oct-fill-4\);)/);
     }
     const tools = ruleBody(page, ".pr-detail__tabs .pr-detail__bar");
     expect(tools).toContain("display: flex");

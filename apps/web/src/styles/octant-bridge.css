@@ -124,6 +124,12 @@
     transparent
   );
 
+  /* A line between the parts of a page. At rest room and tone part them, so it
+     is clear, and it comes back with more contrast (below). It is always drawn
+     as a real border, which forced colours show by themselves. It is the line
+     meant where a page's or Settings' styles speak of one. */
+  --oct-part-line: transparent;
+
   /* ─── motion ────────────────────────────────────────────────────────
      Colour settles faster than geometry, so hover feels immediate while
      a lift or a disclosure still reads as movement. */
@@ -255,6 +261,10 @@
   --oct-font-body: var(--octant-ui-font-family);
   --oct-font-transcript: var(--octant-ui-font-family);
   --oct-font-mono: var(--octant-editor-font-family);
+}
+
+html[data-octant-increased-contrast="true"] {
+  --oct-part-line: var(--octant-border-strong);
 }
 
 html[data-octant-theme-mode="light"] {

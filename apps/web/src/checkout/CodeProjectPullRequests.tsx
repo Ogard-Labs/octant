@@ -1459,7 +1459,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           />
         </SurfaceHead>
         <div className="pr-page__frame">
-          <div className="pr-page__list">{body}</div>
+          <div className="pr-page__list oct-under-bar">{body}</div>
           {withDetail && selectedRow !== undefined ? (
             <div className="pr-page__detail">{props.renderDetail?.(selectedRow)}</div>
           ) : null}

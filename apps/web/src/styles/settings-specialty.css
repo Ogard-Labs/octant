@@ -64,7 +64,7 @@
 .settings-view .provider-settings__message-slot .provider-settings__alert,
 .settings-view .provider-settings__alert,
 .settings-view .settings-state--error {
-  border-color: color-mix(in oklab, var(--oct-danger) 45%, transparent);
+  border-color: var(--oct-part-line);
   background: color-mix(in oklab, var(--oct-danger) 9%, transparent);
   border-radius: var(--oct-radius-sm);
 }
@@ -75,7 +75,7 @@
 
 .settings-view .provider-settings__foot {
   padding: 16px 0 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view .provider-settings__manual {
@@ -97,7 +97,7 @@
   justify-self: stretch;
   gap: 16px;
   padding: 16px 0 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view .provider-settings__create-heading {
@@ -233,7 +233,7 @@
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--octant-border);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .bot-avatar-picker__colors {
@@ -376,7 +376,7 @@
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view .added-acp-agents__heading,
@@ -410,9 +410,9 @@
 
 .settings-view .integration-card__account {
   overflow: hidden;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -538,7 +538,7 @@
   gap: var(--oct-space-2);
   align-items: center;
   min-height: max(36px, calc(36px + var(--oct-list-row-step, 0px)));
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .settings-view .sidebar-destinations li:last-child {

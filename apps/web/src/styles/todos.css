@@ -22,16 +22,18 @@
 }
 
 /* On the page the whole line is the field: a row of the list, its plus in the
-   checks' column, with one line under it from edge to edge of the bars below. */
+   checks' column, on a field's own fill. */
 .todos-page .todo-quick-add {
   margin-block: calc(var(--oct-space-2) * -1) var(--oct-space-3);
   margin-inline: calc(var(--oct-surface-row-out) * -1);
-  padding-inline: var(--oct-surface-row-out);
-  border-block-end: 1px solid var(--oct-hairline);
+  padding-inline: calc(var(--oct-surface-row-out) - 1px);
+  border: 1px solid var(--oct-part-line);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   container: todo-add / inline-size;
 
   &:focus-within {
-    border-color: var(--oct-meta);
+    border-color: var(--oct-focus-edge);
   }
 
   /* Every line has one colour there, so the row says it with a second one. */

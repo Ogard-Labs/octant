@@ -956,7 +956,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
           />
         </SurfaceHead>
         <div className="pr-page__frame">
-          <div className="pr-page__list" ref={listPane}>
+          <div className="pr-page__list oct-under-bar" ref={listPane}>
             {browsing ? (
               <>
                 <SurfaceTools label="Issue controls">

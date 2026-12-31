@@ -1919,7 +1919,7 @@ and a request put a thread in their own lane, whatever old mark it carries. The
 host keeps its original status names for older clients: Ready, In progress,
 Waiting and Done.
 
-Lanes are panes side by side, parted by one line from top to foot. Each stands under the slim
+Lanes are panes side by side, parted by room (maintainer decision, 2026-12-31). Each stands under the slim
 heading bar every list has (mark, name, count and why its threads are there) and scrolls inside
 itself; a wide lane sets its cards side by side. **Focus**, the default, names the empty lanes in
 one line at the page's foot. **All columns** shows all five.

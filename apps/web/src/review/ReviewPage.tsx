@@ -532,7 +532,7 @@ export function ReviewPage(props: ReviewPageProps) {
           </div>
         ) : (
           <>
-            <nav aria-label="Threads to review" className="review-list">
+            <nav aria-label="Threads to review" className="review-list oct-under-bar">
               <ul>
                 {ordered.map((entry) => {
                   const key = reviewEntryKey(entry);
@@ -652,7 +652,7 @@ export function ReviewPage(props: ReviewPageProps) {
                   Mark seen <OctantKbd>{chord("review-mark-seen")}</OctantKbd>
                 </OctantButton>
               </div>
-              <div className="review-detail__body">
+              <div className="review-detail__body oct-under-bar">
                 <header className="review-detail__head">
                   <h2 className="oct-subject-title review-detail__title">{selected.title}</h2>
                   <p className="oct-meta review-detail__where">

@@ -62,14 +62,14 @@
 
 /* The categories are the list's fold rows, Settings' one fold: each closed
    category is one 44px row in the row's ink and weight with its count at the
-   end and a hairline above it. Bold category heads on their own lines read as a
+   end. Bold category heads on their own lines read as a
    second kind of fold. */
 .library__groups {
   display: grid;
 }
 
 .library__groups > .library__group {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .library__list {
@@ -113,7 +113,7 @@
 }
 
 .library__list > li:not(:first-child) > .library__row {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* The list keeps one column at every width, as every other Settings list
@@ -135,9 +135,9 @@
   margin-inline-start: calc(-1 * var(--oct-space-2));
   border-radius: var(--oct-radius-sm);
   overflow: hidden;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -266,7 +266,7 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 /* No match is the list's one grey row, under the same hairline as the category
    rows it stands in for. */
 .library__none {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* Detail */
@@ -409,7 +409,8 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   width: 20px;
   height: 20px;
   font-size: var(--oct-text-xs);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
+  background: var(--oct-fill-4);
   border-radius: var(--oct-radius-pill);
 }
 

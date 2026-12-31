@@ -25,7 +25,7 @@
   gap: var(--oct-space-2);
   min-width: 0;
   padding-bottom: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .usage-dashboard__filters[hidden] {
@@ -106,7 +106,7 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: 4px 0 var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 /* Tokens for each day over the table that gives the same figures: columns of
@@ -215,7 +215,7 @@
 .usage-dashboard__section > h3 {
   margin: 0;
   padding: var(--oct-space-3) 0 8px;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
@@ -326,11 +326,11 @@
 }
 
 .usage-dashboard__table:not(.usage-thread-metrics) tbody tr > * {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .usage-thread-metrics tbody tr {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .usage-thread-section > .surface-section__note {
@@ -484,7 +484,7 @@
 .usage-thread-metrics__turn + .usage-thread-metrics__turn {
   margin-top: var(--oct-space-3);
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .usage-thread-metrics__details {
@@ -624,7 +624,7 @@
 
 .provider-limits:not(.provider-limits--compact) .provider-limits__head {
   padding-bottom: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .provider-limits__identity {
@@ -843,8 +843,8 @@ p.provider-limits__warning {
   }
 }
 
-/* Inside Settings a part of Usage is a section like any other: its name, one
-   hairline, then the rows on the page's own ground. */
+/* Inside Settings a part of Usage is a section like any other: its name,
+   then the rows on the page's own ground. */
 .settings-view
   .settings-usage-stack
   :is(
@@ -855,7 +855,7 @@ p.provider-limits__warning {
   min-height: 0;
   margin-inline: 0;
   padding: 0 0 var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
   border-radius: 0;
   background: transparent;
 }

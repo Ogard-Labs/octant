@@ -1,6 +1,6 @@
 /* Settings' rows, drawn by the list itself so a paired browser outside the
-   Settings window gets the same: flat on the page, a hairline over each row,
-   no box. */
+   Settings window gets the same: flat on the page, apart by
+   room, no box. */
 .device-rows {
   container-type: inline-size;
   margin: 0;
@@ -16,7 +16,7 @@
   justify-content: space-between;
   gap: var(--oct-space-2) var(--oct-space-6);
   padding: var(--oct-settings-row-pad) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .device-row__text {
@@ -149,7 +149,7 @@
 }
 
 .remote-paired-devices > .device-rows:last-of-type {
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .remote-paired-devices__ticket {

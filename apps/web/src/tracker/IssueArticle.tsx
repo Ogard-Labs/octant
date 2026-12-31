@@ -64,7 +64,7 @@ export function IssueArticle(props: {
         )}
       </div>
       {props.notice}
-      <div className="pr-detail__body" data-tab="issue" ref={props.bodyRef}>
+      <div className="pr-detail__body oct-under-bar" data-tab="issue" ref={props.bodyRef}>
         <header className="pr-detail__head">
           <h1 className="oct-subject-title pr-detail__title">{props.title}</h1>
           <div className="pr-detail__facts">

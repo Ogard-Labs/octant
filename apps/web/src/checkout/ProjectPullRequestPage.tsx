@@ -542,7 +542,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             </div>
           </div>
 
-          <div className="pr-detail__body" data-tab={tab}>
+          <div className="pr-detail__body oct-under-bar" data-tab={tab}>
             <header className="pr-detail__head">
               <h1
                 className="oct-subject-title pr-detail__title"

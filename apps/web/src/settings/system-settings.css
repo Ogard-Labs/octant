@@ -66,7 +66,7 @@
 }
 
 #settings-diagnostics .host-data-map .settings-panel__stack > * + * {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 #settings-diagnostics .host-data-map__subheading {
@@ -241,7 +241,7 @@
 
 #settings-permissions .safe-networks__list > .setrow ~ * {
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A list's name with no line under it spans its row, so it stands level with

@@ -1801,7 +1801,7 @@ describe("CheckoutBoard", () => {
       /\.code-board \.board\[data-grouping="status"\]\s*\{[^}]*display:\s*flex/s,
     );
     expect(boardCss).toMatch(
-      /\.code-board \.board\[data-grouping="status"\] \.board-col\s*\{[^}]*flex:\s*1 0 0;[^}]*min-width:\s*240px;/s,
+      /\.code-board \.board\[data-grouping="status"\] \.board-col\s*\{[^}]*flex:\s*1 0 0;[^}]*min-width:\s*232px;/s,
     );
     // A wide lane sets its cards side by side, so no card is one long line.
     expect(octantCss).toMatch(
@@ -1809,9 +1809,9 @@ describe("CheckoutBoard", () => {
     );
   });
 
-  it("parts the lanes with one line and draws their cards as quiet fills without an edge", () => {
+  it("parts the lanes by room and draws their cards as quiet fills without an edge", () => {
     expect(boardCss).toMatch(
-      /\.board-col \+ \.board-col\s*\{\s*border-inline-start:\s*1px solid var\(--oct-hairline\)/s,
+      /\.board-col \+ \.board-col\s*\{\s*border-inline-start:\s*1px solid var\(--oct-part-line\)/s,
     );
     expect(octantCss).toMatch(/\.board-col-head\s*\{[^}]*background:\s*var\(--oct-fill-4\)/s);
     expect(octantCss).toMatch(/\.board-card\s*\{[^}]*background:\s*var\(--oct-fill-3\)/s);

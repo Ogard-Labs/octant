@@ -57,7 +57,7 @@
   display: grid;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) 0 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .extensions-settings__body:has(
@@ -89,7 +89,7 @@
   gap: 0 var(--oct-space-3);
   min-height: var(--oct-settings-section-row-h);
   padding: var(--oct-settings-row-pad) 0;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .extensions-settings__cards .extcard:last-child {
@@ -122,9 +122,9 @@
 .extensions-settings__cards .extcard-name {
   max-width: 100%;
   overflow: hidden;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -334,7 +334,7 @@
   line-height: 1.45;
 }
 
-/* Expanded details are facts over hairlines, not a grey well inside the row. */
+/* Expanded details are plain rows of facts, not a grey well inside the row. */
 .extensions-settings__technical-details {
   grid-column: 2 / -1;
   display: grid;
@@ -484,7 +484,7 @@
 
 .mcp-server-row + .mcp-server-row,
 .mcp-servers__list + .mcp-servers__left-out {
-  background: linear-gradient(var(--oct-hairline), var(--oct-hairline))
+  background: linear-gradient(var(--oct-part-line), var(--oct-part-line))
     var(--oct-settings-row-inset) 0 / calc(100% - 2 * var(--oct-settings-row-inset)) 1px no-repeat;
 }
 
@@ -610,7 +610,7 @@
 /* The review of a command, where the form it came from stood. */
 .settings-card-section--open > .endpoint-flow__form.provider-tooling__review {
   padding: var(--oct-space-4) var(--oct-settings-row-inset);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* The Installed / Connectors toggle drops under the title when
@@ -643,7 +643,7 @@
   align-items: flex-start;
   gap: var(--oct-space-3);
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .connectors__row[data-hidden="true"] {
@@ -749,7 +749,7 @@
   padding-inline: var(--oct-space-2);
 }
 
-/* Settings > Permissions > Network limits: rows over hairlines like every
+/* Settings > Permissions > Network limits: plain rows like every
    Settings list: the list's name with Save at its end, one row per trusted
    place or refused host, and an add row whose fields end the row. The page's
    own sheet (system-settings.css) sets them on the group's edges. */
@@ -778,7 +778,7 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2) var(--oct-space-3);
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .safe-networks__places > :first-child,
@@ -854,7 +854,7 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Settings > Servers: one row per registered server over hairlines, and the
+/* Settings > Servers: one row per registered server, and the
    add form as a stacked column. */
 .shield-servers {
   display: grid;
@@ -896,7 +896,7 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2) var(--oct-space-3);
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .shield-servers__list > :first-child {
@@ -960,8 +960,9 @@
 .shield-servers__public-key {
   min-width: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -993,7 +994,7 @@
 }
 
 .shield-servers__form > .host-settings__field + .host-settings__field {
-  background: linear-gradient(var(--oct-hairline), var(--oct-hairline)) 0 0 / 100% 1px no-repeat;
+  background: linear-gradient(var(--oct-part-line), var(--oct-part-line)) 0 0 / 100% 1px no-repeat;
 }
 
 .shield-servers__form > .host-settings__field > label {
