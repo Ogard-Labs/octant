@@ -776,15 +776,15 @@
 
 .endpoint-connection .provider-settings__field-guidance {
   margin: 0;
-  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
 }
 
 .endpoint-connection .provider-card__edit-actions {
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .endpoint-connection > .provider-card__edit > .provider-settings__alert {
-  margin: 0 var(--oct-space-4) var(--oct-space-3);
+  margin: 0 var(--oct-settings-row-inset) var(--oct-space-3);
 }
 
 .endpoint-models__status:empty {
@@ -797,11 +797,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .endpoint-models__status {
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 /* The search takes the wide column, 288px, and the filter the row's end, so
@@ -838,7 +838,7 @@
 
 .endpoint-models__none {
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
 }
@@ -870,7 +870,7 @@
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   min-height: var(--oct-settings-section-row-h);
-  padding: var(--oct-space-2) var(--oct-space-4);
+  padding: var(--oct-space-2) var(--oct-settings-row-inset);
 }
 
 /* The context-window field is a picker's width, the 180px column. */

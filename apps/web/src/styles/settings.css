@@ -252,17 +252,14 @@
   gap: var(--oct-space-1) var(--oct-space-3);
 }
 
-/* A sub-page's action ends the bar. */
+/* So does a sub-page's head, and its action ends the bar, after the Saved mark. */
 .settings-view__bar-place > .settings-view__header {
-  flex: 1 1 auto;
-}
-
-.settings-view__header > .settings-view__header-action {
-  margin-inline-start: auto;
+  display: contents;
 }
 
 .settings-view__header-action {
   flex: 0 0 auto;
+  order: 1;
 }
 
 /* A page's own layer, which only puts it out of sight. */
