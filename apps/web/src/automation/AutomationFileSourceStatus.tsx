@@ -201,6 +201,7 @@ export function AutomationFileSourceStatus(props: {
           </OctantButton>
         }
         label="File input"
+        level={3}
       >
         <dl className="automation-detail__facts">
           <div>
@@ -428,7 +429,7 @@ function AutomationFileActivityWindow(props: {
       setMessage(outcome.message);
   }
   return (
-    <PageSection label="Activity history">
+    <PageSection label="Activity history" level={3}>
       <div className="automation-file-activity">
         <p>
           {`Holds ${String(source.activityWindowRuns ?? 0)} of ${String(limit)} runs since the folder was last quiet. A file changed while one of them may still be writing is held.`}

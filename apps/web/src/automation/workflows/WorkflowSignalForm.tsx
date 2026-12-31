@@ -89,6 +89,7 @@ export function WorkflowSignalForm(props: WorkflowSignalFormProps) {
             disabled={sending.status === "sending" || text.trim() === ""}
             onClick={() => void send()}
             type="button"
+            variant="ask"
           >
             {sending.status === "lost" ? "Send again" : "Send"}
           </OctantButton>

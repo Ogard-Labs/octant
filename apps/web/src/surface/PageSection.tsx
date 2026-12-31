@@ -26,9 +26,12 @@ export function PageSection(props: {
   readonly actions?: ReactNode;
   /** A part that starts folded: its heading is then the button that opens it. */
   readonly fold?: { readonly open: boolean; readonly onOpenChange: (open: boolean) => void };
+  /** 3 where the part stands under a subject's own heading, as in a reader. */
+  readonly level?: 2 | 3;
   readonly children?: ReactNode;
 }) {
   const { fold } = props;
+  const Heading = props.level === 3 ? "h3" : "h2";
   const Chevron = fold?.open === true ? ChevronDown : ChevronRight;
   const count =
     props.count === undefined ? null : (
@@ -44,7 +47,7 @@ export function PageSection(props: {
         {props.mark === undefined ? null : (
           <StatusMark state={props.mark.state} still={props.mark.still} />
         )}
-        <h2 className="page-section__name">
+        <Heading className="page-section__name">
           {fold === undefined ? (
             props.label
           ) : (
@@ -58,7 +61,7 @@ export function PageSection(props: {
               {props.label}
             </OctantButton>
           )}
-        </h2>
+        </Heading>
         {count}
         {props.note === undefined ? null : (
           <span className="oct-meta page-section__note">{props.note}</span>

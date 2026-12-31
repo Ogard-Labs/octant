@@ -1,6 +1,7 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { AutomationClient } from "@octant/client-runtime";
 import "../../styles/surface-table.css";
+import "../../styles/list-reader.css";
 import "../../styles/workflows.css";
 import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import {
@@ -25,7 +26,7 @@ import {
   type RefCallback,
 } from "react";
 import { FilterMenu, FilterMenuGroup } from "../../surface/FilterMenu";
-import { SurfaceSection } from "../../surface/SurfaceHeader";
+import { SurfaceTools } from "../../surface/SurfaceHeader";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
@@ -37,13 +38,14 @@ import {
   OctantTabsPanel,
   OctantTabsTab,
 } from "../../ui/base/OctantTabs";
-import { ArrowLeft, Network, Search } from "../../ui/icons";
+import { ArrowLeft, Search } from "../../ui/icons";
 import type { AutomationThreadTarget } from "@octant/domain/automation-center-model";
 import {
   useWorkflowsController,
   type WorkflowsCommandDraft,
   type WorkflowsRunPage,
 } from "./useWorkflowsController";
+import { SuggestionRows } from "../SuggestionRows";
 import { WorkflowDefinitions } from "./WorkflowDefinitions";
 import type {
   WorkflowCommandOutcome,
@@ -381,7 +383,9 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     const row = Array.from(page.querySelectorAll<HTMLButtonElement>("[data-workflow-run]")).find(
       (button) => button.dataset.workflowRun === target.runId,
     );
-    (row ?? page.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
+    // The search stands in the page's bar, outside this list.
+    const bar = page.closest(".surface") ?? page;
+    (row ?? bar.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
   }, [hideList, controller.runs]);
 
   const loaded =
@@ -414,15 +418,17 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   const openProject = props.onOpenProject;
 
   const projectSelect = (
-    <OctantSelectField
-      aria-label="Project"
-      onValueChange={changeProject}
-      options={props.projects.map((project) => ({
-        id: project.projectId,
-        label: project.name,
-      }))}
-      {...(projectId === undefined ? {} : { value: projectId })}
-    />
+    <div className="workflows__project">
+      <OctantSelectField
+        aria-label="Project"
+        onValueChange={changeProject}
+        options={props.projects.map((project) => ({
+          id: project.projectId,
+          label: project.name,
+        }))}
+        {...(projectId === undefined ? {} : { value: projectId })}
+      />
+    </div>
   );
 
   return (
@@ -467,7 +473,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       ) : notHeld ? (
         <>
           {props.projects.length > 1 ? (
-            <div className="workflows__toolbar">{projectSelect}</div>
+            <SurfaceTools label="Workflow controls">{projectSelect}</SurfaceTools>
           ) : null}
           <div className="surface-page-empty">
             <OctantEmpty
@@ -492,59 +498,50 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         </>
       ) : nothingYet ? (
         <>
-          {props.projects.length > 1 ? (
-            <div className="workflows__toolbar">{projectSelect}</div>
-          ) : null}
-          {props.settings.workflowsEnabled ? (
-            <div className="workflows__start">
-              <OctantEmpty
-                layout="line"
-                {...(describe === undefined
-                  ? {}
-                  : {
-                      action: (
-                        <OctantButton onClick={() => describe()} type="button" variant="secondary">
-                          Describe a workflow
-                        </OctantButton>
-                      ),
-                    })}
-                detail={`${WHAT_A_WORKFLOW_IS} Workflow files live in .octant/workflows in the Project's folder.`}
-                icon={<Network size={24} />}
-                title="No workflows yet"
-              />
+          {props.projects.length > 1 || describe !== undefined ? (
+            <SurfaceTools label="Workflow controls">
+              {props.projects.length > 1 ? projectSelect : null}
               {describe === undefined ? null : (
-                <SurfaceSection label="Suggested workflows">
-                  <div className="automation-center__suggestion-grid">
-                    {WORKFLOW_STARTERS.map((starter) => (
-                      <OctantButton
-                        className="automation-center__suggestion"
-                        key={starter.label}
-                        onClick={() => describe(starter.task)}
-                        type="button"
-                        variant="bare"
-                      >
-                        <strong>{starter.label}</strong>
-                        <span>{starter.description}</span>
-                      </OctantButton>
-                    ))}
-                  </div>
-                </SurfaceSection>
+                <OctantButton onClick={() => describe()} type="button" variant="secondary">
+                  Describe a workflow
+                </OctantButton>
               )}
-            </div>
-          ) : (
+            </SurfaceTools>
+          ) : null}
+          {describe === undefined ? (
             <div className="surface-page-empty">
               <OctantEmpty
                 layout="line"
-                action={
-                  <OctantButton onClick={openSwitch} type="button" variant="secondary">
-                    Open Settings
-                  </OctantButton>
-                }
-                detail={`${WHAT_A_WORKFLOW_IS} Turn Workflows on in Settings to write one.`}
-                icon={<Network size={24} />}
+                {...(props.settings.workflowsEnabled
+                  ? {
+                      detail: `${WHAT_A_WORKFLOW_IS} Workflow files live in .octant/workflows in the Project's folder.`,
+                    }
+                  : {
+                      action: (
+                        <OctantButton onClick={openSwitch} type="button" variant="secondary">
+                          Open Settings
+                        </OctantButton>
+                      ),
+                      detail: `${WHAT_A_WORKFLOW_IS} Turn Workflows on in Settings to write one.`,
+                    })}
                 title="No workflows yet"
               />
             </div>
+          ) : (
+            <>
+              <p className="oct-meta workflows__about">
+                <strong>No workflows yet</strong>
+                {`${WHAT_A_WORKFLOW_IS} Workflow files live in .octant/workflows in the Project's folder.`}
+              </p>
+              <SuggestionRows
+                label="Suggested workflows"
+                rows={WORKFLOW_STARTERS.map((starter) => ({
+                  label: starter.label,
+                  detail: starter.description,
+                  onSelect: () => describe(starter.task),
+                }))}
+              />
+            </>
           )}
         </>
       ) : (
@@ -555,41 +552,39 @@ function WorkflowsPage(props: WorkflowsViewProps) {
           }}
           value={tab}
         >
-          <div className="workflows__toolbar">
-            <OctantTabsList aria-label="Workflows sections">
+          <SurfaceTools label="Workflow controls">
+            <OctantTabsList aria-label="Workflows sections" className="workflows__sections">
               <OctantTabsTab value="runs">Runs</OctantTabsTab>
               <OctantTabsTab value="definitions">Definitions</OctantTabsTab>
             </OctantTabsList>
-            <div className="workflows__tools">
-              {/* What narrows the list goes with the list: a narrow window shows the
+            {/* What narrows the list goes with the list: a narrow window shows the
                   run alone, and Back returns to both. */}
-              {hideList ? null : (
-                <div className="workflows__narrowing" ref={rememberFocus}>
-                  <label className="surface-toolbar__search workflows__search">
-                    <span className="sr-only">
-                      {tab === "runs" ? "Search runs" : "Search workflows"}
-                    </span>
-                    <Search aria-hidden="true" size={16} />
-                    <OctantInput
-                      onChange={(event) => setQuery(event.target.value)}
-                      placeholder={tab === "runs" ? "Search runs" : "Search workflows"}
-                      type="search"
-                      value={query}
-                    />
-                  </label>
-                  {tab === "runs" ? (
-                    <RunFilterMenu controller={controller} workflowNames={workflowNames} />
-                  ) : null}
-                </div>
-              )}
-              {projectSelect}
-              {describe === undefined || hideList ? null : (
-                <OctantButton onClick={() => describe()} type="button" variant="secondary">
-                  Describe a workflow
-                </OctantButton>
-              )}
-            </div>
-          </div>
+            {hideList ? null : (
+              <div className="workflows__narrowing" ref={rememberFocus}>
+                <label className="surface-toolbar__search">
+                  <span className="sr-only">
+                    {tab === "runs" ? "Search runs" : "Search workflows"}
+                  </span>
+                  <Search aria-hidden="true" size={16} />
+                  <OctantInput
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={tab === "runs" ? "Search runs" : "Search workflows"}
+                    type="search"
+                    value={query}
+                  />
+                </label>
+                {tab === "runs" ? (
+                  <RunFilterMenu controller={controller} workflowNames={workflowNames} />
+                ) : null}
+              </div>
+            )}
+            {projectSelect}
+            {describe === undefined || hideList ? null : (
+              <OctantButton onClick={() => describe()} type="button" variant="secondary">
+                Describe a workflow
+              </OctantButton>
+            )}
+          </SurfaceTools>
           <OctantTabsPanel className="workflows__panel" value="runs">
             <RunsTab
               controller={controller}
@@ -726,9 +721,9 @@ function RunsTab(props: {
     controller.runFilter.status !== undefined;
 
   return (
-    <div className="workflows__body" data-detail-open={detailOpen} data-narrow={props.narrow}>
+    <div className="list-reader" data-detail-open={detailOpen} data-narrow={props.narrow}>
       {hideList ? null : (
-        <div className="workflows__list-pane" ref={rememberFocus}>
+        <div className="list-reader__pane" ref={rememberFocus}>
           {runs === undefined || shown === undefined ? (
             <LoadNote load={controller.runs} what="the runs" />
           ) : (
@@ -770,7 +765,7 @@ function RunsTab(props: {
         </div>
       )}
       {detailOpen ? (
-        <div className="workflows__detail-pane">
+        <div className="list-reader__pane">
           {props.narrow ? (
             <OctantButton
               className="workflows__back"

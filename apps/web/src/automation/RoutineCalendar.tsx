@@ -38,6 +38,7 @@ export function RoutineCalendar(props: {
   return (
     <section aria-label="Automation calendar" className="routine-calendar">
       <header className="routine-calendar__header">
+        <h3 className="routine-calendar__month">{month.label}</h3>
         <OctantIconButton
           label="Previous month"
           onClick={() =>
@@ -47,7 +48,6 @@ export function RoutineCalendar(props: {
         >
           <ChevronLeft aria-hidden="true" size={16} />
         </OctantIconButton>
-        <h3 className="routine-calendar__month">{month.label}</h3>
         <OctantIconButton
           label="Next month"
           onClick={() =>

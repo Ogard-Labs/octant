@@ -191,6 +191,7 @@ export function WorkflowTriggerFields(props: {
             props.onRepair === undefined ? undefined : (
               <OctantButton
                 size="sm"
+                variant="secondary"
                 disabled={busy}
                 onClick={() => {
                   if (props.onRepair !== undefined) void act(props.onRepair);
@@ -208,7 +209,7 @@ export function WorkflowTriggerFields(props: {
         props.value.some(
           (choice) => JSON.stringify(choice.trigger) === JSON.stringify(trigger),
         ) ? null : (
-          <div className="workflow-sheet__picker" key={index}>
+          <div className="workflow-sheet__trigger" key={index}>
             <span>{workflowTriggerLabel(trigger)}</span>
             <OctantButton variant="secondary" size="sm" onClick={() => add(trigger, "skip")}>
               Use proposed schedule
@@ -219,9 +220,9 @@ export function WorkflowTriggerFields(props: {
       {props.value.length === 0 ? (
         <p className="workflow-sheet__note">No triggers configured.</p>
       ) : (
-        <ul className="workflow-sheet__list">
+        <ul className="workflow-sheet__triggers">
           {props.value.map((choice, index) => (
-            <li key={index} className="workflow-sheet__picker">
+            <li key={index} className="workflow-sheet__trigger">
               <strong>{selectedLabel(choice)}</strong>
               {choice.input === undefined ? null : (
                 <details>
@@ -241,6 +242,7 @@ export function WorkflowTriggerFields(props: {
                   />
                   <OctantButton
                     size="sm"
+                    variant="secondary"
                     onClick={() => {
                       try {
                         const input: unknown = JSON.parse(editingInput.text);
@@ -269,7 +271,7 @@ export function WorkflowTriggerFields(props: {
                   </OctantButton>
                 </>
               ) : (
-                <span>
+                <>
                   <OctantButton
                     size="sm"
                     variant="secondary"
@@ -295,7 +297,7 @@ export function WorkflowTriggerFields(props: {
                   >
                     Remove
                   </OctantButton>
-                </span>
+                </>
               )}
             </li>
           ))}
@@ -312,7 +314,7 @@ export function WorkflowTriggerFields(props: {
         />
       ))}
       {adding === undefined ? (
-        <div>
+        <div className="workflow-sheet__trigger-actions">
           <OctantButton size="sm" variant="secondary" onClick={() => setAdding("routine")}>
             Add trigger
           </OctantButton>
@@ -360,9 +362,10 @@ export function WorkflowTriggerFields(props: {
               />
             </>
           )}
-          <div>
+          <div className="workflow-sheet__trigger-actions">
             <OctantButton
               size="sm"
+              variant="secondary"
               onClick={() => {
                 if (adding === "routine") {
                   // The condition itself says what it lacks.
@@ -387,7 +390,7 @@ export function WorkflowTriggerFields(props: {
             >
               Add to review
             </OctantButton>
-            <OctantButton size="sm" variant="secondary" onClick={() => setAdding(undefined)}>
+            <OctantButton size="sm" variant="ghost" onClick={() => setAdding(undefined)}>
               Cancel
             </OctantButton>
           </div>
@@ -424,7 +427,7 @@ function BoundTriggerControls(props: {
     setReview(false);
   };
   return (
-    <div className="workflow-sheet__picker">
+    <div className="workflow-sheet__trigger">
       <span>{automationTriggerSummary(binding.trigger)}</span>
       {event === undefined ? null : (
         <>
@@ -451,6 +454,7 @@ function BoundTriggerControls(props: {
                   </p>
                   <OctantButton
                     size="sm"
+                    variant="secondary"
                     disabled={props.busy}
                     onClick={() => {
                       onControl({
@@ -484,6 +488,7 @@ function BoundTriggerControls(props: {
               </p>
               <OctantButton
                 size="sm"
+                variant="secondary"
                 disabled={props.busy || file.sourceIdentity === undefined}
                 onClick={() => {
                   if (file.sourceIdentity !== undefined)
@@ -522,7 +527,12 @@ function BoundTriggerControls(props: {
                   apply to the entire batch.
                 </p>
               )}
-              <OctantButton size="sm" disabled={props.busy} onClick={() => rearm("skip")}>
+              <OctantButton
+                size="sm"
+                variant="secondary"
+                disabled={props.busy}
+                onClick={() => rearm("skip")}
+              >
                 Skip these changes and turn on
               </OctantButton>
               <OctantButton
@@ -601,6 +611,7 @@ function BoundTriggerControls(props: {
           {wait.state === "missed" ? (
             <OctantButton
               size="sm"
+              variant="secondary"
               disabled={props.busy}
               onClick={() =>
                 onControl({
