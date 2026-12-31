@@ -5,7 +5,7 @@ import { Icon } from "../ui/Icon";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { Text } from "../ui/Text";
 
-/** A quiet line at the foot of Threads. Keep the counts aligned even at zero. */
+/** A quiet line at the foot of Threads, with its count and its fold. */
 export function ThreadShelfHeading(props: {
   readonly label: string;
   readonly count: number;
@@ -16,7 +16,7 @@ export function ThreadShelfHeading(props: {
 }) {
   const { colors } = useTheme();
   const count = tNumber(props.count);
-  const toggle = props.count === 0 ? undefined : props.onToggle;
+  const toggle = props.onToggle;
   return (
     <Pressable
       accessibilityLabel={`${props.label}, ${count}`}
@@ -26,7 +26,6 @@ export function ThreadShelfHeading(props: {
       onPress={toggle}
       style={({ pressed }) => [
         styles.row,
-        props.count === 0 && styles.empty,
         { paddingHorizontal: props.inset ? SIDEBAR_ROW.edge : space.md },
         pressed && { backgroundColor: colors.controlPressed },
       ]}
@@ -55,7 +54,6 @@ const styles = StyleSheet.create({
     gap: space.sm,
     paddingVertical: space.xs,
   },
-  empty: { minHeight: 32 },
   name: { ...typography.body, flex: 1 },
   count: { ...typography.body, fontVariant: ["tabular-nums"] },
   chevron: { width: 16 },

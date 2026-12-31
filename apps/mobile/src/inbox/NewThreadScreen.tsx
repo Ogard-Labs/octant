@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -99,7 +100,7 @@ export function NewThreadScreen(props: {
           fontSize: typography.detail.fontSize,
         },
         // The column a thread's transcript and composer keep.
-        foot: { width: "100%", maxWidth: 760, alignSelf: "center" },
+        foot: { width: "100%", maxWidth: STAGE_COLUMN_WIDTH, alignSelf: "center" },
         // Over the page's end, so it comes and goes without moving anything.
         passing: {
           position: "absolute",

@@ -6,6 +6,7 @@ import type { MobileUsageAccount, MobileUsageWindowRow } from "@octant/client-ru
 import { PROVIDER_GLYPH_COLOR_FALLBACKS, PROVIDER_USAGE_COLOR_FALLBACKS } from "@octant/theme";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -151,7 +152,7 @@ export function UsageScreen() {
         },
         views: {
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
           paddingHorizontal: space.md,
           paddingBottom: space.md,

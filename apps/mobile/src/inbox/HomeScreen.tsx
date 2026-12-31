@@ -9,6 +9,7 @@ import { MOBILE_COPY, mobileHostHealthLabel, MOBILE_SCREEN_TITLES } from "../cop
 import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { hostHealthTone } from "../hosts/hostHealthTone";
 import { useLastContact } from "../hosts/useLastContact";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import type { CountedThreads } from "../navigation/routes";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -111,7 +112,7 @@ export function HomeScreen(props: HomeScreenProps) {
         },
         stageColumn: {
           width: "100%",
-          maxWidth: 680,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
           gap: space.md,
         },

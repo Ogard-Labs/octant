@@ -1,16 +1,6 @@
 // Generated from lucide-react v1.74.0 (ISC licence) icon data.
 // Source: node_modules/lucide-react/dist/esm/icons/*.mjs in the octant repo.
 const ICON_NODES = {
-  house: [
-    ["path", { d: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", key: "5wwlr5" }],
-    [
-      "path",
-      {
-        d: "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
-        key: "r6nss1",
-      },
-    ],
-  ],
   bot: [
     ["path", { d: "M12 8V4H8", key: "hb8ula" }],
     ["rect", { width: "16", height: "12", x: "4", y: "8", rx: "2", key: "enze0r" }],
@@ -71,7 +61,6 @@ const ICON_NODES = {
   "chevron-down": [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]],
   "chevron-right": [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]],
   "chevron-left": [["path", { d: "m15 18-6-6 6-6", key: "1wnfg3" }]],
-  "chevron-up": [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]],
   "circle-play": [
     [
       "path",
@@ -155,23 +144,9 @@ const ICON_NODES = {
     ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
     ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }],
   ],
-  "ellipsis-vertical": [
-    ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
-    ["circle", { cx: "12", cy: "5", r: "1", key: "gxeob9" }],
-    ["circle", { cx: "12", cy: "19", r: "1", key: "lyex9k" }],
-  ],
   plus: [
     ["path", { d: "M5 12h14", key: "1ays0h" }],
     ["path", { d: "M12 5v14", key: "s699le" }],
-  ],
-  paperclip: [
-    [
-      "path",
-      {
-        d: "m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551",
-        key: "1miecu",
-      },
-    ],
   ],
   mic: [
     ["path", { d: "M12 19v3", key: "npa21l" }],
@@ -194,10 +169,6 @@ const ICON_NODES = {
   "circle-check": [
     ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
     ["path", { d: "m16 9-5.5 5.5L8 12", key: "xofnsj" }],
-  ],
-  "circle-check-big": [
-    ["path", { d: "M21.801 10A10 10 0 1 1 17 3.335", key: "yps3ct" }],
-    ["path", { d: "m9 11 3 3L22 4", key: "1pflzl" }],
   ],
   x: [
     ["path", { d: "M18 6 6 18", key: "1bl5f8" }],
@@ -225,12 +196,6 @@ const ICON_NODES = {
     ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
     ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
     ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }],
-  ],
-  images: [
-    ["path", { d: "m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16", key: "9kzy35" }],
-    ["path", { d: "M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2", key: "1t0f0t" }],
-    ["circle", { cx: "13", cy: "7", r: "1", fill: "currentColor", key: "1obus6" }],
-    ["rect", { x: "8", y: "2", width: "14", height: "14", rx: "2", key: "1gvhby" }],
   ],
   star: [
     [
@@ -272,26 +237,10 @@ const ICON_NODES = {
     ],
     ["path", { d: "M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05", key: "92ym6u" }],
   ],
-  "audio-waveform": [
-    [
-      "path",
-      {
-        d: "M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2",
-        key: "57tc96",
-      },
-    ],
-  ],
   "git-merge": [
     ["circle", { cx: "18", cy: "18", r: "3", key: "1xkwt0" }],
     ["circle", { cx: "6", cy: "6", r: "3", key: "1lh9wr" }],
     ["path", { d: "M6 21V9a9 9 0 0 0 9 9", key: "7kw0sc" }],
-  ],
-  "git-pull-request-arrow": [
-    ["circle", { cx: "5", cy: "6", r: "3", key: "1qnov2" }],
-    ["path", { d: "M5 9v12", key: "ih889a" }],
-    ["circle", { cx: "19", cy: "18", r: "3", key: "1qljk2" }],
-    ["path", { d: "m15 9-3-3 3-3", key: "1lwv8l" }],
-    ["path", { d: "M12 6h5a2 2 0 0 1 2 2v7", key: "1yj91y" }],
   ],
   "file-diff": [
     [
@@ -322,23 +271,6 @@ const ICON_NODES = {
     ["line", { x1: "3", x2: "9", y1: "12", y2: "12", key: "1dyftd" }],
     ["line", { x1: "15", x2: "21", y1: "12", y2: "12", key: "oup4p8" }],
   ],
-  "git-commit": [
-    ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }],
-    ["line", { x1: "3", x2: "9", y1: "12", y2: "12", key: "1dyftd" }],
-    ["line", { x1: "15", x2: "21", y1: "12", y2: "12", key: "oup4p8" }],
-  ],
-  "message-square-text": [
-    [
-      "path",
-      {
-        d: "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
-        key: "18887p",
-      },
-    ],
-    ["path", { d: "M7 11h10", key: "1twpyw" }],
-    ["path", { d: "M7 15h6", key: "d9of3u" }],
-    ["path", { d: "M7 7h8", key: "af5zfr" }],
-  ],
   "message-circle-question": [
     [
       "path",
@@ -350,14 +282,6 @@ const ICON_NODES = {
     ["path", { d: "M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5", key: "1awbb0" }],
     ["path", { d: "M12 17h.01", key: "p32p05" }],
   ],
-  "panel-right": [
-    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-    ["path", { d: "M15 3v18", key: "14nvp0" }],
-  ],
-  "columns-2": [
-    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-    ["path", { d: "M12 3v18", key: "108xh3" }],
-  ],
   bell: [
     ["path", { d: "M10.268 21a2 2 0 0 0 3.464 0", key: "vwvbt9" }],
     [
@@ -367,16 +291,6 @@ const ICON_NODES = {
         key: "11g9vi",
       },
     ],
-  ],
-  "circle-alert": [
-    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-    ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
-    ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }],
-  ],
-  "help-circle": [
-    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-    ["path", { d: "M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5", key: "1awbb0" }],
-    ["path", { d: "M12 17h.01", key: "p32p05" }],
   ],
   "shield-check": [
     [
@@ -388,83 +302,14 @@ const ICON_NODES = {
     ],
     ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }],
   ],
-  "square-check": [
-    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-    ["path", { d: "m16 9-5.5 5.5L8 12", key: "xofnsj" }],
-  ],
   terminal: [
     ["path", { d: "M12 19h8", key: "baeox8" }],
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }],
-  ],
-  "circle-dot": [
-    ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
-    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ],
-  play: [
-    [
-      "path",
-      {
-        d: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
-        key: "10ikf1",
-      },
-    ],
-  ],
-  "folder-git-2": [
-    ["path", { d: "M18 19a5 5 0 0 1-5-5v8", key: "sz5oeg" }],
-    [
-      "path",
-      {
-        d: "M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5",
-        key: "1w6njk",
-      },
-    ],
-    ["circle", { cx: "13", cy: "12", r: "2", key: "1j92g6" }],
-    ["circle", { cx: "20", cy: "19", r: "2", key: "1obnsp" }],
   ],
   "git-branch": [
     ["path", { d: "M15 6a9 9 0 0 0-9 9V3", key: "1cii5b" }],
     ["circle", { cx: "18", cy: "6", r: "3", key: "1h7g24" }],
     ["circle", { cx: "6", cy: "18", r: "3", key: "fqmcym" }],
-  ],
-  filter: [
-    [
-      "path",
-      {
-        d: "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z",
-        key: "sc7q7i",
-      },
-    ],
-  ],
-  "grip-vertical": [
-    ["circle", { cx: "9", cy: "12", r: "1", key: "1vctgf" }],
-    ["circle", { cx: "9", cy: "5", r: "1", key: "hp0tcf" }],
-    ["circle", { cx: "9", cy: "19", r: "1", key: "fkjjf6" }],
-    ["circle", { cx: "15", cy: "12", r: "1", key: "1tmaij" }],
-    ["circle", { cx: "15", cy: "5", r: "1", key: "19l28e" }],
-    ["circle", { cx: "15", cy: "19", r: "1", key: "f4zoj3" }],
-  ],
-  "check-check": [
-    ["path", { d: "M18 6 7 17l-5-5", key: "116fxf" }],
-    ["path", { d: "m22 10-7.5 7.5L13 16", key: "ke71qq" }],
-  ],
-  "badge-check": [
-    [
-      "path",
-      {
-        d: "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z",
-        key: "3c2336",
-      },
-    ],
-    ["path", { d: "m16 9-5.5 5.5L8 12", key: "xofnsj" }],
-  ],
-  "circle-pause": [
-    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-    ["line", { x1: "10", x2: "10", y1: "15", y2: "9", key: "c1nkhi" }],
-    ["line", { x1: "14", x2: "14", y1: "15", y2: "9", key: "h65svq" }],
-  ],
-  pause: [
-    ["rect", { x: "14", y: "3", width: "5", height: "18", rx: "1", key: "kaeet6" }],
-    ["rect", { x: "5", y: "3", width: "5", height: "18", rx: "1", key: "1wsw3u" }],
   ],
   "file-code-2": [
     [
@@ -483,11 +328,6 @@ const ICON_NODES = {
     ["path", { d: "M10 14 21 3", key: "gplh6r" }],
     ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }],
   ],
-  "list-filter": [
-    ["path", { d: "M2 5h20", key: "1fs1ex" }],
-    ["path", { d: "M6 12h12", key: "8npq4p" }],
-    ["path", { d: "M9 19h6", key: "456am0" }],
-  ],
   "clock-3": [
     ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
     ["path", { d: "M12 6v6h4", key: "135r8i" }],
@@ -499,12 +339,6 @@ const ICON_NODES = {
     ["path", { d: "m22 6-3-3", key: "1opdir" }],
     ["path", { d: "M6.38 18.7 4 21", key: "17xu3x" }],
     ["path", { d: "M17.64 18.67 20 21", key: "kv2oe2" }],
-  ],
-  "arrow-up-down": [
-    ["path", { d: "m21 16-4 4-4-4", key: "f6ql7i" }],
-    ["path", { d: "M17 20V4", key: "1ejh1v" }],
-    ["path", { d: "m3 8 4-4 4 4", key: "11wl7u" }],
-    ["path", { d: "M7 4v16", key: "1glfcx" }],
   ],
   "eye-off": [
     [
@@ -525,11 +359,6 @@ const ICON_NODES = {
     ["path", { d: "m2 2 20 20", key: "1ooewy" }],
   ],
   square: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]],
-  "rows-3": [
-    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-    ["path", { d: "M21 9H3", key: "1338ky" }],
-    ["path", { d: "M21 15H3", key: "9uk58r" }],
-  ],
   "trash-2": [
     ["path", { d: "M10 11v6", key: "nco0om" }],
     ["path", { d: "M14 11v6", key: "outv1u" }],
@@ -570,42 +399,10 @@ const ICON_NODES = {
       },
     ],
   ],
-  zap: [
-    [
-      "path",
-      {
-        d: "M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z",
-        key: "1v7up4",
-      },
-    ],
-  ],
   timer: [
     ["line", { x1: "10", x2: "14", y1: "2", y2: "2", key: "14vaq8" }],
     ["line", { x1: "12", x2: "15", y1: "14", y2: "11", key: "17fdiu" }],
     ["circle", { cx: "12", cy: "14", r: "8", key: "1e1u0o" }],
-  ],
-  "bell-off": [
-    ["path", { d: "M10.268 21a2 2 0 0 0 3.464 0", key: "vwvbt9" }],
-    [
-      "path",
-      {
-        d: "M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742",
-        key: "178tsu",
-      },
-    ],
-    ["path", { d: "m2 2 20 20", key: "1ooewy" }],
-    ["path", { d: "M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05", key: "1hqiys" }],
-  ],
-  "bell-dot": [
-    ["path", { d: "M10.268 21a2 2 0 0 0 3.464 0", key: "vwvbt9" }],
-    [
-      "path",
-      {
-        d: "M11.68 2.009A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673c-.824-.85-1.678-1.731-2.21-3.348",
-        key: "xaq59h",
-      },
-    ],
-    ["circle", { cx: "18", cy: "5", r: "3", key: "gq8acd" }],
   ],
   sparkles: [
     [
@@ -619,29 +416,267 @@ const ICON_NODES = {
     ["path", { d: "M22 4h-4", key: "gwowj6" }],
     ["circle", { cx: "4", cy: "20", r: "2", key: "6kqj1y" }],
   ],
-  "message-circle": [
+  "messages-square": [
     [
       "path",
       {
-        d: "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
-        key: "1sd12s",
+        d: "M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z",
+        key: "1n2ejm",
+      },
+    ],
+    [
+      "path",
+      {
+        d: "M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1",
+        key: "1qfcsi",
       },
     ],
   ],
-  "square-code": [
-    ["path", { d: "m10 9-3 3 3 3", key: "1oro0q" }],
-    ["path", { d: "m14 15 3-3-3-3", key: "bz13h7" }],
+  "app-window": [
+    ["rect", { x: "2", y: "4", width: "20", height: "16", rx: "2", key: "izxlao" }],
+    ["path", { d: "M10 4v4", key: "pp8u80" }],
+    ["path", { d: "M2 8h20", key: "d11cs7" }],
+    ["path", { d: "M6 4v4", key: "1svtjw" }],
+  ],
+  "layout-grid": [
+    ["rect", { width: "7", height: "7", x: "3", y: "3", rx: "1", key: "1g98yp" }],
+    ["rect", { width: "7", height: "7", x: "14", y: "3", rx: "1", key: "6d4xhi" }],
+    ["rect", { width: "7", height: "7", x: "14", y: "14", rx: "1", key: "nxv5o0" }],
+    ["rect", { width: "7", height: "7", x: "3", y: "14", rx: "1", key: "1bb6yr" }],
+  ],
+  "a-large-small": [
+    ["path", { d: "m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16", key: "xik6mr" }],
+    ["path", { d: "M15.697 14h5.606", key: "1stdlc" }],
+    ["path", { d: "m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16", key: "d5nyq2" }],
+    ["path", { d: "M3.304 13h6.392", key: "1q3zxz" }],
+  ],
+  circle: [["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }]],
+  bookmark: [
+    [
+      "path",
+      {
+        d: "M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z",
+        key: "oz39mx",
+      },
+    ],
+  ],
+  shield: [
+    [
+      "path",
+      {
+        d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+        key: "oel41y",
+      },
+    ],
+  ],
+  lock: [
+    ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2", key: "1w4ew1" }],
+    ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }],
+  ],
+  palette: [
+    [
+      "path",
+      {
+        d: "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z",
+        key: "e79jfc",
+      },
+    ],
+    ["circle", { cx: "13.5", cy: "6.5", r: ".5", fill: "currentColor", key: "1okk4w" }],
+    ["circle", { cx: "17.5", cy: "10.5", r: ".5", fill: "currentColor", key: "f64h9f" }],
+    ["circle", { cx: "6.5", cy: "12.5", r: ".5", fill: "currentColor", key: "qy21gx" }],
+    ["circle", { cx: "8.5", cy: "7.5", r: ".5", fill: "currentColor", key: "fotxhn" }],
+  ],
+  gauge: [
+    ["path", { d: "m12 14 4-4", key: "9kzdfg" }],
+    ["path", { d: "M3.34 19a10 10 0 1 1 17.32 0", key: "19p75a" }],
+  ],
+  info: [
+    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+    ["path", { d: "M12 16v-4", key: "1dtifu" }],
+    ["path", { d: "M12 8h.01", key: "e9boi3" }],
+  ],
+  globe: [
+    ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+    ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", key: "13o1zl" }],
+    ["path", { d: "M2 12h20", key: "9i4pu4" }],
+  ],
+  wrench: [
+    [
+      "path",
+      {
+        d: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z",
+        key: "1ngwbx",
+      },
+    ],
+  ],
+  copy: [
+    ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
+    ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }],
+  ],
+  share: [
+    ["path", { d: "M12 2v13", key: "1km8f5" }],
+    ["path", { d: "m16 6-4-4-4 4", key: "13yo43" }],
+    ["path", { d: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", key: "1b2hhj" }],
+  ],
+  activity: [
+    [
+      "path",
+      {
+        d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2",
+        key: "169zse",
+      },
+    ],
+  ],
+  "list-todo": [
+    ["path", { d: "M13 5h8", key: "a7qcls" }],
+    ["path", { d: "M13 12h8", key: "h98zly" }],
+    ["path", { d: "M13 19h8", key: "c3s6r1" }],
+    ["path", { d: "m3 17 2 2 4-4", key: "1jhpwq" }],
+    ["rect", { x: "3", y: "4", width: "6", height: "6", rx: "1", key: "cif1o7" }],
+  ],
+  layers: [
+    [
+      "path",
+      {
+        d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z",
+        key: "zw3jo",
+      },
+    ],
+    [
+      "path",
+      {
+        d: "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12",
+        key: "1wduqc",
+      },
+    ],
+    [
+      "path",
+      {
+        d: "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17",
+        key: "kqbvx6",
+      },
+    ],
+  ],
+  map: [
+    [
+      "path",
+      {
+        d: "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z",
+        key: "169xi5",
+      },
+    ],
+    ["path", { d: "M15 5.764v15", key: "1pn4in" }],
+    ["path", { d: "M9 3.236v15", key: "1uimfh" }],
+  ],
+  music: [
+    ["path", { d: "M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19", key: "uy6ho8" }],
+    ["circle", { cx: "18", cy: "16", r: "3", key: "1hluhg" }],
+    ["circle", { cx: "6", cy: "19", r: "3", key: "1kj8tv" }],
+  ],
+  camera: [
+    [
+      "path",
+      {
+        d: "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
+        key: "18u6gg",
+      },
+    ],
+    ["circle", { cx: "12", cy: "13", r: "3", key: "1vg3eu" }],
+  ],
+  mail: [
+    ["path", { d: "m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7", key: "132q7q" }],
+    ["rect", { x: "2", y: "4", width: "20", height: "16", rx: "2", key: "izxlao" }],
+  ],
+  calendar: [
+    ["path", { d: "M8 2v3", key: "1ioesn" }],
+    ["path", { d: "M16 2v3", key: "otl347" }],
     ["rect", { x: "3", y: "3", width: "18", height: "18", rx: "2", key: "h1oib" }],
+    ["path", { d: "M3 9h18", key: "1pudct" }],
   ],
-  send: [
+  cloud: [["path", { d: "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z", key: "p7xjir" }]],
+  phone: [
     [
       "path",
       {
-        d: "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",
-        key: "1ffxy3",
+        d: "M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+        key: "9njp5v",
       },
     ],
-    ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }],
+  ],
+  video: [
+    [
+      "path",
+      {
+        d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5",
+        key: "ftymec",
+      },
+    ],
+    ["rect", { x: "2", y: "6", width: "14", height: "12", rx: "2", key: "158x01" }],
+  ],
+  wallet: [
+    [
+      "path",
+      {
+        d: "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1",
+        key: "18etb6",
+      },
+    ],
+    ["path", { d: "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4", key: "xoc0q4" }],
+  ],
+  book: [
+    [
+      "path",
+      {
+        d: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20",
+        key: "k3hazp",
+      },
+    ],
+  ],
+  "gamepad-2": [
+    ["line", { x1: "6", x2: "10", y1: "11", y2: "11", key: "1gktln" }],
+    ["line", { x1: "8", x2: "8", y1: "9", y2: "13", key: "qnk9ow" }],
+    ["line", { x1: "15", x2: "15.01", y1: "12", y2: "12", key: "krot7o" }],
+    ["line", { x1: "18", x2: "18.01", y1: "10", y2: "10", key: "1lcuu1" }],
+    [
+      "path",
+      {
+        d: "M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z",
+        key: "mfqc10",
+      },
+    ],
+  ],
+  newspaper: [
+    ["path", { d: "M15 18h-5", key: "95g1m2" }],
+    ["path", { d: "M18 14h-8", key: "sponae" }],
+    [
+      "path",
+      {
+        d: "M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2",
+        key: "39pd36",
+      },
+    ],
+    ["rect", { width: "8", height: "4", x: "10", y: "6", rx: "1", key: "aywv1n" }],
+  ],
+  "shopping-bag": [
+    ["path", { d: "M16 10a4 4 0 0 1-8 0", key: "1ltviw" }],
+    ["path", { d: "M3.103 6.034h17.794", key: "awc11p" }],
+    [
+      "path",
+      {
+        d: "M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z",
+        key: "o988cm",
+      },
+    ],
+  ],
+  "heart-pulse": [
+    [
+      "path",
+      {
+        d: "M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5",
+        key: "mvr1a0",
+      },
+    ],
+    ["path", { d: "M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27", key: "auskq0" }],
   ],
 };
 

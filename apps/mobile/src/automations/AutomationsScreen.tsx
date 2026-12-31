@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { PageScroll } from "../navigation/pageScroll";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -110,7 +111,7 @@ export function AutomationsScreen(props: {
         list: { width: LIST_COLUMN },
         rule: { width: StyleSheet.hairlineWidth, backgroundColor: colors.hairline },
         content: { flexGrow: 1, paddingBottom: NEW_BUTTON_CLEARANCE + space.lg },
-        column: { width: "100%", maxWidth: 720, alignSelf: "center" },
+        column: { width: "100%", maxWidth: STAGE_COLUMN_WIDTH, alignSelf: "center" },
         filterStrip: { marginBottom: space.xs },
         notice: {
           ...typography.meta,

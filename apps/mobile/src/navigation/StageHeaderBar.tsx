@@ -10,6 +10,7 @@ import { Icon } from "../ui/Icon";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
+import { STAGE_BAR_HEIGHT } from "./columns";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { BAR_TEXT_SCALE } from "./stageBar";
 import { useCoversStageTop } from "./stageTop";
@@ -30,8 +31,10 @@ export interface StageBarControls {
   readonly sidebarOpen: boolean;
   readonly onToggleSidebar: () => void;
   readonly onExitConversation?: (() => void) | undefined;
-  /** Safe-area top inset above the bar (0 when the demo banner already cleared it). */
+  /** Where the columns' head line starts on the stage (0 when the demo's label already cleared it). */
   readonly topInset?: number | undefined;
+  /** The same line from the window's top edge, for the inspector beside the stage. */
+  readonly inspectorInset?: number | undefined;
   /**
    * Hands the open page's actions to More at the workbench's trailing edge,
    * so the stage's own bar holds only the sidebar button and the title.
@@ -44,9 +47,6 @@ export interface StageBarControls {
    */
   readonly onCloseBeside?: (() => void) | undefined;
 }
-
-/** Height of the stage bar below the top safe area. */
-export const STAGE_BAR_HEIGHT = 64;
 
 /** The round Liquid Glass sidebar button at the stage's leading top corner. */
 export function StageSidebarToggle(props: { readonly controls: StageBarControls }) {

@@ -1,256 +1,235 @@
-/* Octant mobile redesign — clickable phone mockup. Vanilla JS, hash routing. */
+/* Octant's mobile design preview: clickable screens in vanilla JS. */
 
 /* ============================== data ============================== */
 
 const COMPUTERS = {
-  studio: { name: "Studio Mac", status: "connected", sub: "Connected · Local network" },
+  studio: { name: "Studio Mac", status: "connected", sub: "Ready" },
   devbox: { name: "Devbox", status: "stale", sub: "Last seen 2h ago" },
 };
 
-const PROJECTS = ["octant", "octant-site"];
-
-const THREAD_SCOPES = {
-  chat: { label: "Text conversations", cls: "mb-chat", icon: "message-square" },
-  work: { label: "Folder threads", cls: "mb-work", icon: "zap" },
-  code: { label: "General threads", cls: "mb-code", icon: "square-code" },
+/* A Project's mark is its letters on its own colour. */
+const PROJECTS = {
+  octant: { letters: "OC", hue: "teal" },
+  "octant-site": { letters: "OS", hue: "orange" },
 };
 
 /* status is what the thread's own turn is doing: working, waiting (on the
-   person, with ask saying for what), failed, or finished. unread, snoozed and
-   settled are separate facts about it. Every count and list below reads these. */
+   person, with ask saying for what), failed, or finished. unread, pinned,
+   snoozed and settled are separate facts about it. Every count and list below
+   reads these. */
 const THREADS = [
   {
     id: "sync",
     title: "Speed up the sync worker",
-    mode: "code",
     computer: "studio",
     project: "octant",
+    branch: "perf/sync-worker",
     status: "working",
     elapsed: "2m",
-    pr: null,
   },
   {
     id: "pairing",
     title: "Fix flaky pairing test",
-    mode: "code",
     computer: "studio",
     project: "octant",
+    branch: "fix/pairing-flake",
+    pull: 2855,
     status: "waiting",
     ask: "approval",
     elapsed: "12m",
-    pr: null,
   },
   {
     id: "botsplan",
     title: "Plan the Bots tab",
-    mode: "work",
     computer: "studio",
     project: "octant",
     status: "waiting",
     ask: "question",
     elapsed: "22m",
-    pr: "+4",
   },
   {
     id: "s2",
     title: "Triage crash reports from 0.1",
-    mode: "chat",
     computer: "studio",
     project: "octant",
     status: "failed",
     elapsed: "26m",
-    pr: null,
   },
   {
     id: "ipad",
     title: "Add iPad split view",
-    mode: "code",
     computer: "studio",
     project: "octant",
+    branch: "feature/ipad-split",
     status: "working",
     elapsed: "44m",
-    pr: "+2",
   },
   {
     id: "payload",
     title: "Review the push payload proposal",
-    mode: "chat",
     computer: "studio",
     project: "octant",
+    branch: "feature/push-payload",
+    pull: 2864,
     status: "finished",
     unread: true,
     elapsed: "1h",
-    pr: "#2864",
   },
   {
     id: "s9",
     title: "Write release notes for 0.1",
-    mode: "chat",
     computer: "studio",
-    project: "octant",
+    project: null,
     status: "finished",
     unread: true,
     elapsed: "1h",
-    pr: null,
   },
   {
     id: "release",
     title: "Write release notes for 0.2",
-    mode: "chat",
     computer: "devbox",
-    project: "octant",
+    project: null,
     status: "working",
     elapsed: "2h",
-    pr: null,
   },
   {
     id: "s8",
     title: "Polish empty states",
-    mode: "chat",
     computer: "studio",
-    project: "octant",
+    project: "octant-site",
     status: "finished",
     elapsed: "5h",
-    pr: null,
   },
   {
     id: "tokens",
     title: "Migrate theme tokens to CSS variables",
-    mode: "code",
     computer: "devbox",
     project: "octant",
+    branch: "theme/css-tokens",
+    pull: 2851,
     status: "finished",
     settled: true,
     elapsed: "5h",
-    pr: "#2851",
   },
   {
     id: "s1",
     title: "Audit accessibility labels in settings",
-    mode: "work",
     computer: "studio",
     project: "octant",
     status: "finished",
     settled: true,
     elapsed: "1d",
-    pr: null,
   },
   {
     id: "s3",
     title: "Draft the 0.1 changelog",
-    mode: "chat",
     computer: "studio",
     project: "octant-site",
     status: "finished",
     settled: true,
     elapsed: "2d",
-    pr: null,
   },
   {
     id: "s4",
     title: "Port settings search to mobile",
-    mode: "code",
     computer: "studio",
     project: "octant",
     status: "finished",
     settled: true,
     elapsed: "2d",
-    pr: null,
   },
   {
     id: "s5",
     title: "Spike: offline queue replay",
-    mode: "code",
     computer: "devbox",
     project: "octant",
     status: "finished",
     settled: true,
     elapsed: "3d",
-    pr: null,
   },
   {
     id: "s6",
     title: "Review onboarding copy",
-    mode: "work",
     computer: "studio",
-    project: "octant",
+    project: "octant-site",
     status: "finished",
     settled: true,
     elapsed: "4d",
-    pr: null,
   },
   {
     id: "s7",
     title: "Fix dock resize jitter",
-    mode: "code",
     computer: "studio",
     project: "octant",
+    pull: 2790,
     status: "finished",
     settled: true,
     elapsed: "4d",
-    pr: "#2790",
   },
 ];
 
+const threadById = (id) => THREADS.find((t) => t.id === id) || THREADS[0];
+const compName = (id) => COMPUTERS[id].name;
 const isConnected = (t) => COMPUTERS[t.computer].status === "connected";
 
 /* The panel's "Nothing waiting" state, for the empty lists. */
 let emptyCounts = false;
 
-/* One place decides what a thread counts as. Home's counts, their lists, the
-   Threads sections, Inbox and the awareness previews all ask it, so a number
-   and the rows behind it cannot disagree. A computer that has gone offline
-   reports nothing, so its last-known turn is not counted as working. Work
-   threads have no unread state, so they never count as To review. */
-function sectionOf(t) {
-  if (t.snoozed) return "snoozed";
-  if (t.settled) return "settled";
-  if (emptyCounts) return "idle";
-  if (t.status === "waiting" || t.status === "failed") return "needs";
-  if (t.status === "working" && isConnected(t)) return "working";
-  if (t.status === "finished" && t.unread && t.mode !== "work") return "review";
-  return "idle";
+/* One place decides what a thread's state is, in the words and the ink its row
+   draws. The groups, the counts, Inbox and the previews outside the app all
+   read it, so a number and the rows behind it cannot disagree. A computer that
+   has gone offline reports nothing, so its last-known turn is not Working. */
+function threadState(t) {
+  if (t.settled) return { group: "settled" };
+  if (t.snoozed) return { group: "snoozed", icon: "clock", word: "Wakes tomorrow" };
+  if (emptyCounts) return { group: "idle" };
+  if (t.status === "waiting")
+    return t.ask === "approval"
+      ? { group: "needs", ink: "asking", icon: "shield", word: "Approval" }
+      : { group: "needs", ink: "asking", icon: "message-circle-question", word: "Input" };
+  if (t.status === "working" && isConnected(t))
+    return { group: "working", ink: "working", word: "Working" };
+  if (t.status === "failed")
+    return { group: "idle", ink: "failed", icon: "circle-x", word: "Failed" };
+  if (t.status === "finished" && t.unread)
+    return { group: "finished", ink: "finished", icon: "circle-check", word: "Finished" };
+  return { group: "idle" };
 }
-const threadsIn = (key) => THREADS.filter((t) => sectionOf(t) === key);
+const threadsIn = (key) => THREADS.filter((t) => threadState(t).group === key);
 
 const COUNTS = {
   needs: {
     label: "Needs you",
     icon: "inbox",
-    color: "var(--palette-blue)",
+    ink: "asking",
     empty: "Nothing needs you right now.",
   },
   working: {
     label: "Working",
     icon: "circle-play",
-    color: "var(--palette-orange)",
+    ink: "working",
     empty: "No thread is working.",
   },
-  review: {
-    label: "To review",
-    icon: "eye",
-    color: "var(--palette-purple)",
-    empty: "No finished turns to review.",
+  finished: {
+    label: "Finished",
+    icon: "circle-check",
+    ink: "finished",
+    empty: "No finished turns waiting.",
   },
 };
 
-const SECTIONS = [
+/* Groups run down the list; shelves stand at its foot, for what needs no look. */
+const GROUPS = [
+  { key: "pinned", label: "Pinned" },
   { key: "needs", label: "Needs you" },
-  { key: "working", label: "Working" },
-  { key: "review", label: "To review" },
+  { key: "finished", label: "Finished" },
   { key: "idle", label: "Idle" },
+];
+const SHELVES = [
+  { key: "working", label: "Working" },
   { key: "snoozed", label: "Snoozed" },
   { key: "settled", label: "Settled" },
 ];
-
-const STATUS_META = {
-  needs: { cls: "needs", icon: "help-circle", label: "Needs you" },
-  working: { cls: "working", icon: "circle-play", label: "Working" },
-  review: { cls: "review", icon: "eye", label: "To review" },
-  idle: { cls: "settled", icon: "circle-dot", label: "Idle" },
-  snoozed: { cls: "settled", icon: "moon", label: "Snoozed" },
-  settled: { cls: "settled", icon: "check", label: "Settled" },
-};
 
 /* What the host answers when a thread cannot be settled or snoozed. */
 function restRefusal(t, action) {
@@ -270,110 +249,109 @@ const BOTS = [
     name: "Navigator",
     role: "What should I keep an eye on for you today?",
     lead: true,
-    g1: "var(--palette-blue)",
-    g2: "var(--palette-purple)",
+    g1: "var(--blue)",
+    g2: "var(--purple)",
     glyph: "star",
   },
   {
     id: "bugscout",
     name: "Bug Scout",
     role: "Which bugs should I hunt down next?",
-    g1: "var(--palette-orange)",
-    g2: "var(--palette-red)",
+    g1: "var(--orange)",
+    g2: "var(--red)",
     glyph: "bug",
   },
   {
     id: "release",
     name: "Release Captain",
     role: "What should go into the next release?",
-    g1: "var(--palette-green)",
-    g2: "var(--palette-teal)",
+    g1: "var(--green)",
+    g2: "var(--teal)",
     glyph: "rocket",
   },
 ];
 
-const REPOS = [
+const PULLS = [
   {
-    name: "Ogard-Labs/octant",
-    prs: [
-      {
-        n: 2864,
-        title: "Add push payload signing to the sync worker",
-        state: "open",
-        branch: "feature/push-payload",
-        base: "main",
-        author: "henrik",
-        time: "2h",
-        meta: "In review",
-      },
-      {
-        n: 2859,
-        title: "Cache the thread list snapshot on mobile",
-        state: "open",
-        branch: "perf/thread-cache",
-        base: "main",
-        author: "henrik",
-        time: "5h",
-        meta: "Conflicts",
-      },
-      {
-        n: 2855,
-        title: "Fix pairing flake in the sync test suite",
-        state: "draft",
-        branch: "fix/pairing-flake",
-        base: "main",
-        author: "henrik",
-        time: "1d",
-        meta: "Draft",
-      },
-      {
-        n: 2851,
-        title: "Migrate theme tokens to CSS variables",
-        state: "open",
-        branch: "theme/css-tokens",
-        base: "main",
-        author: "henrik",
-        time: "2d",
-        meta: "ok",
-      },
-      {
-        n: 2848,
-        title: "Bump xterm and rework the terminal font stack",
-        state: "open",
-        branch: "deps/xterm",
-        base: "main",
-        author: "henrik",
-        time: "3d",
-        meta: "ok",
-      },
-    ],
+    n: 2864,
+    repo: "octant",
+    title: "Add push payload signing to the sync worker",
+    author: "mara",
+    age: "2h",
+    state: "open",
+    group: "needs",
+    checks: { passed: 3, total: 4 },
+    note: "Review requested",
+    thread: "payload",
   },
   {
-    name: "Ogard-Labs/octant-site",
-    prs: [
-      {
-        n: 132,
-        title: "Rewrite the pricing page copy",
-        state: "open",
-        branch: "copy/pricing",
-        base: "main",
-        author: "henrik",
-        time: "4h",
-        meta: "In review",
-      },
-      {
-        n: 128,
-        title: "Add a case study for the Studio Mac setup",
-        state: "merged",
-        branch: "case-studies/studio-mac",
-        base: "main",
-        author: "henrik",
-        time: "1d",
-        meta: "ok",
-      },
-    ],
+    n: 2859,
+    repo: "octant",
+    title: "Cache the thread list snapshot on mobile",
+    branch: "perf/thread-cache",
+    author: "henrik",
+    age: "5h",
+    state: "open",
+    group: "needs",
+    conflicts: true,
+    checks: { passed: 4, total: 4 },
+  },
+  {
+    n: 132,
+    repo: "octant-site",
+    title: "Rewrite the pricing page copy",
+    branch: "copy/pricing",
+    author: "henrik",
+    age: "4h",
+    state: "open",
+    group: "ready",
+    checks: { passed: 3, total: 3 },
+  },
+  {
+    n: 2851,
+    repo: "octant",
+    title: "Migrate theme tokens to CSS variables",
+    branch: "theme/css-tokens",
+    author: "henrik",
+    age: "2d",
+    state: "open",
+    group: "ready",
+    checks: { passed: 4, total: 4 },
+    thread: "tokens",
+  },
+  {
+    n: 2855,
+    repo: "octant",
+    title: "Fix pairing flake in the sync test suite",
+    branch: "fix/pairing-flake",
+    author: "henrik",
+    age: "1d",
+    state: "draft",
+    group: "progress",
+    checks: { passed: 2, total: 4, failed: 1 },
+    note: "Draft",
+    thread: "pairing",
+  },
+  {
+    n: 2848,
+    repo: "octant",
+    title: "Bump xterm and rework the terminal font stack",
+    branch: "deps/xterm",
+    author: "henrik",
+    age: "3d",
+    state: "open",
+    group: "progress",
+    checks: { passed: 4, total: 4 },
+    note: "Review requested",
   },
 ];
+const PULL_GROUPS = [
+  { key: "needs", label: "Needs you" },
+  { key: "ready", label: "Ready to merge" },
+  { key: "progress", label: "In progress" },
+];
+const MERGED = { n: 2790, state: "merged" };
+const pullOf = (n) => PULLS.find((p) => p.n === n) || { ...MERGED, n };
 
 const PR2864 = {
   n: 2864,
@@ -482,31 +460,19 @@ const PR2864 = {
   ],
 };
 
-/* awareness previews (Lock Screen, widgets, Island, Android notification) */
-const PHASE_COLOR = {
-  input: "var(--palette-blue)",
-  approval: "var(--palette-yellow)",
-  working: "var(--palette-orange)",
-  done: "var(--success-text)",
-  failed: "var(--danger-text)",
-};
+/* What the previews outside the app show: Lock Screen, widgets, Island and the
+   Android notification. */
+const PHASE_COLOR = { asking: "var(--warning)", working: "var(--blue)" };
 const aware = () =>
   [...threadsIn("needs"), ...threadsIn("working")].map((t) => {
-    const [phase, status] =
-      t.status === "failed"
-        ? ["failed", "Failed"]
-        : t.ask === "approval"
-          ? ["approval", "Approval"]
-          : t.ask === "question"
-            ? ["input", "Question"]
-            : ["working", "Working"];
-    return { tid: t.id, phase, status };
+    const { ink, word } = threadState(t);
+    return { tid: t.id, phase: ink, status: word };
   });
+const awareName = (t) => (showNames ? t.title : `Thread on ${compName(t.computer)}`);
 const awareRow = (a) => {
   const t = threadById(a.tid);
-  const name = showNames ? t.title : `Thread on ${compName(t.computer)}`;
   return `<div class="aware-row">
-    <div class="aware-main"><div class="a1">${esc(name)}</div><div class="a2">${esc(t.project)}</div></div>
+    <div class="aware-main"><div class="a1">${esc(awareName(t))}</div><div class="a2">${esc(t.project ?? compName(t.computer))}</div></div>
     <div class="a3" style="color:${PHASE_COLOR[a.phase]}">${a.status}</div>
   </div>`;
 };
@@ -524,168 +490,153 @@ const EFFORTS = ["Low", "Medium", "High"];
 let modelState = { model: "Opus", effort: "High" };
 let modeState = "Ask first";
 let showNames = localStorage.getItem("octant-mock-names") === "1";
-let deviceMode = localStorage.getItem("octant-mock-device") || "phone";
-let panesState = { seg: 0, view: "root", file: null };
-let ipadInspector = false;
+let panesState = { seg: "Env", view: "root", file: null };
+let newThread = { project: "octant", computer: "studio" };
 
-const INBOX = {
-  notifs: [
-    {
-      icon: "bell-dot",
-      tint: "var(--warning-text)",
-      title: "Approval needed · npm test",
-      sub: "Fix flaky pairing test · Studio Mac",
-      when: "4m",
-      open: "thread/pairing",
-    },
-    {
-      icon: "message-circle-question",
-      tint: "var(--accent)",
-      title: "Asks which scope the sweep should cover",
-      sub: "Plan the Bots tab · Studio Mac",
-      when: "22m",
-      open: "thread/botsplan",
-    },
-    {
-      icon: "circle-check",
-      tint: "var(--success-text)",
-      title: "Finished in 6m",
-      sub: "Write release notes for 0.1 · Studio Mac",
-      when: "1h",
-      open: "thread/s9",
-    },
-    {
-      icon: "git-pull-request",
-      tint: "var(--palette-purple)",
-      title: "Review requested",
-      sub: "Review the push payload proposal · Studio Mac",
-      when: "3h",
-      open: "thread/payload",
-    },
-    {
-      icon: "bell-off",
-      tint: "var(--text-muted)",
-      title: "No longer available",
-      sub: "Audit accessibility labels · Devbox",
-      when: "2d",
-      unavail: true,
-    },
-  ],
-};
+const NOTIFICATIONS = [
+  {
+    title: "Fix flaky pairing test",
+    kind: "Approval needed",
+    on: "studio",
+    when: "4m",
+    open: "thread/pairing",
+  },
+  {
+    title: "Plan the Bots tab",
+    kind: "Asks a question",
+    on: "studio",
+    when: "22m",
+    open: "thread/botsplan",
+  },
+  {
+    title: "Write release notes for 0.1",
+    kind: "Finished",
+    on: "studio",
+    when: "1h",
+    open: "thread/s9",
+  },
+  {
+    title: "Review the push payload proposal",
+    kind: "Review requested",
+    on: "studio",
+    when: "3h",
+    open: "thread/payload",
+  },
+  { title: "Audit accessibility labels", kind: "No longer available", on: "devbox", when: "2d" },
+];
 
-/* ============================== helpers ============================== */
+/* ============================== rows ============================== */
 
-const threadById = (id) => THREADS.find((t) => t.id === id) || THREADS[0];
-const compName = (id) => COMPUTERS[id].name;
-
-function statusGlyph(t) {
-  const m = STATUS_META[sectionOf(t)];
-  if (sectionOf(t) === "working") return `<span class="pulse-dot" title="Working"></span>`;
-  if (sectionOf(t) === "needs" && t.status === "failed")
-    return `<span class="status-glyph failed" title="Failed">${I("circle-x", "s15")}</span>`;
-  return `<span class="status-glyph ${m.cls}" title="${m.label}">${I(m.icon, "s15")}</span>`;
+function projectMark(project) {
+  const p = PROJECTS[project];
+  return p
+    ? `<span class="pmark hue-${p.hue}" aria-hidden="true">${p.letters}</span>`
+    : `<span class="pmark quiet" aria-hidden="true">${I("message-square")}</span>`;
 }
 
-function threadScopeBadge(mode) {
-  const m = THREAD_SCOPES[mode];
-  return `<span class="mbadge ${m.cls}" title="${m.label}">${I(m.icon)}</span>`;
+function pullNumber(n) {
+  const { state } = pullOf(n);
+  return `<span class="pullno forge-${state}">${I(state === "merged" ? "git-merge" : "git-pull-request", "s14")}${n}</span>`;
 }
 
-function threadRowHTML(t) {
-  const pr = t.pr ? `<span class="prchip">${esc(t.pr)}</span>` : "";
+const stateWord = ({ ink, icon, word }) =>
+  `<span class="state ink-${ink ?? "quiet"}">${ink === "working" ? `<span class="spinner"></span>` : I(icon, "s16")}<span>${word}</span></span>`;
+
+/* A computer is named only when the threads run on several: one name under
+   every title says nothing and costs each quiet row a line. */
+const onSeveralComputers = (rows) => new Set(rows.map((t) => t.computer)).size > 1;
+
+/* What a row says under its title: its state, then where it runs, then the
+   branch and pull request it holds. A quiet thread has the title alone, and a
+   settled one is a single slim line. */
+function threadRowHTML(t, named) {
+  const state = threadState(t);
+  const slim = state.group === "settled";
+  const where = named && !slim ? `<span class="where">${esc(compName(t.computer))}</span>` : "";
+  const branch =
+    t.branch && !slim
+      ? `<span class="branch">${I("git-branch", "s13")}<span>${esc(t.branch)}</span></span>`
+      : "";
+  const pull = t.pull ? pullNumber(t.pull) : "";
+  const said = state.word ? stateWord(state) : "";
+  // With no computer to name, the state's own line has room for the branch.
+  const lines = slim
+    ? []
+    : where
+      ? [said + where, branch ? branch + pull : pull]
+      : [said + branch + pull];
+  const under = lines.filter(Boolean);
+  const spoken = [t.title, state.word ?? (slim ? "Settled" : "Idle"), named && compName(t.computer)]
+    .filter(Boolean)
+    .join(", ");
   return `
   <div class="rowwrap" data-tid="${t.id}">
     <div class="rowactions">
-      <button class="act-snooze" data-act="${t.snoozed ? "wake" : "snooze"}">${I("moon", "s16")}<span>${t.snoozed ? "Wake" : "Snooze"}</span></button>
+      <button class="act-snooze" data-act="${t.snoozed ? "wake" : "snooze"}">${I("clock", "s16")}<span>${t.snoozed ? "Wake" : "Snooze"}</span></button>
       <button class="act-settle" data-act="${t.settled ? "unsettle" : "settle"}">${I(t.settled ? "history" : "check", "s16")}<span>${t.settled ? "Un-settle" : "Settle"}</span></button>
     </div>
-    <div class="trow row" data-tid="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}, ${STATUS_META[sectionOf(t)].label}">
-      ${threadScopeBadge(t.mode)}
+    <div class="trow row${slim ? " slim" : ""}${under.length ? "" : " one"}" data-tid="${t.id}" data-row="thread/${t.id}" role="button" tabindex="0" aria-label="${esc(spoken)}">
+      ${projectMark(t.project)}
       <div class="main">
-        <div class="t1">${t.pinned ? `<span class="pinmark">${I("pin", "s12")}</span>` : ""}${esc(t.title)}</div>
-        <div class="t2">${I("monitor")}${compName(t.computer)}<span>·</span>${esc(t.project)}</div>
-      </div>
-      <div class="trail">
-        ${pr}${statusGlyph(t)}<span class="elapsed">${t.elapsed}</span>
+        <div class="l1"><span class="t1">${t.pinned ? I("pin", "s13 pin") : ""}${esc(t.title)}</span>${slim ? pull : ""}<span class="age">${t.elapsed}</span></div>
+        ${under.map((line) => `<div class="l2">${line}</div>`).join("")}
       </div>
     </div>
   </div>`;
 }
-
-/* ============================== screens ============================== */
-
-function tileHTML(key) {
-  const c = COUNTS[key];
-  const n = threadsIn(key).length;
-  return `
-  <button class="tile" style="--tile-c:${c.color}" data-count="${key}" aria-label="${c.label}, ${n} ${n === 1 ? "thread" : "threads"}">
-    <span class="top">${I(c.icon, "s16")}<span>${c.label}</span></span>
-    <span class="num">${n}</span>
-  </button>`;
+function threadRowsHTML(rows, among = rows) {
+  const named = onSeveralComputers(among);
+  return `<div class="rows">${rows.map((t) => threadRowHTML(t, named)).join("")}</div>`;
 }
 
-function homeScreen() {
-  // the threads that need the person come first
-  const recent = ["needs", "review", "working", "idle"].flatMap(threadsIn).slice(0, 6);
+/* ============================== a list and its line ============================== */
+
+const searches = { threads: "", inbox: "", prs: "", bots: "" };
+const searchOpen = new Set();
+const finds = (key, ...words) =>
+  words.join(" ").toLowerCase().includes(searches[key].trim().toLowerCase());
+
+/* The list's name stands on the same line as the open page's title. A wide
+   window leads with Octant's mark and says which threads are listed (view), with
+   the filters in that name's menu; a narrow one names the place and shows the
+   filters under it. */
+function listHTML(key, { view, menu, beside = "", acts = "", body, foot = "" }) {
+  const { label } = PLACES.find((p) => p.key === key);
+  const what = label.toLowerCase();
+  const named = (cls, name) =>
+    menu && !cls.includes("narrow-only")
+      ? `<button class="listname ${cls}" data-menu="${menu}" aria-haspopup="menu" aria-label="${esc(name)}, views and filters"><span class="pn">${esc(name)}</span>${I("chevron-down", "s14")}</button>`
+      : `<h1 class="listname ${cls}"><span class="pn">${esc(name)}</span></h1>`;
   return `
-  <section class="screen" data-route="home">
-    <div class="scroll">
-      <div class="home-head">
-        <div class="brand"><img src="../../assets/icon.png" alt=""><span class="word">Octant</span></div>
-        <div class="head-actions">
-          <button class="navbtn" data-dead="Search" aria-label="Search">${I("search", "s18")}</button>
-          <button class="navbtn" data-push="settings" aria-label="Settings">${I("settings", "s18")}</button>
-        </div>
-      </div>
-      <div class="tiles">${Object.keys(COUNTS).map(tileHTML).join("")}</div>
-      <div class="section-label">Recent</div>
-      <div class="screen-body">
-        ${recent.map(threadRowHTML).join("")}
-      </div>
-      <div class="section-label">Computers</div>
-      <div class="screen-body">
-        ${Object.entries(COMPUTERS)
-          .map(
-            ([id, c]) => `
-        <button class="comp-row" data-push="computer/${id}">
-          <span class="comp-ic">${I("monitor")}</span>
-          <span class="main">
-            <span class="t1">${c.name}</span>
-            <span class="t2"><span class="${c.status === "stale" ? "stale-dot" : "live-dot"}"></span>${c.sub}</span>
-          </span>
-        </button>`,
-          )
-          .join("")}
-      </div>
-    </div>
+  <section class="screen list" data-route="${key}">
+    <header class="listbar${searchOpen.has(key) ? " searching" : ""}">
+      <button class="mark" data-push="overview" aria-label="Overview" title="Overview"></button>
+      ${view ? named("wide-only", view) + named("narrow-only", label) : named("", label)}
+      ${beside}<span class="spring"></span>${acts}
+      <button class="barbtn" data-search aria-label="Search ${what}">${I("search", "s20")}</button>
+      <label class="searchfield">${I("search", "s18")}
+        <input type="search" data-search-in="${key}" value="${esc(searches[key])}" placeholder="Search ${what}" aria-label="Search ${what}" autocomplete="off">
+        <button data-search-close aria-label="Close search">${I("x", "s16")}</button>
+      </label>
+      <span class="grip" data-grip></span>
+    </header>
+    <div class="scroll"><div class="scroll-in">${body}</div></div>
+    <div class="shelves">${foot}</div>
   </section>`;
 }
 
-/* what a Home count opens: exactly the threads it counted */
-function countScreen(key) {
-  const c = COUNTS[key] || COUNTS.needs;
-  const k = COUNTS[key] ? key : "needs";
-  const rows = threadsIn(k);
-  return `
-  <section class="screen" data-route="list/${k}">
-    <div class="navbar">
-      <button class="navbtn" data-back aria-label="Back">${I("chevron-left", "s20")}</button>
-      <div class="navtitle"><div class="t">${c.label}</div><div class="s">${rows.length} ${rows.length === 1 ? "thread" : "threads"}</div></div>
-    </div>
-    <div class="scroll">
-      <div class="screen-body">${rows.map(threadRowHTML).join("")}</div>
-      ${rows.length ? "" : `<div class="empty-note">${c.empty}</div>`}
-    </div>
-  </section>`;
-}
+const groupHead = (label, n, act = "") =>
+  `<div class="ghead"><h2>${label}${n ? ` <span class="n">${n}</span>` : ""}</h2>${act}</div>`;
+const emptyNote = (words) => `<div class="empty-note">${words}</div>`;
 
-const threadFilter = { computers: null, projects: null, modes: null };
-const FILTER_ALL = { computers: "All computers", projects: "All projects", modes: "All threads" };
+/* ============================== Threads ============================== */
+
+const threadFilter = { computers: null, projects: null };
+const FILTER_ALL = { computers: "All computers", projects: "All Projects" };
 const passesFilter = (t) =>
   (!threadFilter.computers || compName(t.computer) === threadFilter.computers) &&
-  (!threadFilter.projects || t.project === threadFilter.projects) &&
-  (!threadFilter.modes || THREAD_SCOPES[t.mode].label === threadFilter.modes);
-const collapsedSections = new Set(["snoozed", "settled"]);
+  (!threadFilter.projects || t.project === threadFilter.projects);
+const foldedShelves = new Set(["snoozed", "settled"]);
 
 /* Finished work is settled by the person, or by a computer that does it when
    a thread is done. Neither is true everywhere, so the shelf says which. */
@@ -703,286 +654,341 @@ function settledNote() {
   return parts.join(" ");
 }
 
+const settleable = (key) =>
+  threadsIn(key).filter((t) => passesFilter(t) && !restRefusal(t, "settle"));
+
 function threadsScreen() {
-  const sections = SECTIONS.map((s) => {
-    const rows = threadsIn(s.key).filter(passesFilter);
-    if (!rows.length && s.key !== "settled") return "";
-    const collapsed = collapsedSections.has(s.key);
-    return `
-    <div class="section${collapsed ? " collapsed" : ""}" data-sec="${s.key}">
-      <button class="sechead${collapsed ? " collapsed" : ""}" data-sec="${s.key}" aria-expanded="${!collapsed}">
-        <span>${s.label}</span><span class="n">(${rows.length})</span>
-        <span class="chev ${collapsed ? "" : "open"}">${I("chevron-down", "s14")}</span>
-      </button>
-      <div class="rows screen-body">${rows.map(threadRowHTML).join("")}${s.key === "settled" ? `<div class="shelf-note">${settledNote()}</div>` : ""}</div>
-    </div>`;
-  }).join("");
-  const chip = (key) =>
-    `<button class="chip${threadFilter[key] ? " on" : ""}" data-menu="${key}">${threadFilter[key] || FILTER_ALL[key]} ${I("chevron-down", "s14")}</button>`;
-  return `
-  <section class="screen" data-route="threads">
-    <div class="scroll">
-      <div class="large-head">
-        <div class="large-title">Threads</div>
-        <div class="head-actions">
-          <button class="navbtn" data-dead="Search threads" aria-label="Search">${I("search", "s18")}</button>
-        </div>
+  const all = THREADS.filter(
+    (t) => passesFilter(t) && finds("threads", t.title, t.project ?? "", compName(t.computer)),
+  );
+  const inGroup = (key) =>
+    all.filter((t) =>
+      t.pinned && !t.settled && !t.snoozed ? key === "pinned" : threadState(t).group === key,
+    );
+  const groups = GROUPS.map((g) => ({ ...g, rows: inGroup(g.key) })).filter((g) => g.rows.length);
+  const shelves = SHELVES.map((g) => ({ ...g, rows: inGroup(g.key) })).filter((g) => g.rows.length);
+  const filterWord = (key) =>
+    `<button class="word" data-menu="${key}" aria-haspopup="menu"><span>${threadFilter[key] || FILTER_ALL[key]}</span>${I("chevron-down", "s14")}</button>`;
+  // The threads that wait need no heading over them: their rows say so.
+  const heading = (g, i) => {
+    const n = g.key === "idle" ? settleable("idle").length : 0;
+    if (i === 0 && g.key !== "pinned" && n < 2) return "";
+    return groupHead(
+      g.label,
+      g.rows.length,
+      n > 1 ? `<button class="act" data-settle-all="${g.key}">Settle ${n} eligible</button>` : "",
+    );
+  };
+  return listHTML("threads", {
+    view: threadFilter.computers || threadFilter.projects || "All threads",
+    menu: "threads",
+    acts: `<button class="barbtn narrow-only" data-menu="threadsmore" aria-haspopup="menu" aria-label="More">${I("more-horizontal", "s20")}</button>`,
+    body: `
+      <div class="wordline narrow-only">${filterWord("computers")}${filterWord("projects")}
+        <span class="spring"></span>
+        <button class="barbtn" data-menu="arrange" aria-haspopup="menu" aria-label="Arrangement">${I("sliders-horizontal", "s18")}</button>
       </div>
-      <div class="chips">
-        ${chip("computers")}${chip("projects")}${chip("modes")}
-        <button class="chip" data-menu="arrange" aria-label="Arrange">${I("sliders-horizontal", "s14")}</button>
-      </div>
-      ${sections}
-    </div>
-  </section>`;
+      ${groups.map((g, i) => heading(g, i) + threadRowsHTML(g.rows, all)).join("")}
+      ${all.length ? "" : emptyNote("No thread matches.")}`,
+    foot: shelves.map((g) => shelfHTML(g, all)).join(""),
+  });
 }
+
+/* The shelves scroll on their own, so what is working stays in view. */
+function shelfHTML({ key, label, rows }, among) {
+  const folded = foldedShelves.has(key);
+  const note = key === "settled" ? `<div class="shelf-note">${settledNote()}</div>` : "";
+  return `
+  <button class="shelf" data-shelf="${key}" aria-expanded="${!folded}"><span>${label}</span><span class="n">${rows.length}</span>${I("chevron-down", "s16")}</button>
+  ${folded ? "" : threadRowsHTML(rows, among) + note}`;
+}
+
+/* ============================== Inbox ============================== */
 
 let inboxFilter = "all";
-const INBOX_FILTERS = [
-  ["all", "All"],
-  ["urgent", "Urgent"],
-  ["decide", "Decide"],
-  ["stuck", "Stuck"],
-  ["finished", "Finished"],
-];
-function inboxKind(t) {
-  if (sectionOf(t) === "review") return "finished";
-  return t.status === "failed" ? "stuck" : t.ask === "approval" ? "urgent" : "decide";
-}
-const INBOX_KIND = {
-  urgent: {
-    icon: "shield-check",
-    tint: "var(--warning-text)",
-    title: "Approval needed · npm test",
-  },
+const INBOX_FILTERS = {
+  all: { label: "All", holds: () => threadsIn("needs"), empty: COUNTS.needs.empty },
   decide: {
-    icon: "message-circle-question",
-    tint: "var(--accent)",
-    title: "Question · Which scope should the sweep cover?",
+    label: "Decide",
+    holds: () => threadsIn("needs").filter((t) => t.ask === "question"),
+    empty: "No decisions waiting.",
   },
   stuck: {
-    icon: "circle-x",
-    tint: "var(--danger-text)",
-    title: "Failed · The provider stopped responding",
+    label: "Stuck",
+    holds: () => threadsIn("needs").filter((t) => t.ask !== "question"),
+    empty: "Nothing stuck.",
   },
-  finished: {
-    icon: "circle-check",
-    tint: "var(--success-text)",
-    title: "Finished · Ready to read",
+  finished: { label: "Finished", holds: () => threadsIn("finished"), empty: COUNTS.finished.empty },
+  failed: {
+    label: "Failed",
+    holds: () => THREADS.filter((t) => threadState(t).ink === "failed"),
+    empty: "No failed turns.",
   },
 };
-function inboxRowHTML(t) {
-  const n = INBOX_KIND[inboxKind(t)];
-  return `
-    ${
-      // A row with Allow and Deny holds buttons, so it is not one itself: its
-      // own label opens the thread, and each action is its own control.
-      t.ask === "approval"
-        ? `<div class="nrow" data-kind="${inboxKind(t)}" data-open="thread/${t.id}">`
-        : `<div class="nrow" data-kind="${inboxKind(t)}" data-open="thread/${t.id}" role="button" tabindex="0" aria-label="${esc(n.title)}: ${esc(t.title)}">`
-    }
-      <div class="kindic" style="background:color-mix(in srgb, ${n.tint} 16%, transparent);color:${n.tint}">${I(n.icon)}</div>
-      <div class="main">
-        <div class="k1">${esc(n.title)}</div>
-        ${
-          t.ask === "approval"
-            ? `<div class="k2" data-open="thread/${t.id}" role="button" tabindex="0" aria-label="Open ${esc(t.title)}">${esc(t.title)}</div>`
-            : `<div class="k2">${esc(t.title)}</div>`
-        }
-        <div class="k3">${compName(t.computer)} · ${esc(t.project)}</div>
-        ${
-          t.ask === "approval"
-            ? `<div class="actions">
-          <button class="mini-btn allow" data-inbox="allow" data-tid="${t.id}">Allow</button>
-          <button class="mini-btn deny" data-inbox="deny" data-tid="${t.id}">Deny</button>
-        </div>`
-            : ""
-        }
-      </div>
-    </div>`;
-}
 
 function inboxScreen() {
-  const all = [...threadsIn("needs"), ...threadsIn("review")];
-  const shown = all.filter((t) => inboxFilter === "all" || inboxKind(t) === inboxFilter);
-  const card = (rows, empty) =>
-    `<div class="needs-card">${rows.map(inboxRowHTML).join("") || `<div class="empty-note">${empty}</div>`}</div>`;
-  const needsRows = shown.filter((t) => sectionOf(t) === "needs");
-  const reviewRows = shown.filter((t) => sectionOf(t) === "review");
-  const waiting = threadsIn("needs").length;
-  const notifs = INBOX.notifs
-    .map(
-      (n) => `
-    <div class="notif-row${n.unavail ? " unavail" : ""}"${n.open ? ` data-open="${n.open}" role="button" tabindex="0" aria-label="${esc(n.title)}: ${esc(n.sub)}"` : ""}>
-      <div class="kindic" style="background:color-mix(in srgb, ${n.tint} 14%, transparent);color:${n.tint}">${I(n.icon)}</div>
-      <div class="main">
-        <div class="n1">${esc(n.title)}</div>
-        <div class="n2">${esc(n.sub)}</div>
-      </div>
-      <div class="when">${n.when}</div>
-    </div>`,
-    )
-    .join("");
-  return `
-  <section class="screen" data-route="inbox">
-    <div class="scroll">
-      <div class="large-head">
-        <div>
-          <div class="large-title">Inbox</div>
-          <div class="inbox-sub">${waiting ? `${waiting} ${waiting === 1 ? "thread needs" : "threads need"} you.` : COUNTS.needs.empty}</div>
-        </div>
-      </div>
-      <div class="chips">
-        ${INBOX_FILTERS.map(([key, label]) => `<button class="chip${key === inboxFilter ? " on" : ""}" data-ick="${key}">${label}<span class="cn">${all.filter((t) => key === "all" || inboxKind(t) === key).length}</span></button>`).join("")}
-      </div>
-      ${inboxFilter === "finished" ? "" : `<div class="section-label">Needs you</div>${card(needsRows, "Nothing here right now.")}`}
-      ${["all", "finished"].includes(inboxFilter) ? `<div class="section-label">To review</div>${card(reviewRows, COUNTS.review.empty)}` : ""}
-      <div class="section-label">Recent notifications</div>
-      <div class="screen-body">${notifs}</div>
-    </div>
-  </section>`;
+  const filters = Object.entries(INBOX_FILTERS)
+    .map(([key, f]) => ({ key, ...f, n: f.holds().length }))
+    .filter((f) => f.n > 0 || f.key === "all" || f.key === inboxFilter);
+  const chosen = INBOX_FILTERS[inboxFilter];
+  const rows = chosen.holds().filter((t) => finds("inbox", t.title, compName(t.computer)));
+  const recent = NOTIFICATIONS.filter((n) => finds("inbox", n.title, n.kind, compName(n.on)));
+  return listHTML("inbox", {
+    acts: `<button class="barbtn" data-dead="Select" aria-label="Select">${I("circle-check", "s20")}</button>`,
+    body: `
+      ${
+        filters.length > 1
+          ? `<div class="strip">${filters.map((f) => `<button class="word" data-inbox="${f.key}" aria-pressed="${f.key === inboxFilter}">${f.label}${f.n ? `<span class="n">${f.n}</span>` : ""}</button>`).join("")}</div>`
+          : ""
+      }
+      ${rows.length ? groupHead(inboxFilter === "all" ? "Needs you" : chosen.label, rows.length) + threadRowsHTML(rows) : emptyNote(chosen.empty)}
+      ${recent.length ? groupHead("Recent notifications") : ""}
+      <div class="rows">${recent
+        .map(
+          (n) => `
+        <div class="notif-row row${n.open ? "" : " unavail"}"${n.open ? ` data-open="${n.open}" role="button" tabindex="0" aria-label="${esc(`${n.title}, ${n.kind}`)}"` : ""}>
+          <div class="l1"><span class="t1">${esc(n.title)}</span><span class="age">${n.when}</span></div>
+          <div class="l2">${n.kind} · ${compName(n.on)}</div>
+        </div>`,
+        )
+        .join("")}</div>`,
+  });
 }
 
-function prsScreen() {
-  const groups = REPOS.map(
-    (r) => `
-    <div class="repohead">${I("folder-git-2")}<span>${r.name}</span><span class="n">(${r.prs.length})</span>
-      <button data-menu="prrepo" aria-label="Repository options">${I("more-horizontal", "s16")}</button>
-    </div>
-    <div class="screen-body">
-      ${r.prs
-        .map((p) => {
-          const glyph =
-            p.state === "merged"
-              ? "git-merge"
-              : p.state === "draft"
-                ? "git-pull-request"
-                : "git-pull-request-arrow";
-          const gcls = p.state === "merged" ? "merged" : p.state === "draft" ? "draft" : "open";
-          const trail =
-            p.meta === "ok"
-              ? `<span class="trail-ok">${I("circle-check")}</span>`
-              : p.meta === "Draft"
-                ? `<span class="pill" style="color:var(--text-muted);background:var(--control)">Draft</span>`
-                : `<span class="pill ${p.meta === "Conflicts" ? "conflict" : "warn"}">${p.meta === "Conflicts" ? "Conflicts" : "In review"}</span>`;
-          const repoShort = r.name.split("/")[1];
-          const clickable = p.n === 2864 ? `data-pr="2864"` : `data-dead="PR #${p.n}"`;
-          return `
-        <div class="prrow row" ${clickable} role="button" tabindex="0" aria-label="${esc(p.title)}, #${p.n}" style="cursor:pointer">
-          <div class="glyph ${gcls}">${I(glyph)}</div>
-          <div class="main">
-            <div class="p1">${esc(p.title)}</div>
-            <div class="p2">${repoShort} · henrik · ${p.time} · #${p.n}</div>
-          </div>
-          <div class="trail">${trail}</div>
-        </div>`;
-        })
-        .join("")}
-    </div>`,
-  ).join("");
-  return `
-  <section class="screen" data-route="prs">
-    <div class="scroll">
-      <div class="large-head">
-        <div class="large-title">Pull requests</div>
-        <div class="head-actions">
-          <button class="navbtn" data-dead="Search pull requests" aria-label="Search">${I("search", "s18")}</button>
-        </div>
-      </div>
-      <div class="chips">
-        <button class="chip" data-menu="prcomputers">All computers ${I("chevron-down", "s14")}</button>
-        <button class="chip" data-menu="prrepos">All repositories ${I("chevron-down", "s14")}</button>
-        <button class="chip" data-needs-review>Needs my review</button>
-        <button class="chip" data-menu="prsort" aria-label="Sort">${I("arrow-up-down", "s14")}</button>
-      </div>
-      ${groups}
-    </div>
-  </section>`;
+/* ============================== Pull requests ============================== */
+
+function checksHTML({ passed, total, failed = 0 }) {
+  const running = total - passed - failed;
+  if (failed)
+    return `<span class="state forge-closed">${I("circle-x", "s14")}${failed} failed of ${total}</span>`;
+  if (running)
+    return `<span class="state ink-working">${I("clock-3", "s14")}${passed} of ${total} passed</span>`;
+  return `<span class="state forge-open">${I("check", "s14")}${total} of ${total} passed</span>`;
 }
 
-function botsScreen() {
-  const rows = BOTS.map(
-    (b) => `
-    <div class="row trow botrow" data-bot="${b.id}" role="button" tabindex="0" aria-label="${esc(b.name)}, ${esc(b.role)}" style="cursor:pointer">
-      <div class="bot-avatar" style="width:40px;height:40px;background:linear-gradient(135deg,${b.g1},${b.g2})">${I(b.glyph)}</div>
-      <div class="main">
-        <div class="t1">${esc(b.name)}${b.lead ? `<span class="leadtag">Lead</span>` : ""}</div>
-        <div class="t2" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.role)}</div>
-      </div>
-      <div class="trail">${I("chevron-right", "s16")}</div>
-    </div>`,
-  ).join("");
-  return `
-  <section class="screen" data-route="bots">
-    <div class="scroll">
-      <div class="large-head">
-        <div class="large-title">Bots</div>
-        <div class="head-actions">
-          <button class="round-add" data-new-bot aria-label="New bot">${I("plus")}</button>
-        </div>
-      </div>
-      <div class="screen-body">${rows}</div>
-    </div>
-  </section>`;
-}
+const pullName = (p) => (p.state === "draft" ? "Draft" : p.state === "merged" ? "Merged" : "Open");
 
-function threadAskHTML(t) {
-  if (sectionOf(t) !== "needs" || !t.ask) return "";
-  if (t.ask === "question") {
-    return `<div class="card approval-card">
-      <div class="chead">${I("message-circle-question")}<span>Question</span></div>
-      <div class="q">Which scope should the sweep cover?</div>
-      <div class="btns">
-        <button class="b-ghost" data-answer="${t.id}">Only changed files</button>
-        <button class="b-ghost" data-answer="${t.id}">The whole Project</button>
-      </div>
-    </div>`;
-  }
-  return `<div class="card approval-card">
-    <div class="chead">${I("shield-check")}<span>Approval needed</span></div>
-    <div class="q">Run <code>npm test</code>?</div>
-    <div class="btns">
-      <button class="b-primary" data-approve="once" data-tid="${t.id}">Allow once</button>
-      <button class="b-ghost" data-approve="always" data-tid="${t.id}">Always allow in this Project</button>
-      <button class="b-danger" data-approve="deny" data-tid="${t.id}">Deny</button>
+function pullRowHTML(p) {
+  return `
+  <div class="prrow row" data-pr="${p.n}" data-row="pr/${p.n}" role="button" tabindex="0" aria-label="${esc(p.title)}, #${p.n}, ${pullName(p)}">
+    <span class="glyph forge-${p.state}">${I("git-pull-request", "s18")}</span>
+    <div class="main">
+      <div class="t1">${esc(p.title)}</div>
+      <div class="meta"><span>Ogard-Labs/${p.repo} · ${p.author} · ${p.age}</span><span class="forge-${p.state}">#${p.n}</span></div>
+      <div class="l2">${p.conflicts ? `<span class="state forge-closed">Has conflicts</span>` : checksHTML(p.checks)}${p.note ? `<span class="where">${p.note}</span>` : ""}</div>
     </div>
   </div>`;
 }
 
-function threadLiveHTML(t) {
-  const status = emptyCounts ? "finished" : t.status;
-  if (!isConnected(t)) return `<span>Paused · ${compName(t.computer)} offline</span>`;
-  if (status === "working")
-    return `<span class="pulse-dot"></span><span>Working · ${t.elapsed}</span>`;
-  if (status === "waiting") return `<span>Waiting for you · ${t.elapsed}</span>`;
-  if (status === "failed") return `<span>Failed · ${t.elapsed} ago</span>`;
-  return `<span>Finished · ${t.elapsed} ago</span>`;
+function prsScreen() {
+  const found = PULLS.filter((p) => finds("prs", p.title, `#${p.n}`, p.repo, p.author));
+  return listHTML("prs", {
+    menu: "pulls",
+    beside: `<button class="beside" data-dead="Issues are not in this preview">Issues</button>`,
+    body: `
+      <div class="wordline">
+        <button class="word" data-menu="prstate" aria-haspopup="menu">${I("bookmark", "s18")}<span>Any state</span></button>
+        <span class="spring"></span>
+        <button class="word" data-menu="prfilters" aria-haspopup="menu"><span>Filters</span>${I("chevron-down", "s14")}</button>
+      </div>
+      ${PULL_GROUPS.map((g) => {
+        const rows = found.filter((p) => p.group === g.key);
+        return rows.length
+          ? `${groupHead(g.label, rows.length)}<div class="rows">${rows.map(pullRowHTML).join("")}</div>`
+          : "";
+      }).join("")}
+      ${found.length ? "" : emptyNote("No pull request matches.")}`,
+  });
 }
+
+/* ============================== Bots ============================== */
+
+function botsScreen() {
+  const found = BOTS.filter((b) => finds("bots", b.name, b.role));
+  return listHTML("bots", {
+    acts: `<button class="barbtn" data-new-bot aria-label="New bot">${I("plus", "s20")}</button>`,
+    body: `<div class="rows">${found
+      .map(
+        (b) => `
+      <div class="trow row botrow" data-bot="${b.id}" data-row="bot/${b.id}" role="button" tabindex="0" aria-label="${esc(b.name)}, ${esc(b.role)}">
+        ${botAvatarHTML(b, 30)}
+        <div class="main">
+          <div class="l1"><span class="t1">${esc(b.name)}</span>${b.lead ? `<span class="leadtag">Lead</span>` : ""}</div>
+          <div class="l2">${esc(b.role)}</div>
+        </div>
+      </div>`,
+      )
+      .join("")}</div>`,
+  });
+}
+
+/* ============================== a page and its line ============================== */
+
+/* A page's title stands on the list's own line. A narrow window has Back before
+   it and the page's actions after it. */
+function pageHTML(route, { title, sub = "", ink = "", acts = "", dock = "", cls = "", body }) {
+  return `
+  <section class="screen page ${cls}" data-route="${route}">
+    <header class="bar">
+      <button class="barbtn back" data-back aria-label="Back">${I("chevron-left", "s24")}${I("arrow-left", "s22")}</button>
+      <button class="round toggle" data-toggle-list aria-label="Hide sidebar">${I("app-window", "s19")}</button>
+      ${title ? `<div class="titles"><h1 class="t ${ink}">${title}</h1>${sub ? `<div class="s">${sub}</div>` : ""}</div>` : ""}
+      <div class="baracts">${acts}</div>
+    </header>
+    <div class="scroll"><div class="scroll-in">${body}</div></div>
+    ${dock}
+  </section>`;
+}
+
+/* The stage in a wide window before anything is chosen from the list. */
+const nothingOpen = (route, icon, title, words) =>
+  pageHTML(route, {
+    title: "",
+    body: `<div class="nothing">${I(icon, "s28")}<h2>${title}</h2><p>${words}</p></div>`,
+  });
+
+/* ============================== Overview ============================== */
+
+function tileHTML(key) {
+  const c = COUNTS[key];
+  const n = threadsIn(key).length;
+  return `
+  <button class="tile ink-${n ? c.ink : "none"}" data-count="${key}" aria-label="${c.label}, ${n}">
+    <span class="top">${I(c.icon, "s16")}<span class="num">${n}</span></span>
+    <span class="label">${c.label}</span>
+  </button>`;
+}
+
+function overviewScreen() {
+  const needs = threadsIn("needs");
+  const others = needs.length ? [] : [...threadsIn("finished"), ...threadsIn("idle")].slice(0, 5);
+  const act = (icon, label) =>
+    setRow(icon, label, { act: label, dead: `${label} is not in this preview`, plain: true });
+  return pageHTML("overview", {
+    title: "Overview",
+    sub: "Your workspace across paired computers.",
+    body: `
+      <div class="tiles">${Object.keys(COUNTS).map(tileHTML).join("")}</div>
+      ${needs.length ? groupHead("Needs you") + threadRowsHTML(needs) : ""}
+      ${others.length ? groupHead("Recent") + threadRowsHTML(others) : ""}
+      ${groupHead("Computers")}
+      ${setGroup([
+        ...Object.entries(COMPUTERS).map(([id, c]) =>
+          setRow("monitor", c.name, {
+            sub: c.sub,
+            dot: c.status,
+            push: `computer/${id}`,
+            plain: true,
+          }),
+        ),
+        act("git-branch", "Clone repositories"),
+        act("folder", "Add project"),
+        setRow("plus", "Add computer", { act: true, push: "pair", plain: true }),
+      ])}`,
+  });
+}
+
+/* What a count in Overview opens: exactly the threads it counted. */
+function countScreen(key) {
+  const k = Object.hasOwn(COUNTS, key ?? "") ? key : "needs";
+  const rows = threadsIn(k);
+  return pageHTML(`list/${k}`, {
+    title: COUNTS[k].label,
+    body: rows.length ? threadRowsHTML(rows) : emptyNote(COUNTS[k].empty),
+  });
+}
+
+/* ============================== a thread ============================== */
+
+function threadAskHTML(t) {
+  if (threadState(t).group !== "needs") return "";
+  if (t.ask === "question") {
+    return `<div class="card decision">
+      <div class="chead">${I("message-circle-question", "s16")}<span>Question</span></div>
+      <div class="q">Which scope should the sweep cover?</div>
+      <div class="btnrow">
+        <button class="btn" data-answer="${t.id}">Only changed files</button>
+        <button class="btn" data-answer="${t.id}">The whole Project</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="card decision">
+    <div class="chead">${I("shield", "s16")}<span>Approval needed</span></div>
+    <div class="q">Run <code>npm test</code>?</div>
+    <div class="btnrow">
+      <button class="btn danger" data-approve="deny" data-tid="${t.id}">Deny</button>
+      <button class="btn" data-approve="always" data-tid="${t.id}">Always allow in this Project</button>
+      <button class="btn proceed" data-approve="once" data-tid="${t.id}">Allow once</button>
+    </div>
+  </div>`;
+}
+
+/* What the thread is doing, over the message box. */
+function threadChipHTML(t) {
+  if (!isConnected(t)) return `<span>Paused · ${compName(t.computer)} offline</span>`;
+  const { group, word } = threadState(t);
+  if (group === "working")
+    return `<span class="spinner"></span><span>Working · ${t.elapsed}</span>`;
+  if (group === "needs") return `<span>Needs you · ${word}</span>`;
+  if (word === "Failed") return `<span>Failed · ${t.elapsed} ago</span>`;
+  return "";
+}
+
+const threadSub = (t) =>
+  [
+    t.pull
+      ? `<span class="forge-${pullOf(t.pull).state}">#${t.pull} ${pullName(pullOf(t.pull)).toLowerCase()}</span>`
+      : "",
+    esc(t.project ?? ""),
+    esc(compName(t.computer)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 function settledBannerHTML(t) {
   if (!t.settled) return "";
   return `<div class="settled-note"><span>Settled ${t.elapsed} ago</span>${isConnected(t) ? `<button data-unsettle="${t.id}">Un-settle</button>` : ""}</div>`;
 }
 
+/* The message box holds one row where its words have room beside its controls,
+   and two where they do not. */
+function composerHTML(key, { hint, label, tools, stop = false, offline = false, over = "" }) {
+  const off = offline ? " disabled" : "";
+  return `
+  <div class="composer${offline ? " offline" : ""}">
+    ${over}${offline ? "" : attachChipsHTML(key)}
+    <div class="field">
+      <button class="cbtn attach" data-dead="Add attachment" aria-label="Add attachment"${off}>${I("plus", "s20")}</button>
+      <button class="cbtn" data-dead="Insert prompt, snippet or reference" aria-label="Insert prompt, snippet or reference"${off}>${I("a-large-small", "s20")}</button>
+      <input class="msg-input" type="text" aria-label="${esc(label)}" placeholder="${esc(hint)}" autocomplete="off"${off}>
+      <span class="ctools">${tools}</span>
+      <button class="cbtn" data-dead="Dictate" aria-label="Dictate"${off}>${I("mic", "s20")}</button>
+      <button class="sendbtn${stop ? " stop" : ""}" aria-label="${stop ? "Stop" : "Send"}"${off}>${I("arrow-up", "s20 send")}${I("square", "s16 halt")}</button>
+    </div>
+  </div>`;
+}
+const modelChipHTML = () =>
+  `<button class="modelchip" data-sheet="model" aria-label="Model: ${modelState.model}, ${modelState.effort}">${modelState.model}</button>`;
+const accessChipHTML = () =>
+  `<button class="accesschip" data-menu="mode" aria-haspopup="menu" aria-label="Access: ${modeState}">${I("shield-check", "s14")}<span>${modeState}</span>${I("chevron-down", "s13")}</button>`;
+
+const runs = (t) => ["working", "needs"].includes(threadState(t).group);
+
 function threadScreen(id = "sync") {
   const t = threadById(id);
-  const comp = COMPUTERS[t.computer];
-  const stale = comp.status === "stale";
-  const dkey = `thread/${t.id}`;
-  const attach = attachChipsHTML(dkey);
-  return `
-  <section class="screen dock${stale ? " stale" : ""}" data-route="thread/${t.id}">
-    <div class="navbar">
-      <button class="navbtn" data-back aria-label="Back">${I("chevron-left", "s20")}</button>
-      <div class="navtitle">
-        <div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}</div>
-        <div class="s">${comp.name} · ${esc(t.project)} · ${t.id === "sync" ? "sync-worker" : t.id}</div>
-      </div>
-      <button class="navbtn" data-sheet="panes" aria-label="Panes">${I("panel-right", "s18")}</button>
-      <button class="navbtn" data-menu="threadmore" aria-label="More">${I("more-horizontal", "s18")}</button>
-    </div>
-    ${stale ? `<div class="stale-banner"><span class="sb-dot"></span><span>${esc(comp.name)} was last seen ${esc(comp.sub.replace("Last seen ", ""))}. You can read this thread, but not change it.</span></div>` : ""}
-    <div class="scroll">
+  const route = `thread/${t.id}`;
+  const offline = !isConnected(t);
+  const name = compName(t.computer);
+  const seen = COMPUTERS[t.computer].sub.replace("Last seen ", "");
+  return pageHTML(route, {
+    title: esc(t.title),
+    sub: threadSub(t),
+    acts: `
+      ${t.project ? `<button class="barbtn narrow-only" data-sheet="panes" data-pane="Review" aria-label="Changes">${I("git-branch", "s22")}</button>` : ""}
+      <button class="barbtn narrow-only" data-menu="threadmore" aria-haspopup="menu" aria-label="More">${I("more-horizontal", "s22")}</button>`,
+    cls: "dock",
+    body: `
+      ${offline ? `<div class="stale-banner"><span class="sb-dot"></span><span>${esc(name)} was last seen ${seen}. You can read this thread, but not change it.</span></div>` : ""}
       <div class="transcript">
         <div class="msg-user">Can you make the sync worker stop re-checking unchanged payloads? It is burning CPU on large repos.</div>
         <div class="md">
@@ -1003,7 +1009,7 @@ for (const entry of queue) {
         <div class="thought-row">${I("sparkles", "s14")}<span>Thought for 12s</span></div>
         <div class="toolrun">
           <button class="thead">
-            ${I("terminal", "s14")}<span>Ran 3 commands</span>
+            ${I("wrench", "s14")}<span>3 tool calls</span>
             <span class="chev">${I("chevron-right", "s14")}</span>
           </button>
           <div class="tbody">
@@ -1012,68 +1018,100 @@ for (const entry of queue) {
             <div class="cmd"><span class="prompt">$</span> git diff --stat main...HEAD</div>
           </div>
         </div>
-        <div class="card">
-          <div class="chead">${I("file-diff")}<span>Edited 2 files</span></div>
-          <div class="csub">apps/server/src/sync/worker.ts · packages/shared/src/hash.ts</div>
-          <div class="diffstat"><span class="add">+34</span><span class="del">−8</span></div>
-        </div>
+        <button class="card changed" data-sheet="panes" data-pane="Review">
+          <span class="chead">${I("file-diff", "s16")}<span>Edited 2 files</span><span class="diffstat"><span class="add">+34</span> <span class="del">−8</span></span></span>
+          <span class="csub">apps/server/src/sync/worker.ts</span>
+          <span class="csub">packages/shared/src/hash.ts</span>
+        </button>
         <div class="t-ask">${threadAskHTML(t)}</div>
-        <div class="live-status t-live">${threadLiveHTML(t)}</div>
-      </div>
-    </div>
-    <div class="composer${stale ? " disabled" : ""}">
-      <div class="t-settled">${settledBannerHTML(t)}</div>
-      ${stale ? "" : attach}
-      <div class="crow">
-        <div class="field">
-          ${stale ? "" : `<button class="cbtn" data-dead="Attach" aria-label="Attach">${I("plus")}</button>`}
-          <input class="msg-input" type="text" aria-label="Message" placeholder="${stale ? `${comp.name} is offline` : "Message…"}" autocomplete="off" ${stale ? "disabled" : ""}>
-          <button class="modelchip" data-sheet="model">${modelState.model} · ${modelState.effort} ${I("chevron-down", "s12")}</button>
-          ${stale ? "" : `<button class="cbtn" data-dead="Voice input" aria-label="Voice input">${I("mic")}</button>`}
-        </div>
-        ${stale ? "" : `<button class="sendbtn" aria-label="Send">${I("arrow-up")}</button>`}
-      </div>
-    </div>
-  </section>`;
+      </div>`,
+    dock: composerHTML(route, {
+      hint: offline ? `${name} is offline` : "Reply…",
+      label: "Message",
+      tools: modelChipHTML() + accessChipHTML(),
+      stop: runs(t),
+      offline,
+      over: `<div class="t-chip">${threadChipHTML(t)}</div><div class="t-settled">${settledBannerHTML(t)}</div>`,
+    }),
+  });
 }
 
-function prScreen() {
-  const p = PR2864;
-  const segs = ["Overview", "Checks", "Files", "Commits", "Activity"];
-  return `
-  <section class="screen dock" data-route="pr/2864">
-    <div class="navbar">
-      <button class="navbtn" data-back aria-label="Back">${I("chevron-left", "s20")}</button>
-      <div class="navtitle"><div class="t">Pull request</div></div>
-      <button class="navbtn" data-menu="prmore" aria-label="More">${I("more-horizontal", "s18")}</button>
-    </div>
-    <div class="scroll">
+/* ============================== a new thread ============================== */
+
+function newScreen() {
+  const { project, computer } = newThread;
+  return pageHTML("new", {
+    title: "New thread",
+    cls: "dock",
+    body: `
+      <div class="starting">
+        <h2>What would you like to do?</h2>
+        <button class="picks" data-menu="newproject" aria-haspopup="menu"><span>${esc(project ?? "Choose project")}</span>${I("chevron-down", "s18")}</button>
+        <p>${project ? `In ~/Repos/${esc(project)}` : "Without a folder"}</p>
+        <button class="word" data-menu="newcomputer" aria-haspopup="menu"><span>on ${esc(compName(computer))}</span>${I("chevron-down", "s14")}</button>
+      </div>`,
+    dock: composerHTML("new", {
+      hint: "Plan, ask, build…",
+      label: "What should the thread do?",
+      tools: modelChipHTML() + accessChipHTML(),
+    }),
+  });
+}
+
+/* ============================== a pull request ============================== */
+
+/* #2864 is written out in full; the others say what their row knows. */
+function pullDetails(n) {
+  const row = PULLS.find((p) => p.n === n);
+  if (n === PR2864.n || !row) return { ...PULLS[0], ...PR2864 };
+  const { passed, total, failed = 0 } = row.checks;
+  const names = ["lint", "typecheck", "test", "sync e2e"].slice(0, total);
+  return {
+    ...row,
+    base: "main",
+    add: 34,
+    del: 8,
+    description: [{ t: "p", x: "No description." }],
+    checks: names.map((name, i) => ({
+      name,
+      sub: "",
+      state: i < passed ? "pass" : i < passed + failed ? "fail" : "pending",
+      time: i < passed ? "1m" : "",
+    })),
+    files: PANES_FILES.map((f) => ({ ...f, open: false })),
+    commits: [{ hash: "7be02d4", msg: row.title, author: row.author, time: row.age }],
+    activity: [],
+    summary: row.checks,
+  };
+}
+
+const PULL_TABS = ["Overview", "Changes", "Discuss", "Guide"];
+
+function prScreen(arg) {
+  const p = pullDetails(Number(arg));
+  const summary = p.summary ?? PULLS[0].checks;
+  const tabs = [prOverview(p), prChanges(p), prDiscuss(p), prGuide()];
+  return pageHTML(`pr/${p.n}`, {
+    title: `#${p.n}`,
+    ink: `forge-${p.state}`,
+    sub: `Ogard-Labs/${p.repo}`,
+    acts: `<button class="barbtn narrow-only" data-menu="prmore" aria-haspopup="menu" aria-label="More">${I("more-horizontal", "s22")}</button>`,
+    body: `
       <div class="pr-hero">
-        <span class="statebadge open">${I("git-pull-request", "s14")} Open</span>
-        <div class="pr-title">${esc(p.title)} <span class="num">#${p.n}</span></div>
-        <div class="branchrow">
-          <span class="branchchip">${I("git-branch")}${esc(p.branch)}</span>
-          ${I("arrow-right", "s14")}
-          <span class="branchchip">${I("git-branch")}${esc(p.base)}</span>
+        <div class="pr-line">
+          <span class="pr-state forge-${p.state}">${I("git-pull-request", "s14")}${pullName(p)}</span>
+          <span class="diffstat"><span class="add">+${p.add}</span> <span class="del">−${p.del}</span></span>
+          ${checksHTML(summary)}
         </div>
-        <div class="statline"><span class="add">+${p.add}</span><span class="del">−${p.del}</span></div>
+        <h2 class="pr-title">${esc(p.title)}</h2>
+        <div class="branchrow"><span class="branchchip">${esc(p.branch)}</span>${I("arrow-right", "s14")}<span class="branchchip">${esc(p.base)}</span></div>
+        <div class="pr-by">${esc(p.author)} · ${p.age}</div>
       </div>
-      <div class="segbar" id="prsegs">
-        ${segs.map((s, i) => `<button class="${i === 0 ? "on" : ""}" data-seg="${i}">${s}</button>`).join("")}
+      <div class="segmented" role="tablist">
+        ${PULL_TABS.map((s, i) => `<button role="tab" class="${i === 0 ? "on" : ""}" aria-selected="${i === 0}" data-seg="${i}">${s}</button>`).join("")}
       </div>
-      <div class="prbody" id="prseg-0">${prOverview(p)}</div>
-      <div class="prbody" id="prseg-1" style="display:none">${prChecks(p)}</div>
-      <div class="prbody" id="prseg-2" style="display:none">${prFiles(p)}</div>
-      <div class="prbody" id="prseg-3" style="display:none">${prCommits(p)}</div>
-      <div class="prbody" id="prseg-4" style="display:none">${prActivity(p)}</div>
-    </div>
-    <div class="praction">
-      <button class="ghost-btn" data-dead="Comment">${I("message-square", "s15")} Comment</button>
-      <button class="ghost-btn" data-menu="review" style="padding:0 12px">Review ${I("chevron-down", "s14")}</button>
-      <button class="merge-btn" data-menu="mergeinfo">${I("git-merge")} Merge</button>
-      <button class="icon-btn" data-menu="prmore2" aria-label="More actions">${I("more-horizontal")}</button>
-    </div>
-  </section>`;
+      ${tabs.map((html, i) => `<div class="prbody"${i ? " hidden" : ""}>${html}</div>`).join("")}`,
+  });
 }
 
 function mdBlocks(blocks) {
@@ -1095,81 +1133,111 @@ function mdBlocks(blocks) {
 }
 
 function prOverview(p) {
-  return `<div class="md">${mdBlocks(p.description)}</div>`;
+  const thread = p.thread && threadById(p.thread);
+  const link = (icon, label, dead) => setRow(icon, label, { act: true, dead, plain: true });
+  return `
+    ${groupHead("Description")}
+    <div class="card md">${mdBlocks(p.description)}</div>
+    ${groupHead("Status")}
+    ${setGroup([
+      setRow("circle", p.state === "draft" ? "Draft" : "Review requested", { plain: true }),
+      setRow("git-branch", p.conflicts ? "Has conflicts" : "No conflicts", {
+        plain: true,
+        said: true,
+        ink: p.conflicts ? "forge-closed" : "forge-open",
+      }),
+    ])}
+    ${groupHead("Checks", p.checks.length)}
+    ${setGroup(p.checks.map(checkRowHTML))}
+    ${groupHead("Threads")}
+    ${setGroup([
+      ...(thread
+        ? [setRow("message-square", thread.title, { push: `thread/${thread.id}`, plain: true })]
+        : []),
+      link("git-branch", "Work on this pull request", "Opening a thread…"),
+      link("plus", "Start a thread", "Opening a thread…"),
+    ])}
+    ${groupHead("Merge")}
+    ${setGroup([
+      setRow("git-merge", "Squash and merge", { menu: "mergeinfo", plain: true }),
+      link("git-merge", "Merge…", "Merging asks you first"),
+      link("clock", "Merge when ready…", "Merging asks you first"),
+    ])}
+    ${setFooter("Merging asks you first. Conflicts are resolved at the computer.")}`;
 }
 
-function prChecks(p) {
-  return `<div>${p.checks
-    .map(
-      (c) => `
-    <div class="checkrow">
-      <div class="ci ${c.state === "pass" ? "pass" : "pending"}">${I(c.state === "pass" ? "circle-check" : "clock-3")}</div>
-      <div class="main">
-        <div class="c1">${esc(c.name)}</div>
-        <div class="c2 mono">${esc(c.sub)}</div>
-      </div>
-      <div class="when">${c.time}</div>
-    </div>`,
-    )
-    .join("")}</div>`;
+function checkRowHTML(c) {
+  const [icon, ink, word] = {
+    pass: ["circle-check", "forge-open", ""],
+    fail: ["circle-x", "forge-closed", "Failing"],
+    pending: ["clock-3", "ink-working", "Queued"],
+  }[c.state];
+  return setRow(icon, c.name, { plain: true, sub: c.sub, ink, val: word || c.time, warns: !!word });
 }
 
-function prFiles(p) {
-  return `<div>${p.files
+function prChanges(p) {
+  return `
+    ${groupHead("Changed files", p.files.length)}
+    ${prFiles(p)}
+    ${groupHead("Commits", p.commits.length)}
+    ${prCommits(p)}`;
+}
+
+const prFiles = (p) =>
+  p.files
     .map(
       (f) => `
-    <div class="filecard${f.open ? " open" : ""}">
-      <button class="filehead" data-file>
-        ${I("file-code-2")}
-        <span class="fname">${esc(f.path)}</span>
-        <span class="st"><span class="a">+${f.add}</span> <span class="d">−${f.del}</span></span>
-        <span class="chev">${I("chevron-down", "s14")}</span>
-      </button>
-      ${
-        f.diff
-          ? `<div class="filediff">${f.diff
-              .map(([k, o, n]) => {
-                const sign = k === "add" ? "+" : k === "del" ? "−" : " ";
-                const cls = k === "add" ? "add" : k === "del" ? "del" : "ctx";
-                return `<div class="dline ${cls}"><span class="ln">${o}</span><span class="pm">${sign}</span><span class="lc">${esc(n)}</span></div>`;
-              })
-              .join("")}</div>`
-          : ""
-      }
-    </div>`,
+  <div class="filecard${f.open ? " open" : ""}">
+    <button class="filehead" aria-expanded="${!!f.open}">
+      ${I("file-code-2", "s18")}<span class="fname">${esc(f.path)}</span>
+      <span class="diffstat">${statHTML(f)}</span>${I("chevron-down", "s14 chev")}
+    </button>
+    <div class="filediff">${f.diff ? diffLinesHTML(f.diff) : emptyNote("Diff not available in this preview.")}</div>
+  </div>`,
     )
-    .join("")}</div>`;
-}
+    .join("");
 
-function prCommits(p) {
-  return `<div>${p.commits
-    .map(
-      (c) => `
-    <div class="commitrow">
-      <div class="cavatar">${c.author[0].toUpperCase()}</div>
-      <div class="cmain">
-        <div class="cm1">${esc(c.msg)}</div>
-        <div class="cm2"><span class="hash">${c.hash}</span><span>${esc(c.author)}</span><span>·</span><span>${c.time} ago</span></div>
+const prCommits = (p) =>
+  setGroup(
+    p.commits.map((c) =>
+      setRow("git-commit-horizontal", c.msg, {
+        sub: `${c.hash} · ${c.author} · ${c.time} ago`,
+        plain: true,
+      }),
+    ),
+  );
+
+function prDiscuss(p) {
+  return `
+    ${p.activity.length ? groupHead("Conversation", p.activity.length) + prActivity(p) : ""}
+    ${groupHead("Your actions")}
+    <div class="card stack">
+      <textarea class="promptarea" rows="2" placeholder="Write a comment" aria-label="Write a comment"></textarea>
+      <div class="btnrow start">
+        <button class="btn" data-dead="Comment posted">Post comment</button>
+        <button class="btn proceed" data-dead="Review submitted: approved">Approve</button>
+        <button class="btn danger" data-dead="Changes requested">Request changes</button>
       </div>
-    </div>`,
-    )
-    .join("")}</div>`;
+    </div>`;
 }
 
-function prActivity(p) {
-  return `<div>${p.activity
+const codeHTML = (text) => esc(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+const prActivity = (p) =>
+  p.activity
     .map(
       (a) => `
-    <div class="actrow">
-      <div class="cavatar">${a.who[0].toUpperCase()}</div>
-      <div class="amain">
-        <div class="a1"><b>${esc(a.who)}</b><span class="when">${a.when} ago</span></div>
-        <div class="a2">${esc(a.text)}</div>
-      </div>
-    </div>`,
+  <div class="card said">
+    <div class="chead"><span>${esc(a.who)}</span><span class="age">${a.when}</span></div>
+    <p>${codeHTML(a.text)}</p>
+  </div>`,
     )
-    .join("")}</div>`;
-}
+    .join("");
+
+const prGuide = () => `
+  ${groupHead("Guide")}
+  <div class="card md"><p>No review guide exists on this computer yet. Write one from Octant on your computer to read it here.</p></div>`;
+
+/* ============================== a bot ============================== */
 
 function botAvatarHTML(b, size = 40) {
   return `<div class="bot-avatar" style="width:${size}px;height:${size}px;background:linear-gradient(135deg,${b.g1},${b.g2})">${I(b.glyph)}</div>`;
@@ -1202,130 +1270,66 @@ function botScreen(id = "bugscout") {
         { icon: "bell", title: "Nudge me on decisions", sub: "Only when something is blocked" },
         { icon: "list-checks", title: "Weekly digest", sub: "Every Friday at 17:00" },
       ];
-  const dkey = `bot/${b.id}`;
-  const attach = attachChipsHTML(dkey);
-  return `
-  <section class="screen dock" data-route="bot/${b.id}">
-    <div class="navbar tall">
-      <button class="navbtn" data-back aria-label="Back">${I("chevron-left", "s20")}</button>
-      <div class="navtitle">
-        <div class="bot-hero" style="padding:0">
-          ${botAvatarHTML(b, 48)}
-          <div class="namepill">${esc(b.name)}</div>
-        </div>
-      </div>
-      <button class="navbtn" data-menu="botmore" aria-label="More">${I("more-horizontal", "s18")}</button>
-    </div>
-    <div class="scroll">
+  const route = `bot/${b.id}`;
+  return pageHTML(route, {
+    title: esc(b.name),
+    sub: `Bot · ${compName("studio")}`,
+    acts: `<button class="barbtn narrow-only" data-menu="botmore" aria-haspopup="menu" aria-label="More">${I("more-horizontal", "s22")}</button>`,
+    cls: "dock",
+    body: `
       <div class="transcript">
-        ${greets.map((g) => `<div class="greet"><div class="bubble">${esc(g)}</div></div>`).join("")}
-        <div class="card workcard">
-          <div class="chead">${I("zap")}<span>Put ${esc(b.name)} to work</span></div>
-          ${workrows
-            .map(
-              (w) => `
-            <button class="workrow" data-dead="${esc(w.title)}">
-              <div class="dest-ic">${I(w.icon)}</div>
-              <div class="main"><div class="w1">${esc(w.title)}</div><div class="w2">${esc(w.sub)}</div></div>
-              ${I("chevron-right", "s16")}
-            </button>`,
-            )
-            .join("")}
-        </div>
-        <div class="sleep-status"><span class="dot"></span><span>${esc(b.name)} went to sleep</span></div>
-      </div>
-    </div>
-    <div class="composer">
-      ${attach}
-      <div class="crow">
-        <div class="field">
-          <button class="cbtn" data-dead="Attach" aria-label="Attach">${I("plus")}</button>
-          <input class="bot-input" type="text" aria-label="Message ${esc(b.name)}" placeholder="Message ${esc(b.name)}" autocomplete="off">
-          <button class="cbtn" data-dead="Voice input" aria-label="Voice input">${I("mic")}</button>
-        </div>
-        <button class="callbtn" data-dead="Start voice call" aria-label="Voice call">${I("audio-waveform")}</button>
-      </div>
-    </div>
-  </section>`;
+        ${greets.map((g, i) => `<div class="greet">${i ? "" : botAvatarHTML(b, 30)}<div class="bubble">${esc(g)}</div></div>`).join("")}
+        ${setGroup(
+          workrows.map((w) =>
+            setRow(w.icon, w.title, { sub: w.sub, dead: w.title, plain: true, chevron: true }),
+          ),
+        )}
+      </div>`,
+    dock: composerHTML(route, {
+      hint: `Message ${b.name}`,
+      label: `Message ${b.name}`,
+      tools: modelChipHTML(),
+      over: `<div class="t-chip"><span>Asleep</span></div>`,
+    }),
+  });
 }
 
 /* ============================== settings & computer ============================== */
 
-const ICON_ALIAS = {
-  "scan-face": "shield-check",
-  palette: "moon",
-  "layout-grid": "rows-3",
-  smartphone: "laptop",
-  info: "circle-alert",
-  scale: "file-text",
-  network: "git-fork",
-  user: "user-plus",
-  "shield-off": "shield-check",
-  server: "monitor",
-  cpu: "monitor",
-  wrench: "terminal",
-};
-const SET_ICON = {
-  monitor: "var(--palette-blue)",
-  bell: "var(--palette-orange)",
-  "message-square": "var(--palette-teal)",
-  "bell-dot": "var(--palette-yellow)",
-  "message-circle-question": "var(--palette-blue)",
-  "circle-x": "var(--danger-text)",
-  "circle-check": "var(--success-text)",
-  zap: "var(--palette-orange)",
-  "rows-3": "var(--palette-teal)",
-  moon: "var(--palette-purple)",
-  image: "var(--palette-purple)",
-  mic: "var(--palette-teal)",
-  "shield-check": "var(--palette-green)",
-  "eye-off": "var(--palette-yellow)",
-  laptop: "var(--palette-blue)",
-  "circle-alert": "var(--palette-yellow)",
-  "file-text": "var(--text-secondary)",
-  plus: "var(--accent)",
-  "git-fork": "var(--palette-blue)",
-  "user-plus": "var(--palette-purple)",
-  "sliders-horizontal": "var(--palette-orange)",
-  "trash-2": "var(--danger-text)",
-  folder: "var(--text-secondary)",
-  "git-branch": "var(--palette-blue)",
-  "folder-git-2": "var(--text-secondary)",
-  "file-diff": "var(--success-text)",
-  "git-pull-request": "var(--palette-purple)",
-  "git-commit-horizontal": "var(--text-secondary)",
-  "file-code-2": "var(--text-secondary)",
-  bot: "var(--palette-blue)",
-  terminal: "var(--palette-orange)",
-};
-const setIcon = (name) => {
-  const ic = ICON_ALIAS[name] ?? name;
-  const col = SET_ICON[ic] ?? "var(--accent)";
-  return `<span class="set-ic" style="background:color-mix(in srgb, ${col} 16%, transparent);color:${col}">${I(ic, "s15")}</span>`;
-};
-
 const demoPrefs = {};
 const prefOn = (k, d) => (k in demoPrefs ? demoPrefs[k] : d);
 
-function setRow(icon, label, trail = "", sub = "", opts = {}) {
-  const chev =
-    opts.push || opts.menu ? `<span class="set-chev">${I("chevron-right", "s14")}</span>` : "";
+/* One row of a grouped card. It opens a page (push) or a menu, or answers with
+   a word (dead). plain leaves its glyph without a coloured tile, and ink draws
+   the glyph in a state's colour, with the label (said) or the value (warns). */
+function setRow(icon, label, o = {}) {
+  const opens = o.push || o.menu || o.chevron;
+  const attrs = o.push
+    ? `data-push="${o.push}"`
+    : o.menu
+      ? `data-menu="${o.menu}" aria-haspopup="menu"`
+      : o.dead
+        ? `data-dead="${esc(o.dead)}"`
+        : "";
+  const dot = o.dot ? `<span class="dot ${o.dot}"></span>` : "";
   const inner = `
-    ${setIcon(icon)}
-    <div class="set-main"><div class="set-label">${esc(label)}</div>${sub ? `<div class="set-sub">${esc(sub)}</div>` : ""}</div>
-    ${trail}${chev}`;
-  const cls = `set-row${opts.danger ? " danger" : ""}${opts.accent ? " accent" : ""}${opts.disabled ? " disabled" : ""}`;
-  if (opts.sw) return `<label class="${cls}">${inner}</label>`;
-  return opts.push || opts.dead || opts.menu || opts.action
-    ? `<button class="${cls}" ${opts.menu ? `data-menu="${opts.menu}"` : opts.action ? `data-action="${opts.action}"` : opts.dead ? `data-dead="${esc(opts.dead)}"` : `data-push="${opts.push}"`}>${inner}</button>`
+    <span class="set-ic${o.plain ? " plain" : ` hue-${o.hue ?? "blue"}`} ${o.ink ?? ""}">${I(icon, "s18")}</span>
+    <span class="set-main"><span class="set-label ${o.said ? o.ink : ""}">${esc(label)}</span>${o.sub ? `<span class="set-sub">${dot}${esc(o.sub)}</span>` : ""}</span>
+    ${o.val ? `<span class="set-val ${o.warns ? o.ink : ""}">${o.val}</span>` : ""}${o.trail ?? ""}
+    ${opens && !o.act ? I("chevron-right", "s16 set-chev") : ""}`;
+  const cls = `set-row${o.act ? " act" : ""}${o.danger ? " danger" : ""}`;
+  if (o.sw) return `<label class="${cls}">${inner}</label>`;
+  return attrs
+    ? `<button class="${cls}" ${attrs}>${inner}</button>`
     : `<div class="${cls}">${inner}</div>`;
 }
 const setSwitch = (key, on) =>
   `<input class="set-switch" type="checkbox" role="switch" data-set="${key}"${on ? " checked" : ""}>`;
 const setGroup = (rows) => `<div class="set-group">${rows.join("")}</div>`;
-const setHeader = (t) => `<div class="set-head">${t}</div>`;
-const setFooter = (t) => `<div class="set-foot">${t}</div>`;
-const setSep = () => `<div class="set-sep"></div>`;
+const setFooter = (words) => `<div class="set-foot">${words}</div>`;
+const switchRow = (icon, label, key, on, o = {}) =>
+  setRow(icon, label, { ...o, sw: true, trail: setSwitch(key, on) });
+const LATER = "Not in this preview";
 
 let themePref =
   localStorage.getItem("octant-mock-theme-pref") ||
@@ -1335,197 +1339,173 @@ function themeLabel() {
   return themePref === "system" ? "System" : themePref === "light" ? "Light" : "Dark";
 }
 
-function settingsScreen() {
-  const notifRows = [
-    setRow("bell-dot", "Approval needed", setSwitch("n-approval", prefOn("n-approval", true)), "", {
-      sw: true,
-    }),
-    setSep(),
-    setRow(
-      "message-circle-question",
-      "Waiting for you",
-      setSwitch("n-waiting", prefOn("n-waiting", true)),
-      "",
-      { sw: true },
-    ),
-    setSep(),
-    setRow("circle-x", "Failed", setSwitch("n-failed", prefOn("n-failed", false)), "", {
-      sw: true,
-    }),
-    setSep(),
-    setRow("circle-check", "Finished", setSwitch("n-finished", prefOn("n-finished", true)), "", {
-      sw: true,
-    }),
-    setSep(),
-    setRow("zap", "Live Activity", `<span class="set-val">On</span>`, "", {
-      dead: "Not in this preview",
-    }),
-    setSep(),
-    setRow("rows-3", "Widget data", `<span class="set-val">On</span>`, "", {
-      dead: "Not in this preview",
-    }),
-  ];
-  return `
-  <section class="screen" data-route="settings">
-    <div class="navbar">
-      <button class="settings-back" data-back>${I("chevron-left", "s18")}Back</button>
-    </div>
-    <div class="scroll">
-      <h1 class="settings-title">Settings</h1>
-      ${setHeader("Computers")}
+/* The pages behind This device. The ones without rows only have their name. */
+const SETTINGS_TOPICS = {
+  general: { label: "General", icon: "sliders-horizontal", hue: "teal" },
+  notifications: {
+    label: "Notifications",
+    icon: "bell",
+    hue: "red",
+    val: () => (prefOn("notif", true) ? "On" : "Off"),
+    body: () => `
       ${setGroup([
-        setRow(
-          "monitor",
-          "Studio Mac",
-          `<span class="set-val set-connected">Connected</span>`,
-          "Local network",
-          { push: "computer/studio" },
-        ),
-        setSep(),
-        setRow(
-          "monitor",
-          "Devbox",
-          `<span class="set-val" style="color:var(--warning-text)">Last seen 2h ago</span>`,
-          "",
-          { push: "computer/devbox" },
-        ),
-        setSep(),
-        setRow("plus", "Pair a computer", "", "", { accent: true, push: "pair" }),
-      ])}
-      ${setFooter("Computers Octant can reach on your network or tailnet.")}
-      ${setHeader("Notifications")}
-      ${setGroup([
-        setRow("bell", "Notifications", setSwitch("notif", prefOn("notif", true)), "", {
-          sw: true,
-        }),
-        setSep(),
-        setRow("message-square", "Show thread names", setSwitch("names", showNames), "", {
-          sw: true,
-        }),
-        setSep(),
-        `<details class="set-disclosure"><summary class="set-row"><span class="set-ic" style="background:color-mix(in srgb, var(--palette-blue) 16%, transparent);color:var(--palette-blue)">${I("bell-dot", "s15")}</span><div class="set-main"><div class="set-label">Notification options</div></div><span class="set-chev">${I("chevron-right", "s14")}</span></summary><div>${notifRows.join("")}</div></details>`,
+        switchRow("bell", "Notifications", "notif", prefOn("notif", true), { plain: true }),
+        switchRow("message-square", "Show thread names", "names", showNames, { plain: true }),
       ])}
       ${setFooter("Names appear on the Lock Screen, where anyone holding your phone can see them.")}
-      <div class="set-foot" style="color:var(--success-text)">Sent by Studio Mac directly</div>
-      ${setHeader("Appearance")}
+      ${groupHead("Tell me when a thread")}
       ${setGroup([
-        setRow("moon", "Theme", `<span class="set-val">${themeLabel()}</span>`, "", {
-          menu: "settheme",
+        switchRow("shield", "Needs approval", "n-approval", prefOn("n-approval", true), {
+          plain: true,
         }),
-        setSep(),
-        setRow("image", "Background", `<span class="set-val">Off</span>`, "", { menu: "setbg" }),
-      ])}
-      ${setHeader("Voice")}
-      ${setGroup([
-        setRow("mic", "Dictation", `<span class="set-val">On</span>`, "Transcribed on Studio Mac", {
-          dead: "Not in this preview",
-        }),
-      ])}
-      ${setHeader("Privacy & security")}
-      ${setGroup([
-        setRow("shield-check", "Face ID to open", setSwitch("faceid", prefOn("faceid", true)), "", {
-          sw: true,
-        }),
-        setSep(),
-        setRow(
-          "eye-off",
-          "Hide in app switcher",
-          setSwitch("hideapp", prefOn("hideapp", true)),
-          "",
-          { sw: true },
+        switchRow(
+          "message-circle-question",
+          "Waits for you",
+          "n-waiting",
+          prefOn("n-waiting", true),
+          { plain: true },
         ),
-        setSep(),
-        setRow("laptop", "Paired devices", `<span class="set-val">2</span>`, "", {
-          dead: "Not in this preview",
+        switchRow("circle-x", "Fails", "n-failed", prefOn("n-failed", false), { plain: true }),
+        switchRow("circle-check", "Finishes", "n-finished", prefOn("n-finished", true), {
+          plain: true,
         }),
       ])}
-      ${setHeader("About")}
+      ${setFooter("Sent by Studio Mac directly.")}`,
+  },
+  appearance: {
+    label: "Appearance",
+    icon: "palette",
+    hue: "purple",
+    val: () => themeLabel(),
+    body: () =>
+      setGroup([
+        setRow("moon", "Theme", { val: themeLabel(), menu: "settheme", plain: true }),
+        setRow("image", "Background", { val: "Off", menu: "setbg", plain: true }),
+      ]),
+  },
+  threads: { label: "Threads", icon: "messages-square", hue: "blue", val: () => "List" },
+  voice: {
+    label: "Voice",
+    icon: "mic",
+    hue: "pink",
+    body: () =>
+      setGroup([
+        setRow("mic", "Dictation", {
+          val: "On",
+          sub: "Transcribed on Studio Mac",
+          dead: LATER,
+          plain: true,
+        }),
+      ]),
+  },
+  navigation: { label: "Navigation", icon: "layout-grid", hue: "blue" },
+  privacy: {
+    label: "Privacy and security",
+    icon: "lock",
+    hue: "orange",
+    body: () =>
+      setGroup([
+        switchRow("shield-check", "Face ID to open", "faceid", prefOn("faceid", true), {
+          plain: true,
+        }),
+        switchRow("eye-off", "Hide in app switcher", "hideapp", prefOn("hideapp", true), {
+          plain: true,
+        }),
+        setRow("laptop", "Paired devices", { val: "2", dead: LATER, plain: true }),
+      ]),
+  },
+};
+
+function settingsScreen(topic) {
+  if (Object.hasOwn(SETTINGS_TOPICS, topic ?? "")) {
+    const t = SETTINGS_TOPICS[topic];
+    return pageHTML(`settings/${topic}`, { title: t.label, body: t.body() });
+  }
+  return pageHTML("settings", {
+    title: "Settings",
+    body: `
+      ${groupHead("Computers")}
       ${setGroup([
-        setRow("circle-alert", "Version", `<span class="set-val">0.2.0</span>`),
-        setSep(),
-        setRow("file-text", "Licences", "", "", { dead: "Not in this preview" }),
+        ...Object.entries(COMPUTERS).map(([id, c]) =>
+          setRow("monitor", c.name, {
+            sub: c.sub,
+            hue: c.status === "stale" ? "quiet" : "blue",
+            push: `computer/${id}`,
+          }),
+        ),
+        setRow("plus", "Add computer", { act: true, push: "pair", plain: true }),
       ])}
-      <div style="height:40px"></div>
-    </div>
-  </section>`;
+      ${groupHead("This device")}
+      ${setGroup(
+        Object.entries(SETTINGS_TOPICS).map(([id, t]) =>
+          setRow(t.icon, t.label, {
+            hue: t.hue,
+            val: t.val?.() ?? "",
+            ...(t.body ? { push: `settings/${id}` } : { dead: LATER, chevron: true }),
+          }),
+        ),
+      )}
+      ${groupHead("Across your computers")}
+      ${setGroup([
+        setRow("gauge", "Usage", { hue: "blue", dead: LATER, chevron: true }),
+        setRow("git-branch", "Clone repositories", { hue: "teal", dead: LATER, chevron: true }),
+      ])}
+      <div class="set-gap"></div>
+      ${setGroup([setRow("info", "About", { hue: "green", val: "0.2.0", dead: LATER, chevron: true })])}`,
+  });
 }
 
-function computerScreen(id = "studio") {
-  const c = COMPUTERS[id] || COMPUTERS.studio;
-  const stale = c.status === "stale";
-  const sub = stale ? c.sub : c.sub;
-  return `
-  <section class="screen" data-route="computer/${id}">
-    <div class="navbar">
-      <button class="navbtn" data-back aria-label="Back">${I("chevron-left", "s20")}</button>
-      <div class="navtitle"><div class="t">${esc(c.name)}</div></div>
-    </div>
-    <div class="scroll">
-      <div class="comp-hero">
-        <div class="comp-ic" style="width:52px;height:52px;border-radius:14px">${I("monitor", "s24")}</div>
-        <div class="ch-name">${esc(c.name)}</div>
-        <div class="ch-sub"><span class="${stale ? "stale-dot" : "live-dot"}"></span>${esc(sub)}</div>
-      </div>
-      <div class="set-head">Connection</div>
+function computerScreen(id) {
+  const key = Object.hasOwn(COMPUTERS, id ?? "") ? id : "studio";
+  const c = COMPUTERS[key];
+  const fact = (icon, label, val) => setRow(icon, label, { val, plain: true });
+  return pageHTML(`computer/${key}`, {
+    title: esc(c.name),
+    sub: c.sub,
+    body: `
+      ${groupHead("Connection")}
       ${setGroup([
-        setRow(
-          "network",
-          "Address",
-          `<span class="set-val mono">${id === "studio" ? "studio.local" : "devbox.local"}</span>`,
-        ),
-        setSep(),
-        setRow("user", "Access", `<span class="set-val">Acts as you</span>`),
-        setSep(),
-        setRow("sliders-horizontal", "Default mode", `<span class="set-val">Ask first</span>`),
-        setSep(),
-        setRow(
+        fact("globe", "Address", `<span class="mono">${key}.local</span>`),
+        fact("user-plus", "Access", "Acts as you"),
+        fact("shield-check", "Default access", "Ask first"),
+        fact(
           "circle-check",
           "Settle threads when they're done",
-          `<span class="set-val">${SETTLES_WHEN_DONE[id] ? "On" : "Off"}</span>`,
+          SETTLES_WHEN_DONE[key] ? "On" : "Off",
         ),
       ])}
       ${setFooter(`Change this in Settings › General on ${esc(c.name)}.`)}
-      <div class="set-head">This phone</div>
+      ${groupHead("This device")}
       ${setGroup([
-        setRow("shield-off", "Revoke this phone", "", "", {
+        setRow("shield", "Revoke this device", {
           danger: true,
           dead: "Revocation needs the computer online",
+          plain: true,
         }),
-        setSep(),
-        setRow("trash-2", "Remove from this phone", "", "", {
+        setRow("trash-2", "Remove from this device", {
           danger: true,
           dead: "Remove this computer from Octant?",
+          plain: true,
         }),
-      ])}
-      <div style="height:40px"></div>
-    </div>
-  </section>`;
+      ])}`,
+  });
 }
 
 function pairScreen() {
-  return `
-  <section class="screen" data-route="pair">
-    <div class="navbar">
-      <button class="navbtn" data-back aria-label="Back">${I("chevron-left", "s20")}</button>
-      <div class="navtitle"><div class="t">Pair a computer</div></div>
-    </div>
-    <div class="scroll">
+  return pageHTML("pair", {
+    title: "Add computer",
+    body: `
       <div class="pair-view">
         <div class="vf">
           <span class="corner tl"></span><span class="corner tr"></span>
           <span class="corner bl"></span><span class="corner br"></span>
           <div class="scanline"></div>
-          <div class="vf-mark">${I("scan-line", "s30")}</div>
         </div>
         <div class="pair-text">Scan the code shown in Settings › Computers &amp; devices on your computer.</div>
-      </div>
-      <div class="pair-btns">
-        <button class="big-btn ghost" data-sheet="paircode">Enter a code instead</button>
-        <button class="big-btn ghost" data-sheet="pairdetails">Type the details instead</button>
-      </div>
-      <div style="height:40px"></div>
-    </div>
-  </section>`;
+        <button class="btn" data-sheet="paircode">Enter a code instead</button>
+        <button class="btn" data-sheet="pairdetails">Type the details instead</button>
+      </div>`,
+  });
 }
 
 /* ============================== device pages (Lock / Home Screen / Android notif) ============================== */
@@ -1674,137 +1654,133 @@ function androidNotifScreen() {
   </section>`;
 }
 
-/* ============================== panes component ============================== */
+/* ============================== side panes ============================== */
 
 const PANES_FILES = [
   { path: "apps/server/src/sync/worker.ts", add: 20, del: 5, diff: PR2864.files[0].diff },
   { path: "packages/shared/src/hash.ts", add: 14, del: 3, diff: null },
 ];
 const PANES_COMMITS = PR2864.commits.slice(0, 3);
+/* A thread without a Project has no checkout, so nothing to say about one. */
+const paneSegs = (t) =>
+  t.project ? ["Env", "Review", "Files", "Context", "Agents"] : ["Context", "Agents"];
+const paneSeg = (t) => {
+  const segs = paneSegs(t);
+  return segs.includes(panesState.seg) ? panesState.seg : segs[0];
+};
+const PROJECT_FILES = [
+  ["folder", "apps"],
+  ["folder", "docs"],
+  ["folder", "packages"],
+  ["file-code-2", "package.json"],
+  ["file-text", "README.md"],
+];
 
-function panesContentHTML() {
-  const { seg, view, file } = panesState;
-  if (view === "diff" && file) {
+const diffLinesHTML = (diff) =>
+  diff
+    .map(([kind, line, text]) => {
+      const sign = kind === "add" ? "+" : kind === "del" ? "−" : " ";
+      return `<div class="dline ${kind}"><span class="ln">${line}</span><span class="pm">${sign}</span><span class="lc">${esc(text.replace(/^[+-]/, ""))}</span></div>`;
+    })
+    .join("");
+const statHTML = (f) => `<span class="add">+${f.add}</span> <span class="del">−${f.del}</span>`;
+const paneRow = (attrs, icon, label, val, sub = "") => `
+  <button class="set-row" ${attrs}>
+    <span class="set-ic plain">${I(icon, "s18")}</span>
+    <span class="set-main"><span class="set-label">${label}</span>${sub ? `<span class="set-sub">${sub}</span>` : ""}</span>
+    <span class="set-val">${val}</span>${I("chevron-right", "s16 set-chev")}
+  </button>`;
+
+function panesContentHTML(t) {
+  const { view, file } = panesState;
+  const seg = paneSeg(t);
+  const fact = (icon, label, val) => setRow(icon, label, { val, plain: true });
+  const opens = (icon, label) => setRow(icon, label, { dead: LATER, chevron: true, plain: true });
+  if (view === "diff" && file)
     return `
-    <div class="panes-subhead">
-      <button class="panes-back" data-panes="back">${I("chevron-left", "s16")} Files</button>
-    </div>
-    <div class="panes-diff">
-      <div class="pd-path mono">${esc(file.path)}</div>
-      <div class="pd-stat"><span class="add">+${file.add}</span><span class="del">−${file.del}</span></div>
-      ${
-        file.diff
-          ? file.diff
-              .map(([k, o, n]) => {
-                const sign = k === "add" ? "+" : k === "del" ? "−" : " ";
-                const cls = k === "add" ? "add" : k === "del" ? "del" : "ctx";
-                return `<div class="dline ${cls}"><span class="ln">${o}</span><span class="pm">${sign}</span><span class="lc">${esc(n)}</span></div>`;
-              })
-              .join("")
-          : `<div class="pd-nodiff">Diff not available in this preview.</div>`
-      }
-    </div>`;
-  }
-  if (seg === 0) {
+    <button class="act back-act" data-panes="back">${I("chevron-left", "s16")}Files</button>
+    <div class="pd-path mono">${esc(file.path)}</div>
+    <div class="card diff">${file.diff ? diffLinesHTML(file.diff) : emptyNote("Diff not available in this preview.")}</div>`;
+  if (seg === "Env")
     return `
-    <div class="panes-list">
-      ${setRow("folder", "Project", `<span class="set-val">octant</span>`)}
-      ${setRow("git-branch", "Branch", `<span class="set-val mono">sync-worker</span>`)}
-      ${setRow("folder-git-2", "Worktree", `<span class="set-val mono" style="font-size:11.5px">.worktrees/sync</span>`)}
-      <button class="set-row" data-panes="review">
-        <span class="set-ic" style="background:color-mix(in srgb, var(--success-text) 14%, transparent);color:var(--success-text)">${I("file-diff")}</span>
-        <div class="set-main"><div class="set-label">Uncommitted changes</div></div>
-        <span class="set-val"><span class="add">+34</span> <span class="del">−8</span></span>
-        ${I("chevron-right", "s14")}
-      </button>
-      ${setRow("server", "Local servers", `<span class="set-val mono">Vite · :5173</span>`)}
-      ${setRow("bot", "Agents", `<span class="set-val">2 working · 1 done</span>`)}
-      <button class="set-row" data-dead="Open pull request #2864">
-        <span class="set-ic" style="background:color-mix(in srgb, var(--palette-purple) 14%, transparent);color:var(--palette-purple)">${I("git-pull-request")}</span>
-        <div class="set-main"><div class="set-label">Pull request</div></div>
-        <span class="set-val mono">#2864</span><span class="pill ok" style="margin-left:6px">Open</span>
-        ${I("chevron-right", "s14")}
-      </button>
-    </div>`;
-  }
-  if (seg === 1) {
+    ${groupHead("Views")}
+    ${setGroup([opens("globe", "Browser"), opens("monitor", "Desktop")])}
+    ${groupHead("Environment")}
+    ${setGroup([
+      fact("folder", "Project", esc(t.project)),
+      ...(t.branch
+        ? [fact("git-branch", "Branch", `<span class="mono">${esc(t.branch)}</span>`)]
+        : []),
+      paneRow('data-panes="review"', "file-diff", "Changes", statHTML({ add: 34, del: 8 })),
+      ...(t.pull
+        ? [
+            paneRow(
+              `data-pr-link="${t.pull}"`,
+              "git-pull-request",
+              "Pull request",
+              pullNumber(t.pull),
+            ),
+          ]
+        : []),
+    ])}
+    ${groupHead("Project tools")}
+    ${setGroup([opens("terminal", "Terminal")])}`;
+  if (seg === "Files") return setGroup(PROJECT_FILES.map(([icon, name]) => opens(icon, name)));
+  if (seg === "Review")
     return `
-    <div class="panes-list">
-      ${PANES_FILES.map(
-        (f) => `
-      <button class="set-row" data-panes-file="${PANES_FILES.indexOf(f)}">
-        <span class="set-ic" style="background:var(--control);color:var(--text-secondary)">${I("file-code-2")}</span>
-        <div class="set-main"><div class="set-label mono" style="font-size:12.5px">${esc(f.path)}</div></div>
-        <span class="set-val"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span></span>
-        ${I("chevron-right", "s14")}
-      </button>`,
-      ).join("")}
-      <div class="set-head" style="padding-top:16px">Recent commits</div>
-      ${PANES_COMMITS.map(
-        (c) => `
-      <div class="set-row">
-        <span class="set-ic" style="background:var(--control);color:var(--text-secondary)">${I("git-commit-horizontal")}</span>
-        <div class="set-main"><div class="set-label" style="font-weight:500">${esc(c.msg)}</div><div class="set-sub mono">${c.hash} · ${c.time} ago</div></div>
-      </div>`,
-      ).join("")}
-    </div>`;
-  }
-  if (seg === 2) {
+    ${setGroup(PANES_FILES.map((f, i) => paneRow(`data-panes-file="${i}"`, "file-code-2", esc(f.path.split("/").at(-1)), statHTML(f), esc(f.path.split("/").slice(0, -1).join("/")))))}
+    ${groupHead("Recent commits")}
+    ${setGroup(PANES_COMMITS.map((c) => setRow("git-commit-horizontal", c.msg, { sub: `${c.hash} · ${c.time} ago`, plain: true })))}`;
+  if (seg === "Context")
     return `
-    <div class="panes-list">
-      <div class="ctx-bar"><div class="ctx-fill" style="width:62%"></div><span class="ctx-label">62% · 124k of 200k</span></div>
-      ${setRow("cpu", "System", `<span class="set-val">42k</span>`)}
-      ${setRow("message-square", "Conversation", `<span class="set-val">68k</span>`)}
-      ${setRow("wrench", "Tools", `<span class="set-val">9k</span>`)}
-      ${setRow("folder", "Files", `<span class="set-val">5k</span>`)}
-      <div class="set-foot" style="padding:12px 18px 0">Compacts automatically near the limit.</div>
-    </div>`;
-  }
+    <div class="ctx-bar"><div class="ctx-fill" style="width:62%"></div><span class="ctx-label">62% · 124k of 200k</span></div>
+    ${setGroup([
+      fact("monitor", "System", "42k"),
+      fact("message-square", "Conversation", "68k"),
+      fact("wrench", "Tools", "9k"),
+      fact("folder", "Files", "5k"),
+    ])}
+    ${setFooter("Compacts automatically near the limit.")}`;
   return `
-  <div class="panes-list">
-    <div class="agents-counts">
-      <div class="ac"><span class="ac-n" style="color:var(--palette-orange)">2</span><span class="ac-l">Working</span></div>
-      <div class="ac"><span class="ac-n" style="color:var(--palette-blue)">1</span><span class="ac-l">To review</span></div>
-      <div class="ac"><span class="ac-n" style="color:var(--success-text)">3</span><span class="ac-l">Done</span></div>
-      <div class="ac"><span class="ac-n" style="color:var(--danger-text)">0</span><span class="ac-l">Failed</span></div>
-    </div>
-    <div class="set-head">Latest</div>
-    <div class="set-row">
-      <span class="set-ic" style="background:color-mix(in srgb, var(--palette-blue) 14%, transparent);color:var(--palette-blue)">${I("bot")}</span>
-      <div class="set-main"><div class="set-label">Navigator</div><div class="set-sub">Summarized overnight changes across 4 threads · 6m ago</div></div>
-    </div>
-    <div class="set-row">
-      <span class="set-ic" style="background:color-mix(in srgb, var(--palette-orange) 14%, transparent);color:var(--palette-orange)">${I("bug")}</span>
-      <div class="set-main"><div class="set-label">Bug Scout</div><div class="set-sub">Reproduced a pairing flake on Devbox · 22m ago</div></div>
-    </div>
-  </div>`;
+    ${setGroup([
+      setRow("circle-play", "Working", { val: "2", ink: "ink-working", plain: true }),
+      setRow("circle-check", "Done", { val: "3", ink: "ink-finished", plain: true }),
+    ])}
+    ${groupHead("Latest")}
+    ${setGroup([
+      setRow("sparkles", "Read the sync worker", {
+        sub: "Found two blocking reads · 6m ago",
+        plain: true,
+      }),
+      setRow("bug", "Reproduce the pairing flake", {
+        sub: "Reproduced on Devbox · 22m ago",
+        plain: true,
+      }),
+    ])}`;
 }
 
-const PANE_SEGS = ["Environment", "Review", "Context", "Agents"];
 function inspectorHTML() {
-  return `<div class="segmented panes-seg">${PANE_SEGS.map((s, i) => `<button class="${i === panesState.seg ? "on" : ""}" data-panes-seg="${i}">${s}</button>`).join("")}</div>${panesContentHTML()}`;
+  const t = currentThread();
+  const at = paneSeg(t);
+  return `<div class="segmented" role="tablist">${paneSegs(t)
+    .map(
+      (s) =>
+        `<button role="tab" class="${s === at ? "on" : ""}" aria-selected="${s === at}" data-panes-seg="${s}">${s}</button>`,
+    )
+    .join("")}</div>${panesContentHTML(t)}`;
 }
-function refreshPanesHosts() {
-  $$(".panes-host", viewport).forEach((h) => {
-    h.innerHTML = inspectorHTML();
+/* Without a pane named, the one that was last shown. */
+function showPanes({ seg = panesState.seg, view = "root", file = null } = {}) {
+  panesState = { seg, view, file };
+  $$(".panes-host", phone).forEach((host) => {
+    host.innerHTML = inspectorHTML();
   });
 }
+const panesSheetHTML = () => `
+  <div class="sheet-head"><h2>Views and panes</h2></div>
+  <div class="scroll panes-host">${inspectorHTML()}</div>`;
 
-function panesSheetHTML() {
-  const segs = PANE_SEGS;
-  return `
-  <div class="grabber"></div>
-  <div class="sheet-head">
-    <div class="sh-title">Panes</div>
-    ${panesState.view !== "root" ? `<button class="panes-back" data-panes="back" style="position:static">${I("x", "s16")} Close</button>` : ""}
-  </div>
-  <div class="segmented panes-seg" id="panes-seg">
-    ${segs.map((s, i) => `<button class="${i === panesState.seg ? "on" : ""}" data-panes-seg="${i}">${s}</button>`).join("")}
-  </div>
-  <div class="scroll panes-scroll" id="panes-body">${panesContentHTML()}</div>`;
-}
-
-/* ============================== sheets ============================== */
+/* ============================== drafts ============================== */
 
 const drafts = new Map();
 const getDrafts = (key) => {
@@ -1825,32 +1801,29 @@ function attachChipsHTML(key) {
     .join("")}</div>`;
 }
 
-/* What is typed and what is attached belong to the conversation, so every pane
-   that shows it shows the same draft. */
+/* What is typed and what is attached belong to the conversation, so they are
+   there when its page is opened again. */
 const textDrafts = new Map();
 function restoreDraft(s) {
-  const input = s.el.querySelector(".composer input");
-  if (input && textDrafts.get(s.route)) {
-    input.value = textDrafts.get(s.route);
-    syncSend(s.el);
-  }
+  const input = $(".composer input", s.el);
+  if (!input || !textDrafts.get(s.route)) return;
+  input.value = textDrafts.get(s.route);
+  syncSend(s.el);
 }
+/* While a turn runs the button stops it, until there is something to send. */
 function syncSend(screen) {
-  const input = screen.querySelector(".msg-input");
-  screen
-    .querySelector(".sendbtn")
-    ?.classList.toggle("show", !!input && input.value.trim().length > 0);
+  const btn = $(".sendbtn", screen);
+  if (!btn) return;
+  const typed = $(".msg-input", screen).value.trim().length > 0;
+  btn.classList.toggle("typed", typed);
+  btn.setAttribute("aria-label", btn.classList.contains("stop") && !typed ? "Stop" : "Send");
 }
-
 function refreshComposerChips(route) {
   allScreens()
     .filter((s) => s.route === route)
     .forEach((s) => {
-      const comp = s.el.querySelector(".composer");
-      if (!comp) return;
-      comp.querySelector(".attachchips")?.remove();
-      const html = attachChipsHTML(route);
-      if (html) comp.querySelector(".crow").insertAdjacentHTML("beforebegin", html);
+      $(".attachchips", s.el)?.remove();
+      $(".composer .field", s.el)?.insertAdjacentHTML("beforebegin", attachChipsHTML(route));
     });
 }
 
@@ -1860,68 +1833,35 @@ const SHARE_ITEMS = [
   { name: "Spec.pdf", icon: "file-text" },
 ];
 
-function newSheetHTML() {
-  return `
-  <div class="grabber"></div>
-  <div class="section-label">New thread</div>
-  <div>
-    <button class="formrow" data-menu="sheetcomputer"><span class="flabel">Computer</span><span class="fval">Studio Mac ${I("chevron-down")}</span></button>
-    <div class="form-sep"></div>
-    <button class="formrow" data-menu="sheetproject"><span class="flabel">Project</span><span class="fval">octant ${I("chevron-down")}</span></button>
-    <div class="form-sep"></div>
-    <button class="formrow" data-menu="sheetmodel"><span class="flabel">Model</span><span class="fval">Opus · High ${I("chevron-down")}</span></button>
-  </div>
-  <div class="new-attach">${attachChipsHTML("__new")}</div>
-  <textarea class="promptarea" placeholder="What should we work on?" rows="3"></textarea>
-  <button class="big-btn" id="sheet-start">Start</button>`;
-}
-
 function sendSheetHTML() {
-  const threads = [
-    { id: "sync" },
-    { id: "pairing" },
-    { id: "botsplan", disabled: true },
-    { id: "payload" },
-  ];
-  const bots = BOTS.filter((b) => ["navigator", "bugscout"].includes(b.id));
+  const dest = (to, mark, title, sub, off) => `
+    <button class="destrow" data-dest="${to}"${off ? " disabled" : ""}>
+      ${mark}<span class="main"><span class="d1">${esc(title)}</span><span class="d2">${esc(sub)}</span></span>
+    </button>`;
+  const threads = ["sync", "pairing", "botsplan", "payload"].map((id) => {
+    const t = threadById(id);
+    const off = id === "botsplan";
+    const where = [compName(t.computer), t.project].filter(Boolean).join(" · ");
+    return dest(
+      `thread/${id}`,
+      projectMark(t.project),
+      t.title,
+      off ? "This thread can’t accept PDFs" : where,
+      off,
+    );
+  });
   return `
-  <div class="grabber"></div>
   <div class="attach-strip">
     <div class="thumb g1">${I("image")}</div>
     <div class="thumb g2">${I("image")}</div>
     <div class="thumb"><div class="pdf">${I("file-text")}<span>Spec.pdf</span></div></div>
   </div>
-  <button class="comp-chip" data-menu="sheetcomputer">${I("monitor")} Studio Mac ${I("chevron-down", "s12")}</button>
-  <div class="send-search">${I("search", "s16")}<input placeholder="Search threads and bots" autocomplete="off"></div>
+  <label class="searchfield still">${I("search", "s18")}<input placeholder="Search threads" aria-label="Search threads" autocomplete="off"></label>
   <div class="scroll">
-    <div class="section-label" style="padding-top:8px">New thread</div>
-    <button class="destrow" data-dest="__new">
-      <div class="dest-ic">${I("square-pen")}</div>
-      <div class="main"><div class="d1">New thread</div><div class="d2">Start a fresh thread on Studio Mac</div></div>
-    </button>
-    <div class="section-label">Threads</div>
-    ${threads
-      .map(({ id, disabled }) => {
-        const t = threadById(id);
-        return `
-      <button class="destrow${disabled ? " disabled" : ""}" data-dest="${disabled ? "__disabled" : "thread/" + t.id}">
-        ${threadScopeBadge(t.mode)}
-        <div class="main"><div class="d1"${disabled ? ' style="color:var(--text-muted)"' : ""}>${esc(t.title)}</div>
-        <div class="d2">${disabled ? "This thread can’t accept PDFs" : compName(t.computer) + " · " + esc(t.project)}</div></div>
-      </button>`;
-      })
-      .join("")}
-    <div class="section-label">Bots</div>
-    ${bots
-      .map(
-        (b) => `
-      <button class="destrow" data-dest="bot/${b.id}">
-        ${botAvatarHTML(b, 30)}
-        <div class="main"><div class="d1">${esc(b.name)}</div><div class="d2">${esc(b.role)}</div></div>
-      </button>`,
-      )
-      .join("")}
-    <div style="height:30px"></div>
+    ${dest("new", `<span class="pmark quiet">${I("square-pen")}</span>`, "New thread", "Start a fresh thread on Studio Mac")}
+    ${groupHead("Threads")}
+    ${threads.join("")}
+    ${botsOn ? groupHead("Bots") + BOTS.map((b) => dest(`bot/${b.id}`, botAvatarHTML(b, 30), b.name, b.role)).join("") : ""}
   </div>`;
 }
 
@@ -1931,42 +1871,48 @@ function sendSheetHTML() {
 // builder rather than a property every object has.
 const SCREEN_BUILDERS = new Map(
   Object.entries({
-    home: homeScreen,
     threads: threadsScreen,
-    list: (key) => countScreen(key || "needs"),
     inbox: inboxScreen,
     prs: prsScreen,
     bots: botsScreen,
-    thread: (id) => threadScreen(id || "sync"),
-    pr: () => prScreen(),
-    bot: (id) => botScreen(id || "bugscout"),
+    overview: overviewScreen,
+    list: countScreen,
+    thread: threadScreen,
+    new: newScreen,
+    pr: prScreen,
+    bot: botScreen,
     settings: settingsScreen,
-    computer: (id) => computerScreen(id || "studio"),
+    computer: computerScreen,
     pair: pairScreen,
+    "no-pr": () =>
+      nothingOpen(
+        "no-pr",
+        "git-pull-request",
+        "Select a pull request",
+        "Choose a pull request from the sidebar to review changes, checks, and comments.",
+      ),
+    "no-bot": () =>
+      nothingOpen("no-bot", "bot", "Select a bot", "Choose a bot from the sidebar to talk to it."),
     lock: lockScreen,
     homescreen: widgetScreen,
     "android-notification": androidNotifScreen,
   }),
 );
-function buildScreen(routeStr) {
-  const { name, arg } = parseRoute(routeStr);
-  const builder = SCREEN_BUILDERS.get(name);
-  // An address naming no screen opens Home, built like any other screen.
-  if (typeof builder !== "function") return buildScreen("home");
-  const html = ["thread", "bot", "computer", "list"].includes(name) ? builder(arg) : builder();
+function buildScreen(route) {
+  const { name, arg } = parseRoute(route);
+  const builder = SCREEN_BUILDERS.get(name) ?? overviewScreen;
   const tmp = document.createElement("div");
-  tmp.innerHTML = html;
+  tmp.innerHTML = builder(arg);
   const el = tmp.firstElementChild;
-  if (name === "thread") renderConversation(el, routeStr);
+  if (name === "thread") renderConversation(el, route);
   return el;
 }
 
 /* A thread's transcript is fixture markup plus what the user did to it here:
-   replies they sent and how many fixture entries a rewind kept. Screens rebuild
-   from this, so a reply survives switching tabs and shows in every pane. The
-   question and live status are part of the thread, not entries, and stay. */
+   replies they sent and how many fixture entries a rewind kept. Pages rebuild
+   from this, so a reply is still there when the thread is opened again. The
+   question the thread asks is part of it, not an entry, and stays. */
 const conversations = new Map();
-const PERMANENT_ENTRIES = ".t-ask, .t-live";
 function conversationOf(route) {
   let c = conversations.get(route);
   if (!c) {
@@ -1976,7 +1922,7 @@ function conversationOf(route) {
   return c;
 }
 const conversationEntries = (transcript) =>
-  [...transcript.children].filter((e) => !e.matches(PERMANENT_ENTRIES));
+  [...transcript.children].filter((e) => !e.matches(".t-ask"));
 function sentMessageEl(text) {
   const div = document.createElement("div");
   div.className = "msg-user";
@@ -1985,55 +1931,50 @@ function sentMessageEl(text) {
   return div;
 }
 function renderConversation(screenEl, route) {
-  const transcript = screenEl.querySelector(".transcript");
+  const transcript = $(".transcript", screenEl);
   const c = conversations.get(route);
   if (!transcript || !c) return;
   if (c.keptFixtures !== null)
     conversationEntries(transcript)
       .slice(c.keptFixtures)
       .forEach((e) => e.remove());
-  const anchor = transcript.querySelector(".t-live");
-  c.sent.forEach((text) => transcript.insertBefore(sentMessageEl(text), anchor));
+  c.sent.forEach((text) => transcript.append(sentMessageEl(text)));
 }
 
 /* ============================== thread state ============================== */
 
-/* Redraw everything that counts or lists threads, in every pane. */
+const LIVE_SCREENS = new Set(["threads", "inbox", "prs", "bots", "overview", "list"]);
+
+/* Redraw everything that counts or lists threads, where the person left it. The
+   search field stays as it is, with the keyboard on it. */
+function redraw(s) {
+  const { name, arg } = parseRoute(s.route);
+  if (name === "thread") {
+    const t = threadById(arg);
+    $(".titles .t", s.el).textContent = t.title;
+    $(".titles .s", s.el).innerHTML = threadSub(t);
+    $(".t-ask", s.el).innerHTML = threadAskHTML(t);
+    $(".t-chip", s.el).innerHTML = threadChipHTML(t);
+    $(".t-settled", s.el).innerHTML = settledBannerHTML(t);
+    $(".sendbtn", s.el).classList.toggle("stop", runs(t));
+    syncSend(s.el);
+    return;
+  }
+  if (!LIVE_SCREENS.has(name)) return;
+  const fresh = buildScreen(s.route);
+  for (const part of [".scroll-in", ".shelves", ".listname .pn"]) {
+    const el = $(part, s.el);
+    if (!el) continue;
+    const box = part === ".scroll-in" ? el.parentElement : el;
+    const y = box.scrollTop;
+    el.replaceChildren(...$(part, fresh).childNodes);
+    box.scrollTop = y;
+  }
+}
 function refreshData() {
-  allScreens().forEach((s) => {
-    const { name, arg } = parseRoute(s.route);
-    if (name === "thread") {
-      const t = threadById(arg);
-      s.el.querySelector(".navtitle .t").textContent = t.title;
-      s.el.querySelector(".t-ask").innerHTML = threadAskHTML(t);
-      s.el.querySelector(".t-live").innerHTML = threadLiveHTML(t);
-      s.el.querySelector(".t-settled").innerHTML = settledBannerHTML(t);
-      return;
-    }
-    if (!["home", "threads", "list", "inbox"].includes(name)) return;
-    const fresh = buildScreen(s.route);
-    const actions = s.el.querySelector(".split-btn");
-    const sc = s.el.querySelector(":scope > .scroll");
-    const y = sc.scrollTop;
-    const inner = sc.querySelector(".scroll-in");
-    inner.replaceChildren(...fresh.querySelector(".scroll").childNodes);
-    const navbar = fresh.querySelector(".navbar");
-    if (navbar)
-      s.el.querySelector(".navbar .navtitle").innerHTML =
-        navbar.querySelector(".navtitle").innerHTML;
-    else {
-      let host = inner.querySelector(".head-actions");
-      if (!host) {
-        host = document.createElement("div");
-        host.className = "head-actions";
-        inner.querySelector(".large-head").appendChild(host);
-      }
-      host.appendChild(actions);
-    }
-    sc.scrollTop = y;
-  });
-  if (deviceRoute) showDevicePage(deviceRoute);
-  layoutPanes();
+  allScreens().forEach(redraw);
+  if (deviceRoute) drawDevicePage();
+  layoutWindow();
 }
 
 /* opening a thread moves its read cursor */
@@ -2076,13 +2017,45 @@ function answerAsk(t) {
   refreshData();
 }
 
+/* Settle the whole group, except what its computer would refuse. */
+function settleAll(key) {
+  const rows = settleable(key);
+  rows.forEach((t) => Object.assign(t, { settled: true, snoozed: false }));
+  toast(`${rows.length} threads settled`);
+  refreshData();
+}
+
+function startThread(prompt) {
+  const id = `new-${THREADS.length}`;
+  THREADS.unshift({
+    id,
+    title: prompt || "New thread",
+    computer: newThread.computer,
+    project: newThread.project,
+    status: "working",
+    elapsed: "now",
+  });
+  const c = conversationOf(`thread/${id}`);
+  Object.assign(c, { keptFixtures: 0, sent: prompt ? [prompt] : [] });
+  relayout(() => {
+    for (const desk of Object.values(desks)) {
+      const at = desk.findIndex((s) => s.route === "new");
+      if (at >= 0) dropPages(desk, at);
+    }
+  });
+  openPage(`thread/${id}`);
+  refreshData();
+  record();
+}
+
 /* ============================== sheets & menus ============================== */
 
 const sheetRoot = $("#sheet-root");
 let openSheet = null;
-let sheetDrag = null;
+let sheetTimer = null;
 
-const EXTRA_SHEETS = {
+const SHEETS = {
+  send: sendSheetHTML,
   panes: panesSheetHTML,
   model: modelSheetHTML,
   paircode: paircodeSheetHTML,
@@ -2093,22 +2066,15 @@ const EXTRA_SHEETS = {
 function openSheetEl(kind) {
   closeMenus();
   closeAlert();
-  const html =
-    kind === "new"
-      ? newSheetHTML()
-      : kind === "send"
-        ? sendSheetHTML()
-        : EXTRA_SHEETS[kind]
-          ? EXTRA_SHEETS[kind]()
-          : "";
+  clearTimeout(sheetTimer);
   sheetRoot.innerHTML = `
     <div class="sheet-backdrop" data-close-sheet></div>
-    <div class="sheet${kind === "panes" ? " sheet-tall" : ""}" id="sheet">
-      ${html}
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+      <div class="grabber"></div>${SHEETS[kind]()}
     </div>`;
+  sheetRoot.classList.remove("closing");
   sheetRoot.classList.add("open");
   openSheet = kind;
-  updateSafeArea();
   const sheet = $("#sheet");
   sheet.addEventListener("pointerdown", onSheetPointerDown);
   bindSheetContent(sheet, kind);
@@ -2116,32 +2082,27 @@ function openSheetEl(kind) {
 
 function closeSheet() {
   if (!openSheet) return;
+  openSheet = null;
   sheetRoot.classList.add("closing");
-  setTimeout(() => {
+  sheetTimer = setTimeout(() => {
     sheetRoot.classList.remove("open", "closing");
     sheetRoot.innerHTML = "";
-    openSheet = null;
   }, 300);
 }
 
+/* The sheet follows a drag that starts at its grabber. */
 function onSheetPointerDown(e) {
-  // only start drag from grabber zone (top 30px of sheet)
   const sheet = $("#sheet");
-  const rect = sheet.getBoundingClientRect();
-  if (e.clientY - rect.top > 34) return;
-  sheetDrag = { y: e.clientY, dy: 0 };
+  if (e.clientY - sheet.getBoundingClientRect().top > 34 || e.target.closest("button")) return;
+  let dy = 0;
   const move = (ev) => {
-    if (!sheetDrag) return;
-    sheetDrag.dy = Math.max(0, ev.clientY - sheetDrag.y);
+    dy = Math.max(0, (ev.clientY - e.clientY) / zoom);
     sheet.style.transition = "none";
-    sheet.style.transform = `translateY(${sheetDrag.dy}px)`;
+    sheet.style.transform = `translateY(${dy}px)`;
   };
   const up = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
-    if (!sheetDrag) return;
-    const dy = sheetDrag.dy;
-    sheetDrag = null;
     sheet.style.transition = "";
     sheet.style.transform = "";
     if (dy > 90) closeSheet();
@@ -2151,185 +2112,73 @@ function onSheetPointerDown(e) {
 }
 
 function bindSheetContent(sheet, kind) {
-  if (kind === "new") {
-    // Keep shared items in the draft until the thread starts or the person removes them.
-    sheet.querySelector(".new-attach").addEventListener("click", (e) => {
-      const un = e.target.closest("[data-unattach]");
-      if (!un) return;
-      e.stopPropagation();
-      getDrafts("__new").splice(+un.dataset.unattach, 1);
-      sheet.querySelector(".new-attach").innerHTML = attachChipsHTML("__new");
-    });
-    $("#sheet-start", sheet).addEventListener("click", () => {
-      const prompt = sheet.querySelector(".promptarea").value.trim();
-      const started = prompt || getDrafts("__new").length > 0;
-      if (started) getDrafts("__new").length = 0;
-      closeSheet();
-      if (started) setTimeout(() => toast("Thread started"), 320);
-    });
-  } else if (kind === "send") {
+  if (kind === "send") {
     $$("[data-dest]", sheet).forEach((el) =>
       el.addEventListener("click", () => {
-        const dest = el.dataset.dest;
-        if (dest === "__disabled") return;
-        if (dest === "__new") {
-          getDrafts("__new").push(...SHARE_ITEMS.map((s) => ({ name: s.name, icon: s.icon })));
-          closeSheet();
-          setTimeout(() => openSheetEl("new"), 320);
-          return;
-        }
-        getDrafts(dest).push(...SHARE_ITEMS.map((s) => ({ name: s.name, icon: s.icon })));
+        const { dest } = el.dataset;
+        getDrafts(dest).push(...SHARE_ITEMS);
         closeSheet();
-        setTimeout(() => {
-          if (topScreen() && topScreen().route === dest) refreshComposerChips(dest);
-          else {
-            refreshComposerChips(dest);
-            go("#/" + dest);
-          }
-        }, 300);
+        refreshComposerChips(dest);
+        go(`#/${dest}`);
       }),
     );
-    const search = $(".send-search input", sheet);
-    if (search)
-      search.addEventListener("input", () => {
-        const q = search.value.toLowerCase();
-        $$(".destrow", sheet).forEach((r) => {
-          r.style.display = r.textContent.toLowerCase().includes(q) ? "" : "none";
-        });
+    const search = $("input", sheet);
+    search.addEventListener("input", () => {
+      const q = search.value.toLowerCase();
+      $$(".destrow", sheet).forEach((r) => {
+        r.hidden = !r.textContent.toLowerCase().includes(q);
       });
-  }
-  if (kind === "panes") bindPanesSheet(sheet);
-  if (kind === "model") bindModelSheet(sheet);
-  if (kind === "paircode" || kind === "pairdetails") {
-    $$("[data-pair-go]", sheet).forEach((b) =>
-      b.addEventListener("click", () => {
-        closeSheet();
-        setTimeout(() => toast(kind === "paircode" ? "Comparing codes…" : "Connecting…"), 300);
-      }),
-    );
-  }
-  if (kind === "rewind") {
-    $("[data-rewind-go]", sheet)?.addEventListener("click", () => {
-      closeSheet();
-      setTimeout(doRewind, 300);
     });
   }
-}
-
-/* ---------- panes sheet ---------- */
-
-function bindPanesSheet(sheet) {
-  const refresh = () => {
-    const seg = $("#panes-seg", sheet);
-    const body = $("#panes-body", sheet);
-    if (seg)
-      seg.innerHTML = ["Environment", "Review", "Context", "Agents"]
-        .map(
-          (s, i) =>
-            `<button class="${i === panesState.seg ? "on" : ""}" data-panes-seg="${i}">${s}</button>`,
-        )
-        .join("");
-    if (body) body.innerHTML = panesContentHTML();
-    const head = sheet.querySelector(".sheet-head");
-    if (head)
-      head.innerHTML = `<div class="sh-title">Panes</div>${panesState.view !== "root" ? `<button class="panes-back" data-panes="back" style="position:static">${I("x", "s16")} Close</button>` : ""}`;
-  };
-  sheet.addEventListener("click", (e) => {
-    const segBtn = e.target.closest("[data-panes-seg]");
-    if (segBtn) {
-      panesState.seg = +segBtn.dataset.panesSeg;
-      panesState.view = "root";
-      refresh();
-      return;
-    }
-    const fileBtn = e.target.closest("[data-panes-file]");
-    if (fileBtn) {
-      panesState.file = PANES_FILES[+fileBtn.dataset.panesFile];
-      panesState.view = "diff";
-      refresh();
-      return;
-    }
-    if (e.target.closest("[data-panes='review']")) {
-      panesState.seg = 1;
-      panesState.view = "root";
-      refresh();
-      return;
-    }
-    if (e.target.closest("[data-panes='back']")) {
-      if (panesState.view === "diff") {
-        panesState.view = "root";
-        panesState.file = null;
-      }
-      refresh();
-      return;
-    }
+  if (kind === "model") bindModelSheet(sheet);
+  $("[data-pair-go]", sheet)?.addEventListener("click", () => {
+    closeSheet();
+    toast(kind === "paircode" ? "Comparing codes…" : "Connecting…");
+  });
+  $("[data-rewind-go]", sheet)?.addEventListener("click", () => {
+    closeSheet();
+    doRewind();
   });
 }
 
 /* ---------- model sheet ---------- */
 
 function modelSheetHTML() {
-  const groups = MODEL_GROUPS.map(
-    (g) => `
-    <div class="set-head">${g.provider}</div>
-    <div class="set-group">
-      ${g.models
-        .map(
-          (m) => `
-        <button class="set-row" data-model="${esc(m)}">
-          <span class="set-ic" style="background:var(--control);color:var(--text-secondary)">${I("bot", "s15")}</span>
-          <div class="set-main"><div class="set-label">${esc(m)}</div></div>
-          ${modelState.model === m ? `<span style="color:var(--accent)">${I("check", "s16")}</span>` : ""}
-        </button>`,
-        )
-        .join("")}
-    </div>`,
-  ).join("");
+  const tick = `<span class="tick">${I("check", "s18")}</span>`;
   return `
-  <div class="grabber"></div>
-  <div class="sheet-head"><div class="sh-title">Model</div></div>
-  <div class="scroll" style="padding-bottom:20px">
-    ${groups}
-    <div class="set-head">Reasoning</div>
-    <div class="set-group" style="padding:4px">
-      <div class="segmented" id="effort-seg" style="margin:0 8px">
-        ${EFFORTS.map((e) => `<button class="${modelState.effort === e ? "on" : ""}" data-effort="${e}">${e}</button>`).join("")}
-      </div>
+  <div class="sheet-head"><h2>Model</h2></div>
+  <div class="scroll">
+    ${MODEL_GROUPS.map(
+      (g) =>
+        groupHead(g.provider) +
+        setGroup(
+          g.models.map(
+            (m) => `
+        <button class="set-row" data-model="${esc(m)}" aria-pressed="${m === modelState.model}">
+          <span class="set-main"><span class="set-label">${esc(m)}</span></span>${tick}
+        </button>`,
+          ),
+        ),
+    ).join("")}
+    ${groupHead("Reasoning")}
+    <div class="segmented" id="effort-seg">
+      ${EFFORTS.map((e) => `<button class="${modelState.effort === e ? "on" : ""}" data-effort="${e}">${e}</button>`).join("")}
     </div>
   </div>`;
 }
 
 function bindModelSheet(sheet) {
-  const syncChip = () => {
-    for (const chip of $$(".modelchip"))
-      chip.innerHTML = `${modelState.model} · ${modelState.effort} ${I("chevron-down", "s12")}`;
-  };
   sheet.addEventListener("click", (e) => {
-    const mb = e.target.closest("[data-model]");
-    if (mb) {
-      modelState.model = mb.dataset.model;
-      $$("[data-model]", sheet).forEach((b) => {
-        const on = b.dataset.model === modelState.model;
-        b.querySelector(".set-ic + .set-main")?.parentElement;
-        let chk = b.querySelector(".pick-check");
-        if (on && !chk) {
-          chk = document.createElement("span");
-          chk.className = "pick-check";
-          chk.style.color = "var(--accent)";
-          chk.innerHTML = I("check", "s16");
-          b.appendChild(chk);
-        }
-        if (!on && chk) chk.remove();
-      });
-      syncChip();
-      return;
-    }
-    const eb = e.target.closest("[data-effort]");
-    if (eb) {
-      modelState.effort = eb.dataset.effort;
-      $$("#effort-seg button", sheet).forEach((b) => b.classList.toggle("on", b === eb));
-      syncChip();
-    }
+    const model = e.target.closest("[data-model]");
+    const effort = e.target.closest("[data-effort]");
+    if (model) {
+      modelState.model = model.dataset.model;
+      $$("[data-model]", sheet).forEach((b) => b.setAttribute("aria-pressed", b === model));
+    } else if (effort) {
+      modelState.effort = effort.dataset.effort;
+      $$("[data-effort]", sheet).forEach((b) => b.classList.toggle("on", b === effort));
+    } else return;
+    $$(".modelchip").forEach((chip) => (chip.outerHTML = modelChipHTML()));
   });
 }
 
@@ -2337,26 +2186,21 @@ function bindModelSheet(sheet) {
 
 function paircodeSheetHTML() {
   return `
-  <div class="grabber"></div>
-  <div class="sheet-head"><div class="sh-title">Enter a code</div></div>
-  <div class="scroll" style="padding:4px 20px 24px">
-    <div class="pair-field">
-      <label>Pairing code</label>
-      <input class="code-input" placeholder="XXXX-XXXX" autocomplete="off">
-    </div>
+  <div class="sheet-head"><h2>Enter a code</h2></div>
+  <div class="scroll form">
+    <label>Pairing code<input placeholder="XXXX-XXXX" autocomplete="off"></label>
     <div class="compare-code">Compare on your computer: <b>4F7-K2Q</b></div>
-    <button class="big-btn accent" data-pair-go>Pair</button>
+    <button class="btn proceed" data-pair-go>Pair</button>
   </div>`;
 }
 
 function pairdetailsSheetHTML() {
   return `
-  <div class="grabber"></div>
-  <div class="sheet-head"><div class="sh-title">Connection details</div></div>
-  <div class="scroll" style="padding:4px 20px 24px">
-    <div class="pair-field"><label>Address</label><input placeholder="studio.local" autocomplete="off"></div>
-    <div class="pair-field"><label>Pairing code</label><input placeholder="XXXX-XXXX" autocomplete="off"></div>
-    <button class="big-btn accent" data-pair-go>Pair</button>
+  <div class="sheet-head"><h2>Connection details</h2></div>
+  <div class="scroll form">
+    <label>Address<input placeholder="studio.local" autocomplete="off"></label>
+    <label>Pairing code<input placeholder="XXXX-XXXX" autocomplete="off"></label>
+    <button class="btn proceed" data-pair-go>Pair</button>
   </div>`;
 }
 
@@ -2366,14 +2210,12 @@ let msgTargetEl = null;
 
 function rewindSheetHTML() {
   return `
-  <div class="grabber"></div>
   <div class="rewind-body">
-    <div class="rw-icon">${I("history", "s26")}</div>
-    <div class="rw-title">Rewind to this message?</div>
-    <div class="rw-text">The 2 later messages are removed, and your message returns to the composer.</div>
-    <div class="rw-btns">
-      <button class="rw-cancel" data-close-sheet>Cancel</button>
-      <button class="rw-go" data-rewind-go>Rewind</button>
+    <h2>Rewind to this message?</h2>
+    <p>The later messages are removed, and your message returns to the composer.</p>
+    <div class="btnrow">
+      <button class="btn" data-close-sheet>Cancel</button>
+      <button class="btn danger" data-rewind-go>Rewind</button>
     </div>
   </div>`;
 }
@@ -2427,37 +2269,19 @@ function doRewind() {
   toast("Rewound");
 }
 
-/* ---------- message actions ---------- */
-
-const MSG_ACTIONS = [
-  { label: "Copy", icon: "copy" },
-  { label: "Fork from here", icon: "git-fork" },
-  { label: "Rewind to here", icon: "history" },
-  { label: "Share", icon: "share" },
-];
-
 function openMessageMenu(x, y, target) {
   msgTargetEl = target;
-  closeMenus();
-  menuRoot.innerHTML = `<div class="menu-backdrop" data-close-menu></div><div class="menu ctxmenu" id="ctxmenu"></div>`;
-  const menu = $("#ctxmenu", menuRoot);
   // A thread whose computer is offline is read-only: nothing in it can be
   // rewound, as its composer cannot send.
   const readOnly = routeStale(screenOf(target).route);
-  menu.innerHTML = MSG_ACTIONS.filter((it) => !(readOnly && it.label === "Rewind to here"))
-    .map((it) => `<button data-msgact="${it.label}">${I(it.icon)}<span>${it.label}</span></button>`)
-    .join("");
-  placeMenu(menu, x, y);
-  $$("button", menu).forEach((b) =>
-    b.addEventListener("click", () => {
-      const label = b.dataset.msgact;
-      closeMenus();
-      if (label === "Copy") toast("Copied to clipboard");
-      else if (label === "Fork from here") toast("Forked — new thread created");
-      else if (label === "Share") toast("Share sheet opened");
-      else if (label === "Rewind to here") openSheetEl("rewind");
-    }),
-  );
+  const rewind = { label: "Rewind to here", icon: "history", run: () => openSheetEl("rewind") };
+  const items = [
+    { label: "Copy", icon: "copy", run: () => toast("Copied to clipboard") },
+    { label: "Fork from here", icon: "git-fork", run: () => toast("Forked — new thread created") },
+    ...(readOnly ? [] : [rewind]),
+    { label: "Share", icon: "share", run: () => toast("Share sheet opened") },
+  ];
+  placeMenu(showMenu(items), x, y);
 }
 
 /* ---------- menus ---------- */
@@ -2473,121 +2297,157 @@ const filterMenu = (key, labels) => () =>
       refreshData();
     },
   }));
+const choices = (labels, at) => () => labels.map((label, i) => ({ label, on: i === at }));
+const later = (label, icon) => ({
+  label,
+  icon,
+  run: () => toast(`${label} is not in this preview`),
+});
+const overviewItem = {
+  label: "Overview",
+  icon: "activity",
+  run: () => openRow("overview", topPage()?.el),
+};
+const SELECT = later("Select", "circle-check");
+const ANYTHING = later("Go to anything", "search");
+const ARCHIVED = later("Archived", "archive");
+const ELSEWHERE = [
+  overviewItem,
+  later("To-dos", "list-todo"),
+  later("Artifacts", "layers"),
+  later("Automations", "clock"),
+];
+
+/* What a page offers, in its own header on a phone and first under More in a
+   wide window. */
+function threadItems() {
+  const t = currentThread();
+  const offline = !isConnected(t);
+  const panes = { label: "Views and panes", icon: "layout-grid", run: () => openPanes() };
+  return [
+    ...(inspectorFits() ? [] : [panes]),
+    ...(t.project
+      ? [{ label: "Changes", icon: "git-branch", run: () => openPanes("Review") }]
+      : []),
+    ...(t.pull
+      ? [
+          {
+            label: `Pull request #${t.pull}`,
+            icon: "git-pull-request",
+            run: () => openRow(`pr/${t.pull}`, topPage().el),
+          },
+        ]
+      : []),
+    { label: `Access: ${modeState}`, icon: "shield-check", sub: "mode" },
+    ...restItems(t),
+    pinItem(t),
+    { label: "Rename", icon: "pencil" },
+    { label: "Archive", icon: "archive", danger: true, disabled: offline },
+  ];
+}
+const pinItem = (t) => ({
+  label: t.pinned ? "Unpin" : "Pin",
+  icon: "pin",
+  run: () => {
+    t.pinned = !t.pinned;
+    toast(t.pinned ? "Thread pinned" : "Thread unpinned");
+    refreshData();
+  },
+});
+const PULL_ITEMS = [
+  { label: "Copy link", icon: "copy" },
+  { label: "Open on GitHub", icon: "external-link" },
+  { label: "Subscribe", icon: "bell" },
+  { sep: true },
+  { label: "Close pull request", icon: "circle-x", danger: true },
+];
+const BOT_ITEMS = [
+  { label: "Edit role", icon: "pencil" },
+  { label: "Sleep schedule", icon: "alarm-clock" },
+  { sep: true },
+  { label: "Delete bot", icon: "trash-2", danger: true },
+];
+function moreItems() {
+  const own = { thread: threadItems, pr: () => PULL_ITEMS, bot: () => BOT_ITEMS }[
+    kindOf(topPage())
+  ];
+  const shown = win.overlays ? drawerOpen : !listHidden;
+  return [
+    ...(own ? [...own(), { sep: true }] : []),
+    ANYTHING,
+    { label: shown ? "Hide sidebar" : "Show sidebar", icon: "app-window", run: toggleList },
+    ...ELSEWHERE,
+  ];
+}
 
 const MENUS = {
-  split: splitMenu,
+  more: moreItems,
+  threadmore: threadItems,
+  prmore: PULL_ITEMS,
+  botmore: BOT_ITEMS,
+  // the list's own menu in a wide window, where its filters have no line
+  threads: () => [
+    { label: "Computers", icon: "monitor", sub: "computers", value: threadFilter.computers },
+    { label: "Projects", icon: "folder", sub: "projects", value: threadFilter.projects },
+    { label: "Arrangement", icon: "sliders-horizontal", sub: "arrange" },
+    { sep: true },
+    later("Add project", "plus"),
+    SELECT,
+    overviewItem,
+    ARCHIVED,
+  ],
+  threadsmore: () => [SELECT, ANYTHING, { sep: true }, ...ELSEWHERE, { sep: true }, ARCHIVED],
+  pulls: choices(["Pull requests", "Issues"], 0),
   computers: filterMenu(
     "computers",
     Object.values(COMPUTERS).map((c) => c.name),
   ),
-  projects: filterMenu("projects", PROJECTS),
-  modes: filterMenu(
-    "modes",
-    Object.values(THREAD_SCOPES).map((m) => m.label),
-  ),
-  arrange: [
-    { label: "List", icon: "rows-3" },
-    { label: "Projects", icon: "folder" },
-  ],
-  prcomputers: [{ label: "All computers", on: true }, { label: "Studio Mac" }, { label: "Devbox" }],
-  prrepos: [
-    { label: "All repositories", on: true },
-    { label: "Ogard-Labs/octant" },
-    { label: "Ogard-Labs/octant-site" },
-  ],
-  prsort: [
-    { label: "Newest first", on: true },
-    { label: "Oldest first" },
-    { label: "Most discussed" },
-  ],
-  prrepo: [
-    { label: "Open on GitHub", icon: "external-link" },
-    { label: "Copy clone URL", icon: "copy" },
-    { sep: true },
-    { label: "Hide repository", icon: "eye-off", danger: true },
-  ],
-  threadmore: () => {
-    const stale = currentThreadStale();
-    return [
-      { label: `Mode: ${modeState}`, icon: "sliders-horizontal", sub: "mode" },
-      { label: "Pin thread", icon: "pin" },
-      { label: "Rename", icon: "pencil" },
-      ...restItems(currentThread()),
-      { sep: true },
-      { label: "Archive", icon: "archive", danger: true, disabled: stale },
-      { label: "Delete", icon: "trash-2", danger: true, disabled: stale },
-    ];
-  },
-  mode: () => MODE_OPTIONS.map((m) => ({ label: m, on: m === modeState })),
+  projects: filterMenu("projects", Object.keys(PROJECTS)),
+  arrange: choices(["Status", "Projects", "Recent"], 0),
+  prstate: choices(["Any state", "Open", "Draft", "Merged"], 0),
+  prfilters: choices(["All repositories", "Ogard-Labs/octant", "Ogard-Labs/octant-site"], 0),
+  mode: () => MODE_OPTIONS.map((label) => ({ label, on: label === modeState })),
   settheme: () => ["System", "Light", "Dark"].map((l) => ({ label: l, on: themeLabel() === l })),
-  setbg: [
-    { label: "Off", on: true },
-    { label: "Octant artifact" },
-    { label: "Atmosphere photo" },
-    { label: "Your photo" },
-  ],
-  botmore: [
-    { label: "Edit role", icon: "pencil" },
-    { label: "Sleep schedule", icon: "alarm-clock" },
-    { sep: true },
-    { label: "Delete bot", icon: "trash-2", danger: true },
-  ],
-  prmore: [
-    { label: "Copy link", icon: "copy" },
-    { label: "Subscribe", icon: "bell" },
-    { sep: true },
-    { label: "Close pull request", icon: "circle-x", danger: true },
-  ],
-  prmore2: [
-    { label: "Start a thread", icon: "square-code" },
-    { label: "Request reviewer", icon: "user-plus" },
-    { sep: true },
-    { label: "Close pull request", icon: "circle-x", danger: true },
-  ],
-  review: [
-    { label: "Approve", icon: "check" },
-    { label: "Request changes", icon: "message-square" },
-    { sep: true },
-    { label: "Comment only", icon: "message-circle" },
-  ],
-  mergeinfo: [
-    { label: "Merge pull request", icon: "git-merge", on: true },
-    { label: "Squash and merge", icon: "git-commit-horizontal" },
-    { label: "Rebase and merge", icon: "git-fork" },
-  ],
-  models: [
-    { label: "Opus · High", on: true },
-    { label: "Opus · Medium" },
-    { label: "Sonnet · High" },
-    { label: "Haiku · Low" },
-  ],
-  sheetcomputer: [{ label: "Studio Mac", on: true }, { label: "Devbox" }],
-  sheetproject: [{ label: "octant", on: true }, { label: "octant-site" }],
-  sheetmodel: [
-    { label: "Opus · High", on: true },
-    { label: "Sonnet · High" },
-    { label: "Haiku · Low" },
-  ],
+  setbg: choices(["Off", "Octant artifact", "Atmosphere photo", "Your photo"], 0),
+  mergeinfo: choices(["Squash and merge", "Merge pull request", "Rebase and merge"], 0),
+  newproject: () =>
+    [...Object.keys(PROJECTS), null].map((p) => ({
+      label: p ?? "Without a project",
+      on: newThread.project === p,
+      run: () => chooseNew({ project: p }),
+    })),
+  newcomputer: () =>
+    Object.entries(COMPUTERS).map(([id, c]) => ({
+      label: c.name,
+      on: newThread.computer === id,
+      disabled: c.status !== "connected",
+      reason: `${c.name} is offline`,
+      run: () => chooseNew({ computer: id }),
+    })),
 };
+function chooseNew(change) {
+  Object.assign(newThread, change);
+  $(".page[data-route='new'] .scroll-in", stageCol)?.replaceChildren(
+    ...$(".scroll-in", buildScreen("new")).childNodes,
+  );
+}
 
-/* Keep a menu inside the frame, and on one side of a hinge. */
+/* Keep a menu inside the frame, and above its button where there is no room
+   under it. */
 function placeMenu(menu, x, y, { alignRight = false, flipTop = null } = {}) {
   menuRoot.classList.add("open");
-  const frame = phone.getBoundingClientRect();
-  const safe = updateSafeArea();
+  let [left, top] = inFrame(x, y);
   const w = menu.offsetWidth;
   const h = menu.offsetHeight;
-  let left = x - frame.left - (alignRight ? w : 0);
-  let top = y - frame.top;
-  left = Math.max(safe.left + 8, Math.min(left, safe.right - w - 8));
-  if (top + h > frame.height - 16 && flipTop !== null) top = flipTop - frame.top - h;
-  top = Math.max(60, Math.min(top, frame.height - h - 16));
-  menu.style.left = left + "px";
-  menu.style.top = top + "px";
+  if (alignRight) left -= w;
+  if (top + h > win.h - 16 && flipTop !== null) top = inFrame(0, flipTop)[1] - h;
+  menu.style.left = `${clamp(left, 8, win.w - w - 8)}px`;
+  menu.style.top = `${clamp(top, 8, Math.max(8, win.h - h - 16))}px`;
 }
 
 function currentThread() {
-  return threadById(parseRoute(topScreen().route).arg);
+  const open = stackNow().findLast((s) => kindOf(s) === "thread");
+  return threadById(open && parseRoute(open.route).arg);
 }
 
 /* Settle and Snooze with the reason where the host would refuse them. */
@@ -2604,68 +2464,47 @@ function restItems(t) {
   ];
 }
 
-function currentThreadStale() {
-  const t = topScreen();
-  return t ? routeStale(t.route) : false;
-}
-
 /** Whether the thread a screen shows is on a computer that is offline. */
 function routeStale(route) {
-  if (parseRoute(route).name !== "thread") return false;
-  const th = threadById(parseRoute(route).arg);
-  return th && COMPUTERS[th.computer].status === "stale";
+  const { name, arg } = parseRoute(route);
+  return name === "thread" && !isConnected(threadById(arg));
+}
+
+const menuItemHTML = (it, i) =>
+  it.sep
+    ? `<div class="msep"></div>`
+    : `<button role="menuitem" class="${it.danger ? "mdanger" : ""}${it.disabled ? " mdisabled" : ""}" data-item="${i}">
+        ${it.icon ? I(it.icon, "s18") : ""}<span>${esc(it.label)}</span>
+        ${it.value ? `<span class="mval">${esc(it.value)}</span>` : ""}
+        ${it.on ? I("check", "s16 mon") : ""}${it.sub ? I("chevron-right", "s14 msub") : ""}
+      </button>`;
+
+/* Draw a menu's items and hand back the one that was picked. */
+function showMenu(items, onPick = () => {}) {
+  closeMenus();
+  menuRoot.innerHTML = `<div class="menu-backdrop"></div><div class="menu" role="menu">${items.map(menuItemHTML).join("")}</div>`;
+  const menu = $(".menu", menuRoot);
+  $$("button", menu).forEach((b) =>
+    b.addEventListener("click", () => {
+      const item = items[+b.dataset.item];
+      closeMenus();
+      if (item.disabled) toast(item.reason || `${compName(currentThread().computer)} is offline`);
+      else if (item.run) item.run();
+      else onPick(item);
+    }),
+  );
+  return menu;
 }
 
 function openMenu(key, anchorEl) {
-  closeMenus();
-  let items = MENUS[key];
-  if (typeof items === "function") items = items(anchorEl);
-  if (!items) return;
-  menuRoot.innerHTML = `<div class="menu-backdrop" data-close-menu></div><div class="menu" id="menu"></div>`;
-  const menu = $("#menu", menuRoot);
-  menu.innerHTML = items
-    .map((it) =>
-      it.sep
-        ? `<div class="msep"></div>`
-        : it.head
-          ? `<div class="mhead">${esc(it.head)}</div>`
-          : `<button class="${it.danger ? "mdanger" : ""}${it.disabled ? " mdisabled" : ""}" data-mlabel="${esc(it.label)}" ${it.sub ? `data-msub="${it.sub}"` : ""}>
-        ${it.icon ? I(it.icon) : ""}<span>${esc(it.label)}</span>
-        ${it.on ? `<span style="margin-left:auto;color:var(--accent)">${I("check", "s14")}</span>` : ""}
-        ${it.sub ? `<span style="margin-left:auto;color:var(--text-muted)">${I("chevron-right", "s13")}</span>` : ""}
-      </button>`,
-    )
-    .join("");
+  const source = MENUS[key];
+  if (!source) return;
   const r = anchorEl.getBoundingClientRect();
+  const menu = showMenu(typeof source === "function" ? source() : source, (item) => {
+    if (item.sub) openMenu(item.sub, anchorEl);
+    else onMenuPick(key, item.label, anchorEl);
+  });
   placeMenu(menu, r.right, r.bottom + 6, { alignRight: true, flipTop: r.top - 8 });
-  $$("button", menu).forEach((b) =>
-    b.addEventListener("click", () => {
-      const label = b.dataset.mlabel;
-      const sub = b.dataset.msub;
-      const item = items.find((it) => it.label === label);
-      closeMenus();
-      if (item.disabled) {
-        toast(item.reason || `${currentThreadComputer()} is offline`);
-        return;
-      }
-      if (item.run) {
-        item.run();
-        return;
-      }
-      if (sub === "mode") {
-        openMenu("mode", anchorEl);
-        return;
-      }
-      onMenuPick(key, label, anchorEl);
-    }),
-  );
-}
-
-function currentThreadComputer() {
-  const t = topScreen();
-  if (!t) return "Devbox";
-  const th = threadById(parseRoute(t.route).arg || "");
-  return th ? COMPUTERS[th.computer].name : "Devbox";
 }
 
 function closeMenus() {
@@ -2673,77 +2512,38 @@ function closeMenus() {
   menuRoot.innerHTML = "";
 }
 
-function relabel(anchor, label) {
-  const target = anchor.classList.contains("formrow") ? anchor.querySelector(".fval") : anchor;
-  if (!target) return;
-  for (const n of target.childNodes) {
-    if (n.nodeType === 3 && n.textContent.trim()) n.textContent = " " + label + " ";
-  }
+const FULL_ACCESS =
+  "Full access lets agents run commands and change files without asking. Use it only on a computer and Project you trust.";
+function setMode(label) {
+  modeState = label;
+  $$(".accesschip").forEach((chip) => (chip.outerHTML = accessChipHTML()));
+  toast(`Access: ${label}`);
 }
 
-const SELECT_KEYS = [
-  "prcomputers",
-  "prrepos",
-  "prsort",
-  "models",
-  "sheetcomputer",
-  "sheetproject",
-  "sheetmodel",
-];
-
 function onMenuPick(key, label, anchor) {
-  if (SELECT_KEYS.includes(key)) relabel(anchor, label);
-  if (key === "arrange") toast(`Arrange: ${label}`);
-  if (key === "review")
-    toast(
-      label === "Approve"
-        ? "Review submitted: approved"
-        : label === "Request changes"
-          ? "Changes requested"
-          : "Comment draft opened",
-    );
-  if (key === "mergeinfo") toast(`Will ${label.toLowerCase()}`);
-  if (key === "prmore2" && label === "Start a thread") toast("Opening a thread…");
-  if (key === "prrepo" || key === "prmore") toast(label);
-  if (key === "botmore") toast(label);
-  if (key === "threadmore") {
-    if (label === "Pin thread") toast("Thread pinned");
-    else if (label === "Archive") toast("Thread archived");
-    else if (label === "Delete") toast("Thread deleted");
-    else if (label === "Rename") toast("Rename — double-tap the title in a real build");
-  }
-  if (key === "newbot") toast("Bot created");
   if (key === "settheme") {
-    const map = { System: "system", Light: "light", Dark: "dark" };
-    if (map[label]) setThemePref(map[label]);
-    return;
-  }
-  if (key === "setbg") {
-    toast(`Background: ${label.toLowerCase()}`);
+    setThemePref(label.toLowerCase());
     return;
   }
   if (key === "mode") {
-    if (label === "Full access") {
-      openAlert({
-        title: "Full access",
-        msg: "Full access lets agents run commands and change files without asking. Use it only on a computer and Project you trust.",
-        actions: [
-          { label: "Cancel", tone: "plain" },
-          {
-            label: "Use Full access",
-            tone: "danger",
-            fn: () => {
-              modeState = "Full access";
-              toast("Mode: Full access");
-            },
-          },
-        ],
-      });
+    if (label !== "Full access") {
+      setMode(label);
       return;
     }
-    modeState = label;
-    toast(`Mode: ${label}`);
+    openAlert({
+      title: "Full access",
+      msg: FULL_ACCESS,
+      actions: [
+        { label: "Cancel" },
+        { label: "Use Full access", tone: "danger", fn: () => setMode("Full access") },
+      ],
+    });
+    return;
   }
+  if (key === "prstate") $("span", anchor).textContent = label;
+  if (label === "Archive") toast("Thread archived");
+  else if (label === "Rename") toast("Rename: touch and hold its row in the list");
+  else toast(label);
 }
 
 /* ---------- alert ---------- */
@@ -2767,7 +2567,7 @@ function openAlert({ title, msg, actions }) {
     b.addEventListener("click", () => {
       const a = alertRoot._actions[+b.dataset.alertAct];
       closeAlert();
-      a.fn && a.fn();
+      a.fn?.();
     }),
   );
 }
@@ -2786,90 +2586,55 @@ let toastEl = null;
 function toast(msg) {
   if (!toastEl) {
     toastEl = document.createElement("div");
-    toastEl.style.cssText = `
-      position:absolute;left:calc(var(--safe-l, 0px) + var(--safe-w, 100%) / 2);bottom:96px;transform:translateX(-50%);
-      max-width:calc(var(--safe-w, 100%) - 32px);text-align:center;
-      background:var(--floating);color:var(--text-primary);
-      border:1px solid var(--border-strong);border-radius:12px;
-      padding:9px 16px;font-size:13.5px;font-weight:500;z-index:120;
-      box-shadow:0 10px 30px rgba(0,0,0,.35);pointer-events:none;
-      opacity:0;transition:opacity .2s ease;`;
+    toastEl.className = "toast";
     toastEl.setAttribute("role", "status");
     phone.appendChild(toastEl);
   }
   toastEl.textContent = msg;
-  updateSafeArea();
-  requestAnimationFrame(() => (toastEl.style.opacity = "1"));
+  requestAnimationFrame(() => toastEl.classList.add("on"));
   clearTimeout(toastEl._t);
-  toastEl._t = setTimeout(() => (toastEl.style.opacity = "0"), 1800);
+  toastEl._t = setTimeout(() => toastEl.classList.remove("on"), 1800);
 }
 
 /* ---------- context menu (long press) ---------- */
 
 function openContextMenu(x, y, tid, from) {
-  closeMenus();
-  menuRoot.innerHTML = `<div class="menu-backdrop" data-close-menu></div><div class="menu ctxmenu" id="ctxmenu"></div>`;
-  const menu = $("#ctxmenu", menuRoot);
   const t = threadById(tid);
   const items = [
+    ...restItems(t),
+    pinItem(t),
+    { label: "Rename", icon: "pencil", run: () => renameInRow(t, from) },
     {
-      label: t.pinned ? "Unpin" : "Pin",
-      icon: "pin",
+      label: t.unread ? "Mark as read" : "Mark as unread",
+      icon: "eye",
       run: () => {
-        t.pinned = !t.pinned;
-        toast(t.pinned ? "Thread pinned" : "Thread unpinned");
+        t.unread = !t.unread;
         refreshData();
       },
     },
-    ...restItems(t),
-    { label: "Rename", icon: "pencil" },
   ];
-  menu.innerHTML = items
-    .map(
-      (it) =>
-        `<button class="${it.disabled ? "mdisabled" : ""}" data-ctx="${it.label}">${I(it.icon)}<span>${it.label}</span></button>`,
-    )
-    .join("");
-  placeMenu(menu, x, y);
-  $$("button", menu).forEach((b) =>
-    b.addEventListener("click", () => {
-      const label = b.dataset.ctx;
-      const item = items.find((it) => it.label === label);
-      closeMenus();
-      if (item.disabled) {
-        toast(item.reason);
-        return;
-      }
-      if (item.run) {
-        item.run();
-        return;
-      }
-      const row = from.querySelector(".trow");
-      if (!row || !row.isConnected) return;
-      if (label === "Rename") {
-        const t1 = row.querySelector(".t1");
-        const input = document.createElement("input");
-        input.className = "rename-input";
-        input.value = t.title;
-        t1.replaceWith(input);
-        input.focus();
-        input.select();
-        const done = () => {
-          t.title = input.value.trim() || t.title;
-          input.replaceWith(t1);
-          refreshData();
-        };
-        input.addEventListener("blur", done, { once: true });
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") input.blur();
-          if (e.key === "Escape") {
-            input.value = "";
-            input.blur();
-          }
-        });
-      }
-    }),
-  );
+  placeMenu(showMenu(items), x, y);
+}
+
+function renameInRow(t, row) {
+  const title = $(".t1", row);
+  if (!title?.isConnected) return;
+  const input = document.createElement("input");
+  input.className = "rename-input";
+  input.setAttribute("aria-label", "Thread name");
+  input.value = t.title;
+  title.replaceWith(input);
+  input.focus();
+  input.select();
+  const done = () => {
+    t.title = input.value.trim() || t.title;
+    refreshData();
+  };
+  input.addEventListener("blur", done, { once: true });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") input.value = "";
+    if (e.key === "Enter" || e.key === "Escape") input.blur();
+  });
 }
 
 /* ============================== global events ============================== */
@@ -2879,133 +2644,104 @@ let pressFired = false;
 let swipe = null;
 let suppressClick = false;
 
+const holdStill = (run) => {
+  pressTimer = setTimeout(() => {
+    pressFired = true;
+    run();
+    navigator.vibrate?.(10);
+  }, 480);
+};
+function letGo() {
+  clearTimeout(pressTimer);
+  pressTimer = null;
+}
+
 phone.addEventListener("pointerdown", (e) => {
-  if (e.button !== undefined && e.button !== 0) return;
+  if (e.button) return;
   pressFired = false;
   suppressClick = false;
-  const trow = e.target.closest(".trow");
-  const wrap = e.target.closest(".rowwrap");
-  lastTouchX = e.clientX - phone.getBoundingClientRect().left;
-  const inPane = e.target.closest(".pane");
-  const pane = inPane ? paneOf(inPane) : null;
-  const onEdge = pane && e.clientX - inPane.getBoundingClientRect().left < 26;
-
-  if (onEdge && pane.stack.length > 1 && !trow) {
-    swipe = {
-      kind: "edge",
-      pane,
-      x: e.clientX,
-      y: e.clientY,
-      active: false,
-      topEl: topOf(pane).el,
-      underEl: pane.stack[pane.stack.length - 2].el,
-    };
-  } else if (trow && wrap && !e.target.closest("button,a,input,textarea")) {
-    pressTimer = setTimeout(() => {
-      pressFired = true;
-      const r = wrap.getBoundingClientRect();
-      openContextMenu(r.left + 40, r.top + r.height / 2, wrap.dataset.tid, wrap);
-      if (navigator.vibrate) navigator.vibrate(10);
-    }, 480);
-    swipe = { kind: "row", row: wrap, x: e.clientX, y: e.clientY, mode: null };
+  swipe = null;
+  if (e.target.closest("button,a,input,textarea,pre")) return;
+  const row = e.target.closest(".rowwrap");
+  const page = topPage();
+  const edge = !win.wide && page && inFrame(e.clientX, 0)[0] < 26;
+  const at = { x: e.clientX, y: e.clientY };
+  if (edge && page.el.classList.contains("has-back")) {
+    const under = stackNow().at(-2)?.el ?? lists[place].el;
+    swipe = { kind: "edge", ...at, active: false, topEl: page.el, underEl: under };
+  } else if (e.target.closest("[data-grip]")) {
+    swipe = { kind: "grip", ...at, from: win.list };
+  } else if (row) {
+    holdStill(() => {
+      const r = row.getBoundingClientRect();
+      openContextMenu(r.left + 40, r.top + r.height / 2, row.dataset.tid, row);
+    });
+    swipe = { kind: "row", row, ...at, mode: null };
   } else {
-    const msgT = e.target.closest(".msg-user,.md");
-    const onThread = e.target.closest('[data-route^="thread/"]');
-    if (msgT && onThread && !e.target.closest("button,a,input,textarea,pre")) {
-      pressTimer = setTimeout(() => {
-        pressFired = true;
-        const r = msgT.getBoundingClientRect();
-        openMessageMenu(r.left + r.width / 2, r.top + 10, msgT);
-        if (navigator.vibrate) navigator.vibrate(10);
-      }, 480);
-    }
-    swipe = null;
+    const entry = e.target.closest('[data-route^="thread/"] :is(.msg-user, .md)');
+    if (entry)
+      holdStill(() => {
+        const r = entry.getBoundingClientRect();
+        openMessageMenu(r.left + r.width / 2, r.top + 10, entry);
+      });
   }
 });
 
 phone.addEventListener("pointermove", (e) => {
   if (!swipe) return;
-  const dx = e.clientX - swipe.x;
-  const dy = e.clientY - swipe.y;
-  if (pressTimer && Math.abs(dy) > 10) {
-    clearTimeout(pressTimer);
-    pressTimer = null;
-  }
+  const dx = (e.clientX - swipe.x) / zoom;
+  const dy = (e.clientY - swipe.y) / zoom;
+  if (pressTimer && Math.abs(dy) > 10) letGo();
 
-  if (swipe.kind === "edge") {
+  if (swipe.kind === "grip") {
+    relayout(() => {
+      listWidth = clamp(swipe.from + dx, 300, win.most);
+    });
+  } else if (swipe.kind === "edge") {
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) swipe.active = true;
-    if (swipe.active && dx > 0 && swipe.topEl) {
-      const w = swipe.pane.el.getBoundingClientRect().width;
-      const t = Math.min(dx / w, 1);
-      swipe.topEl.style.transition = "none";
-      swipe.topEl.style.transform = `translateX(${t * 100}%)`;
-      if (swipe.underEl) {
-        swipe.underEl.style.transition = "none";
-        swipe.underEl.style.transform = `translateX(${-18 * (1 - t)}%)`;
-      }
+    if (!swipe.active || dx <= 0) return;
+    const t = Math.min(dx / win.w, 1);
+    swipe.topEl.style.transition = "none";
+    swipe.topEl.style.transform = `translateX(${t * 100}%)`;
+    swipe.underEl.style.transition = "none";
+    swipe.underEl.style.visibility = "visible";
+    swipe.underEl.style.transform = `translateX(${-18 * (1 - t)}%)`;
+  } else {
+    if (swipe.mode === null && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
+      swipe.mode = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+      letGo();
     }
-  } else if (swipe.kind === "row") {
-    if (swipe.mode === null) {
-      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-        swipe.mode = "h";
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      } else if (Math.abs(dy) > 12) {
-        swipe.mode = "v";
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      }
-    }
-    if (swipe.mode === "h") {
-      swipe.row.classList.add("dragging");
-      const nx = Math.min(0, Math.max(dx, -150));
-      const trow = swipe.row.querySelector(".trow");
-      trow.style.transition = "none";
-      trow.style.transform = `translateX(${nx}px)`;
-      swipe.row._nx = nx;
-    }
+    if (swipe.mode !== "h") return;
+    swipe.nx = clamp(dx, -150, 0);
+    const trow = $(".trow", swipe.row);
+    swipe.row.classList.add("dragging");
+    trow.style.transition = "none";
+    trow.style.transform = `translateX(${swipe.nx}px)`;
   }
 });
 
 function endPointer(e) {
-  if (swipe) {
-    if (swipe.kind === "edge" && swipe.topEl) {
-      const w = swipe.pane.el.getBoundingClientRect().width;
-      const pane = swipe.pane;
-      const dx = e.clientX - swipe.x;
-      const el = swipe.topEl;
-      const under = swipe.underEl;
-      el.style.transition = "";
-      if (under) under.style.transition = "";
-      if (swipe.active && dx > Math.max(80, w * 0.25)) {
-        el.style.transform = "translateX(102%)";
-        if (under) under.style.transform = "";
-        suppressClick = true;
-        setTimeout(() => goBack(pane), 30);
-      } else {
-        el.style.transform = "";
-        if (under) under.style.transform = "";
-        if (swipe.active) suppressClick = true;
-      }
-    } else if (swipe.kind === "row") {
-      const row = swipe.row;
-      const trow = row.querySelector(".trow");
-      trow.style.transition = "";
-      if (swipe.mode === "h") {
-        const nx = row._nx || 0;
-        if (nx < -70) row.classList.add("swiped");
-        else row.classList.remove("swiped");
-        trow.style.transform = "";
-        suppressClick = true;
-        setTimeout(() => row.classList.remove("dragging"), 220);
-      } else {
-        trow.style.transform = "";
-      }
+  letGo();
+  if (!swipe) return;
+  const { kind, topEl, underEl, row } = swipe;
+  if (kind === "grip") suppressClick = true;
+  if (kind === "edge") {
+    for (const el of [topEl, underEl])
+      Object.assign(el.style, { transition: "", transform: "", visibility: "" });
+    if (swipe.active) {
+      suppressClick = true;
+      if ((e.clientX - swipe.x) / zoom > Math.max(80, win.w * 0.25)) goBack();
     }
-    swipe = null;
   }
-  clearTimeout(pressTimer);
-  pressTimer = null;
+  if (kind === "row") {
+    Object.assign($(".trow", row).style, { transition: "", transform: "" });
+    if (swipe.mode === "h") {
+      suppressClick = true;
+      row.classList.toggle("swiped", (swipe.nx || 0) < -70);
+      setTimeout(() => row.classList.remove("dragging"), 220);
+    }
+  }
+  swipe = null;
 }
 phone.addEventListener("pointerup", endPointer);
 phone.addEventListener("pointercancel", endPointer);
@@ -3013,25 +2749,19 @@ phone.addEventListener("contextmenu", (e) => {
   if (e.target.closest(".trow")) e.preventDefault();
 });
 
-// suppress click after long-press or swipe; otherwise the pane pressed is selected
+// a long press or a swipe is not also a click
 phone.addEventListener(
   "click",
   (e) => {
-    if (pressFired || suppressClick) {
-      pressFired = false;
-      suppressClick = false;
-      e.stopPropagation();
-      e.preventDefault();
-      return;
-    }
-    if (e.target.closest(".pane")) focusPane(paneOf(e.target));
+    if (!pressFired && !suppressClick) return;
+    pressFired = false;
+    suppressClick = false;
+    e.stopPropagation();
+    e.preventDefault();
   },
   true,
 );
-phone.addEventListener("focusin", (e) => {
-  if (e.target.closest(".pane") && e.target.matches("input, textarea")) focusPane(paneOf(e.target));
-  setTimeout(syncKeyboard, 0);
-});
+phone.addEventListener("focusin", () => setTimeout(syncKeyboard, 0));
 phone.addEventListener("focusout", () => setTimeout(syncKeyboard, 0));
 // pressing a composer button keeps the keyboard up
 phone.addEventListener("mousedown", (e) => {
@@ -3039,375 +2769,204 @@ phone.addEventListener("mousedown", (e) => {
 });
 phone.addEventListener("keydown", (e) => {
   // rows that open something act like buttons from the keyboard
-  const row = e.target.closest?.('.row[role="button"], [data-open][role="button"]');
+  const row = e.target.closest?.('.row[role="button"]');
   if (row && e.target === row && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
     row.click();
   }
-  if (e.key === "Enter" && e.target.matches?.(".msg-input"))
-    e.target.closest(".screen").querySelector(".sendbtn")?.click();
+  if (e.key === "Enter" && e.target.matches?.(".msg-input")) sendFrom(screenOf(e.target));
+  if (e.key === "Escape" && e.target.matches?.("[data-search-in]")) closeSearch(e.target);
 });
+viewport.addEventListener("scroll", (e) => e.target.matches?.(".strip") && markStrips(), true);
+window.addEventListener("resize", fitFrame);
 
-// long-press tooltip on tab bar icons
-let tipTimer = null;
-let tipEl = null;
-tabbarEl.addEventListener("pointerdown", (e) => {
-  const b = e.target.closest(".tabbtn");
-  if (!b) return;
-  tipTimer = setTimeout(() => {
-    tipEl = document.createElement("div");
-    tipEl.className = "tabtip";
-    tipEl.textContent = b.getAttribute("aria-label") || "";
-    const pr = phone.getBoundingClientRect();
-    const r = b.getBoundingClientRect();
-    tipEl.style.left = r.left - pr.left + r.width / 2 + "px";
-    tipEl.style.bottom = "78px";
-    phone.appendChild(tipEl);
-  }, 550);
-});
-["pointerup", "pointermove", "pointercancel"].forEach((ev) =>
-  tabbarEl.addEventListener(ev, () => {
-    clearTimeout(tipTimer);
-    if (tipEl) {
-      tipEl.remove();
-      tipEl = null;
-    }
-  }),
-);
+/* ---------- what a press does ---------- */
 
-/* ---------- delegated clicks ---------- */
+function openPanes(seg) {
+  showPanes({ seg });
+  if (inspectorFits()) relayout(() => (sidePanes = true));
+  else openSheetEl("panes");
+}
+
+function closeSearch(input) {
+  const { route } = screenOf(input);
+  searches[route] = "";
+  searchOpen.delete(route);
+  input.value = "";
+  input.closest(".listbar").classList.remove("searching");
+  refreshData();
+}
+
+function sendFrom(s) {
+  const input = $(".msg-input", s.el);
+  const text = input.value.trim();
+  const { name, arg } = parseRoute(s.route);
+  const held = getDrafts(s.route);
+  if (!text && !held.length) return;
+  input.value = "";
+  textDrafts.delete(s.route);
+  held.length = 0;
+  refreshComposerChips(s.route);
+  syncSend(s.el);
+  if (name === "new") {
+    startThread(text);
+    return;
+  }
+  if (name === "bot") {
+    toast("Sent");
+    return;
+  }
+  if (text) {
+    conversationOf(s.route).sent.push(text);
+    $(".transcript", s.el).append(sentMessageEl(text));
+  }
+  // a message starts a turn, and brings a settled or snoozed thread back
+  const t = threadById(arg);
+  Object.assign(t, { settled: false, snoozed: false, elapsed: "now" });
+  if (t.status !== "waiting") t.status = "working";
+  refreshData();
+  const sc = $(".scroll", s.el);
+  sc.scrollTop = sc.scrollHeight;
+}
+
+const ANSWERS = { once: "Allowed once", always: "Always allowed in this Project", deny: "Denied" };
+
+/* The first of these an element sits in decides what a press on it does. */
+const PRESSES = {
+  "[data-toggle-list]": toggleList,
+  "[data-tab]": (el) => {
+    openPlace(el.dataset.tab);
+    record();
+  },
+  "[data-new]": () => openRow("new", topPage()?.el),
+  "[data-new-bot]": () => toast("Describe the bot and Octant will draft its role"),
+  "[data-back]": goBack,
+  "[data-side-panes]": () => relayout(() => (sidePanes = !sidePanes)),
+  "[data-count]": (el) => openRow(`list/${el.dataset.count}`, el),
+  "[data-unsettle]": (el) => setRest(threadById(el.dataset.unsettle), "unsettle"),
+  "[data-settle-all]": (el) => settleAll(el.dataset.settleAll),
+  "[data-answer]": (el) => answerAsk(threadById(el.dataset.answer)),
+  "[data-approve]": (el) => {
+    answerAsk(threadById(el.dataset.tid));
+    toast(ANSWERS[el.dataset.approve]);
+  },
+  "[data-dead]": (el) => toast(el.dataset.dead),
+  "[data-menu]": (el) => openMenu(el.dataset.menu, el),
+  ".rowactions button": (el) => {
+    const row = el.closest(".rowwrap");
+    row.classList.remove("swiped");
+    setRest(threadById(row.dataset.tid), el.dataset.act);
+  },
+  ".rowwrap": (row) => {
+    if (row.classList.contains("swiped")) row.classList.remove("swiped");
+    else openRow(`thread/${row.dataset.tid}`, row);
+  },
+  "[data-bot]": (el) => openRow(`bot/${el.dataset.bot}`, el),
+  "[data-pr]": (el) => openRow(`pr/${el.dataset.pr}`, el),
+  "[data-pr-link]": (el) => {
+    closeSheet();
+    openRow(`pr/${el.dataset.prLink}`, topPage()?.el);
+  },
+  "[data-open]": (el) => openRow(el.dataset.open, el),
+  "[data-shelf]": (el) => {
+    const key = el.dataset.shelf;
+    if (!foldedShelves.delete(key)) foldedShelves.add(key);
+    refreshData();
+  },
+  "[data-inbox]": (el) => {
+    inboxFilter = el.dataset.inbox;
+    refreshData();
+  },
+  "[data-search]": (el) => {
+    const { route, el: screen } = screenOf(el);
+    searchOpen.add(route);
+    $(".listbar", screen).classList.add("searching");
+    $("[data-search-in]", screen).focus();
+  },
+  "[data-search-close]": (el) => closeSearch($("input", el.closest(".searchfield"))),
+  "[data-seg]": (el) => {
+    const page = el.closest(".screen");
+    $$("[data-seg]", page).forEach((b) => {
+      b.classList.toggle("on", b === el);
+      b.setAttribute("aria-selected", b === el);
+    });
+    $$(".prbody", page).forEach((body, i) => (body.hidden = i !== +el.dataset.seg));
+  },
+  ".filehead": (el) =>
+    el.setAttribute("aria-expanded", el.closest(".filecard").classList.toggle("open")),
+  ".toolrun > .thead": (el) => el.parentElement.classList.toggle("open"),
+  ".sendbtn": (el) => {
+    const s = screenOf(el);
+    if (el.classList.contains("stop") && !el.classList.contains("typed")) {
+      Object.assign(threadById(parseRoute(s.route).arg), { status: "finished", ask: undefined });
+      toast("Stopped");
+      refreshData();
+    } else sendFrom(s);
+  },
+  "[data-unattach]": (el) => {
+    const s = screenOf(el);
+    getDrafts(s.route).splice(+el.dataset.unattach, 1);
+    refreshComposerChips(s.route);
+  },
+  "[data-sheet]": (el) => {
+    if (el.dataset.sheet === "panes") openPanes(el.dataset.pane);
+    else openSheetEl(el.dataset.sheet);
+  },
+  "[data-push]": (el) => openRow(el.dataset.push, el),
+  "[data-panes-seg]": (el) => showPanes({ seg: el.dataset.panesSeg }),
+  "[data-panes-file]": (el) =>
+    showPanes({ seg: "Review", view: "diff", file: PANES_FILES[+el.dataset.panesFile] }),
+  "[data-panes]": () => showPanes({ seg: "Review" }),
+  "#la-stale": () => $("#la-card")?.classList.toggle("stale"),
+};
 
 phone.addEventListener("click", (e) => {
-  if (pressFired) return;
-  const el = e.target;
-
-  // tab bar
-  const tab = el.closest("[data-tab]");
-  if (tab) {
-    hideDevicePage();
-    openPlace(tab.dataset.tab);
-    return;
-  }
-  if (el.closest("[data-new]")) {
-    openSheetEl("new");
-    return;
-  }
-  if (el.closest("[data-new-bot]")) {
-    toast("Describe the bot and Octant will draft its role");
-    return;
-  }
-
-  // back
-  const back = el.closest("[data-back]");
-  if (back) {
-    goBack(paneOf(back));
-    return;
-  }
-
-  // Home counts
-  const count = el.closest("[data-count]");
-  if (count) {
-    openCount("list/" + count.dataset.count, count);
-    return;
-  }
-
-  // settled banner and question card
-  const un0 = el.closest("[data-unsettle]");
-  if (un0) {
-    setRest(threadById(un0.dataset.unsettle), "unsettle");
-    return;
-  }
-  const answer = el.closest("[data-answer]");
-  if (answer) {
-    answerAsk(threadById(answer.dataset.answer));
-    return;
-  }
-
-  // dead buttons get a subtle toast
-  const dead = el.closest("[data-dead]");
-  if (dead) {
-    toast(dead.dataset.dead);
-    return;
-  }
-
-  // menus
-  const menuBtn = el.closest("[data-menu]");
-  if (menuBtn) {
-    openMenu(menuBtn.dataset.menu, menuBtn);
-    return;
-  }
-
-  // thread rows (only inside .rowwrap; bot rows reuse .trow styling)
-  const trow = el.closest(".trow");
-  const wrap0 = trow ? trow.closest(".rowwrap") : null;
-  if (trow && wrap0 && !el.closest(".rowactions")) {
-    const wrap = wrap0;
-    if (wrap.classList.contains("swiped")) {
-      wrap.classList.remove("swiped");
-      return;
-    }
-    const tid = trow.dataset.tid || wrap.dataset.tid;
-    const t = THREADS.find((x) => x.id === tid);
-    if (t) openRow("thread/" + t.id, wrap);
-    return;
-  }
-
-  // row actions
-  const act = el.closest(".rowactions button");
-  if (act) {
-    const wrap = act.closest(".rowwrap");
-    wrap.classList.remove("swiped");
-    setRest(threadById(wrap.dataset.tid), act.dataset.act);
-    return;
-  }
-
-  // bots rows
-  const botrow = el.closest("[data-bot]");
-  if (botrow) {
-    openRow("bot/" + botrow.dataset.bot, botrow);
-    return;
-  }
-
-  // PR rows
-  const prrow = el.closest("[data-pr]");
-  if (prrow) {
-    openRow("pr/2864", prrow);
-    return;
-  }
-
-  // section headers
-  const sechead = el.closest(".sechead");
-  if (sechead) {
-    const sec = sechead.closest(".section");
-    const key = sechead.dataset.sec;
-    if (collapsedSections.has(key)) collapsedSections.delete(key);
-    else collapsedSections.add(key);
-    sec.classList.toggle("collapsed");
-    sechead.classList.toggle("collapsed");
-    const chev = sechead.querySelector(".chev");
-    chev.classList.toggle("open", !sec.classList.contains("collapsed"));
-    return;
-  }
-
-  // PR segments
-  const seg = el.closest(".segbar button");
-  if (seg) {
-    const screen = seg.closest(".screen");
-    $$(".segbar button", screen).forEach((b) => b.classList.toggle("on", b === seg));
-    $$(".prbody", screen).forEach((b, i) => {
-      b.style.display = i === +seg.dataset.seg ? "" : "none";
-    });
-    return;
-  }
-
-  // file cards
-  const filehead = el.closest(".filehead");
-  if (filehead) {
-    filehead.closest(".filecard").classList.toggle("open");
-    return;
-  }
-
-  // tool run
-  const run = el.closest(".toolrun > .thead");
-  if (run) {
-    run.parentElement.classList.toggle("open");
-    return;
-  }
-
-  // approval buttons
-  const appr = el.closest("[data-approve]");
-  if (appr) {
-    answerAsk(threadById(appr.dataset.tid));
-    toast(
-      { once: "Allowed once", always: "Always allowed in this Project", deny: "Denied" }[
-        appr.dataset.approve
-      ],
-    );
-    return;
-  }
-
-  // inbox chips
-  const ichip = el.closest("[data-ick]");
-  if (ichip) {
-    inboxFilter = ichip.dataset.ick;
-    refreshData();
-    return;
-  }
-
-  // inbox allow/deny
-  const inb = el.closest("[data-inbox]");
-  if (inb) {
-    answerAsk(threadById(inb.dataset.tid));
-    toast(inb.dataset.inbox === "allow" ? "Allowed" : "Denied");
-    return;
-  }
-
-  // inbox rows open their thread
-  const openEl = el.closest("[data-open]");
-  if (openEl && !el.closest("button")) {
-    openRow(openEl.dataset.open, openEl);
-    return;
-  }
-
-  // needs-my-review chip
-  if (el.closest("[data-needs-review]")) {
-    el.closest("[data-needs-review]").classList.toggle("on");
-    toast("Showing pull requests that need your review");
-    return;
-  }
-
-  // send button
-  if (el.closest(".sendbtn")) {
-    const s = screenOf(el);
-    const input = s.el.querySelector(".msg-input");
-    const text = input.value.trim();
-    if (text) {
-      addUserMessage(s.route, text);
-      for (const o of allScreens().filter((o) => o.route === s.route)) {
-        o.el.querySelector(".msg-input").value = "";
-        syncSend(o.el);
-      }
-      textDrafts.delete(s.route);
-      getDrafts(s.route).length = 0;
-      refreshComposerChips(s.route);
-      // a message starts a turn, and brings a settled or snoozed thread back
-      const t = threadById(parseRoute(s.route).arg);
-      Object.assign(t, { settled: false, snoozed: false, elapsed: "now" });
-      if (t.status !== "waiting") t.status = "working";
-      refreshData();
-    }
-    return;
-  }
-
-  // remove attachment chip (scoped to the current screen's draft)
-  const un = el.closest("[data-unattach]");
-  if (un) {
-    const s = screenOf(un);
-    getDrafts(s.route).splice(+un.dataset.unattach, 1);
-    refreshComposerChips(s.route);
-    return;
-  }
-
-  // sheets (panes, model, pair, rewind)
-  const sheetBtn = el.closest("[data-sheet]");
-  if (sheetBtn) {
-    const kind = sheetBtn.dataset.sheet;
-    if (kind === "panes" && deviceMode === "ipad") {
-      relayout(() => {
-        ipadInspector = !ipadInspector;
-      });
-      return;
-    }
-    openSheetEl(kind);
-    return;
-  }
-
-  // pushes (settings rows, iPad sidebar)
-  const pushEl = el.closest("[data-push]");
-  if (pushEl) {
-    recordHash(pushEl.dataset.push);
-    openIn(paneOf(pushEl), pushEl.dataset.push);
-    return;
-  }
-
-  // iPad sidebar
-  const sideOpen = el.closest("[data-side-open]");
-  if (sideOpen) {
-    openSide(sideOpen.dataset.sideOpen);
-    return;
-  }
-  const sidePush = el.closest("[data-side-push]");
-  if (sidePush) {
-    openIn(barPane(), sidePush.dataset.sidePush);
-    return;
-  }
-
-  // panes shown beside a thread (iPad inspector, dual screen)
-  const host = el.closest(".panes-host");
-  if (host) {
-    const segBtn = el.closest("[data-panes-seg]");
-    const fileBtn = el.closest("[data-panes-file]");
-    if (segBtn)
-      Object.assign(panesState, { seg: +segBtn.dataset.panesSeg, view: "root", file: null });
-    else if (fileBtn)
-      Object.assign(panesState, { file: PANES_FILES[+fileBtn.dataset.panesFile], view: "diff" });
-    else if (el.closest("[data-panes='review']"))
-      Object.assign(panesState, { seg: 1, view: "root" });
-    else if (el.closest("[data-panes='back']"))
-      Object.assign(panesState, { view: "root", file: null });
-    else return;
-    refreshPanesHosts();
-    return;
-  }
-
-  // lock screen stale toggle
-  if (el.closest("#la-stale")) {
-    const card = $("#la-card");
-    card?.classList.toggle("stale");
-    return;
-  }
+  const pressed = Object.keys(PRESSES)
+    .map((selector) => [selector, e.target.closest(selector)])
+    .filter(([, el]) => el);
+  if (!pressed.length) return;
+  // the innermost control wins over the row or card it sits in
+  const [selector, el] = pressed.reduce((a, b) => (a[1] !== b[1] && a[1].contains(b[1]) ? b : a));
+  PRESSES[selector](el);
 });
 
 /* native settings switches */
 phone.addEventListener("change", (e) => {
   const sw = e.target.closest("input.set-switch[data-set]");
   if (!sw) return;
-  const key = sw.dataset.set;
-  if (key === "names") {
-    showNames = sw.checked;
-    localStorage.setItem("octant-mock-names", showNames ? "1" : "0");
-    syncNamesUI();
-    refreshAwareness();
+  if (sw.dataset.set === "names") {
+    setNames(sw.checked);
     toast(showNames ? "Thread names shown" : "Thread names hidden");
     return;
   }
-  demoPrefs[key] = sw.checked;
+  demoPrefs[sw.dataset.set] = sw.checked;
   toast(sw.checked ? "Turned on" : "Turned off");
 });
 
-function syncNamesUI() {
-  $$("input.set-switch[data-set='names']").forEach((s) => {
-    s.checked = showNames;
-  });
-  const nc = $("#names-toggle");
-  if (nc) nc.checked = showNames;
+function setNames(on) {
+  showNames = on;
+  localStorage.setItem("octant-mock-names", on ? "1" : "0");
+  $$("#names-toggle, input.set-switch[data-set='names']").forEach((s) => (s.checked = on));
+  if (deviceRoute) drawDevicePage();
 }
-function refreshAwareness() {
-  if (deviceRoute) showDevicePage(deviceRoute);
-}
-
-function addUserMessage(route, text) {
-  conversationOf(route).sent.push(text);
-  allScreens()
-    .filter((o) => o.route === route)
-    .forEach((o) => {
-      const transcript = o.el.querySelector(".transcript");
-      transcript.insertBefore(sentMessageEl(text), transcript.querySelector(".t-live"));
-      const sc = o.el.querySelector(".scroll");
-      sc.scrollTop = sc.scrollHeight;
-    });
-}
-
-/* ---------- input listeners (delegated) ---------- */
 
 phone.addEventListener("input", (e) => {
-  if (!e.target.matches(".composer input")) return;
-  const s = screenOf(e.target);
-  textDrafts.set(s.route, e.target.value);
-  syncSend(s.el);
-  allScreens()
-    .filter((o) => o !== s && o.route === s.route)
-    .forEach((o) => {
-      o.el.querySelector(".composer input").value = e.target.value;
-      syncSend(o.el);
-    });
+  if (e.target.matches(".composer input")) {
+    const s = screenOf(e.target);
+    textDrafts.set(s.route, e.target.value);
+    syncSend(s.el);
+  }
+  if (e.target.matches("[data-search-in]")) {
+    searches[e.target.dataset.searchIn] = e.target.value;
+    redraw(lists[e.target.dataset.searchIn]);
+    layoutWindow();
+  }
 });
 
 /* ---------- sheet backdrop / menu backdrop clicks ---------- */
 
 sheetRoot.addEventListener("click", (e) => {
-  if (e.target.dataset.closeSheet !== undefined || e.target.classList.contains("sheet-backdrop"))
-    closeSheet();
+  if (e.target.dataset.closeSheet !== undefined) closeSheet();
 });
 menuRoot.addEventListener("click", (e) => {
   if (e.target.classList.contains("menu-backdrop")) closeMenus();
@@ -3430,30 +2989,15 @@ function setThemePref(p) {
   themeBtns.forEach((b) => b.classList.toggle("on", b.dataset.theme === eff));
   for (const tv of $$('[data-menu="settheme"] .set-val')) tv.textContent = themeLabel();
 }
-function setTheme(t) {
-  setThemePref(t);
-}
-themeBtns.forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.theme)));
+themeBtns.forEach((b) => b.addEventListener("click", () => setThemePref(b.dataset.theme)));
 
-const beforeCheck = $("#before-toggle");
-beforeCheck.checked = beforeMode;
-beforeCheck.addEventListener("change", () => {
-  beforeMode = beforeCheck.checked;
-  localStorage.setItem("octant-mock-before", beforeMode ? "1" : "0");
-  const keys = visibleTabs().map((t) => t.key);
-  panes.forEach((p) => {
-    const hidden = p.stack.some(
-      (s) =>
-        (isTab(s.route) && !keys.includes(s.route)) ||
-        (parseRoute(s.route).name === "bot" && beforeMode),
-    );
-    if (hidden) {
-      clearPane(p);
-      pushScreen(p, "home", { instant: true });
-    }
-  });
-  layoutPanes();
-  syncHash();
+const botsCheck = $("#bots-toggle");
+botsCheck.checked = botsOn;
+botsCheck.addEventListener("change", () => {
+  botsOn = botsCheck.checked;
+  localStorage.setItem("octant-mock-bots", botsOn ? "1" : "0");
+  if (!botsOn && place === "bots") openPlace("threads");
+  relayout();
 });
 
 const emptyCheck = $("#empty-toggle");
@@ -3466,62 +3010,35 @@ keyboardCheck.addEventListener("change", () => {
   keyboardOn = keyboardCheck.checked;
   syncKeyboard();
 });
-
-$("#share-btn").addEventListener("click", () => openSheetEl("send"));
-
-/* device toggles */
 const namesCheck = $("#names-toggle");
 namesCheck.checked = showNames;
-namesCheck.addEventListener("change", () => {
-  showNames = namesCheck.checked;
-  localStorage.setItem("octant-mock-names", showNames ? "1" : "0");
-  syncNamesUI();
-  refreshAwareness();
-});
+namesCheck.addEventListener("change", () => setNames(namesCheck.checked));
+
+$("#share-btn").addEventListener("click", () => openSheetEl("send"));
 
 const devSelect = $("#device-select");
 const postSelect = $("#posture-select");
 function syncDeviceUI() {
   devSelect.value = deviceMode;
-  const opts = POSTURES[deviceMode];
-  postSelect.style.display = opts ? "" : "none";
-  if (opts) {
-    postSelect.innerHTML = opts
-      .map(([v, l]) => `<option value="${v}"${v === posture ? " selected" : ""}>${l}</option>`)
-      .join("");
-  }
-  updateDeviceNote();
+  const options = Object.entries(postures());
+  postSelect.hidden = options.length < 2;
+  postSelect.innerHTML = options
+    .map(([key, [label]]) => `<option value="${key}">${label}</option>`)
+    .join("");
+  postSelect.value = posture;
+  const [, w, h] = postures()[posture];
+  const shown = zoom < 1 ? `, shown at ${Math.round(zoom * 100)}% to fit this window` : "";
+  $("#device-note").textContent =
+    `${w} × ${h} points${shown}. It stands for a kind of window, not one device.`;
 }
 devSelect.addEventListener("change", () => setDeviceMode(devSelect.value));
 postSelect.addEventListener("change", () => setPosture(postSelect.value));
-function updateDeviceNote() {
-  const note = $("#device-note");
-  if (!note) return;
-  note.textContent =
-    deviceMode === "android" || deviceMode === "androidfold"
-      ? "Android preview: Material chrome; non-core screens may keep iOS styling. Frame sizes are illustrative."
-      : deviceMode === "ipad"
-        ? "iPad layout: sidebar, then one pane in full or two side by side."
-        : deviceMode === "duo"
-          ? "iPhone Duo preview: folded/unfolded are illustrative widths, not hardware metrics."
-          : "";
-}
-phone.dataset.device = deviceMode;
-phone.dataset.posture = POSTURES[deviceMode] ? posture : "";
-syncDeviceUI();
 
 /* ---------- boot ---------- */
 
-(function init() {
-  if (POSTURES[deviceMode] && !POSTURES[deviceMode].some(([k]) => k === posture))
-    posture = POSTURES[deviceMode][0][0];
-  phone.dataset.posture = POSTURES[deviceMode] ? posture : "";
-  syncDeviceUI();
-  // restore the choice, not what it resolved to, so System keeps following the OS
-  setThemePref(themePref);
-  const desired = parseRoute(location.hash).route;
-  pushScreen(panes[0], "home", { instant: true });
-  if (isDevicePage(desired)) showDevicePage(desired);
-  else if (desired !== "home") openFrom(panes[0], desired);
-  syncHash();
-})();
+setFrame(() => {});
+// restore the choice, not what it resolved to, so System keeps following the OS
+setThemePref(themePref);
+openAddress(location.hash);
+writeState(snapshot(), null, "replaceState");
+syncDeviceUI();
