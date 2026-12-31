@@ -126,25 +126,47 @@
   flex-wrap: wrap;
 }
 
+/* An answered one is one line, in the form of a message from another thread. */
 .side-task-receipt {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  min-width: 0;
+  justify-items: start;
   gap: var(--oct-space-1);
-  max-width: 72ch;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
 }
 
 .side-task-receipt__line {
-  margin: 0;
+  display: flex;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
+  background: var(--octant-card);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  overflow-wrap: anywhere;
+}
+
+/* As tall as a button in the line, so the mark is level with the first words. */
+.side-task-receipt__line > svg {
+  height: 24px;
+  flex: none;
+}
+
+.side-task-receipt__said {
+  display: flex;
+  min-width: 0;
+  min-height: 24px;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 0 var(--oct-space-2);
+  padding-inline-end: var(--oct-space-1);
 }
 
 .side-task-receipt__title {
-  color: var(--octant-text-primary);
-}
-
-.side-task-receipt__open {
-  font-size: inherit;
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 @media (prefers-reduced-motion: reduce) {

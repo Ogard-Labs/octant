@@ -1728,6 +1728,20 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-size: var(--oct-text-detail);
 }
 
+/* One quiet line under a reply about how its turn went, with the one thing that
+   can be done about it after the words. */
+.reply-note {
+  display: flex;
+  min-height: 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
 /* A card in a reply that offers something and holds nothing up: the card fill
    without an edge, its mark and its question on the first line, and its answers
    on a bar at its foot, where a card over the message box has them. */
@@ -1893,92 +1907,53 @@ html[data-octant-increased-contrast="true"] .reply-card {
   list-style: none;
 }
 
-.routine-receipt-card {
+/* A thing a turn made or published: its mark, its name over one quiet line about
+   it, and the way to it at the end. Where the whole row is that way, it answers
+   the pointer. */
+.made-row {
   display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--oct-row-two-h);
   align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  max-width: 100%;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  color: var(--oct-fg);
-}
-
-.routine-receipt-card__icon {
-  flex: none;
-  color: var(--oct-meta);
-}
-
-.routine-receipt-card__text {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.routine-receipt-card__label,
-.routine-receipt-card__detail {
-  overflow: hidden;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-3);
+  background: var(--octant-card);
+  border-radius: var(--oct-radius-lg);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.routine-receipt-card__title {
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.published-page-card {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  max-width: 100%;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  color: var(--oct-fg);
+  line-height: var(--oct-line-detail);
   text-decoration: none;
 }
 
-.published-page-card:hover {
-  border-color: var(--oct-border);
+a.made-row:hover {
+  background: var(--octant-control-hover);
 }
 
-.published-page-card__text {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.published-page-card__title {
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.published-page-card__detail {
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.published-page-card__icon {
+.made-row > svg {
   flex: none;
-  color: var(--oct-meta);
+}
+
+.made-row__text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.made-row__name,
+.made-row__about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.made-row__name {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.made-row__about {
+  font-size: var(--oct-text-xs);
 }
 
 .turn-activity__published-page {

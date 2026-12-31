@@ -41,13 +41,12 @@
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
 }
 
-/* In the main workspace, Navigator's head stands on the sheet's shared 32px
-   header row. */
+/* In the stage Navigator is a thread like the others, so its head has a
+   thread's height and no line under it. */
 .navigator-panel--workspace .navigator-panel__header {
   height: var(--oct-pane-header-h);
   min-height: 0;
   padding: 0 var(--oct-space-3) 0 var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border-soft);
 }
 
 /* Inside a thread dock tab the tab names Navigator, so its bar holds only the
