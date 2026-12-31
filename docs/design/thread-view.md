@@ -2594,8 +2594,13 @@ is a Permission card in the stack above the composer, named **Plan first**:
 the agent's sentence, then "If you switch, the agent stops here. From your next
 message it plans and changes nothing.", with **Keep working** and **Switch to Plan**. When it
 asks to leave Plan, the card is named **Approve the plan** and asks whether to start on
-this plan. It shows the whole plan, keyboard-focusable and scrolling inside the card so the answers stay
-in reach, then "If you approve, planning ends and the agent carries out the plan
+this plan. It shows the whole plan as a document, drawn as a reply is with every heading at the text's own
+size, keyboard-focusable and scrolling inside the card so the answers stay in reach; while part of it is out of
+view below, a line under it says **More below**. Someone approves what they read here, so the drawing hides
+and changes nothing: a link is its words and its whole address and opens nothing, pictures, HTML, references and
+escapes stand as written, and long code wraps. Where anything but white space and Markdown's own marks would be
+missing, or stand in another order, such as steps numbered out of turn, the plan is shown exactly as written. Copy
+gives the plan's own text. After it stands "If you approve, planning ends and the agent carries out the plan
 at" the level it returns to. A Strict thread starts no turn by itself, so
 there the card says the agent carries it out "from your next message". Its
 answers, with the level named on the approving one, are in

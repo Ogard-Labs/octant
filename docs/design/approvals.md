@@ -1916,7 +1916,9 @@ is granted in place of what was taken away.
   (maintainer decision, 2026-12-30): **Deny…** opens one field, as long as an
   ordinary message may be, and hides the approving answers; Deny is then the
   only submit, empty text is a plain denial, Enter adds a line, and Back closes
-  the field and keeps nothing. Focus then returns to the button that opened the
+  the field and keeps nothing. The plan's **Request changes** step has the same
+  two answers: Back is the way out, Request changes the quiet one that answers.
+  Focus then returns to the button that opened the
   field, on the plan's card too: in a card whose answers change under the
   person, no button takes the place of the one they pressed, so a key held down
   or pressed twice answers nothing. In the window and a paired browser neither

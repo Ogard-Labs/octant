@@ -228,38 +228,10 @@ export function AskCardError(props: {
   );
 }
 
-/**
- * What an ask is about, word for word, in the card's quiet well: the call an
- * approval gates, the script a page would run, the entry a proposal would
- * write. A long one shows its first three lines and offers the rest, so the
- * answers stay in reach; what the person says yes to is always one press from
- * being read whole. Command and script wells set `copyable` to offer a quiet
- * Copy control that copies the full text even while clamped.
- */
-export function AskWell(props: {
-  readonly label: string;
-  readonly text: string;
-  readonly copyable?: boolean | undefined;
-}) {
-  const code = useRef<HTMLElement>(null);
-  const [cut, setCut] = useState(false);
-  const [open, setOpen] = useState(false);
+/** The quiet Copy control of a well: it gives the whole text, whatever the well shows of it. */
+export function AskCopy(props: { readonly label: string; readonly text: string }) {
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useLayoutEffect(() => {
-    const element = code.current;
-    if (element === null || open) return;
-    // Folded away with its card a well has no size, which says nothing about its
-    // text. Show all stays, or the card would take less room than once it is drawn.
-    const measure = () => {
-      if (element.scrollHeight > 0) setCut(element.scrollHeight > element.clientHeight + 1);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [props.text, open]);
   useEffect(
     () => () => {
       if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
@@ -277,6 +249,49 @@ export function AskWell(props: {
     }
   }
   return (
+    <OctantIconButton
+      label={copied ? "Copied" : `Copy ${props.label.toLowerCase()}`}
+      className="approval-row__well-copy"
+      onClick={() => void copyFullText()}
+      size="icon-sm"
+      type="button"
+    >
+      {copied ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}
+    </OctantIconButton>
+  );
+}
+
+/**
+ * What an ask is about, word for word, in the card's quiet well: the call an
+ * approval gates, the script a page would run, the entry a proposal would
+ * write. A long one shows its first three lines and offers the rest, so the
+ * answers stay in reach; what the person says yes to is always one press from
+ * being read whole. Command and script wells set `copyable` to offer a quiet
+ * Copy control that copies the full text even while clamped.
+ */
+export function AskWell(props: {
+  readonly label: string;
+  readonly text: string;
+  readonly copyable?: boolean | undefined;
+}) {
+  const code = useRef<HTMLElement>(null);
+  const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const element = code.current;
+    if (element === null || open) return;
+    // Folded away with its card a well has no size, which says nothing about its
+    // text. Show all stays, or the card would take less room than once it is drawn.
+    const measure = () => {
+      if (element.scrollHeight > 0) setCut(element.scrollHeight > element.clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [props.text, open]);
+  return (
     // A group carries the name: a name on the code element itself is not one
     // assistive technology has to read.
     <div
@@ -287,15 +302,7 @@ export function AskWell(props: {
     >
       <code ref={code}>{props.text}</code>
       {props.copyable === true ? (
-        <OctantIconButton
-          label={copied ? "Copied" : `Copy ${props.label.toLowerCase()}`}
-          className="approval-row__well-copy"
-          onClick={() => void copyFullText()}
-          size="icon-sm"
-          type="button"
-        >
-          {copied ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}
-        </OctantIconButton>
+        <AskCopy label={props.label.toLowerCase()} text={props.text} />
       ) : null}
       {cut || open ? (
         <OctantButton

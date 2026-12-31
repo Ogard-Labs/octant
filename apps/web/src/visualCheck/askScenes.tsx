@@ -233,6 +233,50 @@ function DeclineWithReason() {
   );
 }
 
+const PLAN = `## Keep the draft when a thread closes
+
+The composer drops its text because the draft is written **after** the pane is gone.
+
+1. Write the draft in \`useDraft\` before the pane closes.
+2. Read it back when the thread opens:
+   - only for the thread it belongs to
+   - never over text typed since
+3. Add a test that closes and opens a thread.
+
+### Files
+
+| File | Change |
+| --- | --- |
+| \`apps/web/src/composer/useDraft.ts\` | Write on close |
+| \`apps/web/src/composer/Composer.test.tsx\` | New test |
+
+\`\`\`sh
+bun run test apps/web/src/composer --reporter=verbose --testTimeout=30000 --retry=0
+\`\`\`
+
+Background: [how drafts are kept](https://docs.example.com/threads/drafts?view=all).
+`;
+
+/** A plan an agent asks to carry out, drawn as a document, and one shown as written. */
+function PlanApproval() {
+  return (
+    <>
+      {[
+        PLAN,
+        "## Steps\n\n1. Stop the worker.\n2. Empty the queue.\n4. Start it, then repeat step 2.",
+      ].map((plan) => (
+        <ProviderApprovalPrompt
+          declineWithReason={noop}
+          key={plan}
+          levelChange={{ to: "auto-accept-edits", plan }}
+          onAnswer={noop}
+          summary="Claude finished planning. Start on this plan?"
+        />
+      ))}
+    </>
+  );
+}
+
 /**
  * Allow for this session beside Allow once, and alone where the agent offers
  * no one-call allow.
@@ -537,6 +581,18 @@ export function askRenderers(
       },
     },
     { id: "decline-reason-card", render: () => thread(<DeclineWithReason />) },
+    { id: "plan-card", render: () => thread(<PlanApproval />) },
+    {
+      id: "plan-card-end",
+      render: () => thread(<PlanApproval />),
+      settled: async () => {
+        const plan = document.querySelector(".provider-level-change__plan");
+        plan?.scrollTo(0, plan.scrollHeight);
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      },
+    },
+    { id: "plan-card-changes", render: () => thread(<PlanApproval />) },
+    { id: "plan-card-as-written", render: () => thread(<PlanApproval />) },
     { id: "session-answer-card", render: () => thread(<AllowForSession />) },
     {
       id: "sign-in-card",

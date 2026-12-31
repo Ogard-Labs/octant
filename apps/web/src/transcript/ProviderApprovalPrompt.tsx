@@ -8,6 +8,7 @@ import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprova
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import type { ToolKind } from "@octant/domain/tool-kinds";
+import { PlanView } from "./PlanView";
 import "./provider-level-change.css";
 
 export interface ProviderApprovalPromptProps {
@@ -296,11 +297,7 @@ function LevelChangePrompt(props: {
   const level = accessLevelName(props.levelChange.to, props.levelChange.reviewed);
   const declineWithReason = entering ? undefined : props.declineWithReason;
   const planView =
-    props.levelChange.plan === undefined ? null : (
-      <pre aria-label="Proposed plan" className="provider-level-change__plan" tabIndex={0}>
-        {props.levelChange.plan}
-      </pre>
-    );
+    props.levelChange.plan === undefined ? null : <PlanView plan={props.levelChange.plan} />;
   if (changesStep.open && declineWithReason !== undefined) {
     const sendChanges = () => {
       const text = feedback.trim();
@@ -317,7 +314,7 @@ function LevelChangePrompt(props: {
                 changesStep.setOpen(false);
                 setFeedback("");
               }}
-              tone="quiet"
+              tone="way-out"
             >
               Back
             </AskAnswer>
@@ -325,7 +322,7 @@ function LevelChangePrompt(props: {
               disabled={busy}
               key="send-changes"
               onClick={() => void run(sendChanges)}
-              tone="way-out"
+              tone="quiet"
             >
               Request changes
             </AskAnswer>
