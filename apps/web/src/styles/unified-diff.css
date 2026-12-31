@@ -213,6 +213,12 @@
   background: color-mix(in oklab, var(--diff-ink) 22%, transparent);
 }
 
+/* On the stronger ground of a mark a coloured number reads 3.7:1 in light, so
+   the marked words take the line's own ink. */
+.unified-diff__code mark * {
+  color: inherit;
+}
+
 /* The system paints a mark in its own pair, but not the coloured words inside. */
 @media (forced-colors: active) {
   .unified-diff__code mark,
