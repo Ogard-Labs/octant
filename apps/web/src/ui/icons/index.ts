@@ -60,7 +60,6 @@ import {
   dash16,
   dashboard16,
   database16,
-  deviceCamera16,
   deviceCameraVideo16,
   deviceDesktop16,
   deviceDesktop24,
@@ -201,6 +200,7 @@ import {
   bot16,
   bot24,
   braces16,
+  camera16,
   chevronsUpDown16,
   circlePause12,
   circlePause16,
@@ -287,7 +287,7 @@ export const Briefcase = /* @__PURE__ */ makeIcon("briefcase", { 16: briefcase16
 export const Bug = /* @__PURE__ */ makeIcon("bug", { 16: bug16 });
 export const Calendar = /* @__PURE__ */ makeIcon("calendar", { 16: calendar16 });
 export const CalendarClock = /* @__PURE__ */ makeIcon("calendar-clock", { 16: iterations16 });
-export const Camera = /* @__PURE__ */ makeIcon("camera", { 16: deviceCamera16 });
+export const Camera = /* @__PURE__ */ makeIcon("camera", { 16: camera16 });
 export const ChartNoAxesColumn = /* @__PURE__ */ makeIcon("chart-no-axes-column", { 16: graph16 });
 export const Check = /* @__PURE__ */ makeIcon("check", { 12: check16, 16: check16 });
 export const ChevronDown = /* @__PURE__ */ makeIcon("chevron-down", {

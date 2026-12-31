@@ -5557,7 +5557,8 @@ agent co-editing cues without widening frame isolation.
   draws a box where the person drags, placed over the frame's layout, and a click
   adds one of the usual size inside the layer clicked. A layer is listed by what
   it is and what it says ("Heading, Octant 2.0"), never by its tag; the tag and
-  its id are shown in **Inspect**. There a color from the app reads as its name
+  its id are shown in **Inspect**. A link, its handle and the ask bar call a
+  layer by the same words. In **Inspect** a color from the app reads as its name
   ("Surface") until its
   field is edited, and a choice nobody made reads **Not set** or, for what the
   text takes from around it, **Inherit**. Only a layer with words of its own

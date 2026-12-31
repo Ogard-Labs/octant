@@ -251,7 +251,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__section-count {
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--oct-muted);
 }
 
@@ -353,7 +353,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   flex: none;
   margin-left: auto;
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--oct-muted);
 }
 
@@ -725,7 +725,6 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   stroke-dasharray: 6 4;
 }
 
-.design-studio__connect-line circle,
 .design-studio__connect-line path {
   fill: var(--oct-artwork-mark);
 }
@@ -735,18 +734,18 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   top: var(--oct-space-3);
   left: 50%;
   z-index: 3;
+  width: max-content;
   max-width: calc(100% - var(--oct-space-8));
   margin: 0;
   padding: var(--oct-space-1) var(--oct-space-3);
-  overflow: hidden;
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
   background: var(--octant-float);
   box-shadow: var(--oct-shadow-float);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -925,6 +924,17 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   box-shadow: var(--oct-shadow-float);
 }
 
+/* Send is the thread composer's own, at its size, a finger's included. */
+.design-studio__ask {
+  --oct-composer-send: 32px;
+}
+
+@media (pointer: coarse) {
+  .design-studio__ask {
+    --oct-composer-send: 44px;
+  }
+}
+
 .design-studio__ask-row,
 .design-studio__ask-foot {
   display: flex;
@@ -947,7 +957,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   min-width: 0;
 }
 
-.design-studio__ask-foot > button:last-child {
+.design-studio__ask-foot > .composer-field__actions {
   margin-inline-start: auto;
 }
 
@@ -1102,11 +1112,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__link-row {
   width: 100%;
+  min-height: 28px;
   justify-content: flex-start;
-}
-
-.design-studio__link-row--code {
-  font-family: var(--oct-font-mono);
+  text-align: start;
 }
 
 .design-studio-agent-dialog__fields {
