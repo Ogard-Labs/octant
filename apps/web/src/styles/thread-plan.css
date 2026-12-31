@@ -59,7 +59,6 @@
 }
 
 .thread-plan__status,
-.thread-plan__empty,
 .thread-plan__command-error,
 .thread-plan__history {
   display: flex;

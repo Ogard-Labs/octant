@@ -1389,14 +1389,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   color: var(--oct-danger-fg);
 }
 
-.code-where__dot {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  border: 1px solid var(--octant-border-strong);
-  border-radius: 50%;
-}
-
 .code-where__tick {
   display: inline-flex;
   width: var(--oct-icon-md);

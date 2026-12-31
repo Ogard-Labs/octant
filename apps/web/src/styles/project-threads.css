@@ -833,17 +833,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-3);
 }
 
-.project-overview__heading {
-  display: grid;
-  min-width: 0;
-  flex: 1 1 auto;
-  gap: 2px;
-}
-
-.project-overview__heading form {
-  min-width: 0;
-}
-
 /* The kind is the page's subtitle, the answer to "which kind is this". */
 .project-overview__type {
   color: var(--oct-fg-2);
@@ -852,11 +841,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   font-weight: var(--oct-weight-regular);
   letter-spacing: 0;
   text-transform: none;
-}
-
-.project-overview__title {
-  min-width: 0;
-  margin: 0;
 }
 
 .project-overview__name {
@@ -940,14 +924,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-width: 0;
   gap: var(--oct-space-3);
-}
-
-/* A group's label is the page's one section label (`oct-section-label`, 14px,
-   strong, the secondary ink), the same as Threads above it. It was the primary
-   ink at medium weight, so Threads, Context and Access and limits read as
-   three different kinds of heading. */
-.project-overview__section-label {
-  margin: 0;
 }
 
 /* The Settings section card: one quiet tone at the card radius, its rows apart
@@ -1241,7 +1217,7 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 
 /* The notice's words are the shared notice's: its title the primary ink, at
    the weight emphasis has everywhere, and its reason the secondary ink. No
-   notice carries amber; the mark beside the words says the tone. */
+   notice carries ember; the mark beside the words says the tone. */
 .project-overview__warning strong {
   font-size: var(--oct-text-xs);
 }

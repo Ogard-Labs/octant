@@ -859,9 +859,6 @@ html {
   align-items: center;
   gap: var(--oct-space-5);
 }
-.row-wrap {
-  flex-wrap: wrap;
-}
 .row-between {
   display: flex;
   align-items: center;

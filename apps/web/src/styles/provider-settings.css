@@ -1004,14 +1004,6 @@
     text-align: left;
   }
 
-  .endpoint-flow__actions {
-    justify-content: stretch;
-  }
-
-  .endpoint-flow__actions > [data-slot="button"] {
-    flex: 1 1 auto;
-  }
-
   .endpoint-model,
   .endpoint-data__models > li {
     grid-template-columns: minmax(0, 1fr) auto;

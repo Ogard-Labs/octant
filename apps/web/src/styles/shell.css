@@ -1083,13 +1083,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   }
 }
 
-.sidebar__primary-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
 /* Space separates the navigation actions from the Project tree. A rule here
    reads as a third section boundary in a rail that already has section
    headings, and it is the only horizontal line in the sidebar. */
@@ -1298,18 +1291,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    margin on the row's first button sent the button to the other edge. */
 .project-nav__quiet-head > .project-section__header-actions {
   margin-inline-start: auto;
-}
-
-.project-nav__list-switch {
-  flex: 0 0 auto;
-}
-
-/* Square glyph buttons. The recipe's text padding made each 32px wide, and
-   at a narrow sidebar width the row no longer fit beside the views. */
-.project-nav__list-switch {
-  display: inline-flex;
-  gap: var(--oct-space-1);
-  padding: 0;
 }
 
 /* Every control in the toolbar row is a 28px hit area on the 4px grid, with

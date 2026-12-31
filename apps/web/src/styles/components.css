@@ -1041,7 +1041,6 @@ html[data-octant-reduced-motion="true"]
         .surface__inner,
         .artifact-library,
         .automation-center__list-pane,
-        .workflows__start,
         .code-project-pull-requests
       )
       > .surface-empty
