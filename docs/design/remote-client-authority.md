@@ -1172,7 +1172,8 @@
       `GET /api/server-proxy/forwards`, `POST /api/server-proxy/forwards`,
       `POST /api/server-proxy/forwards/close`;
       `GET /api/host/resources`; `POST /api/code/local-servers/commands`;
-      `GET /api/todos` and `POST /api/todos/commands`;
+      `GET /api/todos` and `POST /api/todos/commands`, and beside them
+      `GET /api/todos/notes` and `POST /api/todos/notes/commands`;
       `GET /api/thread-folders` and `POST /api/thread-folders/commands`, which
       answer only a host-person device
       ([thread groups](workspace.md#thread-groups)); and the Code routes a

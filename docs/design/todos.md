@@ -99,6 +99,27 @@ Project names before they are appended, and it is
 never sent to a model except as the prompt of a thread the person starts.
 Person memory does not read to-dos.
 
+## What a note and a prompt hold
+
+Notes and prompts live beside the to-dos, on the same list host. A note is a
+text to come back to; a prompt is a text to send again, to any agent.
+
+- **Title:** one line, at most 280 characters.
+- **Text:** at most 20,000 characters. A note may be only its title. A prompt
+  without text, or with only spaces, is refused as `malformed`.
+- **Projects and tags:** as on a to-do, under the same bounds.
+
+They have no state, order or thread links. The list gives the most recently
+changed first. It holds at most 1,000 notes and prompts, with at most 2,500,000
+characters of text together, so that the whole list fits one answer to a paired
+computer (16 MiB). Adding past either bound, or an edit that would pass the
+second, is refused as `list-full`; an edit that shortens a text is always taken.
+
+Their words are treated as a to-do's are: secret redaction applies to the title,
+text, tags and Project names before they are appended, person memory does not
+read them, and nothing reaches a model until the person puts it in a message and
+sends it.
+
 ## Where the list lives
 
 Each list has one **list host**.
@@ -110,14 +131,15 @@ Each list has one **list host**.
 - **Choosing.** Settings › Data & storage › Keep the list on offers this computer
   and computers paired directly with this window. A saved computer without
   a usable pairing remains visible with instructions to pair directly. For now
-  the choice can change only while this host's own list is empty; moving a
-  list from one host to another is later work. The choice is journaled on this
+  the choice can change only while this host keeps no to-do, note or prompt; moving
+  a list from one host to another is later work. The choice is journaled on this
   host (`todo.list-host-chosen@1`, aggregate `todo-list-host`) and served at
   `/api/todos/list-host` to this host's own windows only: the private listener
   does not forward it. The host refuses a move to another host as
-  `list-not-empty` while it holds any to-do, done and dropped included; coming
-  back to this host is always allowed. While another host keeps the list,
-  this host refuses every change to its own list as `kept-elsewhere`, so a
+  `list-not-empty` while it holds any to-do, done and dropped included, or any note
+  or prompt, and says which; coming back to this host is always allowed. While another host keeps the list,
+  this host refuses every change to its own list, notes and prompts included, as
+  `kept-elsewhere`, so a
   stale window or a phone paired here cannot add a to-do nobody is shown. A
   window that cannot read the choice shows no list rather than this host's.
   A phone does not read `/api/todos/list-host`: after the existing person check,
@@ -139,11 +161,17 @@ Each list has one **list host**.
   memory and rebuilt from those events at every start, as person memory is;
   no table holds it. The client names a new to-do's id, so a draft sent twice
   is added once, and a draft for a deleted to-do does not bring it back.
+  Notes and prompts are kept the same way under aggregate type `saved-note`, with
+  `saved-note.created@1`, `saved-note.edited@1` (title or text),
+  `saved-note.projects-set@1`, `saved-note.tags-set@1` and
+  `saved-note.deleted@1`.
 - **Who may change it.** A window on the list host, and a device the list
   host's own person paired, which acts as the person. Both read
-  `GET /api/todos` and send changes to `POST /api/todos/commands`; the
-  private listener forwards both, and every other caller is refused, a read
-  included. A window on another
+  `GET /api/todos` and send changes to `POST /api/todos/commands`, and for notes and
+  prompts `GET /api/todos/notes` and `POST /api/todos/notes/commands`; the
+  private listener and the paired-computer channel forward all four, and every
+  other caller is refused, a read included. A host without the notes routes
+  answers 404. A window on another
   computer reaches the list as such a paired device, through the paired
   computer channel. A link between two computers alone grants no access;
   the window still needs its own pairing. Agents, routines,
@@ -159,12 +187,14 @@ Each list has one **list host**.
   below the paired channel's request timeout; an invalidated cursor requires
   a fresh read. The endpoint applies the list's own-person check, including
   on its first read. It carries invalidations only; the list is read through
-  its ordinary route.
+  its ordinary route. A changed note or prompt uses the same `todos` notice, since
+  an older window refuses a topic it does not know.
 - **Conflicts.** There is one journal, so nothing is merged. An edit to the
   title or notes carries the version it was made on; when the title or notes
   changed after that version it is refused as `changed-elsewhere` (a tick or a
   tag does not make an edit stale), and the client shows the current
-  text while keeping the person's own text to apply again. State, Projects,
+  text while keeping the person's own text to apply again. The title and text of a
+  note or prompt follow the same rule. State, Projects,
   tags and order apply in the order they arrive.
 - **Unreachable list host.** The page shows the last list it read, marked
   stale and read-only, as for any unreachable host. Quick add still accepts
@@ -346,8 +376,8 @@ and due dates.
 
 - **Server:** each event replays into the same projection; an edit on an old
   version is refused as `changed-elsewhere`; an agent, a routine and a peer
-  host are refused on every to-do route; a paired device's change is journaled
-  with its principal.
+  host are refused on every to-do route, those for notes and prompts included; a
+  paired device's change is journaled with its principal.
 - **Start:** a to-do started into a Project the person cannot reach is refused
   by that Project's host, and no link is written.
 - **Web:** quick add with `#` and `@`, each filter, reorder, Start, and the
