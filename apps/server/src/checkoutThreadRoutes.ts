@@ -1093,15 +1093,24 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
       ...(sessionNow && { sessionNow }),
     };
 
+    const personsOwnWindow = callerAuthority === "local-window" && !agentGrantSession;
     const checkWaitSession = () =>
-      callerAuthority === "local-window" &&
-      !agentGrantSession &&
-      liveAdmissionCurrent() &&
-      admissionCurrent()
+      personsOwnWindow && liveAdmissionCurrent() && admissionCurrent()
         ? dependencies.service.checkWaitSession?.(authenticatedWindowId, pullRequestSession)
         : undefined;
+    // Only the window that may link a pull request is told that it can.
+    const withPullRequestLinks = <T extends CheckoutThreadNavigation>(answer: T): T =>
+      personsOwnWindow
+        ? {
+            ...answer,
+            runtime: answer.runtime.map((row) => ({
+              ...row,
+              pullRequestLinkSupported: true as const,
+            })),
+          }
+        : answer;
     const withCodeReadState = <T extends CheckoutThreadNavigation>(answer: T): T => ({
-      ...(checkWaitSession()?.decorate(answer) ?? answer),
+      ...withPullRequestLinks(checkWaitSession()?.decorate(answer) ?? answer),
       activity: withReadStateForRequest(
         request,
         answer.activity,
@@ -1355,14 +1364,17 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // device starts threads, answers them and stops
           // them, and nothing else (maintainer decision, 2026-11-20).
           if (
-            command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest &&
-            (callerAuthority !== "local-window" || agentGrantSession)
+            (command?.kind === THREAD_COMMAND.checkout.linkPullRequest ||
+              command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest) &&
+            !personsOwnWindow
           ) {
             return failureResponse(
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can unlink a pull request from a thread.",
+                  command.kind === THREAD_COMMAND.checkout.linkPullRequest
+                    ? "Only you, from a window or a device you paired, can link a pull request to a thread."
+                    : "Only you, from a window or a device you paired, can unlink a pull request from a thread.",
               },
               403,
               origin,

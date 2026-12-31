@@ -91,6 +91,7 @@ import {
   projectExtraFolderRoots,
   resolveStrict,
   threadReachesCheckout,
+  withHandLinkedPullRequests,
 } from "@octant/domain";
 import {
   createCheckoutThreadExtraFolderResolver,
@@ -2056,6 +2057,9 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
           projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
+          pullRequestLinkRefusal: (windowId, target) =>
+            projectPullRequestService.linkRefusal(windowId, target),
+          onPullRequestLinksChanged: () => projectPullRequestService.threadLinksChanged(),
           touchedIssues: {
             issuesFor: (threadId, givenThread) =>
               touchedIssuesOfThread(
@@ -2160,7 +2164,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
         readonly repository: { readonly owner: string; readonly name: string };
         readonly checkoutId: string;
         readonly deliveryBranch: string;
-        readonly pullRequestNumbers: ReadonlyArray<CheckoutThreadKnownPullRequest>;
+        readonly pullRequestNumbers: ReturnType<typeof withHandLinkedPullRequests>;
         readonly unlinkedPullRequests?: ReadonlyArray<ThreadUnlinkedPullRequest>;
       }> = [];
       const eligible = persistence.readThreadsWithCheckout().flatMap((thread) => {
@@ -2180,9 +2184,12 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           repository: { owner, name },
           checkoutId: String(thread.checkoutId),
           deliveryBranch: thread.deliveryTarget.branchIntent,
-          pullRequestNumbers: pullRequestIdentitiesFromHistory(
-            histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),
-            { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
+          pullRequestNumbers: withHandLinkedPullRequests(
+            pullRequestIdentitiesFromHistory(
+              histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),
+              { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
+            ),
+            thread.linkedPullRequests,
           ),
           ...(thread.unlinkedPullRequests === undefined
             ? {}
