@@ -522,6 +522,7 @@ import type { ActiveWorkWaiting } from "./activeWork/activeWorkRows";
 import { SubagentProvidersProvider } from "./agents/subagentProviders";
 import { AppBackdrop } from "./theme/AppBackdrop";
 import type { Scenery } from "./theme/Scenery";
+import { useAskedContrast } from "./theme/ThemeSettingsProvider";
 import { useThreadUtilityPresentation } from "./shell/useThreadUtilityPresentation";
 import {
   checkoutThreadActivity,
@@ -1501,12 +1502,11 @@ function LaunchedShell(
     sidebarVibrancySupported,
   );
   const prefersReducedMotion = usePrefersReducedMotion();
+  const askedTheme = useAskedContrast(accessibleThemeDraft);
   const resolvedAppBackground = useMemo(
     () =>
-      accessibleThemeDraft === undefined
-        ? undefined
-        : resolveAppBackground(accessibleThemeDraft, prefersReducedMotion),
-    [accessibleThemeDraft, prefersReducedMotion],
+      askedTheme === undefined ? undefined : resolveAppBackground(askedTheme, prefersReducedMotion),
+    [askedTheme, prefersReducedMotion],
   );
   const backgroundImageLibrary = useBackgroundImageLibrary(
     props.launch.serverUrl,

@@ -181,6 +181,23 @@ export function useIncreasedContrast(): boolean {
   return published ?? system;
 }
 
+/**
+ * The theme with the system's wish for more contrast counted as the person's
+ * own, for what is resolved from a theme and not drawn by a stylesheet.
+ */
+export function useAskedContrast(theme: ThemeSettings): ThemeSettings;
+export function useAskedContrast(theme: ThemeSettings | undefined): ThemeSettings | undefined;
+export function useAskedContrast(theme: ThemeSettings | undefined): ThemeSettings | undefined {
+  const increasedContrast = useIncreasedContrast();
+  return useMemo(
+    () =>
+      theme === undefined || theme.increasedContrast || !increasedContrast
+        ? theme
+        : { ...theme, increasedContrast },
+    [theme, increasedContrast],
+  );
+}
+
 const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function systemDarkQuery(): MediaQueryList | undefined {

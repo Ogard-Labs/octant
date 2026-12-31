@@ -564,7 +564,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
             {SCENERY.map(tile)}
           </OctantRadioGroup>
           {props.increasedContrast === true ? (
-            <p className="settings-app-background__note">Hidden while Increased contrast is on.</p>
+            <p className="settings-app-background__note">Hidden while contrast is increased.</p>
           ) : null}
         </SettingRow>
         {/* What the page's tiles do not cover, behind one row that names the one in use. */}

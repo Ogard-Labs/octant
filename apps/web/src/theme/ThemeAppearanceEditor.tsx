@@ -34,7 +34,7 @@ import { SliderField } from "../settings/SliderField";
 import { Check } from "../ui/icons";
 import { AppBackdrop, type BackgroundImageFetcher } from "./AppBackdrop";
 import { FontFamilyPicker } from "./FontFamilyPicker";
-import { glassCoat, glassGround } from "./ThemeSettingsProvider";
+import { glassCoat, glassGround, useAskedContrast } from "./ThemeSettingsProvider";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 import "../settings/settings-json-block.css";
 import {
@@ -1090,7 +1090,8 @@ function ThemeTiles(props: {
     return { dark: paint("dark"), light: paint("light") };
   }, [draft]);
   // One still frame of it: a picture of the window, not the window.
-  const scenery = useMemo(() => resolveAppBackground(draft, true), [draft]);
+  const asked = useAskedContrast(draft);
+  const scenery = useMemo(() => resolveAppBackground(asked, true), [asked]);
   return (
     <OctantRadioGroup
       aria-label="Theme mode"
