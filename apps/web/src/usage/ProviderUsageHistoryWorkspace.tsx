@@ -244,7 +244,7 @@ export function ProviderUsageHistoryWorkspace(props: {
       </OctantToggleGroup>
     ) : undefined;
   return (
-    <section className="provider-history" aria-label="Local provider usage history">
+    <section className="provider-history oct-under-bar" aria-label="Local provider usage history">
       {props.embedded === true ? (
         <UsageBarTools>{tools}</UsageBarTools>
       ) : (

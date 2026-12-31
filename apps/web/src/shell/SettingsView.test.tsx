@@ -2743,14 +2743,14 @@ describe("SettingsView", () => {
       /\n\.settings-view\s*\{[^}]*background:\s*var\(--octant-panel-opaque, var\(--octant-app-background\)\)/,
     );
     // A section owns its label and its rows, both on the page's ground: the
-    // group starts with a hairline and paints nothing. Only a group marked
+    // group paints nothing, and its line shows only with more contrast. Only a group marked
     // boxed, and first run, whose steps have no page to stand on, draw a card.
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*border:\s*0/);
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*box-shadow:\s*none/);
     expect(styles).toMatch(/\.settings-card-section--open\s*\{[\s\S]*box-shadow:\s*none/);
     const flat = styles.replace(/\s+/g, " ");
     expect(flat).toMatch(
-      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: none; border: 0; border-top: 1px solid var\(--oct-hairline\);/,
+      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: none; border: 0; border-top: 1px solid var\(--oct-part-line\);/,
     );
     expect(flat).toMatch(
       /:is\(\.settings-view \[data-boxed="true"\], \.first-run \.settings-card-section--open\) > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: var\(--oct-settings-card-fill\);/,
@@ -2762,7 +2762,7 @@ describe("SettingsView", () => {
     // Code-only section recipe left to keep in step with them.
     expect(styles).not.toMatch(/\.code-settings__section/);
     expect(styles).toMatch(
-      /\.settings-card-section--open > \.settings-fact-list > \.settings-fact-list__row\s*\{[^}]*border-top:\s*1px solid var\(--oct-hairline\)/,
+      /\.settings-card-section--open > \.settings-fact-list > \.settings-fact-list__row\s*\{[^}]*border-top:\s*1px solid var\(--oct-part-line\)/,
     );
   });
 

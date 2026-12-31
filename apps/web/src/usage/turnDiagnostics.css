@@ -152,7 +152,7 @@
 
 .usage-fold,
 .turn-diagnostics__fold {
-  border-block: 1px solid var(--oct-hairline);
+  border-block: 1px solid var(--oct-part-line);
 }
 
 /* Under the figures or another fold, the line over it is theirs. */
@@ -209,7 +209,7 @@
 }
 
 .diagnostics-dashboard__more > li + li {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .diagnostics-dashboard__trend {
@@ -243,7 +243,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
   font-size: var(--oct-type-row-label);
 }
 

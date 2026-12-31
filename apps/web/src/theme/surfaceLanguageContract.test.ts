@@ -63,6 +63,32 @@ function ownClasses(compound: string): ReadonlyArray<string> {
   return own.match(/\.[A-Za-z0-9_-]+/g) ?? [];
 }
 
+describe("the lines inside a page and Settings", () => {
+  const sheet = (name: string) => read(`styles/${name}`).replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("are clear at rest and come back with more contrast", () => {
+    const tokens = sheet("octant-bridge.css");
+    expect(tokens).toMatch(/:root[^{]*\{[^}]*--oct-part-line: transparent;/);
+    expect(tokens).toMatch(
+      /html\[data-octant-increased-contrast="true"\] \{\s*--oct-part-line: var\(--octant-border-strong\);/,
+    );
+  });
+
+  it("come back in forced colours where they are painted as gradients, which those drop", () => {
+    const settings = sheet("settings.css");
+    expect(settings).toMatch(/linear-gradient\([^;]*--oct-part-line/);
+    const forced = settings.slice(settings.lastIndexOf("@media (forced-colors: active)"));
+    expect(forced).toContain(".setrow");
+    expect(forced).toMatch(/border-top: 1px solid;/);
+  });
+
+  it("part no lanes, days or panes with a hairline of their own", () => {
+    for (const name of ["board.css", "list-reader.css", "review.css", "agents-center.css"]) {
+      expect(sheet(name)).not.toMatch(/border(?:-[a-z-]+)?: 1px solid var\(--oct-hairline\)/);
+    }
+  });
+});
+
 describe("surface language", () => {
   it("loads the faces the typeface settings offer", () => {
     expect(read("styles.css")).toContain('@import "@fontsource-variable/geist/index.css";');

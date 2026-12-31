@@ -14,7 +14,7 @@
   flex-wrap: wrap;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-space-5);
-  border-bottom: 1px solid var(--oct-border);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 .provider-history__heading {
   display: flex;
@@ -87,7 +87,7 @@
   grid-template-columns: subgrid;
   min-height: 40px;
   align-items: center;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   font-size: var(--oct-type-row-label);
 }
 .provider-history__providers small {
@@ -365,7 +365,7 @@
 .provider-history td {
   height: 38px;
   padding: 0;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

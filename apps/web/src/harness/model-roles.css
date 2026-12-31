@@ -64,7 +64,7 @@
 .model-role-row > * {
   height: var(--oct-settings-section-row-h, 58px);
   padding-block: var(--oct-settings-row-pad, var(--oct-space-2));
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   text-align: start;
   vertical-align: middle;
 }
@@ -95,9 +95,9 @@
 /* A role's name and its sentence are a Settings row's label and hint. */
 .model-role__name {
   display: block;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
 }
 
@@ -141,7 +141,7 @@
   }
 
   .model-role-row + .model-role-row {
-    border-top: 1px solid var(--oct-hairline);
+    border-top: 1px solid var(--oct-part-line);
   }
 
   .model-role-row > th {
@@ -267,7 +267,7 @@
 
 .project-model-roles__role {
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .project-model-roles__choice {
@@ -282,28 +282,30 @@
   gap: var(--oct-space-2);
 }
 
-/* The role's models are one list in one hairline box: a box per model read as
-   a stack of cards. */
+/* The role's models are one list on one quiet fill: a box per model read as a
+   stack of cards. */
 .model-role__chips {
   display: grid;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   list-style: none;
 }
 
 .model-role__chips > .model-role__chip {
   border: 0;
   border-radius: 0;
+  background: none;
 }
 
 .model-role__chips > .model-role__chip + .model-role__chip {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A model in the role: its place in the order, the model, and what Octant
-   knows about it. Hairline-bordered, never tinted. */
+   knows about it. */
 .model-role__chip {
   display: flex;
   flex-wrap: wrap;
@@ -311,8 +313,9 @@
   gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .model-role__rank {
@@ -478,7 +481,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .native-harness-job + .native-harness-job {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* Which job uses which role: its rows start at the fold's title, where Other

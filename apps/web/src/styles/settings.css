@@ -27,9 +27,9 @@
   --oct-settings-reading-width: 760px;
   --oct-settings-control: var(--oct-control-column);
   --oct-settings-control-height: var(--oct-field-height);
-  /* A box is the page with a 2% wash of ink over it and one hairline, so it
-     reads as a quiet region of the page, not a raised object. */
-  --oct-settings-card-fill: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
+  /* A box is the page with one quiet wash of ink over it and no line round it. */
+  --oct-settings-card-fill: var(--oct-fill-4);
+  --oct-settings-card-line: var(--oct-part-line);
   --oct-settings-tile-fill: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   /* Rows stand on the page's ground with their text on the heading's left
      edge. What a pointer washes reaches this far past that edge, so its words
@@ -37,7 +37,9 @@
   --oct-settings-row-inset: 0px;
   --oct-settings-row-bleed: 8px;
   /* The room over a section's heading. */
-  --oct-settings-section-gap: var(--oct-space-8);
+  --oct-settings-section-gap: calc(2 * var(--oct-space-5));
+  /* The room under it. Its rows bring their own, and no line stands between. */
+  --oct-settings-head-room: var(--oct-space-1);
   /* A field, a menu, a choice and a button are one height. */
   --octant-field-h: var(--oct-settings-control-height);
   --octant-choice-inset: var(--oct-space-3);
@@ -131,7 +133,7 @@
   align-items: center;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-space-8);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .settings-view__list
@@ -223,8 +225,8 @@
 }
 
 /* The page's bar, in the window's own top row as every page's is: its name and
-   its parts at the start, the Saved mark and one action at the end, and one
-   line under it from edge to edge. */
+   its parts at the start, the Saved mark and one action at the end. What
+   scrolls fades out under it. */
 .settings-view__page-bar {
   --octant-button-h: var(--oct-rail-button-h);
   --octant-field-h: var(--oct-rail-button-h);
@@ -234,7 +236,7 @@
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 /* What a page puts in the bar itself stands among the bar's own parts. */
@@ -758,7 +760,7 @@
   /* Its name stands where a page's title does, over the same line. */
   .settings-view__list-head {
     margin-bottom: var(--oct-space-3);
-    border-bottom: 1px solid var(--oct-hairline);
+    border-bottom: 1px solid var(--oct-part-line);
   }
 
   .settings-navigation .setnav-item {
@@ -855,7 +857,7 @@
 }
 
 .settings-fact-list__row + .settings-fact-list__row {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-fact-list dt,
@@ -890,7 +892,7 @@
   padding: var(--oct-space-3) var(--oct-space-4);
   color: var(--octant-danger-text);
   background: var(--octant-surface-muted);
-  border: 1px solid var(--octant-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
 }
 
@@ -1346,7 +1348,8 @@
   align-items: center;
   gap: 2px;
   padding-inline-start: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
+  background: var(--oct-fill-4);
   border-radius: var(--oct-radius-sm);
 }
 
@@ -1386,7 +1389,7 @@
   gap: var(--oct-space-3);
   min-height: 40px;
   padding: 8px 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* An unbroken model ID in the status text otherwise forces the row wider than
@@ -1444,7 +1447,7 @@
 }
 
 .settings-search-results__option + .settings-search-results__option {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-position: var(--oct-space-3) 0;
   background-repeat: no-repeat;
   background-size: calc(100% - 2 * var(--oct-space-3)) 1px;
@@ -1679,12 +1682,12 @@
 }
 
 .settings-card-section > .setgroup > .setrow:first-child {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-card-section--open > .setgroup > .setgroup-head + .setrow,
 .settings-card-section--open > .setgroup > .setgroup-note + .setrow {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A section label may carry the actions that act on the whole collection
@@ -1749,22 +1752,21 @@
   line-height: 1.45;
 }
 
-/* Facts (identity, versions, readiness) are rows over hairlines like every
-   other row: label on the left, value at the control edge. The label keeps
+/* Facts (identity, versions, readiness) are rows like every other: label on the left, value at the control edge. The label keeps
    its own width and the value wraps: with an `auto` value column a long
    value ("Last memory relief") squeezed its label to one letter a line. */
 .settings-card-section--open > .settings-fact-list > .settings-fact-list__row {
   grid-template-columns: max-content minmax(0, 1fr);
   min-height: 44px;
   padding: var(--oct-space-3) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-card-section--open
   > .settings-fact-list
   > .settings-fact-list__row
   + .settings-fact-list__row {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-card-section--open > .settings-fact-list dt {
@@ -1876,7 +1878,7 @@
   justify-content: space-between;
   min-height: var(--oct-settings-section-row-h);
   padding-block: 12px;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-disclosure__label {
@@ -1905,10 +1907,10 @@
 .setfold > .setfold__head {
   min-height: calc(var(--oct-settings-section-row-h) - var(--oct-space-2));
   padding: var(--oct-settings-row-pad) var(--oct-settings-row-inset);
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
 }
 
@@ -1973,7 +1975,7 @@
 .setfold__body,
 .setfold__body > .setgroup > * + *,
 .setfold__body > .setrow + .setrow {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
@@ -2027,7 +2029,7 @@
 /* A group outside a section is a row or a fold that speaks for itself: the
    hairline over it is the one a section's label has. */
 .settings-view .setgroup:not(.settings-card-section .setgroup, .setfold__body .setgroup) {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* First on its page it has the bar's own line right over it. */
@@ -2071,7 +2073,7 @@
 }
 
 .settings-view .provider-settings.settings-card-section--open > .provider-settings__form {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view
@@ -2083,15 +2085,14 @@
   > .provider-settings__form
   > .settings-view__toggle {
   padding-inline: 0;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
-/* Rows inside a group are separated by the group's own hairline rather than a
-   solid rule, so a long list reads as one object with divisions instead of a
-   stack of boxed strips. */
+/* Rows inside a group are separated by room, so a long list reads as one object
+   instead of a stack of boxed strips. */
 .setgroup > .setrow + .setrow,
 .setgroup > .settings-view__setting + .settings-view__setting {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .setgroup + .setgroup {
@@ -2144,12 +2145,13 @@
 }
 
 /* A row can be named by a person's own words or by an address (a memory, a
-   website), so a word longer than the column breaks inside it. */
+   website), so a word longer than the column breaks inside it. The name is
+   regular: with no line under a heading, the heading alone is strong. */
 .setrow-label {
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
   overflow-wrap: anywhere;
 }
@@ -2427,7 +2429,7 @@ textarea.settings-view__text-input {
    column every other row reaches. */
 .settings-theme-editor .setgroup > .settings-view__field {
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-theme-editor .settings-view__field {
@@ -2449,7 +2451,7 @@ textarea.settings-view__text-input {
 
 /* The profile's fields unfold under its row as rows of the same list. */
 .settings-view .profile-editor > .setrow {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-theme-editor .setgroup > .settings-view__field:first-child {
@@ -2474,7 +2476,7 @@ textarea.settings-view__text-input {
   gap: 12px;
   padding: 8px 12px;
   background: var(--octant-surface-muted);
-  border: 1px solid var(--octant-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
   font-family: var(--oct-font-display);
 }
@@ -2511,7 +2513,7 @@ textarea.settings-view__text-input {
   float: left;
   width: 100%;
   padding: var(--oct-space-3) 0 8px;
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
   color: var(--octant-text-secondary);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
@@ -2521,7 +2523,7 @@ textarea.settings-view__text-input {
 
 .settings-view__theme-group > .settings-view__field + .settings-view__field,
 .settings-view__theme-group > details + .settings-view__field {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-font-picker {
@@ -2562,7 +2564,7 @@ textarea.settings-view__text-input {
 }
 
 .settings-theme-editor__disclosure[open] > summary {
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .shell--material-translucent .settings-view__effective-note,
@@ -2641,7 +2643,7 @@ html[data-octant-increased-contrast="true"]
 
 .federated-hosts-lifecycle__list > .setrow {
   padding-inline: 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .federated-hosts-lifecycle__guidance {
@@ -2719,7 +2721,7 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   gap: var(--oct-space-2);
   padding-block: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   overflow-wrap: anywhere;
 }
 
@@ -2819,7 +2821,7 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-1) var(--oct-space-6);
   align-items: baseline;
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   overflow-wrap: anywhere;
 }
 
@@ -2861,7 +2863,7 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-text-sm);
   letter-spacing: 0.12em;
   padding: 2px 8px;
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
   background: var(--oct-surface-warm);
 }
@@ -2896,7 +2898,7 @@ html[data-octant-increased-contrast="true"]
 
 .host-data-map__project + .host-data-map__project {
   padding-top: var(--oct-space-4);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 @container settings-content (max-width: 720px) {
@@ -2950,8 +2952,9 @@ html[data-octant-increased-contrast="true"]
   display: grid;
   gap: var(--oct-space-1);
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .fleet-update__machine-head {
@@ -3596,7 +3599,7 @@ html[data-octant-increased-contrast="true"]
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-app-background__gallery-head {
@@ -3890,7 +3893,7 @@ html[data-octant-increased-contrast="true"]
 .provider-card__edit--http,
 .provider-card__edit--claude {
   padding-top: 4px;
-  border-top: 1px solid var(--octant-border);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-card__edit-actions {
@@ -3925,10 +3928,10 @@ html[data-octant-increased-contrast="true"]
 
 /* ── Settings kit: sections, rows and boxes ─────────────────────────────
    Every Settings page is built from one section: a label, an optional
-   one-line description in muted ink, a hairline, then its rows on the page's
-   ground, divided by hairlines, their text on the label's left edge. A box
-   (the window frame's card radius, one hairline, no shadow) is drawn only
-   round an object of its own: `boxed` on the section. First run's answers are
+   one-line description in muted ink, then its rows on the page's ground,
+   divided by room, their text on the label's left edge. The lines between them
+   (`--oct-part-line`) show only with more contrast. A box (the window frame's
+   card radius, one quiet fill, no shadow) is drawn only round an object of its own: `boxed` on the section. First run's answers are
    boxed groups under its own root.
 
    The rules are placed last so they win over the open-section recipes above,
@@ -3947,7 +3950,7 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .settings-card-section.settings-card-section--open > h2,
 .settings-view .settings-card-section.settings-card-section--open > .settings-section-head {
-  padding-bottom: var(--oct-space-3);
+  padding-bottom: var(--oct-settings-head-room);
 }
 
 /* It ends clear of the button at the heading's far end. */
@@ -3960,19 +3963,20 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open > .settings-section-note {
   max-width: var(--settings-note-w, 680px);
   text-wrap: pretty;
-  /* It belongs to the heading, so it stands under it and 12px over the rows. */
-  margin-top: calc(-1 * var(--oct-space-2));
-  padding: 0 0 var(--oct-space-3);
+  /* It belongs to the heading, so it stands right under it. */
+  margin-top: calc(var(--oct-space-1) - var(--oct-settings-head-room));
+  padding: 0 0 var(--oct-settings-head-room);
   line-height: var(--oct-line-meta);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
 }
 
-/* The group: a row list, a fact list or a panel body. On the page it is the
-   hairline under the section's label and nothing else, so two groups in one
+/* The group: a row list, a fact list or a panel body. On the page it paints
+   nothing, so two groups in one
    section read on as one list. */
 .first-run {
   --oct-settings-card-fill: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
+  --oct-settings-card-line: var(--oct-hairline);
   --oct-settings-row-inset: 16px;
   --oct-settings-row-bleed: 0px;
 }
@@ -3983,7 +3987,7 @@ html[data-octant-increased-contrast="true"]
   overflow: visible;
   background: none;
   border: 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
   border-radius: 0;
 }
 
@@ -3997,7 +4001,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open:not([data-boxed="true"], .provider-list),
 .settings-view .provider-list > .provlist,
 .settings-view .setgroup:not(.settings-card-section .setgroup, .setfold__body .setgroup) {
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .settings-view
@@ -4009,13 +4013,18 @@ html[data-octant-increased-contrast="true"]
   > :is(.setgroup, .settings-fact-list, .settings-panel__body) {
   overflow: visible;
   background: var(--oct-settings-card-fill);
-  /* One hairline drawn inside the box, so it survives forced colours. It is an
-     outline and not a border so it takes no room: a border put the rows' 16px
-     inset at 17px from the box's edge. */
+  /* The edge first run, more contrast and forced colours draw. It is an outline
+     and not a border so it takes no room: a border put the rows' 16px inset at
+     17px from the box's edge. */
   border: 0;
   border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--oct-settings-card-line);
   outline-offset: -1px;
+}
+
+/* With lines again, a heading keeps its distance from the one under it. */
+html[data-octant-increased-contrast="true"] .settings-view {
+  --oct-settings-head-room: var(--oct-space-3);
 }
 
 html[data-octant-increased-contrast="true"]
@@ -4064,7 +4073,7 @@ html[data-octant-increased-contrast="true"]
   > :is(.setgroup, .settings-fact-list)
   > *
   + * {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
@@ -4172,7 +4181,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .settings-card-section--open > .callout.octant-card {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* Inline row notices, release/channel notes, and disclosures inside a group
@@ -4215,7 +4224,7 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-space-4);
   background: var(--oct-settings-card-fill);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
 }
 
@@ -4245,7 +4254,7 @@ html[data-octant-increased-contrast="true"]
   color: var(--octant-text-muted);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view
@@ -4257,7 +4266,7 @@ html[data-octant-increased-contrast="true"]
   background: var(--oct-settings-card-fill);
   border: 0;
   border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--oct-settings-card-line);
   outline-offset: -1px;
 }
 
@@ -4355,7 +4364,7 @@ html[data-octant-increased-contrast="true"]
 /* A group a search target wraps is still the section's group. */
 .settings-view .settings-card-section--open > [data-setting-id] > .setgroup,
 .settings-view .settings-card-section--open > [data-setting-id] > section > .setgroup {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view
@@ -4457,7 +4466,7 @@ html[data-octant-increased-contrast="true"]
   > .settings-view__theme-group
   > :not(legend)
   ~ :not(legend) {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
@@ -4471,7 +4480,7 @@ html[data-octant-increased-contrast="true"]
   > span:first-child {
   color: var(--octant-text-primary);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* Lists of reported items inside a card: the hairline comes from the card
@@ -4498,7 +4507,7 @@ html[data-octant-increased-contrast="true"]
   > :not(legend)
   ~ :not(legend),
 .settings-view .setfold__body > .settings-view__theme-group > :not(legend) ~ :not(legend) {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
@@ -4575,8 +4584,8 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .provlist > .provrow > .prov-main > .prov-name {
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
 }
 
@@ -4628,7 +4637,7 @@ html[data-octant-increased-contrast="true"]
   grid-area: details;
   margin: var(--oct-space-3) 0 0;
   padding: var(--oct-space-3) 0 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view .provider-settings__summary {
@@ -4681,7 +4690,7 @@ html[data-octant-increased-contrast="true"]
 
 /* On an account's own card the limits are one part among others. */
 .settings-view .provider-limits--compact .provider-limits__list {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view .provider-limits > .surface-section__head {
@@ -4709,7 +4718,7 @@ html[data-octant-increased-contrast="true"]
   padding: var(--oct-space-1) 0;
   text-align: start;
   font-weight: inherit;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .journal-growth__table thead th {
@@ -4761,7 +4770,7 @@ html[data-octant-increased-contrast="true"]
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 var(--oct-space-3);
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .support-bundle__name {
@@ -5135,7 +5144,7 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-3);
   margin-top: var(--oct-space-3);
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* One provider's page. A provider a person opens stands alone: the other
@@ -5227,7 +5236,7 @@ html[data-octant-increased-contrast="true"]
   > .settings-section-head.settings-section-head--collapsible {
   min-height: var(--oct-settings-section-row-h);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* The title reads as every other fold's (Advanced cleanup, What a check
@@ -5605,7 +5614,7 @@ html[data-octant-increased-contrast="true"]
 .setfold__body > .setgroup > * + *,
 .setfold__body > .setrow + .setrow,
 .settings-view .setfold__body > .settings-view__theme-group > :not(legend) ~ :not(legend) {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-start) 0;
   background-size: calc(100% - var(--oct-settings-row-start) - var(--oct-settings-row-inset)) 1px;
@@ -5646,7 +5655,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .setfold__body > .setgroup + .setgroup {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-start) 0;
   background-size: calc(100% - var(--oct-settings-row-start) - var(--oct-settings-row-inset)) 1px;
@@ -5689,7 +5698,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open > .settings-state.setempty:not(.settings-state--error) {
   color: var(--octant-text-secondary);
   font-size: var(--oct-type-row-label);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
@@ -5743,7 +5752,7 @@ html[data-octant-increased-contrast="true"]
   justify-content: flex-end;
   gap: var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* As a row of a group it already stands under the group's hairline. */
@@ -5779,11 +5788,11 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .settings-card-section--open > .setempty {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A page with nothing on it yet (`SettingsEmptyPage`): one tall row under
-   the bar's own line, with the page's own mark, what the page gives, and its
+   the bar, with the page's own mark, what the page gives, and its
    one button. */
 .setpage-empty {
   display: grid;
@@ -5791,7 +5800,7 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   gap: var(--oct-space-3);
   padding-block: var(--oct-space-5);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .setpage-empty__mark {
@@ -5981,4 +5990,20 @@ html[data-octant-increased-contrast="true"]
 
 .settings-font-sample--transcript {
   font-size: var(--oct-transcript-font-size);
+}
+
+/* The lines that more contrast brings back are painted as gradients, which
+   forced colours drop, so there they are borders. */
+@media (forced-colors: active) {
+  .settings-view
+    .settings-card-section--open
+    > :is(.setgroup, .settings-fact-list)
+    > *
+    + :is(*, .setrow.setrow),
+  .settings-view .setfold__body > .setgroup > * + :is(*, .setrow.setrow),
+  .settings-view .setfold__body > .setrow + .setrow,
+  .settings-view .settings-view__theme-group > :not(legend) ~ :not(legend),
+  .settings-search-results__option + .settings-search-results__option {
+    border-top: 1px solid;
+  }
 }

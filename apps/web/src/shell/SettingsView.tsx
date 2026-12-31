@@ -1113,7 +1113,7 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
           <main
             aria-labelledby="settings-heading"
-            className="settings-view__content"
+            className="settings-view__content oct-under-bar"
             ref={contentRef}
             tabIndex={-1}
             {...rowEvents}
