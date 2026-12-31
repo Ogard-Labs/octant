@@ -150,7 +150,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { COMPUTER_TOOL_HOST_LINE, computerUseSelection } from "@octant/plugin-host/computer-use";
-import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -29909,3 +29909,231 @@ function recordRestorePoint(
     }),
   });
 }
+
+describe("the silence limit while a Code turn waits for the person", () => {
+  const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000);
+  const approval = (requestId: string, extra: Record<string, unknown> = {}) =>
+    providerEvent({
+      kind: "approval-request",
+      requestId,
+      action: "write",
+      description: `Modify ${requestId}`,
+      ...extra,
+    });
+  const question = (requestId: string) =>
+    providerEvent({
+      kind: "user-input-request",
+      requestId,
+      prompt: "Which one?",
+      options: [{ label: "A" }, { label: "B" }],
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A turn under Strict with the default limit of 30 minutes; it is closed when `check` ends. */
+  async function withTurn(
+    check: (turn: {
+      readonly connection: ProviderConnection;
+      readonly offer: (event: ProviderRuntimeEvent) => Promise<void>;
+      readonly events: () => ReturnType<typeof operationEvents>;
+      /** Waits until the turn asked `count` times, and names the approvals among them. */
+      readonly asked: (count: number) => Promise<ReadonlyArray<CodeApprovalId>>;
+      readonly answerApproval: (
+        approvalId: CodeApprovalId | undefined,
+        decision?: "approved" | "denied",
+      ) => Promise<unknown>;
+      readonly answerQuestion: (requestId: string) => Promise<unknown>;
+      readonly cancel: () => Promise<unknown>;
+      readonly state: () => Promise<string | undefined>;
+    }) => Promise<void>,
+  ) {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const turn = operationId(9_000);
+    let nextOperation = 9_001;
+    const events = () => operationEvents(fixture.runtime, turn);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await check({
+        connection,
+        offer: async (event) => {
+          await Effect.runPromise(Queue.offer(queue, event));
+        },
+        events,
+        asked: async (count) => {
+          let approvals: ReadonlyArray<CodeApprovalId> = [];
+          await vi.waitFor(async () => {
+            const current = await events();
+            approvals = current.flatMap((event) =>
+              event.kind === "approval-requested" ? [event.approvalId] : [],
+            );
+            expect(
+              approvals.length + current.filter((event) => event.kind === "input-requested").length,
+            ).toBe(count);
+          });
+          return approvals;
+        },
+        answerApproval: (approvalId, decision = "approved") =>
+          fixture.runtime.execute(
+            windowId,
+            {
+              kind: "answer-provider-approval",
+              operationId: operationId(nextOperation++),
+              threadId,
+              checkoutId,
+              approvalId: approvalId as CodeApprovalId,
+              decision,
+            },
+            { initiator: "user" },
+          ),
+        answerQuestion: (requestId) =>
+          fixture.runtime.execute(windowId, {
+            kind: "answer-provider-input",
+            operationId: operationId(nextOperation++),
+            threadId,
+            checkoutId,
+            requestId,
+            response: fixture.response,
+          }),
+        cancel: () => cancelTurn(fixture.runtime, turn),
+        state: async () =>
+          (await events())
+            .flatMap((event) => (event.kind === "operation-state" ? [event.state] : []))
+            .at(-1),
+      });
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  }
+
+  it("keeps a turn whose approval is answered after the limit, and lets it go on", async () => {
+    await withTurn(async ({ connection, offer, asked, answerApproval, state }) => {
+      await offer(approval("ask-1"));
+      const [approvalId] = await asked(1);
+      await minutes(31);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerApproval(approvalId);
+      expect(connection.answerApproval).toHaveBeenCalledOnce();
+      // The whole limit starts again with the answer.
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await offer(providerEvent({ kind: "completed" }));
+      await vi.waitFor(async () => expect(await state()).toBe("completed"));
+    });
+  });
+
+  it("keeps a turn whose question is answered after the limit, and lets it go on", async () => {
+    await withTurn(async ({ connection, offer, asked, answerQuestion, state }) => {
+      await offer(question("question-1"));
+      await asked(1);
+      await minutes(31);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerQuestion("question-1");
+      expect(connection.answerUserInput).toHaveBeenCalledOnce();
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await offer(providerEvent({ kind: "completed" }));
+      await vi.waitFor(async () => expect(await state()).toBe("completed"));
+    });
+  });
+
+  it("waits until the last of several requests is answered, then stops a silent turn", async () => {
+    await withTurn(
+      async ({ connection, offer, asked, answerApproval, answerQuestion, events, state }) => {
+        await offer(approval("ask-1"));
+        await offer(question("question-1"));
+        const [approvalId] = await asked(2);
+        await answerApproval(approvalId, "denied");
+        await minutes(45);
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        await answerQuestion("question-1");
+        await minutes(29);
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        await minutes(2);
+        expect(connection.interrupt).toHaveBeenCalled();
+        await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+        expect(JSON.stringify(await events())).toContain("silent for too long");
+      },
+    );
+  });
+
+  it("still stops a silent turn that asked nothing", async () => {
+    await withTurn(async ({ connection, state }) => {
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await minutes(2);
+      expect(connection.interrupt).toHaveBeenCalled();
+      await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+    });
+  });
+
+  it("waits again when the agent could not take the answer", async () => {
+    await withTurn(async ({ connection, offer, asked, answerApproval }) => {
+      vi.mocked(connection.answerApproval).mockReturnValueOnce(
+        Effect.fail({ category: "unsupported" as const, message: "Only Always allow." }),
+      );
+      await offer(approval("ask-1"));
+      const [approvalId] = await asked(1);
+      await answerApproval(approvalId);
+      await minutes(45);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerApproval(approvalId, "denied");
+      await minutes(31);
+      expect(connection.interrupt).toHaveBeenCalled();
+    });
+  });
+
+  it.each(["approval", "question"] as const)(
+    "stops a silent turn whose %s answer never reached the agent",
+    async (ask) => {
+      await withTurn(async ({ connection, offer, asked, answerApproval, answerQuestion }) => {
+        const gone = Effect.die(new Error("The session closed."));
+        vi.mocked(connection.answerApproval).mockReturnValueOnce(gone);
+        vi.mocked(connection.answerUserInput).mockReturnValueOnce(gone);
+        await offer(ask === "approval" ? approval("ask-1") : question("ask-1"));
+        const [approvalId] = await asked(1);
+        await (ask === "approval" ? answerApproval(approvalId) : answerQuestion("ask-1"));
+        await minutes(31);
+        expect(connection.interrupt).toHaveBeenCalled();
+      });
+    },
+  );
+
+  it("stops a silent turn whose agent settled the asking call by itself", async () => {
+    await withTurn(async ({ connection, offer, asked }) => {
+      await offer(approval("ask-1", { toolCallId: "call-1" }));
+      await asked(1);
+      // A rule the runtime remembered covers the call: it runs without an answer.
+      await offer(providerEvent({ kind: "tool-success", toolCallId: "call-1", summary: "done" }));
+      await minutes(31);
+      expect(connection.interrupt).toHaveBeenCalled();
+    });
+  });
+
+  it("leaves nothing running when a turn is stopped while it waits", async () => {
+    await withTurn(async ({ connection, offer, asked, cancel, state }) => {
+      await offer(approval("ask-1"));
+      await offer(question("question-1"));
+      await asked(2);
+      await cancel();
+      await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalled());
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+    });
+  });
+});
