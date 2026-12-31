@@ -41,6 +41,7 @@ import {
 } from "../surface/SurfaceHeader";
 import { IssueArticle } from "../tracker/IssueArticle";
 import { WorkList, WorkListRow, type WorkListState } from "../surface/WorkList";
+import { pageGround } from "../theme/pageGround";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -382,7 +383,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
             {...(page === undefined ? {} : { detail: issueCountCopy(page.rows.length) })}
           />
         </SurfaceHead>
-        <div className="pr-page__frame">
+        <div className="pr-page__frame" ref={pageGround}>
           <div className="pr-page__list oct-under-bar">
             <SurfaceTools label="Issue controls">
               <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">

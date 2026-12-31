@@ -78,10 +78,11 @@ One picture lies under the whole window, the sidebar and the tools too. A landsc
 
 **The sheet.** What is read stands on a sheet: the page's colour, thin, over the same picture out of focus, its **frost** (`theme/frost.ts`, `styles/ground.css`). The frost holds the picture's colours and light and none of its shapes or dots, so words never stand on a pattern. The window places the frost and not the sheet, so two sheets that meet show no seam and need no line between them.
 
-- **A page**, Settings and Home with work on it take the sheet from edge to edge.
+In dark a sunset out of focus lay behind the words as a brown stain. So the frost spreads wider there, and warm light gives up most of its colour for the page's own. Cool light keeps its colour, and in light mode nothing is changed.
+
+- **A page**, Home and Settings included, takes the sheet as far as it is written on: along its header, down its column to its last words, and under a line at its foot or a list in its margin. Around that the picture comes in as softly as it does beside a thread (`theme/pageGround.ts`). A page longer than the window takes the sheet to the foot, and a whole column beside it stands on the same sheet.
 - **A thread** takes it down its text column and along its header. It lets go of the picture softly on both sides, and beside it the picture is sharp. The soft side runs on under a tools pane that is open to the picture, so nothing cuts it off there.
 - **A start screen** is open to the picture. Only the question and the header stand on the sheet: the message box and what is joined to it have glass of their own.
-- **A quiet Home** is open from its last words down ([Start screen](start-screen.md#home)).
 - **The sidebar and the tools** stand on a sheet of the sidebar's tone, under the rail, the list, the tools beside a thread, the bottom panel and Navigator's pane. With no tool open the tools' pane is a start screen: open to the picture, with the sheet under its bar and its list alone. In a window so narrow that a tool or Environment takes the thread's whole width, it stands on the page's sheet: there it is the page.
 
 **How thick the sheet is.** As thin as the picture and the theme allow, from 68% to 95% of the page's colour (`readingVeil.ts`). The frost may move the page by 20 greys in dark and 13 in light where it is strongest, and never past where the quietest ink of the theme reads at 4.5:1. That holds for every preset over every landscape and any photo (`readingVeil.test.ts`), so no ink is changed over a ground. A ground drawn fainter gets a thicker sheet, since its frost is made of the whole picture. Until a picture is read the sheet is 82%.

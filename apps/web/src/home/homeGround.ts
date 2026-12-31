@@ -6,9 +6,9 @@ import "./home-ground.css";
  * written on it: one shape from the stage's top edge down past the last section,
  * and one around the sentence an empty Home says in its middle
  * (docs/design/application-ground.md). A landscape stands under the last words
- * instead, and a ground behind the whole window is open from there on down. The
- * stylesheets draw them all; only the page knows where its words end, so the
- * ground is told here.
+ * instead. The stylesheets draw them all; only the page knows where its words
+ * end, so the ground is told here. One behind the whole window is open around
+ * the words of any page (theme/pageGround.ts), and only moves behind this one.
  *
  * Returns what takes the mark off again.
  */
@@ -17,7 +17,6 @@ export function watchHomeGround(columns: HTMLElement): () => void {
   const frame = columns.closest<HTMLElement>(".shell-frame");
   if (page === null || frame === null) return () => undefined;
   const picture = () => page.parentElement?.querySelector<HTMLElement>(":scope > .scenery--home");
-  const stage = frame.querySelector<HTMLElement>(":scope > .workspace-layer");
   const shut = openStage();
   let marked: HTMLElement | null = null;
   let sizes: ResizeObserver | undefined;
@@ -40,11 +39,9 @@ export function watchHomeGround(columns: HTMLElement): () => void {
       landscape.style.setProperty("--oct-home-end", down);
       landscape.hidden = false;
     }
-    if (stage !== null) {
-      stage.style.setProperty("--oct-home-end", down);
-      stage.dataset["groundOpen"] = "true";
-    }
-    const ground = frame.querySelector<HTMLElement>(":scope > .app-backdrop");
+    const ground = frame.querySelector<HTMLElement>(
+      ':scope > .app-backdrop:not([data-placement="shell"])',
+    );
     if (ground !== marked) unmark();
     if (ground === null) return;
     if (marked === null) {
@@ -98,8 +95,6 @@ export function watchHomeGround(columns: HTMLElement): () => void {
     scroller?.removeEventListener("scroll", measure);
     picture()?.setAttribute("hidden", "");
     shut();
-    stage?.style.removeProperty("--oct-home-end");
-    delete stage?.dataset["groundOpen"];
     unmark();
     sizes?.disconnect();
   };

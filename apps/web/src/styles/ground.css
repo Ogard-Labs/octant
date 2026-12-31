@@ -240,20 +240,130 @@
   mask-composite: add;
 }
 
-/* A Home with nothing waiting, working or finished is open from its last words
-   down (home/homeGround.ts says where they end, to the stage and to the ground). */
-.shell--app-backdrop.shell-frame
-  > :is(.workspace-layer[data-ground-open="true"], .app-backdrop[data-over])::before {
-  mask-image: linear-gradient(
-    to bottom,
-    currentColor var(--oct-home-end),
-    var(--oct-sheet-97) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.1),
-    var(--oct-sheet-84) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.25),
-    var(--oct-sheet-50) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.5),
-    var(--oct-sheet-16) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.75),
-    var(--oct-sheet-3) calc(var(--oct-home-end) + var(--oct-sheet-soft) * 0.9),
-    transparent calc(var(--oct-home-end) + var(--oct-sheet-soft))
-  );
+/* A page's sheet is as large as what is written on it, and lets go of the
+   picture around that as softly as a conversation's (theme/pageGround.ts says
+   where the words are). The header keeps its own across the page, and so do a
+   line at the page's foot and a list in its margin. */
+@property --oct-words-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --oct-words-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --oct-words-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --oct-words-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --oct-words-foot {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The middle of what stands in the margin, and half its size: far off where
+   nothing does. */
+@property --oct-words-aside-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -1000px;
+}
+@property --oct-words-aside-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -1000px;
+}
+@property --oct-words-aside-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --oct-words-aside-h {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.shell--app-backdrop.shell-frame[data-octant-stage="page"]
+  > :is(.workspace-layer, .app-backdrop)[data-ground-open]::before,
+.shell--app-backdrop.shell-frame .workspace-pane[data-ground-open]::before {
+  --oct-words-left: inherit;
+  --oct-words-right: inherit;
+  --oct-words-top: inherit;
+  --oct-words-end: inherit;
+  --oct-words-foot: inherit;
+  --oct-words-aside-x: inherit;
+  --oct-words-aside-y: inherit;
+  --oct-words-aside-w: inherit;
+  --oct-words-aside-h: inherit;
+  --oct-words-rise: var(--oct-sheet-rise);
+  --oct-words-over: calc(var(--oct-words-top) + var(--oct-words-rise));
+  --oct-words-under: calc(var(--oct-words-end) + var(--oct-words-rise));
+
+  mask-image:
+    var(--oct-sheet-header),
+    linear-gradient(
+      to top,
+      currentColor var(--oct-words-foot),
+      transparent calc(var(--oct-words-foot) * 2.4)
+    ),
+    radial-gradient(
+      ellipse calc(var(--oct-words-aside-w) * 1.42 + 64px)
+        calc(var(--oct-words-aside-h) * 1.42 + 64px) at var(--oct-words-aside-x)
+        calc(var(--oct-words-aside-y) + var(--oct-words-rise)),
+      currentColor 70%,
+      var(--oct-sheet-84) 80%,
+      var(--oct-sheet-50) 88%,
+      var(--oct-sheet-16) 95%,
+      transparent
+    ),
+    linear-gradient(
+      to right,
+      transparent calc(var(--oct-words-left) - var(--oct-sheet-soft)),
+      var(--oct-sheet-3) calc(var(--oct-words-left) - var(--oct-sheet-soft) * 0.9),
+      var(--oct-sheet-16) calc(var(--oct-words-left) - var(--oct-sheet-soft) * 0.75),
+      var(--oct-sheet-50) calc(var(--oct-words-left) - var(--oct-sheet-soft) * 0.5),
+      var(--oct-sheet-84) calc(var(--oct-words-left) - var(--oct-sheet-soft) * 0.25),
+      var(--oct-sheet-97) calc(var(--oct-words-left) - var(--oct-sheet-soft) * 0.1),
+      currentColor var(--oct-words-left) var(--oct-words-right),
+      var(--oct-sheet-97) calc(var(--oct-words-right) + var(--oct-sheet-soft) * 0.1),
+      var(--oct-sheet-84) calc(var(--oct-words-right) + var(--oct-sheet-soft) * 0.25),
+      var(--oct-sheet-50) calc(var(--oct-words-right) + var(--oct-sheet-soft) * 0.5),
+      var(--oct-sheet-16) calc(var(--oct-words-right) + var(--oct-sheet-soft) * 0.75),
+      var(--oct-sheet-3) calc(var(--oct-words-right) + var(--oct-sheet-soft) * 0.9),
+      transparent calc(var(--oct-words-right) + var(--oct-sheet-soft))
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(var(--oct-words-over) - var(--oct-sheet-soft)),
+      var(--oct-sheet-3) calc(var(--oct-words-over) - var(--oct-sheet-soft) * 0.9),
+      var(--oct-sheet-16) calc(var(--oct-words-over) - var(--oct-sheet-soft) * 0.75),
+      var(--oct-sheet-50) calc(var(--oct-words-over) - var(--oct-sheet-soft) * 0.5),
+      var(--oct-sheet-84) calc(var(--oct-words-over) - var(--oct-sheet-soft) * 0.25),
+      var(--oct-sheet-97) calc(var(--oct-words-over) - var(--oct-sheet-soft) * 0.1),
+      currentColor var(--oct-words-over) var(--oct-words-under),
+      var(--oct-sheet-97) calc(var(--oct-words-under) + var(--oct-sheet-soft) * 0.1),
+      var(--oct-sheet-84) calc(var(--oct-words-under) + var(--oct-sheet-soft) * 0.25),
+      var(--oct-sheet-50) calc(var(--oct-words-under) + var(--oct-sheet-soft) * 0.5),
+      var(--oct-sheet-16) calc(var(--oct-words-under) + var(--oct-sheet-soft) * 0.75),
+      var(--oct-sheet-3) calc(var(--oct-words-under) + var(--oct-sheet-soft) * 0.9),
+      transparent calc(var(--oct-words-under) + var(--oct-sheet-soft))
+    );
+  mask-composite: add, add, add, intersect;
+}
+
+/* The ground's own box begins at the window's top and has no step to rise over. */
+.shell--app-backdrop.shell-frame[data-octant-stage="page"]
+  > .app-backdrop[data-ground-open]::before {
+  --oct-words-rise: 0px;
 }
 
 /* Everything that would paint the page's own colour over a sheet is clear. */
@@ -348,15 +458,21 @@
 
 /* ── Less of it ────────────────────────────────────────────────────── */
 
-/* Where less transparency or more contrast was asked for, what is read stands
-   on the page itself from edge to edge (shell.css has the sheets' keep whole),
-   and only what is open to the picture shows it. */
-html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--app-backdrop.shell-frame {
+/* Where less transparency was asked for, what is read stands on the page itself
+   from edge to edge (shell.css has the sheets' keep whole), and only what is
+   open to the picture shows it. More contrast leaves no picture at all. */
+html[data-octant-reduced-transparency="true"] .shell--app-backdrop.shell-frame {
   --oct-sheet-column: linear-gradient(currentColor, currentColor);
 }
 
-html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+html[data-octant-reduced-transparency="true"]
+  .shell--app-backdrop.shell-frame
+  [data-ground-open]:is(.workspace-layer, .workspace-pane, .app-backdrop)::before {
+  --oct-words-left: 0px;
+  --oct-words-right: 100vw;
+}
+
+html[data-octant-reduced-transparency="true"]
   .shell--sidebar-rail:not(
     [data-octant-stage="page"],
     :has(main.workspace[data-octant-start-only]:not([hidden]))
@@ -368,6 +484,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 @media (prefers-reduced-transparency: reduce) {
   .shell--app-backdrop.shell-frame {
     --oct-sheet-column: linear-gradient(currentColor, currentColor);
+  }
+
+  .shell--app-backdrop.shell-frame.shell-frame.shell-frame
+    [data-ground-open]:is(.workspace-layer, .workspace-pane, .app-backdrop)::before {
+    --oct-words-left: 0px;
+    --oct-words-right: 100vw;
   }
 
   .shell--sidebar-rail:not(

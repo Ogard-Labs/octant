@@ -268,7 +268,8 @@ export function fillWithLandscape(
     canvas.style.height = `${String(height)}px`;
     canvas.style.setProperty("--oct-scenery-strength", String(landscape.strength));
     sizeDots(canvas, dot);
-    over.onFrost?.(frosted(printed(print), dot.size));
+    const mode = over.dark ? "dark" : "light";
+    over.onFrost?.(frosted(printed(print), dot.size, { mode, page: over.page }));
     canvas.dataset["ready"] = "true";
     shown = print;
     move(moves);

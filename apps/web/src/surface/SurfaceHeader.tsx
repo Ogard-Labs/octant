@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useMemo, useState, type ReactNode, type 
 import { createPortal } from "react-dom";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
+import { pageGround } from "../theme/pageGround";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { ArrowLeft, RefreshCw } from "../ui/icons";
@@ -61,7 +62,9 @@ export function Surface(props: SurfaceProps) {
         <SurfaceToolsFrame>
           <SurfaceHead>{props.header}</SurfaceHead>
           <div className="surface__body" ref={props.bodyRef}>
-            <div className="surface__inner">{props.children}</div>
+            <div className="surface__inner" ref={pageGround}>
+              {props.children}
+            </div>
           </div>
         </SurfaceToolsFrame>
       )}

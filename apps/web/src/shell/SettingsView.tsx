@@ -307,6 +307,8 @@ import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGr
 import { TerminalSettings } from "../checkout/TerminalSettings";
 import "../styles/settings.css";
 import "../styles/settings-specialty.css";
+import { pageGround } from "../theme/pageGround";
+import { useAskedContrast, useIncreasedContrast } from "../theme/ThemeSettingsProvider";
 import "../styles/extensions-settings.css";
 import "../styles/extension-library.css";
 import "../settings/system-settings.css";
@@ -1125,7 +1127,7 @@ export function SettingsView(props: SettingsViewProps) {
                 scrollRoot={contentRef}
               />
             )}
-            <div className="settings-view__content-inner">
+            <div className="settings-view__content-inner" ref={pageGround}>
               {hasQuery ? null : (
                 <SettingsLinkNotShown
                   inBrowser={props.hostBridge === undefined}
@@ -3304,6 +3306,7 @@ function settingAvailability(
 function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
   const isAvailable = settingAvailability("appearance", capabilities);
   const theme = props.themeController;
+  const increasedContrast = useIncreasedContrast();
   const themeDraft = theme?.draft ?? theme?.settings;
   const glass = {
     settings: props.settings,
@@ -3335,7 +3338,7 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
       <AppBackgroundSettings
         background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
         focused={focusedSetting === settingId("app-background")}
-        increasedContrast={theme.draft.increasedContrast === true}
+        increasedContrast={increasedContrast || theme.draft.increasedContrast === true}
         library={props.backgroundImageLibrary}
         mono={theme.draft.style === "mono"}
         onChange={(appBackground) => {
@@ -3505,7 +3508,7 @@ function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSec
  * the choices people make about it once.
  */
 function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
-  const theme = props.themeController?.draft ?? props.themeController?.settings;
+  const theme = useAskedContrast(props.themeController?.draft ?? props.themeController?.settings);
   const resolvedBackground = theme === undefined ? undefined : resolveAppBackground(theme);
   const sidebarDecorationSuspended =
     resolvedBackground !== undefined &&

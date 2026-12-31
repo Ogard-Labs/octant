@@ -192,7 +192,7 @@ export const FROST_PHOTO_WIDTH = 480;
  */
 export function frostPhoto(
   photo: Pick<DecodedPhoto, "source" | "size">,
-  on: { readonly strength: number; readonly page: string },
+  on: { readonly strength: number; readonly page: string; readonly mode: "dark" | "light" },
   onFrost: (frost: Frosted | undefined) => void,
 ): () => void {
   const make = () => {
@@ -210,7 +210,7 @@ export function frostPhoto(
     const [width, height] = [photo.size.width * scale, photo.size.height * scale];
     context.drawImage(photo.source, (columns - width) / 2, (rows - height) / 2, width, height);
     const { data } = context.getImageData(0, 0, columns, rows);
-    onFrost(frosted({ columns, rows, rgba: data }, FROST_DOT));
+    onFrost(frosted({ columns, rows, rgba: data }, FROST_DOT, on));
   };
   make();
   let waiting: ReturnType<typeof setTimeout> | undefined;

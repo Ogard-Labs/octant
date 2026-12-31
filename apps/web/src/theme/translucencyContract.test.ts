@@ -730,9 +730,8 @@ describe("the ground behind the whole window", () => {
     expect(ground).toMatch(/--octant-ground-frost: [^;]* 0 0 \/ 100vw 100vh no-repeat fixed;/);
   });
 
-  it("reads a conversation from edge to edge on the page itself where transparency is reduced or contrast increased", () => {
-    const guard =
-      'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) ';
+  it("reads a conversation from edge to edge on the page itself where transparency is reduced", () => {
+    const guard = 'html[data-octant-reduced-transparency="true"] ';
     const system =
       /@media \(prefers-reduced-transparency: reduce\) \{ (.*? \}) \}/.exec(ground)?.[1] ?? "";
     // The column first, then the strip under a rail that floats alone, which

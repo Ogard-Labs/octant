@@ -116,7 +116,7 @@ describe("the veil a thread, a page and Settings are read on", () => {
           cell: 4,
           levels: 8,
         });
-        return tonesOf(frostOf(picture, 4).rgba);
+        return tonesOf(frostOf(picture, 4, { mode: dark ? "dark" : "light" }).rgba);
       };
       const drawn = { dark: tones(true), light: tones(false) };
       for (const { theme, ...read } of PAGES) {

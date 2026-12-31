@@ -124,6 +124,7 @@ import {
 import { ProjectInstructionsSettings } from "../settings/OctantInstructionsSettings";
 import { SettingsPageScope } from "../settings/primitives";
 import { SurfaceHead } from "../surface/SurfaceHeader";
+import { pageGround } from "../theme/pageGround";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
@@ -700,7 +701,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
         </>
       )}
       {tabsInBar ? null : <div className="project-overview__strip">{tabs}</div>}
-      <section className="project-overview oct-under-bar" data-project-type={props.project.type}>
+      <section
+        className="project-overview oct-under-bar"
+        data-project-type={props.project.type}
+        ref={pageGround}
+      >
         {connectionStale ? (
           <OctantAlert
             layout="row"

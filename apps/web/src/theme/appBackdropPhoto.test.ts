@@ -171,7 +171,7 @@ describe("the frost of a photo", () => {
     );
     vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,");
     const onFrost = vi.fn();
-    const stop = frostPhoto(photo, { strength: 0.4, page: "#131417" }, onFrost);
+    const stop = frostPhoto(photo, { strength: 0.4, page: "#131417", mode: "dark" }, onFrost);
     expect([context.fillStyle, context.globalAlpha]).toEqual(["#131417", 0.4]);
     expect(onFrost).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ tones: [120, 120, 120, 120] }),
@@ -189,7 +189,7 @@ describe("the frost of a photo", () => {
   it("is not made where no canvas draws it", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const onFrost = vi.fn();
-    frostPhoto(photo, { strength: 1, page: "#131417" }, onFrost)();
+    frostPhoto(photo, { strength: 1, page: "#131417", mode: "dark" }, onFrost)();
     expect(onFrost).not.toHaveBeenCalled();
   });
 });

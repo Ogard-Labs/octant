@@ -165,14 +165,15 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     void import("./appBackdropPhoto")
       .then(({ frostPhoto }) => {
         if (cancelled) return;
-        stop = frostPhoto(photo, { strength: drawnStrength, page: readingPage.page }, setFrost);
+        const { mode, page } = readingPage;
+        stop = frostPhoto(photo, { strength: drawnStrength, page, mode }, setFrost);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
       stop?.();
     };
-  }, [drawnStrength, frostsPhoto, photo, readingPage.page]);
+  }, [drawnStrength, frostsPhoto, photo, readingPage.mode, readingPage.page]);
   const seen = hasFrost ? frost : undefined;
   const veil =
     seen === undefined

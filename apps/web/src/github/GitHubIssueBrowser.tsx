@@ -40,6 +40,7 @@ import {
   readStoredValue,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
+import { pageGround } from "../theme/pageGround";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { IssueListNotice } from "../tracker/IssueListNotice";
@@ -955,7 +956,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             {...(countCopy === undefined ? {} : { detail: countCopy })}
           />
         </SurfaceHead>
-        <div className="pr-page__frame">
+        <div className="pr-page__frame" ref={pageGround}>
           <div className="pr-page__list oct-under-bar" ref={listPane}>
             {browsing ? (
               <>

@@ -88,6 +88,7 @@ import {
 import { DiffStat } from "../ui/DiffStat";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
+import { pageGround } from "../theme/pageGround";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   PullRequestContextMenu,
@@ -1457,7 +1458,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             title="Pull requests"
           />
         </SurfaceHead>
-        <div className="pr-page__frame">
+        <div className="pr-page__frame" ref={pageGround}>
           <div className="pr-page__list oct-under-bar">{body}</div>
           {withDetail && selectedRow !== undefined ? (
             <div className="pr-page__detail">{props.renderDetail?.(selectedRow)}</div>
