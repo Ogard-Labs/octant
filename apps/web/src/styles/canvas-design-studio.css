@@ -47,8 +47,8 @@
 }
 
 /* The bar is the shared Canvas bar on the page's tone. Where it is narrow
-   Agent keeps its glyph and the zoom its reading and Fit, so a side panel's
-   studio keeps one row. The wheel, + and - still zoom there; a touch screen has
+   Agent keeps its glyph and the zoom its reading and Fit, so the bar keeps one
+   row. The wheel, + and - still zoom there; a touch screen has
    neither, so it keeps the zoom's buttons. */
 .design-studio__topbar {
   container: design-studio-bar / inline-size;
@@ -63,6 +63,23 @@
     .design-studio__topbar .canvas-board__zoom-group > .shell-icon-button {
       display: none;
     }
+  }
+}
+
+/* In a side panel the bar is two rows: what is open and how it is seen, then
+   what acts on it. The zoom's reading made a third for a number, so there it is
+   only spoken. */
+@container design-studio-bar (max-width: 440px) {
+  .design-studio__topbar .canvas-bar__middle {
+    margin-inline: 0;
+  }
+
+  .design-studio__topbar .canvas-board__zoom {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -193,6 +210,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   bottom: 0;
   z-index: 8;
   width: min(268px, 84%);
+  /* The tool bar floats over the panel's foot, so its last line can scroll clear. */
+  padding-block-end: calc(4 * var(--oct-space-4));
   box-shadow: var(--oct-shadow-float);
 }
 
@@ -826,30 +845,23 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: var(--oct-space-1);
 }
 
-/* Every frame size drawn to the same measure, three to a row. */
+/* Every frame size as a row: its shape, drawn to one measure, and its name. */
 .design-studio__preset-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--oct-space-1);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .design-studio__preset {
-  display: grid;
-  justify-items: center;
-  gap: var(--oct-space-1);
-  height: auto;
-  /* A name on one line keeps to its drawing beside a name on two. */
-  align-content: start;
-  padding: var(--oct-space-2) var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  white-space: normal;
+  justify-content: flex-start;
+  min-width: 0;
 }
 
 .design-studio__preset-art {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 16px;
+  height: 16px;
 }
 
 .design-studio__preset-outline {
@@ -1070,10 +1082,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   line-height: 1.45;
 }
 
-.design-studio__asset-grid {
+/* What can be placed, one name a line. */
+.design-studio__rows {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-1);
 }
 
 .design-studio__component-make {
@@ -1092,6 +1103,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__link-row {
   width: 100%;
   justify-content: flex-start;
+}
+
+.design-studio__link-row--code {
   font-family: var(--oct-font-mono);
 }
 
@@ -1128,9 +1142,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   min-width: 0;
 }
 
+.design-studio-agent-dialog__add {
+  justify-self: start;
+}
+
 .design-studio-agent-dialog__problem {
   margin: 0;
-  min-height: 1lh;
   font-size: var(--oct-text-xs);
   color: var(--oct-danger-fg);
 }

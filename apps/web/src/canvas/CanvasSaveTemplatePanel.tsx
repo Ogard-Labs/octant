@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import "../styles/canvas-forms.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasDefinition, CanvasId } from "@octant/contracts/canvas";
@@ -78,7 +79,7 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
   return (
     <form
       aria-label="Save as template"
-      className="canvas-revise-form"
+      className="artifact-panel"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -91,20 +92,21 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
         title="Save as template"
         titleId={CANVAS_SAVE_TEMPLATE_TITLE_ID}
       />
-      <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
-        Template name
-      </label>
-      <OctantInput
-        disabled={saving.kind === "saving" || saving.kind === "saved"}
-        id={`${fieldId}-title`}
-        maxLength={256}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder={props.definition.title}
-        value={title}
-      />
+      <div className="artifact-fields">
+        <ArtifactField htmlFor={`${fieldId}-title`} label="Name">
+          <OctantInput
+            disabled={saving.kind === "saving" || saving.kind === "saved"}
+            id={`${fieldId}-title`}
+            maxLength={256}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={props.definition.title}
+            value={title}
+          />
+        </ArtifactField>
+      </div>
       {omitted.length === 0 ? null : (
         <>
-          <p className="canvas-start-from__note">
+          <p className="artifact-panel__note">
             {saving.kind === "saved" ? "Left out" : "Left out, since it belongs to this artifact"}:
           </p>
           <ul aria-label="Left out of the template" className="canvas-template-omitted">
@@ -117,15 +119,15 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
         </>
       )}
       {saving.kind === "saved" ? (
-        <p className="canvas-design-system-panel__status" role="status">
+        <p className="artifact-panel__status" role="status">
           Saved. Start an artifact from it under Your templates.
         </p>
       ) : saving.kind === "refused" ? (
-        <p className="canvas-design-system-panel__status" role="status">
+        <p className="artifact-panel__status" role="status">
           {saving.message}
         </p>
       ) : null}
-      <OctantDialogFooter className="canvas-create__actions">
+      <OctantDialogFooter>
         {saving.kind === "saved" ? (
           <OctantButton onClick={props.onClose} type="button">
             Done

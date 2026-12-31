@@ -287,34 +287,3 @@
   border-color: var(--octant-border-strong);
   background: var(--oct-fill-1);
 }
-
-/* Inline section inside the artifact Share dialog. */
-.canvas-share-person-entry {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  padding-bottom: var(--oct-space-3);
-  margin-bottom: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.canvas-share-person-entry__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.canvas-share-person-entry__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-}
-
-.canvas-share-person-entry__detail {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-}

@@ -1013,6 +1013,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           )}
         </p>
       )}
+      {message === undefined ? null : (
+        <OctantAlert className="canvas-comments__note" tone="warning">
+          {message}
+        </OctantAlert>
+      )}
       {choices.length === 0 || (focusLeftCanvas && draftChoice === undefined) ? null : (
         <form
           className="canvas-comments__compose"
@@ -1124,15 +1129,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
             className="canvas-comments__submit"
             disabled={working || body.trim() === "" || newAnchor === undefined}
             type="submit"
+            variant="secondary"
           >
             Comment
           </OctantButton>
         </form>
-      )}
-      {message === undefined ? null : (
-        <OctantAlert className="canvas-comments__note" tone="warning">
-          {message}
-        </OctantAlert>
       )}
       <OctantDialogPresence>
         {deletingThread !== undefined ? (

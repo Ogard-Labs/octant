@@ -68,6 +68,12 @@ export function CloudDocumentsView(props: {
         ) : (
           <section className="dock-document-tool cloud-document" aria-label="Cloud documents">
             <PaneBar title="Cloud documents">
+              {creations.available.length > 0 && !display.enabled && (
+                <OctantButton variant="secondary" onClick={() => setCreating(true)}>
+                  <Plus size={16} aria-hidden="true" />
+                  New document…
+                </OctantButton>
+              )}
               {localKey !== undefined && (
                 <OctantButton variant="ghost" onClick={() => setShowCloud(undefined)}>
                   Local document
@@ -111,14 +117,6 @@ export function CloudDocumentsView(props: {
                   </li>
                 ))}
               </ul>
-              {creations.available.length > 0 && !display.enabled && (
-                <div>
-                  <OctantButton variant="secondary" onClick={() => setCreating(true)}>
-                    <Plus size={16} aria-hidden="true" />
-                    New document…
-                  </OctantButton>
-                </div>
-              )}
             </div>
           </section>
         )}

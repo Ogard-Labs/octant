@@ -1979,11 +1979,13 @@ a.made-row:hover {
   font-size: var(--oct-text-detail);
 }
 
+/* The frame an artifact in a thread wears. */
 .published-snapshot__markdown {
   min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
+  border: 1px solid var(--octant-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card);
 }
 
 /* The one-time offer under a thread's first Canvas, and the account card's

@@ -829,7 +829,7 @@ describe("CanvasWorkspaceTab", () => {
       if (selection === "pinned with refreshed offers") {
         expect(review).toBeDisabled();
         expect(screen.getByText(/Choose Save a copy to save the version on screen/)).toBeVisible();
-        const form = review.closest("form");
+        const form = (review as HTMLButtonElement).form;
         if (form === null) throw new Error("Expected an export form");
         fireEvent.submit(form);
         expect(client.prepareExport).not.toHaveBeenCalled();
@@ -1989,7 +1989,7 @@ describe("CanvasWorkspaceTab", () => {
         await user.click(again);
       }
       expect(
-        await screen.findByText("Folder unavailable.", { selector: "li > span" }),
+        await screen.findByText("Folder unavailable.", { selector: ".artifact-line__detail" }),
       ).toBeVisible();
       expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent(folder.label);
       expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
@@ -2182,13 +2182,13 @@ describe("CanvasWorkspaceTab", () => {
     // The same holds inside the tab: the drawer's anchor picker and the
     // version history name blocks and versions by those titles.
     for (const grid of [
-      ".canvas-comments",
       ".canvas-comments__thread",
       ".canvas-comments__compose",
       ".canvas-workspace-tab__versions",
     ]) {
       expect(cssDeclarations(grid)["grid-template-columns"], grid).toBe("minmax(0, 1fr)");
     }
+    expect(cssDeclarations(".canvas-comments")["min-width"]).toBe("0");
     expect(cssDeclarations(".canvas-version-history__item")).toMatchObject({
       "white-space": "normal",
       "overflow-wrap": "anywhere",
@@ -2575,7 +2575,7 @@ describe("CanvasWorkspaceTab templates", () => {
     );
     await openCanvasTool("Save as template…");
     const dialog = await screen.findByRole("dialog", { name: "Save as template" });
-    const name = within(dialog).getByRole("textbox", { name: "Template name" });
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
     expect(name).toHaveValue("Signed Q3 report");
     await userEvent.clear(name);
     await userEvent.type(name, "Quarterly report");

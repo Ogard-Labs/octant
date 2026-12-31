@@ -459,7 +459,7 @@ show inline that holds a plan, a mockup, or a device-size design is a preview
 that opens in the sidebar, and any other is a row that opens it ([Canvas:
 Presentation](canvas.md#presentation-and-schema-versions)). The person may
 expand any artifact in place, including one shown as a row, with **Expand in
-thread** or **Show the whole artifact**. Expanded, the frame grows with its
+thread** in the menu on its line or **Show the whole artifact**. Expanded, the frame grows with its
 content up to about the thread viewport. The thread keeps the wheel until the
 person focuses the region inside the frame (a click or Tab); then the wheel
 scrolls only the artifact, and Escape hands it back. A board pans by drag and
@@ -472,7 +472,8 @@ expanded row to its row. In Work and Code **Open in sidebar** opens the same
 artifact in the dock tool, and a row opens it there too. Chat has no artifact
 dock tool, so there **Open artifact** and a row open it as a content tab beside
 the thread. Editing, comments, and sharing stay there. **Restore before this
-turn** is in the frame's menu.
+turn** and **Show as card** are in that menu too. A person who expanded or
+folded an artifact finds the way back as a button on its line.
 
 A design that runs script is a prototype. Wherever it is drawn, a note says what
 it can still send out: on desktop that it runs with no network connection, and

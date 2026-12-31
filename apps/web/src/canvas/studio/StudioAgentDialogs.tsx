@@ -5,10 +5,11 @@ import type { PickerGroup } from "@octant/domain";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
-import { OctantField, OctantFieldGroup, OctantFieldLabel } from "../../ui/base/OctantField";
+import { OctantFieldGroup } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { ArtifactField } from "../ArtifactParts";
 import type {
   DesignStudioAgentOutcome,
   DesignStudioExploreBrief,
@@ -224,6 +225,7 @@ export function StudioExploreDialog({
           ))}
           <OctantButton
             disabled={drafts.length >= STUDIO_EXPLORE_MAX_DIRECTIONS}
+            className="design-studio-agent-dialog__add"
             onClick={() => setDrafts((current) => [...current, starterDraft(current.length)])}
             type="button"
             variant="secondary"
@@ -316,43 +318,43 @@ export function StudioStartFromDialog({
           title="Start from a picture"
           titleId={titleId}
         />
-        <OctantFieldGroup className="design-studio-agent-dialog__fields">
-          <OctantField>
-            <OctantFieldLabel htmlFor={`${pathId}-kind`}>Picture</OctantFieldLabel>
-            <OctantSelectField
-              id={`${pathId}-kind`}
-              onValueChange={(value) =>
-                setKind(value === "browser-capture" ? "browser-capture" : "project-file")
-              }
-              options={[
-                { id: "project-file", label: "A picture in the Project" },
-                { id: "browser-capture", label: "A screenshot from this thread's Browser" },
-              ]}
-              value={kind}
-            />
-          </OctantField>
-          <OctantField>
-            <OctantFieldLabel htmlFor={pathId}>
-              {kind === "project-file" ? "Path in the Project" : "Capture id"}
-            </OctantFieldLabel>
-            <OctantInput
-              id={pathId}
-              onChange={(event) => setReference(event.target.value)}
-              placeholder={kind === "project-file" ? "screens/home.png" : "capture id"}
-              value={reference}
-            />
-          </OctantField>
-          <OctantField>
-            <OctantFieldLabel htmlFor={noteId}>Note (optional)</OctantFieldLabel>
-            <OctantTextarea
-              id={noteId}
-              maxLength={BRIEF_MAX_CHARS}
-              onChange={(event) => setNote(event.target.value)}
-              rows={2}
-              value={note}
-            />
-          </OctantField>
-        </OctantFieldGroup>
+        <div className="artifact-panel">
+          <div className="artifact-fields">
+            <ArtifactField htmlFor={`${pathId}-kind`} label="Picture">
+              <OctantSelectField
+                id={`${pathId}-kind`}
+                onValueChange={(value) =>
+                  setKind(value === "browser-capture" ? "browser-capture" : "project-file")
+                }
+                options={[
+                  { id: "project-file", label: "A picture in the Project" },
+                  { id: "browser-capture", label: "A screenshot from this thread's Browser" },
+                ]}
+                value={kind}
+              />
+            </ArtifactField>
+            <ArtifactField
+              htmlFor={pathId}
+              label={kind === "project-file" ? "Path in the Project" : "Capture id"}
+            >
+              <OctantInput
+                id={pathId}
+                onChange={(event) => setReference(event.target.value)}
+                placeholder={kind === "project-file" ? "screens/home.png" : "capture id"}
+                value={reference}
+              />
+            </ArtifactField>
+            <ArtifactField htmlFor={noteId} label="Note (optional)">
+              <OctantTextarea
+                id={noteId}
+                maxLength={BRIEF_MAX_CHARS}
+                onChange={(event) => setNote(event.target.value)}
+                rows={2}
+                value={note}
+              />
+            </ArtifactField>
+          </div>
+        </div>
         <p aria-live="polite" className="design-studio-agent-dialog__problem">
           {problem}
         </p>

@@ -1024,13 +1024,13 @@ function NativeSelection(props: {
     <>
       <form
         noValidate
-        className="flex min-w-0 items-center gap-2"
+        className="flex min-w-0 flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (!disabled && anchor.trim()) props.onSelect(anchor.trim());
         }}
       >
-        <OctantField className="cloud-document-address min-w-0 flex-1">
+        <OctantField className="cloud-document-address min-w-0">
           <OctantFieldLabel htmlFor={id + "-anchor"}>{selectionLabels[edit.kind]}</OctantFieldLabel>
           <OctantInput
             id={id + "-anchor"}

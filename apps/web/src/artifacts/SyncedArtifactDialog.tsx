@@ -1,3 +1,4 @@
+import { ArtifactPreview } from "./ArtifactPreview";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ArtifactSyncedDetail,
@@ -10,6 +11,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { artifactEditedAgo } from "@octant/domain";
 import { THREAD_SCOPE_LABEL } from "@octant/domain/thread-scope-labels";
 import { useState } from "react";
+import { ArtifactField, ArtifactLine } from "../canvas/ArtifactParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -68,98 +70,136 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
       {detail === undefined ? (
         <>
           <OctantDialogHeader title="Synced artifact" titleId="synced-artifact-title" />
-          <p className="oct-row-detail" id="synced-artifact-detail" role="status">
+          <p className="artifact-panel__note" id="synced-artifact-detail" role="status">
             {props.message ?? "Reading where its versions came from…"}
           </p>
         </>
       ) : (
         <>
           <OctantDialogHeader title={detail.title} titleId="synced-artifact-title" />
-          <p className="oct-row-detail synced-artifact__detail" id="synced-artifact-detail">
-            {detail.projectName} ·{" "}
-            {detail.openHere ? "Open in a thread here" : "Not open on this computer"}
-          </p>
-          {props.message === undefined ? null : (
-            <p className="oct-row-detail synced-artifact__message" role="status">
-              {props.message}
+          <div className="artifact-panel synced-artifact__body">
+            <p className="artifact-panel__note" id="synced-artifact-detail">
+              {detail.projectName} ·{" "}
+              {detail.openHere ? "Open in a thread here" : "Not open on this computer"}
             </p>
-          )}
-
-          {detail.publication === undefined ? null : (
-            <PublicationChoices
-              key={detail.publication.previewToken}
-              preview={detail.publication}
-              versions={detail.versions}
-              onRestore={props.onRestore}
-              busy={props.busy}
-              {...(props.onBackfill === undefined ? {} : { onBackfill: props.onBackfill })}
-              {...(props.onBackfillControl === undefined
-                ? {}
-                : { onControl: props.onBackfillControl })}
-              {...(props.onDeleteSynced === undefined ? {} : { onDelete: props.onDeleteSynced })}
-            />
-          )}
-          {detail.status === "two-versions" ? (
-            <section aria-labelledby="synced-artifact-two" className="synced-artifact__section">
-              <h3 className="oct-section-label" id="synced-artifact-two">
-                Two versions
-              </h3>
-              <p className="oct-row-detail">
-                Two computers changed it from the same version. Keep one, or merge them into a new
-                version.
+            {props.message === undefined ? null : (
+              <p className="artifact-panel__status" role="status">
+                {props.message}
               </p>
-              <ul className="synced-artifact__choices">
-                {candidates.map((version) => (
-                  <li className="synced-artifact__choice" key={String(version.versionId)}>
-                    <span aria-hidden="true" className="synced-artifact__preview">
-                      {version.preview === undefined ? (
-                        <span className="artifact-card__preview-fallback">{version.title}</span>
-                      ) : (
-                        // The host's own drawing; the contract refuses script before it travels.
-                        <span
-                          className="artifact-card__preview-svg"
-                          dangerouslySetInnerHTML={{ __html: version.preview.markup }}
-                        />
-                      )}
-                    </span>
-                    <span className="oct-row-label">{version.title}</span>
-                    <span className="oct-meta">
-                      Written on {version.computerName}
-                      {version.thisComputer ? " (this computer)" : ""} ·{" "}
-                      {artifactEditedAgo(String(version.createdAt), props.observedAt)}
-                    </span>
+            )}
+
+            {detail.publication === undefined ? null : (
+              <PublicationChoices
+                key={detail.publication.previewToken}
+                preview={detail.publication}
+                versions={detail.versions}
+                onRestore={props.onRestore}
+                busy={props.busy}
+                {...(props.onBackfill === undefined ? {} : { onBackfill: props.onBackfill })}
+                {...(props.onBackfillControl === undefined
+                  ? {}
+                  : { onControl: props.onBackfillControl })}
+                {...(props.onDeleteSynced === undefined ? {} : { onDelete: props.onDeleteSynced })}
+              />
+            )}
+            {detail.status === "two-versions" ? (
+              <section aria-labelledby="synced-artifact-two" className="artifact-part">
+                <h3 className="artifact-part__title" id="synced-artifact-two">
+                  Two versions
+                </h3>
+                <p className="artifact-panel__note">
+                  Two computers changed it from the same version. Keep one, or merge them into a new
+                  version.
+                </p>
+                <ul className="synced-artifact__choices">
+                  {candidates.map((version) => (
+                    <li className="synced-artifact__choice" key={String(version.versionId)}>
+                      <span aria-hidden="true" className="synced-artifact__preview">
+                        <ArtifactPreview markup={version.preview?.markup} />
+                      </span>
+                      <span className="oct-row-label">{version.title}</span>
+                      <span className="oct-meta">
+                        Written on {version.computerName}
+                        {version.thisComputer ? " (this computer)" : ""} ·{" "}
+                        {artifactEditedAgo(String(version.createdAt), props.observedAt)}
+                      </span>
+                      <OctantButton
+                        aria-label={`Keep the version from ${version.computerName}`}
+                        disabled={props.busy}
+                        onClick={() => props.onKeep(version.versionId)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Keep this one
+                      </OctantButton>
+                    </li>
+                  ))}
+                </ul>
+                {detail.openHere ? (
+                  <div className="synced-artifact__row">
                     <OctantButton
-                      aria-label={`Keep the version from ${version.computerName}`}
                       disabled={props.busy}
-                      onClick={() => props.onKeep(version.versionId)}
+                      onClick={() => props.onMerge(undefined)}
                       size="sm"
                       type="button"
                       variant="secondary"
                     >
-                      Keep this one
+                      Merge
                     </OctantButton>
-                  </li>
-                ))}
-              </ul>
-              {detail.openHere ? (
+                    <span className="oct-meta">Opens a new version made from both.</span>
+                  </div>
+                ) : (
+                  <ThreadChoice
+                    action="Merge"
+                    actionDetail="Opens a new version made from both in this thread."
+                    busy={props.busy}
+                    onAct={(id) => props.onMerge(id)}
+                    onChange={setChosenThread}
+                    mode={detail.mode}
+                    {...(props.onCreate === undefined || detail.mode !== THREAD_ROUTE.text
+                      ? {}
+                      : { onCreate: props.onCreate })}
+                    onClose={props.onClose}
+                    threadId={threadId}
+                    threads={threads}
+                  />
+                )}
+              </section>
+            ) : null}
+
+            {detail.status === "deleted" ? (
+              <section aria-labelledby="synced-artifact-deleted" className="artifact-part">
+                <h3 className="artifact-part__title" id="synced-artifact-deleted">
+                  Deleted on {detail.deletedOn ?? "another computer"}
+                </h3>
+                <p className="artifact-panel__note">
+                  Restore brings back the last version as a new one on all your computers.
+                </p>
                 <div className="synced-artifact__row">
                   <OctantButton
                     disabled={props.busy}
-                    onClick={() => props.onMerge(undefined)}
+                    onClick={props.onRestore}
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
-                    Merge
+                    Restore
                   </OctantButton>
-                  <span className="oct-meta">Opens a new version made from both.</span>
                 </div>
-              ) : (
+              </section>
+            ) : null}
+
+            {detail.status === "current" && !detail.openHere ? (
+              <section aria-labelledby="synced-artifact-open" className="artifact-part">
+                <h3 className="artifact-part__title" id="synced-artifact-open">
+                  Open on this computer
+                </h3>
                 <ThreadChoice
-                  action="Merge"
-                  actionDetail="Opens a new version made from both in this thread."
+                  action="Open"
+                  actionDetail="It joins this thread as content from another computer."
                   busy={props.busy}
-                  onAct={(id) => props.onMerge(id)}
+                  onAct={props.onOpenIn}
                   onChange={setChosenThread}
                   mode={detail.mode}
                   {...(props.onCreate === undefined || detail.mode !== THREAD_ROUTE.text
@@ -169,71 +209,31 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
                   threadId={threadId}
                   threads={threads}
                 />
-              )}
-            </section>
-          ) : null}
+              </section>
+            ) : null}
 
-          {detail.status === "deleted" ? (
-            <section aria-labelledby="synced-artifact-deleted" className="synced-artifact__section">
-              <h3 className="oct-section-label" id="synced-artifact-deleted">
-                Deleted on {detail.deletedOn ?? "another computer"}
+            <section aria-labelledby="synced-artifact-versions" className="artifact-part">
+              <h3 className="artifact-part__title" id="synced-artifact-versions">
+                Versions
               </h3>
-              <p className="oct-row-detail">
-                Restore brings back the last version as a new one on all your computers.
-              </p>
-              <div className="synced-artifact__row">
-                <OctantButton
-                  disabled={props.busy}
-                  onClick={props.onRestore}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Restore
-                </OctantButton>
-              </div>
+              <ol className="artifact-lines">
+                {detail.versions.map((version) => (
+                  <li key={String(version.versionId)}>
+                    <ArtifactLine
+                      detail={
+                        <>
+                          Written on {version.computerName}
+                          {version.thisComputer ? " (this computer)" : ""} ·{" "}
+                          {artifactEditedAgo(String(version.createdAt), props.observedAt)}
+                        </>
+                      }
+                      title={version.title}
+                    />
+                  </li>
+                ))}
+              </ol>
             </section>
-          ) : null}
-
-          {detail.status === "current" && !detail.openHere ? (
-            <section aria-labelledby="synced-artifact-open" className="synced-artifact__section">
-              <h3 className="oct-section-label" id="synced-artifact-open">
-                Open on this computer
-              </h3>
-              <ThreadChoice
-                action="Open"
-                actionDetail="It joins this thread as content from another computer."
-                busy={props.busy}
-                onAct={props.onOpenIn}
-                onChange={setChosenThread}
-                mode={detail.mode}
-                {...(props.onCreate === undefined || detail.mode !== THREAD_ROUTE.text
-                  ? {}
-                  : { onCreate: props.onCreate })}
-                onClose={props.onClose}
-                threadId={threadId}
-                threads={threads}
-              />
-            </section>
-          ) : null}
-
-          <section aria-labelledby="synced-artifact-versions" className="synced-artifact__section">
-            <h3 className="oct-section-label" id="synced-artifact-versions">
-              Versions
-            </h3>
-            <ol className="synced-artifact__versions">
-              {detail.versions.map((version) => (
-                <li className="synced-artifact__version" key={String(version.versionId)}>
-                  <span className="oct-row-label">{version.title}</span>
-                  <span className="oct-meta">
-                    Written on {version.computerName}
-                    {version.thisComputer ? " (this computer)" : ""} ·{" "}
-                    {artifactEditedAgo(String(version.createdAt), props.observedAt)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
+          </div>
         </>
       )}
       <OctantDialogFooter>
@@ -262,8 +262,8 @@ function ThreadChoice(props: {
   const id = `synced-artifact-thread-${props.action.toLowerCase()}`;
   if (props.threads.length === 0) {
     return (
-      <div className="synced-artifact__none">
-        <p className="oct-row-detail">
+      <div className="artifact-part">
+        <p className="artifact-panel__note">
           No thread on this computer can open this artifact. Start a{" "}
           {THREAD_SCOPE_LABEL[props.mode].toLowerCase()} in an active Project, or keep the artifact
           in the library.
@@ -282,20 +282,20 @@ function ThreadChoice(props: {
     );
   }
   return (
-    <div className="synced-artifact__open">
-      <label className="oct-row-label" htmlFor={id}>
-        Thread
-      </label>
-      <OctantSelectField
-        className="select"
-        id={id}
-        onValueChange={props.onChange}
-        options={props.threads.map((thread) => ({
-          id: thread.threadId,
-          label: `${thread.title} · ${thread.projectName}`,
-        }))}
-        value={props.threadId ?? ""}
-      />
+    <div className="artifact-panel">
+      <div className="artifact-fields">
+        <ArtifactField htmlFor={id} label="Thread">
+          <OctantSelectField
+            id={id}
+            onValueChange={props.onChange}
+            options={props.threads.map((thread) => ({
+              id: thread.threadId,
+              label: `${thread.title} · ${thread.projectName}`,
+            }))}
+            value={props.threadId ?? ""}
+          />
+        </ArtifactField>
+      </div>
       <div className="synced-artifact__row">
         <OctantButton
           disabled={props.busy || props.threadId === undefined}
@@ -333,41 +333,39 @@ function PublicationChoices(props: {
   const batch = preview.backfill;
   const activeBatch = batch !== undefined && batch.state !== "finished";
   return (
-    <section className="synced-artifact__section" aria-labelledby="artifact-publication-title">
-      <h3 className="oct-section-label" id="artifact-publication-title">
+    <section className="artifact-part" aria-labelledby="artifact-publication-title">
+      <h3 className="artifact-part__title" id="artifact-publication-title">
         Publish existing versions
       </h3>
-      <p className="oct-row-detail">Destination: {preview.destination}</p>
-      <p className="oct-row-detail">
+      <p className="artifact-panel__note">Destination: {preview.destination}</p>
+      <p className="artifact-panel__note">
         Selected versions include their full artifact text and previews, Project name and computer
         identity. The store provider and anyone with access to this location can read them. Thread
         messages, credentials and files are excluded.
       </p>
       {!preview.available ? (
-        <p className="oct-row-detail">
+        <p className="artifact-panel__note">
           {preview.deletionPending
             ? "Deletion is queued. It is sent when this computer can reach the store."
             : "Turn sync on and check this thread’s write access to publish."}
         </p>
       ) : null}
-      <ul className="synced-artifact__versions">
+      <ul className="artifact-lines">
         {preview.versions.map((version) => (
           <li className="synced-artifact__version" key={String(version.versionId)}>
             {props.versions.find((held) => String(held.versionId) === String(version.versionId))
               ?.preview === undefined ? null : (
               <span aria-hidden="true" className="synced-artifact__preview">
-                <span
-                  className="artifact-card__preview-svg"
-                  dangerouslySetInnerHTML={{
-                    __html:
-                      props.versions.find(
-                        (held) => String(held.versionId) === String(version.versionId),
-                      )?.preview?.markup ?? "",
-                  }}
+                <ArtifactPreview
+                  markup={
+                    props.versions.find(
+                      (held) => String(held.versionId) === String(version.versionId),
+                    )?.preview?.markup
+                  }
                 />
               </span>
             )}
-            <label className="synced-artifact__row">
+            <label className="artifact-tick">
               <OctantCheckbox
                 checked={selected.includes(String(version.versionId))}
                 disabled={
@@ -387,7 +385,7 @@ function PublicationChoices(props: {
                   setConsented(false);
                 }}
               />
-              <span className="oct-row-label">
+              <span>
                 Version {version.sequence} · {version.byteLength.toLocaleString()} bytes ·{" "}
                 {version.status}
               </span>
@@ -399,13 +397,13 @@ function PublicationChoices(props: {
         ))}
       </ul>
       {preview.truncated ? (
-        <p className="oct-meta">Showing the latest 200 local versions.</p>
+        <p className="artifact-panel__note">Showing the latest 200 local versions.</p>
       ) : null}
-      <p className="oct-meta">
+      <p className="artifact-panel__note">
         Choose up to {MAX_ARTIFACT_BACKFILL_VERSIONS} versions per publication. Unselected history
         stays here.
       </p>
-      <label className="synced-artifact__row oct-row-detail">
+      <label className="artifact-tick">
         <OctantCheckbox
           checked={consented}
           disabled={props.busy || chosen.length === 0 || activeBatch}
@@ -436,11 +434,13 @@ function PublicationChoices(props: {
         Publish selected versions
       </OctantButton>
       {batch === undefined ? null : (
-        <div className="synced-artifact__section" role="status">
-          <p className="oct-row-detail">
+        <div className="artifact-part" role="status">
+          <p className="artifact-panel__note">
             {batch.done} of {batch.total} versions published · {batch.state}
           </p>
-          {batch.message === undefined ? null : <p className="oct-row-detail">{batch.message}</p>}
+          {batch.message === undefined ? null : (
+            <p className="artifact-panel__note">{batch.message}</p>
+          )}
           {batch.restoreAvailable === true ? (
             <OctantButton
               type="button"
@@ -471,19 +471,19 @@ function PublicationChoices(props: {
         </div>
       )}
       {preview.deletionAvailable ? (
-        <div className="synced-artifact__section">
-          <h3 className="oct-section-label">Delete from synced library</h3>
-          <p className="oct-row-detail">
+        <div className="artifact-part">
+          <h3 className="artifact-part__title">Delete from synced library</h3>
+          <p className="artifact-panel__note">
             Publishes a deletion for every currently known version on your other computers. Local
             history stays here. This does not erase copies from the store provider.
           </p>
           {preview.deletionConflict ? (
-            <p className="oct-row-detail">
+            <p className="artifact-panel__note">
               A deletion and a revision both stand. This action explicitly deletes the known
               revision; Restore keeps it instead.
             </p>
           ) : null}
-          <label className="synced-artifact__row oct-row-detail">
+          <label className="artifact-tick">
             <OctantCheckbox
               checked={deleteConfirmed}
               disabled={props.busy}

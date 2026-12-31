@@ -168,6 +168,8 @@
     "./work-project-status-policy": "./src/workProjectStatusPolicy.ts",
     "./design-system-policy": "./src/designSystemPolicy.ts",
     "./canvas-design-system-policy": "./src/canvasDesignSystemPolicy.ts",
+    "./artifact-library-policy": "./src/artifactLibraryPolicy.ts",
+    "./artifact-picture-palette": "./src/artifactPicturePalette.ts",
     "./canvas-looks": "./src/canvasLooks.ts",
     "./canvas-document-import": "./src/canvasDocumentImport.ts",
     "./canvas-markdown-import": "./src/canvasMarkdownImport.ts",

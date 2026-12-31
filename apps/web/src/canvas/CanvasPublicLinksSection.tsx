@@ -6,10 +6,10 @@ import type {
   CanvasPublicShareRevokeResult,
 } from "@octant/contracts/canvas-public-share";
 import { useLayoutEffect, useRef, useState } from "react";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { ArtifactLine } from "./ArtifactParts";
 import { publicLinkEnds } from "./publicLinkEnds";
 
 export interface CanvasPublicLinksSectionProps {
@@ -125,7 +125,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
 
   if (list === "failed" || list === undefined) {
     return (
-      <p className="canvas-share__note" role="status">
+      <p className="artifact-panel__note" role="status">
         {notice === undefined ? null : `${notice} `}
         {list === "failed"
           ? "Public links could not be read from this computer."
@@ -135,7 +135,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
   }
   if (!list.enabled && list.shares.length === 0) {
     return (
-      <p className="canvas-share__note" data-testid="canvas-public-links-off">
+      <p className="artifact-panel__note" data-testid="canvas-public-links-off">
         {props.onRevoke === undefined && props.onUpdate === undefined
           ? "Public links are off on this computer."
           : "Public links are off. Turn them on in Settings › Computers & devices › Public links."}
@@ -148,104 +148,107 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
       className="canvas-public-links"
       data-testid="canvas-public-links"
     >
-      <h4 className="canvas-share__log-title">Public links</h4>
-      {list.enabled ? null : (
-        <p className="canvas-share__note">Public links are off on this computer.</p>
-      )}
-      {list.shares.length === 0 ? (
-        <p className="canvas-share__note">Anybody with a public link can open it in a browser.</p>
-      ) : (
-        <ul className="canvas-share__list">
+      <ArtifactLine
+        detail={
+          list.enabled
+            ? "Anybody with a public link can open it in a browser."
+            : "Public links are off on this computer."
+        }
+        title="Public links"
+      >
+        {!list.enabled || props.onCreate === undefined ? null : (
+          <OctantButton onClick={props.onCreate} type="button" variant="secondary">
+            Make a public link…
+          </OctantButton>
+        )}
+      </ArtifactLine>
+      {list.shares.length === 0 ? null : (
+        <ul className="artifact-lines">
           {list.shares.map((share) => (
             <li
-              className="canvas-share__row"
               data-status={share.status}
               data-testid={`canvas-public-link-${share.publicShareId}`}
               key={share.publicShareId}
             >
-              <span className="canvas-public-links__url">{share.url}</span>
-              <span>
-                Published version {share.sequence}
-                {props.headSequence > share.sequence
-                  ? ` · Version ${props.headSequence} is newer.`
-                  : null}
-              </span>
-              <span className="canvas-share__row-status">
-                <span>{STATUS_LABEL[share.status]}</span>
-                <span>·</span>
-                <span>{publicLinkEnds(share.expiresAt)}</span>
-                {share.passwordProtected ? (
-                  <OctantBadge variant="outline">Password</OctantBadge>
-                ) : null}
-              </span>
+              <ArtifactLine
+                detail={
+                  <>
+                    <span>
+                      Published version {share.sequence}
+                      {props.headSequence > share.sequence
+                        ? ` · Version ${props.headSequence} is newer.`
+                        : null}
+                    </span>{" "}
+                    <span className="canvas-public-links__state">
+                      <span>{STATUS_LABEL[share.status]}</span> <span>·</span>{" "}
+                      <span>{publicLinkEnds(share.expiresAt)}</span>
+                      {share.passwordProtected ? (
+                        <>
+                          {" "}
+                          <span>·</span> <span>Password</span>
+                        </>
+                      ) : null}
+                    </span>
+                  </>
+                }
+                quiet
+                title={<span title={share.url}>{share.url}</span>}
+              >
+                {share.status === "revoked" ? null : (
+                  <>
+                    <OctantButton
+                      onClick={() => void copy(share.url)}
+                      type="button"
+                      variant="ghost"
+                    >
+                      Copy link
+                    </OctantButton>
+                    {list.enabled &&
+                    list.serviceUrl === share.serviceUrl &&
+                    share.status === "active" &&
+                    onUpdate !== undefined ? (
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => onUpdate(share.url)}
+                        type="button"
+                        variant="ghost"
+                      >
+                        Update
+                      </OctantButton>
+                    ) : null}
+                    {share.status === "revoking" || props.onRevoke === undefined ? null : (
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => setRevoking(share)}
+                        type="button"
+                        variant="ghost"
+                      >
+                        Revoke
+                      </OctantButton>
+                    )}
+                  </>
+                )}
+              </ArtifactLine>
               {list.enabled &&
               share.status === "active" &&
               onUpdate !== undefined &&
               list.serviceUrl !== share.serviceUrl ? (
-                <span className="canvas-share__note">
+                <p className="artifact-panel__note">
                   To update this link, select its original service in Public links settings.
-                </span>
+                </p>
               ) : null}
-              {share.status === "revoked" ? null : (
-                <span className="canvas-share__row-actions">
-                  <OctantButton
-                    onClick={() => void copy(share.url)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Copy link
-                  </OctantButton>
-                  {list.enabled &&
-                  list.serviceUrl === share.serviceUrl &&
-                  share.status === "active" &&
-                  onUpdate !== undefined ? (
-                    <OctantButton
-                      disabled={busy}
-                      onClick={() => onUpdate(share.url)}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Update
-                    </OctantButton>
-                  ) : null}
-                  {share.status === "revoking" || props.onRevoke === undefined ? null : (
-                    <OctantButton
-                      disabled={busy}
-                      onClick={() => setRevoking(share)}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Revoke
-                    </OctantButton>
-                  )}
-                </span>
-              )}
               {share.status === "revoking" ? (
-                <span className="canvas-share__note">
+                <p className="artifact-panel__note">
                   The service has not confirmed yet. This computer keeps trying, and the link may
                   still open until it does.
-                </span>
+                </p>
               ) : null}
             </li>
           ))}
         </ul>
       )}
-      {!list.enabled || props.onCreate === undefined ? null : (
-        <OctantButton
-          className="canvas-public-links__make"
-          onClick={props.onCreate}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Make a public link…
-        </OctantButton>
-      )}
       {notice === undefined ? null : (
-        <p className="canvas-share__note" role="status">
+        <p className="artifact-panel__note" role="status">
           {notice}
         </p>
       )}

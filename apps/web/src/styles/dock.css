@@ -2047,11 +2047,13 @@
    to edge, under one hairline. A dialog longer than the window scrolls behind
    it, so Cancel and the answer that acts are in view however far a person has
    scrolled. The popup is the scroller, so its scroll state says when the bar
-   needs a ground that hides what runs under it, and a fade over it. The
+   needs a ground that hides what runs under it, and a fade over it. A panel that
+   stands deeper in the popup says so with `data-dialog-body`. The
    dialog's own edge is drawn inside it, so the bar stops 1px short and turns the
    same corner. */
 .octant-dialog__actions:where(
   :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+  :is(.octant-dialog__popup, .octant-sheet__popup) [data-dialog-body] > :last-child,
   :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
 ) {
   position: sticky;
@@ -2070,6 +2072,7 @@
 @container scroll-state(scrollable: y) {
   .octant-dialog__actions:where(
     :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+    :is(.octant-dialog__popup, .octant-sheet__popup) [data-dialog-body] > :last-child,
     :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
   ) {
     background:
@@ -2080,6 +2083,7 @@
 @container scroll-state(scrollable: bottom) {
   .octant-dialog__actions:where(
       :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child,
+      :is(.octant-dialog__popup, .octant-sheet__popup) [data-dialog-body] > :last-child,
       :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
     )::before {
     position: absolute;
@@ -2216,7 +2220,7 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
 }
 /* A panel is one card wide, so a full picture would push the next one out of
    sight. */
-.dock-artifacts__grid .artifact-card__preview {
+.dock-artifacts__grid .artifact-card__picture {
   aspect-ratio: 2 / 1;
 }
 

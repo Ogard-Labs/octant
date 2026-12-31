@@ -296,7 +296,11 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
           canvasSuggestionChangeView(change, base, suggestion.definition),
         );
   return (
-    <div className="canvas-suggestion-review" data-testid="canvas-suggestion-review">
+    <div
+      className="canvas-suggestion-review"
+      data-dialog-body="true"
+      data-testid="canvas-suggestion-review"
+    >
       <OctantDialogHeader
         description={
           suggestion.stale

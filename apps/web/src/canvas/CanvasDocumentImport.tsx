@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import "../styles/canvas-forms.css";
 import type {
   CanvasDocumentImportFormat,
@@ -141,7 +142,7 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
     return (
       <section
         aria-label="Imported document"
-        className="canvas-html-import"
+        className="artifact-panel"
         data-testid="canvas-import-document-result"
       >
         <OctantAlert
@@ -153,7 +154,7 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
             </OctantButton>
           }
         >
-          <p className="canvas-html-import__line">
+          <p className="artifact-panel__line">
             Its headings, text, lists, tables, and code are artifact blocks you can edit. It is
             marked as content from outside Octant.
           </p>
@@ -166,7 +167,8 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
   return (
     <form
       aria-label="Import a document"
-      className="canvas-revise-form canvas-html-import"
+      className="artifact-panel"
+      data-dialog-body="true"
       data-testid="canvas-import-document-form"
       noValidate
       onSubmit={(event) => {
@@ -174,63 +176,62 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
         if (!busy && file !== undefined) void submit(file);
       }}
     >
-      <p className="canvas-html-import__heading">Import a document</p>
-      <p className="canvas-start-from__note">
+      <h3 className="artifact-part__title">Import a document</h3>
+      <p className="artifact-panel__note">
         Octant makes a new document from the text, tables and speaker notes in a Word, Markdown or
         PowerPoint file, and leaves its pictures out.
       </p>
-      <label className="canvas-html-import__label" htmlFor={fileId}>
-        File
-      </label>
-      {/* The system's picker stands behind Octant's own button, and the file
+      <div className="artifact-fields">
+        <ArtifactField htmlFor={fileId} label="File">
+          {/* The system's picker stands behind Octant's own button, and the file
           chosen is named in Octant's words: its name, its kind, and its size. */}
-      <div className="canvas-import-file">
-        {/* ui-boundary-exception: native-file-input */}
-        <input
-          accept={ACCEPT}
-          data-testid="canvas-import-document-file"
-          disabled={busy}
-          hidden
-          id={fileId}
-          key={pickerKey}
-          onChange={(event) => setFile(event.currentTarget.files?.[0])}
-          ref={fileInput}
-          type="file"
-        />
-        <OctantButton
-          aria-describedby={chosenId}
-          disabled={busy}
-          onClick={() => fileInput.current?.click()}
-          type="button"
-          variant="secondary"
-        >
-          {file === undefined ? "Choose a file…" : "Choose another…"}
-        </OctantButton>
-        <span
-          className="canvas-import-file__chosen"
-          data-chosen={file === undefined ? undefined : "true"}
-          id={chosenId}
-        >
-          {file === undefined ? "Nothing chosen yet" : chosenFile(file)}
-        </span>
+          <div className="canvas-import-file">
+            {/* ui-boundary-exception: native-file-input */}
+            <input
+              accept={ACCEPT}
+              data-testid="canvas-import-document-file"
+              disabled={busy}
+              hidden
+              id={fileId}
+              key={pickerKey}
+              onChange={(event) => setFile(event.currentTarget.files?.[0])}
+              ref={fileInput}
+              type="file"
+            />
+            <OctantButton
+              aria-describedby={chosenId}
+              disabled={busy}
+              onClick={() => fileInput.current?.click()}
+              type="button"
+              variant="secondary"
+            >
+              {file === undefined ? "Choose a file…" : "Choose another…"}
+            </OctantButton>
+            <span
+              className="canvas-import-file__chosen"
+              data-chosen={file === undefined ? undefined : "true"}
+              id={chosenId}
+            >
+              {file === undefined ? "Nothing chosen yet" : chosenFile(file)}
+            </span>
+          </div>
+        </ArtifactField>
+        <ArtifactField htmlFor={titleId} label="Title (optional)">
+          <OctantInput
+            disabled={busy}
+            id={titleId}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={file === undefined ? "Imported document" : file.name}
+            value={title}
+          />
+        </ArtifactField>
       </div>
-      <label className="canvas-html-import__label" htmlFor={titleId}>
-        Title (optional)
-      </label>
-      <OctantInput
-        disabled={busy}
-        id={titleId}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder={file === undefined ? "Imported document" : file.name}
-        value={title}
-      />
       {problem === null ? null : (
         <OctantAlert testId="canvas-import-document-problem" tone="warning">
           {problem}
         </OctantAlert>
       )}
       <OctantDialogFooter
-        className="canvas-html-import__actions"
         {...(file === undefined && !busy ? { reason: "Choose a file to import.", reasonId } : {})}
       >
         <OctantButton
@@ -278,14 +279,14 @@ function LeftOutSummary(props: { readonly leftOut: CanvasDocumentImportLeftOut }
   ].filter((item): item is string => item !== null);
   if (items.length === 0) {
     return (
-      <p className="canvas-start-from__note" data-testid="canvas-import-document-left-out">
+      <p className="artifact-panel__note" data-testid="canvas-import-document-left-out">
         Nothing was left out.
       </p>
     );
   }
   return (
     <div className="canvas-html-import__dropped" data-testid="canvas-import-document-left-out">
-      <p className="canvas-start-from__note">Left out:</p>
+      <p className="artifact-panel__note">Left out:</p>
       <ul className="canvas-html-import__drop-list">
         {items.map((item) => (
           <li key={item}>

@@ -234,8 +234,30 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
       issuedAt: decodeUtcTimestamp(new Date().toISOString()),
     });
 
+  // Files are copies of artifacts, so with none made there is nothing to set up.
+  // A mirror already chosen stays in reach.
+  const offersMirror =
+    (library.listing !== undefined && !isLibraryEmpty(library.listing, library.filters)) ||
+    isMirrorChosen(mirror.settings);
+
   return (
-    <Surface ariaLabel="Artifact library" header={<ArtifactLibraryHeader {...starts} />}>
+    <Surface
+      ariaLabel="Artifact library"
+      foot={
+        offersMirror ? (
+          <ArtifactMirrorSettings
+            busy={mirror.busy}
+            {...(mirror.message === undefined ? {} : { message: mirror.message })}
+            onChangeAutoCommit={(autoCommit) => void mirror.changeAutoCommit(autoCommit)}
+            onChangeDestination={(destination) => void mirror.changeDestination(destination)}
+            onChooseFolderAgain={(status, folder) => void mirror.chooseFolderAgain(status, folder)}
+            projects={mirror.projects}
+            settings={mirror.settings}
+          />
+        ) : undefined
+      }
+      header={<ArtifactLibraryHeader {...starts} />}
+    >
       <ArtifactLibraryView
         pageHeader="shell"
         busy={library.busy}
@@ -325,20 +347,6 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
               },
             })}
       />
-      {/* Files are copies of artifacts, so with none made there is nothing to
-          set up. A mirror already chosen stays in reach. */}
-      {(library.listing === undefined || isLibraryEmpty(library.listing, library.filters)) &&
-      !isMirrorChosen(mirror.settings) ? null : (
-        <ArtifactMirrorSettings
-          busy={mirror.busy}
-          {...(mirror.message === undefined ? {} : { message: mirror.message })}
-          onChangeAutoCommit={(autoCommit) => void mirror.changeAutoCommit(autoCommit)}
-          onChangeDestination={(destination) => void mirror.changeDestination(destination)}
-          onChooseFolderAgain={(status, folder) => void mirror.chooseFolderAgain(status, folder)}
-          projects={mirror.projects}
-          settings={mirror.settings}
-        />
-      )}
       <OctantDialogPresence>
         {!choosingTemplate || onStart === undefined || exportClient === undefined ? null : (
           <ArtifactTemplateDialog
@@ -442,9 +450,9 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 onPrepare={(request) => prepareExport(withWorkspaceFrameTheme(request))}
               />
             ) : exportMessage === undefined ? null : (
-              <div className="canvas-export">
+              <div className="artifact-panel">
                 <OctantDialogHeader title="Export" titleId="canvas-export-title" />
-                <p className="canvas-export__note" id="canvas-export-description" role="status">
+                <p className="artifact-panel__note" id="canvas-export-description" role="status">
                   {exportMessage}
                 </p>
                 <OctantDialogFooter>
