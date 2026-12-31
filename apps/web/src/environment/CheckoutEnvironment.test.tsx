@@ -2603,4 +2603,48 @@ describe("CheckoutEnvironment branch and move actions", () => {
     await user.click(screen.getByRole("button", { name: /^Context, 21 percent used/ }));
     expect(screen.getByText("54.2K of 258K tokens")).toBeVisible();
   });
+
+  it("offers to link a pull request only where this window may, also for a plain folder and a server", async () => {
+    const user = userEvent.setup();
+    const linking = {
+      projectId: checkoutProjectId,
+      repository: "acme/app",
+      client: {
+        queryProjectPullRequests: vi.fn(async () => ({ rows: [] }) as never),
+        refreshProjectPullRequestDetail: vi.fn(),
+      },
+      onLink: vi.fn(async (): Promise<string | undefined> => undefined),
+      onUnlink: vi.fn(async (): Promise<string | undefined> => undefined),
+    };
+    for (const checkoutKind of ["existing-worktree", "plain-folder", "remote-root"] as const) {
+      for (const offered of [true, false]) {
+        const { unmount } = render(
+          <CheckoutEnvironment
+            active
+            checkoutKind={checkoutKind}
+            environmentOpen
+            onLinkIssue={async () => undefined}
+            onUnlinkIssue={async () => undefined}
+            project={codeProject()}
+            projectClient={projectClient(readyObservation())}
+            tab={codeTab()}
+            {...(offered ? { pullRequestLinking: linking } : {})}
+          >
+            <div />
+          </CheckoutEnvironment>,
+        );
+        await openEnvironment();
+        await user.click(await screen.findByRole("button", { name: "Add to this thread" }));
+        expect(await screen.findByRole("menuitem", { name: "Link an issue…" })).toBeVisible();
+        const item = screen.queryByRole("menuitem", { name: "Link a pull request…" });
+        if (offered) {
+          await user.click(item as HTMLElement);
+          expect(await screen.findByRole("dialog", { name: "Linked pull requests" })).toBeVisible();
+        } else {
+          expect(item).toBeNull();
+        }
+        unmount();
+      }
+    }
+  });
 });

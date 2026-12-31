@@ -187,6 +187,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
   },
   { id: "code-side-panel", narrow: true },
+  { id: "code-link-pull-request", narrow: true, waitFor: ".linked-prs__found" },
   // A Word paragraph edited beside its thread, refused because the file changed.
   { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },
   { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },

@@ -100,6 +100,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { SwitchBranchDialog } from "./SwitchBranchDialog";
+import type { PullRequestLinking } from "./LinkedPullRequestsDialog";
 import type { MoveToWorktreeAnswer } from "./MoveToWorktreeDialog";
 import type { RepositoryControls } from "./ThreadRepositoriesDialog";
 
@@ -112,6 +113,12 @@ const MoveToWorktreeDialog = lazy(() =>
 // So is linking an issue by hand; the row is all the first frame carries.
 const LinkedIssuesDialog = lazy(() =>
   import("./LinkedIssuesDialog").then((module) => ({ default: module.LinkedIssuesDialog })),
+);
+// And a pull request.
+const LinkedPullRequestsDialog = lazy(() =>
+  import("./LinkedPullRequestsDialog").then((module) => ({
+    default: module.LinkedPullRequestsDialog,
+  })),
 );
 // Configuring user-owned delivery destinations loads only when opened.
 const ShipPanel = lazy(() =>
@@ -266,6 +273,8 @@ export interface CheckoutEnvironmentProps {
   readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
   readonly onLinkIssue?: (reference: string) => Promise<string | undefined>;
   readonly onUnlinkIssue?: (issue: LinkedIssueRef) => Promise<string | undefined>;
+  /** Links and unlinks the thread's pull requests by hand. Absent where this window or its host cannot. */
+  readonly pullRequestLinking?: PullRequestLinking;
   /** Opens a page outside Octant: a touched issue, or a pull request's checks or conflicts. */
   readonly onOpenThreadPage?: (url: string) => void;
   /** Opens one of this thread's pull requests in the app. Absent leaves its rows inert. */
@@ -469,6 +478,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
   const latestMoveToWorktree = useRef(props.onMoveToWorktree);
   latestMoveToWorktree.current = props.onMoveToWorktree;
   const [linkedIssuesOpen, setLinkedIssuesOpen] = useState(false);
+  const [linkedPullRequestsOpen, setLinkedPullRequestsOpen] = useState(false);
   const [repositoryThread, setRepositoryThread] = useState<ThreadId>();
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const onExecute = props.onExecute;
@@ -746,6 +756,16 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             label: "Link an issue…",
             icon: <Link aria-hidden="true" size={16} />,
             run: () => setLinkedIssuesOpen(true),
+          },
+        ]),
+    ...(props.pullRequestLinking === undefined
+      ? []
+      : [
+          {
+            value: "link-pull-request",
+            label: "Link a pull request…",
+            icon: <GitPullRequest aria-hidden="true" size={16} />,
+            run: () => setLinkedPullRequestsOpen(true),
           },
         ]),
   ];
@@ -1133,6 +1153,15 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             onClose={() => setLinkedIssuesOpen(false)}
             onLink={props.onLinkIssue}
             onUnlink={props.onUnlinkIssue}
+          />
+        </Suspense>
+      ) : null}
+      {linkedPullRequestsOpen && props.pullRequestLinking !== undefined ? (
+        <Suspense fallback={null}>
+          <LinkedPullRequestsDialog
+            linking={props.pullRequestLinking}
+            listed={props.threadPullRequests?.items ?? []}
+            onClose={() => setLinkedPullRequestsOpen(false)}
           />
         </Suspense>
       ) : null}

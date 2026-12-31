@@ -127,6 +127,7 @@ import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
 import { usePersonalMove } from "../environment/threadMove/usePersonalMove";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveControls";
+import type { PullRequestLinking } from "../environment/LinkedPullRequestsDialog";
 import type { ProviderController } from "../providers/useProviderController";
 import {
   modelRolePickerGroups,
@@ -4561,6 +4562,7 @@ function threadPullRequestProps(
   readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
   readonly onLinkIssue: (reference: string) => Promise<string | undefined>;
   readonly onUnlinkIssue: (issue: LinkedIssueRef) => Promise<string | undefined>;
+  readonly pullRequestLinking?: PullRequestLinking;
 } {
   const entry = checkoutThreadController.navigation?.find(
     (item) => String(item.threadId) === threadId,
@@ -4603,6 +4605,9 @@ function threadPullRequestProps(
     ...(linkedIssues === undefined ? {} : { linkedIssues }),
     onLinkIssue: (reference) => changeLinks({ kind: THREAD_COMMAND.checkout.linkIssue, reference }),
     onUnlinkIssue: (issue) => changeLinks({ kind: THREAD_COMMAND.checkout.unlinkIssue, issue }),
+    ...(entry?.pullRequestLinkSupported !== true
+      ? {}
+      : pullRequestLinkingOf(props, checkoutThreadController, threadId)),
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {
@@ -4611,6 +4616,43 @@ function threadPullRequestProps(
         projectRepositoryHost(props.projects, identity.projectId),
       );
       if (url !== undefined) openExternalUrl(hostBridge, url);
+    },
+  };
+}
+
+/**
+ * What linking a pull request by hand needs: the repository `#12` stands for
+ * (the thread's own, or the Project's where the thread works in a plain
+ * folder), the host an address must name, and the two commands.
+ */
+function pullRequestLinkingOf(
+  props: WorkspaceViewProps,
+  controller: CheckoutThreadController,
+  threadId: string,
+): { readonly pullRequestLinking?: PullRequestLinking } {
+  const thread = controller.bootstrap?.threads.find((entry) => String(entry.id) === threadId);
+  if (thread === undefined) return {};
+  const project = props.projects.find((entry) => String(entry.id) === String(thread.projectId));
+  const connected =
+    project?.type === THREAD_ROUTE.checkout ? project.connectedRepository : undefined;
+  const own = thread.deliveryTarget.proposedBaseRepository;
+  const change =
+    (act: CheckoutThreadController["linkPullRequest"]): PullRequestLinking["onLink"] =>
+    async (identity) => {
+      const outcome = await act(thread.id, identity);
+      return outcome.status === "ok" ? undefined : outcome.message;
+    };
+  return {
+    pullRequestLinking: {
+      projectId: thread.projectId,
+      repository:
+        own.startsWith("local/") && connected !== undefined
+          ? `${connected.owner}/${connected.repository}`
+          : own,
+      host: projectRepositoryHost(props.projects, String(thread.projectId)),
+      client: controller.client,
+      onLink: change(controller.linkPullRequest),
+      onUnlink: change(controller.unlinkPullRequest),
     },
   };
 }

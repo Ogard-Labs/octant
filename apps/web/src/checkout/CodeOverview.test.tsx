@@ -1698,6 +1698,7 @@ function controller(): CheckoutThreadController {
     readUnlistedThread: vi.fn(async () => undefined),
     completeThread: vi.fn(async () => ({ status: "ok" }) as const),
     restoreThreadDoneMark: vi.fn(async () => ({ status: "ok" }) as const),
+    linkPullRequest: vi.fn(),
     unlinkPullRequest: vi.fn(),
     reopenThread: vi.fn(async () => ({ status: "ok" }) as const),
     loadPendingChecks: vi.fn(async () => []),

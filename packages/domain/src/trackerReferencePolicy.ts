@@ -140,10 +140,13 @@ const BARE_NUMBER_CANDIDATE = /(?<![A-Za-z0-9_./#[\]-])#([1-9][0-9]{0,8})(?![A-Z
 
 /**
  * Parses a GitHub pull request URL (including sub-pages such as `/files`,
- * query strings, and fragments). Rejects non-GitHub hosts, issue URLs, and
- * invalid repository names.
+ * query strings, and fragments) on github.com, or on the one other host given.
+ * Rejects every other host, issue URLs, and invalid repository names.
  */
-export function parseGithubPullRequestUrl(href: string): PullRequestUrlMatch | undefined {
+export function parseGithubPullRequestUrl(
+  href: string,
+  expectedHost = "github.com",
+): PullRequestUrlMatch | undefined {
   let parsed: URL;
   try {
     parsed = new URL(href);
@@ -151,8 +154,11 @@ export function parseGithubPullRequestUrl(href: string): PullRequestUrlMatch | u
     return undefined;
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
-  const host = parsed.hostname.toLowerCase();
-  if (host !== "github.com" && host !== "www.github.com") return undefined;
+  const expected = expectedHost.toLowerCase();
+  const host = expected === "github.com" ? parsed.hostname.toLowerCase() : parsed.host;
+  if (host !== expected && !(expected === "github.com" && host === "www.github.com")) {
+    return undefined;
+  }
   const segments = parsed.pathname.split("/").filter((segment) => segment.length > 0);
   const [owner, name, kind, numberText] = segments;
   if (
