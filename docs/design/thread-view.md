@@ -798,7 +798,9 @@ recorded facts count. A saved page never advances the mark or offers this bar.
 Find (⌘F, Ctrl+F) opens for the thread in the active pane, including while
 focus is still on the sidebar row that just chose it; the code editor, the
 terminal and the Browser pane keep their own Find. Closing the find bar returns focus to what had it
-when Find opened, or to the transcript when that is gone.
+when Find opened, or to the transcript when that is gone. The bar has a line of its own over the first
+turn, so no match lies under it, and text further down stays where it is when the bar comes and goes.
+Where Environment's card floats over the thread, the bar stands beside it.
 
 A jump to a Chat message that is not loaded, such as a search hit, shows the
 run of messages that ends with it in place of the newest ones, with the Load

@@ -1083,20 +1083,28 @@ html[data-octant-increased-contrast="true"] .thread-rich-text :is(th, td) {
 
 /* A zero-height sticky anchor: the bar floats over the transcript without
    moving the rows or the scroll margin the virtualizer measures. */
+/* The bar's own line over the first turn: a match there would lie under it in a
+   narrow pane, with nothing above it to scroll to. */
 .transcript-find-anchor {
   position: sticky;
   top: 0;
   z-index: 3;
-  height: 0;
+  height: var(--oct-space-12);
+  flex: none;
+  pointer-events: none;
 }
 
 .transcript-find {
   position: absolute;
+  pointer-events: auto;
   /* Below the transcript's edge fade (one space-3), which dimmed the bar's top
      edge while the transcript was scrolled. */
   top: var(--oct-space-3);
-  right: var(--oct-space-3);
+  /* Environment's card floats in the same corner, so the bar stands beside it,
+     and its field gives up width before a button does. */
+  right: calc(var(--oct-space-3) + var(--octant-environment-over-width, 0px));
   display: flex;
+  max-width: calc(100% - 2 * var(--oct-space-3) - var(--octant-environment-over-width, 0px));
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1) var(--oct-space-2);

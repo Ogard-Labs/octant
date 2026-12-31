@@ -357,6 +357,33 @@ describe("TranscriptWindow", () => {
     expect(row).toHaveFocus();
   });
 
+  it("gives the find bar a line over the first turn, and leaves what is read further down where it is", async () => {
+    const line = 48;
+    const height = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains("transcript-find-anchor") ? line : 0;
+      });
+    try {
+      const { container } = renderWindow(rows(10));
+      const scroll = container.querySelector<HTMLElement>("[data-transcript-scroll-margin]");
+      if (scroll === null) throw new Error("No transcript");
+      const margin = Number(scroll.dataset.transcriptScrollMargin);
+      for (const read of [0, 150]) {
+        scroll.scrollTop = read;
+        fireEvent.keyDown(window, { key: "f", metaKey: true });
+        const input = await screen.findByRole("textbox", { name: "Find in thread" });
+        expect(scroll.scrollTop).toBe(read === 0 ? 0 : read + line);
+        expect(Number(scroll.dataset.transcriptScrollMargin)).toBe(margin + line);
+        fireEvent.keyDown(input, { key: "Escape" });
+        expect(scroll.scrollTop).toBe(read);
+        expect(Number(scroll.dataset.transcriptScrollMargin)).toBe(margin);
+      }
+    } finally {
+      height.mockRestore();
+    }
+  });
+
   it("opens Find for the open thread while focus is still on the sidebar row that chose it", async () => {
     renderWindow(rows(10));
     const sidebar = document.createElement("div");
