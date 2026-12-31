@@ -163,6 +163,9 @@ html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
 .folderless-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
+.design-studio__ask,
+.design-studio__connect-hint,
+.design-studio__floating-bar,
 .palette,
 .toast {
   /* A surface that paints the card colour paints the float here. */

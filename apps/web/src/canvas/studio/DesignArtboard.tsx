@@ -890,7 +890,7 @@ export function DesignArtboard({
       </div>
       {connecting === undefined ? null : (
         <>
-          <p className="design-studio__connect-hint" role="status">
+          <p className="design-studio__connect-hint octant-glass" role="status">
             {`“${prototype?.calledLayer(connecting.layerId) ?? connecting.layerId}”: drop the link on a frame, or choose Link here. Esc cancels.`}
           </p>
           {connecting.pointer === undefined || lineStart === undefined ? null : (

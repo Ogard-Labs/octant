@@ -2083,7 +2083,7 @@ export function DesignStudio({
           {stage === "run" ? null : (
             <div
               aria-label="Design Studio tools"
-              className="design-studio__floating-bar"
+              className="design-studio__floating-bar octant-glass"
               data-testid="design-studio-toolbar"
               role="toolbar"
             >

@@ -169,7 +169,7 @@ export function StudioAskBar({
   return (
     <section
       aria-label="Ask the agent about this design"
-      className="design-studio__ask"
+      className="design-studio__ask octant-glass"
       data-testid="design-studio-ask"
     >
       <div className="design-studio__ask-row">

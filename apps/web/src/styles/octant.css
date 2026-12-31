@@ -4624,7 +4624,6 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
 .composer-thread-drop-cue > span {
   padding: var(--oct-space-1) var(--oct-space-2);
   background: var(--octant-float);
-  border: 1px solid var(--octant-border-strong);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
