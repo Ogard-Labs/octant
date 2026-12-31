@@ -125,7 +125,6 @@ export function StageHeaderBar(props: {
   readonly controls: StageBarControls;
   readonly title: string;
   readonly subtitle?: string | undefined;
-  readonly titleTone?: string | undefined;
   readonly onTitlePress?: (() => void) | undefined;
   readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction> | undefined;
@@ -206,10 +205,7 @@ export function StageHeaderBar(props: {
             accessibilityRole="header"
             maxFontSizeMultiplier={BAR_TEXT_SCALE}
             numberOfLines={1}
-            style={[
-              barStyles.title,
-              props.titleTone === undefined ? null : { color: props.titleTone },
-            ]}
+            style={[barStyles.title]}
           >
             {props.title}
           </Text>

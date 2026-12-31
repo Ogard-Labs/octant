@@ -31,7 +31,7 @@ export function ThreadSettings() {
         title={t("Thread list")}
         footer={t("Open Thread views in Threads to manage saved filters and collections.")}
       >
-        <View style={[styles.arrangement, { borderBottomColor: colors.hairline }]}>
+        <View style={[styles.arrangement, { borderBottomColor: colors.edge }]}>
           <SegmentedControl
             onSelect={arrangementChoice.select}
             optionTestID={(id) => `mobile-settings-arrangement-${id}`}

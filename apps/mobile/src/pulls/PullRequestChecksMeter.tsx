@@ -1,59 +1,39 @@
-import { useMemo } from "react";
-import { StyleSheet, View } from "react-native";
-import { radii, useTheme } from "../../design-system";
+import { View } from "react-native";
+import { useTheme } from "../../design-system";
 import { CHECK_PRESENTATION } from "@octant/theme/status-presentation";
+import { DotMeter } from "../ui/DotMeter";
 import { forgeStatusInk } from "../ui/statusPresentation";
 import { t } from "../language/translate";
 
-export interface PullRequestChecksDonutProps {
+export interface PullRequestChecksMeterProps {
   readonly passed: number;
   readonly failed: number;
   readonly pending: number;
   readonly total: number;
 }
 
-/**
- * Compact segmented checks meter using pure React Native views (no extra SVG
- * dependency). Draws proportional passed / failing / pending segments on a
- * quiet hairline track so a glance tells how far CI is along.
- */
-export function PullRequestChecksDonut(props: PullRequestChecksDonutProps) {
+/** Eight columns: enough to see how far the checks are, with the words beside it. */
+const WIDTH = 38;
+
+/** How far a pull request's checks are, in dots: what failed first, then what passed. */
+export function PullRequestChecksMeter(props: PullRequestChecksMeterProps) {
   const { colors } = useTheme();
   const total = Math.max(1, props.total);
-  const passedFlex = Math.max(0, props.passed);
-  const failedFlex = Math.max(0, props.failed);
-  const pendingFlex = Math.max(0, props.pending);
-  const neutralFlex = Math.max(0, total - passedFlex - failedFlex - pendingFlex);
-
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        track: {
-          width: 36,
-          height: 6,
-          borderRadius: radii.pill,
-          backgroundColor: colors.control,
-          flexDirection: "row",
-          overflow: "hidden",
-        },
-        passed: { backgroundColor: forgeStatusInk(CHECK_PRESENTATION.passing.tone, colors) },
-        failed: { backgroundColor: forgeStatusInk(CHECK_PRESENTATION.failing.tone, colors) },
-        pending: { backgroundColor: forgeStatusInk(CHECK_PRESENTATION.pending.tone, colors) },
-        neutral: { backgroundColor: colors.hairlineStrong },
-      }),
-    [colors],
-  );
-
   return (
     <View
       accessibilityLabel={t`${String(props.passed)} of ${String(props.total)} checks passing`}
-      style={styles.track}
-      testID="mobile-pr-checks-donut"
+      testID="mobile-pr-checks-meter"
     >
-      {passedFlex > 0 ? <View style={[styles.passed, { flex: passedFlex }]} /> : null}
-      {failedFlex > 0 ? <View style={[styles.failed, { flex: failedFlex }]} /> : null}
-      {pendingFlex > 0 ? <View style={[styles.pending, { flex: pendingFlex }]} /> : null}
-      {neutralFlex > 0 ? <View style={[styles.neutral, { flex: neutralFlex }]} /> : null}
+      <DotMeter
+        parts={[
+          {
+            share: props.failed / total,
+            color: forgeStatusInk(CHECK_PRESENTATION.failing.tone, colors),
+          },
+          { share: props.passed / total, color: colors.textSecondary },
+        ]}
+        width={WIDTH}
+      />
     </View>
   );
 }

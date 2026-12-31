@@ -3,7 +3,6 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { PROVIDER_USAGE_COLOR_FALLBACKS } from "@octant/theme";
 import { colorsForScheme, lightColors } from "../../design-system/tokens";
 import { ThemeProvider } from "../../design-system/theme";
 import { UsageScreen } from "./UsageScreen";
@@ -63,6 +62,11 @@ vi.mock("../../design-system", async () => ({
 }));
 vi.mock("../ui/ChoicePill", () => ({ ChoicePill: () => null }));
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));
+// The dots are laid out by width, which this DOM does not measure.
+vi.mock("../ui/DotMeter", () => ({
+  DotMeter: ({ parts }: { readonly parts: ReadonlyArray<{ share: number; color: string }> }) =>
+    createElement("i", { "data-meter": parts.map((part) => `${part.share} ${part.color}`).join() }),
+}));
 vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: () => null }));
 vi.mock("../navigation/ScreenBody", () => ({
   ScreenBody: (props: { readonly children?: React.ReactNode }) => props.children ?? null,
@@ -205,19 +209,12 @@ describe("UsageScreen hub spoke freshness", () => {
       container.querySelector<HTMLElement>(
         `[data-testid="mobile-usage-bar-spoke-1-${id}-${window}"]`,
       );
-    const cssColor = (color: string) => {
-      const element = document.createElement("div");
-      element.style.backgroundColor = color;
-      return element.style.backgroundColor;
-    };
-    expect(bar("five_hour")?.style.width).toBe("42%");
-    expect(bar("five_hour")?.style.backgroundColor).toBe(
-      cssColor(PROVIDER_USAGE_COLOR_FALLBACKS.codex!),
-    );
-    expect(bar("seven_day")?.style.backgroundColor).toBe(
-      cssColor(PROVIDER_USAGE_COLOR_FALLBACKS.codex!),
-    );
-    expect(bar("monthly")?.style.backgroundColor).toBe(cssColor(lightColors.warning));
+    const meter = (window: string) =>
+      bar(window)?.querySelector("[data-meter]")?.getAttribute("data-meter");
+    // Used room is quiet, whoever the provider is; only a limit that is reached is not.
+    expect(meter("five_hour")).toBe(`0.42 ${lightColors.textSecondary}`);
+    expect(meter("seven_day")).toBe(`0.85 ${lightColors.textSecondary}`);
+    expect(meter("monthly")).toBe(`1 ${lightColors.warning}`);
     expect(
       container.querySelector('[data-testid="mobile-usage-hub-spoke-stale-spoke-1"]'),
     ).toBeNull();
@@ -244,9 +241,7 @@ describe("UsageScreen hub spoke freshness", () => {
         }),
       ),
     );
-    expect(bar("seven_day")?.style.backgroundColor).toBe(
-      cssColor(colorsForScheme("light", "mono").textSecondary),
-    );
+    expect(meter("seven_day")).toBe(`0.85 ${colorsForScheme("light", "mono").textSecondary}`);
 
     await act(async () => root.unmount());
   });

@@ -1,13 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import type { MobileThreadDetail } from "@octant/contracts";
@@ -23,16 +15,16 @@ import {
   space,
   typography,
   useTheme,
-  withAlpha,
-  type ThemeColors,
 } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { resolveCoordinatorProgressText } from "@octant/domain/coordinator-progress-policy";
 import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
+import { ProjectMark } from "../projects/ProjectMark";
 import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
+import { DotSpinner } from "../ui/StateDots";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
@@ -45,10 +37,9 @@ import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useMinute } from "./useMinute";
 import { useThreadRowAction } from "./useThreadRowAction";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
-import { pullRequestStateInk, STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
+import { pullRequestStateInk, stateWordInk, STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
 import { rowStepsBack, THREAD_ROW_PRESENTATION, threadRowInk } from "./threadRowPresentation";
 import {
-  projectMonogram,
   pullRequestChip,
   pullRequestSpoken,
   threadRowState,
@@ -57,21 +48,6 @@ import {
 import { useTextScale } from "../ui/textSizes";
 import { t, tShared } from "../language/translate";
 
-/** One hue per Project name, the same on every launch. */
-function projectHue(name: string, colors: ThemeColors): string {
-  const hues = [
-    colors.palettePurple,
-    colors.paletteGreen,
-    colors.paletteBlue,
-    colors.paletteOrange,
-    colors.paletteTeal,
-  ];
-  let sum = 0;
-  for (const letter of name) sum = (sum * 31 + (letter.codePointAt(0) ?? 0)) % 9_973;
-  return hues[sum % hues.length] ?? colors.paletteBlue;
-}
-
-const SMALL_SPINNER = 20;
 const TOUCH_SIZE = Platform.OS === "android" ? 48 : 44;
 
 /** The system's menu acts on a held row; the row itself does nothing with it. */
@@ -83,14 +59,15 @@ function WithoutMenu(props: ThreadRowMenuProps) {
 
 /**
  * One thread in any list. By default a thread still in play is a
- * full row: its Project's letters, its title with its age in a column of its
+ * full row: its Project's mark, its title with its age in a column of its
  * own at the end, under it the state in words before the computer,
  * its provider's mark when there is more than one provider, and a Code
  * thread's branch and pull requests together on the last line.
  * A settled thread is one slim line, title and age: at one height for every
  * thread, a shelf of settled ones took the room of the few that need the
  * person, and the age stood where a waiting thread's state stands, so the eye
- * found no column to run down (maintainer request, 2026-11-30).
+ * found no column to run down (maintainer request, 2026-11-30). Rows stand on
+ * the page with no line between them: the marks and the ages draw the columns.
  *
  * At the largest text sizes the title takes the width and the rest goes under
  * it. A long press offers what the row menu offers. A running thread says
@@ -117,7 +94,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly inset?: boolean | undefined;
   /** False in a list whose threads all run on one computer, which its rows then leave unnamed. */
   readonly namesComputer?: boolean | undefined;
-  /** Its heading says Finished, so a finished row leaves the word to a screen reader. */
+  /**
+   * Its heading says the state. A finished row then leaves the word to a
+   * screen reader, and one that waits says what it asks for instead.
+   */
   readonly stateSaid?: boolean | undefined;
   /**
    * A menu action took. The shared list is read again either way; a list
@@ -206,16 +186,21 @@ export const ThreadRow = memo(function ThreadRow(props: {
     state.kind !== "idle" && !slim && !(props.stateSaid === true && state.kind === "finished");
   const padding = compact ? 5 : spacious ? 13 : 7;
   const ink = threadRowInk(state.kind, colors);
-  const letters = project === undefined ? "" : projectMonogram(project);
-  // The Project's own picture where its folder has one; its letters otherwise.
+  // The Project's own picture where its folder has one; its landscape otherwise.
   const picture = useProjectIcon(transport, showProject ? row.projectId : undefined);
-  const hue = project === undefined ? colors.textSecondary : projectHue(project, colors);
+  const look =
+    row.projectId === undefined || typeof projectFor !== "function"
+      ? undefined
+      : projectFor(row.hostId, row.projectId)?.mark;
+  const asks = state.kind === "asking" || state.kind === "input";
+  const stateWord = asks && props.stateSaid !== true ? t("Needs you") : state.word;
+  const wordInk = stateWordInk(THREAD_ROW_PRESENTATION[state.kind].tone, colors);
   // The glyphs stand for words, so they follow the text size as words would.
   const fontScale = useTextScale();
   const large = fontScale >= LARGE_TEXT;
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));
   const stateSize = glyph(16);
-  const mark = slim || inset ? SIDEBAR_ROW.mark : 30;
+  const mark = slim || inset ? SIDEBAR_ROW.mark : 32;
   // Extend the selection behind the unread dot, keeping the same gutters
   // for the Project mark and age whether or not the row is selected.
   const gutter = inset ? SIDEBAR_ROW.gutter : space.md;
@@ -310,17 +295,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
           backgroundColor: colors.accent,
         },
         choice: { alignSelf: "center", marginRight: 12 },
-        badge: {
-          width: mark,
-          height: mark,
-          marginTop: centered ? 0 : padding,
-          marginRight: mark === 30 ? 12 : 10,
-          borderRadius: mark === 30 ? radii.sm : radii.xs,
+        // One column for every mark, so slim and full titles start on one edge.
+        mark: {
+          width: inset ? SIDEBAR_ROW.mark : 32,
           alignItems: "center",
-          justifyContent: "center",
+          marginTop: centered ? 0 : padding + 1,
+          marginRight: inset ? SIDEBAR_ROW.gap : 12,
         },
-        letters: { fontSize: mark === 30 ? 12 : 9.5, fontWeight: "700" },
-        picture: { width: mark, height: mark, borderRadius: mark === 30 ? radii.sm : radii.xs },
         body: {
           flex: 1,
           paddingVertical: bodyPadding,
@@ -329,14 +310,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
         },
         // Centres a small mark on the title's first line.
         titleMark: { height: titleHeight, justifyContent: "center" },
-        separator: {
-          position: "absolute",
-          left: inset || !showProject ? space.md : space.md + mark + (mark === 30 ? 12 : 10),
-          right: 0,
-          bottom: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
-        },
         quiet: { opacity: 0.6 },
         line: { flexDirection: "row", alignItems: "center", gap: space.sm },
         titleLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
@@ -373,7 +346,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
           flexShrink: 1,
           fontSize: typography.detail.fontSize,
           lineHeight: typography.detail.lineHeight,
-          fontWeight: "600",
+          // Weight, like colour, is for what waits for the person or went wrong.
+          fontWeight: wordInk === ink ? "600" : "400",
         },
         placeText: {
           flexShrink: 1,
@@ -422,16 +396,16 @@ export const ThreadRow = memo(function ThreadRow(props: {
       centered,
       colors,
       gutter,
+      ink,
       inset,
       large,
       lineGap,
-      mark,
       minimum,
       padding,
-      showProject,
       slim,
       spacious,
       titleHeight,
+      wordInk,
     ],
   );
   // The pull request's own state colours its glyph and number; its checks and
@@ -448,6 +422,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
     onDone: changed,
     onFailed: (message) => Alert.alert(title, tShared(message)),
   });
+  // Settling is the one that says the work is done; the others only move the row.
+  const quietSwipe = { fill: colors.controlPressed, ink: colors.textStrong };
   const leading: SwipeAction[] = [];
   const trailing: SwipeAction[] = [];
   if (
@@ -460,16 +436,16 @@ export const ThreadRow = memo(function ThreadRow(props: {
   ) {
     for (const offer of threadRowActions(row, now)) {
       if (offer.kind === "choice" && offer.id === "snooze") {
-        leading.push({ ...offer, fill: colors.palettePurple, onPress: () => setSnoozeOpen(true) });
+        leading.push({ ...offer, ...quietSwipe, onPress: () => setSnoozeOpen(true) });
       }
       if (offer.kind !== "action") continue;
       const action = offer.action;
       const onPress = () => run(action.run);
       // Never put Settle on the side a person pulls to choose a snooze time.
-      if (action.id === "pin") leading.unshift({ ...action, fill: colors.paletteOrange, onPress });
-      if (action.id === "wake") leading.push({ ...action, fill: colors.palettePurple, onPress });
+      if (action.id === "pin") leading.unshift({ ...action, ...quietSwipe, onPress });
+      if (action.id === "wake") leading.push({ ...action, ...quietSwipe, onPress });
       if (action.id === "put-away") trailing.push({ ...action, fill: colors.success, onPress });
-      if (action.id === "reopen") trailing.push({ ...action, fill: colors.paletteBlue, onPress });
+      if (action.id === "reopen") trailing.push({ ...action, ...quietSwipe, onPress });
     }
   }
   // A lost connection or a new ask dismisses the picker for good. Reconnecting
@@ -478,15 +454,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   if (snoozeOpen && !showSnooze) setSnoozeOpen(false);
   const stateGlyph =
     stateGlyphName === "spinner" ? (
-      // The system's small spinner is 20pt; it takes the glyphs' size and room.
-      <ActivityIndicator
-        color={ink}
-        size="small"
-        style={{
-          margin: (stateSize - SMALL_SPINNER) / 2,
-          transform: [{ scale: stateSize / SMALL_SPINNER }],
-        }}
-      />
+      <DotSpinner color={ink} size={stateSize} />
     ) : stateGlyphName === undefined ? null : (
       <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={stateSize} />
     );
@@ -606,39 +574,16 @@ export const ThreadRow = memo(function ThreadRow(props: {
                   size={24}
                 />
               </View>
-            ) : !showProject ? null : picture !== undefined ? (
-              <View style={[styles.badge, slim ? styles.quiet : null]}>
-                <Image
-                  accessibilityIgnoresInvertColors
-                  resizeMode="contain"
-                  source={{ uri: picture }}
-                  style={styles.picture}
+            ) : !showProject ? null : (
+              <View style={[styles.mark, slim ? styles.quiet : null]}>
+                <ProjectMark
+                  look={look}
+                  picture={picture}
+                  projectId={scratchProject === undefined ? row.projectId : undefined}
+                  size={mark}
                   testID={`mobile-thread-row-project-icon-${row.mode}-${row.threadId}`}
+                  markTestID={`mobile-thread-row-project-mark-${row.mode}-${row.threadId}`}
                 />
-              </View>
-            ) : (
-              <View
-                style={[
-                  styles.badge,
-                  { backgroundColor: withAlpha(hue, 0.18) },
-                  slim ? styles.quiet : null,
-                ]}
-              >
-                {letters === "" ? (
-                  <Icon
-                    color={hue}
-                    name={
-                      row.projectId === undefined || scratchProject !== undefined
-                        ? "chatbubble-outline"
-                        : "folder-outline"
-                    }
-                    size={mark === 30 ? 15 : 12}
-                  />
-                ) : (
-                  <Text allowFontScaling={false} style={[styles.letters, { color: hue }]}>
-                    {letters}
-                  </Text>
-                )}
               </View>
             )}
             <PointerHover effect="hover" radius={radii.sm} style={styles.body}>
@@ -668,10 +613,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
                         {stateGlyph}
                         <Text
                           numberOfLines={detailed ? 0 : large ? 2 : 1}
-                          style={[styles.stateWord, { color: ink }]}
+                          style={[styles.stateWord, { color: wordInk }]}
                           testID={`mobile-thread-row-state-${row.mode}-${row.threadId}`}
                         >
-                          {state.word}
+                          {stateWord}
                         </Text>
                       </View>
                     ) : place === "" || !showDetails ? null : (
@@ -728,9 +673,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 </View>
               )}
             </PointerHover>
-            {props.last || inset || selected ? null : (
-              <View pointerEvents="none" style={styles.separator} />
-            )}
           </Pressable>
         )}
       </Menu>

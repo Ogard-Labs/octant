@@ -263,7 +263,6 @@ export function AutomationsScreen(props: {
               testID: "mobile-automations-clear",
             },
           ]}
-          icon="calendar-outline"
           text={AUTOMATIONS_COPY.noneMatch}
         />
       ) : hosts.some((host) => host.problem === undefined) ? (
@@ -275,11 +274,10 @@ export function AutomationsScreen(props: {
               testID: "mobile-automations-empty-new",
             },
           ]}
-          icon="calendar-outline"
           text={AUTOMATIONS_COPY.empty}
         />
       ) : registered.length === 0 && paired.length === 0 ? (
-        <EmptyPlace icon="calendar-outline" text={AUTOMATIONS_COPY.noComputer} />
+        <EmptyPlace text={AUTOMATIONS_COPY.noComputer} />
       ) : null}
     </PageScroll>
   );
@@ -313,7 +311,7 @@ export function AutomationsScreen(props: {
           <View style={styles.rule} />
           <View style={styles.fill}>
             {selected === undefined ? (
-              <EmptyPlace icon="calendar-outline" text={AUTOMATIONS_COPY.pickOne} />
+              <EmptyPlace text={AUTOMATIONS_COPY.pickOne} />
             ) : (
               <AutomationDetail
                 beside

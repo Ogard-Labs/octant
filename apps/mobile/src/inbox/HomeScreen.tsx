@@ -166,7 +166,7 @@ export function HomeScreen(props: HomeScreenProps) {
         },
         computerRule: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         pressed: { backgroundColor: colors.controlHover },
         computerIcon: {
@@ -318,7 +318,8 @@ export function HomeScreen(props: HomeScreenProps) {
                   <CountTile
                     count={counts.needsAttention}
                     hue={threadRowInk("asking", colors)}
-                    icon="file-tray"
+                    held
+                    mark="state-needs-you"
                     label={MOBILE_COPY.needsAttention}
                     onPress={() => props.onOpenCounted("attention")}
                     stacked={stacked}
@@ -327,7 +328,7 @@ export function HomeScreen(props: HomeScreenProps) {
                   <CountTile
                     count={counts.working}
                     hue={threadRowInk("working", colors)}
-                    icon="play-circle"
+                    mark="state-working"
                     label={MOBILE_COPY.working}
                     onPress={() => props.onOpenCounted("working")}
                     stacked={stacked}
@@ -336,7 +337,7 @@ export function HomeScreen(props: HomeScreenProps) {
                   <CountTile
                     count={counts.toReview}
                     hue={threadRowInk("finished", colors)}
-                    icon="checkmark-circle"
+                    mark="state-finished"
                     label={MOBILE_COPY.toReview}
                     onPress={() => props.onOpenCounted("review")}
                     stacked={stacked}

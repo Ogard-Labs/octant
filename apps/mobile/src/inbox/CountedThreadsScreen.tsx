@@ -8,7 +8,6 @@ import type { CountedThreads } from "../navigation/routes";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { inboxCountedRows } from "./inboxWorkPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
-import type { MobileIconName } from "../ui/symbols";
 import { useOverviewThreads } from "./useOverviewThreads";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
@@ -22,26 +21,20 @@ import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
 
 const COUNTED: Readonly<
-  Record<
-    CountedThreads,
-    { readonly title: string; readonly empty: string; readonly icon: MobileIconName }
-  >
+  Record<CountedThreads, { readonly title: string; readonly empty: string }>
 > = {
   attention: {
     title: MOBILE_COPY.needsAttention,
     empty: MOBILE_COPY.countedNoneNeedsYou,
-    icon: "file-tray-outline",
   },
   working: {
     title: MOBILE_COPY.working,
     empty: MOBILE_COPY.countedNoneWorking,
-    icon: "play-outline",
   },
   review: {
     title: MOBILE_COPY.toReview,
     empty: MOBILE_COPY.countedNoneToReview,
     // Finished turns not yet read: the Ready state's tick in a circle.
-    icon: "checkmark-circle-outline",
   },
 };
 
@@ -86,7 +79,7 @@ export function CountedThreadsScreen(props: {
           <>
             <ThreadListNotices />
             {counted.length === 0 && !loading ? (
-              <EmptyPlace icon={COUNTED[props.view].icon} text={COUNTED[props.view].empty} />
+              <EmptyPlace text={COUNTED[props.view].empty} />
             ) : null}
           </>
         }

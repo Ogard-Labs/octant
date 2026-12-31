@@ -1,13 +1,10 @@
 import { useMemo } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { Icon } from "./Icon";
-import type { MobileIconName } from "./symbols";
 import { space, typography, useTheme } from "../../design-system";
 
-/** What a place says when its list has nothing in it, in the middle of the page. */
+/** What a place says when its list has nothing in it: one line in the middle, and the way on. */
 export function EmptyPlace(props: {
-  readonly icon: MobileIconName;
   readonly text: string;
   /** Ways on from here, such as clearing what narrows the list. */
   readonly actions?:
@@ -27,7 +24,7 @@ export function EmptyPlace(props: {
           minHeight: 240,
           alignItems: "center",
           justifyContent: "center",
-          gap: space.md,
+          gap: space.xs,
           paddingHorizontal: 40,
         },
         text: {
@@ -52,7 +49,6 @@ export function EmptyPlace(props: {
   );
   return (
     <View style={styles.place}>
-      <Icon color={colors.textTertiary} name={props.icon} size={40} />
       <Text style={styles.text}>{props.text}</Text>
       {props.actions === undefined ? null : (
         <View>

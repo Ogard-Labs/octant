@@ -445,7 +445,7 @@ export function TurnPlanView(props: {
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           overflow: "hidden",
         },
         header: {
@@ -596,7 +596,7 @@ export function TurnFilesView(props: {
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           paddingVertical: 4,
           overflow: "hidden",
         },

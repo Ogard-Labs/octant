@@ -37,7 +37,7 @@ function DetailsBlock(props: { readonly summary: string; readonly body: string }
       StyleSheet.create({
         card: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           borderRadius: radii.sm,
           backgroundColor: colors.surfaceSolid,
           overflow: "hidden",
@@ -112,7 +112,7 @@ export function PullRequestMarkdown(props: PullRequestMarkdownProps) {
           paddingVertical: mobileSpacing.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         imageLabel: {
@@ -126,7 +126,7 @@ export function PullRequestMarkdown(props: PullRequestMarkdownProps) {
           borderRadius: radii.sm,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
         },
         badgeText: {
           ...mobileTypography.caption,

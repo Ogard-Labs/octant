@@ -840,9 +840,7 @@ export const MOBILE_COPY = {
   accentSectionTitle: t("Accent"),
   accentColour: t("Color"),
   accentMono: t("Mono"),
-  accentHelp: t(
-    "Color highlights links, active tabs, and work in progress. Mono uses neutral tones.",
-  ),
+  accentHelp: t("Color highlights links and active tabs. Mono uses neutral tones."),
   accentIncreasedContrastHelp: t(
     "Mono stays active while Increase Contrast is enabled on this device.",
   ),

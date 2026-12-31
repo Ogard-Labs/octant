@@ -956,7 +956,7 @@ function ComputerClones(
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
           // No amber border: the warning glyph in the strong ink marks it.
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.surfaceElevatedSolid,
           gap: space.xs,
         },
@@ -977,9 +977,9 @@ function ComputerClones(
           paddingHorizontal: space.md,
           minHeight: 44,
           borderRadius: radii.md,
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.instrumentWell,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
         },
         searchInput: {
           flex: 1,
@@ -996,9 +996,9 @@ function ComputerClones(
         chip: {
           paddingHorizontal: space.md,
           paddingVertical: 7,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.surfaceElevatedSolid,
         },
         chipActive: {
@@ -1018,7 +1018,7 @@ function ComputerClones(
           borderRadius: radii.md,
           backgroundColor: colors.surfaceElevatedSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           gap: space.sm,
         },
         // A name or folder the person must change: invalid, as a field is.
@@ -1049,7 +1049,8 @@ function ComputerClones(
           minHeight: 40,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
+          backgroundColor: colors.instrumentWell,
         },
         rowActions: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
         smallButton: {
@@ -1057,7 +1058,8 @@ function ComputerClones(
           paddingVertical: 6,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
@@ -1081,7 +1083,7 @@ function ComputerClones(
           paddingBottom: space.md,
           gap: space.sm,
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.hairline,
+          borderTopColor: colors.edge,
         },
         primaryButton: {
           minHeight: 48,
@@ -1101,7 +1103,8 @@ function ComputerClones(
           minHeight: 44,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
           alignItems: "center",
           justifyContent: "center",
           paddingHorizontal: space.md,
@@ -1328,7 +1331,6 @@ function ComputerClones(
                   <ListSection>
                     <ListRow
                       icon="link-outline"
-                      iconTone={colors.accent}
                       label={
                         linkBusy
                           ? t("Resolving…")
@@ -1465,7 +1467,6 @@ function ComputerClones(
                       : t("Host default (Repositories/<host>/<owner>/<repo>)")
                 }
                 icon="folder-outline"
-                iconTone={colors.paletteBlue}
                 label={
                   defaultFolder !== undefined && defaultFolder.spent !== true
                     ? defaultFolder.displayName
@@ -1732,7 +1733,6 @@ function ComputerClones(
                       onOpenProject({ hostId: selectedHost.hostId, projectId });
                     }}
                     testID={`mobile-clone-start-${entry.operation.requestId}`}
-                    tonal
                   />
                 ) : null}
                 {(entry.status.kind === "queued" || entry.status.kind === "running") &&

@@ -88,7 +88,8 @@ export function LevelChoices(props: LevelChoicesProps) {
       style={{
         padding: mobileSpacing.md,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.edge,
+        backgroundColor: colors.control,
         borderRadius: radii.sm,
         opacity: busy ? 0.5 : 1,
       }}

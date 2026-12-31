@@ -101,7 +101,7 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
                   ? null
                   : {
                       borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: colors.hairline,
+                      borderBottomColor: colors.edge,
                     },
                 drag ? { transform: [{ translateY: previewOffset(drag, index) }] } : null,
                 active ? { zIndex: 1, backgroundColor: colors.surfaceElevatedSolid } : null,
@@ -216,7 +216,7 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
                 index === hidden.length - 1
                   ? null
                   : {
-                      borderBottomColor: colors.hairline,
+                      borderBottomColor: colors.edge,
                       borderBottomWidth: StyleSheet.hairlineWidth,
                     },
               ]}

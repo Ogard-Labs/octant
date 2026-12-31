@@ -41,7 +41,7 @@ export function PullRequestGuideSection(props: {
           paddingVertical: space.sm,
           gap: 6,
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         stopLast: { borderBottomWidth: 0 },
         stopHeader: {
@@ -82,7 +82,7 @@ export function PullRequestGuideSection(props: {
           borderRadius: radii.sm,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
         },
         anchorText: {
           color: colors.accent,

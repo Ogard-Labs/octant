@@ -115,7 +115,7 @@ export function UnifiedDiff(props: {
           overflow: "hidden",
           backgroundColor: colors.surfaceElevatedSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
         },
         path: {
           color: colors.textSecondary,

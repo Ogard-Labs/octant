@@ -1,5 +1,4 @@
 import { Image, type ImageSourcePropType } from "react-native";
-import { PROVIDER_GLYPH_COLOR_FALLBACKS } from "@octant/theme";
 import { useTheme } from "../../design-system";
 import azureFoundry from "../../assets/providers/azure-foundry.png";
 import claude from "../../assets/providers/claude.png";
@@ -39,9 +38,14 @@ export function hasProviderMark(driverKind: string): boolean {
   return MARKS[driverKind] !== undefined;
 }
 
-/** The provider's mark in its colour; a provider with none draws nothing. */
-export function ProviderMark(props: { readonly driverKind: string; readonly size: number }) {
-  const { colors, accentStyle } = useTheme();
+/** The provider's mark in the ink of the words beside it; a provider with none draws nothing. */
+export function ProviderMark(props: {
+  readonly driverKind: string;
+  readonly size: number;
+  /** The words' ink where it is not the secondary one. */
+  readonly color?: string | undefined;
+}) {
+  const { colors } = useTheme();
   const mark = MARKS[props.driverKind];
   if (mark === undefined) return null;
   return (
@@ -51,11 +55,7 @@ export function ProviderMark(props: { readonly driverKind: string; readonly size
       resizeMode="contain"
       source={mark}
       style={{ width: props.size, height: props.size }}
-      tintColor={
-        accentStyle === "mono"
-          ? colors.textSecondary
-          : (PROVIDER_GLYPH_COLOR_FALLBACKS[props.driverKind] ?? colors.textSecondary)
-      }
+      tintColor={props.color ?? colors.textSecondary}
     />
   );
 }

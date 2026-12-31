@@ -246,7 +246,7 @@ function CreateForCheckout(props: CreatePullRequestSheetProps) {
           paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.instrumentWell,
           color: colors.textPrimary,
           ...typography.body,

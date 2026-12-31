@@ -1,17 +1,18 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { Icon } from "./Icon";
-import { LiquidGlassSurface } from "./LiquidGlassSurface";
-import { radii, typography, useTheme, withAlpha } from "../../design-system";
-import type { MobileIconName } from "./IconButton";
+import { StateDots } from "./StateDots";
+import type { StateDotsName } from "./dotMarks";
+import { radii, typography, useTheme } from "../../design-system";
 
 export interface CountTileProps {
   readonly label: string;
   readonly count: number;
-  readonly icon: MobileIconName;
-  /** The ink its threads' rows draw their state in (DESIGN.md › Colour roles). */
+  readonly mark: StateDotsName;
+  /** The ink its threads' rows draw their mark in (DESIGN.md › Colour roles). */
   readonly hue: string;
+  /** What it counts waits for the person, so its figure takes the mark's ink too. */
+  readonly held?: boolean;
   readonly onPress: () => void;
   /** At the largest text sizes the tiles stack, each a full-width row. */
   readonly stacked?: boolean;
@@ -22,90 +23,78 @@ export interface CountTileProps {
 }
 
 /**
- * One count tile: the ink of the state it counts on the count and the icon,
- * over a wash of that ink. Needs you was blue and To review purple while the
- * rows they open drew amber and green, so a state read in two colours on one
- * screen. The wash is 10%, the most the held tone takes. The icon and count
- * share the top line and the label has the tile's whole width under them: beside
- * the icon, "Needs you" was cut to "Needs y…" at the default size on a 390pt
- * screen. Stacked, a tile is one row: icon, label, count.
+ * One count: the mark of the state it counts and the figure on one line, the
+ * state's name under them on the same edge. It is a quiet fill with no frame
+ * and no colour of its own; only what waits for the person has a coloured
+ * figure. Stacked, a tile is one row: mark, name, figure.
  */
 export function CountTile(props: CountTileProps) {
   const { colors, increasedContrast } = useTheme();
-  // A place with nothing in it steps back to a plain glass tile in the muted
-  // ink, so the tiles that do hold something are what the eye lands on.
+  // A state nothing is in steps back, so the eye lands on those that hold something.
   const quiet = props.count === 0;
-  const ink = quiet ? colors.textTertiary : props.hue;
   const stacked = props.stacked === true;
   const compact = props.compact === true && !stacked;
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        // Side by side the tiles share the row; stacked each takes its height.
-        pressable: stacked ? { borderRadius: radii.md } : { flex: 1, borderRadius: radii.md },
-        face: stacked
-          ? {
-              minHeight: 54,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-            }
-          : {
-              minHeight: compact ? 60 : 78,
-              justifyContent: compact ? "center" : "space-between",
-              gap: compact ? 2 : 6,
-              paddingHorizontal: compact ? 4 : 14,
-              paddingVertical: compact ? 6 : 12,
-            },
-        top: {
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: compact ? "center" : "space-between",
-          gap: compact ? 4 : 7,
+        face: {
+          borderRadius: radii.md,
+          ...(increasedContrast
+            ? { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairlineStrong }
+            : null),
+          // Side by side the tiles share the row; stacked each takes its height.
+          ...(stacked
+            ? {
+                minHeight: 48,
+                flexDirection: "row" as const,
+                alignItems: "center" as const,
+                gap: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+              }
+            : {
+                flex: 1,
+                minHeight: compact ? 56 : 64,
+                justifyContent: "center" as const,
+                gap: 2,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+              }),
         },
+        top: { flexDirection: "row", alignItems: "center", gap: 8 },
         count: {
           fontSize: compact ? typography.rowLabel.fontSize : typography.large.fontSize,
-          fontWeight: "700",
-          letterSpacing: -0.4,
+          lineHeight: compact ? typography.rowLabel.lineHeight : 24,
+          fontWeight: "600",
           fontVariant: ["tabular-nums"],
-          lineHeight: compact ? typography.rowLabel.lineHeight : 28,
         },
         label: {
           ...(stacked ? { flex: 1 } : null),
-          ...(compact ? { textAlign: "center" } : null),
+          color: colors.textSecondary,
           fontSize: typography.detail.fontSize,
-          fontWeight: "600",
+          lineHeight: typography.detail.lineHeight,
         },
       }),
-    [stacked, compact],
+    [colors, compact, increasedContrast, stacked],
   );
 
-  const icon = <Icon color={ink} name={props.icon} size={stacked ? 20 : 16} />;
-  const count = <Text style={[styles.count, { color: ink }]}>{props.count}</Text>;
-  const label = (
+  const mark = (
+    <StateDots color={quiet ? colors.textTertiary : props.hue} name={props.mark} size={14} />
+  );
+  const count = (
     <Text
-      numberOfLines={compact ? 0 : stacked ? 3 : 2}
-      style={[styles.label, { color: colors.textSecondary }]}
+      style={[
+        styles.count,
+        { color: quiet ? colors.textTertiary : props.held ? props.hue : colors.textStrong },
+      ]}
     >
-      {props.label}
+      {props.count}
     </Text>
   );
-  const content = stacked ? (
-    <>
-      {icon}
-      {label}
-      {count}
-    </>
-  ) : (
-    <>
-      <View style={styles.top}>
-        {icon}
-        {count}
-      </View>
-      {label}
-    </>
+  const label = (
+    <Text numberOfLines={compact ? 0 : stacked ? 3 : 2} style={styles.label}>
+      {props.label}
+    </Text>
   );
 
   return (
@@ -114,26 +103,33 @@ export function CountTile(props: CountTileProps) {
       accessibilityRole="button"
       accessibilityState={props.selected === undefined ? {} : { selected: props.selected }}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.pressable, pressed ? { opacity: 0.82 } : null]}
+      style={({ pressed }) => [
+        styles.face,
+        {
+          backgroundColor: pressed
+            ? colors.controlPressed
+            : props.selected
+              ? colors.selection
+              : colors.control,
+        },
+      ]}
       testID={props.testID}
     >
-      <LiquidGlassSurface
-        contentStyle={styles.face}
-        interactive
-        radius={radii.md}
-        tintColor={quiet || increasedContrast ? undefined : withAlpha(props.hue, 0.1)}
-      >
-        {content}
-      </LiquidGlassSurface>
-      {props.selected ? (
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            { borderRadius: radii.md, borderColor: props.hue, borderWidth: 2 },
-          ]}
-        />
-      ) : null}
+      {stacked ? (
+        <>
+          {mark}
+          {label}
+          {count}
+        </>
+      ) : (
+        <>
+          <View style={styles.top}>
+            {mark}
+            {count}
+          </View>
+          {label}
+        </>
+      )}
     </Pressable>
   );
 }

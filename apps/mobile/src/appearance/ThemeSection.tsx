@@ -58,7 +58,7 @@ export function ThemeSection(props: {
           padding: 12,
           gap: 12,
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         group: { gap: space.sm },
         title: {

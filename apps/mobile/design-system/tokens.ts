@@ -679,12 +679,17 @@ export type ThemeColors = {
   hairline: string;
   hairlineSoft: string;
   hairlineStrong: string;
+  /** The line round a field, a button or a card, whose fill marks it off: drawn only with increased contrast. */
+  edge: string;
   /** Recessed instrument well for terminal, live preview stages, and ask-card detail wells. */
   instrumentWell: string;
   /** Primary proceed button fill on cards above the composer (`text-strong`, never the accent). */
   proceedFill: string;
   /** Contrasting ink drawn on top of `proceedFill`. */
   proceedLabel: string;
+  /** The answer that lets waiting work go on: the ink of what waits, over a wash of it. */
+  askFill: string;
+  askInk: string;
   /** Brand accent: the desktop's colour-style accent (or monochrome ink in Mono style). */
   primary: string;
   primaryActive: string;
@@ -818,6 +823,9 @@ function pickContrastInk(background: string, darkInk: string, lightInk: string):
  * crisp paper ground with white cards, sidebar and stage carry a deliberate
  * tonal separation, and hairlines remain crisp rather than muddy.
  */
+/** The least a control's fill differs from the page: under this it reads as nothing there. */
+const MIN_FILL_STEP = 1.1;
+
 function resolveMobileColors(
   scheme: ThemeScheme,
   accentStyle: AccentStylePreference,
@@ -852,16 +860,20 @@ function resolveMobileColors(
   const composer = light ? rawWorkspace : mixHex(elevated, strong, 0.045);
 
   const controlBase = token("control");
-  const control =
-    controlBase.toLowerCase() === canvas.toLowerCase()
-      ? mixHex(canvas, strong, light ? 0.05 : 0.08)
-      : controlBase;
-  const controlHover = token("control-hover");
-  const controlPressed = token("control-pressed");
+  // Nothing draws a line round a control, so its fill alone must stand off the
+  // page. The desktop lays these on white; the phone's page is the paper.
+  const standsOff = (fill: string, share: number) =>
+    contrastRatio(fill, canvas) < MIN_FILL_STEP ? mixHex(canvas, strong, share) : fill;
+  const control = standsOff(controlBase, light ? 0.05 : 0.09);
+  const controlHover =
+    control === controlBase ? token("control-hover") : mixHex(control, strong, 0.04);
+  const controlPressed =
+    control === controlBase ? token("control-pressed") : mixHex(control, strong, 0.09);
+  const rawSelection = standsOff(token("selection"), light ? 0.06 : 0.11);
   const selection =
-    token("selection").toLowerCase() === sidebar.toLowerCase()
+    rawSelection.toLowerCase() === sidebar.toLowerCase()
       ? mixHex(sidebar, strong, light ? 0.08 : 0.12)
-      : token("selection");
+      : rawSelection;
 
   const border = increasedContrast ? token("border-strong") : token("border");
   const borderStrong = increasedContrast ? token("divider-strong") : token("border-strong");
@@ -913,6 +925,8 @@ function resolveMobileColors(
   const success = readableAccent(token("success-text"), scheme, grounds);
   const warningRaw = mono ? (monoTokens["warning-text"] ?? strong) : token("warning-text");
   const warning = readableText(warningRaw, strong, grounds);
+  // Mixed rather than see-through, so the ink on it is measured on what is drawn.
+  const askFill = mixHex(decision, warning, light ? 0.16 : 0.2);
   const paletteBlue = mono ? secondary : readableAccent(token("palette-blue"), scheme, grounds);
   const paletteGreen = readableAccent(token("palette-green"), scheme, grounds);
   const paletteOrange = readableAccent(token("palette-orange"), scheme, grounds);
@@ -951,9 +965,12 @@ function resolveMobileColors(
     hairline: border,
     hairlineSoft: border,
     hairlineStrong: borderStrong,
+    edge: increasedContrast ? borderStrong : "transparent",
     instrumentWell: light ? mixHex(canvas, strong, 0.05) : mixHex(canvas, "#000000", 0.38),
     proceedFill: strong,
     proceedLabel: sendLabel,
+    askFill,
+    askInk: readableText(warning, strong, [askFill]),
     primary,
     primaryActive: controlPressed,
     primarySoft: withAlpha(strong, light ? 0.08 : 0.1),
@@ -1015,8 +1032,9 @@ function resolveMobileColors(
     forgeClosed: forgeInk("#cf222e", "#f85149"),
     forgeMerged: forgeInk("#8250df", "#a371f7"),
     forgeMuted: forgeInk("#59636e", "#9198a1"),
-    forgeQueued: forgeInk("#9a6700", "#d29922"),
-    forgeProgress: forgeInk("#1e5fae", "#74b0f3"),
+    // Nothing waits for the person while a merge or a check runs, so neither has a colour.
+    forgeQueued: secondary,
+    forgeProgress: secondary,
     attention: paletteBlue,
     backdrop: light ? "rgba(0, 0, 0, 0.30)" : "rgba(0, 0, 0, 0.58)",
     border,
@@ -1276,13 +1294,11 @@ export const typography = {
     lineHeight: 14,
     fontWeight: "400" as const,
   },
-  /** A group heading over a list: small capitals, spaced, in the secondary ink. */
+  /** A heading over a part of a list, as the desktop sets one. */
   section: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "700" as const,
-    letterSpacing: 0.9,
-    textTransform: "uppercase" as const,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600" as const,
   },
   mono: {
     fontSize: 13,

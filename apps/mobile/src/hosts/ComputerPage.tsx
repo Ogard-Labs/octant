@@ -253,30 +253,26 @@ function SectionRows(
   const all: ReadonlyArray<{
     readonly section: ComputerSection;
     readonly icon: MobileIconName;
-    readonly tone: string;
     readonly shown: boolean;
     readonly value?: string | undefined;
   }> = [
     {
       section: "notifications",
       icon: "notifications-outline",
-      tone: colors.paletteOrange,
       shown: ready !== undefined,
       value: notified === undefined ? undefined : notified ? t("On") : t("Off"),
     },
     {
       section: "updates",
       icon: "arrow-up-circle-outline",
-      tone: colors.paletteGreen,
       shown: own || ready === undefined,
     },
-    { section: "connectors", icon: "key-outline", tone: colors.paletteTeal, shown: own },
-    { section: "desktops", icon: "layers-outline", tone: colors.palettePurple, shown: own },
-    { section: "activity", icon: "pulse-outline", tone: colors.paletteBlue, shown: own },
+    { section: "connectors", icon: "key-outline", shown: own },
+    { section: "desktops", icon: "layers-outline", shown: own },
+    { section: "activity", icon: "pulse-outline", shown: own },
     {
       section: "access",
       icon: "phone-portrait-outline",
-      tone: colors.paletteBlue,
       shown: ready !== undefined || kind === "stale",
     },
   ];
@@ -284,12 +280,11 @@ function SectionRows(
   if (rows.length === 0 || onOpenSection === undefined) return null;
   return (
     <ListSection>
-      {rows.map(({ icon, section, tone, value }, index) => (
+      {rows.map(({ icon, section, value }, index) => (
         <ListRow
           accessibilityLabel={section === "updates" ? t`Updates for ${host.label}` : undefined}
           accessory="chevron"
           icon={icon}
-          iconTone={tone}
           key={section}
           label={COMPUTER_SECTIONS[section]}
           last={index === rows.length - 1}
@@ -315,7 +310,6 @@ function SampleComputer(props: {
       <ListRow
         detail={mobileHostHealthLabel(props.kind)}
         icon="desktop-outline"
-        iconTone={colors.paletteBlue}
         label={props.host.label}
         last
       />

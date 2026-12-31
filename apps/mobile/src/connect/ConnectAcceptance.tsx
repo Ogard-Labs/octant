@@ -269,7 +269,7 @@ function AcceptCode(props: { readonly code: string }) {
         well: {
           alignItems: "center",
           backgroundColor: colors.surfaceElevatedSolid,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           borderRadius: radii.lg,
           borderWidth: StyleSheet.hairlineWidth,
           paddingVertical: space.lg,
@@ -374,7 +374,7 @@ export function ConnectArrival(props: {
                   : tShared(connectAddRefusalWords(computer.refusal))
               }
               icon="desktop-outline"
-              iconTone={computer.here === "on" ? colors.paletteBlue : colors.textTertiary}
+              iconColor={computer.here === "on" ? colors.textPrimary : colors.textTertiary}
               key={computer.hostId}
               label={nameOf(computer)}
               last={index === here.length - 1}
