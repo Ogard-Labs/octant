@@ -314,9 +314,13 @@
   --oct-text-reply-h2: round(calc(var(--oct-transcript-font-size) * 18 / 15), 1px);
   --oct-text-reply-h3: round(calc(var(--oct-transcript-font-size) * 16 / 15), 1px);
   display: grid;
+  /* A path or an address wider than a narrow pane breaks. Left whole it set the
+     width of the column, and every line of the reply ran out under the next pane. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-leading-body);
+  overflow-wrap: break-word;
 }
 
 /* Running text keeps the prose measure of the reading width the person chose
@@ -381,6 +385,7 @@
 .thread-rich-text ul,
 .thread-rich-text ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding-left: 16px;
 }
