@@ -195,11 +195,14 @@
   margin: 0;
 }
 
-/* The page a published address opens, its links and what each is. */
+/* The page a published address opens, its links and what each is. The room its
+   buttons hang into is its own, so nothing sticks out of it. */
 .canvas-public-links {
   display: flex;
   min-width: 0;
   flex-direction: column;
+  margin-inline-end: calc(-1 * var(--oct-space-2) - 1px);
+  padding-inline-end: calc(var(--oct-space-2) + 1px);
 }
 
 /* An address ends in random letters, so it gives way at its end rather than
