@@ -35,7 +35,7 @@ export function elapsedLabel(since: string, now: number = Date.now()): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-/** The app's one full date and time, on the clock the person chose in Appearance. */
+/** The app's one full date and time, on the person's own 12 or 24-hour clock. */
 export const absoluteTimeFormatter = {
   format: (at: Date | number | string): string =>
     formatDateTime(at, { dateStyle: "medium", timeStyle: "short" }),
