@@ -13,102 +13,39 @@
 .memory-project-overview__sections {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 0 16px 24px;
-}
-
-.memory-project-overview__section {
-  min-width: 0;
-  padding: var(--oct-space-4) 16px var(--oct-space-4) 0;
-  border-top: 1px solid var(--oct-border);
-}
-
-.memory-project-overview__section:nth-child(even) {
-  padding-right: 0;
-  padding-left: 16px;
-  border-left: 1px solid var(--oct-border);
-}
-
-.memory-project-overview__section:nth-child(-n + 2) {
-  border-top: 0;
-}
-
-.memory-project-overview__section h2 {
-  margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .memory-project-overview__section p,
 .memory-project-overview__scope,
 .memory-project-overview__threads-empty {
-  margin: var(--oct-space-1) 0 0;
-  color: var(--oct-muted);
+  margin: 0;
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  line-height: 1.5;
+  line-height: var(--oct-leading-snug);
 }
 
-.memory-project-overview__items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.memory-project-overview__items li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: baseline;
-  justify-content: space-between;
-  min-width: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  line-height: 1.4;
-}
-.memory-project-overview__items li > span:last-child {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-/* What opens a thread is its whole row. It is a control's height already, so
-   Compact leaves it and Spacious takes its step. */
-.memory-project-overview__items .project-button {
-  min-height: calc(round(2rem, 2px) + max(0px, var(--oct-list-row-step, 0px)));
-}
-
-/* Pin or Unpin ends an active thread's row, as on a Work Project's page. */
-.memory-project-overview__items li > .memory-project-overview__pin {
-  align-self: center;
-  margin-inline-start: auto;
+.memory-project-overview__section > p {
+  padding-block: var(--oct-space-3);
 }
 
 .memory-project-overview__archived {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  margin-top: 8px;
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-1);
+  margin-top: var(--oct-space-2);
 }
 
-.memory-project-overview__archived .memory-project-overview__items {
-  width: 100%;
+.memory-project-overview__archived .page-list {
+  width: calc(100% + 2 * var(--oct-surface-row-out));
 }
 
 .memory-project-overview__quick-start {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: var(--oct-space-2);
-  min-width: 0;
-  margin: 0 16px 16px;
-  padding: var(--oct-space-4) 0 0;
-}
-
-.memory-project-overview:not(.memory-project-overview--home) .memory-project-overview__quick-start {
-  border-bottom: 1px solid var(--oct-border);
-  padding-bottom: 16px;
+  margin: 0 0 var(--oct-space-4);
 }
 
 .memory-project-overview--home .memory-project-overview__quick-start {
@@ -119,10 +56,10 @@
 
 .memory-project-overview__quick-start h2 {
   margin: 0;
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-snug);
+  line-height: var(--oct-line-snug);
 }
 
 .memory-project-overview--home .memory-project-overview__scope {
@@ -134,23 +71,4 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-}
-
-@media (max-width: 760px) {
-  .memory-project-overview__sections {
-    grid-template-columns: 1fr;
-  }
-
-  .memory-project-overview__section,
-  .memory-project-overview__section:nth-child(even),
-  .memory-project-overview__section:nth-child(-n + 2) {
-    padding-right: 0;
-    padding-left: 0;
-    border-top: 1px solid var(--oct-border);
-    border-left: 0;
-  }
-
-  .memory-project-overview__section:first-child {
-    border-top: 0;
-  }
 }

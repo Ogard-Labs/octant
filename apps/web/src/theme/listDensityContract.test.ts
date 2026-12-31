@@ -140,16 +140,6 @@ describe("Density and the list pages", () => {
     expect(step).toBe(STEP);
   });
 
-  it("gives a memory Project's thread, which is a button, more room and never less", () => {
-    expect(
-      ends(
-        read("styles/memory-project-overview.css"),
-        ".memory-project-overview__items .project-button",
-        "min-height",
-      ),
-    ).toContain(`+ max(0px, ${STEP}))`);
-  });
-
   it("keeps what is pressed as tall as its row, since a title alone is under 28px in Compact", () => {
     expect(ends(read("styles/todos.css"), ".todo-row__open", "align-self")).toBe("stretch");
     expect(

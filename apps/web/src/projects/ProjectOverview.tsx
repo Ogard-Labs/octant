@@ -6,6 +6,7 @@ import {
   TEXT_AGENT_MEMORY_WRITES_COPY,
 } from "./projectAuthorityCopy";
 import "../styles/checkout-overview.css";
+import "../styles/page-list.css";
 import "../styles/project-overview.css";
 import type { KeyProviderDriverKinds, PermissionMode } from "@octant/contracts/providers";
 import type { DesignSystemChoice } from "@octant/contracts/design-systems";
@@ -34,7 +35,17 @@ import type {
 } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
 import { useMarkedPlace } from "../ui/holds";
-import { Archive, Devices, Ellipsis, FolderInput, Image, RotateCcw, SquarePen } from "../ui/icons";
+import {
+  Archive,
+  ChevronDown,
+  Devices,
+  Ellipsis,
+  FolderInput,
+  Image,
+  Pencil,
+  RotateCcw,
+  SquarePen,
+} from "../ui/icons";
 import {
   Children,
   lazy,
@@ -42,15 +53,19 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { AddRepositoryToComputerContext } from "./addRepositoryToComputerContext";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { ProjectPageHeaderContext } from "../shell/draftHeaderTools";
 import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -108,6 +123,7 @@ import {
 } from "../usage/ProjectSpendCeilingSection";
 import { ProjectInstructionsSettings } from "../settings/OctantInstructionsSettings";
 import { SettingsPageScope } from "../settings/primitives";
+import { SurfaceHead } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
@@ -151,10 +167,9 @@ export interface ProjectOverviewProps {
   readonly onRename: (projectId: ProjectId, name: string) => Promise<boolean>;
   /** Absent when the host cannot accept a colour change; the tile is then only a mark. */
   /**
-   * Whether this page is the active surface. The Project actions stand in a
-   * thread's header, and a page has none, so the active Project page offers
-   * their place in its own toolbar: the Run in choice stays reachable outside
-   * a thread.
+   * Whether this page is the active surface. The active Project page offers the
+   * Project actions their place in its bar, as a thread's header does: the Run
+   * in choice stays reachable outside a thread.
    */
   readonly offersPaneActions?: boolean;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => Promise<boolean>;
@@ -277,6 +292,26 @@ export interface ProjectOverviewProps {
 
 const MAX_ICON_BYTES = 262_144;
 
+/** Under this the page's tabs take a line of their own under the bar. */
+const TABS_IN_BAR_WIDTH = 880;
+
+/** Whether the page has the room to keep its tabs in the bar; it has until it is measured. */
+function useTabsInBar(page: RefObject<HTMLElement | null>): boolean {
+  const [room, setRoom] = useState(true);
+  useLayoutEffect(() => {
+    const element = page.current;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      if (element.clientWidth > 0) setRoom(element.clientWidth >= TABS_IN_BAR_WIDTH);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [page]);
+  return room;
+}
+
 export function ProjectOverview(props: ProjectOverviewProps) {
   const projectCeilingSet = useProjectSpendCeilingSet(
     props.spendCeilingClient,
@@ -285,6 +320,10 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   );
   const alive = useRef(true);
   const nameInput = useRef<HTMLInputElement>(null);
+  const page = useRef<HTMLElement>(null);
+  const header = useContext(ProjectPageHeaderContext);
+  const tabsInBar = useTabsInBar(page);
+  const [renames, setRenames] = useState(0);
   const relinkGeneration = useRef(0);
   const [relinkStatus, setRelinkStatus] = useState("");
   const [relinkFailed, setRelinkFailed] = useState(false);
@@ -305,7 +344,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
         : "Instructions";
   const archived = props.project.lifecycle === "archived";
   const pageMark = (
-    <ProjectMark name={props.project.name} projectId={String(props.project.id)} size={20} />
+    <ProjectMark name={props.project.name} projectId={String(props.project.id)} size={16} />
   );
   const connectionStale = props.connectionStale === true;
   // Review flows reach only a checkout Project's coordinators and workers.
@@ -326,6 +365,10 @@ export function ProjectOverview(props: ProjectOverviewProps) {
     props.project.type === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
   const canRelink =
     props.project.type !== THREAD_ROUTE.text && !archived && !connectionStale && allowRootRelink;
+  const readOnly = archived || connectionStale;
+  const colorLabel = PROJECT_COLOR_MENU_ITEMS.find(
+    (item) => item.value === projectColorMenuValue(props.project.color),
+  )?.label;
   // Relink and Archive are occasional; New thread is the page's one action.
   // An unavailable root is the exception: choosing a new one is then the
   // remedy, so it stays beside New thread instead of waiting in the menu.
@@ -372,6 +415,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
     !unavailable &&
     onAddToAnotherComputer !== undefined;
   const overflowItems: ReadonlyArray<OctantMenuItem> = [
+    { icon: <Pencil aria-hidden="true" size={16} />, label: "Rename…", value: "rename" },
     ...iconItems,
     ...(canAddToAnotherComputer
       ? [
@@ -451,6 +495,16 @@ export function ProjectOverview(props: ProjectOverviewProps) {
       relinkGeneration.current += 1;
     };
   }, [props.project.id]);
+
+  // The menu gives the focus back to its button as it closes; the field takes it after that.
+  useEffect(() => {
+    if (renames === 0) return;
+    const timer = setTimeout(() => {
+      nameInput.current?.focus();
+      nameInput.current?.select();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [renames]);
 
   async function chooseIcon(file: File | undefined) {
     if (file === undefined || iconSource?.choose === undefined) return;
@@ -557,132 +611,116 @@ export function ProjectOverview(props: ProjectOverviewProps) {
     setRelinkStatus("Folder selection is unavailable.");
   }
 
+  const tabs = (
+    <OctantTabsList aria-label="Project page" className="project-overview__parts">
+      <OctantTabsTab value="threads">Threads</OctantTabsTab>
+      {memoryPart === undefined ? null : <OctantTabsTab value="memory">{memoryPart}</OctantTabsTab>}
+      <OctantTabsTab value="settings">Settings</OctantTabsTab>
+    </OctantTabsList>
+  );
+  const actions = (
+    <div className="project-overview__actions">
+      {props.offersPaneActions === true ? <PaneActionsPlaces /> : null}
+      {props.onNewThread === undefined || readOnly ? null : (
+        <OctantButton onClick={props.onNewThread} type="button" variant="secondary">
+          <SquarePen aria-hidden="true" size={16} />
+          New thread
+        </OctantButton>
+      )}
+      {canRelink && unavailable ? (
+        <OctantButton onClick={() => void relink()} type="button" variant="secondary">
+          Choose new root
+        </OctantButton>
+      ) : null}
+      <input
+        accept="image/png,image/svg+xml,image/x-icon,.png,.svg,.ico"
+        aria-label="Choose an icon image"
+        className="sr-only"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.item(0) ?? undefined;
+          event.currentTarget.value = "";
+          void chooseIcon(file);
+        }}
+        ref={iconFile}
+        tabIndex={-1}
+        type="file"
+      />
+      {readOnly ? (
+        <span className="oct-meta project-overview__archived">
+          {archived ? "Archived Project · read-only" : "May be out of date · read-only"}
+        </span>
+      ) : (
+        <OctantMenu
+          align="end"
+          items={overflowItems}
+          onValueChange={(value) => {
+            if (value === "relink") void relink();
+            else if (value === "rename") {
+              setPart("settings");
+              setRenames((count) => count + 1);
+            } else if (value === "add-to-computer") onAddToAnotherComputer?.(props.project.id);
+            else if (value === "archive") props.onArchive(props.project.id);
+            else if (value === "icon-change") iconFile.current?.click();
+            else if (value === "icon-reset") void resetIcon();
+          }}
+          selectionMode="action"
+          trigger={<Ellipsis aria-hidden="true" size={16} />}
+          triggerClassName={`${octantButtonClassName({ size: "icon", variant: "ghost" })} project-overview__more`}
+          triggerLabel="More Project actions"
+          value=""
+        />
+      )}
+    </div>
+  );
+
   return (
-    <section className="projects-workspace--detail-only">
+    // The page's tabs stand in the pane's header, which names the Project, so
+    // the one group of tabs holds both the bar and the page under it.
+    <OctantTabs
+      className="projects-workspace--detail-only"
+      onValueChange={(value) => setPart(value as ProjectPagePart)}
+      ref={page as RefObject<HTMLDivElement>}
+      value={part}
+    >
+      {header === undefined ? (
+        <SurfaceHead>
+          <header className="surface-header">
+            <div className="surface-header__copy project-overview__identity">
+              {pageMark}
+              <h1 className="oct-page-title">{props.project.name}</h1>
+              {tabsInBar ? tabs : null}
+            </div>
+            {actions}
+          </header>
+        </SurfaceHead>
+      ) : (
+        <>
+          {tabsInBar && header.tabs !== null ? createPortal(tabs, header.tabs) : null}
+          {header.actions === null ? null : createPortal(actions, header.actions)}
+        </>
+      )}
+      {tabsInBar ? null : <div className="project-overview__strip">{tabs}</div>}
       <section className="project-overview" data-project-type={props.project.type}>
         {connectionStale ? (
-          // The shared notice, so its mark says the tone: the words alone, in
-          // the page's own inks, read as a second title above the name.
-          <OctantAlert className="project-overview__warning" role="status" tone="warning">
+          <OctantAlert
+            layout="row"
+            className="project-overview__warning"
+            role="status"
+            tone="warning"
+          >
             <div className="project-overview__warning-copy">
               <strong>This Project may be out of date</strong>
               <p>You can change it again when Octant reaches its computer.</p>
             </div>
           </OctantAlert>
         ) : null}
-        <header className="project-overview__toolbar">
-          <div className="project-overview__identity">
-            {props.onColorChange === undefined || archived || connectionStale ? (
-              pageMark
-            ) : (
-              <OctantMenu
-                items={PROJECT_COLOR_MENU_ITEMS}
-                onValueChange={(value) => {
-                  const color = projectColorFromMenuValue(value);
-                  if (color !== undefined) void props.onColorChange?.(props.project.id, color);
-                }}
-                trigger={pageMark}
-                triggerClassName="project-overview__color"
-                triggerLabel={`Project color for ${props.project.name}`}
-                value={projectColorMenuValue(props.project.color)}
-              />
-            )}
-            <div className="project-overview__heading">
-              <form
-                noValidate
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void commitName();
-                }}
-              >
-                {archived || connectionStale ? null : (
-                  <label className="sr-only" htmlFor={`project-name-${props.project.id}`}>
-                    Project name
-                  </label>
-                )}
-                {/* The name is the page title, edited in place: the heading carries
-                  the page title role every destination uses (22px), and the
-                  field inherits its type. */}
-                <h1 className="oct-subject-title project-overview__title">
-                  {/* A name that cannot be changed is text: as a field it took the
-                    focus the archive left behind and drew a frame around it. */}
-                  {archived || connectionStale ? (
-                    <span className="project-overview__name">{props.project.name}</span>
-                  ) : (
-                    <OctantInput
-                      className="project-overview__name"
-                      defaultValue={props.project.name}
-                      id={`project-name-${props.project.id}`}
-                      onBlur={() => void commitName()}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Escape") return;
-                        event.currentTarget.value = props.project.name;
-                        event.currentTarget.blur();
-                      }}
-                      ref={nameInput}
-                      unstyled
-                    />
-                  )}
-                </h1>
-              </form>
-            </div>
-          </div>
-          <div className="project-overview__actions" aria-label="Project actions">
-            <p
-              aria-live={relinkFailed ? "assertive" : "polite"}
-              className="project-overview__status"
-              {...(relinkFailed ? { role: "alert" } : {})}
-            >
-              {relinkStatus}
-            </p>
-            {props.offersPaneActions === true ? <PaneActionsPlaces /> : null}
-            {props.onNewThread === undefined || archived || connectionStale ? null : (
-              <OctantButton onClick={props.onNewThread} type="button" variant="solid">
-                <SquarePen aria-hidden="true" size={16} />
-                New thread
-              </OctantButton>
-            )}
-            {canRelink && unavailable ? (
-              <OctantButton onClick={() => void relink()} type="button" variant="secondary">
-                Choose new root
-              </OctantButton>
-            ) : null}
-            <input
-              accept="image/png,image/svg+xml,image/x-icon,.png,.svg,.ico"
-              aria-label="Choose an icon image"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.item(0) ?? undefined;
-                event.currentTarget.value = "";
-                void chooseIcon(file);
-              }}
-              ref={iconFile}
-              tabIndex={-1}
-              type="file"
-            />
-            {archived || connectionStale ? (
-              <span className="project-overview__archived">
-                {archived ? "Archived Project · read-only" : "May be out of date · read-only"}
-              </span>
-            ) : (
-              <OctantMenu
-                items={overflowItems}
-                onValueChange={(value) => {
-                  if (value === "relink") void relink();
-                  else if (value === "add-to-computer") onAddToAnotherComputer?.(props.project.id);
-                  else if (value === "archive") props.onArchive(props.project.id);
-                  else if (value === "icon-change") iconFile.current?.click();
-                  else if (value === "icon-reset") void resetIcon();
-                }}
-                selectionMode="action"
-                trigger={<Ellipsis aria-hidden="true" size={16} />}
-                triggerClassName={`${octantButtonClassName({ size: "icon", variant: "ghost" })} project-overview__more`}
-                triggerLabel="More Project actions"
-                value=""
-              />
-            )}
-          </div>
-        </header>
+        <p
+          aria-live={relinkFailed ? "assertive" : "polite"}
+          className="project-overview__status"
+          {...(relinkFailed ? { role: "alert" } : {})}
+        >
+          {relinkStatus}
+        </p>
         <OctantDialogPresence>
           {picking &&
           props.folderBrowseClient !== undefined &&
@@ -699,28 +737,23 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             />
           ) : null}
         </OctantDialogPresence>
-        {/* The threads are what the page is opened for; what agents remember
-            and how they work stand on tabs of their own. As twenty folded
-            rows under the threads they gave a reader nothing to start from.
-            Every tab stays mounted: what is typed on one is there on the way
+        {/* Every tab stays mounted: what is typed on one is there on the way
             back. Every setting here is the Project's own, so none repeats
             "Project" beside its description. */}
         <SettingsPageScope.Provider value="project">
-          <OctantTabs
-            className="project-overview__tabs"
-            onValueChange={(value) => setPart(value as ProjectPagePart)}
-            value={part}
-          >
-            <OctantTabsList aria-label="Project page" className="project-overview__parts">
-              <OctantTabsTab value="threads">Threads</OctantTabsTab>
-              {memoryPart === undefined ? null : (
-                <OctantTabsTab value="memory">{memoryPart}</OctantTabsTab>
-              )}
-              <OctantTabsTab value="settings">Settings</OctantTabsTab>
-            </OctantTabsList>
-            <OctantTabsPanel className="project-overview__threads-part" keepMounted value="threads">
+          <>
+            <OctantTabsPanel
+              className="mt-0 project-overview__threads-part"
+              keepMounted
+              value="threads"
+            >
               {waiting === 0 ? null : (
-                <OctantAlert className="project-overview__waiting" role="status" tone="warning">
+                <OctantAlert
+                  layout="row"
+                  className="project-overview__waiting"
+                  role="status"
+                  tone="warning"
+                >
                   <div className="project-overview__waiting-copy">
                     <strong>
                       {waiting === 1
@@ -776,46 +809,19 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 ) : null}
               </div>
               {props.project.type !== THREAD_ROUTE.text ? (
-                <section
-                  className="project-overview__context project-overview__repo"
-                  aria-label="Project binding"
-                >
-                  <header className="project-overview__card-header">
-                    <h2 className="project-overview__card-title">
+                <section className="project-overview__repo" aria-label="Project binding">
+                  <header className="page-section__head">
+                    <h2 className="page-section__name">
                       {props.project.type === THREAD_ROUTE.checkout && developerControls
                         ? "Repository"
                         : "Folders"}
                     </h2>
-                    <div className="flex items-center gap-2">
-                      {canAddToAnotherComputer ? (
-                        <OctantButton
-                          onClick={() => onAddToAnotherComputer?.(props.project.id)}
-                          type="button"
-                          variant="ghost"
-                        >
-                          Add to another computer…
-                        </OctantButton>
-                      ) : null}
-                      {unavailable ? null : (
-                        <span
-                          className="project-overview__availability"
-                          data-state={
-                            archived
-                              ? "quiet"
-                              : props.availability?.status === "unverified"
-                                ? "quiet"
-                                : "ok"
-                          }
-                        >
-                          <span aria-hidden="true" className="project-overview__availability-dot" />
-                          {archived
-                            ? "Archived · read-only"
-                            : props.availability?.status === "unverified"
-                              ? "Availability unverified"
-                              : "Available"}
-                        </span>
-                      )}
-                    </div>
+                    {/* A folder that is there needs no word; one that is not has its notice below. */}
+                    {archived || props.availability?.status === "unverified" ? (
+                      <span className="oct-meta page-section__note">
+                        {archived ? "Read-only" : "Availability unverified"}
+                      </span>
+                    ) : null}
                   </header>
                   <ProjectFoldersSection
                     key={String(props.project.id)}
@@ -855,7 +861,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     project={props.project}
                   />
                   {unavailable ? (
-                    <OctantAlert className="project-overview__warning" tone="warning">
+                    <OctantAlert layout="row" className="project-overview__warning" tone="warning">
                       <div className="project-overview__warning-copy">
                         <strong>{unavailableTitle}</strong>
                         {unavailableReason === undefined ? null : <p>{unavailableReason}</p>}
@@ -869,7 +875,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               ) : null}
             </OctantTabsPanel>
             {memoryPart === undefined ? null : (
-              <OctantTabsPanel className="project-overview__rows-part" keepMounted value="memory">
+              <OctantTabsPanel
+                className="mt-0 project-overview__rows-part"
+                keepMounted
+                value="memory"
+              >
                 {props.projectClient === undefined ? null : (
                   <ProjectMemorySection
                     client={props.projectClient}
@@ -905,7 +915,75 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 </ProjectOverviewGroup>
               </OctantTabsPanel>
             )}
-            <OctantTabsPanel className="project-overview__rows-part" keepMounted value="settings">
+            <OctantTabsPanel
+              className="mt-0 project-overview__rows-part"
+              keepMounted
+              value="settings"
+            >
+              {readOnly ? null : (
+                <ProjectOverviewGroup label="Project">
+                  <form
+                    className="project-overview-inspector"
+                    noValidate
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void commitName();
+                    }}
+                  >
+                    <div className="project-overview-inspector__row">
+                      <div>
+                        <label
+                          className="project-overview-inspector__label"
+                          htmlFor={`project-name-${props.project.id}`}
+                        >
+                          Project name
+                        </label>
+                      </div>
+                      <OctantInput
+                        className="project-overview__name-field"
+                        defaultValue={props.project.name}
+                        id={`project-name-${props.project.id}`}
+                        onBlur={() => void commitName()}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Escape") return;
+                          event.currentTarget.value = props.project.name;
+                          event.currentTarget.blur();
+                        }}
+                        ref={nameInput}
+                      />
+                    </div>
+                  </form>
+                  {props.onColorChange === undefined ? null : (
+                    <section className="project-overview-inspector">
+                      <div className="project-overview-inspector__row">
+                        <div>
+                          <h3>Color</h3>
+                          <p>The Project&apos;s picture in the sidebar and in lists.</p>
+                        </div>
+                        <OctantMenu
+                          align="end"
+                          items={PROJECT_COLOR_MENU_ITEMS}
+                          onValueChange={(value) => {
+                            const color = projectColorFromMenuValue(value);
+                            if (color !== undefined)
+                              void props.onColorChange?.(props.project.id, color);
+                          }}
+                          trigger={
+                            <>
+                              {pageMark}
+                              {colorLabel}
+                              <ChevronDown aria-hidden="true" size={12} />
+                            </>
+                          }
+                          triggerClassName={octantButtonClassName({ variant: "secondary" })}
+                          triggerLabel={`Project color for ${props.project.name}`}
+                          value={projectColorMenuValue(props.project.color)}
+                        />
+                      </div>
+                    </section>
+                  )}
+                </ProjectOverviewGroup>
+              )}
               <ProjectOverviewGroup label="Agents and models">
                 {/* The mode's overview draws Coordinator and workers here, first
                   among the settings; it opens itself while a proposal waits. */}
@@ -1311,10 +1389,10 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 )}
               </ProjectOverviewGroup>
             </OctantTabsPanel>
-          </OctantTabs>
+          </>
         </SettingsPageScope.Provider>
       </section>
-    </section>
+    </OctantTabs>
   );
 }
 
@@ -1605,15 +1683,17 @@ function DeveloperToolsSetting(props: {
   );
 }
 
-/** A titled card of setting rows; drawn only when one of its rows is. */
+/** A titled part of setting rows; drawn only when one of its rows is. */
 function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly label: string }) {
   const headingId = useId();
   if (Children.toArray(props.children).length === 0) return null;
   return (
     <section aria-labelledby={headingId} className="project-overview__group">
-      <h2 className="oct-section-label project-overview__section-label" id={headingId}>
-        {props.label}
-      </h2>
+      <div className="page-section__head">
+        <h2 className="page-section__name" id={headingId}>
+          {props.label}
+        </h2>
+      </div>
       <div className="project-overview__card">{props.children}</div>
     </section>
   );

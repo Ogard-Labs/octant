@@ -73,9 +73,7 @@ describe("ProjectsDirectory", () => {
     expect(screen.queryByText("Available")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Moved, Project, Relink required" }),
-    ).toHaveAccessibleDescription(
-      "Relink required /Volumes/Data/Builds/run-1/qa/moved No threads yet",
-    );
+    ).toHaveAccessibleDescription("/Volumes/Data/Builds/run-1/qa/moved Relink required 0 threads");
     // Only the middle of a long folder may be cut; the whole path is in its tooltip.
     expect(screen.getByText("/qa/moved")).toBeVisible();
     expect(screen.getByTitle("/Volumes/Data/Builds/run-1/qa/moved")).toBeInTheDocument();
@@ -119,7 +117,7 @@ describe("ProjectsDirectory rail pins", () => {
   const closed = project("20000000-0000-4000-8000-000000000006", "Closed", "archived");
   const pinnableIds = new Set([String(harbor.id)]);
 
-  it("pins and unpins a Project from its card without opening it", async () => {
+  it("pins and unpins a Project from its row menu without opening it", async () => {
     const user = userEvent.setup();
     const onOpenProject = vi.fn();
     const onChange = vi.fn();
@@ -131,13 +129,18 @@ describe("ProjectsDirectory rail pins", () => {
       />
     );
     const { rerender } = render(page(new Set()));
-    // The rail draws no archived Project, so its card offers no pin.
-    expect(screen.queryByRole("button", { name: "Pin Closed to rail" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Pin Harbor to rail" }));
+    // The rail draws no archived Project, so its menu offers no pin.
+    await user.click(screen.getByRole("button", { name: "Actions for Closed" }));
+    expect(await screen.findByRole("menuitem", { name: "Open Project" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Pin to rail" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Actions for Harbor" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Pin to rail" }));
     expect(onChange).toHaveBeenLastCalledWith(harbor.id, true);
 
     rerender(page(pinnableIds));
-    await user.click(screen.getByRole("button", { name: "Unpin Harbor from rail" }));
+    await user.click(screen.getByRole("button", { name: "Actions for Harbor" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Unpin from rail" }));
     expect(onChange).toHaveBeenLastCalledWith(harbor.id, false);
     expect(onOpenProject).not.toHaveBeenCalled();
   });
@@ -152,16 +155,23 @@ describe("ProjectsDirectory rail pins", () => {
         railPins={{ pinnedIds: new Set(["1", "2", "3", "4", "5", "6"]), pinnableIds, onChange }}
       />,
     );
-    const pin = screen.getByRole("button", { name: "Pin Harbor to rail" });
+    await user.click(screen.getByRole("button", { name: "Actions for Harbor" }));
+    const pin = await screen.findByRole("menuitem", { name: "Pin to rail" });
     expect(pin).toHaveAttribute("aria-disabled", "true");
     expect(pin).toHaveAccessibleDescription("The rail holds 6 Projects");
     await user.click(pin);
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("offers no pin in a window that draws no rail", () => {
-    render(<ProjectsDirectory onOpenProject={vi.fn()} projects={[harbor]} />);
-    expect(screen.queryByRole("button", { name: "Pin Harbor to rail" })).toBeNull();
+  it("offers no pin in a window that draws no rail", async () => {
+    const user = userEvent.setup();
+    const onOpenProject = vi.fn();
+    render(<ProjectsDirectory onOpenProject={onOpenProject} projects={[harbor]} />);
+    await user.click(screen.getByRole("button", { name: "Actions for Harbor" }));
+    const open = await screen.findByRole("menuitem", { name: "Open Project" });
+    expect(screen.queryByRole("menuitem", { name: "Pin to rail" })).toBeNull();
+    await user.click(open);
+    expect(onOpenProject).toHaveBeenCalledWith(harbor);
   });
 });
 

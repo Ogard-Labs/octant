@@ -2,8 +2,8 @@ import "../styles/page-list.css";
 import "../styles/archive-view.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
-import { Archive, Search } from "../ui/icons";
-import { useMemo, useState, type ReactNode } from "react";
+import { Search } from "../ui/icons";
+import { useMemo, useState } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { ProjectNamed } from "../projects/ProjectMark";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
@@ -58,12 +58,6 @@ function matchesSearch(
     entry.title.toLowerCase().includes(query) ||
     (projectNames.get(entry.projectId ?? "") ?? "").toLowerCase().includes(query)
   );
-}
-
-/** The threads, under a name of their own only where archived Projects stand above them. */
-function ThreadsPart(props: { readonly named: boolean; readonly children: ReactNode }) {
-  const list = <div className="archive-view__list">{props.children}</div>;
-  return props.named ? <PageSection label="Threads">{list}</PageSection> : list;
 }
 
 export function ArchiveView(props: ArchiveViewProps) {
@@ -235,7 +229,6 @@ export function ArchiveView(props: ArchiveViewProps) {
         (archivedProjects.length > 0 && !archiveUnreadable && showOlder === null) ? null : (
         <OctantEmpty
           layout="line"
-          icon={<Archive size={24} />}
           detail={
             archiveUnreadable
               ? "Some of the archive could not be read for now."
@@ -262,50 +255,55 @@ export function ArchiveView(props: ArchiveViewProps) {
         />
       )}
       {firstLoad || entries.length === 0 ? null : (
-        <ThreadsPart named={archivedProjects.length > 0}>
-          <ul aria-label="Archived threads" className="page-list">
-            {entries.map((entry) => (
-              <li key={rowKey(entry)}>
-                <div className="page-row">
-                  <OctantButton
-                    className="page-row__open"
-                    onClick={() => props.onOpenThread(entry)}
-                    type="button"
-                    variant="bare"
-                  >
-                    <span className="page-row__title">{entry.title}</span>
-                    <span className="page-row__meta page-row__meta--project">
-                      <ProjectNamed
-                        name={
-                          projectNames.get(entry.projectId ?? "") ?? SCRATCH_PROJECT_GROUP_LABEL
-                        }
-                        projectId={entry.projectId}
-                      />
-                    </span>
-                    <span className="page-row__age archive-view__age">
-                      <span className="sr-only">Archived </span>
-                      <Age at={threadActivityTime(entry)} now={now} />
-                    </span>
-                  </OctantButton>
-                  {onRestoreThread === undefined ? null : (
-                    <span className="page-row__actions page-row__actions--quiet">
-                      <OctantButton
-                        aria-label={`Restore ${entry.title}`}
-                        disabled={restoring.has(rowKey(entry))}
-                        onClick={() => restore(entry)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Restore
-                      </OctantButton>
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </ThreadsPart>
+        <PageSection
+          {...(olderArchived || archiveUnreadable ? {} : { count: entries.length })}
+          label="Threads"
+        >
+          <div className="archive-view__list">
+            <ul aria-label="Archived threads" className="page-list">
+              {entries.map((entry) => (
+                <li key={rowKey(entry)}>
+                  <div className="page-row">
+                    <OctantButton
+                      className="page-row__open"
+                      onClick={() => props.onOpenThread(entry)}
+                      type="button"
+                      variant="bare"
+                    >
+                      <span className="page-row__title">{entry.title}</span>
+                      <span className="page-row__meta page-row__meta--project">
+                        <ProjectNamed
+                          name={
+                            projectNames.get(entry.projectId ?? "") ?? SCRATCH_PROJECT_GROUP_LABEL
+                          }
+                          projectId={entry.projectId}
+                        />
+                      </span>
+                      <span className="page-row__age archive-view__age">
+                        <span className="sr-only">Archived </span>
+                        <Age at={threadActivityTime(entry)} now={now} />
+                      </span>
+                    </OctantButton>
+                    {onRestoreThread === undefined ? null : (
+                      <span className="page-row__actions page-row__actions--quiet">
+                        <OctantButton
+                          aria-label={`Restore ${entry.title}`}
+                          disabled={restoring.has(rowKey(entry))}
+                          onClick={() => restore(entry)}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          Restore
+                        </OctantButton>
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </PageSection>
       )}
 
       {!firstLoad && entries.length > 0 && showOlder !== null ? (

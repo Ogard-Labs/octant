@@ -18,6 +18,7 @@ import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { StatusMark } from "../../ui/StatusMark";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { PageSection } from "../../surface/PageSection";
 import { Age, StateCell } from "../../surface/SurfaceTableCells";
 import { ChevronRight, Shield } from "../../ui/icons";
 import { formatAutomationInstant } from "@octant/domain/automation-center-model";
@@ -210,7 +211,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
     <article aria-label={title} className="workflow-detail">
       <header className="workflow-detail__header">
         <div className="workflow-detail__title">
-          <h2>{title}</h2>
+          <h2 className="oct-subject-title">{title}</h2>
           <StateCell note={explained ? undefined : stateNote} state={state} />
           {stopInHead ? (
             <OctantButton
@@ -422,8 +423,7 @@ function WorkflowConsole({
   readonly log: ReadonlyArray<string>;
 }) {
   return (
-    <section aria-label="Console" className="workflow-detail__log">
-      <h3 className="workflow-detail__part">Console</h3>
+    <PageSection label="Console" level={3}>
       {log.length === 0 ? (
         <p className="oct-meta">Nothing printed since Octant last started.</p>
       ) : (
@@ -438,7 +438,7 @@ function WorkflowConsole({
           <pre className="workflow-detail__log-lines">{failure}</pre>
         </>
       )}
-    </section>
+    </PageSection>
   );
 }
 
@@ -465,8 +465,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
     });
   };
   return (
-    <section aria-label="Steps" className="workflow-detail__steps">
-      <h3 className="workflow-detail__part">Steps</h3>
+    <PageSection label="Steps" level={3}>
       {props.answer.run.status === "ended" && props.answer.run.steps === 0 ? (
         <p className="oct-meta">The run ended before its first step.</p>
       ) : null}
@@ -548,7 +547,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
           {props.loadingMoreSteps === true ? "Loading more…" : "Show more steps"}
         </OctantButton>
       ) : null}
-    </section>
+    </PageSection>
   );
 }
 
@@ -753,7 +752,7 @@ function WorkflowQuestionForm(props: {
               }
               title={choice.description}
               type="button"
-              variant={index === 0 ? "default" : "secondary"}
+              variant={index === 0 ? "ask" : "secondary"}
             >
               {choice.label ?? choice.value}
             </OctantButton>
@@ -761,7 +760,7 @@ function WorkflowQuestionForm(props: {
         })}
       </div>
       {lost === undefined ? null : (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           Your answer may not have arrived.{" "}
           <OctantButton
             disabled={sending}

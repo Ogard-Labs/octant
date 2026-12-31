@@ -1789,7 +1789,8 @@ The page behind Workflows loads on first use and reads the host only through the
 workflow client over `/api/workflows`.
 
 - **Where it works.** A Project select lists the Work and Code Projects, and the
-  tabs Runs and Definitions share it. Runs can be searched and filtered by
+  tabs Runs and Definitions share it. They stand in the page's bar with the search,
+  Filter and **Describe a workflow**. Runs can be searched and filtered by
   workflow and status. **Describe a workflow** starts a new thread in the Project with
   a draft that asks the agent to use the
   [writing-workflows skill](#authoring-skill); nothing is sent until the person
@@ -1804,7 +1805,8 @@ workflow client over `/api/workflows`.
   search field if the row has left the list. Resizing between panes follows
   the same rule when the focused control disappears. A refresh that removes
   the focused row returns focus to the search field. Both leave focus on
-  any control that remains available.
+  any control that remains available. In a wider window the run stands beside
+  the list, and each scrolls on its own.
 - **States.** On Windows the page says "Workflows are not supported on Windows
   yet." and reads nothing. With the switch off it says Workflows is off and links
   to the switch; runs stay readable, and a running one reads Suspended. A host

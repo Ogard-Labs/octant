@@ -105,7 +105,7 @@ export function AutomationEventSourceStatus(props: {
   }
   return (
     <section aria-label="Event input status" className="automation-events">
-      <PageSection actions={refresh} label="Events">
+      <PageSection actions={refresh} label="Events" level={3}>
         <dl className="automation-detail__facts">
           <div>
             <dt>Source</dt>
@@ -187,7 +187,7 @@ export function AutomationEventSourceStatus(props: {
         </OctantButton>
       ) : null}
       {deliveries === undefined ? null : (
-        <PageSection ariaLabel="Delivery history" label="Recent deliveries">
+        <PageSection ariaLabel="Delivery history" label="Recent deliveries" level={3}>
           <AutomationWebhookDeliveries
             automationId={automation.id}
             countsLeftOut={(props.notRun ?? 0) > 0}

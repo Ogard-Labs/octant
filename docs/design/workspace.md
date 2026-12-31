@@ -308,11 +308,10 @@ to the directory. Neither view adds a second sidebar. Other destinations
 replace the directory while preserving the underlying Project selection.
 
 **Pinning Projects to the rail.** A Project can be pinned to the icon rail from
-its row menu in the sidebar or its card on the Projects page (Pin to rail, then
+its row menu in the sidebar or its row's **⋯** on the Projects page (Pin to rail, then
 Unpin from rail), or unpinned from the context menu of its tile (the
-context-menu key or Shift+F10 opens it from the keyboard). Pinning from a card
-leaves the page open. The action shows with the pointer or the keyboard on the
-card, and always on a touch screen. It is absent where the rail would draw no
+context-menu key or Shift+F10 opens it from the keyboard). Pinning from the
+Projects page leaves the page open. It is absent where the rail would draw no
 tile: an archived Project, a Project of a mode that is off, and a window without
 the rail. A pinned Project is a tile in the rail, in the order it was pinned,
 whether the sidebar is shown or collapsed. It shows the Project's
@@ -322,7 +321,7 @@ remembered view. Unpinning preserves the conversation and its history. In the
 collapsed rail the automatic list fills what is left of six Project tiles
 without repeating a pinned one. The rail draws no more than six pinned tiles, so
 a long list of pins never pushes the account face out of the window; once six
-Projects are pinned, Pin to rail in another Project's menu or on its card is
+Projects are pinned, Pin to rail in another Project's menu is
 held back with its reason and Unpin from rail stays available, and pins saved
 beyond six are kept, and the Projects page still lists every Project. Pins are
 the shell setting `sidebarPinnedProjects`, a list of Project ids saved the way
@@ -399,7 +398,9 @@ The header names the Project, and on a Code or Work Project it holds the
 **Conversation** and **Overview** switch. In a narrow window it keeps the
 Project's name, since nothing else names the pane.
 
-**New thread** is the page's one primary action. While the page is the active
+The header is the page's one bar: after the name and the switch stand the page's
+tabs, and **New thread** and **More Project actions** end it. With no room for the
+tabs there they take a line of their own under it. While the page is the active
 surface, the Project's saved actions stand on it, as in a thread's header (see
 [Shell grid and thread
 header](workspace-presentation.md#shell-grid-and-thread-header)), so where they
@@ -408,15 +409,15 @@ Project** (Archive on a Chat Project) are in its **More Project actions** menu.
 Archive asks first, from the page and from the sidebar's row alike: it says how
 many threads leave the sidebar with the Project, how many of them wait for the
 person or are still working, and that nothing is deleted. Once archived, a toast
-offers **Undo** for five seconds. An archived or stale Project's name is plain
-text, not a field. When the Project's folder is unavailable, **Choose new root**
+offers **Undo** for five seconds. The Project's name and colour are the first rows
+of **Settings**, and **Rename…** in the menu opens that tab with the name ready to
+write over. An archived or stale Project offers neither. When the Project's folder is unavailable, **Choose new root**
 stays beside New thread, because it is then the remedy.
 
-The page has three tabs:
-Under the header the page has three tabs, each as wide as the header, in the page's one
-column ([One column](../../DESIGN.md#page-shell)):
+The page has three tabs, each as wide as the pane:
 
-- **Threads**, where the page opens: the Project's threads and its folders. A
+- **Threads**, where the page opens: the Project's threads and, beside them where
+  the pane has room and under them where it has not, its folders. A
   Work Project's tab goes on with what its `STATUS.md` and its folder say: one
   section each for what is in the folder, what Octant produced, approvals,
   versions, validation and exports, drawn only when it holds something or could
@@ -425,7 +426,7 @@ column ([One column](../../DESIGN.md#page-shell)):
   waits stands open.
 - **Memory & instructions**: what agents remember, the Project's instructions,
   and the switch that lets agents write memory without asking.
-- **Settings**: every other choice, in a few named parts. A part with nothing in
+- **Settings**: its name and colour, and every other choice, in a few named parts. A part with nothing in
   it is not drawn.
 
 Every tab stays mounted, so what is typed on one is there on the way back.
@@ -447,7 +448,7 @@ person's decision, so while one waits the row says how many do and stands open
 without a press, and the Threads tab says so over the list, with **Review** that
 opens Settings. A refused choice of the three says so on its row.
 
-The Repository card (Folders on a Work Project) holds:
+The Repository part (Folders on a Work Project) holds:
 
 - the Project's folders, the main folder first, each with its whole path in its
   tooltip and for screen readers. When the main folder is the only repository
@@ -458,10 +459,11 @@ The Repository card (Folders on a Work Project) holds:
   folder)
 - **Add folder…**, which opens the native folder picker on desktop and the host
   folder browser elsewhere
-- the folder's availability, and one line on what the binding grants
+- one line on what the binding grants, and, only when the folder cannot be reached,
+  that it is not
 
 A refused folder (one above home, a system or credential folder, one inside or
-around another folder of the Project) shows the host's reason on the card. The
+around another folder of the Project) shows the host's reason there. The
 home folder itself shows the host's warning, naming that threads may read and
 change every file in it while its credential folders stay protected, with **Add
 home folder** and **Cancel**. A thread's environment panel lists the Project's
@@ -3205,6 +3207,10 @@ when something arrives. Artifacts, a page for making things, shows [start
 tiles](canvas.md#artifact-library-and-tags) instead. The empty Projects page
 says what a Project is and offers **Add Project**. A state that needs the person
 (Archived, Relink required, Unverified) is said in words on the Projects list.
+The Projects page is a table, a Project a row: its mark and name, its folder, its
+state, how many threads it has and when it was last active. The state counts the
+threads that wait for the person. The row opens the Project, and its **⋯** holds Open
+Project and Pin to rail.
 Issues open on the current Project's GitHub repository when the Project has one
 and the host has used it.
 
@@ -3239,7 +3245,7 @@ The form for an automation covers **Where it runs** (the kind of thread with
 what a run of that kind can work with, Project, Environment, Model with its
 provider, Access with what the chosen level means, and whether each run starts a
 thread or continues in one), **When it runs** and **Afterwards**. Save is always
-in view. A Save that lacks something marks every such field with its own
+in view, in a bar at the form's foot with the confirmation it needs. A Save that lacks something marks every such field with its own
 message, puts focus on the first, and says that the marked fields must be filled
 in. A mark goes when its field is right. What a person has typed is kept while
 the window is open: leaving the page and coming back opens the form as it was,
@@ -3247,7 +3253,11 @@ without its confirmation, and Cancel or a save lets it go. A General threads
 Project that has no thread in a worktree of its own cannot hold an automation
 yet, and the form names it and says to start one there first.
 
-The calendar draws only what is still to come: a time that has passed would read
+An open automation or its form stands beside the list, and each scrolls on its own;
+where the pane is too narrow for both, it stands in the list's place. Advanced and
+Run history start folded.
+
+The calendar fills the page. It draws only what is still to come: a time that has passed would read
 as a run that happened, also on days before the automation was made, and what
 did run stands in its Run history. There a run has **Open thread**, and says
 whether a notification was sent. A Webhook source's fields that group and skip
@@ -5225,7 +5235,7 @@ number of **extra folders** the person adds, up to 16 (maintainer decision,
 thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks may choose an approved working folder; Code checkouts and Git remain bound to their own checkout. Built.
 
 - **Adding and removing.** Only a person adds or removes one, from the
-  Project page's folders card. Add folder… opens the native folder picker on
+  Project page's Repository or Folders part. Add folder… opens the native folder picker on
   desktop (the host folder browser elsewhere), which issues the same
   single-use binding receipt a Project's creation or relink consumes, so the
   path is the folder's real path and an agent, a routine, or an import never

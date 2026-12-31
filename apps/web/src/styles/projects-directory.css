@@ -1,142 +1,102 @@
 /* The Projects page. Its own sheet, loaded with the page, so the window's
    first paint does not carry it (scripts/initial-renderer-budget.json). */
 
-/* One card a Project, three across the page's column: its colour and name are
-   what a person looks for, and under them where it lives and what goes on in
-   it. Every card has the same lines, so the work lines stand on one line. */
-.project-cards {
+/* One line a Project on the shared table: its picture and name, where it
+   lives, what goes on in it. The table measures itself, since the sidebar
+   takes its room from the page. */
+.projects-table {
+  --surface-table-columns: minmax(0, 1fr) minmax(0, 1.2fr) 9rem 4rem 6rem 28px;
+  container: projects-table / inline-size;
+}
+
+.projects-table[data-work="false"] {
+  --surface-table-columns: minmax(0, 1fr) minmax(0, 1.2fr) 9rem 28px;
+}
+
+.projects-table__row {
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
+}
+
+/* Everything but the menu opens the Project. */
+.projects-table__open {
+  grid-column: 1 / -2;
+  align-self: stretch;
+  padding-block: 0;
+}
+
+.projects-table__facts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
-  gap: var(--oct-space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.project-card {
-  position: relative;
-  display: grid;
   min-width: 0;
-}
-
-.project-card__open {
-  display: flex;
-  min-width: 0;
-  height: auto;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-lg);
-  /* The one card fill, on glass too: the card's see-through step went grey there. */
-  background: var(--octant-card-surface);
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  white-space: normal;
-}
-
-.project-card__open:hover {
-  border-color: var(--oct-hairline-strong);
-  background:
-    linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover)), var(--octant-card-surface);
-}
-
-.project-card__top {
-  display: flex;
-  min-width: 0;
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--oct-space-3);
 }
 
-/* Pin to rail stands on the mark's line at the card's end and waits for the
-   pointer or the keyboard. What is pinned the rail itself shows. */
-.project-card__pin {
-  position: absolute;
-  top: calc(var(--oct-space-4) + 3px);
-  right: var(--oct-space-3);
-  opacity: 0;
-}
-
-.project-card:is(:hover, :focus-within) .project-card__pin {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .project-card__pin {
-    opacity: 1;
-  }
-}
-
-.project-card__pin[aria-disabled="true"] > svg {
-  opacity: var(--oct-disabled-opacity);
-}
-
-/* The name ends before the pin whether or not it shows, so it never moves. */
-.project-card:has(.project-card__pin) .project-card__top {
-  padding-inline-end: var(--oct-space-8);
-}
-
-.project-card__name {
+.projects-table__path {
+  display: block;
   overflow: hidden;
   min-width: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-snug);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-card[data-archived="true"] .project-card__name {
-  color: var(--oct-fg-2);
-}
-
-.project-card__facts {
-  display: grid;
-  min-width: 0;
-  gap: var(--oct-space-1);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.project-card__where,
-.project-card__work {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: var(--oct-space-3);
-}
-
-.project-card__path {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The folders nearest the Project keep their whole names as long as the card
+/* The folders nearest the Project keep their whole names as long as the row
    can hold them; the start of the path gives way. */
-.project-card__path .middle-truncated-text__tail {
+.projects-table__path .middle-truncated-text__tail {
   max-width: 100%;
 }
 
-.project-card__state,
-.project-card__live {
-  flex: none;
+.projects-table__folder {
+  overflow: hidden;
+  min-width: 0;
 }
 
-.project-card__state[data-status="Relink required"],
-.project-card__live[data-tone="held"] {
+.projects-table__state {
+  display: flex;
+  min-width: 0;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
+}
+
+.projects-table__state > [data-tone="held"] {
   color: var(--octant-warning-text);
 }
 
-.project-card__live[data-tone="working"] {
-  color: var(--oct-accent-fg);
+.projects-table__threads,
+.projects-table__age {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
 }
 
-.project-card__age {
-  margin-inline-start: auto;
-  white-space: nowrap;
+.projects-table__row[data-archived="true"] .surface-table__label {
+  color: var(--oct-fg-2);
+}
+
+/* In a narrow pane the folder gives way first, then the count. */
+@container projects-table (width < 760px) {
+  .projects-table__head,
+  .projects-table__row {
+    grid-template-columns: minmax(0, 1fr) 9rem 4rem 6rem 28px;
+  }
+
+  .projects-table[data-work="false"] :is(.projects-table__head, .projects-table__row) {
+    grid-template-columns: minmax(0, 1fr) 9rem 28px;
+  }
+
+  .projects-table__folder {
+    display: none;
+  }
+}
+
+@container projects-table (width < 520px) {
+  .projects-table__head,
+  .projects-table__row {
+    grid-template-columns: minmax(0, 1fr) 7rem 5rem 28px;
+  }
+
+  .projects-table__threads {
+    display: none;
+  }
 }

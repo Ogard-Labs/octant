@@ -19,7 +19,8 @@
 }
 
 .pr-reviewer-settings__label strong {
-  font-weight: var(--oct-weight-strong, 600);
+  font-size: var(--octant-ui-font-size);
+  font-weight: var(--oct-weight-medium);
 }
 
 .pr-reviewer-settings__hint {
@@ -41,7 +42,7 @@
 }
 
 .pr-reviewer-settings__select {
-  width: 100%;
+  width: min(100%, 320px);
   border-radius: var(--oct-radius-sm);
 }
 

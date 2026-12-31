@@ -59,11 +59,15 @@ const buttonNames = (): ReadonlyArray<string> => {
         .map((button) => button.textContent ?? "");
 };
 
-/** Every filled button on the page, wherever it stands. */
+/** The one button that stands out: filled, or in the ink of what waits for the person. */
+const standsOut = (button: HTMLElement): boolean =>
+  ["default", "ask"].includes(button.dataset.variant ?? "");
+
+/** Every such button on the page, wherever it stands. */
 const filledNames = (): ReadonlyArray<string> =>
   screen
     .queryAllByRole("button")
-    .filter((button) => button.className.includes("octant-button-ink"))
+    .filter(standsOut)
     .map((button) => button.textContent ?? "");
 
 /** The same run while Workflows is off, when the host says of no run what it waits on. */
@@ -253,7 +257,7 @@ describe("the workflow run detail", () => {
     expect(
       within(screen.getByRole("group", { name: "Run actions" }))
         .getAllByRole("button")
-        .filter((button) => button.className.includes("octant-button-ink")),
+        .filter(standsOut),
     ).toEqual([]);
   });
 
@@ -261,7 +265,7 @@ describe("the workflow run detail", () => {
     renderDetail(workflowRunFixture("needs-you"));
     const filled = within(screen.getByRole("region", { name: "Question" }))
       .getAllByRole("button")
-      .filter((button) => button.className.includes("octant-button-ink"))
+      .filter(standsOut)
       .map((button) => button.textContent);
     expect(filled).toEqual(["Send"]);
   });

@@ -926,7 +926,7 @@ describe("CodeOverview", () => {
       />,
     );
 
-    expect(await screen.findByText("7 threads · 3 need you · 1 finished")).toBeVisible();
+    expect(await screen.findByText("7 · 3 need you · 1 finished")).toBeVisible();
     expect(screen.getByText("Controller foundation").closest("article")).toHaveTextContent(
       "Needs you",
     );
@@ -975,7 +975,7 @@ describe("CodeOverview", () => {
     );
 
     // A finished thread waits for nobody, so it counts as finished alone.
-    expect(await screen.findByText("1 thread · 1 finished")).toBeVisible();
+    expect(await screen.findByText("1 · 1 finished")).toBeVisible();
     const row = screen.getByText("Controller foundation").closest("article");
     expect(row).toHaveTextContent("Finished");
     expect(row).not.toHaveTextContent("Waiting");
@@ -1007,7 +1007,7 @@ describe("CodeOverview", () => {
       <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
     );
 
-    expect(await screen.findByText("1 thread")).toBeVisible();
+    expect(await screen.findByText("1", { selector: ".page-section__count" })).toBeVisible();
     const row = screen.getByText("Controller foundation").closest("article");
     expect(row?.querySelector(".code-project-thread__age")).toHaveTextContent(/^1d$/);
   });
@@ -1036,7 +1036,7 @@ describe("CodeOverview", () => {
     );
 
     // The list is capped at 24 rows; the count describes those rows.
-    expect(await screen.findByText("24 threads · 24 finished")).toBeVisible();
+    expect(await screen.findByText("24 · 24 finished")).toBeVisible();
   });
 
   it("leaves the Project conversation out of the Project page's threads", async () => {
@@ -1063,7 +1063,7 @@ describe("CodeOverview", () => {
 
     // The conversation is reached from the pane's header; listed here it was a
     // row named for the Project itself, counted among its threads.
-    expect(await screen.findByText("1 thread")).toBeVisible();
+    expect(await screen.findByText("1", { selector: ".page-section__count" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Controller foundation" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Octant" })).not.toBeInTheDocument();
   });

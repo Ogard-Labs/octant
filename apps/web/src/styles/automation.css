@@ -21,31 +21,6 @@
   font-size: var(--oct-text-detail);
 }
 
-.automation-center__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  min-height: 0;
-}
-
-.automation-center__body[data-detail-open="true"] {
-  grid-template-columns: minmax(16rem, 0.9fr) minmax(0, 1fr);
-  gap: var(--oct-space-6);
-}
-
-.automation-center__body[data-narrow="true"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.automation-center__list-pane,
-.automation-center__detail-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-  min-height: 0;
-}
-
 /* The table drops its runs column by the list's own width, not the window's:
    the list shares the window with a detail pane. */
 .automation-center__list-pane {
@@ -59,71 +34,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
-}
-
-/* The suggestions are independently actionable objects, so they keep their
-   lift: each is a button drawn as a card with its one hairline. Without it, in light, the card fill is the
-   page's own white and the card read as loose text. The sections around them
-   are open. */
-.automation-center__suggestion strong {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.automation-center__suggestion span {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-  font-weight: 400;
-  line-height: 1.45;
-}
-
-/* Spacing on the 4px scale: rem steps drew a 7px gap and 10px padding at
-   the default interface size. */
-.automation-center__suggestion-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  /* Every card in a row is as tall as the tallest, so the grid reads even. */
-  grid-auto-rows: 1fr;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
-}
-
-.automation-center__suggestion {
-  display: grid;
-  min-width: 0;
-  gap: var(--oct-space-1);
-  height: auto;
-  min-height: 4.5rem;
-  align-content: start;
-  justify-content: stretch;
-  padding: var(--oct-space-3);
-  border: 0;
-  border-radius: var(--oct-radius-md);
-  /* The in-page card's fill, a step lighter than the page in dark: the page's
-     card token is darker than this page's ground there, and the cards read as
-     holes. The hairline is drawn inside as a shadow, so the outline stays free
-     for the shared focus ring, which the hairline's outline had covered. */
-  background: var(--octant-card-surface);
-  box-shadow: inset 0 0 0 1px var(--oct-border);
-  text-align: left;
-  white-space: normal;
-}
-
-/* The row's hover wash over the card's whole shape. */
-.automation-center__suggestion:hover {
-  background-image: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover));
-}
-
-/* The blank card is open: a dashed edge and no fill, so it does not read as
-   one more ready-made suggestion. Its name starts where the others' do; a plus
-   before it stood the name 20px in from theirs. The dashed edge takes 1px of the
-   padding, so the text keeps the others' place. */
-.automation-center__suggestion--new {
-  padding: calc(var(--oct-space-3) - 1px);
-  background-color: transparent;
-  box-shadow: none;
-  border: 1px dashed var(--oct-hairline-strong);
 }
 
 .automation-center__search {
@@ -171,14 +81,12 @@
   display: none;
 }
 
+/* A group's name is a line of its own over its rows, on their left edge. */
 .automation-center__group-heading {
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-faint);
-  background: color-mix(in oklab, var(--oct-wash-ink) 1.5%, transparent);
-}
-
-.automation-center__group:last-child .surface-table__row:last-child {
-  border-bottom: 0;
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  margin: 0;
 }
 
 /* The open button spans the routine, runs, next-run and state columns, so a click
@@ -424,19 +332,11 @@
   color: var(--oct-muted);
 }
 
-/* The open automation stands beside the list in the page's own column, behind
-   one plain line, as a side panel stands beside a thread. */
 .automation-detail {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-4);
   min-width: 0;
-}
-
-.automation-center__body[data-detail-open="true"]:not([data-narrow="true"])
-  > .automation-center__detail-pane {
-  padding-inline-start: var(--oct-space-6);
-  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 .automation-detail__header {
@@ -448,12 +348,6 @@
 
 .automation-detail__title {
   min-width: 0;
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-snug);
-  overflow-wrap: anywhere;
 }
 
 .automation-detail__state {
@@ -465,13 +359,25 @@
   font-size: var(--oct-text-xs);
 }
 
-.automation-detail__blocked {
+/* Why nothing runs, or what the automation waits for: a sentence in the
+   warning ink, with no box of its own. */
+.automation-detail__blocked,
+.automation-detail__wait > p {
+  max-width: 88ch;
   margin: 0;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-snug);
+}
+
+.automation-detail__blocked,
+.automation-detail__wait[data-missed="true"] > p {
   color: var(--octant-warning-text);
-  font-size: var(--oct-text-base);
+}
+
+.automation-detail__wait {
+  display: grid;
+  gap: var(--oct-space-2);
 }
 
 .automation-detail__actions {
@@ -517,11 +423,6 @@
   padding: 0;
 }
 
-/* In a run's row it ends the first line, so it never wraps to one of its own. */
-.automation-history__entry > .automation-history__thread {
-  margin-inline-start: auto;
-}
-
 .automation-detail__facts dd {
   min-width: 0;
   margin: 0;
@@ -532,16 +433,15 @@
   color: var(--oct-meta);
 }
 
-.automation-detail__advanced summary,
-.automation-detail__history summary {
-  cursor: default;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+.automation-detail > .page-section {
+  margin-block: 0;
 }
 
-.automation-detail__advanced > .automation-detail__facts {
-  margin-block-start: var(--oct-space-2);
+.automation-detail__note {
+  margin: 0;
+  padding-block: var(--oct-space-3) 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
 }
 
 .automation-events {
@@ -586,8 +486,8 @@
 /* On the rows' own edge: the button's inset would step it in from them. */
 .automation-delivery__all {
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
-  margin-block-start: var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
+  margin-block-start: var(--oct-space-1);
 }
 
 .automation-delivery__reasons {
@@ -599,37 +499,51 @@
   color: var(--oct-meta);
 }
 
+/* A run is a row: how it went, when and why it ran, then the way to its thread;
+   what it said stands under its time. */
 .automation-history {
-  margin: var(--oct-space-2) 0 0;
-  padding: 0;
+  display: grid;
+  margin: 0;
+  padding: var(--oct-space-1) 0 0;
   list-style: none;
 }
 
 .automation-history__entry {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
+  grid-template-columns: 7rem minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding-block: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-faint);
-  font-size: var(--oct-text-xs);
+  padding-block: var(--oct-space-1);
+  font-size: var(--oct-text-detail);
+}
+
+.automation-history__status,
+.automation-history__when,
+.automation-history__end {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.automation-history__when {
+  flex-wrap: wrap;
+  gap: 0 var(--oct-space-2);
 }
 
 .automation-history__status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
 }
 
 .automation-history__failure,
-.automation-history__delivery {
-  flex-basis: 100%;
-  color: var(--oct-muted);
-}
-
+.automation-history__delivery,
 .automation-history__result {
-  flex-basis: 100%;
+  grid-column: 2 / -1;
   color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -643,7 +557,12 @@
 
 /* While the form is open the page stands still and each side scrolls inside
    itself, so the form's answers are in view from its first field on. */
-.automation-center > .surface__body:has(.automation-editor) {
+.automation-center
+  > .surface__body:has(
+    > .surface__inner
+      > .automation-center__body:is([data-detail-open="false"], [data-narrow="true"])
+      .automation-editor
+  ) {
   overflow: hidden;
 
   > .surface__inner {
@@ -651,62 +570,64 @@
     min-height: 0;
     flex: 1 1 auto;
     flex-direction: column;
-    padding-bottom: var(--oct-space-4);
+    padding: 0;
   }
 
   .automation-center__body {
+    min-height: 0;
     flex: 1 1 auto;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  /* The rows reach past the column on both sides, and a scroller would cut
-     them there. */
-  .automation-center__list-pane {
-    overflow: auto;
-    margin-inline: calc(-1 * var(--oct-space-3));
-    padding-inline: var(--oct-space-3);
+  .automation-center__body > .list-reader__pane {
+    min-height: 0;
   }
 }
 
-.automation-editor {
+.list-reader__pane > .automation-editor {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  max-width: 40rem;
   font-size: var(--oct-text-detail);
 }
 
-.automation-editor__title {
-  margin: 0 0 var(--oct-space-4);
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
+/* The form fills its pane: the fields scroll between its name and the bar with
+   its answers, which runs from edge to edge. */
+.list-reader.automation-center__body[data-detail-open]
+  > .list-reader__pane:has(> .automation-editor) {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
 }
 
-/* The fields, set 12px apart as in every form dialog. The edge a focused
-   field draws needs the 2px a scroller would cut. */
+.automation-editor__title {
+  flex: none;
+  padding: var(--oct-space-3) var(--oct-surface-gutter);
+}
+
+/* The fields, set 12px apart as in every form dialog, at a width a line of
+   writing keeps; the parts' bars take the pane's. */
 .automation-editor__fields {
   display: flex;
   overflow: auto;
   min-height: 0;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--oct-space-3);
-  margin-inline: -2px;
-  padding: 0 2px var(--oct-space-4);
+  padding: 2px var(--oct-surface-gutter) var(--oct-space-4);
+}
+
+.automation-editor__fields > .automation-editor__field,
+.automation-editor__part > :not(.page-section__head) {
+  max-width: 40rem;
 }
 
 .automation-editor__part {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
-  margin-block-start: var(--oct-space-3);
-  padding-block-start: var(--oct-space-4);
-  border-block-start: 1px solid var(--oct-hairline);
-}
-
-.automation-editor__part-name {
-  margin: 0;
+  margin-block-start: var(--oct-space-1);
 }
 
 /* Two short choices share a line, each half its width, one alone included. */
@@ -727,6 +648,13 @@
 .automation-editor__field > :is(label, span),
 .automation-editor__field legend {
   color: var(--oct-fg-2);
+}
+
+.automation-editor__field > :is(h3, h4) {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* The three choices are wider than the form in a narrow window: they wrap, as
@@ -864,15 +792,19 @@
 }
 
 .automation-editor__footer {
-  display: grid;
+  display: flex;
   flex: none;
-  gap: var(--oct-space-2);
-  padding-block-start: var(--oct-space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2) var(--oct-space-4);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-surface-gutter);
   border-block-start: 1px solid var(--oct-hairline);
 }
 
 .automation-editor__actions {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-2);
@@ -884,13 +816,6 @@
   min-width: 0;
 }
 
-@media (max-width: 720px) {
-  .automation-center__suggestion-grid,
-  .automation-center__body[data-detail-open="true"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .automation-center *,
   .automation-center *::before,
@@ -900,96 +825,152 @@
   }
 }
 
+/* The month from edge to edge and down to the page's foot: single lines between
+   the days and none round them. */
+.automation-center > .surface__body:has(.routine-calendar),
+.list-reader.automation-center__body[data-detail-open]
+  > .list-reader__pane:has(> .routine-calendar) {
+  scrollbar-gutter: auto;
+}
+
+.automation-center > .surface__body:has(.routine-calendar) > .surface__inner {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.automation-center__body:has(.routine-calendar) {
+  flex: 1 0 auto;
+  grid-template-rows: minmax(min-content, 1fr);
+}
+
+.list-reader__pane > .routine-calendar {
+  flex: 1 0 auto;
+}
+
 .routine-calendar {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  min-height: 0;
+  margin: 0 calc(-1 * var(--oct-surface-row-out)) calc(-1 * var(--oct-space-8))
+    calc(-1 * var(--oct-surface-gutter));
+}
+
+.routine-calendar > p {
+  margin: 0;
+  padding: 0 var(--oct-surface-gutter) var(--oct-space-3);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .routine-calendar__header {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-surface-gutter) var(--oct-space-3);
 }
 
 .routine-calendar__month {
+  min-width: 9rem;
   margin: 0;
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
 }
 
 .routine-calendar__weekdays,
 .routine-calendar__grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 1px;
 }
 
 .routine-calendar__weekdays {
+  border-block-end: 1px solid var(--oct-hairline);
   color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
-  text-transform: none;
-  letter-spacing: 0;
+}
+
+.routine-calendar__weekdays > span {
+  padding: var(--oct-space-1) var(--oct-space-2);
 }
 
 .routine-calendar__grid {
-  background: var(--oct-border-soft);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
-  overflow: hidden;
+  flex: 1 0 auto;
+  grid-auto-rows: minmax(96px, 1fr);
 }
 
 .routine-calendar__day {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 0.2rem;
-  min-height: 5rem;
-  padding: 0.3rem;
-  background: var(--oct-surface);
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1);
+  border-block-end: 1px solid var(--oct-hairline);
+  border-inline-end: 1px solid var(--oct-hairline);
 }
 
-.routine-calendar__day[data-in-month="false"] {
-  background: var(--oct-bg);
-  color: var(--oct-muted);
+.routine-calendar__day:nth-child(7n) {
+  border-inline-end: 0;
 }
 
-.routine-calendar__day[data-today="true"] .routine-calendar__day-number {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-  text-decoration: underline;
+.routine-calendar__day:nth-last-child(-n + 7) {
+  border-block-end: 0;
+}
+
+/* The first column's words start where the page's do. */
+.routine-calendar__weekdays > span:first-child {
+  padding-inline-start: var(--oct-surface-gutter);
+}
+
+.routine-calendar__day:nth-child(7n + 1) {
+  padding-inline-start: calc(var(--oct-surface-gutter) - var(--oct-space-1));
 }
 
 .routine-calendar__day-number {
+  padding-inline: var(--oct-space-1);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.routine-calendar__day[data-in-month="false"] .routine-calendar__day-number {
   color: var(--oct-meta);
+  font-weight: var(--oct-weight-regular);
+}
+
+.routine-calendar__day[data-today="true"] {
+  background: var(--oct-wash-hover);
+}
+
+.routine-calendar__day[data-today="true"] .routine-calendar__day-number {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
 }
 
 .routine-calendar__entries {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
-  min-width: 0;
 }
 
 .routine-calendar__entry {
   display: flex;
-  gap: 0.3rem;
   width: 100%;
-  padding: 0.1rem 0.25rem;
-  border: 0;
+  min-height: 24px;
+  height: auto;
+  justify-content: flex-start;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-1);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-fg-soft);
-  color: inherit;
-  font: inherit;
   font-size: var(--oct-text-xs);
-  text-align: left;
-  cursor: default;
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+}
+
+.routine-calendar__entry:hover {
+  background: var(--oct-wash-hover);
 }
 
 .routine-calendar__entry-time {
@@ -998,6 +979,7 @@
 }
 
 .routine-calendar__entry-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1027,38 +1009,19 @@
   font-size: var(--oct-text-xs);
 }
 
-.list-arrangement {
-  display: inline-flex;
-  gap: 0.25rem;
-}
-
-.list-arrangement__field select {
-  min-height: var(--oct-control-height-sm);
-  padding: 0 0.4rem;
-  border: 1px solid var(--input);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
-  color: inherit;
-  font: inherit;
-  font-size: var(--oct-text-xs);
-}
-
 .automation-center__groups {
   display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
   min-height: 0;
-}
-
-.automation-center__group {
-  display: flex;
   flex-direction: column;
-  gap: 0.25rem;
 }
 
-.automation-center__group-heading {
-  padding: 0.6rem 0 0.5rem;
-  border-bottom: 1px solid var(--oct-hairline);
+.automation-center__group + .automation-center__group {
+  margin-block-start: var(--oct-space-4);
+}
+
+/* A notice's words start where the rows' do. */
+.automation-detail .callout--row {
+  padding-inline: 0;
 }
 
 .automation-file-source {

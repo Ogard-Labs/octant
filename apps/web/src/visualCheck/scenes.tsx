@@ -1901,7 +1901,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       await drawn(".automation-row__open")();
       if (document.querySelector(".automation-detail") === null)
         document.querySelector<HTMLElement>(".automation-row__open")?.click();
-      await drawn(".automation-detail .automation-file-source")();
+      await drawn('.automation-detail [aria-label="File input"]')();
     },
   },
   {
