@@ -634,7 +634,8 @@
   align-items: baseline;
   gap: var(--oct-space-2);
   color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
 }
 
 .settings-form-dialog

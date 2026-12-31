@@ -66,6 +66,7 @@ import {
 } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import "../ui/base/octant-form-dialog.css";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
@@ -1137,7 +1138,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
 
   return (
     <OctantDialog
-      className="sidebar-row-layout-dialog"
+      className="octant-form-dialog sidebar-row-layout-dialog"
       describedBy={descriptionId}
       label="Thread rows"
       labelledBy={titleId}
@@ -1151,7 +1152,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         title="Thread rows"
         titleId={titleId}
       />
-      <div className="sidebar-row-layout-dialog__body">{body}</div>
+      <div className="octant-form-dialog__body sidebar-row-layout-dialog__body">{body}</div>
       <OctantDialogFooter leading={foot}>
         <OctantButton onClick={props.onClose} type="button" variant="solid">
           Done

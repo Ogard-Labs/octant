@@ -1474,9 +1474,9 @@ providers and endpoints**. On Accounts the providers found on this computer come
 first. Being found only orders the list: nothing is chosen for the person. The
 page's **Add provider** and first run open on Accounts; **Add endpoint** opens
 on the endpoint side. Either side opens with nothing chosen and Next off until a
-card is chosen. A provider's own **Add account** opens the same dialog titled
+provider is chosen. A provider's own **Add account** opens the same dialog titled
 with that provider's name, with the provider chosen and on the step after it,
-Connect; Back still reaches the cards. On Verify the account name, instructions
+Connect; Back still reaches the list. On Verify the account name, instructions
 and selectable command identify the sign-in. Codex, Claude Code subscriptions,
 both Google account choices for Antigravity and [supported separate ACP
 accounts](runtime-acp.md#separate-acp-account-sign-in) offer **Sign in** here

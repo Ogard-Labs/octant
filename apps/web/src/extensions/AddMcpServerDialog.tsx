@@ -406,7 +406,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
           {display.enabled ? "Could not add the server." : failure.message}
         </OctantAlert>
       )}
-      <div className="endpoint-flow__actions">
+      <div className="octant-dialog__actions">
         <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>

@@ -504,7 +504,7 @@ function RowQuestion(props: {
       <OctantDialogHeader title={title} titleId={titleId} />
       {props.children}
       {props.settled ? (
-        <div className="endpoint-flow__actions">
+        <div className="octant-dialog__actions">
           <OctantButton onClick={props.onClose} size="sm" type="button" variant="secondary">
             Close
           </OctantButton>
@@ -765,7 +765,7 @@ function ConfirmCommand(props: {
           <li>Threads in Octant use it only once Run as itself is on for this account.</li>
         )}
       </ul>
-      <div className="endpoint-flow__actions">
+      <div className="octant-dialog__actions">
         <OctantButton
           disabled={props.running}
           onClick={props.onCancel}
