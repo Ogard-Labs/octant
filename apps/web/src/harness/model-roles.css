@@ -58,7 +58,6 @@
    choice came from sits under its models. */
 .model-roles-table thead th:last-child {
   width: calc(1.6 * var(--oct-settings-control, 180px) + var(--oct-settings-row-inset, 0px));
-  text-align: end;
 }
 
 .model-role-row > * {
@@ -405,7 +404,7 @@
 :is(.model-role, .review-flow__new-role)
   .composer-model-picker
   .composer-model-picker__trigger:not(:disabled) {
-  height: var(--oct-settings-control-height, var(--oct-field-height));
+  height: var(--octant-field-h, round(2rem, 2px));
   border-color: transparent;
   background: var(--oct-fill-3);
   background-clip: border-box;

@@ -6031,7 +6031,7 @@ html[data-octant-increased-contrast="true"]
 
 /* Two controls at a row's end stand as far apart wherever they are. */
 .settings-view .setrow-control > .row {
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
 }
 
 /* A font's Custom font stack belongs to the font row above it, so it stands

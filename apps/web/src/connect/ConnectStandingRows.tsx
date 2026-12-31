@@ -103,15 +103,6 @@ export function ConnectStandingRows(props: {
         >
           <div className="row">
             <OctantButton
-              aria-haspopup="dialog"
-              disabled={connect.busy}
-              onClick={() => props.onEnterCode(request)}
-              size="sm"
-              type="button"
-            >
-              Enter its code…
-            </OctantButton>
-            <OctantButton
               disabled={connect.busy}
               onClick={() => void answer(decline(request))}
               size="sm"
@@ -119,6 +110,15 @@ export function ConnectStandingRows(props: {
               variant="secondary"
             >
               Not mine
+            </OctantButton>
+            <OctantButton
+              aria-haspopup="dialog"
+              disabled={connect.busy}
+              onClick={() => props.onEnterCode(request)}
+              size="sm"
+              type="button"
+            >
+              Enter its code…
             </OctantButton>
           </div>
         </SettingRow>
@@ -202,20 +202,20 @@ export function ConnectStandingRows(props: {
           <div className="row">
             <OctantButton
               disabled={connect.busy}
-              onClick={() => void answer(confirm(standing.code, true))}
-              size="sm"
-              type="button"
-            >
-              Yes
-            </OctantButton>
-            <OctantButton
-              disabled={connect.busy}
               onClick={() => void answer(confirm(standing.code, false))}
               size="sm"
               type="button"
               variant="secondary"
             >
               No, sign out
+            </OctantButton>
+            <OctantButton
+              disabled={connect.busy}
+              onClick={() => void answer(confirm(standing.code, true))}
+              size="sm"
+              type="button"
+            >
+              Yes
             </OctantButton>
           </div>
         </SettingRow>

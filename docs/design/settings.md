@@ -1194,9 +1194,9 @@ the computer itself, and a paired browser shows one line saying so.
 - **Accept** leads the page, and only while there is something to answer. The
   same questions stand as a notice in any other page of a desktop window, and
   not as both at once.
-  - **Accept a new iPhone or iPad?** says when it asked, with **Enter its
-    code…** and **Not mine**. It names what the device is, never what it calls
-    itself, and no code is on this screen. The dialog behind the first has a
+  - **Accept a new iPhone or iPad?** says when it asked, with **Not mine**
+    and **Enter its code…**. It names what the device is, never what it calls
+    itself, and no code is on this screen. The dialog behind the second has a
     field for the eight digits on the other device's screen and says that only
     the Octant app there shows them. It sends them by itself half a second after
     the eighth, and stays open when a code is wrong.
