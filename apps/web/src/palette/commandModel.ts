@@ -26,6 +26,7 @@ export type OctantCommandGroup =
   | "Settings"
   | "Provider commands"
   | "Artifacts"
+  | "Prompts"
   | "Messages";
 
 /**
@@ -63,6 +64,8 @@ export interface OctantCommand {
   readonly group: OctantCommandGroup;
   /** Words shown beside the title. State is always spelled out, never coloured. */
   readonly detail?: string;
+  /** Shown where `detail` stands, and never searched: a saved text's first words. */
+  readonly preview?: string;
   /** The Project whose mark stands before the title, on a thread's or a Project's own row. */
   readonly mark?: { readonly name: string; readonly projectId?: string };
   /** What a waiting row asks for, drawn as the mark the sidebar gives that wait. */
