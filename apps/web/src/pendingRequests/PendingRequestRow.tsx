@@ -8,9 +8,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Circle,
   CircleCheck,
-  Issue,
   Clock,
   MessageSquarePlus,
 } from "../ui/icons";
@@ -862,7 +860,6 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 // Keep the previewed option's detail accessible without printing it twice.
                 const inSummary =
                   showSummary && nextChoice?.label === choice.label && choice.detail !== undefined;
-                const ChoiceMark = selectedChoice ? Issue : Circle;
                 return (
                   <OctantButton
                     aria-describedby={inSummary ? `${summaryId}-effect` : undefined}
@@ -885,16 +882,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                     variant={confirmChoice ? (selectedChoice ? "secondary" : "ghost") : "secondary"}
                   >
                     {confirmChoice ? (
-                      <>
-                        {decisions ? null : <ChoiceMark aria-hidden="true" size={16} />}
-                        <OctantKbd decorative className="pending-request__number">
-                          {decisions && selectedChoice ? (
-                            <Check aria-hidden="true" size={16} />
-                          ) : (
-                            index + 1
-                          )}
-                        </OctantKbd>
-                      </>
+                      <OctantKbd decorative className="pending-request__number">
+                        {selectedChoice ? <Check aria-hidden="true" size={16} /> : index + 1}
+                      </OctantKbd>
                     ) : (
                       <span aria-hidden="true" className="pending-request__number">
                         {String(index + 1)}

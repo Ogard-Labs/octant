@@ -108,6 +108,8 @@
 .decisions-view__card .pending-request,
 .decisions-view__card .pending-request[data-confirm-choice] {
   padding: 0;
+}
+.decisions-view__card .pending-request:not([data-confirm-choice]) {
   gap: var(--oct-space-1);
 }
 
@@ -123,57 +125,6 @@
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-line-meta);
   color: var(--oct-fg-strong);
-}
-
-.decisions-view__card [data-confirm-choice] .pending-request__actions {
-  padding: 0;
-  gap: 2px;
-}
-
-/* The parts of a question stand 8px apart. */
-.decisions-view__card
-  .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice] {
-  gap: var(--oct-space-2);
-}
-
-/* The keycap doubles as the selection mark. Workflow confirmations keep
-   their own radio buttons, command preview and permission handling. A choice's
-   fill reaches out past the text on both sides by its own padding and edge, so
-   its number stands on the edge the age and the question start on. */
-.decisions-view__card
-  .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice]
-  .pending-request__choice {
-  --decision-choice-reach: calc(var(--oct-space-1) + 1px);
-  grid-template-columns: 20px minmax(0, 1fr);
-  width: calc(100% + 2 * var(--decision-choice-reach));
-  max-width: none;
-  margin-inline: calc(-1 * var(--decision-choice-reach));
-  padding: var(--oct-space-1);
-  min-height: var(--decision-choice-height, 32px);
-}
-
-.decisions-view__card :is([data-kind="decision"], [data-kind="question"]) .pending-request__number {
-  --oct-border: var(--oct-hairline-strong);
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  min-height: 20px;
-}
-
-.decisions-view__card [aria-pressed="true"] .pending-request__number {
-  color: var(--oct-fg-strong);
-}
-
-/* 8px above and under them, less the row gap of the list they stand in. */
-.decisions-view__card :is(.pending-request__rule, .decision-reply) {
-  margin-block: calc(var(--oct-space-2) - 2px);
-}
-
-/* The foot's first action starts on the text's edge, its hover fill outside it. */
-.decisions-view__card
-  :is(.pending-request__rule, .decision-reply)
-  + :is(button, .pending-request__defer) {
-  margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));
 }
 
 .decision-summary {

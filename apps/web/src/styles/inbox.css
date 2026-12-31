@@ -350,7 +350,6 @@ button.waiting-line__title::after {
 /* Every choice rule is scoped to the Inbox,
    so other places that answer a request keep their own layout. */
 .inbox-card .pending-request[data-confirm-choice] {
-  gap: var(--oct-space-3);
   padding: var(--oct-space-2) 0;
 }
 
@@ -379,37 +378,13 @@ button.waiting-line__title::after {
 
 .inbox-card [data-confirm-choice] .pending-request__actions {
   align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-2);
 }
 
-.inbox-card .pending-request[data-confirm-choice] .pending-request__choice.pending-request__choice {
-  display: grid;
-  grid-template-columns: max-content 16px minmax(0, 1fr);
-  align-content: center;
-  width: 100%;
-  height: auto;
-  min-height: 44px;
-  align-items: start;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2);
+/* The row itself is drawn in pendingRequestRow.css, for every place that asks. */
+.inbox-card .pending-request[data-confirm-choice] .pending-request__choice {
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
-  text-align: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.inbox-card [data-confirm-choice] .pending-request__number {
-  order: -1;
-  margin: 0;
-  min-width: 20px;
-  text-align: center;
-}
-
-/* Keep the mark on the answer's first line even with a long explanation. */
-.inbox-card [data-confirm-choice] .pending-request__choice > svg {
-  margin-top: max(0px, calc(0.5lh - 8px));
 }
 
 .inbox-card [data-confirm-choice] .pending-request__choice-detail {
@@ -438,16 +413,4 @@ button.waiting-line__title::after {
 
 .inbox-card .pending-request__reply {
   margin-left: auto;
-}
-
-@container inbox-cards (max-width: 400px) {
-  .inbox-card
-    .pending-request[data-confirm-choice]
-    .pending-request__choice.pending-request__choice {
-    padding-inline: var(--oct-space-1);
-  }
-
-  .inbox-card [data-confirm-choice] .pending-request__actions {
-    column-gap: 2px;
-  }
 }

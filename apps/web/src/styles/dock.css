@@ -2075,9 +2075,13 @@
     :is(.octant-dialog__popup, .octant-sheet__popup) [data-dialog-body] > :last-child,
     :is(.octant-dialog__popup, .octant-sheet__popup) > :last-child > :last-child
   ) {
+    /* Its ground reaches the dialog's edge, so nothing that scrolls shows
+       through the last line, and it draws that edge again on top. */
+    border-inline-color: var(--octant-dialog-edge);
+    border-block-end-color: var(--octant-dialog-edge);
     background:
       linear-gradient(var(--octant-panel-foot) 0 0) padding-box,
-      var(--octant-float) padding-box;
+      var(--octant-float) border-box;
   }
 }
 @container scroll-state(scrollable: bottom) {

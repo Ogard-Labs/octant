@@ -11,7 +11,7 @@ import { threadIcons } from "./threadIcons";
 import { AskAnswer, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
-import { ArrowUp, Circle, Issue, Shield } from "../ui/icons";
+import { ArrowUp, Check, Shield } from "../ui/icons";
 import { PendingRequestSlot, SLOT_CHOICE_LENGTH, type SlotAnswer } from "./PendingRequestSlot";
 import { choiceIndexForKey } from "./choiceKey";
 import { WaitingLine } from "./WaitingLine";
@@ -244,7 +244,6 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
             ? null
             : offeredRowChoices.map((choice, index) => {
                 const selectedChoice = selection?.value === choice.value;
-                const ChoiceMark = selectedChoice ? Issue : Circle;
                 return (
                   <OctantButton
                     aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
@@ -258,9 +257,8 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
                     type="button"
                     variant={selectedChoice ? "secondary" : "ghost"}
                   >
-                    <ChoiceMark aria-hidden="true" size={16} />
                     <OctantKbd decorative className="pending-request__number">
-                      {index + 1}
+                      {selectedChoice ? <Check aria-hidden="true" size={16} /> : index + 1}
                     </OctantKbd>
                     <span className="pending-request__choice-body">
                       <span className="pending-request__choice-line">

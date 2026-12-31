@@ -249,8 +249,12 @@ html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
 /* Modal dialogs stand cleanly off the dimmed window with a crisp hairline
    edge and deeper grounding drop shadow. */
 .octant-dialog__popup {
+  --octant-dialog-edge: var(--oct-hairline-strong);
   box-shadow: var(--octant-shadow-dialog);
-  outline-color: var(--oct-hairline-strong);
+  outline-color: var(--octant-dialog-edge);
+}
+.octant-sheet__popup {
+  --octant-dialog-edge: var(--oct-hairline);
 }
 .octant-dialog__popup p {
   text-wrap: wrap;
