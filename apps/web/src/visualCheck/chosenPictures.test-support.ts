@@ -78,7 +78,8 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "thread-composer-strip-light-1280",
   "thread-message-senders-light-1280",
   "thread-dictation-light-1280",
-  "thread-notice-count-light-1280",
+  "thread-dictation-silent-light-1280",
+  "thread-model-picker-seven-light-1280",
   "composer-attachments-light-1280",
   "composer-outside-mark-light-1280",
   "outside-content-dialog-light-1280",
@@ -122,7 +123,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "linear-issues-light-1280",
   // The list pages.
   "agents-table-light-1280",
-  "agents-table-light-760",
   "agents-table-dark-1280",
   "active-work-finished-light-1280",
   "inbox-finished-light-1280",
