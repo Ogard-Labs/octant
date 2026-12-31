@@ -35,7 +35,7 @@ holds here. Navigation and authority are in [Workspace](workspace.md), and tool 
 
 - The side panel has one bar of tabs, and splits only when the person asks (2026-12-05). It can be maximized over the thread (2026-12-10).
 - Beside an open tool Environment floats over the thread, and its name, Pin and Close stay at the top (2026-12-27).
-- A pull request in Environment has two lines (2026-12-27), and the Project's other pull requests stand apart from the thread's (2026-11-16).
+- A pull request or an issue in Environment has its title on up to two lines and its facts under it, what is merged or finished folds behind **Show N more**, and Previous agents stand open (2026-12-31). The Project's other pull requests stand apart from the thread's (2026-11-16).
 - The Browser is one tab, with a row for its pages when there are two or more (2026-12-10), a **New page** button of its own (2026-12-20), and at most two pages side by side (2026-12-26). Its start page is filled with useful tiles (2026-12-26).
 
 **Pages, Zen and news**
@@ -64,8 +64,8 @@ The [Project actions](workspace.md) stand in the active thread's pane header, an
 the Project's own page holds the same place when it is the active surface. A pane
 at rest in a split has none, and neither has a file, preview, settings or Project
 pane, a start screen, a draft or a reader page. **More Project actions** always
-stands, so "Run in" and "Worktrees…" stay in reach. Open in is in Environment, at
-the end of the computer's row ([Environment tool](#environment-tool)). Zen remains
+stands, so "Run in" and "Worktrees…" stay in reach. Open in is in Environment, on
+a row under the folder ([Environment tool](#environment-tool)). Zen remains
 in the account menu.
 
 What a narrow header gives up first is in
@@ -1354,10 +1354,16 @@ wider window.
 
 The thread header opens Environment using the
 [inspector placement rules](#right-dock-and-bottom-panel). It lists facts in four parts, whose
-names are for assistive technology: the computer, the folder with its Git, what runs, and usage.
-The computer, the folder and Git say one thing, where the work is, and read as one group. One line
-stands before each part after it. A figure and a button never give way when a row is short, and a
-count that has no room is left out whole, never cut.
+names are for assistive technology: the computer with the folder, Git, what runs, and usage. Room
+parts them, never a line (maintainer request, 2026-12-31). The computer and the folder say where
+the work is, so their names stand in the quieter ink. Servers and Agents have their name over them
+in small type, because their rows do not say what they are. A figure and a button never give way
+when a row is short, and a count that has no room is left out whole, never cut.
+
+A list that is longer than what matters now ends its rows in view with **Show N more**, where N is
+what a press shows. The rest unfold under it, so neither that row nor the keyboard's focus moves,
+and it then reads **Show less**. What the host itself left out is said under the list as "N more not
+shown".
 
 A row with nothing to say is not drawn, and neither is a part with no rows. Some rows keep
 their word because its absence would be a claim: Changes says **None** for a
@@ -1367,19 +1373,21 @@ its first read failed.
 The whole summary, including running servers, stays one sentence for assistive
 technology.
 
-1. **Computer** leads with the host's name. On this computer's own
-   thread, in the desktop app, it ends with **Open in** the
+1. **Computer and folder** (Computer and Project in Chat) leads with the host's name, then the
+   folder's row described under Git. On this computer's own
+   thread, in the desktop app, **Open in** and the application's name is a row under the folder,
+   with that application's own icon. It opens the
    application last chosen (the first in Settings order until one is), and
-   **Choose the application to open in**, whose menu opens the
-   checkout in the chosen one and remembers it. The two share one quiet face. With one
+   **Choose the application to open in** at its end has a menu that opens the
+   checkout in the chosen one and remembers it. With one
    application there is no menu. The
    applications are the host's own fixed list
    ([Tool lifecycles](workspace-tool-lifecycles.md)); the window names a thread
    and an application from that list and never sends or receives a path. A
    browser, another computer's thread and a checkout on a server get **Copy
-   path** instead, once the path is known: the folder is not on this disk, and
+   path** at the end of the computer's row instead, once the path is known: the folder is not on this disk, and
    a local folder with the same path must never open in its place.
-2. **Folder and Git** (Folder in Work, Project in Chat).
+2. **Git** (Thread where there is no repository).
    - The **folder's row** names the Project, with the checkout's kind as its
      value (Main checkout, Worktree) and, on a second line, where commands run
      when that is not the folder itself. It opens to the rare things about the
@@ -1450,27 +1458,31 @@ technology.
      reconnecting the checkout after a restart the row says
      `Connecting repository…`, and it keeps `Repository unavailable`, with the
      reason in words, for a checkout that cannot be read.
-   - The thread's **pull requests**, then **Create pull request** where it is
-     offered (a named branch with no open request of its own), then the thread's
-     **issues** and, in Code, its **Sources** (the image attachments). A Chat shows its counts here
+   - The order is the branch, the thread's **pull requests**, **Create pull request** where it is
+     offered (a named branch with no open request of its own), the thread's
+     **issues**, Changes and, in Code, its **Sources** (the image attachments). Pull requests and
+     issues stand in every Code thread that has them, on a server and in a plain folder too. A Chat shows its counts here
      (Turns, Attachments, Sources) and leaves out one
      whose value is none; **Memory** appears only when unavailable.
    - Environment stays filled while the thread's Git page stands in its place.
 3. **Running** shows only what is there.
    - **Servers** on this computer: each of this checkout's by its address, opening
-     it in the Browser. The row ends with what the server is, by the name its
-     project writes (**Vite**, **Next.js**, else the program that listens), or with
-     what is wrong with it (**Not responding**, **Not checked**). Under the pointer
-     and with the keyboard's focus a menu with Copy, Stop and the rest about the
-     server takes that place, and by touch it always shows. The ones running
-     elsewhere stand behind **Other servers**. Hiding them never stops or removes
+     it in the Browser, four in view. Under the address stands what the server is, by the name its
+     project writes (**Vite**, **Next.js**) with the program that listens, and
+     what is wrong with it (**Not responding**, **Not checked**). Under the pointer and with the
+     keyboard's focus a menu with Copy, Stop and the rest about the server stands at the row's end,
+     and by touch it always shows. The ones running
+     elsewhere stand behind **Other servers** and their number. Hiding them never stops or removes
      them.
-   - **Agents** leads with waiting runs, then other active runs. Show the
-     task, provider or state, and elapsed time. Keep Waiting
-     visible beside its time. The accessible name includes task, state,
+   - **Agents** leads with waiting runs, then other active runs. A row shows who runs it by the
+     provider's mark, the task, a sign for its state and its elapsed time. The words Waiting and To
+     review stand beside the time, since they ask something of the person; the other states are in
+     the tooltip. The accessible name includes task, state,
      elapsed time, provider and model where reported. Each row opens that
      run in Agents and offers **Stop** in its menu when available. **Previous
-     agents** folds completed, stopped and failed runs.
+     agents** holds completed, stopped and failed runs, newest first and open from the start, six in
+     view (maintainer request, 2026-12-31). The button beside the name opens Agents, and its tooltip
+     counts the runs by state.
    - **Computer use**, only while a session exists, can show or hide its floating live card
      (hiding never stops the session, and approval and stop stay on that card). A hidden active
      Browser can show a live preview over the thread
@@ -1651,18 +1663,23 @@ settle before it dispatches.
 **The thread's pull requests.** After Changes come
 up to 50 requests linked to this thread, open and draft first, then merged, then closed.
 Each group runs newest first. A [stack](#pull-requests-and-issues) keeps its
-layers together, bottom first. A long list folds behind **Show more (n)**.
+layers together, bottom first. The first five open and draft ones stand in view; the rest, and every
+merged and closed one, are behind **Show N more** (maintainer request, 2026-12-31). With none open,
+the newest stays in view.
 
-A row says the request's state in a word, its place in a stack, its review, its checks and the
-next action. The states are the host's: open, draft, merged,
-closed, and **Queued** for one in the merge queue. An auto-merging one reads **Merges when ready**.
-"No review" is only in the row's name.
+A row leads with the state's mark and the title, on up to two lines. Under it stand the number, the
+checks, what else changes the next step (its place in a stack, conflicts, a review that asks for
+changes), and the next action. A merged or closed one in the opened fold takes one line. The states
+are the host's: open, draft, merged,
+closed, and **Queued** for one in the merge queue. All but open are also said in a word, and an
+auto-merging one reads **Merges when ready**.
+"No review", "Approved" and the lines added and removed are only in the row's name, the lines in its
+tooltip too.
 
-An open or draft request says its checks in words:
-**Passing**, `2 failing`, or `1 of 54 running`. When individual runs are
-available, this opens their popover. Without them, show passed/total until all counted checks
-pass, excluding skipped, neutral and cancelled
-checks. The whole row opens the request; the checks, the next action and the "…"
+An open or draft request shows its checks as a mark, alone when they pass and with words when they
+do not: `2 failing`, or `19 of 26` while they run. When individual runs are
+available, this opens their popover. The count is passed of total, excluding skipped, neutral and
+cancelled checks. The whole row opens the request; the checks, the next action and the "…"
 menu are controls of their own. The row's name says the state, the checks, the counts and the
 lines in words. The host sends each of these facts only when its refresh
 read it: the line counts and checks come with the list read, auto-merge with it
@@ -1673,7 +1690,7 @@ open pull requests, so one in the queue beyond them reads as open. A snapshot fr
 was recorded, a
 pull request known only from a thread, and a failed queue read send nothing for
 it, and an absent fact draws nothing (never a zero, never "0/0"). A merged or
-closed pull request keeps its line counts and has no checks or merging state.
+closed pull request keeps its line counts in its tooltip and has no checks or merging state.
 Pressing a row
 opens that pull request as a tab of the thread's pane, named by its number
 (#917), with the Pull requests page's reading view and its Merge; its More actions menu ends with
@@ -1686,8 +1703,7 @@ unlinks; an older one lapses. The page says when the unlink is done or why it
 was refused. Only a person may unlink (maintainer decision,
 2026-11-24), at a window on this computer or on a device they paired at Full; a
 routine, an agent grant, a device paired at a narrower level and an unproved device are refused
-(maintainer decision, 2026-11-25). A menu beside the row, shown on hover and keyboard focus and
-always on touch, offers Open on
+(maintainer decision, 2026-11-25). A menu at the row's end offers Open on
 GitHub and Copy link. The list is the host's cached reading: opening the card
 reaches no forge, and the link is built from the repository and number, never
 taken as text. The host sends at most 50 and a count of the rest, which the
@@ -1705,7 +1721,13 @@ The Project's own open pull requests are under **More Git actions**.
 the issues the thread is linked to, then every other GitHub and Linear issue its
 tool calls created, commented on, edited, closed or reopened, open ones first,
 then finished ones (closed, done, canceled), each newest first. An issue both linked and written
-to is one row.
+to is one row. Linked and open ones stand in view, at most three, and the rest behind
+**Show N more** (maintainer request, 2026-12-31).
+A row is a pull request's: the state's mark, the title, and the reference under it. Where the
+tracker sent them, it ends with the issue's priority as a small mark and who has it by a letter; the
+tooltip and the row's name say both in words, with the state and that it is linked. The repository
+is named only where the list has more than one. GitHub has no priority of its own, and an issue
+known only from a tool call has neither fact.
 A link holds no title or state, so the window asks the connected tracker for
 each linked issue, at most ten, through the same reading the chips in a message
 use, when the card opens and again after a tool call wrote to an issue

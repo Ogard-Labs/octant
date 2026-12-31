@@ -812,8 +812,8 @@ summary beside the run's own status.
 [Environment's Running part](workspace-presentation.md#environment-tool) holds
 the thread's **Agents** list once it has started one. Waiting runs appear first,
 then the other active runs, each with task, state, elapsed time and **Stop**
-where available. **Previous agents** folds finished and stopped runs behind a
-count. A row opens that subagent in the Agents dock, where reading, steering,
+where available. **Previous agents** holds finished and stopped runs, newest
+first, open from the start. A row opens that subagent in the Agents dock, where reading, steering,
 and every other AgentRun control stay. While a Chat thread's host connection is
 lost the list withholds Stop without repeating the connection notice. Chat
 admits Agents, and Tasks while the thread shows a task list or its tab is
