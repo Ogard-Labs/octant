@@ -137,9 +137,9 @@ Each list has one **list host**.
   `/api/todos/list-host` to this host's own windows only: the private listener
   does not forward it. The host refuses a move to another host as
   `list-not-empty` while it holds any to-do, done and dropped included, or any note
-  or prompt, and says which; coming back to this host is always allowed. While another host keeps the list,
-  this host refuses every change to its own list, notes and prompts included, as
-  `kept-elsewhere`, so a
+  or prompt, and says which; coming back to this host is always allowed. While
+  another host keeps the list, this host refuses every change to its own list,
+  notes and prompts included, as `kept-elsewhere`, so a
   stale window or a phone paired here cannot add a to-do nobody is shown. A
   window that cannot read the choice shows no list rather than this host's.
   A phone does not read `/api/todos/list-host`: after the existing person check,
