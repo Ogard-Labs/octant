@@ -1,0 +1,251 @@
+import { samePollingData } from "../polling/samePollingData";
+import { TodoClientFailure, type TodoChangeCursor } from "@octant/client-runtime/todo-client";
+import type { TodoRefused } from "@octant/contracts/todos";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useVisibleRefresh } from "../polling/useVisibleRefresh";
+import { waitForReconnect } from "../lib/waitForReconnect";
+
+export type HostListRead<View> =
+  | { readonly status: "loading" }
+  | { readonly status: "ready"; readonly view: View }
+  /** Only transient failures keep a previously authorized view on screen. */
+  | { readonly status: "failed"; readonly message: string; readonly view?: View };
+
+export type HostListChangeOutcome =
+  | { readonly status: "saved" }
+  | { readonly status: "refused"; readonly refusal: TodoRefused }
+  | { readonly status: "failed"; readonly message: string };
+
+export interface HostListClient<View, Command> {
+  read(signal?: AbortSignal): Promise<View>;
+  change(command: Command, signal?: AbortSignal): Promise<View | TodoRefused>;
+}
+
+/** What a failure is called when the host gave no words of its own. */
+export interface HostListWords {
+  readonly unread: string;
+  readonly unsaved: string;
+  readonly unavailable: string;
+}
+
+/** Where a list is kept, and how this window reaches it. */
+export interface HostListPlace {
+  /** Names the list host; a new one is a different list, read from nothing. */
+  readonly key: string;
+  /** Something that shows or needs the list is in use. */
+  readonly active?: boolean;
+  /**
+   * Set while the list host cannot be reached: the last list read stays on
+   * screen with this reason, and no change is sent.
+   */
+  readonly unreachable?: string;
+  /** Losing a pairing also invalidates the cached rows and any pending answers. */
+  readonly unpaired?: boolean;
+  /** What to say of a host from before this list, which answers 404. */
+  readonly outdated?: string;
+  readonly waitForChange?: (
+    cursor: TodoChangeCursor | undefined,
+    signal: AbortSignal,
+  ) => Promise<TodoChangeCursor & { readonly changed: boolean }>;
+}
+
+/**
+ * Other windows and the person's phone change the list too. The host's change
+ * feed says so, and the list is read again on each change; the slow read while
+ * the window is visible covers a feed that dropped and is reconnecting.
+ */
+const REREAD_MS = 30_000;
+
+function messageOf(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
+}
+
+function lostAccess(error: unknown): boolean {
+  return (
+    error instanceof TodoClientFailure &&
+    (error.status === 401 || error.status === 403 || error.status === 409)
+  );
+}
+
+function isRefusal(result: { readonly kind: string }): result is TodoRefused {
+  return result.kind === "todo-refused";
+}
+
+/**
+ * One of the person's own lists on the host that keeps them: read while it is
+ * in use, followed through that host's changes, and changed only there. The
+ * to-dos and the notes are two of these on one host.
+ */
+export function useHostList<View extends { readonly kind: string }, Command>(
+  client: HostListClient<View, Command> | undefined,
+  words: HostListWords,
+  /** The host's change count; a new value reads the list again. */
+  revision?: number,
+  where?: HostListPlace,
+): {
+  readonly read: HostListRead<View>;
+  readonly change: (command: Command) => Promise<HostListChangeOutcome>;
+  /** The list now, read on demand where nothing keeps it hot; undefined if it is not to be had. */
+  readonly current: () => Promise<View | undefined>;
+  /** The host's answer to the newest change, before the window has drawn it. */
+  readonly answered: () => View | undefined;
+} {
+  const [read, setRead] = useState<HostListRead<View>>({ status: "loading" });
+  const key = where?.unpaired ? `unpaired:${where.key}` : where?.key;
+  const unreachable = where?.unreachable;
+  const outdated = where?.outdated;
+  const shownKey = useRef(key);
+  // Bumped with each list host, so an answer from the previous one is dropped.
+  const generation = useRef(0);
+  if (shownKey.current !== key) {
+    generation.current += 1;
+    // Render-time reset: the list of the previous host must not be drawn,
+    // even for one frame, under the new one.
+    shownKey.current = key;
+    setRead({ status: "loading" });
+  }
+  useEffect(() => {
+    if (unreachable === undefined) return;
+    setRead((current) =>
+      current.status === "loading"
+        ? { status: "failed", message: unreachable }
+        : current.status === "ready"
+          ? { status: "failed", message: unreachable, view: current.view }
+          : { ...current, message: unreachable },
+    );
+  }, [unreachable, key]);
+  // A read that started before a change answered must not put the older list
+  // back: each change's answer is the list as the host left it.
+  const changes = useRef(0);
+  const newest = useRef<View>(undefined);
+
+  const forgetList = useCallback((message: string) => {
+    generation.current += 1;
+    newest.current = undefined;
+    setRead({ status: "failed", message });
+  }, []);
+
+  /** Whether the failure means the list is not this window's to show any more. */
+  const forgetIfLost = useCallback(
+    (error: unknown, message: string): boolean => {
+      const tooOld =
+        outdated !== undefined && error instanceof TodoClientFailure && error.status === 404;
+      if (!tooOld && !lostAccess(error)) return false;
+      forgetList(tooOld ? outdated : message);
+      return true;
+    },
+    [forgetList, outdated],
+  );
+
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      if (client === undefined || unreachable !== undefined) return;
+      const before = changes.current;
+      const readFrom = generation.current;
+      try {
+        const view = await client.read(signal);
+        if (!signal.aborted && generation.current === readFrom && changes.current === before) {
+          setRead((current) =>
+            current.status === "ready" && samePollingData(current.view, view)
+              ? current
+              : { status: "ready", view },
+          );
+        }
+      } catch (error) {
+        if (signal.aborted || generation.current !== readFrom) return;
+        const message = messageOf(error, words.unread);
+        if (forgetIfLost(error, message)) return;
+        setRead((current) =>
+          current.status === "loading"
+            ? { status: "failed", message }
+            : current.status === "ready"
+              ? { status: "failed", message, view: current.view }
+              : { ...current, message },
+        );
+      }
+    },
+    [client, unreachable, forgetIfLost, words],
+  );
+  const [remoteRevision, setRemoteRevision] = useState(0);
+  const active = where?.active !== false && client !== undefined;
+  useVisibleRefresh(active ? refresh : undefined, (revision ?? 0) + remoteRevision, REREAD_MS);
+  const waitForChange = active ? where?.waitForChange : undefined;
+  useEffect(() => {
+    if (waitForChange === undefined || unreachable !== undefined) return;
+    const controller = new AbortController();
+    void (async () => {
+      let cursor: TodoChangeCursor | undefined;
+      while (!controller.signal.aborted) {
+        try {
+          const result = await waitForChange(cursor, controller.signal);
+          if (controller.signal.aborted) return;
+          cursor = result;
+          if (result.changed) {
+            setRemoteRevision((current) => current + 1);
+            await waitForReconnect(controller.signal, 100);
+          }
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          const refused = lostAccess(error);
+          if (refused) forgetList(messageOf(error, words.unread));
+          cursor = undefined;
+          await waitForReconnect(controller.signal, refused ? REREAD_MS : 1000);
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [waitForChange, unreachable, forgetList, words]);
+
+  // Thread creation may finish after the original list or pairing has gone.
+  // Bind the callback to that generation before the caller starts its work.
+  const sentTo = generation.current;
+  const change = useCallback(
+    async (command: Command): Promise<HostListChangeOutcome> => {
+      if (client === undefined || unreachable !== undefined) {
+        return { status: "failed", message: unreachable ?? words.unavailable };
+      }
+      if (generation.current !== sentTo) {
+        return { status: "failed", message: "The list or its pairing changed. Try again." };
+      }
+      try {
+        const result = await client.change(command);
+        if (generation.current !== sentTo) {
+          return { status: "failed", message: "The list moved while this change was sent." };
+        }
+        if (isRefusal(result)) {
+          if (result.reason === "unauthorized" || result.reason === "kept-elsewhere") {
+            forgetList(result.message);
+          } else if (result.reason === "changed-elsewhere") {
+            // The answer to a stale edit is the list as it is now.
+            void refresh(new AbortController().signal);
+          }
+          return { status: "refused", refusal: result };
+        }
+        changes.current += 1;
+        newest.current = result;
+        setRead({ status: "ready", view: result });
+        return { status: "saved" };
+      } catch (error) {
+        const message = messageOf(error, words.unsaved);
+        if (generation.current === sentTo) forgetIfLost(error, message);
+        return { status: "failed", message };
+      }
+    },
+    [client, refresh, unreachable, forgetIfLost, forgetList, sentTo, words],
+  );
+
+  const current = useCallback(async (): Promise<View | undefined> => {
+    if (client === undefined || unreachable !== undefined || generation.current !== sentTo)
+      return undefined;
+    try {
+      const view = active && read.status === "ready" ? read.view : await client.read();
+      // Never borrow another host's reply.
+      return generation.current === sentTo ? view : undefined;
+    } catch (error) {
+      if (generation.current === sentTo) forgetIfLost(error, messageOf(error, words.unread));
+      return undefined;
+    }
+  }, [active, client, forgetIfLost, read, sentTo, unreachable, words]);
+  const answered = useCallback(() => newest.current, []);
+  return useMemo(() => ({ read, change, current, answered }), [read, change, current, answered]);
+}
