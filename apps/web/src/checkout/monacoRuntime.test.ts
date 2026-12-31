@@ -203,7 +203,7 @@ vi.mock("./monacoEnvironment", () => ({
 }));
 
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
-import { LIGHT_SEARCH_HIT, resolveEditorColorProjection } from "@octant/theme/editor-colors";
+import { SEARCH_HIT, resolveEditorColorProjection } from "@octant/theme/editor-colors";
 import { colorizeCode, mount, mountDiff } from "./monacoRuntime";
 
 describe("Monaco runtime", () => {
@@ -323,9 +323,9 @@ describe("Monaco runtime", () => {
           "editor.background": "#fdfcf9",
           "editor.foreground": "#37352f",
           // A find's matches wear the app's one search mark, their words in ink.
-          "editor.findMatchBackground": LIGHT_SEARCH_HIT.current,
+          "editor.findMatchBackground": SEARCH_HIT.current,
           "editor.findMatchForeground": "#37352f",
-          "editor.findMatchHighlightBackground": `${LIGHT_SEARCH_HIT.match}e6`,
+          "editor.findMatchHighlightBackground": `${SEARCH_HIT.match}e6`,
           "editor.findMatchHighlightForeground": "#37352f",
         }),
       }),
@@ -340,7 +340,11 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         base: "vs-dark",
-        colors: expect.objectContaining({ "editor.background": "#131417" }),
+        colors: expect.objectContaining({
+          "editor.background": "#131417",
+          "editor.findMatchBackground": SEARCH_HIT.current,
+          "editor.findMatchForeground": "#131417",
+        }),
       }),
     );
     expect(mocks.setTheme).toHaveBeenLastCalledWith("octant");

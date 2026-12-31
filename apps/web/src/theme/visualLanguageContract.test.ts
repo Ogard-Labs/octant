@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
+import { SEARCH_HIT } from "@octant/theme/editor-colors";
 import { describe, expect, it } from "vitest";
 import {
   CONTEXT_CATEGORY_ORDER,
@@ -1079,14 +1079,11 @@ describe("the visual language", () => {
     });
   });
 
-  it("never lets the list's head shrink the mode switch, or the head lose its rows to a long list", () => {
+  it("never lets the list's head lose its rows to a long list", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-    expect(rule("\\.sidebar__head-mode > :is\\(\\.modeswitch, \\.mode-trigger\\)")).toMatch(
-      /flex:\s*none/,
-    );
     expect(rule("\\.sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
     // The head sits in a scrolling column: a long thread list must not shrink
     // it under its row.
@@ -1203,9 +1200,9 @@ describe("the visual language", () => {
 
     it("marks a search hit in the one pair of colours the editor also uses", () => {
       const system = readFileSync(join(webRoot, "styles", "octant.css"), "utf8");
-      expect(system).toMatch(new RegExp(`--oct-hit: light-dark\\(\\s*${LIGHT_SEARCH_HIT.match},`));
+      expect(system).toMatch(new RegExp(`--oct-hit: light-dark\\(\\s*${SEARCH_HIT.match},`));
       expect(system).toMatch(
-        new RegExp(`--oct-hit-current: light-dark\\(\\s*${LIGHT_SEARCH_HIT.current},`),
+        new RegExp(`--oct-hit-current: light-dark\\(\\s*${SEARCH_HIT.current},`),
       );
       const marks: ReadonlyArray<readonly [file: string, selector: string]> = [
         ["sidebar-search-results.css", "\\.sidebar-search-result__mark"],

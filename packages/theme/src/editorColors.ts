@@ -55,12 +55,13 @@ export const INCREASED_CONTRAST_TEXT: Readonly<
 };
 
 /**
- * How a search hit is marked on a light ground: a marker pen's yellow, and a
- * deeper one for the hit the find stands on. The stylesheet's `--oct-hit` and
- * `--oct-hit-current` are the same pair; the editor and the terminal draw
- * their own marks and take them from here.
+ * How a search hit is marked: a marker pen's yellow, and a deeper one for the
+ * hit the find stands on. On a dark page the first is a wash the words are read
+ * through, and the words on the second take the page's own dark. The
+ * stylesheet's `--oct-hit` and `--oct-hit-current` are the same pair; the
+ * editor and the terminal draw their own marks and take them from here.
  */
-export const LIGHT_SEARCH_HIT = { match: "#ffe08a", current: "#ffbf47" } as const;
+export const SEARCH_HIT = { match: "#ffe08a", current: "#ffbf47" } as const;
 
 /**
  * Quiet enough that a page of code stays a page of text. The palette roles

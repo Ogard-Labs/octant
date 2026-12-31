@@ -8,7 +8,7 @@ import {
   paintedRoles,
   workspaceSurfaces,
 } from "./contrast";
-import { LIGHT_SEARCH_HIT } from "./editorColors";
+import { SEARCH_HIT } from "./editorColors";
 import { THEME_PRESETS, resolveThemePresetTokens } from "./presets";
 
 describe("theme contrast validation", () => {
@@ -51,11 +51,17 @@ describe("the colours a window paints", () => {
     }
   });
 
-  it("keeps the words on a search hit readable in every light preset", () => {
+  it("keeps the words on a search hit readable in every preset", () => {
     for (const { name, mode, role } of schemes) {
-      if (mode !== "light") continue;
-      for (const mark of [LIGHT_SEARCH_HIT.match, LIGHT_SEARCH_HIT.current]) {
-        expect(contrastRatio(role("text-primary"), mark), `${name} on ${mark}`).toBeGreaterThan(
+      const marked: ReadonlyArray<readonly [words: string, mark: string]> =
+        mode === "light"
+          ? [
+              [role("text-primary"), SEARCH_HIT.match],
+              [role("text-primary"), SEARCH_HIT.current],
+            ]
+          : [[role("workspace"), SEARCH_HIT.current]];
+      for (const [words, mark] of marked) {
+        expect(contrastRatio(words, mark), `${name} on ${mark}`).toBeGreaterThan(
           MINIMUM_CONTRAST["normal-text"],
         );
       }

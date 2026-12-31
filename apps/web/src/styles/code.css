@@ -698,8 +698,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .project-nav__quiet-head > .sidebar-section {
   padding: 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-type-section-head);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-type-meta);
 }
 
 .project-nav__quiet-head .code-project-views__filter {

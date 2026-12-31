@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NavigatorAvatarContext } from "../bots/BotAvatar";
@@ -56,6 +56,34 @@ describe("SidebarRail", () => {
 
     await user.hover(screen.getByRole("button", { name: "octant" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("octant");
+  });
+
+  it("leaves Home's name out while the list it floats stands where the name would", async () => {
+    const user = userEvent.setup();
+    const rail = (open: boolean) => (
+      <SidebarRail
+        destinations={[{ id: "thread-board", label: "Board", onSelect: vi.fn(), active: false }]}
+        home={{
+          onOpen: vi.fn(),
+          active: false,
+          peek: { open, onPointerEnter: vi.fn(), onPointerLeave: vi.fn() },
+        }}
+        onOpenSettings={vi.fn()}
+        projects={[]}
+      />
+    );
+    const { rerender } = render(rail(true));
+
+    await user.hover(screen.getByRole("button", { name: "Home" }));
+    await user.hover(screen.getByRole("button", { name: "Board" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Board");
+    await user.hover(screen.getByRole("button", { name: "Home" }));
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+
+    await user.unhover(screen.getByRole("button", { name: "Home" }));
+    rerender(rail(false));
+    await user.hover(screen.getByRole("button", { name: "Home" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Home");
   });
 
   it("anchors Navigator in the lower rail above the account control and reports its activity", async () => {

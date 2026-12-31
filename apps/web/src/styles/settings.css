@@ -1318,10 +1318,9 @@
   font-weight: 400;
 }
 
-/* The part of the name the query matched: heavier, and in light on the search
-   hit's yellow. No fill in dark, where one read as a selected result. */
+/* The part of the name the query matched: heavier, on the search hit's yellow. */
 .settings-search-results__match {
-  background: light-dark(var(--oct-hit), transparent);
+  background: var(--oct-hit);
   border-radius: 3px;
   color: var(--octant-text-primary);
   font-weight: 600;

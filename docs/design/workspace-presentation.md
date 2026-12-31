@@ -582,7 +582,11 @@ list in every view, with **Approve**, **Edit groups** (untick or move threads, r
 groups) and **Dismiss**, and one **Undo** after approval.
 
 **The sidebar's head** holds **Search threads** and **New thread**, and when there is no
-rail also Home.
+rail also Home. The search is a field that is always there (maintainer decision,
+2026-12-30). It, the buttons after it and the rows under them are equally wide, whichever
+scrollbar the system draws: the list scrolls in the room beside its rows. No line stands
+between the rail and the list, which share one ground, so the list starts right after the
+rail.
 
 Inbox has a row under the head, or a face on the rail when it stands beside
 the list. The Board and To-dos start under More.
@@ -665,12 +669,11 @@ while no More menu stands to offer it, Customize sidebar, then the destinations 
 it, then Navigator where the rail does not hold it, Archive, Zen desk and **Take the tour**.
 The person's name heads it.
 
-**Thread search in the sidebar.** Search threads opens its field in place on click, on
-`thread-search` (Mod+Shift+K by default), or while it
-holds text. Leaving an empty field collapses it. Escape on the empty field returns focus
-to the trigger. While the sidebar is hidden, in
+**Thread search in the sidebar.** A press on the field, Tab or
+`thread-search` (Mod+Shift+K by default) puts the keyboard in it. Escape clears it, and on
+the empty field gives the keyboard back to where it came from. While the sidebar is hidden, in
 Zen, or behind the Usage page, which stands in for the shell, the key
-opens the full search instead. The open, empty field names that key where there is room, and
+opens the full search instead. The empty field names that key where there is room, and
 its accessible name is always Search threads. Once
 it holds text, a Clear button stands there instead, and the results take
 the place of the list. The list stays drawn underneath,

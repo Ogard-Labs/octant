@@ -195,7 +195,7 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 
 **Mono and custom themes.** Style is Colour or Mono. Colour starts with an ink accent. Mono makes what waits and the logos ink as well, and keeps the colours of what finished, failed and changed. It is a swatch among the accents (maintainer request, 2026-11-29). A custom theme overrides only roles that pass their contrast check, and everything above is computed from the roles, so a theme never writes a derived colour.
 
-**A search hit** has one fixed pair of yellows in light (`--oct-hit`, `--oct-hit-current`), shared by every search.
+**A search hit** has one fixed pair of yellows (`--oct-hit`, `--oct-hit-current`), shared by every search. On a dark page the first is a wash, and the words on the second take the page's dark ink.
 
 ### Translucency
 
@@ -330,7 +330,7 @@ What a person can change is in [Settings: Appearance](docs/design/settings.md): 
 
 ## Window frame
 
-Two flat grounds and one line between them (maintainer decision, 2026-12-23). The rail and the thread list stand on the sidebar's ground. The stage (the thread, Environment, the docks, a page) stands on the page's. No bar runs across the top of the window and nothing frames the work: the sidebar's and the stage's top rows stand on one line, called the window row. The geometry is in `shell.css`. What each region holds is in [Workspace: Presentation](docs/design/workspace-presentation.md).
+Two flat grounds and one line between them (maintainer decision, 2026-12-23). The rail and the thread list stand on the sidebar's ground, with no line of their own between them (maintainer decision, 2026-12-30). The stage (the thread, Environment, the docks, a page) stands on the page's. No bar runs across the top of the window and nothing frames the work: the sidebar's and the stage's top rows stand on one line, called the window row. The geometry is in `shell.css`. What each region holds is in [Workspace: Presentation](docs/design/workspace-presentation.md).
 
 - **With the sidebar hidden,** the rail and the page are one surface up to the window's top edge, parted by the rail's own hairline alone (maintainer requests, 2026-12-10 and 2026-12-11).
 - **The stage** is flat panes that touch and share one line. A pane, its header and its content are one colour. A header stands over what scrolls and is never painted over it: the scroller's own edge cuts the rows (maintainer, 2026-12-03).
@@ -339,7 +339,7 @@ Two flat grounds and one line between them (maintainer decision, 2026-12-23). Th
 - **The list beside a hidden sidebar.** Resting the pointer on Home in the rail shows the list floating beside it. A choice, Escape or leaving puts it away. An open menu or a search field in use keeps it. A native page under it leaves the window while it stands (maintainer request, 2026-12-10).
 - **The thread's header** ends with Environment and the panel toggles, in the thread the person is in and in no other (maintainer decision, 2026-12-30). When the side panel is open, the toggles stand at the end of its own bar (maintainer decision, 2026-12-06). A toggle draws one glyph in both states, and its pressed face and its name say which (maintainer decision, 2026-12-09). [What gives way first](#window-row-and-stage-headers) is below.
 - **The rail** starts with Home. The number that waits stands on Inbox (maintainer decision, 2026-12-26). A pinned Project's mark carries one dot for what its threads come to. The foot holds Navigator and the person's account face, with plan usage as the person chose: a ring round the face by default, a button, or neither (maintainer decisions, 2026-12-07 and 2026-12-09).
-- **The list's head** holds Search and New thread, and New thread is the one way to start (maintainer decision, 2026-12-27). The list ends with its own rows and no strip under them (maintainer decision, 2026-12-07).
+- **The list's head** holds the search, a filled field that is always there, and New thread beside it on the same fill (maintainer decision, 2026-12-30). New thread is the one way to start (maintainer decision, 2026-12-27). The list ends with its own rows and no strip under them (maintainer decision, 2026-12-07).
 - **A thread's row** reads its Project and state, its title, then its computer and linked work, and the title has its line to itself (maintainer decision, 2026-12-27). Every row says its Project (maintainer decisions, 2026-12-20 and 2026-12-28). The title is what is read first: strong while the thread is open, asks, or has finished unread, and quieter while it has nothing to say. A narrow row drops whole things and never cuts a word where a mark will do. What is asked, and its answers, stand on the hover card, so a row keeps its height. Selected has one look on every row in the sidebar (maintainer decision, 2026-12-07).
 - **The list has no state headings by default** (maintainer decision, 2026-12-26). A person can turn them on. No heading stands over an empty group, and a folded one keeps its count.
 - **Navigator** opens in the stage as a thread does (maintainer decision, 2026-12-07).

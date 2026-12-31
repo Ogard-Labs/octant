@@ -157,7 +157,7 @@ import {
   DEFAULT_TERMINAL_COLORS,
   resolveTerminalColorProjection,
 } from "@octant/theme/terminal-colors";
-import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
+import { SEARCH_HIT } from "@octant/theme/editor-colors";
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import {
   findOptions,
@@ -411,11 +411,11 @@ describe("Xterm runtime", () => {
   it("marks find matches in the app's one yellow on a light ground", () => {
     const light = resolveTerminalColorProjection({ mode: "light", tokens: DEFAULT_LIGHT_TOKENS });
     expect(findOptions(light, true).decorations).toMatchObject({
-      matchBackground: LIGHT_SEARCH_HIT.match,
-      activeMatchBackground: LIGHT_SEARCH_HIT.current,
+      matchBackground: SEARCH_HIT.match,
+      activeMatchBackground: SEARCH_HIT.current,
     });
     expect(findOptions(DEFAULT_TERMINAL_COLORS, true).decorations?.matchBackground).not.toBe(
-      LIGHT_SEARCH_HIT.match,
+      SEARCH_HIT.match,
     );
   });
 

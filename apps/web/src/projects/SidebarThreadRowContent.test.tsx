@@ -657,6 +657,7 @@ describe("SidebarThreadRowContent default layout", () => {
     // whether the ending gives way, and the start's width: its last whole
     // letters that fit, never a space before its ellipsis, three at least.
     ["Cart prototype (phone size)", 200, false, ""],
+    ["Cart prototype (phone size)", 111.7, false, ""],
     ["Cart prototype (document size)", 40, false, "32px"],
     ["Cart prototype (phone size)", 28, false, "24px"],
     ["Cart prototype (phone size)", 20, true, ""],
@@ -690,11 +691,13 @@ describe("SidebarThreadRowContent default layout", () => {
         const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
         const title = head?.parentElement;
         if (!head || !title) throw new Error("Missing the title's start");
-        Object.defineProperty(head, "clientWidth", { value: room });
+        head.getBoundingClientRect = () => new DOMRect(0, 0, room, 16);
         Object.defineProperty(title, "clientWidth", { value: 160 });
         for (const resize of resizes) resize();
         expect(title.hasAttribute("data-ending-gone")).toBe(gone);
         expect(head.style.maxWidth).toBe(width);
+        // Half a pixel short is drawn whole, not cut by the line's own "…".
+        expect(head.style.flexShrink).toBe(room % 1 === 0 ? "" : "0");
       } finally {
         if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
         else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);

@@ -129,9 +129,10 @@
   --octant-warning-border: #c07a4a;
   --octant-warning-surface: #35241b;
   --octant-warning-text: #f6b58a;
-  /* ── Search hit: the mark behind a found word, and the one the find stands on ── */
-  --oct-hit: color-mix(in srgb, var(--octant-warning-text) 26%, transparent);
-  --oct-hit-current: color-mix(in srgb, var(--oct-accent) 60%, transparent);
+  /* ── Search hit: the mark behind a found word, the one the find stands on, and its ink ── */
+  --oct-hit: color-mix(in srgb, #ffe08a 26%, transparent);
+  --oct-hit-current: #ffbf47;
+  --oct-hit-current-ink: var(--octant-workspace-base);
   /* ── Named hues and the categorical chart series ── */
   --oct-series-1: #74b0f3;
   --oct-series-2: #d9bd54;
@@ -447,7 +448,7 @@
   --octant-warning-surface: #f9e9dc;
   --octant-warning-text: #a34a18;
   --oct-hit: #ffe08a;
-  --oct-hit-current: #ffbf47;
+  --oct-hit-current-ink: var(--octant-text-primary);
   --oct-series-1: #1e5fae;
   --oct-series-2: #8a6d0f;
   --oct-series-3: #0f6f68;
@@ -547,7 +548,7 @@
     --octant-warning-surface: #f9e9dc;
     --octant-warning-text: #a34a18;
     --oct-hit: #ffe08a;
-    --oct-hit-current: #ffbf47;
+    --oct-hit-current-ink: var(--octant-text-primary);
     --oct-series-1: #1e5fae;
     --oct-series-2: #8a6d0f;
     --oct-series-3: #0f6f68;

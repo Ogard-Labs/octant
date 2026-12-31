@@ -136,7 +136,7 @@
 
 .thread-search__result-mark {
   color: var(--oct-fg);
-  background: light-dark(var(--oct-hit), color-mix(in srgb, var(--oct-selection) 70%, transparent));
+  background: var(--oct-hit);
   border-radius: 3px;
 }
 

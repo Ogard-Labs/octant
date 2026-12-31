@@ -2,10 +2,14 @@
    window, so the window's first stylesheet stays within the budget in
    scripts/initial-renderer-budget.json. */
 
+/* They take the list's place and scroll as it does, under the head. */
 .sidebar-search-results {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .sidebar-search-results__count,

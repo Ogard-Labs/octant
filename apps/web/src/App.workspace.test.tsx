@@ -2499,13 +2499,12 @@ describe("App", () => {
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
     expect(screen.queryByLabelText(/^Workspace mode/)).toBeNull();
     // New thread stands beside Search, outside the window drag region.
-    const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
-    expect(searchToggle).toBeVisible();
-    expect(searchToggle).toHaveClass("window-no-drag");
+    const listSearch = within(sidebar).getByRole("combobox", { name: "Search threads" });
+    expect(listSearch).toBeVisible();
     const create = within(sidebar).getByRole("button", { name: "New thread" });
     expect(create).toBeVisible();
     expect(create).not.toHaveAttribute("aria-haspopup");
-    expect(searchToggle.closest(".sidebar__primary-actions")).toContainElement(create);
+    expect(listSearch.closest(".sidebar__find")).toContainElement(create);
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");
@@ -2592,9 +2591,8 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // Opening the head's search field and pressing Enter on text that matches
-    // nothing in the list hands it to the full search, which searches every mode.
-    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
+    // Pressing Enter in the head's search on text that matches nothing in the
+    // list hands it to the full search, which searches every mode.
     await user.type(
       within(sidebar).getByRole("combobox", {
         name: "Search threads",

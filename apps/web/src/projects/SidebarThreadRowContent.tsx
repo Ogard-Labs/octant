@@ -389,7 +389,10 @@ function ellipsisWidth(element: HTMLElement): number {
 function fitHeadWords(title: HTMLElement) {
   title.removeAttribute("data-ending-gone");
   const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head");
-  if (head !== null) head.style.maxWidth = "";
+  if (head !== null) {
+    head.style.maxWidth = "";
+    head.style.flexShrink = "";
+  }
   const text = head?.firstChild;
   const range = document.createRange();
   if (
@@ -406,14 +409,20 @@ function fitHeadWords(title: HTMLElement) {
     range.setEnd(text, end);
     return range.getBoundingClientRect().width;
   };
-  const room = head.clientWidth;
-  if (room > 0 && widthTo(text.data.length) <= room + 0.5) return;
+  // Its room to the fraction, and half a pixel over is still whole: the line's
+  // own cut takes a word for it, and left the ending standing clear of the "…".
+  const room = head.getBoundingClientRect().width;
+  const whole = widthTo(text.data.length);
+  if (room > 0 && whole <= room + 0.5) {
+    if (whole > room) head.style.flexShrink = "0";
+    return;
+  }
   // Three letters, or a shorter first word: "Car… (phone size)" still names
   // the thread, while two look-alikes cut at their ends read the same.
   const space = text.data.indexOf(" ");
   const kept = Math.min(space > 0 ? space : text.data.length, 3);
   const ellipsis = ellipsisWidth(head);
-  if (widthTo(kept) + ellipsis > room + 0.5) {
+  if (widthTo(kept) + ellipsis > room) {
     title.setAttribute("data-ending-gone", "");
     return;
   }
@@ -424,12 +433,12 @@ function fitHeadWords(title: HTMLElement) {
   let high = text.data.length - 1;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
-    if (widthTo(middle) + ellipsis <= room + 0.5) low = middle;
+    if (widthTo(middle) + ellipsis <= room) low = middle;
     else high = middle - 1;
   }
   let end = low;
   while (end > kept && text.data[end - 1] === " ") end -= 1;
-  head.style.maxWidth = `${Math.ceil(widthTo(end) + ellipsis)}px`;
+  head.style.maxWidth = `${Math.min(Math.ceil(widthTo(end) + ellipsis), room)}px`;
 }
 
 /**
@@ -451,9 +460,9 @@ function fitTitleWords(title: HTMLSpanElement | null) {
   return () => {
     observer.disconnect();
     title.removeAttribute("data-ending-gone");
-    title
-      .querySelector<HTMLElement>(":scope > .middle-truncated-text__head")
-      ?.style.removeProperty("max-width");
+    const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head");
+    head?.style.removeProperty("max-width");
+    head?.style.removeProperty("flex-shrink");
   };
 }
 

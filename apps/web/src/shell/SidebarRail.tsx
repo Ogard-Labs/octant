@@ -76,6 +76,7 @@ export interface SidebarRailProps {
     readonly onOpen: () => void;
     readonly active: boolean;
     readonly peek?: {
+      readonly open: boolean;
       readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
       readonly onPointerLeave: () => void;
     };
@@ -217,7 +218,15 @@ export function SidebarRail(props: SidebarRailProps) {
               item="home"
               label="Home"
               onSelect={props.home.onOpen}
-              {...(props.home.peek === undefined ? {} : { pointer: props.home.peek })}
+              {...(props.home.peek === undefined
+                ? {}
+                : {
+                    covered: props.home.peek.open,
+                    pointer: {
+                      onPointerEnter: props.home.peek.onPointerEnter,
+                      onPointerLeave: props.home.peek.onPointerLeave,
+                    },
+                  })}
             />
           )}
           {props.destinations.map((destination) => {
@@ -350,6 +359,8 @@ function RailButton(props: {
     readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
     readonly onPointerLeave: () => void;
   };
+  /** What the button shows stands where its label would, so the label stays away. */
+  readonly covered?: boolean;
   readonly children?: ReactNode;
 }) {
   const Icon = props.icon;
@@ -357,6 +368,7 @@ function RailButton(props: {
     <OctantTooltip
       align="center"
       compact
+      disabled={props.covered === true}
       label={props.label}
       shortcut={props.shortcut}
       side="right"

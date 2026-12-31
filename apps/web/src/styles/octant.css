@@ -76,13 +76,15 @@
   --oct-link: light-dark(#0969da, #4493f8);
 
   /* ── a search hit ──
-     In light a marker pen's yellow behind the word, and a deeper one for the
-     hit a find stands on. One pair of fixed colours, whatever the theme's
-     warning hue: mixed from it the mark was brown. `LIGHT_SEARCH_HIT` in the
-     theme package is the same pair, for the editor and the terminal. Dark
-     keeps the wash each surface had. */
-  --oct-hit: light-dark(#ffe08a, color-mix(in srgb, var(--octant-warning-text) 26%, transparent));
-  --oct-hit-current: light-dark(#ffbf47, color-mix(in srgb, var(--oct-accent) 60%, transparent));
+     A marker pen's yellow behind the word, and a deeper one for the hit a
+     find stands on. One pair of fixed colours, whatever the theme's own hues:
+     mixed from its warning the mark was brown and said that something waits.
+     In dark the first is a wash the words are read through, and the words on
+     the second take the page's dark. `SEARCH_HIT` in the theme package is
+     the same pair, for the editor and the terminal. */
+  --oct-hit: light-dark(#ffe08a, color-mix(in srgb, #ffe08a 26%, transparent));
+  --oct-hit-current: light-dark(#ffbf47, #ffbf47);
+  --oct-hit-current-ink: light-dark(var(--octant-text-primary), var(--octant-workspace-base));
 
   /* ── tints ──
      The accent's is mixed from its ink, which is dark enough on a light page

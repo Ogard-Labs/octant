@@ -912,7 +912,17 @@ describe("ShellFrame", () => {
     expect(shell).toContain("max-width: 100vw;");
     expect(shell).toContain("overflow: hidden;");
     expect(sidebarContent).toContain("overflow-y: auto;");
-    expect(sidebarContent).toContain("scrollbar-gutter: stable;");
+    // The list scrolls in the room beside its rows, which are as wide as the
+    // search over them whatever scrollbar the system draws. Only the drawer,
+    // which scrolls as one column, keeps a scrollbar's room.
+    expect(sidebarContent).toContain("container: sidebar-list / inline-size;");
+    expect(sidebarContent).not.toContain("scrollbar-gutter");
+    expect(shellStyles).toMatch(
+      /\.sidebar__content :is\(\.project-nav__list, \.sidebar-live-dock\) > \*,[^{]*\{\s*inline-size: 100cqi;/,
+    );
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.sidebar__content\s*\{\s*scrollbar-gutter: stable;/,
+    );
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\);/,
     );

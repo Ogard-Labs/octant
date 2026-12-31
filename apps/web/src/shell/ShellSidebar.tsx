@@ -9,11 +9,10 @@ import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
 import { NewThreadButton } from "./NewThreadButton";
 import { useMarkedPlace } from "../ui/holds";
-import { House, Search, X } from "../ui/icons";
+import { House } from "../ui/icons";
 import {
   lazy,
   Suspense,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -22,9 +21,7 @@ import {
 } from "react";
 import { AUTOMATION_CENTER_NAVIGATION_ENABLED } from "../automation/automationCenterGate";
 import { AGENTS_CENTER_NAVIGATION_ENABLED } from "../agents/agentsCenterGate";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { useActionShortcut } from "../keybindings/useActionShortcut";
+import { OctantButton } from "../ui/base/OctantButton";
 import {
   resolveSidebarContributions,
   type FirstPartyPluginComponentId,
@@ -160,42 +157,13 @@ export interface ShellSidebarProps {
 }
 
 export function ShellSidebar(props: ShellSidebarProps) {
-  const searchShortcut = useActionShortcut("thread-search");
   const hostFirstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const search = props.threadSearch;
   const searching = search !== undefined && search.query.trim() !== "";
   const searchCursor = useSidebarSearchCursor(search?.query ?? "");
-  // Search stays tucked behind its header icon at rest so the sidebar head
-  // stays compact, and expands inline on click, shortcut (`focusRequest`), or
-  // while it holds a query; leaving or pressing Escape on an empty field
-  // collapses it back into the head.
-  const [searchExpanded, setSearchExpanded] = useState(false);
-  const [searchInUse, setSearchInUse] = useState(false);
-  const [localFocusRequest, setLocalFocusRequest] = useState(0);
-  const consumedFocusRequest = useRef(0);
-  const handledFocusRequest = useRef(search?.focusRequest);
   // Hidden, the sidebar is the rail alone, and resting on Home shows the list
   // floating beside it.
   const peek = useListPeek(props.rail !== undefined && props.home !== undefined);
-  useEffect(() => {
-    if (search === undefined || search.focusRequest === handledFocusRequest.current) return;
-    handledFocusRequest.current = search.focusRequest;
-    setSearchExpanded(true);
-    setSearchInUse(true);
-    if (props.rail === undefined || peek.open) {
-      setLocalFocusRequest((current) => current + 1);
-    }
-  }, [search?.focusRequest, search, props.rail, peek.open]);
-  const searchVisible =
-    search !== undefined && (searchExpanded || searchInUse || search.query !== "");
-  const searchToggle = useRef<HTMLButtonElement>(null);
-  const searchAction = searchVisible ? "Close search" : "Search threads";
-  const handleSearchOpenChange = (open: boolean) => {
-    setSearchInUse(open);
-    if (!open && (search?.query ?? "") === "") {
-      setSearchExpanded(false);
-    }
-  };
   // The results take the list's place and its scroll: the list is kept where
   // the person left it, and the results start at their top.
   const contentRef = useRef<HTMLDivElement>(null);
@@ -374,6 +342,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 : {
                     ...props.home,
                     peek: {
+                      open: peek.open,
                       onPointerEnter: peek.onPointerEnter,
                       onPointerLeave: peek.onPointerLeave,
                     },
@@ -467,86 +436,28 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     className="sidebar__new-thread"
                   />
                 );
-              const primaryActions = (
-                <span className="sidebar__primary-actions">
-                  {/* The field opens in the word's own place, so the list under it stays put. */}
-                  {searchVisible && search !== undefined ? (
-                    <div className="sidebar__head-row" data-search-open="true">
-                      <SidebarSearchField
-                        autoFocus={localFocusRequest > consumedFocusRequest.current}
-                        cursor={searchCursor}
-                        focusTick={localFocusRequest}
-                        onAutoFocusConsumed={() => {
-                          consumedFocusRequest.current = localFocusRequest;
-                        }}
-                        onOpenChange={handleSearchOpenChange}
-                        onDismiss={() => searchToggle.current?.focus()}
-                        search={search}
-                      />
-                    </div>
-                  ) : null}
-                  {search === undefined || search.query !== "" ? null : (
-                    <OctantTooltip
-                      label={searchAction}
-                      shortcut={searchVisible ? undefined : searchShortcut}
-                    >
-                      <OctantIconButton
-                        aria-expanded={searchVisible}
-                        ref={searchToggle}
-                        label={searchAction}
-                        className="sidebar__search-toggle"
-                        onClick={() => {
-                          if (searchVisible) {
-                            searchToggle.current?.focus();
-                            setSearchExpanded(false);
-                            setSearchInUse(false);
-                          } else {
-                            setSearchExpanded(true);
-                            setSearchInUse(true);
-                            setLocalFocusRequest((current) => current + 1);
-                          }
-                        }}
-                        onMouseDown={(event) => {
-                          if (searchVisible) event.preventDefault();
-                        }}
-                        onPointerDown={(event) => {
-                          if (searchVisible) event.preventDefault();
-                        }}
-                        title=""
-                      >
-                        {searchVisible ? (
-                          <X aria-hidden="true" size={16} />
-                        ) : (
-                          <Search aria-hidden="true" size={16} />
-                        )}
-                        {/* Home joins the head when no rail stands beside it, and the
-                            word would push the head onto a second row there. */}
-                        {searchVisible ||
-                        (props.home !== undefined && besideRail === null) ? null : (
-                          <span>Search</span>
-                        )}
-                      </OctantIconButton>
-                    </OctantTooltip>
-                  )}
-                  {props.home === undefined || besideRail !== null || searchVisible ? null : (
-                    <IconButton
-                      aria-current={props.home.active ? "page" : undefined}
-                      data-navigation-id="home"
-                      icon={House}
-                      label="Home"
-                      onClick={props.home.onOpen}
-                    />
-                  )}
-                  {create}
-                </span>
-              );
+              // Home joins the row when no rail stands beside it to hold it.
+              const home =
+                props.home === undefined || besideRail !== null ? null : (
+                  <IconButton
+                    aria-current={props.home.active ? "page" : undefined}
+                    data-navigation-id="home"
+                    icon={House}
+                    label="Home"
+                    onClick={props.home.onOpen}
+                  />
+                );
               return (
                 <div className="sidebar__head">
-                  {create !== null ||
-                  search !== undefined ||
-                  (props.home !== undefined && besideRail === null) ? (
-                    <div className="sidebar__head-mode">{primaryActions}</div>
-                  ) : null}
+                  {create === null && search === undefined && home === null ? null : (
+                    <div className="sidebar__head-row sidebar__find">
+                      {search === undefined ? null : (
+                        <SidebarSearchField cursor={searchCursor} search={search} />
+                      )}
+                      {home}
+                      {create}
+                    </div>
+                  )}
                   {scopeOverRows ? null : scopeRow}
                 </div>
               );

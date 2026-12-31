@@ -11,7 +11,7 @@ import {
 } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { parseHexColor, relativeLuminance } from "@octant/theme/color";
-import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
+import { SEARCH_HIT } from "@octant/theme/editor-colors";
 import {
   DEFAULT_TERMINAL_COLORS,
   type TerminalColorProjection,
@@ -849,8 +849,8 @@ export function findOptions(colors: TerminalColorProjection, incremental: boolea
   const ink = asHex(colors.palette.foreground) ?? DEFAULT_TERMINAL_COLORS.palette.foreground;
   const light =
     relativeLuminance(parseHexColor(background)) > relativeLuminance(parseHexColor(ink));
-  const match = light ? LIGHT_SEARCH_HIT.match : (mixHex(background, yellow, 0.3) ?? yellow);
-  const active = light ? LIGHT_SEARCH_HIT.current : (mixHex(background, yellow, 0.6) ?? yellow);
+  const match = light ? SEARCH_HIT.match : (mixHex(background, yellow, 0.3) ?? yellow);
+  const active = light ? SEARCH_HIT.current : (mixHex(background, yellow, 0.6) ?? yellow);
   return {
     incremental,
     decorations: {

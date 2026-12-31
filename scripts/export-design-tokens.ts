@@ -559,8 +559,8 @@ export const GROUPS: ReadonlyArray<Group> = [
   },
   {
     id: "color-hit",
-    label: "Search hit: the mark behind a found word, and the one the find stands on",
-    pattern: /^--oct-hit(?:-current)?$/,
+    label: "Search hit: the mark behind a found word, the one the find stands on, and its ink",
+    pattern: /^--oct-hit(?:-current(?:-ink)?)?$/,
   },
   {
     id: "color-palette",

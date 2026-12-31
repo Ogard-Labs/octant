@@ -1721,7 +1721,7 @@ describe("App", () => {
           .map((button) => button.getAttribute("aria-label"));
       const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
       expect(sidebar).toContainElement(composeButton("New thread"));
-      expect(within(sidebar).getByRole("button", { name: "Search threads" })).toBeVisible();
+      expect(within(sidebar).getByRole("combobox", { name: "Search threads" })).toBeVisible();
       expect(screen.queryByLabelText(/^Workspace mode/)).toBeNull();
       expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
 
@@ -1995,13 +1995,13 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Thread conversation" }, { timeout: 5_000 }),
     ).toBeVisible();
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
-    expect(within(sidebar).queryByRole("combobox", { name: "Search threads" })).toBeNull();
+    const field = within(sidebar).getByRole("combobox", { name: "Search threads" });
+    expect(field).not.toHaveFocus();
     const searchKey = async () => {
       await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
     };
 
     await searchKey();
-    const field = within(sidebar).getByRole("combobox", { name: "Search threads" });
     expect(field).toHaveFocus();
     expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
 
@@ -2052,7 +2052,6 @@ describe("App", () => {
 
     // Hidden, the list itself leaves, and its head's search field with it.
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
-    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
     within(sidebar).getByRole("combobox", { name: "Search threads" }).focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();

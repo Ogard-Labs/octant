@@ -27,7 +27,7 @@ import {
 import {
   CHANGED_LINE_FILL,
   DEFAULT_EDITOR_COLORS,
-  LIGHT_SEARCH_HIT,
+  SEARCH_HIT,
   type EditorColorProjection,
 } from "@octant/theme/editor-colors";
 
@@ -862,7 +862,7 @@ function applyEditorColors(colors: EditorColorProjection): void {
       // A share of the role, not the role itself: diff text is read on it.
       "diffEditor.insertedTextBackground": `${colors.inserted}${CHANGED_LINE_ALPHA}`,
       "diffEditor.removedTextBackground": `${colors.removed}${CHANGED_LINE_ALPHA}`,
-      ...(colors.mode === "light" ? lightFindColors(colors.foreground) : {}),
+      ...findColors(colors),
     },
   });
   monaco.editor.setTheme(OCTANT_EDITOR_THEME);
@@ -913,17 +913,24 @@ function codeRules(colors: EditorColorProjection): monaco.editor.ITokenThemeRule
 }
 
 /**
- * A find's matches on a light page wear the app's one search mark, with their
- * words in the editor's ink so no syntax colour stands on yellow. The other
- * matches let a tenth of the ground through, since Monaco draws a selection
- * under them. Dark keeps the editor's own.
+ * A find's matches wear the app's one search mark. Where it is solid yellow
+ * their words take the page's dark ink, so no syntax colour stands on it. In
+ * light the other matches let a tenth of the ground through, since Monaco draws
+ * a selection under them; in dark they are a wash the code is read through.
  */
-function lightFindColors(ink: string): Readonly<Record<string, string>> {
+function findColors(colors: EditorColorProjection): Readonly<Record<string, string>> {
+  if (colors.mode === "dark") {
+    return {
+      "editor.findMatchBackground": SEARCH_HIT.current,
+      "editor.findMatchForeground": colors.background,
+      "editor.findMatchHighlightBackground": `${SEARCH_HIT.match}42`,
+    };
+  }
   return {
-    "editor.findMatchBackground": LIGHT_SEARCH_HIT.current,
-    "editor.findMatchForeground": ink,
-    "editor.findMatchHighlightBackground": `${LIGHT_SEARCH_HIT.match}e6`,
-    "editor.findMatchHighlightForeground": ink,
+    "editor.findMatchBackground": SEARCH_HIT.current,
+    "editor.findMatchForeground": colors.foreground,
+    "editor.findMatchHighlightBackground": `${SEARCH_HIT.match}e6`,
+    "editor.findMatchHighlightForeground": colors.foreground,
   };
 }
 

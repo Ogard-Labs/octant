@@ -886,6 +886,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .shell-frame > .sidebar > .sidebar__primary > .sidebar__content {
+  container: sidebar-list / inline-size;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -894,7 +895,28 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding: 0 var(--oct-space-3) var(--oct-space-2);
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
+}
+
+/* Beside the rail no line parts the two, so the list starts right after it. */
+.shell--rail-beside.shell-frame > .sidebar > .sidebar__primary > .sidebar__content {
+  padding-inline-start: var(--oct-space-1);
+}
+
+/* What scrolls in the column reaches into the room beside the rows, and its
+   scrollbar stands there: a row is as wide as the search over it whether the
+   system draws a scrollbar, floats one or draws none. */
+.sidebar__content :is(.sidebar-navigation, .project-nav__list, .sidebar-live-dock),
+.sidebar__content > .sidebar-search-results {
+  margin-inline-end: calc(-1 * var(--oct-space-3));
+}
+
+.sidebar__content > .sidebar__browse > .sidebar-navigation {
+  padding-inline-end: var(--oct-space-3);
+}
+
+.sidebar__content :is(.project-nav__list, .sidebar-live-dock) > *,
+.sidebar__content > .sidebar-search-results > * {
+  inline-size: 100cqi;
 }
 
 .sidebar__projects-pane {
@@ -1021,45 +1043,51 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: calc(var(--oct-nav-inset) - 1px);
 }
 
-/* The mode switch shares the first rail button's centre. New thread and
-   the optional search field keep the list's text and action insets. */
+/* The list's head: the search with New thread beside it, and under them the
+   view's own row. The list scrolls on its own below it. */
 .sidebar__head {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--oct-space-1);
   min-width: 0;
-  margin-bottom: var(--oct-space-2);
+  margin-bottom: var(--oct-space-1);
 }
 
 .sidebar__head-row {
   display: flex;
   min-width: 0;
-  min-height: var(--oct-nav-row-h);
-  align-items: center;
-  gap: var(--oct-space-1);
-  /* Align the search glyph and trailing edge with the navigation rows below. */
-  padding-inline: calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
-}
-
-.sidebar__head-row > .sidebar__primary-actions,
-.sidebar__head-mode > .sidebar__primary-actions {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-.sidebar__head-row .shell-icon-button,
-.sidebar__head-mode .shell-icon-button {
-  width: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
-/* The view pills row starts at its own inset and keeps full trailing width. */
-.sidebar__head-scope {
-  min-height: var(--oct-nav-row-h);
-  padding-inline: 0;
+/* Level with Home, the first face of the rail beside it. The field and the
+   buttons after it wear one fill, and together they are as wide as the rows. */
+.sidebar__find {
+  --oct-rail-button-h: 32px;
+  min-height: var(--oct-rail-face-h);
+}
+
+.sidebar__find > button {
+  flex: none;
+  /* To the button's own edge, as the field's: its border is drawn clear. */
+  background: var(--oct-fill-3);
+  background-clip: border-box;
+  color: var(--oct-fg-strong);
+}
+
+.sidebar__find > button:hover {
+  background: var(--oct-fill-2);
+}
+
+.sidebar__find > button:active {
+  background: var(--oct-fill-1);
+}
+
+/* Home takes the rail's current face. */
+.sidebar__find > button[aria-current="page"] {
+  background: var(--oct-wash-selected);
 }
 
 /* With no scope handed up the row holds nothing and takes no room. */
@@ -1076,89 +1104,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* Home in the head takes the rail's current face. */
-.sidebar__head-mode [data-navigation-id="home"][aria-current="page"] {
-  background: var(--oct-wash-selected);
-  color: var(--oct-fg-strong);
-}
-
-/* Row 1 of the sidebar head: mode switcher on the left, Search (and Home when
-   no rail stands beside) on the right so neither floats with empty space
-   across from it. */
-.sidebar__head-mode {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  min-height: var(--oct-rail-face-h);
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding-inline-start: calc(var(--oct-nav-inset) - var(--oct-space-1));
-  padding-inline-end: calc(
-    var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
-  );
-}
-
-.sidebar__head-mode > .sidebar__primary-actions {
-  flex: 1 1 auto;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.sidebar__head-mode .sidebar__primary-actions .sidebar__search-toggle {
-  display: inline-flex;
-  flex: 0 1 auto;
-  width: auto;
-  margin-inline-end: auto;
-  padding-inline: calc((var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
-  gap: var(--oct-space-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-}
-
-/* Open, the field takes the word's room and the actions keep theirs. */
-.sidebar__primary-actions > .sidebar__head-row {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0;
-}
-
-.sidebar__primary-actions > .sidebar__head-row ~ .sidebar__search-toggle {
-  flex: none;
-  margin-inline-end: 0;
-}
-
-.sidebar__head-mode .sidebar__search-toggle span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The icon pair has no inset of its own: its first glyph stands the tray's 2px
-   and half the segment's room for the glyph into it. */
-.sidebar__head-mode:has(> .modeswitch) {
-  padding-inline-start: calc(
-    var(--oct-nav-inset) - 2px - (var(--oct-tray-segment-h) - var(--oct-icon-md)) / 2
-  );
-}
-
-.sidebar__head-mode > :is(.modeswitch, .mode-trigger) {
-  flex: none;
-  width: auto;
-}
-
-.sidebar__head-mode > .mode-trigger .mode-switcher__context {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-}
-
-.sidebar__head-mode > .mode-trigger .mode-caret {
-  margin-left: 0;
-}
-
-/* The Project scope takes the room the switch leaves, and its name truncates
-   inside its chip; its glyph, its chevron and the view control beside it never
-   shrink. Empty, the slot takes no room. */
+/* The view's name takes the room its controls leave and truncates there; the
+   controls never shrink. Empty, the slot takes no room. */
 .sidebar__head-scope-slot {
   display: flex;
   flex: 1 1 auto;
@@ -1184,10 +1131,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: contents;
 }
 
-/* The thread search is the first row's field, always shown: its glyph and
-   "Search threads" at rest on the ground, a quiet fill while it is used. It
-   was a 28px square at rest while the scope shared its row (2026-12-07 to
-   2026-12-10). The glyph stands 6px into the field, on the rows' text edge. */
+/* The search: a filled field that is always drawn. Its glyph stands on the
+   rows' own text edge. */
 .sidebar-search {
   position: relative;
   display: flex;
@@ -1199,7 +1144,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .sidebar-search__icon {
   position: absolute;
-  inset-inline-start: calc((var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
+  inset-inline-start: var(--oct-nav-inset);
   color: var(--oct-meta);
   pointer-events: none;
 }
@@ -1209,101 +1154,53 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   width: 100%;
   min-width: 0;
   min-height: var(--oct-rail-button-h);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-line-label);
   padding-block: var(--oct-space-1);
-  padding-inline-start: var(--oct-rail-button-h);
-  padding-inline-end: var(--oct-space-2);
+  /* From the glyph to Clear, which the field holds once there is text. */
+  padding-inline: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2) - 1px)
+    calc(24px + var(--oct-space-2));
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
+  background: var(--oct-fill-3);
   color: var(--octant-text-primary);
   text-overflow: ellipsis;
+}
+
+.sidebar-search__field:hover {
+  background: var(--oct-fill-2);
 }
 
 .sidebar-search__field::placeholder {
   color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
-.sidebar__head-row[data-search-open="true"] .sidebar-search__field {
-  /* The open field keeps a quiet fill after focus leaves it: text held in a
-     field with no face read as a label lying in the head. */
-  background: var(--oct-fill-4);
-}
-
-.sidebar__head-row[data-search-open="true"] .sidebar-search__field:focus-visible {
-  background: var(--oct-fill-3);
-}
-
-.sidebar-search__field:hover {
-  border-color: transparent;
-  background: var(--oct-fill-4);
-}
-
-.sidebar-search__field:focus-visible {
-  border-color: var(--oct-hairline-strong);
-  background: var(--oct-fill-3);
-}
-
-/* Room for the shortcut hint while the open field is empty. */
-.sidebar__head-row[data-search-open="true"]
-  .sidebar-search:has(.sidebar-search__hint)
-  .sidebar-search__field {
-  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-4));
-}
-
-/* The key that finds a thread, shown in the open field while it is empty and
-   only when there is room for it; long modifier labels ("Ctrl+Shift+K")
-   never clutter the head at rest. */
+/* The key that finds a thread, in the field while it is empty and only where
+   there is room for it beside the word: "Ctrl+Shift+K" off the Mac. */
 .sidebar-search__hint {
   position: absolute;
-  inset-inline-end: var(--oct-space-2);
-  opacity: 0;
+  inset-inline-end: var(--oct-nav-inset);
+  color: var(--oct-fg-faint);
   pointer-events: none;
 }
 
-.sidebar__head-row[data-search-open="true"] .sidebar-search__hint {
-  opacity: 0.75;
-}
-
-/* The hint shows only beside the whole placeholder: the glyph's 28px, "Search
-   threads" (104px at 13px, 112px in the narrow window's larger face) and the
-   hint's 48px. Measured with the hint's room always kept, the open field left
-   7px for text at 760 and read "Search thre". */
 @container (max-width: 187px) {
   .sidebar-search__hint {
     display: none;
   }
-
-  .sidebar__head-row[data-search-open="true"]
-    .sidebar-search:has(.sidebar-search__hint)
-    .sidebar-search__field {
-    padding-inline-end: var(--oct-space-2);
-  }
 }
 
-/* Clear stands at the open field's end once there is text: 24px, inside the
-   field's 28px, so the field never changes size as it fills, and the typed
-   text runs from the glyph to it. The head's own 28px icon-button size is set
-   on the same class, and the shared icon button's own 28px rule outranks a
-   two-class rule (measured: Clear drew 28x28 over the glyph), so this rule
-   names the row, the field and the button. */
-.sidebar__head-row .sidebar-search .shell-icon-button.sidebar-search__clear {
+/* Clear stands in the field's end, 24px inside its 32px, so the field never
+   changes size as it fills. */
+.sidebar-search > button {
+  --oct-rail-button-h: 24px;
   position: absolute;
-  inset-inline-end: 2px;
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
+  inset-inline-end: var(--oct-space-1);
 }
 
-.sidebar__head-row[data-search-open="true"]
-  .sidebar-search:has(.sidebar-search__clear)
-  .sidebar-search__field {
-  padding-inline-end: calc(24px + var(--oct-space-2));
-}
-
-/* While the field holds text its results stand where the list stood. The list stays drawn underneath, hidden, so each Project's fold
-   and the view it reports to the search are kept. */
+/* While the field holds text its results stand where the list stood. The list
+   stays drawn underneath, hidden, so each Project's fold and the view it
+   reports to the search are kept. */
 .sidebar__browse {
   display: contents;
 }
@@ -2762,13 +2659,14 @@ html[data-octant-density="compact"]
     border-right: 0;
   }
 
-  /* The roof of Home starts 8px inside its 36px face. Keep the line
-     level with the roof even when the list beside the rail is hidden. */
+  /* With the list hidden, the rail stands on the page's own ground and one line
+     parts them. It starts level with the roof of Home, 8px inside its 36px
+     face. Beside the list there is none: the two share one ground. */
   .shell-frame > .sidebar-rail {
     position: relative;
   }
 
-  .shell-frame > .sidebar-rail::after {
+  .shell-frame > .sidebar-rail:not(.sidebar-rail--beside)::after {
     position: absolute;
     top: calc(var(--oct-window-row-h) + var(--oct-space-2));
     right: 0;
@@ -3098,6 +2996,12 @@ html[data-octant-density="compact"]
 
   .sidebar--projects > .sidebar__primary {
     display: none;
+  }
+
+  /* One scroller here, it keeps a scrollbar's room, so the search never changes
+     width with how many rows are under it. */
+  .shell-frame > .sidebar > .sidebar__primary > .sidebar__content {
+    scrollbar-gutter: stable;
   }
 
   .projects-directory__dismiss {
