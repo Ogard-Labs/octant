@@ -463,6 +463,13 @@ describe("CodeProjectPullRequests", () => {
     expect(
       await screen.findByRole("button", { name: "Merge octant/octant#12 when ready" }),
     ).toBeVisible();
+    // The question comes last, so its answers end the card, under the one mark.
+    const card = screen.getByRole("region", { name: "Pull request updates" });
+    await screen.findByRole("button", { name: "Not now for octant/octant#12" });
+    expect(within(card).getAllByRole("listitem")[1]).toHaveTextContent(
+      "Watch #12 and fix failing checks?",
+    );
+    expect(card.querySelectorAll(".reply-card__head > svg")).toHaveLength(1);
     await userEvent.click(
       await screen.findByRole("button", { name: "Not now for octant/octant#12" }),
     );

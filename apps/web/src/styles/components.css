@@ -1578,7 +1578,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__status-icon--running {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 /* A tool row whose result brought outside content in. Quiet when nothing was
@@ -1777,6 +1777,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .reply-card__title {
+  grid-column: 2;
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-strong);
 }

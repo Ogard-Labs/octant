@@ -40,7 +40,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--parallel-runs-start);
+  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-1) var(--parallel-runs-start);
+}
+
+/* A quiet button's words, not its room, end where the lines under it do. */
+.parallel-runs__header > [data-slot="button"] {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
 }
 
 .parallel-runs__header > span {
@@ -65,7 +70,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--parallel-runs-start);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--parallel-runs-start);
 }
 
 .parallel-runs__entry > * {
@@ -89,7 +94,6 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0 var(--oct-space-3);
-  padding-inline-end: var(--oct-space-1);
 }
 
 .parallel-runs__files {

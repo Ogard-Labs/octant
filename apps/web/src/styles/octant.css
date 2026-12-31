@@ -5779,7 +5779,7 @@ html[data-octant-reduced-motion="true"] .thread-pill {
   --composer-notice-tone: var(--oct-meta);
 }
 .composer-notice[data-tone="warning"] {
-  --composer-notice-tone: var(--octant-warning-text);
+  --composer-notice-tone: var(--oct-fg-strong);
 }
 .composer-notice[data-tone="danger"] {
   --composer-notice-tone: var(--oct-danger-fg);

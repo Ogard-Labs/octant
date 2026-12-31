@@ -82,7 +82,6 @@ export function MergeWhenReadyOffer(props: {
           setOpen(true);
           void readCached(props.client);
         }}
-        size="sm"
         type="button"
         variant="secondary"
       >

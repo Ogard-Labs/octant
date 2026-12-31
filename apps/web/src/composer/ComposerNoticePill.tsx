@@ -103,7 +103,7 @@ function Pill(props: {
   const [opened, setOpened] = useState(false);
   const keyboard = useKeyboardHome(":scope > button:last-of-type:enabled");
   const words = useRef<HTMLDivElement>(null);
-  const { cut, crowded } = useCutWords(words, shown.key, shown.action !== undefined);
+  const { cut, crowded } = useCutWords(words, shown.key, shown.action !== undefined, open);
   const behind = ordered.length - 1;
   const worse = ordered.find((notice) => moreSevere(notice.tone, shown.tone));
   const more = behind > 0 || shown.more !== undefined || cut || crowded || open;
@@ -119,12 +119,21 @@ function Pill(props: {
       {...keyboard}
     >
       <OctantToneIcon tone={shown.tone} />
+      {/* The open list says every message whole, with its buttons, so the pill
+          under it only counts them. */}
+      {open ? (
+        <span aria-hidden="true" className="thread-pill__words">
+          <span className="thread-pill__title">
+            {behind > 0 ? `${String(ordered.length)} messages` : "1 message"}
+          </span>
+        </span>
+      ) : null}
       {/* Each message is announced once, as it comes. One waiting behind the
           count stays in the page for assistive technology, in the order the
           surface gave, so taking the pill's place says nothing again. */}
       {props.notices.map((notice) => (
         <div
-          className={notice === shown ? "thread-pill__words" : "sr-only"}
+          className={notice === shown && !open ? "thread-pill__words" : "sr-only"}
           id={noticeItemId(props.idPrefix, notice)}
           key={notice.key}
           {...(notice === shown ? { ref: words } : {})}
@@ -143,7 +152,7 @@ function Pill(props: {
           )}
         </div>
       ))}
-      {crowded ? null : shown.action}
+      {crowded || open ? null : shown.action}
       {more ? (
         <OctantPopover
           align="end"
@@ -161,11 +170,11 @@ function Pill(props: {
           title="Messages"
           trigger={
             <>
-              {shown.moreLabel === undefined ? null : <span>{shown.moreLabel}</span>}
-              {worse === undefined ? null : (
+              {open || shown.moreLabel === undefined ? null : <span>{shown.moreLabel}</span>}
+              {open || worse === undefined ? null : (
                 <OctantToneIcon className="composer-notice__worse" tone={worse.tone} />
               )}
-              {behind > 0 ? <span>{`+${String(behind)}`}</span> : null}
+              {open || behind === 0 ? null : <span>{`+${String(behind)}`}</span>}
               <Chevron aria-hidden="true" size={16} />
             </>
           }
@@ -176,7 +185,7 @@ function Pill(props: {
           <NoticeList notices={ordered} />
         </OctantPopover>
       ) : null}
-      {shown.onDismiss === undefined ? null : (
+      {open || shown.onDismiss === undefined ? null : (
         <OctantIconButton
           label={shown.dismissLabel ?? "Dismiss"}
           onClick={() => shown.onDismiss?.()}
@@ -199,19 +208,21 @@ function asSentence(title: string): string {
  * Whether the pill's one line hides the end of its words. On a phone the button
  * beside them left room for sixteen letters: where the composer is narrow and
  * the words are cut, the button gives them its room and waits in the popover,
- * for as long as the message stands and the composer is no wider.
+ * for as long as the message stands and the composer is no wider. While the
+ * popover is open the words are not drawn, and what was measured stands.
  */
 function useCutWords(
   words: RefObject<HTMLElement | null>,
   shown: string,
   hasAction: boolean,
+  open: boolean,
 ): { readonly cut: boolean; readonly crowded: boolean } {
   const [cut, setCut] = useState(false);
   const [crowdedBy, setCrowdedBy] = useState<string>();
   useLayoutEffect(() => {
     const element = words.current;
     const slot = element?.closest(".composer-notices");
-    if (element === null || slot === null || slot === undefined) return;
+    if (open || element === null || slot === null || slot === undefined) return;
     const measure = () => {
       const over = element.scrollWidth > element.clientWidth;
       setCut(over);
@@ -224,6 +235,6 @@ function useCutWords(
     observer.observe(element);
     observer.observe(slot);
     return () => observer.disconnect();
-  }, [words, shown, hasAction]);
+  }, [words, shown, hasAction, open]);
   return { cut, crowded: hasAction && crowdedBy === shown };
 }

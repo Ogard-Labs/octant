@@ -3995,7 +3995,7 @@ describe("CheckoutWorkspace", () => {
       <CheckoutWorkspace controller={controller({ conversation } as never)} threadId={threadId} />,
     );
 
-    const expected = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    const expected = at.toLocaleTimeString(undefined, { timeStyle: "short" });
     const stamps = await screen.findAllByText(expected);
     expect(stamps.length).toBeGreaterThan(0);
     expect(stamps[0]).toHaveAttribute("datetime", at.toISOString());

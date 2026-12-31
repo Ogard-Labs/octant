@@ -7,7 +7,9 @@
   flex: 1 1 100%;
   min-width: 0;
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-3);
+  background: var(--octant-well);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 
 /* Its line keeps its room at the plan's end, so reaching it moves nothing. */

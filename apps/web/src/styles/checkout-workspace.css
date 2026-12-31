@@ -10,9 +10,9 @@
   background: var(--oct-bg);
 }
 
-/* The words over the first row stand as far from it as an offer's do. */
-.pull-request-offers > .reply-card__head {
-  padding-bottom: var(--oct-space-2);
+/* A second question on the card has its answers on no bar: the bar is its foot. */
+.pull-request-offers__ask:not(:last-child) > .reply-card__foot {
+  background: none;
 }
 
 .reply-card__row > p[role="status"] {

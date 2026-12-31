@@ -19,11 +19,7 @@ export default function ContinueCheckpoint({
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const time = formatClockTime(
-    item.takenAt,
-    { hour: "2-digit", minute: "2-digit" },
-    useTimestampFormat(),
-  );
+  const time = formatClockTime(item.takenAt, { timeStyle: "short" }, useTimestampFormat());
   async function start() {
     if (pending) return;
     setPending(true);

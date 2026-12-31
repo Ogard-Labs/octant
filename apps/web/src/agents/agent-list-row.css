@@ -1,6 +1,7 @@
-/* One agent or worker in a list: its provider's mark, its name with what it
-   does under it, how long it has run and its state. The wash stands 8px
-   outside the words, so the words keep the edge of the head above them. */
+/* One agent or worker in a list: its provider's mark and two lines, its name
+   with how long it has run and its state, then what it does with its model.
+   Both lines end on one edge. The wash stands 8px outside the words, so the
+   words keep the edge of the head above them. */
 .agent-list-row {
   position: relative;
   min-width: 0;
@@ -25,10 +26,8 @@
 button.agent-list-row__open:hover {
   background: var(--oct-wash-hover);
 }
-.agent-list-row__open > :is(.agent-list-row__mark, .status-mark) {
-  flex: none;
-}
 .agent-list-row__mark {
+  flex: none;
   color: var(--oct-fg);
 }
 .agent-list-row__words {
@@ -36,8 +35,19 @@ button.agent-list-row__open:hover {
   min-width: 0;
   flex: 1 1 0;
 }
+.agent-list-row__first {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+.agent-list-row__first > .status-mark {
+  flex: none;
+}
 .agent-list-row__name {
   overflow: hidden;
+  min-width: 0;
+  flex: 1 1 0;
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
@@ -50,7 +60,7 @@ button.agent-list-row__open:hover {
 .agent-list-row__latest {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  line-height: 18px;
+  line-height: 20px;
 }
 .agent-list-row__under {
   display: flex;
@@ -89,10 +99,10 @@ button.agent-list-row__open:hover {
   font-weight: var(--oct-weight-medium);
 }
 /* Stop takes the state's place while the row is pointed at or holds focus, its
-   square on the mark's own centre. */
+   square on the mark's own centre, half of the first line down. */
 .agent-list-row__stop {
   position: absolute;
-  top: 50%;
+  top: calc(var(--oct-space-1) + 10px);
   right: calc(-1 * var(--oct-space-1));
   opacity: 0;
   translate: 0 -50%;

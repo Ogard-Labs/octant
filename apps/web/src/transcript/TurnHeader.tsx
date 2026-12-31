@@ -316,7 +316,7 @@ export function turnTimeLabel(
   if (at === undefined) return undefined;
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return undefined;
-  const time = formatClockTime(date, { hour: "2-digit", minute: "2-digit" }, timestampFormat);
+  const time = formatClockTime(date, { timeStyle: "short" }, timestampFormat);
   const now = new Date();
   const sameDay =
     date.getFullYear() === now.getFullYear() &&

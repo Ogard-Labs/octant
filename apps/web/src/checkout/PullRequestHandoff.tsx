@@ -308,6 +308,7 @@ type ReadyHandoff = { readonly row: CodeProjectPullRequestRow; readonly sha: str
 
 function ThreadHandoffLine({
   client,
+  headed,
   line,
   match,
   projectId,
@@ -317,6 +318,8 @@ function ThreadHandoffLine({
   onDismissLine,
 }: OfferActions & {
   readonly client: HandoffClient;
+  /** The card has a heading of its own above this line. */
+  readonly headed: boolean;
   readonly line: string;
   readonly match: ReadyHandoff | undefined;
   readonly threadId: ThreadId;
@@ -343,6 +346,7 @@ function ThreadHandoffLine({
           {autoFix ? (
             <AutoFixOffer
               client={client}
+              headed={headed}
               target={target}
               threadId={threadId}
               mayStartAutoFix={mayStartAutoFix}
@@ -469,21 +473,26 @@ export function ThreadWatchHandoff({
       : "Merge request updates"
     : "Pull request updates";
   const lines = reason.slice(PULL_REQUEST_HANDOFF_HEADING.length).split("\n");
+  // A question comes after what happened, so its answers end the card. Alone,
+  // it is the card's heading.
+  const asks = lines.filter((line) => line.endsWith(AUTO_FIX_OFFER));
+  const told = lines.filter((line) => !line.endsWith(AUTO_FIX_OFFER));
+  const headed = told.length > 0;
   return (
     <section aria-label={heading} className="reply-card pull-request-offers">
-      {/* An offer that stands alone is its own heading. */}
-      {lines.every((line) => line.endsWith(AUTO_FIX_OFFER)) ? null : (
+      {headed ? (
         <p className="reply-card__head">
           <GitPullRequest aria-hidden="true" size={16} />
           <strong className="reply-card__title">{heading}</strong>
         </p>
-      )}
+      ) : null}
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
       <ul className="reply-card__rows">
-        {lines.map((line) => (
+        {[...told, ...asks].map((line) => (
           <ThreadHandoffLine
             key={`${projectId}:${threadId}:${line}`}
             line={line}
+            headed={headed}
             match={actions.get(line)}
             client={client}
             threadId={threadId}

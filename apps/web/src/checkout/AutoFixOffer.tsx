@@ -43,12 +43,15 @@ export async function startAutoFix(
 
 export function AutoFixOffer({
   client,
+  headed = false,
   target,
   threadId,
   mayStartAutoFix,
   onAnswered,
 }: {
   readonly client: AutoFixOfferClient;
+  /** The card has a heading with its mark, so the question stands without one. */
+  readonly headed?: boolean;
   readonly target: CodeProjectPullRequestSwitchTarget;
   readonly threadId: ThreadId;
   readonly mayStartAutoFix: boolean;
@@ -108,17 +111,24 @@ export function AutoFixOffer({
     }
   }
 
-  if (state === "on") return <span role="status">Auto-fix is on for #{number}.</span>;
-  if (state === "started")
+  if (state === "on" || state === "started")
     return (
-      <span role="status">
-        Auto-fix is on for {ref}. {message}
-      </span>
+      <div className="reply-card__row">
+        <span role="status">
+          {state === "on" ? (
+            <>Auto-fix is on for #{number}.</>
+          ) : (
+            <>
+              Auto-fix is on for {ref}. {message}
+            </>
+          )}
+        </span>
+      </div>
     );
   return (
     <>
       <p className="reply-card__head">
-        <GitPullRequest aria-hidden="true" size={16} />
+        {headed ? null : <GitPullRequest aria-hidden="true" size={16} />}
         <strong className="reply-card__title">Watch #{number} and fix failing checks?</strong>
       </p>
       <div className="reply-card__body">

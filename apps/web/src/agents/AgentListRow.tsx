@@ -62,7 +62,13 @@ export function AgentRowParts(props: {
         />
       )}
       <span className="agent-list-row__words">
-        <span className="agent-list-row__name">{props.name}</span>
+        <span className="agent-list-row__first">
+          <span className="agent-list-row__name">{props.name}</span>
+          {props.time === undefined ? null : (
+            <span className="agent-list-row__time">{props.time}</span>
+          )}
+          {props.state}
+        </span>
         <span className="agent-list-row__under">
           <span
             className="agent-list-row__latest"
@@ -76,8 +82,6 @@ export function AgentRowParts(props: {
           )}
         </span>
       </span>
-      {props.time === undefined ? null : <span className="agent-list-row__time">{props.time}</span>}
-      {props.state}
     </>
   );
 }
