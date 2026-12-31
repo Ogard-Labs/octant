@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { Fragment, useCallback, useId, useRef } from "react";
 import { OctantTooltip } from "./OctantTooltip";
 import {
@@ -297,6 +297,8 @@ export interface OctantMenuProps {
    * menu would cover the values under it opens to its side instead.
    */
   readonly side?: "bottom" | "left";
+  /** A distance, or how to find it from the popup's own side and height. */
+  readonly sideOffset?: ComponentProps<typeof DropdownMenuPositioner>["sideOffset"];
   /**
    * What the popup stands beside when that is not its trigger, found from the
    * trigger when it opens: the row a small button ends, so the menu covers no
@@ -426,6 +428,7 @@ export function OctantMenu(props: OctantMenuProps) {
           align={props.align ?? "start"}
           {...(props.alignOffset === undefined ? {} : { alignOffset: props.alignOffset })}
           {...(props.side === undefined ? {} : { side: props.side })}
+          {...(props.sideOffset === undefined ? {} : { sideOffset: props.sideOffset })}
           {...(props.beside === undefined ? {} : { anchor: besideTrigger })}
         >
           <DropdownMenuPopup className="window-no-drag">
