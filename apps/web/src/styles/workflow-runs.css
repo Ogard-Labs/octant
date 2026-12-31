@@ -30,6 +30,7 @@
 }
 
 .workflow-definitions {
+  container-type: inline-size;
   --surface-table-columns: minmax(0, 1fr) 12rem 6rem 11rem;
   gap: 0;
 }
@@ -125,8 +126,15 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.workflow-detail__pause > [data-slot="button"] {
-  margin-block-start: var(--oct-space-1);
+/* The way to a limit reads as a link in the sentence that says to raise it. */
+.workflow-detail__pause .workflow-detail__link {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  vertical-align: baseline;
 }
 
 .workflow-steps__command {
@@ -227,7 +235,9 @@
   transform: rotate(90deg);
 }
 
+/* Its word stands where the steps' names do. */
 .workflow-detail__details > summary {
+  gap: var(--oct-space-3);
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
@@ -321,28 +331,33 @@
   }
 }
 
-@media (max-width: 760px) {
+/* A narrow list of files gives up the last run first and stays a table: the
+   state and the actions keep their columns, so nothing falls to a line of its own. */
+@container (max-width: 48rem) {
+  .workflow-definitions > .surface-table__head,
+  .workflow-definitions__row {
+    --surface-table-columns: minmax(0, 1fr) 12rem 10.5rem;
+  }
+
+  .workflow-definitions > .surface-table__head > :nth-child(3),
+  .workflow-definitions__last-run {
+    display: none;
+  }
+}
+
+/* Narrower still, the state stands under the name, the actions beside them both. */
+@container (max-width: 32rem) {
   .workflow-definitions > .surface-table__head {
     display: none;
   }
 
-  /* One width for every row's state, so the marks stand in one column. */
-  .workflow-definitions {
-    --surface-table-columns: minmax(0, 1fr) 12rem;
-  }
-
   .workflow-definitions__row {
+    --surface-table-columns: minmax(0, 1fr) auto;
     padding-block: var(--oct-space-2);
-    row-gap: var(--oct-space-2);
-  }
-
-  .workflow-definitions__last-run {
-    display: none;
+    row-gap: 2px;
   }
 
   .workflow-definitions__actions {
-    grid-column: 1 / -1;
-    grid-template-columns: auto 28px;
-    justify-content: start;
+    grid-area: 1 / 2 / span 2;
   }
 }

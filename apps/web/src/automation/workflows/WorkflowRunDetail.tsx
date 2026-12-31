@@ -190,8 +190,8 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const canStop = answers.length < admits.length;
   const onlyStop = canStop && answers.length === 0;
   // One button on the page is filled: a question's first choice or a signal's
-  // Send, else the way to the setting the run needs first (the switch, or the
-  // limit its own pause says to raise), else the first answer the host lists.
+  // Send, else the switch a suspended run needs first, else the first answer the
+  // host lists. At a limit none is: the way to raise it is a link in its sentence.
   const settingFirst = suspended || (overlay === undefined && pause?.limit !== undefined);
   const primaryButton = asks || settingFirst ? undefined : answers[0];
   // A run that only goes on, or waits for its question below, has Stop run at
@@ -400,12 +400,22 @@ function WorkflowPause(props: {
   return (
     <section aria-label={words.heading} className="workflow-detail__pause">
       <h3>{words.heading}</h3>
-      <p>{workflowPauseExplanation(pause, props.onlyStop)}</p>
-      {pause.limit === undefined || props.onlyStop ? null : (
-        <OctantButton onClick={props.onOpenLimits} type="button">
-          Open Limits in Settings
-        </OctantButton>
-      )}
+      <p>
+        {workflowPauseExplanation(pause, props.onlyStop)}
+        {pause.limit === undefined || props.onlyStop ? null : (
+          <>
+            {" "}
+            <OctantButton
+              className="workflow-detail__link"
+              onClick={props.onOpenLimits}
+              type="button"
+              variant="link"
+            >
+              Open Limits in Settings
+            </OctantButton>
+          </>
+        )}
+      </p>
       {message === undefined ? null : <p className="oct-meta">{message}</p>}
       {pause.scheduledAt === undefined ? null : (
         <p>Continues at {formatAutomationInstant(pause.scheduledAt)}.</p>

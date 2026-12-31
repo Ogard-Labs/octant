@@ -114,6 +114,7 @@ import {
   type AutomationCoordinatorOption,
   type AutomationEditorCatalog,
   type AutomationFormatOptions,
+  type AutomationThreadOption,
   type AutomationThreadTarget,
 } from "@octant/domain/automation-center-model";
 import { routineMissedRunsApply } from "@octant/domain/routine-schedule-form";
@@ -837,6 +838,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   coordinators={coordinators}
                   {...(props.playbooks === undefined ? {} : { onOpenPlaybooks: openPlaybooks })}
                   projectNames={projectNames}
+                  threads={props.catalog.threads ?? []}
                 />
               </div>
             )}
@@ -1364,6 +1366,8 @@ function AutomationDetail(props: {
     trigger: HTMLElement | null,
   ) => void;
   readonly projectNames: ReadonlyMap<string, string>;
+  /** The threads this window lists, which name the one a wait watches. */
+  readonly threads: ReadonlyArray<AutomationThreadOption>;
   readonly webhookDeliveries?: LoadWebhookDeliveries;
 }) {
   const { controller } = props;
@@ -1620,7 +1624,7 @@ function AutomationDetail(props: {
                 data-missed={wait.state === "missed" ? "true" : undefined}
                 role="status"
               >
-                <p>{automationFinishWaitSummary(wait, props.format)}</p>
+                <p>{automationFinishWaitSummary(wait, props.format, props.threads)}</p>
                 {wait.state === "missed" || wait.state === "armed" ? (
                   <div className="automation-detail__actions">
                     {wait.state === "missed" ? (

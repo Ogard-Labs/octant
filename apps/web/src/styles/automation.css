@@ -482,6 +482,8 @@
 }
 
 .automation-delivery__open {
+  display: inline-flex;
+  width: 16px;
   flex: none;
   color: var(--oct-meta);
 }

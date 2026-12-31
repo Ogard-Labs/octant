@@ -414,6 +414,7 @@ button.waiting-line__title::after {
   padding-top: 0;
 }
 
+/* Reply follows its choices on their own edge: at the far end it stood beside nothing. */
 .inbox-card .pending-request__reply {
-  margin-left: auto;
+  margin-inline-end: auto;
 }

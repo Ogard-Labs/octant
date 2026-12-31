@@ -206,31 +206,71 @@
   list-style: none;
 }
 
-/* A trigger: when it starts a run, then each thing it says on a line of its
-   own with what a person can do about it under it, side by side. */
-.workflow-sheet__trigger,
-.workflow-sheet__trigger-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+/* A trigger is a row: when it starts a run over what it says of itself, and at
+   its end the next step and the menu with the rest, in two columns every
+   trigger shares. What it opens stands under it. */
+.workflow-sheet__trigger {
+  display: grid;
   gap: var(--oct-space-2);
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
 
-.workflow-sheet__trigger + :is(.workflow-sheet__trigger, .workflow-sheet__trigger-actions) {
+.workflow-sheet__trigger + :is(div.workflow-sheet__trigger, .workflow-sheet__trigger-actions),
+.workflow-sheet__triggers + :is(.workflow-sheet__trigger, .workflow-sheet__trigger-actions) {
   margin-block-start: var(--oct-space-2);
 }
 
-.workflow-sheet__trigger > :not([data-slot="button"]) {
-  flex: 1 0 100%;
-  min-width: 0;
+.workflow-sheet__trigger > p {
   margin: 0;
 }
 
-.workflow-sheet__trigger > :first-child {
+.workflow-sheet__trigger-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oct-space-4);
+}
+
+.workflow-sheet__trigger-words {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+  /* The name stands on the middle of the 24px button at the row's end. */
+  padding-block: 2px;
+  overflow-wrap: anywhere;
+}
+
+.workflow-sheet__trigger-words > :first-child {
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
+}
+
+/* The menu keeps its place where a trigger has none, so the buttons end on one line. */
+.workflow-sheet__trigger-controls {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto 28px;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.workflow-sheet__trigger-controls > [aria-haspopup="menu"] {
+  grid-column: 2;
+}
+
+.workflow-sheet__trigger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.workflow-sheet__trigger-files {
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  list-style: none;
 }
 
 .workflow-sheet__details-summary {
