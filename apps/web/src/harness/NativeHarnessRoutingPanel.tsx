@@ -568,7 +568,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
                       ),
                     )
                   }
-                  variant="default"
+                  variant="secondary"
                 >
                   Use {readableModelId(suggestedModel.model.displayName)} as the Builder
                 </OctantButton>

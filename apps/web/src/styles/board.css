@@ -1,6 +1,6 @@
 /* Board card and list details layered over the static board recipes in
    octant.css. */
-/* The lanes share the pane's width evenly, each at least 240px, and the row
+/* The lanes share the pane's width evenly, each at least 232px, and the row
    scrolls sideways when they do not fit: one lane three times as wide as its
    neighbours read as a different kind of column. */
 .code-board .surface__body > .surface__inner {
@@ -25,7 +25,7 @@
 
 .code-board .board[data-grouping="status"] .board-col {
   flex: 1 0 0;
-  min-width: 240px;
+  min-width: 232px;
 }
 
 .code-board .board[data-grouping="status"] .board-col + .board-col {
@@ -314,7 +314,8 @@ ul.board-col-body {
 /* Why every card is in the group, once beside its name. It gives way before
    the name does. */
 .board-group-note {
-  flex: 0 100 auto;
+  /* Only the room the lane's name leaves, so the name is never the one cut. */
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   font-weight: var(--oct-weight-regular);

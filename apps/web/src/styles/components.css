@@ -1783,6 +1783,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 
 .reply-card__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
   min-width: 0;
   padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-3)

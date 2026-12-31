@@ -12,11 +12,18 @@
  */
 export const RETURN_MARGIN = 8;
 
+/** Less of the Project's name than this says nothing: a letter and its ellipsis. */
+const LEAST_NAME = 24;
+
 /**
  * Whether the title is cut off or the lead's content overflows it. A short title
- * keeps its width, so there it is the handle that would cut it.
+ * keeps its width, so there it is the handle that would cut it, or the Project
+ * before it that gives way until only a sliver of its mark is drawn.
  */
 export function headerIsSqueezed(lead: HTMLElement): boolean {
+  const name = lead.querySelector(".workspace-pane__context-name");
+  if (name !== null && name.clientWidth < LEAST_NAME && name.scrollWidth > name.clientWidth)
+    return true;
   return [
     lead.querySelector(".workspace-pane__title"),
     lead.querySelector(".workspace-pane__grip"),
@@ -48,7 +55,7 @@ export function headerRoomWatchers(lead: HTMLElement): ReadonlyArray<Element> {
   return [
     lead,
     ...lead.querySelectorAll(
-      ".workspace-pane__title, .workspace-pane__actions, .workspace-pane__window-drag-space",
+      ".workspace-pane__title, .workspace-pane__context-name, .workspace-pane__actions, .workspace-pane__window-drag-space",
     ),
   ];
 }

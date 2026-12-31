@@ -317,7 +317,7 @@
   height: auto;
 }
 
-.settings-view__header > .sr-only + * {
+.settings-view__header > .sr-only ~ :has(> .settings-view__parts) {
   margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
@@ -2028,6 +2028,12 @@
    hairline over it is the one a section's label has. */
 .settings-view .setgroup:not(.settings-card-section .setgroup, .setfold__body .setgroup) {
   border-top: 1px solid var(--oct-hairline);
+}
+
+/* First on its page it has the bar's own line right over it. */
+.settings-view .settings-section-stack > .setgroup:first-child:not(.setfold__body .setgroup),
+.settings-view .settings-section-stack > .settings-card-section:first-child > .setgroup:first-child {
+  border-top: 0;
 }
 
 .settings-view .provider-settings {

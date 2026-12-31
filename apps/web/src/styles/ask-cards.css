@@ -268,6 +268,17 @@
     > .ask-card__answer[data-ask-answer="way-out"]:first-child {
     margin-inline: 0;
   }
+  /* A pair shares the row while both have their words on one line, and else
+     each has a row: halves broke "Approve plan" inside a word. */
+  .ask-card__answers:has(> [data-ask-answer="proceed"]):has(> [data-ask-answer="way-out"]):not(
+      :has(> [data-ask-answer="quiet"])
+    ) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .ask-card__answers:not(:has(> [data-ask-answer="quiet"])) > .ask-card__answer {
+    flex: 1 1 auto;
+  }
 }
 @container decision (width < 40rem) {
   .ask-card__answers:has(> :nth-child(4)):has(> [data-ask-answer="proceed"]) {
@@ -392,9 +403,25 @@
 /* The questions a turn asks, one alone or a set, on the card that asks.
    Loaded here alongside the ask card so an idle window never carries it. */
 .questionnaire {
+  container: questionnaire / inline-size;
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
+}
+/* In a narrow pane the switch between one question and all of them goes under
+   the question, which would else be left a letter's width beside it. */
+@container questionnaire (width < 24rem) {
+  .ask-card__head > .ask-card__question ~ .questionnaire__layout {
+    grid-area: 4 / 2 / auto / -1;
+    justify-self: start;
+    margin: var(--oct-space-1) 0 0;
+  }
+  /* Its words run to several lines here, so the number stands on their first. */
+  .questionnaire__option:not(.questionnaire__field) {
+    align-items: start;
+    column-gap: var(--oct-space-2);
+    padding-inline-end: var(--oct-space-2);
+  }
 }
 /* As tall as the other controls on the question's line. */
 .questionnaire__layout {
