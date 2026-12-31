@@ -1900,7 +1900,9 @@ const SCREEN_BUILDERS = new Map(
 );
 function buildScreen(route) {
   const { name, arg } = parseRoute(route);
-  const builder = SCREEN_BUILDERS.get(name) ?? overviewScreen;
+  const builder = SCREEN_BUILDERS.get(name);
+  // An address naming no screen shows the Overview, built like any other.
+  if (typeof builder !== "function") return buildScreen("overview");
   const tmp = document.createElement("div");
   tmp.innerHTML = builder(arg);
   const el = tmp.firstElementChild;
