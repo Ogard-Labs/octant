@@ -292,7 +292,7 @@ function admission(host: Host, turn: Turn) {
   return { key: JSON.stringify(key), recipient, strict, stored };
 }
 
-function definition(plan: boolean): ProviderToolDefinition {
+export function storageToolDefinition(plan: boolean): ProviderToolDefinition {
   return {
     name,
     description:
@@ -367,7 +367,7 @@ export function storageToolsForTurn(host: Host, turn: Turn): AppManagedToolSet |
     ? folderAccessOf(thread.access).executionPolicy
     : (thread.executionPolicy ?? "text");
   const readOnly = stored === "plan" || initialLevel === "plan";
-  const definitions = [definition(readOnly)];
+  const definitions = [storageToolDefinition(readOnly)];
   let observed:
     | (ReturnType<typeof snapshotOf> & { readonly level: ProviderExecutionPolicy | "text" })
     | undefined;
