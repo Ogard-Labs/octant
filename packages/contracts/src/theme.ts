@@ -244,7 +244,14 @@ export const AppBackgroundMotion = Schema.Literals(["still", "pulse", "wave"]);
 export type AppBackgroundMotion = typeof AppBackgroundMotion.Type;
 
 /** A place drawn in dots, in colours of its own: a thread stands at its foot. */
-export const AppBackgroundLandscape = Schema.Literals(["ridges", "dunes", "aurora", "fjord"]);
+export const AppBackgroundLandscape = Schema.Literals([
+  "ridges",
+  "dunes",
+  "aurora",
+  "fjord",
+  "lighthouse",
+  "undersea",
+]);
 export type AppBackgroundLandscape = typeof AppBackgroundLandscape.Type;
 
 /**

@@ -182,7 +182,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Scenery",
           scope: "app",
           keywords:
-            "scenery landscape ridges dunes aurora fjord sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
+            "scenery landscape ridges dunes aurora fjord lighthouse undersea sea coast lamp jellyfish kelp sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
         },
         {
           id: settingId("app-background-scene"),
@@ -213,7 +213,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("app-background-motion"),
           label: "Background motion",
           scope: "app",
-          keywords: "background motion still wave animate animated move drift pixels flowing",
+          keywords:
+            "scenery background motion still moving wave animate animated move drift pixels flowing",
         },
         {
           id: settingId("app-background-scope"),

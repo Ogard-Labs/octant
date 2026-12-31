@@ -51,9 +51,15 @@ const buttonVariants = cva(
         solid:
           "octant-button-ink bg-clip-border bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
         // Work that is under way and can be ended: the composer's Stop, in Send's
-        // place and shape but in the strong ink, since it ends the work and does
-        // not send any.
-        ink: "octant-button-ink bg-clip-border bg-(--octant-text-strong) text-(--octant-workspace) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
+        // place and shape but a quiet tile with a strong square, since it ends
+        // the work and does not send any. A card that asks stays the brightest
+        // thing above it.
+        ink: "bg-clip-border bg-(--oct-fill-1) text-(--oct-fg-strong) held:bg-(--oct-fill-2) held:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+        // The answer that moves waiting work on, in the ember of what waits: a
+        // wash of it with its own line and ink, so it is found at once without
+        // being the brightest thing in the window. Only an ask's answer takes it
+        // (AskAnswer).
+        ask: "bg-clip-border border-[color-mix(in_srgb,var(--oct-held-mark)_36%,transparent)] bg-[color-mix(in_srgb,var(--oct-held-mark)_20%,transparent)] text-(--octant-warning-text) hover:bg-[color-mix(in_srgb,var(--oct-held-mark)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--oct-held-mark)_34%,transparent)] held:border-transparent held:bg-(--oct-fill-2) held:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
         // The one danger look: the ordinary button with its label and glyph in
         // the danger ink, the colour mixed into the fill only while pointed at
         // (10%) or pressed (20%), where the label takes a quarter of the strong
@@ -115,7 +121,17 @@ const buttonVariants = cva(
       // (octant.css). Bare, rail and link keep the line of what they are in:
       // a whole card can be one, and so can a word in a sentence.
       {
-        variant: ["default", "solid", "ink", "destructive", "danger", "secondary", "ghost", "chip"],
+        variant: [
+          "default",
+          "solid",
+          "ink",
+          "ask",
+          "destructive",
+          "danger",
+          "secondary",
+          "ghost",
+          "chip",
+        ],
         class: "octant-control-line",
       },
       // A chip is one line, 28px at the default size, borderless on a resting

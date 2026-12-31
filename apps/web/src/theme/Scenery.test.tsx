@@ -2,14 +2,21 @@ import type { WorkspaceLayoutNode, WorkspaceTab } from "@octant/contracts/shell"
 import { act, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { drawLandscape } from "./landscapePrint";
+import { drawLandscape, runLandscape } from "./landscapePrint";
 import { AskScenery, HomeScenery, SceneryContext, StageScenery, type Scenery } from "./Scenery";
+import { SomethingWaitsContext } from "./somethingWaits";
 
-vi.mock("./landscapePrint", () => ({ drawLandscape: vi.fn(() => true) }));
+const stopped = vi.hoisted(() => vi.fn());
+vi.mock("./landscapePrint", async (original) => ({
+  ...(await original<typeof import("./landscapePrint")>()),
+  drawLandscape: vi.fn(() => true),
+  runLandscape: vi.fn(() => stopped),
+}));
 
 const FJORD: Scenery = {
   landscape: { kind: "fjord", strength: 0.6, grey: false },
   effect: { kind: "dither", cell: 3, levels: 8 },
+  moves: false,
 };
 
 /** The size every box in the page is laid out at. */
@@ -42,6 +49,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.mocked(drawLandscape).mockClear();
+  vi.mocked(runLandscape).mockClear();
+  stopped.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -77,7 +86,7 @@ describe("StageScenery", () => {
     expect(drawnScenery()).toBeNull();
   });
 
-  it("stands along a thread's foot, and tall under the words of a start screen", async () => {
+  it("stands along a thread's foot, and fills a start screen from edge to edge", async () => {
     const { rerender } = render(stage(pane("thread")));
     expect(drawnScenery()).toHaveClass("scenery--foot");
     await waitFor(() => expect(drawLandscape).toHaveBeenCalled());
@@ -94,8 +103,59 @@ describe("StageScenery", () => {
     rerender(stage(split("horizontal", 0.5, pane("welcome"), pane("draft-thread"))));
     expect(drawnScenery()).toHaveClass("scenery--start");
     await waitFor(() =>
-      expect(vi.mocked(drawLandscape).mock.lastCall?.[1]).toMatchObject({ pose: "risen" }),
+      expect(vi.mocked(drawLandscape).mock.lastCall?.[1]).toMatchObject({
+        pose: "whole",
+        height: 180,
+        composed: 99,
+        sky: 81,
+      }),
     );
+  });
+
+  it("is quiet where a start screen's words stand", async () => {
+    box = { width: 1200, height: 900 };
+    const place = { offsetLeft: 260, offsetWidth: 680, offsetTop: 150, offsetHeight: 290 };
+    for (const [name, value] of Object.entries(place))
+      vi.spyOn(HTMLElement.prototype, name as "offsetTop", "get").mockReturnValue(value);
+    render(stage(pane("welcome")));
+    await waitFor(() => expect(drawLandscape).toHaveBeenCalled());
+    // From the light, in the middle of a picture that may be wider than the stage.
+    expect(vi.mocked(drawLandscape).mock.lastCall?.[1]).toMatchObject({
+      width: 1200,
+      height: 900,
+      quiet: { x: 600, y: 300, across: 360, down: 140 },
+    });
+  });
+
+  it("lights a start screen's lamp while something waits, and never a resting thread's", async () => {
+    const seen = async (layout: WorkspaceLayoutNode) => {
+      const { unmount } = render(
+        <SomethingWaitsContext value={true}>{stage(layout)}</SomethingWaitsContext>,
+      );
+      vi.mocked(drawLandscape).mockClear();
+      await waitFor(() => expect(drawLandscape).toHaveBeenCalled());
+      unmount();
+      return vi.mocked(drawLandscape).mock.lastCall?.[1].waits;
+    };
+    expect(await seen(pane("welcome"))).toBe(true);
+    expect(await seen(pane("thread"))).toBeUndefined();
+  });
+
+  it("moves on a start screen alone, and stops when that is left or covered", async () => {
+    const moving = { ...FJORD, moves: true };
+    const { rerender } = render(stage(pane("welcome"), moving));
+    await waitFor(() => expect(runLandscape).toHaveBeenCalledOnce());
+    expect(stopped).not.toHaveBeenCalled();
+    // A page over it takes its box away.
+    resize({ width: 0, height: 0 });
+    expect(stopped).toHaveBeenCalledOnce();
+    resize({ width: 900, height: 150 });
+    await waitFor(() => expect(runLandscape).toHaveBeenCalledTimes(2));
+
+    rerender(stage(pane("thread"), moving));
+    expect(stopped).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(drawLandscape).toHaveBeenCalled());
+    expect(runLandscape).toHaveBeenCalledTimes(2);
   });
 
   it("shares one light between threads side by side, over the first of them", () => {

@@ -16,6 +16,7 @@ import { ShellResizeHandle } from "./ShellResizeHandle";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { SceneryContext, type Scenery } from "../theme/Scenery";
+import { SomethingWaitsContext } from "../theme/somethingWaits";
 
 export interface ShellFrameProps {
   readonly children?: ReactNode;
@@ -77,6 +78,8 @@ export interface ShellFrameProps {
   readonly welcomeGround?: ReactNode;
   /** The landscape the stage and its pages stand on, in place of such a ground. */
   readonly scenery?: Scenery;
+  /** Something waits for the person: a lamp in the picture is lit. */
+  readonly somethingWaits?: boolean;
   readonly typography?: ThemeTypography;
   readonly theme?: ThemeSettings;
   readonly availableFonts?: ReadonlyArray<string>;
@@ -411,7 +414,9 @@ export function ShellFrame(props: ShellFrameProps) {
               className="shell-frame__window-row-drag window-drag-region"
               data-window-row-drag
             />
-            {props.backdrop?.layer}
+            <SomethingWaitsContext value={props.somethingWaits === true}>
+              {props.backdrop?.layer}
+            </SomethingWaitsContext>
             {props.welcomeGround}
             {/* Placed by the window, not by the grid, so this order is the focus
                 order: the window's controls, the rail, the list, the stage. */}
@@ -458,7 +463,9 @@ export function ShellFrame(props: ShellFrameProps) {
               inert={props.sidebarDrawerOpen === true || undefined}
               ref={workspaceLayerRef}
             >
-              <SceneryContext value={props.scenery}>{props.workspace}</SceneryContext>
+              <SomethingWaitsContext value={props.somethingWaits === true}>
+                <SceneryContext value={props.scenery}>{props.workspace}</SceneryContext>
+              </SomethingWaitsContext>
             </div>
             {/*
               Where the Environment card floats when no thread pane in focus

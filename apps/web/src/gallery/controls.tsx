@@ -37,6 +37,7 @@ import { HOVER_PRESSED_NOTE, Section, Specimen, StateRow } from "./Specimen";
 const BUTTON_VARIANTS = [
   "default",
   "solid",
+  "ask",
   "destructive",
   "secondary",
   "ghost",

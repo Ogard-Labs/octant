@@ -64,7 +64,7 @@ export function AskAnswer(
       }
       size="default"
       type={rest.type ?? "button"}
-      variant={tone === "proceed" ? "solid" : tone === "quiet" ? "secondary" : "ghost"}
+      variant={tone === "proceed" ? "ask" : tone === "quiet" ? "secondary" : "ghost"}
     />
   );
 }

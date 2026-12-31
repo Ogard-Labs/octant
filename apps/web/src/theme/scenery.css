@@ -72,8 +72,8 @@
   overflow: visible clip;
 }
 
-/* A start screen's words stand higher where a landscape stands under them, and
-   the picture begins a step under their last line. Both read the one distance,
+/* A start screen's words stand high in its picture, over the land. The picture
+   fills the stage and keeps quiet where they stand. Both read the one distance,
    so neither moves when the box grows with what is typed: it grows out over the
    picture. */
 .workspace[data-octant-scenery] {
@@ -85,33 +85,52 @@
   --oct-welcome-top: var(--oct-start-top);
 }
 
-.scenery--start {
-  top: calc(var(--oct-start-top) + 268px);
-}
-
-/* The way to the tour is the one thing that stands on the picture itself, so it
-   takes the glass of what stands at a thread's foot. */
-.workspace[data-octant-scenery] .new-thread-foot > .thread-pill {
-  width: fit-content;
-  height: 30px;
-  padding: 0;
-  border-radius: var(--oct-radius-md);
-}
-
-.workspace[data-octant-scenery] .new-thread-foot > .thread-pill > button {
-  height: 100%;
-  padding-inline: var(--oct-space-3);
-  border-radius: inherit;
-}
-
-/* A quiet Home's picture begins under its last words, and in the page's lower
-   half. The sentence an empty one says stands higher to leave it room. */
+.scenery--start,
 .scenery--home {
-  top: max(48%, calc(var(--oct-home-end, 0px) + var(--oct-space-12)));
+  /* Up to the window's top edge, where the stage starts a step under it. */
+  inset: calc(-1 * var(--octant-stage-top, 0px)) 0 0;
+}
+
+/* What holds the picture lets it out over that step. */
+.primary-workspace-layer:has(> .workspace > .scenery--start),
+.workspace:has(> .scenery--start),
+.primary-workspace-layer:has(> .inbox-layer > .scenery--home:not([hidden])),
+.inbox-layer:has(> .scenery--home:not([hidden])) {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--octant-stage-top, 0px);
+}
+
+/* Where the words are, for the picture to be composed around. */
+.scenery__words {
+  position: absolute;
+  visibility: hidden;
+}
+
+.scenery--start > .scenery__words {
+  top: calc(var(--octant-stage-top, 0px) + var(--oct-start-top) - var(--oct-space-4));
+  left: calc(var(--oct-words-at) - (var(--oct-words-span) + var(--oct-thread-measure, 680px)) / 2);
+  width: calc(var(--oct-words-span) + var(--oct-thread-measure, 680px));
+  height: 288px;
+}
+
+/* A quiet Home's words end where the page says (homeGround.ts). The sentence an
+   empty one says stands higher, clear of the land. */
+.scenery--home > .scenery__words {
+  inset-inline: 0;
+  top: 0;
+  height: var(--oct-home-end, 0px);
 }
 
 .scenery--home:not([hidden]) + .home-page .surface-page-empty {
   top: calc(30% - 88px);
+}
+
+/* The quietest ink is the page's own, and is read on a picture here. */
+.scenery--home:not([hidden]) + .home-page {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
 }
 
 /* From over the card down to the pane's foot. The sun stands clear of the card

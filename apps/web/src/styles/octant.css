@@ -3147,20 +3147,6 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
 .ask-card__answer[data-ask-answer="proceed"] {
   min-width: 72px;
 }
-/* It wears the ember of what waits, the one colour there: a wash of it with its
-   own edge and ink, so it is the answer the eye lands on without being the
-   brightest thing in the window. */
-.ask-card__answer[data-ask-answer="proceed"]:not(:disabled) {
-  background: color-mix(in srgb, var(--oct-held-mark) 20%, transparent);
-  color: var(--octant-warning-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oct-held-mark) 36%, transparent);
-}
-.ask-card__answer[data-ask-answer="proceed"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--oct-held-mark) 28%, transparent);
-}
-.ask-card__answer[data-ask-answer="proceed"]:active:not(:disabled) {
-  background: color-mix(in srgb, var(--oct-held-mark) 34%, transparent);
-}
 
 @media (max-width: 680px) {
   .turn-user .bubble {
@@ -4983,10 +4969,6 @@ octant-composer-input.composer-input[disabled] {
   ):active:not(:disabled) {
   background: var(--oct-fill-1);
 }
-.composer-field__actions button[data-variant="ink"] {
-  background: var(--oct-fill-1);
-  color: var(--oct-fg-strong);
-}
 .composer-field__actions button:is([data-variant="default"], [data-variant="ink"]) {
   transition:
     transform var(--oct-motion-fast) var(--oct-ease-standard),
@@ -5482,9 +5464,9 @@ html[data-octant-reduced-motion="true"]
 .composer-pills:has(.work-pill),
 .thread-pill:not(.work-pill),
 .ask-card:not(.canvas-choice *),
-.foot-list[data-slot="popover-content"],
 .follow-up-card,
-.shell-frame:has(> .app-backdrop) :is(.code-home__project-setup, .new-thread-foot__open) {
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
+  :is(.code-home__project-setup, .new-thread-foot__pill) {
   --oct-meta: var(--octant-text-secondary);
   background-color: var(--oct-composer-tint);
 }
@@ -5508,21 +5490,21 @@ html[data-octant-reduced-motion="true"]
    topmost row turns a corner: what has a row over it is told so here. */
 .composer.thread-composer,
 .ask-stack {
-  --oct-drawer-corner: var(--oct-radius-xl);
+  --oct-radius-drawer: var(--oct-radius-xl);
 }
 .ask-stack[data-asks] + .composer.thread-composer,
 .thread-composer > .follow-up-cards ~ *,
 .thread-composer > .thread-harness-steering:not(:empty) ~ *,
 .thread-composer .follow-up-card + .follow-up-card,
 .thread-composer .composer-pills:has(.work-pill) ~ .composer-notices {
-  --oct-drawer-corner: 0px;
+  --oct-radius-drawer: 0px;
 }
 .thread-composer .composer-pills:has(.work-pill),
 .thread-composer .thread-pill:not(.work-pill),
 .thread-composer .follow-up-card,
 .ask-stack .ask-card:not(.canvas-choice *),
 .ask-stack > .ask-fold {
-  border-radius: var(--oct-drawer-corner) var(--oct-drawer-corner) 0 0;
+  border-radius: var(--oct-radius-drawer) var(--oct-radius-drawer) 0 0;
 }
 /* A start screen's tray, and its message as the tray's last bar. */
 .composer-row[data-start],
@@ -5533,23 +5515,36 @@ html[data-octant-reduced-motion="true"]
   border-radius: 0;
 }
 /* A list one of its rows opens is more of the same drawer: as wide, in the same
-   glass, and joined to the row that opened it, on which it casts nothing. */
+   glass, and joined to the row that opened it, on which it casts nothing. The
+   glass reaches it through the floats' own two values. */
 .foot-list[data-slot="popover-content"] {
+  --octant-float-glass: color-mix(
+    in srgb,
+    var(--oct-composer-tint) var(--octant-foot-glass, 100%),
+    transparent
+  );
+  --octant-float-blur: var(--octant-foot-blur, none);
   width: var(--anchor-width);
   max-width: var(--available-width);
   padding: 0;
-  border-radius: var(--oct-radius-xl) var(--oct-radius-xl) 0 0;
+  border-top-left-radius: var(--oct-radius-xl);
+  border-top-right-radius: var(--oct-radius-xl);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
   box-shadow: var(--octant-shadow-card-float);
   clip-path: inset(-48px -48px 0);
   outline-color: var(--oct-hairline-strong);
 }
 .foot-list[data-slot="popover-content"][data-side="bottom"] {
-  border-radius: 0 0 var(--oct-radius-xl) var(--oct-radius-xl);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-left-radius: var(--oct-radius-xl);
+  border-bottom-right-radius: var(--oct-radius-xl);
   clip-path: inset(0 -48px -48px);
 }
 .composer-pills:has(.work-pill__open[data-popup-open]),
 .composer-notices > .thread-pill:has(> .composer-notice__more[data-popup-open]) {
-  --oct-drawer-corner: 0px;
+  --oct-radius-drawer: 0px;
 }
 .thread-composer__surface:where(:has(.composer-input:focus)) {
   outline-color: color-mix(in srgb, var(--octant-text-strong) 22%, transparent);
@@ -5563,9 +5558,9 @@ html[data-octant-reduced-motion="true"]
         .composer-pills:has(.work-pill),
         .thread-pill:not(.work-pill),
         .ask-card:not(.canvas-choice *),
-        .foot-list[data-slot="popover-content"],
         :is(.thread-composer, .remote-workspace__proposals) .follow-up-card,
-        .shell-frame:has(> .app-backdrop) :is(.code-home__project-setup, .new-thread-foot__open)
+        :is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
+          :is(.code-home__project-setup, .new-thread-foot__pill)
       ) {
       background-color: color-mix(
         in srgb,
@@ -5842,7 +5837,7 @@ html[data-octant-reduced-motion="true"] .thread-pill {
   color: var(--composer-notice-tone);
 }
 .composer-notice:has(> button:last-child) {
-  padding-inline-end: 5px;
+  padding-inline-end: var(--oct-space-1);
 }
 .composer-notice > .thread-pill__words {
   margin-inline-end: auto;

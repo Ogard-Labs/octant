@@ -1644,7 +1644,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    the tour. No glow carries a quiet ink over a bright picture: it read at 1.8:1
    over an aurora and at 3:1 over wood. Over a ground each stands on the box's
    own glass (octant.css). */
-.shell-frame:has(> .app-backdrop) :is(.code-home__project-setup, .new-thread-foot__open) {
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
+  :is(.code-home__project-setup, .new-thread-foot__pill) {
   --octant-text-muted: var(--octant-text-secondary);
   box-sizing: border-box;
   flex: 0 1 auto;
@@ -1654,32 +1655,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--octant-text-secondary);
 }
 
-.shell-frame:has(> .app-backdrop) .new-thread-foot__open {
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery]) .new-thread-foot__open {
   height: 30px;
   padding-inline: var(--oct-space-3);
-}
-
-/* Behind start screens a landscape begins under this line, and a box that grows
-   with what is typed takes the line out over it. There it lies on a soft strip
-   of the page. */
-.workspace[data-octant-scenery] .code-home__project-setup {
-  position: relative;
-  isolation: isolate;
-}
-
-.workspace[data-octant-scenery] .code-home__project-setup::before {
-  position: absolute;
-  z-index: -1;
-  inset: var(--oct-space-1) calc(-1 * var(--oct-space-2)) 0;
-  border-radius: var(--oct-radius-lg);
-  background: color-mix(
-    in srgb,
-    var(--octant-veil-surface, var(--octant-stage-page)) 84%,
-    transparent
-  );
-  filter: blur(var(--oct-space-2));
-  content: "";
-  pointer-events: none;
 }
 
 /* A conversation needs one quiet reading surface: separate reply cards over

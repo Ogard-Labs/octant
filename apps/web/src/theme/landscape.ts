@@ -1,628 +1,116 @@
 import type { AppBackgroundLandscape } from "@octant/contracts/theme";
-import { hashUnit, noise1 } from "./appBackdropScenes";
+import { noise1 } from "./appBackdropScenes";
+import { COAST, lighthouse } from "./landscapeCoast";
+import {
+  clamp01,
+  everywhere,
+  isEmpty,
+  overlap,
+  smoothstep,
+  type Cells,
+  type Field,
+  type Grid,
+  type Scene,
+} from "./landscapeField";
+import { inksOf } from "./landscapeInk";
+import { AURORA, aurora, DUNES, dunes, FJORD, mountains, RIDGES } from "./landscapeLand";
+import { UNDERSEA, undersea } from "./landscapeUndersea";
 
 /**
- * The landscapes behind the message box: Ridges, Dunes, Aurora and Fjord. Each
- * is worked out in code from a fixed seed, so it is the same picture every
- * time and none ships an image. A landscape answers one question for each cell
- * of a grid: how much light falls there, in [0, 1]. The print below turns light
- * into the landscape's own colours, in dots. Nothing here reads a clock, so a
- * landscape is one still picture.
+ * The landscapes behind the message box: Ridges, Dunes, Aurora, Fjord,
+ * Lighthouse and Undersea. Each is worked out in code from a fixed seed, so it
+ * is the same picture every time and none ships an image. A landscape answers
+ * one question for each cell of a grid: how much light falls there, in [0, 1].
+ * The print below turns light into the landscape's own colours, in dots.
  *
  * How a landscape is composed:
  * - `low`: a band along the stage's foot, with the light still under the horizon.
  * - `risen`: a tall picture with the light up, where something waits for the
- *   person and where a thread starts.
+ *   person.
  * - `whole`: the picture fills its frame from edge to edge, with as much more
  *   sky over it as the print asks for.
+ *
+ * Nothing here reads a clock. A picture is drawn at a beat, and one that is
+ * only ever drawn at beat 0 is still.
  */
 export type LandscapePose = "low" | "risen" | "whole";
 
-interface Grid {
+/** Where words stand on a picture, in CSS pixels from its left and top edge. */
+export interface QuietPlace {
+  readonly x: number;
+  readonly y: number;
+  /** Half its width and half its height. */
+  readonly across: number;
+  readonly down: number;
+}
+
+export interface LandscapePrint {
+  readonly kind: AppBackgroundLandscape;
+  readonly pose: LandscapePose;
+  readonly dark: boolean;
+  /** In greys, for a window that shows no colour. */
+  readonly grey: boolean;
+  /**
+   * The picture's size in CSS pixels, and the height it is composed for. A
+   * print taller than its composition goes on at the foot; a wider one goes on
+   * at both sides, with the light in its middle.
+   */
+  readonly width: number;
+  readonly height: number;
+  readonly composed: number;
+  /** How much of the height is more sky over the composition, in CSS pixels. */
+  readonly sky?: number;
+  /** How much of the picture shows to the right of its middle, in CSS pixels: half of it, if not said. */
+  readonly aside?: number;
+  /** Something waits for the person, so a lamp in the picture is lit. The light up says so too. */
+  readonly waits?: boolean;
+  /** Where the picture keeps quiet, so what is written there is read. */
+  readonly quiet?: QuietPlace;
+  /** The size of one dot in CSS pixels, and how many shades there are. */
+  readonly cell: number;
+  readonly levels: number;
+}
+
+/** A printed landscape: one colour for each cell, row by row. */
+export interface PrintedLandscape {
   readonly columns: number;
   readonly rows: number;
-  /** Cells to one unit of the composition: every length below is a share of it. */
-  readonly unit: number;
-  /** The column the light stands over. */
-  readonly middle: number;
-  /** The least light the open sky holds: nothing at dusk, and more by day. */
-  readonly air: number;
+  readonly rgba: Uint8ClampedArray<ArrayBuffer>;
 }
 
-/** Writes one row of light, a value in [0, 1] for each column. */
-type RowLight = (row: number, out: Float32Array) => void;
-
-function clamp01(value: number): number {
-  return value < 0 ? 0 : value > 1 ? 1 : value;
+/** A printed landscape that can be drawn at another beat. */
+export interface LivingLandscape extends PrintedLandscape {
+  /** Draws what has moved since the last beat into `rgba`, and says which cells those are. */
+  readonly step: (beat: number) => ReadonlyArray<Cells>;
 }
 
-function smoothstep(low: number, high: number, value: number): number {
-  const x = clamp01((value - low) / (high - low));
-  return x * x * (3 - 2 * x);
-}
-
-/** Folded noise in [0, 1]: sharp tops and broad feet, as a mountain has. */
-function peaks(seed: number, x: number): number {
-  let sum = 0;
-  let share = 0.55;
-  let frequency = 1;
-  let whole = 0;
-  for (let octave = 0; octave < 5; octave += 1) {
-    const fold = 1 - Math.abs(2 * noise1(seed + octave * 19, x * frequency) - 1);
-    sum += share * fold * fold;
-    whole += share;
-    share *= 0.47;
-    frequency *= 2.13;
+function sceneOf(print: LandscapePrint, grid: Grid): Scene {
+  const at = print.pose === "low" ? "low" : "risen";
+  switch (print.kind) {
+    case "lighthouse":
+      return lighthouse(grid, COAST[print.pose]);
+    case "undersea":
+      return undersea(grid, UNDERSEA[print.pose]);
+    case "dunes":
+      return dunes(grid, DUNES[at]);
+    case "aurora":
+      return aurora(grid, AURORA[at]);
+    case "fjord":
+      return mountains(grid, FJORD[at]);
+    case "ridges":
+      return mountains(grid, RIDGES[at]);
   }
-  return sum / whole;
-}
-
-/** The place of each column, in units, with `anchor` at the column the light stands over. */
-function places(grid: Grid, anchor: number): Float32Array {
-  const out = new Float32Array(grid.columns);
-  for (let column = 0; column < grid.columns; column += 1) {
-    out[column] = anchor + (column - grid.middle) / grid.unit;
-  }
-  return out;
-}
-
-/** A value for each column, from its place. */
-function perColumn(at: Float32Array, read: (x: number) => number): Float32Array {
-  const out = new Float32Array(at.length);
-  for (let column = 0; column < at.length; column += 1) out[column] = read(at[column] ?? 0);
-  return out;
-}
-
-/**
- * Soft noise that is read one row at a time. Its lattice lies along the rows,
- * so a lattice row is worked out once and shared by every row that falls in it.
- */
-function rowNoise(seed: number, xs: Float32Array): (y: number) => Float32Array {
-  const lattice = new Map<number, Float32Array>();
-  const row = new Float32Array(xs.length);
-  const along = (at: number) => {
-    const known = lattice.get(at);
-    if (known !== undefined) return known;
-    const made = perColumn(xs, (x) => noise1(seed + at * 131, x));
-    lattice.set(at, made);
-    lattice.delete(at - 3);
-    return made;
-  };
-  return (y) => {
-    const at = Math.floor(y);
-    const t = y - at;
-    const eased = t * t * (3 - 2 * t);
-    const above = along(at);
-    const below = along(at + 1);
-    for (let column = 0; column < row.length; column += 1) {
-      const from = above[column] ?? 0;
-      row[column] = from + ((below[column] ?? 0) - from) * eased;
-    }
-    return row;
-  };
-}
-
-/** The same noise with its lattice down the columns: a ripple that runs down a row. */
-function rippleNoise(seed: number, xs: Float32Array): (y: number) => Float32Array {
-  const row = new Float32Array(xs.length);
-  const first = Math.floor(xs[0] ?? 0);
-  const last = Math.floor(xs[xs.length - 1] ?? 0) + 1;
-  const knots = new Float32Array(last - first + 1);
-  return (y) => {
-    for (let knot = 0; knot < knots.length; knot += 1) {
-      knots[knot] = noise1(seed + (first + knot) * 131, y);
-    }
-    for (let column = 0; column < row.length; column += 1) {
-      const x = xs[column] ?? 0;
-      const at = Math.floor(x);
-      const t = x - at;
-      const eased = t * t * (3 - 2 * t);
-      const from = knots[at - first] ?? 0;
-      row[column] = from + ((knots[at - first + 1] ?? 0) - from) * eased;
-    }
-    return row;
-  };
-}
-
-interface Ridge {
-  /** How high it stands over the horizon, how often it rises, and how light its slope is. */
-  readonly height: number;
-  readonly pace: number;
-  readonly tone: number;
-}
-
-interface Mountains {
-  readonly seed: number;
-  /** Which part of the endless range stands under the light. */
-  readonly anchor: number;
-  readonly horizon: number;
-  /** How far the sun stands over the horizon, its size, and how far its glow and the sky's reach. */
-  readonly sunUp: number;
-  readonly sunRadius: number;
-  readonly halo: number;
-  readonly band: number;
-  readonly gain: number;
-  readonly ridges: ReadonlyArray<Ridge>;
-}
-
-/** Three ranges against a low sun, standing over water that gives them back. */
-function mountains(grid: Grid, scene: Mountains): RowLight {
-  const { air, columns, unit, middle } = grid;
-  const { horizon, seed } = scene;
-  const x = places(grid, scene.anchor);
-  const sunY = horizon - scene.sunUp;
-  const away = perColumn(x, (at) => at - scene.anchor);
-  const lines = scene.ridges.map((ridge, index) => {
-    const line = (at: number) =>
-      horizon +
-      0.012 * index -
-      ridge.height *
-        peaks(seed + index * 41, (at + 4) * ridge.pace) ** 1.25 *
-        (0.45 + 0.75 * noise1(seed + 9 + index, at * 1.1 + 2));
-    const top = perColumn(x, line);
-    // The side a slope turns to the sun is lit.
-    const slope = perColumn(x, (at) => {
-      const toward = at < scene.anchor ? -26 : 26;
-      return clamp01(0.5 + (line(at + 0.0063) - line(at - 0.0063)) * toward);
-    });
-    return { top, slope, tone: ridge.tone, fall: 3 + index * 5 };
-  });
-  const near = perColumn(away, (dx) => Math.exp(-Math.abs(dx) * 1.25));
-  const warmth = perColumn(away, (dx) => 0.45 + 0.55 * Math.exp(-Math.abs(dx) * 0.8));
-  const clouds = rowNoise(
-    seed + 77,
-    perColumn(x, (at) => at * 2.6),
-  );
-  const cloudRow = new Float32Array(columns);
-  let cloudsAt = Number.NaN;
-  let glow = 0;
-
-  /** Readies the sky at height `v`; every column of a row reads the same height. */
-  const skyAt = (v: number) => {
-    if (v === cloudsAt) return;
-    cloudsAt = v;
-    cloudRow.set(clouds(v * 15));
-    glow = Math.exp(-((Math.max(0, horizon - v) / scene.band) ** 1.3)) * 0.34;
-  };
-  const sky = (column: number, v: number): number => {
-    const distance = Math.hypot(away[column] ?? 0, v - sunY);
-    const halo = Math.exp(-distance / scene.halo) * 0.92;
-    const core = smoothstep(scene.sunRadius * 1.06, scene.sunRadius * 0.92, distance);
-    const band = glow * (warmth[column] ?? 0);
-    const cloud = ((cloudRow[column] ?? 0) - 0.46) * 0.5 * smoothstep(0.05, 0.5, halo + band);
-    return clamp01(Math.max(air, core, halo + band + cloud));
-  };
-  /** The light on the nearest range at this height, or nothing where the sky shows. */
-  const land = (column: number, v: number): number | undefined => {
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-      const line = lines[index];
-      const under = v - (line?.top[column] ?? Infinity);
-      if (line === undefined || under <= 0) continue;
-      const lit = near[column] ?? 0;
-      const slope = line.slope[column] ?? 0;
-      const rim = Math.exp(-under * 95) * (0.18 + 0.72 * lit) * (0.5 + 0.7 * slope);
-      const side =
-        line.tone * Math.exp(-under * line.fall) * (0.4 + 0.9 * lit) * (0.55 + 0.9 * slope);
-      return clamp01(side + rim * 0.8);
-    }
-    return undefined;
-  };
-  const ripple = rippleNoise(
-    seed + 301,
-    perColumn(x, (at) => at * 3),
-  );
-  const streaks = rowNoise(
-    seed + 401,
-    perColumn(x, (at) => at * 7),
-  );
-
-  return (row, out) => {
-    const v = (row + 0.5) / unit;
-    if (v <= horizon) {
-      skyAt(v);
-      for (let column = 0; column < columns; column += 1) {
-        out[column] = (land(column, v) ?? sky(column, v)) * scene.gain;
-      }
-      return;
-    }
-    const depth = v - horizon;
-    const mirrored = horizon - depth * 0.95;
-    const wave = ripple(v * 64);
-    const streak = streaks(v * 88);
-    const reach = 0.12 * (0.2 + depth * 3) * unit;
-    const fade = Math.max(0, 0.95 - depth * 0.9);
-    skyAt(mirrored);
-    for (let column = 0; column < columns; column += 1) {
-      const shifted = Math.round(column + ((wave[column] ?? 0) - 0.5) * reach);
-      const from = shifted < 0 ? 0 : shifted >= columns ? columns - 1 : shifted;
-      const light = land(from, mirrored) ?? sky(from, mirrored);
-      out[column] = clamp01(light * (0.5 + 0.75 * (streak[column] ?? 0)) * fade) * scene.gain;
-    }
-  };
-}
-
-interface Sands {
-  readonly seed: number;
-  readonly anchor: number;
-  readonly sunY: number;
-  readonly sunRadius: number;
-  readonly halo: number;
-  readonly gain: number;
-  /** Where the farthest dune stands, and how far each nearer one stands under it. */
-  readonly first: number;
-  readonly step: number;
-  /** How high a dune rises from its foot. */
-  readonly rise: number;
-}
-
-/** Dunes one behind the other, each lit along its crest and on the side that faces the sun. */
-function dunes(grid: Grid, scene: Sands): RowLight {
-  const { air, columns, rows, unit } = grid;
-  const x = places(grid, scene.anchor);
-  const count = Math.max(4, Math.ceil((rows / unit - scene.first) / scene.step) + 1);
-  const crests = Array.from({ length: count }, (_, index) => {
-    const pace = 0.84 + Math.min(index, 5) * 0.35;
-    const line = (at: number) =>
-      scene.first +
-      index * scene.step -
-      scene.rise * noise1(scene.seed + index * 13, (at + 1.6) * pace) ** 1.3;
-    const top = perColumn(x, line);
-    const side = perColumn(x, (at) => {
-      const slope = (line(at + 0.019) - line(at)) * 60;
-      return Math.max(0.06, 0.34 - index * 0.05) * Math.max(0, 1 + slope * 0.9);
-    });
-    return { top, side };
-  });
-  return (row, out) => {
-    const v = (row + 0.5) / unit;
-    for (let column = 0; column < columns; column += 1) {
-      let light: number | undefined;
-      for (let index = crests.length - 1; index >= 0; index -= 1) {
-        const crest = crests[index];
-        const under = v - (crest?.top[column] ?? Infinity);
-        if (crest === undefined || under <= 0) continue;
-        light = (crest.side[column] ?? 0) * Math.exp(-under * 5) + 0.25 * Math.exp(-under * 70);
-        break;
-      }
-      if (light === undefined) {
-        const distance = Math.hypot((x[column] ?? 0) - scene.anchor, v - scene.sunY);
-        light =
-          0.62 * Math.exp(-distance / scene.halo) +
-          smoothstep(scene.sunRadius * 1.2, scene.sunRadius, distance) +
-          Math.max(0.08, air);
-      }
-      out[column] = clamp01(light) * scene.gain;
-    }
-  };
-}
-
-interface Curtain {
-  /** Where its foot hangs, how far that foot wanders, and how often. */
-  readonly foot: number;
-  readonly sway: number;
-  readonly pace: number;
-  /** How high its rays reach, and how bright they are. */
-  readonly height: number;
-  readonly light: number;
-}
-
-interface Northern {
-  readonly seed: number;
-  readonly anchor: number;
-  readonly horizon: number;
-  readonly gain: number;
-  readonly far: number;
-  readonly near: number;
-  readonly curtains: ReadonlyArray<Curtain>;
-  /** How many of the sky's cells hold a star. */
-  readonly stars: number;
-}
-
-/** Northern lights hanging over two dark ranges and the water in front of them. */
-function aurora(grid: Grid, scene: Northern): RowLight {
-  const { air, columns, unit } = grid;
-  const { horizon, seed } = scene;
-  const x = places(grid, scene.anchor);
-  const far = perColumn(x, (at) => horizon - scene.far * peaks(seed + 5, (at + 3) * 0.7) ** 1.3);
-  const near = perColumn(
-    x,
-    (at) => horizon + 0.01 - scene.near * peaks(seed + 15, (at + 7) * 1.7) ** 1.4,
-  );
-  const curtains = scene.curtains.map((curtain, index) => {
-    const drift = (at: number) => {
-      const wide = noise1(seed + 60 + index * 7, at * curtain.pace) * 0.5;
-      const middle = noise1(seed + 77 + index * 7, at * curtain.pace * 2.07) * 0.25;
-      const fine = noise1(seed + 94 + index * 7, at * curtain.pace * 4.28) * 0.125;
-      return (wide + middle + fine) / 0.875 - 0.5;
-    };
-    return {
-      ...curtain,
-      hem: perColumn(x, (at) => curtain.foot + curtain.sway * drift(at) * 2.2),
-      // It hangs in folds: here it is there, and there it is not.
-      there: perColumn(x, (at) =>
-        smoothstep(0.28, 0.72, noise1(seed + 120 + index, at * 0.85 + index)),
-      ),
-    };
-  });
-  const sky = (column: number, v: number): number => {
-    let light = air;
-    for (let index = 0; index < curtains.length; index += 1) {
-      const curtain = curtains[index];
-      if (curtain === undefined) continue;
-      const there = curtain.there[column] ?? 0;
-      const up = (curtain.hem[column] ?? 0) - v;
-      if (there === 0 || up < -0.035) continue;
-      const at = x[column] ?? 0;
-      const ray =
-        (noise1(seed + 90 + index, at * 34 + up * 5) * 0.55 +
-          noise1(seed + 95 + index, at * 11 + up * 2) * 0.45) **
-        1.5;
-      const reach =
-        up < 0
-          ? smoothstep(-0.035, 0, up) * 0.9
-          : Math.exp(-up / (curtain.height * (0.35 + 1.1 * ray)));
-      light += curtain.light * there * reach * (0.35 + 0.95 * ray);
-    }
-    return clamp01(light);
-  };
-  const ripple = rippleNoise(
-    seed + 301,
-    perColumn(x, (at) => at * 3),
-  );
-  const streaks = rowNoise(
-    seed + 401,
-    perColumn(x, (at) => at * 7),
-  );
-  return (row, out) => {
-    const v = (row + 0.5) / unit;
-    if (v > horizon) {
-      const depth = v - horizon;
-      const wave = ripple(v * 58);
-      const streak = streaks(v * 84);
-      const reach = 0.08 * (0.2 + depth * 3) * unit;
-      for (let column = 0; column < columns; column += 1) {
-        const shifted = Math.round(column + ((wave[column] ?? 0) - 0.5) * reach);
-        const from = shifted < 0 ? 0 : shifted >= columns ? columns - 1 : shifted;
-        const light = sky(from, horizon - depth * 1.5) * Math.max(0, 0.62 - depth);
-        out[column] = clamp01(light * (0.45 + 0.75 * (streak[column] ?? 0))) * scene.gain;
-      }
-      return;
-    }
-    for (let column = 0; column < columns; column += 1) {
-      const nearTop = near[column] ?? 0;
-      const farTop = far[column] ?? 0;
-      let light: number;
-      if (v > nearTop) light = 0.02 + 0.16 * Math.exp(-(v - nearTop) * 110);
-      else if (v > farTop) {
-        light = 0.07 * Math.exp(-(v - farTop) * 7) + 0.3 * Math.exp(-(v - farTop) * 100);
-      } else {
-        const star = hashUnit(seed + 700, column * 977 + row);
-        light = Math.max(
-          sky(column, v),
-          star > 1 - scene.stars ? 0.7 : star > 1 - scene.stars * 3.5 ? 0.24 : 0,
-        );
-      }
-      out[column] = clamp01(light) * scene.gain;
-    }
-  };
-}
-
-const RIDGES = {
-  low: {
-    seed: 21,
-    anchor: 3.89,
-    horizon: 0.64,
-    sunUp: 0.02,
-    sunRadius: 0.02,
-    halo: 2,
-    band: 0.42,
-    gain: 0.8,
-    ridges: [
-      { height: 0.34, pace: 0.62, tone: 0.2 },
-      { height: 0.22, pace: 1.05, tone: 0.1 },
-      { height: 0.12, pace: 1.9, tone: 0.03 },
-    ],
-  },
-  risen: {
-    seed: 21,
-    anchor: 1.264,
-    horizon: 0.37,
-    sunUp: 0.08,
-    sunRadius: 0.085,
-    halo: 0.34,
-    band: 0.3,
-    gain: 1,
-    ridges: [
-      { height: 0.42, pace: 0.62, tone: 0.2 },
-      { height: 0.3, pace: 1.05, tone: 0.1 },
-      { height: 0.17, pace: 1.9, tone: 0.035 },
-    ],
-  },
-} satisfies Record<string, Mountains>;
-
-const FJORD = {
-  low: { ...RIDGES.low, seed: 8 },
-  risen: { ...RIDGES.risen, seed: 8 },
-} satisfies Record<string, Mountains>;
-
-const DUNES = {
-  low: {
-    seed: 5,
-    anchor: 0.41,
-    sunY: 0.34,
-    sunRadius: 0.05,
-    halo: 0.9,
-    gain: 0.8,
-    first: 0.5,
-    step: 0.17,
-    rise: 0.24,
-  },
-  risen: {
-    seed: 31,
-    anchor: 0.41,
-    sunY: 0.29,
-    sunRadius: 0.07,
-    halo: 0.3,
-    gain: 1,
-    first: 0.46,
-    step: 0.13,
-    rise: 0.16,
-  },
-} satisfies Record<string, Sands>;
-
-const AURORA = {
-  low: {
-    seed: 61,
-    anchor: 0.9,
-    horizon: 0.72,
-    gain: 0.9,
-    far: 0.36,
-    near: 0.2,
-    curtains: [{ foot: 0.5, sway: 0.2, pace: 0.55, height: 0.5, light: 0.95 }],
-    stars: 0,
-  },
-  risen: {
-    seed: 61,
-    anchor: 0.9,
-    horizon: 0.5,
-    gain: 1.25,
-    far: 0.2,
-    near: 0.1,
-    curtains: [
-      { foot: 0.36, sway: 0.2, pace: 0.55, height: 0.3, light: 0.95 },
-      { foot: 0.26, sway: 0.16, pace: 0.8, height: 0.2, light: 0.55 },
-    ],
-    stars: 0.002,
-  },
-} satisfies Record<string, Northern>;
-
-function landscapeLight(kind: AppBackgroundLandscape, pose: LandscapePose, grid: Grid): RowLight {
-  const at = pose === "low" ? "low" : "risen";
-  if (kind === "dunes") return dunes(grid, DUNES[at]);
-  if (kind === "aurora") return aurora(grid, AURORA[at]);
-  return mountains(grid, kind === "fjord" ? FJORD[at] : RIDGES[at]);
-}
-
-/** By day the open sky is lighter than the land under it. */
-const DAY_AIR = 0.34;
-
-/** A landscape's colours from its darkest cell to its lightest. */
-type Ramp = ReadonlyArray<readonly [at: number, color: string]>;
-
-/** Dusk in a dark window, and day in a light one. */
-const COLORS: Readonly<
-  Record<AppBackgroundLandscape, { readonly dark: Ramp; readonly light: Ramp }>
-> = {
-  ridges: {
-    dark: [
-      [0, "#17141f"],
-      [0.14, "#2a2238"],
-      [0.36, "#6b3f4d"],
-      [0.62, "#c96f45"],
-      [0.84, "#f3a86a"],
-      [1, "#ffe9cc"],
-    ],
-    light: [
-      [0, "#8fa9b3"],
-      [0.14, "#b2c3c7"],
-      [0.36, "#dcd3c6"],
-      [0.62, "#f1c39b"],
-      [0.84, "#f8d5ae"],
-      [1, "#fffaf0"],
-    ],
-  },
-  dunes: {
-    dark: [
-      [0, "#1b1512"],
-      [0.2, "#4a3222"],
-      [0.45, "#9a6a40"],
-      [0.7, "#dba66a"],
-      [1, "#fff0d6"],
-    ],
-    light: [
-      [0, "#b98a5c"],
-      [0.2, "#d3a878"],
-      [0.45, "#e8c79c"],
-      [0.7, "#f5dfbf"],
-      [1, "#fffaf0"],
-    ],
-  },
-  aurora: {
-    dark: [
-      [0, "#0a1420"],
-      [0.12, "#0f2733"],
-      [0.4, "#1f6a62"],
-      [0.7, "#63c9a2"],
-      [1, "#e4fff0"],
-    ],
-    light: [
-      [0, "#7ea3a6"],
-      [0.12, "#a3c3c0"],
-      [0.4, "#bfe0cf"],
-      [0.7, "#dcf3df"],
-      [1, "#fbfff4"],
-    ],
-  },
-  fjord: {
-    dark: [
-      [0, "#0c161d"],
-      [0.15, "#1a2f3c"],
-      [0.4, "#3f6a80"],
-      [0.7, "#8fb9c9"],
-      [1, "#f1fbff"],
-    ],
-    light: [
-      [0, "#5f8494"],
-      [0.15, "#86a7b4"],
-      [0.4, "#b3cbd2"],
-      [0.7, "#d9e6e8"],
-      [1, "#fdffff"],
-    ],
-  },
-};
-
-function channels(color: string): readonly [number, number, number] {
-  const read = (at: number) => Number.parseInt(color.slice(at, at + 2), 16);
-  return [read(1), read(3), read(5)];
-}
-
-/** The colour a ramp gives at `at`, in [0, 1]. */
-function rampColor(ramp: Ramp, at: number): readonly [number, number, number] {
-  for (let index = 1; index < ramp.length; index += 1) {
-    const next = ramp[index];
-    const before = ramp[index - 1];
-    if (next === undefined || before === undefined || at > next[0]) continue;
-    const share = (at - before[0]) / (next[0] - before[0]);
-    const from = channels(before[1]);
-    const to = channels(next[1]);
-    return [
-      from[0] + (to[0] - from[0]) * share,
-      from[1] + (to[1] - from[1]) * share,
-      from[2] + (to[2] - from[2]) * share,
-    ];
-  }
-  return channels(ramp[ramp.length - 1]?.[1] ?? "#000000");
-}
-
-/**
- * The same shades without their colour. A warm glow can be darker than the pale
- * sky beside it, so they are put in order: more light is never a darker grey.
- */
-function greys(
-  colors: ReadonlyArray<readonly [number, number, number]>,
-): ReadonlyArray<readonly [number, number, number]> {
-  return colors
-    .map(([red, green, blue]) => 0.2126 * red + 0.7152 * green + 0.0722 * blue)
-    .sort((one, other) => one - other)
-    .map((level) => [level, level, level] as const);
 }
 
 /** The 8×8 ordered thresholds, in (0, 1). */
-const THRESHOLDS = [
-  0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28,
-  52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7,
-  39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21,
-].map((value) => (value + 0.5) / 64);
+const THRESHOLDS = Float32Array.from(
+  [
+    0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60,
+    28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47,
+    7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21,
+  ],
+  (value) => (value + 0.5) / 64,
+);
 
 function threshold(column: number, row: number): number {
   return THRESHOLDS[((row & 7) << 3) | (column & 7)] ?? 0;
@@ -634,11 +122,10 @@ function threshold(column: number, row: number): number {
  * the picture needs no colour of its own to end in.
  */
 function presence(
-  pose: LandscapePose,
+  pose: "low" | "risen",
   cell: number,
   height: number,
 ): (column: number, row: number) => number {
-  if (pose === "whole") return () => 1;
   const low = pose === "low";
   const uneven = new Map<number, number>();
   const wander = (column: number) => {
@@ -659,68 +146,204 @@ function presence(
     : (column, row) => smoothstep(0.03, 0.27, (row * cell) / height + wander(column));
 }
 
-export interface LandscapePrint {
-  readonly kind: AppBackgroundLandscape;
-  readonly pose: LandscapePose;
-  readonly dark: boolean;
-  /** In greys, for a window that shows no colour. */
-  readonly grey: boolean;
-  /**
-   * The picture's size in CSS pixels, and the height it is composed for. A
-   * print taller than its composition goes on at the foot; a wider one goes on
-   * at both sides, with the light in its middle.
-   */
-  readonly width: number;
-  readonly height: number;
-  readonly composed: number;
-  /** How much of the height is more sky over the composition, in CSS pixels. */
-  readonly sky?: number;
-  /** The size of one dot in CSS pixels, and how many shades there are. */
-  readonly cell: number;
-  readonly levels: number;
-}
+/**
+ * How light a quiet place may be by night and how dark by day, and how much of
+ * what goes past that it keeps. The open sky stays as it is, so the place has no
+ * shape of its own to see; a star, a ray and a bright cloud step back there.
+ */
+const QUIET = { night: 0.11, day: 0.64, share: 0.12, ember: 0.5 } as const;
 
-/** A printed landscape: one colour for each cell, row by row. */
-export interface PrintedLandscape {
-  readonly columns: number;
-  readonly rows: number;
-  readonly rgba: Uint8ClampedArray<ArrayBuffer>;
-}
-
-export function printLandscape(print: LandscapePrint): PrintedLandscape {
-  const { cell, composed, pose } = print;
-  const columns = Math.max(1, Math.ceil(print.width / cell));
-  const rows = Math.max(1, Math.ceil(print.height / cell));
-  const light = landscapeLight(print.kind, pose, {
-    columns,
-    rows,
-    unit: Math.max(1, composed / cell),
-    middle: columns / 2,
-    air: print.dark ? 0 : DAY_AIR,
-  });
-  const steps = Math.max(1, print.levels - 1);
-  const ramp = COLORS[print.kind][print.dark ? "dark" : "light"];
-  const colors = Array.from({ length: steps + 1 }, (_, step) => rampColor(ramp, step / steps));
-  const shades = print.grey ? greys(colors) : colors;
-  const there = presence(pose, cell, composed);
-  const above = Math.round((print.sky ?? 0) / cell);
-  const rgba = new Uint8ClampedArray(columns * rows * 4);
-  const line = new Float32Array(columns);
+/**
+ * How quiet each cell is, from 0 to 1. The place has no edge: it is a rounded
+ * shape that comes in softly over the third of its size around it.
+ */
+function quietness(print: LandscapePrint, columns: number, rows: number): Float32Array | undefined {
+  const { cell, quiet } = print;
+  if (quiet === undefined) return undefined;
+  const out = new Float32Array(columns * rows);
+  const across = Float32Array.from(
+    { length: columns },
+    (_, column) => Math.abs((column + 0.5) * cell - quiet.x) / quiet.across,
+  ).map((share) => share ** 3);
   for (let row = 0; row < rows; row += 1) {
-    light(row - above, line);
+    const down = (Math.abs((row + 0.5) * cell - quiet.y) / quiet.down) ** 3;
+    if (down > 2.8) continue;
     for (let column = 0; column < columns; column += 1) {
-      // The edge has thresholds of its own, a few cells off the print's, so the
-      // two patterns never fall on the same cells.
-      if (there(column, row) <= threshold(column + 5, row + 3)) continue;
-      const level = clamp01(line[column] ?? 0) * steps;
-      const step = Math.min(steps, Math.floor(level + 1 - threshold(column, row)));
-      const shade = shades[step] ?? [0, 0, 0];
-      const at = (row * columns + column) * 4;
-      rgba[at] = shade[0];
-      rgba[at + 1] = shade[1];
-      rgba[at + 2] = shade[2];
-      rgba[at + 3] = 255;
+      const from = Math.cbrt(down + (across[column] ?? 0));
+      if (from < 1.4) out[row * columns + column] = 1 - smoothstep(0.86, 1.4, from);
     }
   }
+  return out;
+}
+
+/**
+ * The most cells one step sets out to draw, so a step stays short whatever the
+ * size of the window and of its dots. What has moved beyond it waits a beat.
+ */
+const CELLS_A_STEP = 30_000;
+
+export function openLandscape(print: LandscapePrint, from = 0): LivingLandscape {
+  const { cell, composed, dark, pose } = print;
+  const columns = Math.max(1, Math.ceil(print.width / cell));
+  const rows = Math.max(1, Math.ceil(print.height / cell));
+  const unit = Math.max(1, composed / cell);
+  const above = Math.round((print.sky ?? 0) / cell);
+  const scene = sceneOf(print, {
+    columns,
+    rows,
+    unit,
+    middle: columns / 2,
+    above,
+    aside: (print.aside ?? print.width / 2) / cell / unit,
+    day: !dark,
+    waits: print.waits === true || pose === "risen",
+  });
+  const steps = Math.max(1, print.levels - 1);
+  const { embers, shades } = inksOf(print.kind, dark, print.grey, print.levels);
+  const quiet = quietness(print, columns, rows);
+  const calm = dark ? QUIET.night : QUIET.day;
+  const there = pose === "whole" ? undefined : presence(pose, cell, composed);
+
+  const size = columns * rows;
+  const field: Field = {
+    columns,
+    rows,
+    light: new Float32Array(size),
+    ember: new Float32Array(size),
+    solid: new Float32Array(size),
+  };
+  const line = new Float32Array(columns);
+  for (let row = 0; row < rows; row += 1) {
+    scene.row(row - above, line);
+    field.light.set(line, row * columns);
+  }
+  scene.stand?.(field);
+  const still = { light: field.light.slice(), solid: field.solid.slice() };
+  const rgba = new Uint8ClampedArray(size * 4);
+  const pixels = new Uint32Array(rgba.buffer);
+
+  const shade = (within: Cells) => {
+    for (let row = within.top; row < within.bottom; row += 1) {
+      for (let column = within.left; column < within.right; column += 1) {
+        const at = row * columns + column;
+        const limit = THRESHOLDS[((row & 7) << 3) | (column & 7)] ?? 0;
+        let light = field.light[at] ?? 0;
+        let ember = field.ember[at] ?? 0;
+        // What stands there, a tower or a leaf, stays what it is.
+        const hush = (quiet?.[at] ?? 0) * (1 - (field.solid[at] ?? 0));
+        if (hush > 0) {
+          if (dark ? light > calm : light < calm)
+            light += (calm - light) * (1 - QUIET.share) * hush;
+          ember *= 1 - (1 - QUIET.ember) * hush;
+        }
+        // The edge has thresholds of its own, a few cells off the print's, so
+        // the two patterns never fall on the same cells. A lamp's light thins
+        // out there with the picture.
+        let gone = false;
+        if (there !== undefined) {
+          const shown = Math.max(there(column, row), field.solid[at] ?? 0);
+          gone = shown <= threshold(column + 5, row + 3);
+          ember *= shown;
+        }
+        const lit =
+          ember > 0 ? Math.min(embers.length, Math.floor(ember * embers.length + 1 - limit)) : 0;
+        if (gone && lit === 0) {
+          pixels[at] = 0;
+          continue;
+        }
+        pixels[at] =
+          lit > 0
+            ? (embers[lit - 1] ?? 0)
+            : (shades[Math.min(steps, Math.floor(clamp01(light) * steps + 1 - limit))] ?? 0);
+      }
+    }
+  };
+
+  const shown = scene.parts.map((part) => {
+    const at = part.pose(from);
+    return { part, pose: at, cells: part.cells(at) };
+  });
+  const drawParts = (within: Cells) => {
+    for (const { cells, part, pose: at } of shown) {
+      const both = overlap(within, cells);
+      if (!isEmpty(both)) part.draw(at, both, field);
+    }
+  };
+  const all = everywhere(field);
+  drawParts(all);
+  shade(all);
+
+  let first = 0;
+  return {
+    columns,
+    rows,
+    rgba,
+    step: (beat) => {
+      const changed: Array<Cells> = [];
+      let left = CELLS_A_STEP;
+      for (let turn = 0; turn < shown.length; turn += 1) {
+        const index = (first + turn) % shown.length;
+        const each = shown[index];
+        if (each === undefined) continue;
+        const next = each.part.pose(beat);
+        if (next === each.pose) continue;
+        const cells = each.part.cells(next);
+        const work = Math.max(areaOf(each.cells), areaOf(cells));
+        if (work > left && changed.length > 0) {
+          // The first one held back goes first on the next beat.
+          first = index;
+          break;
+        }
+        left -= work;
+        if (!isEmpty(each.cells)) changed.push(each.cells);
+        if (!isEmpty(cells)) changed.push(cells);
+        each.pose = next;
+        each.cells = cells;
+      }
+      const places = joined(changed);
+      for (const place of places) {
+        const wide = place.right - place.left;
+        for (let row = place.top; row < place.bottom; row += 1) {
+          const from = row * columns + place.left;
+          field.light.set(still.light.subarray(from, from + wide), from);
+          field.solid.set(still.solid.subarray(from, from + wide), from);
+          field.ember.fill(0, from, from + wide);
+        }
+        drawParts(place);
+        shade(place);
+      }
+      return places;
+    },
+  };
+}
+
+const areaOf = (cells: Cells): number => (cells.right - cells.left) * (cells.bottom - cells.top);
+
+/** Joins places that lie over each other wherever one place is no more work than the two. */
+function joined(places: ReadonlyArray<Cells>): ReadonlyArray<Cells> {
+  const out: Array<Cells> = [];
+  for (const place of places) {
+    let held = place;
+    for (let index = out.length - 1; index >= 0; index -= 1) {
+      const other = out[index];
+      if (other === undefined) continue;
+      const both: Cells = {
+        left: Math.min(held.left, other.left),
+        top: Math.min(held.top, other.top),
+        right: Math.max(held.right, other.right),
+        bottom: Math.max(held.bottom, other.bottom),
+      };
+      if (areaOf(both) > areaOf(held) + areaOf(other)) continue;
+      held = both;
+      out.splice(index, 1);
+    }
+    out.push(held);
+  }
+  return out;
+}
+
+/** One still landscape. */
+export function printLandscape(print: LandscapePrint): PrintedLandscape {
+  const { columns, rgba, rows } = openLandscape(print);
   return { columns, rows, rgba };
 }

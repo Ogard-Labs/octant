@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { printLandscape, type LandscapePrint } from "./landscape";
-import { drawLandscape, fillWithLandscape } from "./landscapePrint";
+import { openLandscape, printLandscape, type LandscapePrint } from "./landscape";
+import { drawLandscape, fillWithLandscape, runLandscape } from "./landscapePrint";
+
+const step = vi.hoisted(() => vi.fn((_beat: number) => [{ left: 2, top: 3, right: 6, bottom: 4 }]));
 
 vi.mock("./landscape", () => ({
+  openLandscape: vi.fn(({ width, height, cell }: LandscapePrint) => {
+    const [columns, rows] = [width / cell, height / cell];
+    return { columns, rows, rgba: new Uint8ClampedArray(columns * rows * 4), step };
+  }),
   printLandscape: vi.fn(({ width, height, cell }: LandscapePrint) => {
     const [columns, rows] = [width / cell, height / cell];
     return { columns, rows, rgba: new Uint8ClampedArray(columns * rows * 4) };
@@ -57,6 +63,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.mocked(printLandscape).mockClear();
+  vi.mocked(openLandscape).mockClear();
+  step.mockClear();
   put.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -99,6 +107,81 @@ describe("drawLandscape", () => {
   });
 });
 
+describe("runLandscape", () => {
+  const SEA: LandscapePrint = { ...RIDGES, kind: "undersea", pose: "whole" };
+  let focused = true;
+
+  beforeEach(() => {
+    focused = true;
+    vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+  });
+
+  it("draws at most eight times a second, and only what has changed", () => {
+    const canvas = document.createElement("canvas");
+    const stop = runLandscape(canvas, SEA)!;
+    expect([canvas.width, canvas.height]).toEqual([30, 10]);
+    expect(put).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1000);
+    expect(step).toHaveBeenCalledTimes(8);
+    expect(put.mock.lastCall?.slice(1)).toEqual([0, 0, 2, 3, 4, 1]);
+    stop();
+  });
+
+  it("leaves nothing running once it is stopped, and goes on from there when it is shown again", () => {
+    const stop = runLandscape(document.createElement("canvas"), SEA)!;
+    vi.advanceTimersByTime(500);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pointermove"));
+    expect(vi.getTimerCount()).toBe(0);
+    const at = step.mock.lastCall![0];
+    vi.mocked(openLandscape).mockClear();
+    const again = runLandscape(document.createElement("canvas"), { ...SEA })!;
+    expect(openLandscape).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(125);
+    expect(step.mock.lastCall![0]).toBe(at + 1);
+    again();
+  });
+
+  it("stands still in a window that is not in use, hidden or left alone, with no timer set", () => {
+    const stop = runLandscape(document.createElement("canvas"), SEA)!;
+    const drawn = () => {
+      step.mockClear();
+      vi.advanceTimersByTime(1000);
+      return step.mock.calls.length;
+    };
+    focused = false;
+    expect(drawn()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    focused = true;
+    window.dispatchEvent(new Event("focus"));
+    expect(drawn()).toBe(8);
+
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    expect(drawn()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(drawn()).toBe(8);
+
+    vi.advanceTimersByTime(60_000);
+    expect(drawn()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    window.dispatchEvent(new Event("pointermove"));
+    expect(drawn()).toBe(8);
+    stop();
+  });
+
+  it("says so where the browser gives nothing to draw on", () => {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+    expect(runLandscape(document.createElement("canvas"), SEA)).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("fillWithLandscape", () => {
   const FJORD = { kind: "fjord", strength: 0.6, grey: false } as const;
   const EFFECT = { kind: "dither", cell: 5, levels: 8 } as const;
@@ -133,7 +216,7 @@ describe("fillWithLandscape", () => {
 
   it("composes a sample for its own small frame, in small dots", () => {
     fillWithLandscape(ground({ width: 104, height: 64 }, true), FJORD, EFFECT, false);
-    expect(asked()).toMatchObject({ dark: false, height: 64, composed: 64, sky: 0, cell: 2 });
+    expect(asked()).toMatchObject({ dark: false, height: 64, composed: 49, sky: 15, cell: 2 });
   });
 
   it("draws again once its box has come to rest at another size, and leaves nothing behind", () => {

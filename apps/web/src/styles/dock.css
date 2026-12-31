@@ -976,8 +976,10 @@
   color: var(--oct-muted);
 }
 
-:is(.side-panel-empty__tile, .side-panel-empty__item):is(:hover, :focus-visible):not(:disabled)
-  .side-panel-empty__icon {
+.side-panel-empty__tile:hover:not(:disabled) .side-panel-empty__icon,
+.side-panel-empty__tile:focus-visible:not(:disabled) .side-panel-empty__icon,
+.side-panel-empty__item:hover:not(:disabled) .side-panel-empty__icon,
+.side-panel-empty__item:focus-visible:not(:disabled) .side-panel-empty__icon {
   color: var(--oct-fg-strong);
 }
 

@@ -64,6 +64,8 @@ const SCENERY = [
   { id: "dunes", label: "Dunes" },
   { id: "aurora", label: "Aurora" },
   { id: "fjord", label: "Fjord" },
+  { id: "lighthouse", label: "Lighthouse" },
+  { id: "undersea", label: "Undersea" },
   { id: "photo", label: "Your photo" },
   { id: "none", label: "None" },
 ] as const satisfies ReadonlyArray<{ id: Choice; label: string }>;
@@ -346,8 +348,9 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const effect: AppBackgroundEffect = inInk && savedEffect !== "pixelate" ? "dither" : savedEffect;
   const printed = (picture && effect !== "none") || inInk;
   const motion = currentMotion(background);
-  // A printed picture is still, and so is a landscape.
-  const moves = (inInk && saved !== "picture") || background.kind === "flowing";
+  // A printed picture is still, and a landscape moves on the start screens only.
+  const alive = landscape !== undefined && background.scope === "welcome";
+  const moves = alive || (inInk && saved !== "picture") || background.kind === "flowing";
   // A photo dithered before the effect choice existed prints at 2 px and 4
   // colours. Choosing an effect or moving one slider saves an explicit effect,
   // which retires that legacy reading, so the values it stood for are saved
@@ -527,7 +530,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
       className="settings-app-background"
       description={
         saved === "none" || (landscape !== undefined && background.scope === "welcome")
-          ? "Drawn in dots behind the message box. The sun rises when something waits for you."
+          ? "Drawn in dots behind the message box and your start screens. Its light comes on when something waits for you."
           : background.scope === "everywhere"
             ? "Drawn behind everything in the window."
             : "Drawn behind your start screens and under short threads."
@@ -557,7 +560,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
             <p className="settings-app-background__note">Hidden while Increased contrast is on.</p>
           ) : null}
         </SettingRow>
-        {/* What the page's six do not cover, behind one row that names the one in use. */}
+        {/* What the page's tiles do not cover, behind one row that names the one in use. */}
         <SettingsFold
           className="settings-app-background__catalog"
           settingId="app-background-scene"
@@ -751,7 +754,11 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         )}
         {moves ? (
           <SettingRow
-            description="Wave drifts slowly while you use the window."
+            description={
+              alive
+                ? "Small things in the picture move on your start screens while you use the window."
+                : "Wave drifts slowly while you use the window."
+            }
             label="Motion"
             scope="app"
             settingId="app-background-motion"
@@ -764,7 +771,9 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
               value={[motion]}
             >
               <OctantToggleGroupItem value="still">Still</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="wave">Wave</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="wave">
+                {alive ? "Moving" : "Wave"}
+              </OctantToggleGroupItem>
             </OctantToggleGroup>
           </SettingRow>
         ) : null}

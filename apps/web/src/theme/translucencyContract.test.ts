@@ -742,14 +742,14 @@ describe("the ground behind a thread and Home", () => {
     expect(behindEverything).toBeDefined();
   });
 
-  it("stands New thread's quiet words on glass over any ground, and on a strip of the page where the box pushes them over a landscape", () => {
+  it("stands New thread's quiet words on glass over any ground, a landscape too", () => {
     const surface = flat(read("styles/surface.css"));
     const system = flat(read("styles/octant.css"));
     // A glow did not carry them over a bright picture (1.8:1). The glass is the
     // box's own, whose contrast is measured over every picture
     // (floatContrastContract.test.ts).
     const words =
-      ".shell-frame:has(> .app-backdrop) :is( .composer-row[data-start] > .composer-row__where, .composer-row[data-start] > .composer-row__how, .code-home__project-setup, .new-thread-foot__open )";
+      ":is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery]) :is( .composer-row[data-start] > .composer-row__where, .composer-row[data-start] > .composer-row__how, .code-home__project-setup, .new-thread-foot__open )";
     expect(system).toContain(
       `.follow-up-card, ${words} { --oct-meta: var(--octant-text-secondary); background-color: var(--oct-composer-tint); }`,
     );
@@ -759,13 +759,5 @@ describe("the ground behind a thread and Home", () => {
       )?.[0];
     expect(glass).toContain(words);
     expect(surface).toContain(`${words} { --octant-text-muted: var(--octant-text-secondary);`);
-    const strip =
-      /\.workspace\[data-octant-scenery\] :is\(\.composer-row\[data-start\], \.code-home__project-setup\)::before \{[^}]*background: color-mix\( ?in srgb, var\(--octant-veil-surface, var\(--octant-stage-page\)\) (\d+)%, transparent ?\);/.exec(
-        surface,
-      )?.[1];
-    expect(Number(strip)).toBeGreaterThanOrEqual(USUAL_VEIL);
-    expect(surface).toContain(
-      ".workspace[data-octant-scenery] .composer-row[data-start] { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }",
-    );
   });
 });

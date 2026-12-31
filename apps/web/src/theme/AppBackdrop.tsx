@@ -1,7 +1,15 @@
 import type { ResolvedAppBackground } from "@octant/domain";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import type { DecodedPhoto } from "./appBackdropPhoto";
 import { readingVeil, type PictureTones } from "./readingVeil";
+import { SomethingWaitsContext } from "./somethingWaits";
 import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
 
@@ -153,6 +161,7 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
   }, [veiled, veil]);
 
   const landscape = resolved.landscape;
+  const waits = useContext(SomethingWaitsContext) && placement === "shell";
   useEffect(() => {
     const canvas = pixelsCanvas.current;
     if (landscape === undefined || canvas === null) return;
@@ -160,7 +169,8 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     let stop: (() => void) | undefined;
     void import("./landscapePrint")
       .then(({ fillWithLandscape }) => {
-        if (!cancelled) stop = fillWithLandscape(canvas, landscape, resolved.effect, !lightScheme);
+        if (cancelled) return;
+        stop = fillWithLandscape(canvas, landscape, resolved.effect, !lightScheme, waits);
       })
       .catch(() => undefined);
     return () => {
@@ -172,6 +182,7 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     landscape?.strength,
     landscape?.grey,
     lightScheme,
+    waits,
     resolved.effect.cell,
     resolved.effect.levels,
   ]);
@@ -269,7 +280,8 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
       {pixels ? (
         <canvas
           className="app-backdrop__pixels"
-          data-animated={resolved.backgroundAnimated ? "true" : "false"}
+          // A landscape moves on a start screen (Scenery.tsx), and never here.
+          data-animated={resolved.backgroundAnimated && landscape === undefined ? "true" : "false"}
           ref={pixelsCanvas}
         />
       ) : null}
