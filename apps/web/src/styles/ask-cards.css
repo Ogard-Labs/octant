@@ -256,9 +256,10 @@
   padding-inline: var(--oct-space-3);
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  /* A long choice wraps between words; "Deny" never breaks to make room for it. */
+  overflow-wrap: break-word;
 }
-@container decision (width < 26rem) {
+@container decision (width < 31rem) {
   .ask-card__answers:has(> [data-ask-answer="proceed"]):has(> [data-ask-answer="way-out"]) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
