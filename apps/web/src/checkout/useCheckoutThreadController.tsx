@@ -3422,7 +3422,12 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           if (loaded && currentThreadId !== undefined) void activateThread(currentThreadId);
           return undefined;
         }
-        failCommand(error);
+        // The dialog that links a pull request says why it was refused, so the
+        // composer does not say it too. A lost connection is still the window's.
+        const saidByItsDialog =
+          command.kind === THREAD_COMMAND.checkout.linkPullRequest &&
+          failure.category !== "disconnected";
+        if (!saidByItsDialog) failCommand(error);
         return undefined;
       }
     },

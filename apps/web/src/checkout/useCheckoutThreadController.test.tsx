@@ -6576,6 +6576,8 @@ describe("useCheckoutThreadController", () => {
         message: "Not that repository.",
       });
     });
+    // The dialog says it, so the composer keeps quiet.
+    expect(result.current.errorMessage).toBeUndefined();
   });
 
   it("completes, reopens, snoozes, and wakes a thread with the version it last saw", async () => {
