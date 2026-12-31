@@ -4605,9 +4605,8 @@ function threadPullRequestProps(
     ...(linkedIssues === undefined ? {} : { linkedIssues }),
     onLinkIssue: (reference) => changeLinks({ kind: THREAD_COMMAND.checkout.linkIssue, reference }),
     onUnlinkIssue: (issue) => changeLinks({ kind: THREAD_COMMAND.checkout.unlinkIssue, issue }),
-    ...(entry?.pullRequestLinkSupported !== true
-      ? {}
-      : pullRequestLinkingOf(props, checkoutThreadController, threadId)),
+    ...(checkoutThreadController.bootstrap?.pullRequestLinkSupported === true &&
+      pullRequestLinkingOf(props, checkoutThreadController, threadId)),
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {

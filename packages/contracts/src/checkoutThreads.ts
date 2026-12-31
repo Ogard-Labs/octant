@@ -2580,8 +2580,6 @@ export const CheckoutThreadNavigationRuntime = Schema.Struct({
   /** Only a supporting host reports these to its own person's window. */
   checkWaitSupported: Schema.optional(Schema.Literal(true)),
   checkWait: Schema.optional(CodeCheckWait),
-  /** Whether this window may link a pull request to the thread by hand. Absent from a host that cannot. */
-  pullRequestLinkSupported: Schema.optional(Schema.Literal(true)),
   threadId: ThreadId,
   executing: Schema.Boolean,
   /**
@@ -2675,6 +2673,13 @@ export type CheckoutThreadNavigationRuntime = typeof CheckoutThreadNavigationRun
  */
 const CheckoutPlannerThreadIds = Schema.optional(Schema.Array(ThreadId));
 
+/**
+ * Whether this window may link a pull request to a thread by hand. Said once
+ * for the whole list, as it holds for every thread in it; absent for a window
+ * that may not, and from a host that cannot.
+ */
+const PullRequestLinkSupported = Schema.optional(Schema.Literal(true));
+
 export const CheckoutThreadBootstrap = Schema.Struct({
   settings: CheckoutSettings,
   threads: Schema.Array(ThreadWithCheckout),
@@ -2703,6 +2708,7 @@ export const CheckoutThreadBootstrap = Schema.Struct({
   ),
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
+  pullRequestLinkSupported: PullRequestLinkSupported,
 });
 export type CheckoutThreadBootstrap = typeof CheckoutThreadBootstrap.Type;
 
@@ -2723,6 +2729,7 @@ export const CheckoutThreadNavigation = Schema.Struct({
   ),
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
+  pullRequestLinkSupported: PullRequestLinkSupported,
 });
 export type CheckoutThreadNavigation = typeof CheckoutThreadNavigation.Type;
 

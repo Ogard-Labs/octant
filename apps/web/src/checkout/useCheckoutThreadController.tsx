@@ -262,8 +262,6 @@ export type CodeProviderAnswer =
 export interface CheckoutThreadNavigationItem {
   readonly codeVersion?: AggregateVersion;
   readonly checkWaitSupported?: true;
-  /** This window may link a pull request to the thread; absent from an older host. */
-  readonly pullRequestLinkSupported?: true;
   readonly checkWait?: CodeCheckWait;
   readonly checkoutChip?: NonNullable<CheckoutThreadNavigationRuntime["checkoutChip"]>;
   /** Exact linked pull requests joined by the host; absent when it has none. */
@@ -476,14 +474,20 @@ function withKeptArchived(
   return threads === read.threads ? read : { ...read, threads };
 }
 
-/** A navigation read's planner list replaces the bootstrap's; an older host's absent list clears it. */
-function withNavigationPlanners(
+/** What a navigation read says of the whole list replaces the bootstrap's; what an older host leaves out is cleared. */
+function withNavigationFacts(
   current: CheckoutThreadBootstrap,
   next: CheckoutThreadNavigation,
 ): CheckoutThreadBootstrap {
-  const { plannerThreadIds: _previous, projectConversationIds: _conversations, ...rest } = current;
+  const {
+    plannerThreadIds: _planners,
+    projectConversationIds: _conversations,
+    pullRequestLinkSupported: _links,
+    ...rest
+  } = current;
   return {
     ...rest,
+    ...(next.pullRequestLinkSupported === true && { pullRequestLinkSupported: true }),
     ...(next.plannerThreadIds === undefined ? {} : { plannerThreadIds: next.plannerThreadIds }),
     ...(next.projectConversationIds === undefined
       ? {}
@@ -1432,10 +1436,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(currentBootstrap.activity, next.activity) &&
           samePollingData(currentBootstrap.runtime, next.runtime) &&
           samePollingData(currentBootstrap.projectConversationIds, next.projectConversationIds) &&
-          samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds)
+          samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds) &&
+          currentBootstrap.pullRequestLinkSupported === next.pullRequestLinkSupported
         )) {
           bootstrapRef.current = {
-            ...withNavigationPlanners(currentBootstrap, next),
+            ...withNavigationFacts(currentBootstrap, next),
             threads: keepArchivedThreads(currentBootstrap.threads, next.threads),
             activity: next.activity,
             runtime: next.runtime,
@@ -1449,12 +1454,13 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(current.activity, next.activity) &&
           samePollingData(current.runtime, next.runtime) &&
           samePollingData(current.projectConversationIds, next.projectConversationIds) &&
-          samePollingData(current.plannerThreadIds, next.plannerThreadIds)
+          samePollingData(current.plannerThreadIds, next.plannerThreadIds) &&
+          current.pullRequestLinkSupported === next.pullRequestLinkSupported
         ) {
           return current;
         }
         return {
-          ...withNavigationPlanners(current, next),
+          ...withNavigationFacts(current, next),
           threads: keepArchivedThreads(current.threads, next.threads),
           activity: next.activity,
           runtime: next.runtime,
@@ -3051,7 +3057,6 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly askEndsOnArchive?: true;
         readonly checkoutChip?: NonNullable<CheckoutThreadNavigationRuntime["checkoutChip"]>;
         readonly checkWaitSupported?: true;
-        readonly pullRequestLinkSupported?: true;
         readonly checkWait?: CodeCheckWait;
         readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries;
         readonly touchedIssues?: ThreadTouchedIssues;
@@ -3090,9 +3095,6 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
         ...(entry.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
-        ...(entry.pullRequestLinkSupported === true
-          ? { pullRequestLinkSupported: true as const }
-          : {}),
         ...(entry.checkWait === undefined ? {} : { checkWait: entry.checkWait }),
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
         ...(entry.touchedIssues === undefined ? {} : { touchedIssues: entry.touchedIssues }),
@@ -3232,9 +3234,6 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             codeVersion: thread.version,
             ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
-            ...(runtime?.pullRequestLinkSupported === true
-              ? { pullRequestLinkSupported: true as const }
-              : {}),
             ...(runtime?.checkWait &&
             runtime.checkWait.generation === thread.snooze?.checkWaitGeneration
               ? { checkWait: runtime.checkWait }

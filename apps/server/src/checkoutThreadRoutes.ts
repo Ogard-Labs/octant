@@ -1098,19 +1098,10 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
       personsOwnWindow && liveAdmissionCurrent() && admissionCurrent()
         ? dependencies.service.checkWaitSession?.(authenticatedWindowId, pullRequestSession)
         : undefined;
-    // Only the window that may link a pull request is told that it can.
-    const withPullRequestLinks = <T extends CheckoutThreadNavigation>(answer: T): T =>
-      personsOwnWindow
-        ? {
-            ...answer,
-            runtime: answer.runtime.map((row) => ({
-              ...row,
-              pullRequestLinkSupported: true as const,
-            })),
-          }
-        : answer;
     const withCodeReadState = <T extends CheckoutThreadNavigation>(answer: T): T => ({
-      ...withPullRequestLinks(checkWaitSession()?.decorate(answer) ?? answer),
+      ...(checkWaitSession()?.decorate(answer) ?? answer),
+      // Only the window that may link a pull request is told that it can.
+      ...(personsOwnWindow && { pullRequestLinkSupported: true as const }),
       activity: withReadStateForRequest(
         request,
         answer.activity,

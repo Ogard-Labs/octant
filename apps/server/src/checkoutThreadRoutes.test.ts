@@ -1298,10 +1298,8 @@ describe("Code routes", () => {
           scopeId: deviceId as never,
         });
       }
-      const body = (await (await route(sent))?.json()) as {
-        runtime: ReadonlyArray<{ pullRequestLinkSupported?: true }>;
-      };
-      return body.runtime[0]?.pullRequestLinkSupported;
+      const body = (await (await route(sent))?.json()) as { pullRequestLinkSupported?: true };
+      return body.pullRequestLinkSupported;
     };
     expect(await read()).toBe(true);
     expect(await read({ admittedBy: "host-person" })).toBe(true);

@@ -6534,19 +6534,13 @@ describe("useCheckoutThreadController", () => {
     let linked = false;
     const read = vi.fn(async () => ({
       ...bootstrap(),
-      runtime: [
-        {
-          threadId: ids.thread,
-          executing: false,
-          ...(linked ? { pullRequestLinkSupported: true as const } : {}),
-        },
-      ],
+      ...(linked && { pullRequestLinkSupported: true as const }),
     }));
     const client = fakeClient({ execute, bootstrap: read });
     const { result } = renderHook(() => useCheckoutThreadController({ client }));
     await waitFor(() => expect(result.current.status).toBe("ready"));
     // An older host says nothing, and then nothing is offered.
-    expect(result.current.navigation[0]?.pullRequestLinkSupported).toBeUndefined();
+    expect(result.current.bootstrap?.pullRequestLinkSupported).toBeUndefined();
 
     linked = true;
     await act(async () => {
@@ -6560,7 +6554,7 @@ describe("useCheckoutThreadController", () => {
       kind: THREAD_COMMAND.checkout.linkPullRequest,
       expectedVersion: 1,
     });
-    expect(result.current.navigation[0]?.pullRequestLinkSupported).toBe(true);
+    expect(result.current.bootstrap?.pullRequestLinkSupported).toBe(true);
 
     await act(async () => {
       await result.current.unlinkPullRequest(ids.thread, pullRequest);
@@ -7493,6 +7487,7 @@ function fakeClient(overrides: Partial<CheckoutThreadClient> = {}): CheckoutThre
         threads: next.threads,
         activity: next.activity ?? [],
         runtime: next.runtime ?? [],
+        ...(next.pullRequestLinkSupported === true && { pullRequestLinkSupported: true as const }),
       };
     }),
     queryBoard: vi.fn(),

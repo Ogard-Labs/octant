@@ -867,8 +867,9 @@ Code commands `link-code-thread-pull-request` and `unlink-code-thread-pull-reque
 may send them, at a window on this computer or on a device they paired at Full. Both are kept on
 the thread's own record, as `linkedPullRequests` (`linkedAt`) and `unlinkedPullRequests`
 (`unlinkedAt`), at most 50 of each, and each takes the pull request off the other list. A link of a
-pull request outside the Project's repository, or of a GitLab merge request, is refused. A
-navigation row carries `pullRequestLinkSupported` only to a window that may link.
+pull request outside the Project's repository, or of a GitLab merge request, is refused. The
+bootstrap and navigation answers carry `pullRequestLinkSupported` once, only to a window that may
+link.
 
 ## Tracker writes
 
