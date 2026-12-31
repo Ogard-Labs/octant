@@ -667,13 +667,16 @@
   width: max-content;
   max-width: none;
   flex: none;
-  margin-inline-start: calc(var(--oct-space-2) * -1);
+  /* The head's gap, the edge and the inset leave a word's space before it. */
+  margin-inline-start: calc(var(--oct-space-2) * -1 - 1px);
+  gap: var(--oct-space-1);
   padding-inline: var(--oct-space-1);
   border-color: transparent;
   background: transparent;
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
   text-transform: lowercase;
 }
 

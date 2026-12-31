@@ -101,6 +101,9 @@
 .coordinator-model-routing__row .oct-row-detail {
   display: block;
   margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* At a phone's width the select has no room beside its name. */

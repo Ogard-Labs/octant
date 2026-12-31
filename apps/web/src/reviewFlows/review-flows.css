@@ -42,7 +42,8 @@
 }
 
 .review-flow__default::after {
-  content: " ·" / "";
+  margin-inline: var(--oct-space-1) calc(-1 * var(--oct-space-1));
+  content: "·" / "";
 }
 
 .review-flow__when,

@@ -264,7 +264,8 @@ export function HomeSection(props: HomeSectionProps) {
 
 function HomeSectionBody(props: HomeSectionProps & { readonly state: HomeSectionState }) {
   const { reading, state, today, view } = props;
-  if (state === "loading") return <HomeRowsSkeleton rows={props.loadingRows ?? 2} />;
+  if (state === "loading")
+    return <HomeRowsSkeleton rows={props.loadingRows ?? 2} section={props.id} />;
   if (state !== "ready") {
     if (reading.status === "unavailable" && reading.action !== undefined) {
       return <HomeNote action={reading.action} sentence={reading.sentence} />;
@@ -755,7 +756,11 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
       data-tone={glyphTone}
       role="img"
     >
-      {isKindGlyph(row.glyph) ? kindGlyph(row.glyph) : <StatusGlyph glyph={row.glyph} size={16} />}
+      {isKindGlyph(row.glyph) ? (
+        kindGlyph(row.glyph, row.Icon)
+      ) : (
+        <StatusGlyph glyph={row.glyph} size={16} />
+      )}
     </span>
   );
   // A row is led by the state it is in. A thread at rest has none to say, so
@@ -836,7 +841,7 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
   );
 }
 
-function kindGlyph(glyph: HomeRowKindGlyph): ReactNode {
-  const Glyph = KIND_GLYPHS[glyph];
+function kindGlyph(glyph: HomeRowKindGlyph, own?: IconComponent): ReactNode {
+  const Glyph = own ?? KIND_GLYPHS[glyph];
   return <Glyph aria-hidden="true" size={16} />;
 }

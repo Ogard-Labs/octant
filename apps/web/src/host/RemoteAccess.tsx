@@ -674,6 +674,14 @@ export function RemoteAccess({
               }}
             />
             <OctantButton
+              onClick={() => setRenameDraft(undefined)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Cancel
+            </OctantButton>
+            <OctantButton
               disabled={renameDraft.label.trim() === ""}
               onClick={() => void rename()}
               size="sm"
@@ -681,14 +689,6 @@ export function RemoteAccess({
               variant="default"
             >
               Save
-            </OctantButton>
-            <OctantButton
-              onClick={() => setRenameDraft(undefined)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Cancel
             </OctantButton>
           </div>
         </SettingRow>

@@ -1,4 +1,3 @@
-import { issueForgeState } from "../ui/forgeState";
 // Linear reads on the page Issues draws: the same header, list, filter bar
 // and reading column, so the two trackers are one design.
 import "../checkout/pull-request-page.css";
@@ -17,20 +16,12 @@ import type {
   LinearIssueRow,
 } from "@octant/contracts/linear-issues";
 import { decodeLinearIssueListInput } from "@octant/contracts/linear-issues";
-import {
-  Circle,
-  CircleCheck,
-  CircleDashed,
-  Issue,
-  CircleSlash,
-  Search,
-  X,
-  LinearIssue,
-} from "../ui/icons";
+import { Search, X, LinearIssue } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { failureMessage } from "../lib/failureMessage";
 import { relativeTimeLabel } from "../lib/relativeTime";
+import { linearStateMark } from "./linearStateMark";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import {
@@ -590,29 +581,12 @@ function issueCountCopy(count: number): string {
   return count === 1 ? "1 issue" : `${String(count)} issues`;
 }
 
-/**
- * Linear names its own workflow states, so the row keeps their words and
- * takes the glyph of the category each belongs to: work that is done is a
- * check, work that was dropped is not.
- */
+/** Linear names its own workflow states, so the row keeps their words beside the shared mark. */
 function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
-  const forge = issueForgeState(state.type);
-  // The row colours its glyph by tone, so done work takes the merged purple
-  // a completed GitHub issue takes, rather than the red of a closed pull
-  // request. The chip beside it stays quiet, so the state has one colour.
-  if (forge === "completed")
-    return { label: state.name, tone: "merged", forgeState: "completed", Icon: CircleCheck };
-  if (forge === "not-planned")
-    return { label: state.name, tone: "draft", forgeState: "not-planned", Icon: CircleSlash };
-  const Icon =
-    state.type === "started"
-      ? Issue
-      : state.type === "backlog" || state.type === "triage"
-        ? CircleDashed
-        : Circle;
-  // Only what somebody has started is green. Work that waits in a list keeps the
-  // quiet ink, so a backlog is not a column of green marks.
-  return { label: state.name, tone: state.type === "started" ? "open" : "unknown", Icon };
+  const { Icon, forgeState } = linearStateMark(state.type);
+  if (forgeState === "completed") return { label: state.name, tone: "merged", forgeState, Icon };
+  if (forgeState === "not-planned") return { label: state.name, tone: "draft", forgeState, Icon };
+  return { label: state.name, tone: forgeState === "open" ? "open" : "unknown", Icon };
 }
 
 function IssueDetail(props: {

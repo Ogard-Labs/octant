@@ -659,6 +659,15 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
                   </p>
                   <div className="setrow-control">
                     <div className="row">
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Decline
+                      </OctantButton>
                       {request.state === "asked" ? (
                         <OctantButton
                           disabled={busy}
@@ -680,15 +689,6 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
                           Check sign-in
                         </OctantButton>
                       )}
-                      <OctantButton
-                        disabled={busy}
-                        onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Decline
-                      </OctantButton>
                     </div>
                   </div>
                 </li>

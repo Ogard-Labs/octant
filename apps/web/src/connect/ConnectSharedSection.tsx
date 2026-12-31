@@ -234,21 +234,21 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
                 <div className="connect-shared__actions">
                   <OctantButton
                     disabled={shares.busy}
-                    onClick={() => setReviewingAsker(asker)}
-                    size="sm"
-                    type="button"
-                    variant="default"
-                  >
-                    {asker.mustCompare === true ? "Compare & let in…" : "Let in…"}
-                  </OctantButton>
-                  <OctantButton
-                    disabled={shares.busy}
                     onClick={() => void declineAsker(asker)}
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
                     No
+                  </OctantButton>
+                  <OctantButton
+                    disabled={shares.busy}
+                    onClick={() => setReviewingAsker(asker)}
+                    size="sm"
+                    type="button"
+                    variant="default"
+                  >
+                    {asker.mustCompare === true ? "Compare & let in…" : "Let in…"}
                   </OctantButton>
                 </div>
               </li>

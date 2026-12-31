@@ -479,8 +479,8 @@ async function projectWorkersInView(): Promise<void> {
 
 async function projectReviewerInView(): Promise<void> {
   await projectPageRow("Pull request reviewer");
-  await drawn(".pr-reviewer-settings .callout")();
-  document.querySelector(".pr-reviewer-settings")?.scrollIntoView({ block: "center" });
+  await drawn(".pr-reviewer-settings__rows .callout")();
+  document.querySelector(".pr-reviewer-settings__rows")?.scrollIntoView({ block: "center" });
 }
 
 /** What the host answers for a Project whose pull requests live on GitLab, beside what is saved. */

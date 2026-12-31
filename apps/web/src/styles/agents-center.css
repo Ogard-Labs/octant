@@ -80,6 +80,12 @@
   border-inline-start: 1px solid var(--oct-part-line);
 }
 
+/* One height in the whole list, whether or not a row has a line under its name. */
+.agents-center .page-list > li .page-row__open {
+  min-height: calc(var(--oct-row-two-h) + var(--oct-list-row-step, 0px));
+  padding-block: calc(var(--oct-list-row-pad, var(--oct-space-2)) - 1px);
+}
+
 /* Acknowledge's column, held on every row when any row offers it. */
 .agents-center-row__action {
   min-width: 8.5rem;

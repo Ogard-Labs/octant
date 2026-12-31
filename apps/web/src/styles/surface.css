@@ -487,6 +487,7 @@ html[data-octant-increased-contrast="true"]
 
   .surface-header__copy > .oct-page-title {
     min-width: 0;
+    margin-block: 0;
     flex: 1 1 120px;
     line-height: var(--oct-rail-button-h);
   }
@@ -529,16 +530,21 @@ html[data-octant-increased-contrast="true"]
 /* A pane too narrow for one line has them on a second, the search first and as
    wide as it can be. */
 @container surface-head (width < 880px) {
+  /* A title with no button beside it still has a button's line, so every page's
+     title stands at one height. */
+  .surface-header__copy {
+    min-height: var(--oct-rail-button-h);
+    align-items: center;
+  }
+
   .surface-header__tools:not(:empty) {
     order: 1;
     flex: 1 0 100%;
-    padding-inline-end: var(--oct-space-2);
   }
 
   .surface-header__tools:has(> .surface-tools[data-single="true"]) {
     order: 0;
     flex: 0 1 auto;
-    padding-inline-end: 0;
   }
 
   .surface-tools > .surface-toolbar__search {
@@ -1615,6 +1621,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-width: 0;
   gap: 2px;
+}
+
+/* The bars stand a line apart, where the words will be. */
+.home-section__bars {
+  gap: var(--oct-space-3);
 }
 
 .home-section__bar-mark {

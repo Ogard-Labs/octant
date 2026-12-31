@@ -878,7 +878,8 @@ repositories and then Linear, the most recently updated first. **New issues**
 lists the same issues newest first by when each was opened, from the same fetch.
 A host that predates the opening date, or one that could not read it, leaves an
 issue undated. It follows the dated ones, so no issue is dropped for a date the
-host did not send. Picking an issue starts New thread with it attached as the
+host did not send. A Linear issue has the mark its state has on the Issues page,
+green only once somebody has started it. Picking an issue starts New thread with it attached as the
 thread's Create from. The heading opens the Issues page, or Linear's issues when
 GitHub is off, since the Issues page cannot show Linear's rows. With neither
 GitHub nor Linear on there is nothing to list, which Customize says ("GitHub and

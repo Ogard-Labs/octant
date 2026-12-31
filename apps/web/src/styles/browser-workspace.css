@@ -275,17 +275,6 @@ html[data-octant-increased-contrast="true"] .browser-workspace__field {
   color: var(--oct-meta);
 }
 
-.browser-address__rest > .middle-truncated-text__head {
-  flex: 0 99 auto;
-  min-width: 2ch;
-}
-
-.browser-address__rest > .middle-truncated-text__tail {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: none;
-}
-
 .browser-workspace__address:not(:focus-within) input {
   color: transparent;
 }

@@ -5,24 +5,6 @@
   font-size: var(--oct-text-sm);
 }
 
-.pr-reviewer-settings__row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-}
-
-.pr-reviewer-settings__label {
-  display: grid;
-  gap: var(--oct-space-1);
-  min-width: 0;
-}
-
-.pr-reviewer-settings__label strong {
-  font-size: var(--octant-ui-font-size);
-  font-weight: var(--oct-weight-medium);
-}
-
 .pr-reviewer-settings__hint {
   margin: 0;
   color: var(--oct-meta);
@@ -30,20 +12,52 @@
   line-height: 1.4;
 }
 
-.pr-reviewer-settings__field {
+/* The reviewer's choices are setting rows, on the edges and at the height of
+   the rows around them. */
+.pr-reviewer-settings__rows {
   display: grid;
-  gap: var(--oct-space-1);
+  min-width: 0;
 }
 
-.pr-reviewer-settings__field-label {
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium, 500);
+.pr-reviewer-settings__rows > .setrow {
+  min-height: 44px;
+  padding: var(--oct-settings-row-pad, var(--oct-space-2)) 0;
+  border-top: 0;
+}
+
+.pr-reviewer-settings__rows .setrow-label {
+  line-height: var(--oct-line-label);
+}
+
+.pr-reviewer-settings__rows .setrow-hint {
+  max-width: 88ch;
+  margin: 0;
   color: var(--oct-meta);
+  line-height: var(--oct-line-meta);
 }
 
-.pr-reviewer-settings__select {
-  width: min(100%, 320px);
-  border-radius: var(--oct-radius-sm);
+.pr-reviewer-settings__rows .setrow-hint[data-holds="nothing"] {
+  display: none;
+}
+
+/* With no sentence under it a name stands beside its control's middle. */
+.pr-reviewer-settings__rows .setrow:has(.setrow-hint[data-holds="nothing"]) > .setrow-label {
+  grid-row: 1 / -1;
+}
+
+/* One width for every choice, whatever it says, as the Project's name has. */
+.pr-reviewer-settings__rows .setrow-control > .contents > .pr-reviewer-settings__select {
+  width: 320px;
+  max-width: 100%;
+}
+
+/* The thread's two choices stand in a small dialog, where a name keeps to one
+   line and the choice gives way. */
+.pr-reviewer-settings__rows[data-scope="thread"]
+  .setrow-control
+  > .contents
+  > .pr-reviewer-settings__select {
+  width: 208px;
 }
 
 .pr-reviewer-banner {

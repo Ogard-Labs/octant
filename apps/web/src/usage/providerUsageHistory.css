@@ -65,7 +65,8 @@
 .provider-history__basis .usage-info-mark {
   width: 20px;
   height: 20px;
-  margin-block: -2px;
+  /* Its glyph, not its empty edge, stands a word's space from the label. */
+  margin: -2px 0 -2px -2px;
 }
 .provider-history__coverage p,
 .provider-history__cost-note {

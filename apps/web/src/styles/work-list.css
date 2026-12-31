@@ -99,17 +99,20 @@ span + .work-list__active-dot {
   line-height: var(--oct-line-meta);
 }
 
-/* In a column the age ends the title's line and a fact the line under it. */
+/* In a column the age ends the title's line and a fact the line under it. The
+   fact reaches over the age's column, which stays as wide as the age, so a long
+   fact does not cut the title above it. */
 @container work-list (max-width: 859px) {
   .work-list__row--item {
-    grid-template-columns: 16px minmax(0, 1fr) auto;
+    grid-template-columns: 16px minmax(0, 1fr) auto minmax(max-content, 0px);
     grid-template-areas:
-      "state title age"
-      "state meta status";
+      "state title title age"
+      "state meta status status";
   }
 
   .work-list__row--item .work-list__status-cell {
     width: auto;
+    justify-self: end;
   }
 
   /* With no fact beside it the second line runs the row's whole width. */

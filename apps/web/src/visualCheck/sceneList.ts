@@ -355,7 +355,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-sign-in-check",
     scrollTo: '[aria-label="Incoming sign-in requests"]',
-    open: '[aria-label="Incoming sign-in requests"] button',
+    open: '[aria-label="Incoming sign-in requests"] button:last-child',
     waitFor: ".settings-section .callout--row",
   },
   // Artifacts kept in step through Octant Connect, then what is asked before a
