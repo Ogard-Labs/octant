@@ -5471,6 +5471,8 @@ html[data-octant-reduced-motion="true"]
 .folderless-composer__command-typeahead,
 .thread-mention__typeahead,
 .foot-list[data-slot="popover-content"] {
+  /* Where glass is off, the list is the row's own opaque colour. */
+  --octant-float: var(--oct-composer-tint);
   --octant-float-glass: var(--octant-foot-glass);
   --octant-float-blur: var(--octant-foot-blur);
   box-shadow: var(--octant-shadow-card-float);

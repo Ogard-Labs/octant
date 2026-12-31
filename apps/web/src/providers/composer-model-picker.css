@@ -149,7 +149,7 @@
 .composer-model-picker__side,
 .composer-model-picker__settings {
   border: 0 solid var(--octant-panel-foot-line);
-  background: var(--octant-panel-foot);
+  background: color-mix(in srgb, var(--octant-panel-foot) 60%, transparent);
 }
 
 /* The columns beside the models stand back a step in the bars' own shade: the
