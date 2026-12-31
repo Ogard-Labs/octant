@@ -8,7 +8,7 @@ import { StatusGlyph } from "../ui/StatusGlyph";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantKbd } from "../ui/base/OctantKbd";
+import { OctantEnterKey, OctantKbd } from "../ui/base/OctantKbd";
 import {
   OctantListbox,
   OctantListboxInput,
@@ -332,7 +332,7 @@ export function CommandPaletteDialog(props: {
                       className="command-palette__result-hint"
                       data-visible={index === active}
                     >
-                      <OctantKbd>Enter</OctantKbd>
+                      <OctantEnterKey />
                     </span>
                   </OctantListboxOption>
                 );
