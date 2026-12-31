@@ -1,5 +1,6 @@
 import type { CanvasChartDrill } from "@octant/domain/canvas-chart-drill";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { scrollFadeInlineRef } from "../../ui/scrollFade";
 import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
 import { isSpreadsheetNumericColumn } from "./spreadsheetLook";
 
@@ -27,7 +28,10 @@ export function ChartDrillTable({
           Close
         </OctantButton>
       </div>
-      <div className="canvas-chart-drill__scroll scroll-fade scroll-fade--inline">
+      <div
+        className="canvas-chart-drill__scroll scroll-fade scroll-fade--inline"
+        ref={scrollFadeInlineRef}
+      >
         <table className="ds-table canvas-block__table-grid">
           <thead>
             <tr>

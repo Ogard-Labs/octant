@@ -1478,19 +1478,31 @@
 .canvas-chart-drill__scroll {
   max-width: 100%;
   max-height: 16rem;
+  margin-top: var(--oct-space-1);
   overflow: auto;
 }
 
-.canvas-chart-drill__row-number {
+/* The rows are what a reading was drawn from, so they stand closer than the
+   rows of a table the artifact itself shows. */
+.canvas-chart-drill__scroll .ds-table :is(th, td) {
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.canvas-chart-drill__scroll .canvas-chart-drill__row-number {
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
-  font-weight: inherit;
+  font-weight: var(--oct-weight-regular);
 }
 
 /* A metric or table drawn from a sheet offers the rows behind it under the
    reading; a metric's rows open across its whole tile row. */
 .canvas-sheet-reading {
   margin-top: var(--oct-space-1);
+}
+
+/* Open rows belong to the reading over them, not to the tile that follows. */
+.canvas-metrics .canvas-sheet-reading[data-open] {
+  margin-bottom: var(--oct-space-4);
 }
 
 .canvas-metrics > .canvas-block:has(.canvas-sheet-reading[data-open]) {
@@ -6514,15 +6526,18 @@
   margin: 0;
 }
 
+/* The words over the document speak of the copy; the document starts under
+   them with its own name, the largest words here. */
 .canvas-share__snapshot-document {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
   font-size: var(--oct-text-xs);
 }
 
 .canvas-share__snapshot-document-title {
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-lg);
   margin: 0;
 }
 
@@ -7001,6 +7016,13 @@
     var(--oct-bg);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+/* A picture's name stands clear of the cross behind it, which struck it out. */
+.canvas-mockup__image > .canvas-mockup__label {
+  margin: calc(-1 * var(--oct-space-2));
+  padding: var(--oct-space-2);
+  background: var(--oct-bg);
 }
 
 .canvas-mockup__table {
