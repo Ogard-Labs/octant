@@ -3,9 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventActor, decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
+import {
+  SAVED_NOTE_AGGREGATE_TYPE,
+  SAVED_NOTE_LIST_MAX,
+  SAVED_NOTE_TEXT_MAX_CHARACTERS,
+  decodeSavedNoteCommand,
+  decodeSavedNoteListView,
+} from "@octant/contracts/saved-notes";
 import { Schema } from "effect";
 import {
   TODO_AGGREGATE_TYPE,
+  TODO_MAX_PROJECTS,
+  TODO_MAX_TAGS,
+  TODO_PROJECT_NAME_MAX_CHARACTERS,
+  TODO_TAG_MAX_CHARACTERS,
+  TODO_TITLE_MAX_CHARACTERS,
   decodeTodoCommand,
   decodeTodoListView,
 } from "@octant/contracts/todos";
@@ -22,6 +34,8 @@ import { createRemoteRoutePolicy } from "../remoteRoutePolicy";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { MachineChangeFeed } from "../machineChangeFeed";
 import { createTodoClient, createTodoChangeClient } from "@octant/client-runtime/todo-client";
+import { createSavedNoteClient } from "@octant/client-runtime/saved-note-client";
+import { registerSavedNoteEvents } from "./savedNoteStore";
 import { createTodoRouteHandler } from "./todoRoutes";
 import { registerTodoEvents, TodoStore } from "./todoStore";
 
@@ -32,6 +46,13 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000a01");
 const DEVICE = "55000000-0000-4000-8000-000000000a02";
 const TODO_1 = "00000000-0000-4000-8000-000000000001";
 const TODO_2 = "00000000-0000-4000-8000-000000000002";
+const NOTE_1 = "00000000-0000-4000-8000-000000000011";
+const NOTE_2 = "00000000-0000-4000-8000-000000000012";
+const STUDIO = {
+  kind: "other-host" as const,
+  hostId: decodeStableHostId("22222222-2222-4222-8222-222222222222"),
+  name: "Studio Mac",
+};
 const actor = Schema.decodeUnknownSync(EventActor)({
   kind: "local-user",
   actorId: "99999999-9999-4999-8999-999999999999",
@@ -50,7 +71,7 @@ function host() {
   applyMigrations(connection, MIGRATIONS, () => START);
   const journal = new Journal({
     connection,
-    registry: registerTodoEvents(new EventRegistry()),
+    registry: registerSavedNoteEvents(registerTodoEvents(new EventRegistry())),
     projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
     clock: () => START,
   });
@@ -120,12 +141,12 @@ function host() {
     return routes(request);
   };
 
-  const actors = () =>
+  const actors = (aggregateType: string = TODO_AGGREGATE_TYPE) =>
     journal
-      .replayAggregateType({ aggregateType: TODO_AGGREGATE_TYPE, afterSequence: 0, limit: 100 })
+      .replayAggregateType({ aggregateType, afterSequence: 0, limit: 100 })
       .map((envelope) => ({ eventName: envelope.eventName, actor: envelope.actor }));
 
-  return { store, start, fromWindow, fromDevice, actors, failing };
+  return { store, start, fromWindow, fromDevice, routes, actors, failing };
 }
 
 async function list(response: Response | undefined) {
@@ -602,5 +623,324 @@ describe("the person's to-do list", () => {
     h.store.reload();
     expect(h.store.listHost().choice).toEqual({ kind: "this-host" });
     expect(h.store.view().todos.map((item) => item.title)).toEqual(["Persist"]);
+  });
+});
+
+describe("the notes and prompts beside the to-dos", () => {
+  const COMMANDS = "/api/todos/notes/commands";
+  const note = (noteId: string, title: string, text = "") => ({
+    kind: "add-saved-note",
+    noteId,
+    noteKind: "note",
+    title,
+    text,
+  });
+  const prompt = (noteId: string, title: string, text: string) => ({
+    ...note(noteId, title, text),
+    noteKind: "prompt",
+  });
+  const notes = async (response: Response | undefined) => {
+    expect(response?.status).toBe(200);
+    return decodeSavedNoteListView(await response?.json());
+  };
+
+  it("are the same list after the host restarts, without the deleted ones", async () => {
+    const h = host();
+    await h.fromWindow(COMMANDS, { ...note(NOTE_1, "Standup", "Ask about Atlas"), tags: ["work"] });
+    await h.fromWindow(COMMANDS, prompt(NOTE_2, "Review", "Review this change."));
+    await h.fromWindow(COMMANDS, {
+      kind: "edit-saved-note",
+      noteId: NOTE_1,
+      expectedVersion: 1,
+      title: "Standup notes",
+      text: "Ask about Atlas and Borealis",
+    });
+    await h.fromWindow(COMMANDS, {
+      kind: "set-saved-note-projects",
+      noteId: NOTE_1,
+      projects: [{ hostId: HOST_ID, projectId: TODO_1, name: "Atlas" }],
+    });
+    await h.fromWindow(COMMANDS, { kind: "delete-saved-note", noteId: NOTE_2 });
+
+    const before = await notes(await h.fromWindow("/api/todos/notes"));
+    expect(before.notes).toEqual([
+      expect.objectContaining({
+        kind: "note",
+        title: "Standup notes",
+        text: "Ask about Atlas and Borealis",
+        tags: ["work"],
+        projects: [expect.objectContaining({ name: "Atlas" })],
+        version: 3,
+      }),
+    ]);
+    const restarted = h.start();
+    expect(restarted.readNotes()).toEqual(before);
+    // A draft of the deleted prompt, sent again after the restart, stays deleted.
+    const resent = decodeSavedNoteCommand(prompt(NOTE_2, "Review", "Review this change."));
+    expect(restarted.changeNotes(resent, actor)).toEqual(before);
+    restarted.reset();
+    expect(restarted.readNotes()).toMatchObject({ notes: [] });
+  });
+
+  it("are read and changed by a window and a device the person paired, and record which one did", async () => {
+    const h = host();
+    await h.fromDevice("host-person", COMMANDS, note(NOTE_1, "From the phone"));
+    await h.fromWindow(COMMANDS, {
+      kind: "set-saved-note-tags",
+      noteId: NOTE_1,
+      tags: ["errand"],
+    });
+    const read = await notes(await h.fromDevice("host-person", "/api/todos/notes"));
+    expect(read.notes[0]).toMatchObject({ title: "From the phone", tags: ["errand"] });
+    expect(String(read.hostId)).toBe(HOST_ID);
+    expect(h.actors(SAVED_NOTE_AGGREGATE_TYPE)).toEqual([
+      {
+        eventName: "saved-note.created@1",
+        actor: expect.objectContaining({ kind: "remote-device" }),
+      },
+      {
+        eventName: "saved-note.tags-set@1",
+        actor: expect.objectContaining({ kind: "local-user" }),
+      },
+    ]);
+    expect(h.store.view().todos).toEqual([]);
+  });
+
+  it("refuse every caller but the person on both routes, the read included", async () => {
+    const h = host();
+    await h.fromWindow(COMMANDS, note(NOTE_1, "Mine"));
+    const remove = { kind: "delete-saved-note", noteId: NOTE_1 };
+    const callers = {
+      "a peer host": ["hub-roster", undefined],
+      "an unproved device": [undefined, undefined],
+      "an agent grant": [undefined, "octant-agent-access"],
+    } as const;
+    for (const [caller, [admittedBy, origin]] of Object.entries(callers)) {
+      for (const [path, body] of [
+        ["/api/todos/notes", undefined],
+        [COMMANDS, remove],
+      ] as const) {
+        const response = await h.fromDevice(admittedBy, path, body, origin);
+        expect(response?.status, `${caller} ${path}`).toBe(403);
+        expect(await response?.json()).toEqual({
+          kind: "todo-refused",
+          reason: "unauthorized",
+          message:
+            "Your notes and prompts can be seen and changed only by you, from a window on this computer or a device you paired.",
+        });
+      }
+    }
+    // A routine or a delegated run holds no window's capability.
+    for (const init of [{}, { method: "POST", body: JSON.stringify(remove) }]) {
+      const path = "method" in init ? COMMANDS : "/api/todos/notes";
+      expect((await h.routes(new Request(`http://127.0.0.1${path}`, init)))?.status).toBe(401);
+    }
+    expect((await notes(await h.fromWindow("/api/todos/notes"))).notes).toHaveLength(1);
+  });
+
+  it("answer a stale edit, a missing note, a prompt without text and a malformed change as to-dos do", async () => {
+    const h = host();
+    await h.fromWindow(COMMANDS, note(NOTE_1, "Draft"));
+    const edit = (title: string) => ({
+      kind: "edit-saved-note",
+      noteId: NOTE_1,
+      expectedVersion: 1,
+      title,
+      text: "",
+    });
+    await h.fromDevice("host-person", COMMANDS, edit("Edited on the phone"));
+    const refusals = [
+      [edit("Edited on the laptop"), 409, "changed-elsewhere"],
+      [{ kind: "delete-saved-note", noteId: NOTE_2 }, 404, "not-found"],
+      [prompt(NOTE_2, "Empty", "  "), 409, "malformed"],
+      [note(NOTE_2, "Two\nlines"), 400, "malformed"],
+    ] as const;
+    for (const [command, status, reason] of refusals) {
+      const response = await h.fromWindow(COMMANDS, command);
+      expect(response?.status).toBe(status);
+      expect(await response?.json()).toMatchObject({ kind: "todo-refused", reason });
+    }
+    const current = await notes(await h.fromWindow("/api/todos/notes"));
+    expect(current.notes.map((item) => item.title)).toEqual(["Edited on the phone"]);
+  });
+
+  it("use loopback and an allowed origin, and no other method", async () => {
+    const h = host();
+    const headers = { "x-octant-window-capability": capability };
+    const statuses = await Promise.all(
+      [
+        new Request("http://octant.example/api/todos/notes", { headers }),
+        new Request("http://127.0.0.1/api/todos/notes", {
+          headers: { ...headers, origin: "https://elsewhere.example" },
+        }),
+        new Request("http://127.0.0.1/api/todos/notes", { method: "DELETE", headers }),
+        new Request(`http://127.0.0.1${COMMANDS}`, { headers }),
+      ].map(async (request) => (await h.routes(request))?.status),
+    );
+    expect(statuses).toEqual([400, 400, 404, 404]);
+  });
+
+  it("take a full note whose every character is escaped, and refuse a larger request", async () => {
+    const h = host();
+    const wide = (length: number) => "\u6f22".repeat(length);
+    const full = {
+      ...note(NOTE_1, wide(TODO_TITLE_MAX_CHARACTERS), wide(SAVED_NOTE_TEXT_MAX_CHARACTERS)),
+      projects: Array.from({ length: TODO_MAX_PROJECTS }, (_, index) => ({
+        hostId: HOST_ID,
+        projectId: `00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`,
+        name: wide(TODO_PROJECT_NAME_MAX_CHARACTERS),
+      })),
+      tags: Array.from(
+        { length: TODO_MAX_TAGS },
+        (_, index) => wide(TODO_TAG_MAX_CHARACTERS - 2) + String(index).padStart(2, "0"),
+      ),
+    };
+    const send = (body: string) =>
+      h.routes(
+        new Request(`http://127.0.0.1${COMMANDS}`, {
+          method: "POST",
+          body,
+          headers: { "x-octant-window-capability": capability, "content-type": "application/json" },
+        }),
+      );
+    const escaped = JSON.stringify(full).replaceAll("\u6f22", "\\u6f22");
+    const saved = await notes(await send(escaped));
+    expect(saved.notes[0]?.text).toBe(full.text);
+    expect((await send(escaped + " ".repeat(20_000)))?.status).toBe(413);
+  });
+
+  it("keep no secret-shaped text", async () => {
+    const h = host();
+    const key = `AKIA${"Q".repeat(16)}`;
+    const saved = await h.fromWindow(COMMANDS, {
+      ...prompt(NOTE_1, `Deploy with ${key}`, `Use ${key}`),
+      tags: [key],
+    });
+    expect(JSON.stringify(await notes(saved))).not.toContain(key);
+  });
+
+  it("refuse one more than the list holds", () => {
+    const h = host();
+    const add = (n: number) =>
+      h.store.changeNotes(
+        decodeSavedNoteCommand(
+          note(`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, `Note ${String(n)}`),
+        ),
+        actor,
+      );
+    for (let n = 1; n <= SAVED_NOTE_LIST_MAX; n += 1) add(n);
+    expect(add(SAVED_NOTE_LIST_MAX + 1)).toMatchObject({
+      kind: "todo-refused",
+      reason: "list-full",
+    });
+  });
+
+  it("change in memory only after the journal took the event", () => {
+    const h = host();
+    h.failing.atAppend = 1;
+    const add = decodeSavedNoteCommand(note(NOTE_1, "Lost"));
+    expect(() => h.store.changeNotes(add, actor)).toThrow("disk full");
+    expect(h.store.readNotes()).toMatchObject({ notes: [] });
+  });
+
+  it("hold the list on this computer, even when it has no to-do", async () => {
+    const h = host();
+    const choose = () =>
+      h.fromWindow("/api/todos/list-host", { kind: "choose-todo-list-host", choice: STUDIO });
+    const refusal = async (kept: string) => {
+      const response = await choose();
+      expect(response?.status).toBe(409);
+      expect(await response?.json()).toEqual({
+        kind: "todo-refused",
+        reason: "list-not-empty",
+        message: `This computer already keeps ${kept}, so the list stays here. Delete them first to keep the list on another computer.`,
+      });
+      expect(h.store.listHost()).toMatchObject({
+        ownListEmpty: false,
+        choice: { kind: "this-host" },
+      });
+    };
+    await h.fromWindow(COMMANDS, prompt(NOTE_2, "Review", "Review this change."));
+    await refusal("prompts");
+    await h.fromWindow(COMMANDS, note(NOTE_1, "Standup"));
+    await refusal("notes and prompts");
+    await h.fromWindow("/api/todos/commands", { kind: "add-todo", todoId: TODO_1, title: "Mine" });
+    await refusal("to-dos, notes and prompts");
+
+    await h.fromWindow("/api/todos/commands", { kind: "delete-todo", todoId: TODO_1 });
+    await h.fromWindow(COMMANDS, { kind: "delete-saved-note", noteId: NOTE_1 });
+    await h.fromWindow(COMMANDS, { kind: "delete-saved-note", noteId: NOTE_2 });
+    expect(h.store.listHost().ownListEmpty).toBe(true);
+    expect((await choose())?.status).toBe(200);
+  });
+
+  it("are read and changed where the list is kept", async () => {
+    const h = host();
+    h.store.chooseListHost({ kind: "choose-todo-list-host", choice: STUDIO }, actor);
+    for (const response of [
+      await h.fromWindow("/api/todos/notes"),
+      await h.fromDevice("host-person", "/api/todos/notes"),
+      await h.fromWindow(COMMANDS, note(NOTE_1, "Lost here")),
+    ]) {
+      expect(response?.status).toBe(409);
+      expect(await response?.json()).toEqual({
+        kind: "todo-refused",
+        reason: "kept-elsewhere",
+        message: "Studio Mac keeps the to-do list, so it is changed there.",
+      });
+    }
+    expect(h.actors(SAVED_NOTE_AGGREGATE_TYPE)).toEqual([]);
+  });
+
+  it("reach a paired computer through its client, which hears of each change", async () => {
+    const h = host();
+    const fetch = Object.assign(
+      async (
+        input: Parameters<typeof globalThis.fetch>[0],
+        init?: Parameters<typeof globalThis.fetch>[1],
+      ) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        const body =
+          typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+        return (
+          (await h.fromDevice("host-person", `${url.pathname}${url.search}`, body)) ??
+          new Response(null, { status: 404 })
+        );
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    );
+    const options = { baseUrl: "http://127.0.0.1", fetch, windowCapability: "" };
+    const remote = createSavedNoteClient(options);
+    const waitForChange = createTodoChangeClient(options);
+    const signal = new AbortController().signal;
+    const waiting = waitForChange(await waitForChange(undefined, signal), signal);
+    await h.fromWindow(COMMANDS, note(NOTE_1, "Across computers"));
+    expect((await waiting).changed).toBe(true);
+    expect((await remote.read()).notes[0]?.title).toBe("Across computers");
+    expect(await remote.change(decodeSavedNoteCommand(prompt(NOTE_2, "Empty", " ")))).toMatchObject(
+      { kind: "todo-refused", reason: "malformed" },
+    );
+  });
+
+  it("are forwarded by the private listener by their exact paths", () => {
+    const origin = "https://octant.example:8443";
+    const policy = createRemoteRoutePolicy({ origin });
+    const inspect = (path: string, method: string) => {
+      const request = new Request(`${origin}${path}`, {
+        method,
+        headers: {
+          host: "octant.example:8443",
+          origin,
+          "sec-fetch-site": "same-origin",
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
+        },
+      });
+      expect(classifyProductAction(request)).toBeUndefined();
+      return policy.inspect(request).kind;
+    };
+    expect(inspect("/api/todos/notes", "GET")).toBe("allow");
+    expect(inspect(COMMANDS, "POST")).toBe("allow");
+    expect(inspect("/api/todos/notes", "POST")).toBe("reject");
+    expect(inspect("/api/todos/notes/export", "GET")).toBe("reject");
   });
 });

@@ -28,6 +28,18 @@ import { MAX_CHECKOUT_ATTACHMENT_BYTES } from "@octant/contracts/checkout-thread
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
+  SAVED_NOTE_LIST_MAX,
+  SAVED_NOTE_LIST_MAX_CHARACTERS,
+  decodeSavedNoteListView,
+} from "@octant/contracts/saved-notes";
+import {
+  TODO_MAX_PROJECTS,
+  TODO_MAX_TAGS,
+  TODO_PROJECT_NAME_MAX_CHARACTERS,
+  TODO_TAG_MAX_CHARACTERS,
+  TODO_TITLE_MAX_CHARACTERS,
+} from "@octant/contracts/todos";
+import {
   installPairedComputerIpcHandlers,
   PAIRED_COMPUTER_CHANNELS,
   PairedComputerPins,
@@ -443,6 +455,8 @@ describe("a window's request to a paired computer", () => {
         "GET /api/todos",
         "GET /api/todos/changes",
         "POST /api/todos/commands",
+        "GET /api/todos/notes",
+        "POST /api/todos/notes/commands",
         "GET /api/chat/bootstrap",
         "GET /api/chat/navigation",
         "GET /api/work/threads/bootstrap",
@@ -819,6 +833,35 @@ describe("a window's request to a paired computer", () => {
     const declared = new Response("small", { headers: { "content-length": "99999999999" } });
     const second = await ask(hello, { answer: () => declared });
     expect(second.answer.status).toBe("unreachable");
+  });
+
+  it("has room for a full list of notes and prompts, every field at its bound and three bytes wide", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const wide = (length: number) => "\u6f22".repeat(length);
+    const at = "2026-12-31T10:00:00.000Z";
+    const note = {
+      id,
+      kind: "prompt",
+      title: wide(TODO_TITLE_MAX_CHARACTERS),
+      text: wide(SAVED_NOTE_LIST_MAX_CHARACTERS / SAVED_NOTE_LIST_MAX),
+      projects: Array.from({ length: TODO_MAX_PROJECTS }, () => ({
+        hostId: id,
+        projectId: id,
+        name: wide(TODO_PROJECT_NAME_MAX_CHARACTERS),
+      })),
+      tags: Array.from({ length: TODO_MAX_TAGS }, () => wide(TODO_TAG_MAX_CHARACTERS)),
+      version: 1_000_000,
+      createdAt: at,
+      updatedAt: at,
+    };
+    const list = decodeSavedNoteListView({
+      kind: "saved-note-list",
+      hostId: id,
+      notes: Array.from({ length: SAVED_NOTE_LIST_MAX }, () => note),
+    });
+    expect(Buffer.byteLength(JSON.stringify(list), "utf8")).toBeLessThanOrEqual(
+      PAIRED_COMPUTER_REQUEST_LIMITS.responseBodyBytes,
+    );
   });
 });
 

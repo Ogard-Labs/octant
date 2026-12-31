@@ -689,6 +689,7 @@ import { registerCanvasLibraryEvents } from "../canvas/canvasLibraryService";
 import { registerCanvasPublicShareEvents } from "../canvas/canvasPublicShareService";
 import { registerPersonMemoryEvents } from "../personMemory/personMemoryStore";
 import { registerSandboxRestrictionsEvents } from "../sandboxRestrictionsService";
+import { registerSavedNoteEvents } from "../todos/savedNoteStore";
 import { registerTodoEvents } from "../todos/todoStore";
 import { registerOctantInstructionsEvents } from "../octantInstructions/octantInstructionsStore";
 import { registerReviewFlowsEvents } from "../reviewFlows/reviewFlowsStore";
@@ -1336,6 +1337,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerBlockedToolsEvents(events);
   registerPersonMemoryEvents(events);
   registerTodoEvents(events);
+  registerSavedNoteEvents(events);
   registerOctantInstructionsEvents(events);
   registerReviewFlowsEvents(events);
   registerCanvasExportFolderEvents(events);

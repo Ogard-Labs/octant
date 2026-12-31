@@ -1,4 +1,15 @@
 import {
+  SAVED_NOTE_TEXT_MAX_CHARACTERS,
+  decodeSavedNoteCommand,
+  type SavedNoteCommand,
+  type SavedNoteResult,
+} from "@octant/contracts/saved-notes";
+import {
+  TODO_MAX_PROJECTS,
+  TODO_MAX_TAGS,
+  TODO_PROJECT_NAME_MAX_CHARACTERS,
+  TODO_TAG_MAX_CHARACTERS,
+  TODO_TITLE_MAX_CHARACTERS,
   decodeTodoCommand,
   decodeTodoListHostCommand,
   decodeTodoResult,
@@ -21,9 +32,22 @@ const METHODS = "GET, POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
 /** A full to-do: notes at their bound, every Project and tag, with room for the JSON around them. */
 const BODY_LIMIT = 32_768;
+/**
+ * A full note, every field at its bound and every character written as a
+ * six-character escape, with room for the ids and the JSON around them.
+ */
+const NOTE_BODY_LIMIT =
+  6 *
+    (SAVED_NOTE_TEXT_MAX_CHARACTERS +
+      TODO_TITLE_MAX_CHARACTERS +
+      TODO_MAX_PROJECTS * TODO_PROJECT_NAME_MAX_CHARACTERS +
+      TODO_MAX_TAGS * TODO_TAG_MAX_CHARACTERS) +
+  8_192;
 export const TODOS_PATH = "/api/todos";
 export const TODO_CHANGES_PATH = "/api/todos/changes";
 export const TODO_COMMAND_PATH = "/api/todos/commands";
+export const SAVED_NOTES_PATH = "/api/todos/notes";
+export const SAVED_NOTE_COMMAND_PATH = "/api/todos/notes/commands";
 /**
  * Which host keeps the list. Served to this host's own windows: the private
  * listener does not forward it, so a paired device cannot move the list.
@@ -45,21 +69,24 @@ function refusal(reason: "malformed" | "unauthorized" | "changed-elsewhere", mes
   return decodeTodoResult({ kind: "todo-refused", reason, message });
 }
 
-function statusFor(result: TodoResult): number {
-  if (result.kind === "todo-list") return 200;
+function statusFor(result: TodoResult | SavedNoteResult): number {
+  if (result.kind !== "todo-refused") return 200;
   if (result.reason === "not-found") return 404;
   return 409;
 }
 
 export interface TodoRouteDependencies {
   readonly feed: Pick<MachineChangeFeed, "head" | "epoch" | "subscribe">;
-  readonly store: Pick<TodoStore, "read" | "change" | "listHost" | "chooseListHost">;
+  readonly store: Pick<
+    TodoStore,
+    "read" | "change" | "readNotes" | "changeNotes" | "listHost" | "chooseListHost"
+  >;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
 }
 
 /**
- * The person's to-do list. A window on this host and a device the host's
+ * The person's to-do list, and the notes and prompts beside it. A window on this host and a device the host's
  * own person paired are that person and may read and change it. Every other
  * caller is refused, a read included: an unproved device, a peer
  * host, and an agent grant's session act for someone other than the person,
@@ -69,7 +96,9 @@ export function createTodoRouteHandler(dependencies: TodoRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
+    const forNotes = url.pathname === SAVED_NOTES_PATH || url.pathname === SAVED_NOTE_COMMAND_PATH;
     if (
+      !forNotes &&
       url.pathname !== TODOS_PATH &&
       url.pathname !== TODO_COMMAND_PATH &&
       url.pathname !== TODO_CHANGES_PATH &&
@@ -104,7 +133,7 @@ export function createTodoRouteHandler(dependencies: TodoRouteDependencies) {
       return json(
         refusal(
           "unauthorized",
-          "The to-do list can be seen and changed only by you, from a window on this computer or a device you paired.",
+          `${forNotes ? "Your notes and prompts" : "The to-do list"} can be seen and changed only by you, from a window on this computer or a device you paired.`,
         ),
         403,
         origin,
@@ -199,6 +228,40 @@ export function createTodoRouteHandler(dependencies: TodoRouteDependencies) {
       let result: TodoResult;
       try {
         result = dependencies.store.change(command, eventActorForPrincipal(principal));
+      } catch (error) {
+        if (error instanceof ConcurrencyConflict) {
+          return json(
+            refusal("changed-elsewhere", "The list changed while saving. Reload it and try again."),
+            409,
+            origin,
+          );
+        }
+        throw error;
+      }
+      return json(result, statusFor(result), origin);
+    }
+    if (url.pathname === SAVED_NOTES_PATH && request.method === "GET") {
+      const result = dependencies.store.readNotes();
+      return json(result, statusFor(result), origin);
+    }
+    if (url.pathname === SAVED_NOTE_COMMAND_PATH && request.method === "POST") {
+      let command: SavedNoteCommand;
+      try {
+        const text = await request.text();
+        if (text.length > NOTE_BODY_LIMIT) {
+          return json({ error: "Request is too large." }, 413, origin);
+        }
+        command = decodeSavedNoteCommand(JSON.parse(text) as unknown);
+      } catch {
+        return json(
+          refusal("malformed", "That change to a note or prompt is not valid."),
+          400,
+          origin,
+        );
+      }
+      let result: SavedNoteResult;
+      try {
+        result = dependencies.store.changeNotes(command, eventActorForPrincipal(principal));
       } catch (error) {
         if (error instanceof ConcurrencyConflict) {
           return json(

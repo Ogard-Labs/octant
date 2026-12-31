@@ -1,5 +1,6 @@
 import type { EventActor, EventEnvelope, UtcTimestamp } from "@octant/contracts";
 import type { StableHostId } from "@octant/contracts/remote-access";
+import type { SavedNoteCommand, SavedNoteResult } from "@octant/contracts/saved-notes";
 import {
   TODO_AGGREGATE_TYPE,
   TODO_LIST_HOST_AGGREGATE_ID,
@@ -24,6 +25,7 @@ import {
   TodoEdited,
   TodoOrderChanged,
   TodoProjectsSet,
+  TodoRefused,
   TodoStateChanged,
   TodoTagsSet,
   TodoThreadLinked,
@@ -43,6 +45,7 @@ import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
+import { SavedNoteStore } from "./savedNoteStore";
 
 const decodeCreated = Schema.decodeUnknownSync(TodoCreated);
 const decodeEdited = Schema.decodeUnknownSync(TodoEdited);
@@ -53,6 +56,13 @@ const decodeOrderChanged = Schema.decodeUnknownSync(TodoOrderChanged);
 const decodeThreadLinked = Schema.decodeUnknownSync(TodoThreadLinked);
 const decodeDeleted = Schema.decodeUnknownSync(TodoDeleted);
 const decodeListHostChosen = Schema.decodeUnknownSync(TodoListHostChosen);
+const decodeTodoRefused = Schema.decodeUnknownSync(TodoRefused);
+
+/** "notes", "to-dos and notes", "to-dos, notes and prompts". */
+function inWords(names: ReadonlyArray<string>): string {
+  const last = names.at(-1) ?? "";
+  return names.length < 2 ? last : `${names.slice(0, -1).join(", ")} and ${last}`;
+}
 
 export function registerTodoEvents(registry: EventRegistry): EventRegistry {
   return registry
@@ -103,15 +113,16 @@ export interface TodoStoreDependencies {
 }
 
 /**
- * The person's to-do list on this host. Every to-do is its own aggregate in
- * the journal, and the list is rebuilt from those events at start; nothing
- * else holds it. Commands run one at a time on the server's single thread, so
+ * The person's to-do list on this host, with the notes and prompts beside it.
+ * Every to-do is its own aggregate in the journal, and the list is rebuilt
+ * from those events at start; nothing else holds it. Commands run one at a time on the server's single thread, so
  * a decision is made on the list exactly as the journal left it.
  */
 export class TodoStore {
   readonly #dependencies: TodoStoreDependencies;
   readonly #todos = new Map<string, TodoRecord>();
   readonly #deleted = new Set<string>();
+  readonly #notes: SavedNoteStore;
   // Legacy system choices replay like explicit choices. Membership never changes the list on read.
   #listHost: { readonly choice: TodoListHostChoice; readonly version: number } = {
     choice: { kind: "this-host" },
@@ -120,6 +131,7 @@ export class TodoStore {
 
   constructor(dependencies: TodoStoreDependencies) {
     this.#dependencies = dependencies;
+    this.#notes = new SavedNoteStore(dependencies);
     this.reload();
   }
 
@@ -127,10 +139,11 @@ export class TodoStore {
   reset(): void {
     this.#todos.clear();
     this.#deleted.clear();
+    this.#notes.reset();
     this.#listHost = { choice: { kind: "this-host" }, version: 0 };
   }
 
-  /** Resets in-memory state and replays the to-do and list-host streams from the journal. */
+  /** Resets in-memory state and replays the to-do, list-host and note streams from the journal. */
   reload(): void {
     this.reset();
     for (const envelope of replayAggregateTypesInOrder(this.#dependencies.journal, [
@@ -152,6 +165,7 @@ export class TodoStore {
         occurredAt: envelope.occurredAt,
       });
     }
+    this.#notes.reload();
   }
 
   view(): TodoListView {
@@ -163,15 +177,39 @@ export class TodoStore {
   }
 
   read(): TodoResult {
+    return this.#keptElsewhere() ?? this.view();
+  }
+
+  readNotes(): SavedNoteResult {
+    return this.#keptElsewhere() ?? this.#notes.view();
+  }
+
+  changeNotes(command: SavedNoteCommand, actor: EventActor): SavedNoteResult {
+    return this.#keptElsewhere() ?? this.#notes.change(command, actor);
+  }
+
+  /**
+   * A list kept elsewhere is read and changed there. Something added here, by
+   * a stale window or a phone paired with this host, would sit in a list
+   * nobody is shown, and would lock the choice that hid it.
+   */
+  #keptElsewhere(): TodoRefused | undefined {
     const keptOn = this.#listHost.choice;
-    if (keptOn.kind === "other-host") {
-      return decodeTodoResult({
-        kind: "todo-refused",
-        reason: "kept-elsewhere",
-        message: `${keptOn.name} keeps the to-do list, so it is changed there.`,
-      });
-    }
-    return this.view();
+    if (keptOn.kind !== "other-host") return undefined;
+    return decodeTodoRefused({
+      kind: "todo-refused",
+      reason: "kept-elsewhere",
+      message: `${keptOn.name} keeps the to-do list, so it is changed there.`,
+    });
+  }
+
+  /** What this host keeps, in the words a person reads; empty when it keeps nothing. */
+  #kept(): ReadonlyArray<string> {
+    return [
+      ...(this.#todos.size > 0 ? ["to-dos"] : []),
+      ...(this.#notes.holds("note") ? ["notes"] : []),
+      ...(this.#notes.holds("prompt") ? ["prompts"] : []),
+    ];
   }
 
   listHost(): TodoListHostView {
@@ -179,14 +217,14 @@ export class TodoStore {
       kind: "todo-list-host",
       thisHostId: this.#dependencies.hostId(),
       choice: this.#listHost.choice,
-      ownListEmpty: this.#todos.size === 0,
+      ownListEmpty: this.#kept().length === 0,
     };
   }
 
   /**
-   * The list moves to another host only while this one holds none: moving a
-   * list's to-dos is later work, and a choice that hid them would read as
-   * losing them. Coming back to this host is always allowed.
+   * The list moves to another host only while this one holds no to-do, note or
+   * prompt: moving them is later work, and a choice that hid them would read
+   * as losing them. Coming back to this host is always allowed.
    */
   chooseListHost(command: TodoListHostCommand, actor: EventActor): TodoListHostResult {
     const { choice } = command;
@@ -198,12 +236,12 @@ export class TodoStore {
           message: "That is this computer.",
         });
       }
-      if (this.#todos.size > 0) {
+      const kept = this.#kept();
+      if (kept.length > 0) {
         return decodeTodoListHostResult({
           kind: "todo-refused",
           reason: "list-not-empty",
-          message:
-            "This computer already keeps to-dos, so the list stays here. Delete them first to keep the list on another computer.",
+          message: `This computer already keeps ${inWords(kept)}, so the list stays here. Delete them first to keep the list on another computer.`,
         });
       }
     }
@@ -238,17 +276,8 @@ export class TodoStore {
   }
 
   change(command: TodoCommand, actor: EventActor): TodoResult {
-    // A list kept elsewhere is changed there. A to-do added here, by a stale
-    // window or a phone paired with this host, would sit in a list nobody is
-    // shown, and would lock the choice that hid it.
-    const keptOn = this.#listHost.choice;
-    if (keptOn.kind === "other-host") {
-      return decodeTodoResult({
-        kind: "todo-refused",
-        reason: "kept-elsewhere",
-        message: `${keptOn.name} keeps the to-do list, so it is changed there.`,
-      });
-    }
+    const elsewhere = this.#keptElsewhere();
+    if (elsewhere !== undefined) return elsewhere;
     const decision = decideTodoCommand({ todos: this.#todos, deleted: this.#deleted }, command);
     if (decision.kind === "refused") {
       return decodeTodoResult({
