@@ -760,7 +760,7 @@ function WorkflowQuestionForm(props: {
         })}
       </div>
       {lost === undefined ? null : (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           Your answer may not have arrived.{" "}
           <OctantButton
             disabled={sending}

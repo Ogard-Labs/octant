@@ -179,6 +179,7 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
           ) : null}
           {props.status === "error" ? (
             <OctantAlert
+              layout="row"
               className="project-memory-inspector__error"
               onRetry={() => void props.onRetry(props.project.id)}
               tone="danger"

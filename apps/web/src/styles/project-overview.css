@@ -109,6 +109,12 @@
   margin: var(--oct-space-3) var(--oct-surface-gutter) 0;
 }
 
+/* A notice stands on the page's own edge: its words start where the rows' do. */
+.project-overview .callout--row,
+.project-memory-inspector__error.callout--row {
+  padding-inline: 0;
+}
+
 .project-overview__waiting-copy {
   display: flex;
   flex-wrap: wrap;

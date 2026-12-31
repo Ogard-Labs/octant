@@ -442,6 +442,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     >
       {offNotice ? (
         <OctantAlert
+          layout="row"
           action={
             <OctantButton onClick={openSwitch} size="sm" type="button" variant="secondary">
               Open Settings
@@ -679,7 +680,7 @@ function LoadNote(props: { readonly load: WorkflowsLoad<unknown>; readonly what:
   }
   if (load.status === "refused") {
     return (
-      <OctantAlert tone="warning">
+      <OctantAlert layout="row" tone="warning">
         {load.message ?? `This computer refused to read ${props.what}.`}
       </OctantAlert>
     );

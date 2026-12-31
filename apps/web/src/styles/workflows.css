@@ -63,6 +63,7 @@
 
 .workflows > .callout {
   margin-block-end: var(--oct-space-3);
+  padding-inline: 0;
 }
 
 .workflows:has(> .workflows__tabs .list-reader[data-detail-open="true"]:not([data-narrow="true"]))

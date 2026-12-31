@@ -1868,7 +1868,7 @@ function AutomationHistoryBody(props: {
   }
   if (controller.history.status === "unavailable") {
     return (
-      <OctantAlert tone="warning">
+      <OctantAlert layout="row" tone="warning">
         <p>{controller.history.message}</p>
         <OctantButton
           onClick={() => void controller.expandHistory()}

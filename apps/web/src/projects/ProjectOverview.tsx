@@ -702,7 +702,12 @@ export function ProjectOverview(props: ProjectOverviewProps) {
       {tabsInBar ? null : <div className="project-overview__strip">{tabs}</div>}
       <section className="project-overview" data-project-type={props.project.type}>
         {connectionStale ? (
-          <OctantAlert className="project-overview__warning" role="status" tone="warning">
+          <OctantAlert
+            layout="row"
+            className="project-overview__warning"
+            role="status"
+            tone="warning"
+          >
             <div className="project-overview__warning-copy">
               <strong>This Project may be out of date</strong>
               <p>You can change it again when Octant reaches its computer.</p>
@@ -743,7 +748,12 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               value="threads"
             >
               {waiting === 0 ? null : (
-                <OctantAlert className="project-overview__waiting" role="status" tone="warning">
+                <OctantAlert
+                  layout="row"
+                  className="project-overview__waiting"
+                  role="status"
+                  tone="warning"
+                >
                   <div className="project-overview__waiting-copy">
                     <strong>
                       {waiting === 1
@@ -851,7 +861,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     project={props.project}
                   />
                   {unavailable ? (
-                    <OctantAlert className="project-overview__warning" tone="warning">
+                    <OctantAlert layout="row" className="project-overview__warning" tone="warning">
                       <div className="project-overview__warning-copy">
                         <strong>{unavailableTitle}</strong>
                         {unavailableReason === undefined ? null : <p>{unavailableReason}</p>}

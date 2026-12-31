@@ -73,6 +73,11 @@
   gap: var(--oct-space-2);
 }
 
+/* A notice's words start where the rows' do. */
+.workflow-detail .callout--row {
+  padding-inline: 0;
+}
+
 .workflow-detail > .page-section {
   margin-block: 0;
 }

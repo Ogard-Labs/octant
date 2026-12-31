@@ -1019,6 +1019,11 @@
   margin-block-start: var(--oct-space-4);
 }
 
+/* A notice's words start where the rows' do. */
+.automation-detail .callout--row {
+  padding-inline: 0;
+}
+
 .automation-file-source {
   --octant-dialog-part-margin: 0px;
   --octant-dialog-width: var(--oct-dialog-md);

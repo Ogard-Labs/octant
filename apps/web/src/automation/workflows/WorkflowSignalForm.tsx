@@ -51,7 +51,7 @@ export function WorkflowSignalForm(props: WorkflowSignalFormProps) {
 
   return (
     <section aria-label={`Signal wait ${props.wait.name}`} className="workflow-signal">
-      <h4 className="oct-section-label">{props.wait.name}</h4>
+      <h4 className="workflow-question__title">{props.wait.name}</h4>
       <p className="oct-meta">
         Waiting for a signal
         {props.wait.deadline === undefined || expired
@@ -76,7 +76,7 @@ export function WorkflowSignalForm(props: WorkflowSignalFormProps) {
           />
           {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
           {sending.status === "lost" ? (
-            <OctantAlert tone="warning">
+            <OctantAlert layout="row" tone="warning">
               The signal did not arrive, or its answer did not. The wait was reloaded; send it again
               if it is still open.
             </OctantAlert>

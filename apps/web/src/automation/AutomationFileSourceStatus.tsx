@@ -154,6 +154,7 @@ export function AutomationFileSourceStatus(props: {
           folder is and how it is watched follow as facts. */}
       {explained === undefined && source?.coverageGap !== true && !canReview ? null : (
         <OctantAlert
+          layout="row"
           {...(canReview && source !== undefined
             ? {
                 action: (

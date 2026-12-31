@@ -292,6 +292,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
       ) : null}
       {homeWarning === undefined ? null : (
         <OctantAlert
+          layout="row"
           action={
             <div className="project-folders__actions">
               <OctantButton
