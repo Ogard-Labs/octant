@@ -1766,7 +1766,8 @@ A page the person stops leaves no address behind.
 **Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
 Browser pane or in the page itself, opens the thread's find field ("Find on page", up to 512
 characters) with "n of m" or "No matches" as a polite live line, **Previous
-match**, **Next match** and **Close find**. Typing searches the page in front and emptying the
+match**, **Next match** and **Close find**. The count follows the two steps and Close ends the
+row, so an empty count leaves no hole between the field and its steps. Typing searches the page in front and emptying the
 field ends
 the search. Enter and Shift+Enter step like the buttons. Neither steps when
 the field is empty or the page reports no matches. Escape or Close

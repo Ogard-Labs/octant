@@ -128,9 +128,6 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           spellCheck={false}
           value={query}
         />
-        <span aria-live="polite" className="browser-find__status">
-          {status}
-        </span>
         <OctantButton
           aria-label="Previous match"
           disabled={cannotStep}
@@ -151,6 +148,9 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
         >
           <ChevronDown size={16} />
         </OctantButton>
+        <span aria-live="polite" className="browser-find__status">
+          {status}
+        </span>
         <OctantButton
           aria-label="Close find"
           onClick={props.onClose}
