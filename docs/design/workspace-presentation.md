@@ -556,7 +556,7 @@ text without a fill, not a button, so keyboard focus skips it. A Project with a 
 heading, and the list draws none.
 
 A Project's [mark](workspace.md#project-mark) is the same in the sidebar, on the rail, on
-the Projects page and on its own page, where it is the colour picker. The row's actions menu
+the Projects page and on its own page, whose Settings hold the colour. The row's actions menu
 offers Colour with an Automatic choice, and an archived Project cannot change it.
 The colour is identity, never status: it never stands in for a warning, a
 selection, or an activity mark. A folded list keeps the
