@@ -43,6 +43,7 @@ import { displayModelName } from "../providers/providerModelLabel";
 import { DotMeter } from "../ui/DotMeter";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import "../ui/base/octant-form-dialog.css";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import {
@@ -144,6 +145,7 @@ export function ComposerContextMeter() {
   const place = useRef<HTMLSpanElement>(null);
   // Where the keyboard goes when the panel closes and its ring leaves with it.
   const home = useRef<HTMLElement | null>(null);
+  const inspectorFocus = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setOpen(false);
@@ -389,7 +391,8 @@ export function ComposerContextMeter() {
       <OctantDialogPresence>
         {inspecting && snapshot !== undefined ? (
           <OctantDialog
-            className="context-inspector-dialog"
+            className="octant-form-dialog context-inspector-dialog"
+            initialFocus={inspectorFocus}
             label="Context inspector"
             labelledBy="context-inspector-title"
             onClose={() => setInspecting(false)}
@@ -398,6 +401,7 @@ export function ComposerContextMeter() {
           >
             <ContextInspector
               busy={scope.busy}
+              initialFocus={inspectorFocus}
               {...(compaction === undefined
                 ? {}
                 : {

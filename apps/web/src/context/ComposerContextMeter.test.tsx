@@ -2088,13 +2088,14 @@ describe("Compact session", () => {
     await user.click(screen.getByRole("button", { name: "Inspect context" }));
 
     const inspector = screen.getByRole("complementary", { name: "Context inspector" });
-    const header = inspector.querySelector(".context-inspector__header-actions");
-    const [beside, remedy] = within(inspector).getAllByRole("button", { name: /^Compact session/ });
+    const foot = inspector.querySelector(".octant-dialog__actions");
+    const [remedy, beside] = within(inspector).getAllByRole("button", { name: /^Compact session/ });
     if (beside === undefined || remedy === undefined) throw new Error("Both controls are offered");
-    expect(header).toContainElement(beside);
-    expect(header).toContainElement(
-      within(inspector).getByRole("button", { name: "Rebuild context plan" }),
-    );
+    expect(foot).toContainElement(beside);
+    const rebuild = within(inspector).getByRole("button", { name: "Rebuild context plan" });
+    expect(foot).toContainElement(rebuild);
+    // The keyboard starts at what the dialog offers, not at the first part of the list.
+    await waitFor(() => expect(rebuild).toHaveFocus());
     expect(inspector.querySelector(".context-inspector__section ul")).toContainElement(remedy);
     await user.click(remedy);
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });

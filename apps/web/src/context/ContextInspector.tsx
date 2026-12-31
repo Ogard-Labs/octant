@@ -18,8 +18,7 @@ import type { CompactionOffer } from "./sessionCompactionPresentation";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
-import { OctantCard } from "../ui/base/OctantCard";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { displayModelName } from "../providers/providerModelLabel";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import "../ui/dots.css";
@@ -29,6 +28,8 @@ const numberFormat = new Intl.NumberFormat("en");
 
 export interface ContextInspectorProps {
   readonly busy: boolean;
+  /** Where the keyboard starts: what the dialog offers to do, not the first part of the list. */
+  readonly initialFocus?: RefObject<HTMLButtonElement | null>;
   /** The Compact session control, where the host answers about compaction. */
   readonly compaction?: {
     readonly offer: CompactionOffer;
@@ -64,49 +65,19 @@ export function ContextInspector(props: ContextInspectorProps) {
   };
   return (
     <aside aria-label="Context inspector" className="context-inspector">
-      <header className="context-inspector__header">
-        <div>
-          <OctantDialogHeader
-            description={display.label(snapshot.displayLabel)}
-            title="Context inspector"
-            titleId="context-inspector-title"
-          />
-          {props.compaction?.status}
-          {props.compaction === undefined ? null : (
-            <CompactionNotOffered
-              className="context-inspector__compaction oct-meta"
-              offer={props.compaction.offer}
-            />
-          )}
-        </div>
-        <div className="context-inspector__header-actions">
-          {props.compaction === undefined ? null : (
-            <CompactSessionButton
-              offer={props.compaction.offer}
-              onRequest={props.compaction.onRequest}
-              starting={props.compaction.starting}
-            />
-          )}
-          <OctantButton
-            disabled={props.busy}
-            onClick={props.onRebuild}
-            type="button"
-            variant="secondary"
-          >
-            Rebuild context plan
-          </OctantButton>
-          <OctantButton
-            aria-label="Close context inspector"
-            onClick={close}
-            type="button"
-            variant="ghost"
-          >
-            Close
-          </OctantButton>
-        </div>
-      </header>
-
-      <div className="context-inspector__scroll">
+      <OctantDialogHeader
+        description={display.label(snapshot.displayLabel)}
+        title="Context inspector"
+        titleId="context-inspector-title"
+      />
+      {props.compaction?.status}
+      {props.compaction === undefined ? null : (
+        <CompactionNotOffered
+          className="context-inspector__compaction oct-meta"
+          offer={props.compaction.offer}
+        />
+      )}
+      <div className="octant-form-dialog__body context-inspector__scroll">
         <section aria-labelledby="context-health-title" className="context-inspector__section">
           <h3 id="context-health-title">Planned next turn</h3>
           {/* ui-boundary-exception: compact-status */}
@@ -271,6 +242,32 @@ export function ContextInspector(props: ContextInspectorProps) {
           ? "Updating context plan."
           : `${contextHealthLabel(plan.health)} context plan loaded.`}
       </p>
+      <OctantDialogFooter>
+        <OctantButton
+          aria-label="Close context inspector"
+          onClick={close}
+          type="button"
+          variant="secondary"
+        >
+          Close
+        </OctantButton>
+        {props.compaction === undefined ? null : (
+          <CompactSessionButton
+            offer={props.compaction.offer}
+            onRequest={props.compaction.onRequest}
+            starting={props.compaction.starting}
+          />
+        )}
+        <OctantButton
+          disabled={props.busy}
+          onClick={props.onRebuild}
+          {...(props.initialFocus === undefined ? {} : { ref: props.initialFocus })}
+          type="button"
+          variant="secondary"
+        >
+          Rebuild context plan
+        </OctantButton>
+      </OctantDialogFooter>
     </aside>
   );
 }
@@ -284,11 +281,10 @@ function ContextEntryCard(props: {
 }) {
   const controls = contextEntryControls(props.entry, props.snapshot);
   return (
-    <OctantCard
+    <article
       aria-label={props.entry.label}
-      className="context-entry-card gap-0 p-2"
+      className="context-entry-card"
       data-state={props.entry.plannedState}
-      role="article"
     >
       <header>
         <div>
@@ -332,7 +328,7 @@ function ContextEntryCard(props: {
           {controls.excluded ? "Include" : "Exclude"} {props.entry.label} next turn
         </OctantButton>
       </div>
-    </OctantCard>
+    </article>
   );
 }
 

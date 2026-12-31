@@ -497,39 +497,23 @@
 
 .octant-dialog__popup.context-inspector-dialog {
   --octant-dialog-width: var(--oct-dialog-md);
-  --octant-dialog-height: min(86vh, 40rem);
-
-  display: grid;
-  height: min(var(--octant-dialog-height), calc(100vh - 48px));
-  padding: 0;
-  overflow: hidden;
+  --octant-dialog-height: 40rem;
 }
 
 .context-inspector {
-  display: grid;
-  width: 100%;
-  height: 100%;
+  display: flex;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr);
-  color: var(--octant-text-primary);
+  flex: 1 1 auto;
+  flex-direction: column;
 }
 
-.context-inspector__header,
 .context-inspector__section-heading,
-.context-entry-card > header,
-.context-inspector__header-actions,
-.context-entry-card__actions {
+.context-entry-card > header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-}
-
-.context-inspector__header {
-  min-height: 48px;
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) 12px;
-  border-bottom: 1px solid var(--octant-float-line);
+  gap: var(--oct-space-2);
 }
 
 .context-inspector__section h3,
@@ -546,41 +530,11 @@
 }
 
 .context-inspector__compaction {
-  margin: 2px 0 0;
-}
-
-.context-inspector button {
-  min-height: 28px;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  color: var(--octant-text-secondary);
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
-  cursor: default;
-  font-size: var(--oct-text-xs);
-}
-
-.context-inspector button:hover:not(:disabled),
-.context-inspector button:focus-visible {
-  color: var(--octant-text-primary);
-}
-
-.context-inspector button:disabled {
-  cursor: default;
-  opacity: 0.48;
+  margin: 0 0 var(--oct-space-2);
 }
 
 .context-inspector__scroll {
-  min-width: 0;
-  min-height: 0;
-  padding: 12px;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.context-inspector__section + .context-inspector__section {
-  padding-top: var(--oct-space-4);
-  margin-top: var(--oct-space-3);
-  border-top: 1px solid var(--octant-float-line);
+  --octant-form-gap: var(--oct-space-6);
 }
 
 .context-inspector__section h3 {
@@ -594,12 +548,9 @@
 
 .context-inspector__health {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
+  flex-wrap: wrap;
+  gap: 0 var(--oct-space-2);
+  margin: var(--oct-space-1) 0 0;
 }
 
 .context-inspector__facts,
@@ -628,22 +579,17 @@
   color: var(--octant-text-muted);
 }
 
+/* A part of the context is a block by the room round it, not by a box. */
 .context-inspector__entries {
   display: grid;
-  gap: 8px;
+  gap: var(--oct-space-4);
   margin-top: 8px;
 }
 
 .context-latest-sent__entries {
   display: grid;
-  gap: var(--oct-space-1);
-  margin-top: var(--oct-space-2);
-}
-
-.context-latest-sent__entries article {
-  padding: 8px;
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
+  gap: var(--oct-space-4);
+  margin-top: var(--oct-space-4);
 }
 
 .context-entry-card h4 {
@@ -652,7 +598,8 @@
 }
 
 .context-entry-card__actions {
-  justify-content: flex-start;
+  display: flex;
+  gap: var(--oct-space-2);
   margin-top: var(--oct-space-2);
 }
 
@@ -661,11 +608,6 @@
     width: min(320px, calc(100vw - 12px));
   }
 
-  .context-inspector__header {
-    align-items: flex-start;
-  }
-
-  .context-inspector__header-actions,
   .context-entry-card__actions {
     flex-direction: column;
     align-items: stretch;

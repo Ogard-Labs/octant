@@ -111,7 +111,7 @@
   margin: 0;
   padding: 0;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-5) var(--oct-space-4);
   list-style: none;
 }
 
@@ -122,10 +122,7 @@
   align-content: start;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--oct-space-3) var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
+  gap: var(--oct-space-2);
 }
 
 .home-preview {
@@ -136,8 +133,8 @@
   grid-column: 1 / -1;
   gap: var(--oct-space-2);
   padding: 0 var(--oct-space-3);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-workspace);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
 }
@@ -198,7 +195,7 @@
 .home-gallery__name {
   overflow: hidden;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -248,11 +245,7 @@
 .home-gallery__maker {
   display: grid;
   gap: var(--oct-space-3) var(--oct-space-4);
-  margin: 0 0 var(--oct-space-3);
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border-faint);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-well);
+  margin: 0 0 var(--oct-space-5);
 }
 
 .home-gallery__maker-example {

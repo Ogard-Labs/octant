@@ -456,18 +456,11 @@
   margin-inline-end: -4px;
 }
 
-/* New to-do over any page: its title, then the add line under its label,
-   as New plan labels its fields. */
+/* New to-do over any page: its title, the line to write on, the answers. */
 .todo-quick-add-dialog {
   --octant-dialog-part-margin: 0px;
   display: grid;
   gap: var(--oct-space-3);
-}
-
-/* The add line's own gap and the footer's 12px stand above the answers, so
-   this keeps 16px under the field as New plan's does. */
-.todo-quick-add-dialog .todo-quick-add > .octant-dialog__actions {
-  margin-top: calc(-1 * var(--oct-space-1));
 }
 
 .todo-quick-add__field {

@@ -22,20 +22,13 @@
   font-size: inherit;
 }
 .continuation-dialog {
-  /* The shared popup caps a width set here at its 420px default. */
   --octant-dialog-width: var(--oct-dialog-md);
-  max-height: calc(100dvh - var(--oct-space-6));
-  overflow: auto;
   overflow-wrap: anywhere;
 }
-/* The title and each part's heading take the dialog recipe's sizes; this
-   dialog only spaces them, with more room above a part than under its
-   heading, so its four blocks of text read as four. */
-.continuation-dialog h2 {
-  margin: 0 0 var(--oct-space-3);
-}
+/* More room above a part than under its heading, so the blocks of text read
+   apart. */
 .continuation-dialog h3 {
-  margin: var(--oct-space-5) 0 var(--oct-space-2);
+  margin: var(--oct-space-4) 0 var(--oct-space-1);
 }
 .continuation-dialog p {
   margin-block: var(--oct-space-2);

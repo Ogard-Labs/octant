@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import "../../ui/base/octant-form-dialog.css";
 import "../../styles/workflow-sheets.css";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -175,20 +176,15 @@ export function WorkflowSheetFrame(props: {
   const titleId = useId();
   return (
     <OctantSheet
-      className="workflow-sheet"
+      className="octant-form-dialog workflow-sheet"
       {...(props.initialFocus === undefined ? {} : { initialFocus: props.initialFocus })}
       label={props.label}
       onClose={props.onClose}
       open={props.open}
     >
-      <OctantDialogHeader
-        className="workflow-sheet__head"
-        description={props.subtitle}
-        title={props.title}
-        titleId={titleId}
-      />
-      <div className="workflow-sheet__body">{props.children}</div>
-      <OctantDialogFooter className="workflow-sheet__foot">{props.foot}</OctantDialogFooter>
+      <OctantDialogHeader description={props.subtitle} title={props.title} titleId={titleId} />
+      <div className="octant-form-dialog__body workflow-sheet__body">{props.children}</div>
+      <OctantDialogFooter>{props.foot}</OctantDialogFooter>
     </OctantSheet>
   );
 }
