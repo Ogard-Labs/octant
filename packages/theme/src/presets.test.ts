@@ -288,6 +288,7 @@ describe("built-in theme preset catalog", () => {
           "success-text",
           "danger-text",
           "warning-text",
+          "progress-text",
         ]) {
           expect(painted[role], `${preset.id} ${mode} ${role}`).toBe(tokens[role]);
         }

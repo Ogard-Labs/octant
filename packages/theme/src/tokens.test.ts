@@ -78,6 +78,7 @@ describe("theme semantic token catalog", () => {
       "accent-foreground",
       "success-text",
       "warning-text",
+      "progress-text",
       "danger-text",
       "addition-text",
       "deletion-text",

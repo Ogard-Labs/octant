@@ -1313,8 +1313,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* The running line ("Working · 12s · Read") closes a running turn, under its
-   reply and task list. Its mark and word are the in-progress blue every other
-   running thing has; the clock and the step stay quiet. It stands clear of the
+   reply and task list. Its mark is the in-progress blue every other running
+   thing has, its word is ink, and the clock and the step stay quiet. It stands clear of the
    reply above, so it reads as the turn's state and not as its last line. It shrinks its
    step to an ellipsis instead of wrapping, and the clock keeps tabular digits
    so a tick never moves the words beside it; the step moves only when the
@@ -1330,7 +1330,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-header__live-word {
-  color: var(--oct-in-progress);
+  color: var(--oct-fg-2);
 }
 
 .turn-header__elapsed {

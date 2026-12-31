@@ -62,9 +62,10 @@
   --oct-danger: #b5372f;
   --oct-success-fg: light-dark(#277247, #8ad3a4);
   --oct-danger-fg: light-dark(#b5372f, #f08c84);
-  /* Work under way: a running turn, checks still running, a busy device. Ink,
-     because nothing is asked of the person; its mark moves instead. */
-  --oct-in-progress: light-dark(#55524a, #aaaaae);
+  /* Work under way: a running turn, checks still running, a busy device. One
+     calm blue, on its mark; only a thread's row in the sidebar says the word in
+     it too. */
+  --oct-in-progress: light-dark(#1f5ba6, #62a0e8);
 
   /* ── pull requests ──
      The host's own colours: open green, queued to merge amber, merged purple,

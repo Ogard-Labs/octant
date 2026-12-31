@@ -167,6 +167,7 @@
   --octant-warning-surface: #35241b;
   --octant-warning-border: #c07a4a;
   --octant-warning-text: #f6b58a;
+  --octant-progress-text: #62a0e8;
   --octant-danger-text: #f08c84;
   --octant-addition-text: #8ad3a4;
   --octant-deletion-text: #f08c84;
@@ -283,6 +284,7 @@ html[data-octant-theme-mode="light"] {
   --octant-warning-surface: #f9e9dc;
   --octant-warning-border: #a8602f;
   --octant-warning-text: #a34a18;
+  --octant-progress-text: #1f5ba6;
   --octant-danger-text: #b5372f;
   --octant-destructive: #b5372f;
   --octant-addition-text: #277247;

@@ -146,10 +146,14 @@ export function paintedRoles(
     if (color === undefined || overrides?.has(role)) continue;
     painted[role] = readableText(color, ink, under);
   }
-  for (const role of HUED_TEXT_ROLES) {
+  for (const [role, under] of [
+    ...HUED_TEXT_ROLES.map((role) => [role, quiet] as const),
+    // A thread at work says so on the open row too.
+    ["progress-text", spoken] as const,
+  ]) {
     const color = tokens[role];
     if (color === undefined || overrides?.has(role)) continue;
-    painted[role] = readableAccent(color, mode, quiet);
+    painted[role] = readableAccent(color, mode, under);
   }
   return painted;
 }
