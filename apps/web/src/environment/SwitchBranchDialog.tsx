@@ -206,18 +206,13 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
         // dialog uses: as buttons they read as a stack of text fields.
         <OctantRadioGroup
           aria-label="Local branches"
-          className="move-thread__when-choices"
+          className="octant-options"
           disabled={busy}
           onValueChange={(next) => setBranch(next)}
           value={branch ?? ""}
         >
           {choices.map((ref) => (
-            <OctantRadioGroupItem
-              className="move-thread__when-choice"
-              key={ref.name}
-              value={ref.name}
-            >
-              <span aria-hidden="true" className="code-where__dot" />
+            <OctantRadioGroupItem className="octant-option" key={ref.name} value={ref.name}>
               {ref.name}
             </OctantRadioGroupItem>
           ))}

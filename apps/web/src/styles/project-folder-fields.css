@@ -5,21 +5,26 @@
 
 /* The caption above the folder chooser. It is a paragraph rather than a label
    because the control it names is a button, and a label element names a form
-   control. It and every field label in these dialogs are the shared field
-   label (OctantFieldLabel, 15/500 in the reading ink): grey at 400 they read
-   apart from the labels of the grant and babysit dialogs. Two classes, to
-   outrank the family's grey label rule in project-threads.css. */
+   control. It is drawn as the labels round it. */
 .project-dialog .project-dialog__field-label {
-  margin: var(--oct-space-1) 0 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  margin: 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
+}
+
+/* Where the label and its field are both parts of the form's own column, the
+   label comes 4px from the field and not the 12px between fields. */
+.project-dialog
+  :is(form, .github-onboarding__body)
+  > :is(.project-dialog__field-label, .project-dialog__folder-head):has(+ *) {
+  margin-block-end: calc(var(--oct-space-1) - var(--oct-space-3));
 }
 
 /* The Folder | GitHub source switch sits between the header and the body the
    chosen side draws, at the enclosed-track segment grammar. */
 .project-dialog__source {
-  margin: var(--oct-space-3) 0 var(--oct-space-4);
+  margin: 0 0 var(--oct-space-3);
 }
 
 /* Folder and GitHub open at one width, so choosing a side moves nothing. */
@@ -28,7 +33,7 @@
 }
 
 .project-dialog__about {
-  margin: 0 0 var(--oct-space-2);
+  margin: 0;
 }
 
 .project-dialog__source .segment {
@@ -47,7 +52,7 @@
   padding: 0 var(--oct-space-2);
   cursor: default;
   font: inherit;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   text-align: left;
 }
 
@@ -81,16 +86,16 @@
 }
 
 /* Two classes, so the dialog's grid for a field label does not stack the box
-   on its own line above its words. A checkbox's words are the size of the
-   labels round it: at 16px it stood a step over the 15px field labels. */
+   on its own line above its words. */
 .project-dialog .project-dialog__git-init {
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
-  margin: var(--oct-space-3) 0 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-sm);
-  line-height: 1.35;
+  margin: 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
+  line-height: 1.4;
 }
 
 .project-dialog__git-init input {

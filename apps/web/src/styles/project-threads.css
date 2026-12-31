@@ -205,8 +205,9 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* A Project's name heads its thread rows, so a little room parts one Project
@@ -683,46 +684,32 @@
   white-space: nowrap;
 }
 
-.project-dialog {
-  /*
-   * Said as the shared dialog's own variables, not as competing width/height
-   * overrides. Surface, border, radius, and shadow come from the shared dialog
-   * chrome and the material layer. The width is the shared dialog's own: at
-   * 380px the Add Project answers were cut off at the trailing edge.
-   */
-  --octant-dialog-height: 560px;
-
-  margin: 0;
-  overflow: auto;
-  padding: var(--oct-dialog-inset);
-}
-
-.project-dialog > p {
-  margin: var(--oct-space-2) 0 var(--oct-space-4);
-}
-
 .project-dialog > p,
 .project-dialog__about,
 .code-project-views__fields > p {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  line-height: var(--oct-line-snug);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
-/* A search field is a label too, holding its glyph and its input on one
-   line: the grid below stacked the Clone repositories search glyph above a
-   second, bordered box. The exclusion sits in :where() so these rules keep
-   their old weight, and a checkbox row's own label rule still wins. */
-.project-dialog form,
+.project-dialog > p {
+  margin: var(--oct-space-2) 0 var(--oct-space-3);
+}
+
+.project-dialog form {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+/* A label stands 4px over its field. A search field is a label too, holding its
+   glyph and its input on one line, so it is left out. The exclusion sits in
+   :where() so a checkbox row's own label rule still wins. */
 .project-dialog label:where(:not(.octant-popover-search)) {
   display: grid;
-  gap: var(--oct-space-2);
-}
-
-/* Reads as the system's .field label. */
-.project-dialog label:where(:not(.octant-popover-search)) {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  gap: var(--oct-space-1);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* Project dialogs draw the shared field (`.oct-field`) untouched; only the
@@ -746,123 +733,15 @@ input.project-overview__name:hover {
   resize: vertical;
 }
 
-/* The dialog's title block and the footer's leading edge (OctantDialogParts),
-   for every dialog. The title, the head row and the answers' row are in
-   dock.css with the dialog frame. Here because this start-up file gave up
-   more bytes than these take. */
-
-/* A dialog that lays its parts out with a gap of its own sets
-   `--octant-dialog-part-margin: 0px`, so the room is not counted twice. */
-.octant-dialog__header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-1);
-  margin-bottom: var(--octant-dialog-part-margin, var(--oct-space-2));
-}
-
-/* The body's first paragraph starts at the block's own 8px, not 8px more. */
-.octant-dialog__popup .octant-dialog__header + p {
-  margin-top: 0;
-}
-
-.octant-dialog__description {
-  margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-}
-
-/* A question over its one field, where a dialog asks a single thing. */
-.octant-dialog__field {
-  display: grid;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-}
-
-/* The close mark keeps the title's line at the title's height and its glyph
-   on the content's trailing edge, so a dialog with one has its title where
-   every other dialog has it. */
-.octant-dialog__close {
-  flex: none;
-  margin-block: -2px;
-  margin-inline-end: -6px;
-}
-
-/* The reason a held answer waits, and anything else the footer leads with,
-   take the room before the answers and push them to the trailing edge. */
-.octant-dialog__reason,
-.octant-dialog__lead {
-  flex: 1 1 12rem;
-  min-width: 0;
-  align-self: center;
-  margin: 0 auto 0 0;
-}
-
-/* On a phone's width they take a row of their own, so the answers stay
-   together: beside a lead, Cancel stood on one row and the acting answer on
-   the next. */
-@media (width < 480px) {
-  .octant-dialog__reason,
-  .octant-dialog__lead {
-    flex-basis: 100%;
-  }
-}
-
-.octant-dialog__reason {
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-}
-
-.octant-dialog__lead {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-/* A filled answer's focus ring stands just outside it in the focus edge, as
-   on the other controls. Drawn inside the fill in the page colour, the
-   Download ring was a thin pale line the eye lost against the dialog. */
-.octant-dialog__popup .octant-button-ink:focus-visible {
-  outline-color: var(--oct-focus-edge);
-  outline-offset: 2px;
-}
-
-/* The Projects a Work or Code thread may move into: one radio row each, the
-   shared radio dot before a name over its folder, and Move in the footer. A
-   Project the host would refuse is greyed and the reason sits under it. */
+/* What a move or a switch lists (files, commits, threads): plain rows, a name and
+   under it or beside it what is said about it. */
 .move-thread__list {
   display: grid;
-  gap: var(--oct-space-1);
   margin: var(--oct-space-3) 0 0;
-}
-
-.move-thread__choice {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  width: 100%;
-  height: auto;
-  padding: var(--oct-space-2);
-  white-space: normal;
-  text-align: left;
-}
-
-.move-thread__choice > .code-where__dot {
-  margin-top: 2px;
-}
-
-.move-thread__choice[aria-checked="true"] > .code-where__dot {
-  border: 4px solid var(--octant-text-primary);
-}
-
-.move-thread__text {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
+  padding: 0;
+  font-size: var(--oct-text-detail);
+  line-height: 1.4;
+  list-style: none;
 }
 
 .move-thread__title {
@@ -870,52 +749,25 @@ input.project-overview__name:hover {
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
-  line-height: var(--oct-line-label);
-}
-
-.move-thread__folder,
-.move-thread__reason {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
 }
 
 .move-thread__reason {
-  display: block;
-  margin-top: 2px;
-  padding-inline-start: var(--oct-space-8);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
 }
 
-/* The busy-move choices read like the rows around them: one plain button per
-   choice carrying the shared radio dot the Where menu's rows draw. */
+/* Why a Project cannot take the thread, under its row's words. */
+.move-thread__option > .move-thread__reason {
+  display: block;
+  padding: 0 var(--oct-space-2) var(--oct-space-2) calc(var(--oct-icon-sm) + 2 * var(--oct-space-2));
+}
+
 .move-thread__when {
-  margin: var(--oct-space-3) 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
-}
-
-.move-thread__when-choices {
-  display: grid;
-  gap: var(--oct-space-1);
-}
-
-/* Rows start at the left edge: the button recipe centred them, so short and
-   long branch names stood at different places. */
-.move-thread__when-choice {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  width: 100%;
-  height: auto;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  /* The focus edge follows the row's own rounded shape, not a square box. */
-  border-radius: var(--oct-radius-sm);
-  text-align: left;
-}
-
-.move-thread__when-choice[aria-checked="true"] .code-where__dot {
-  border: 4px solid var(--octant-text-primary);
 }
 
 /* The button recipe owns the height, the inset and the type. This class set

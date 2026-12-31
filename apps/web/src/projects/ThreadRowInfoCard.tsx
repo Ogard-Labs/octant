@@ -4,6 +4,7 @@ import {
   type ThreadId,
   type ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
+import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
 import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import {
   PullRequestContextMenu,
@@ -20,24 +21,12 @@ import {
   touchedIssueReference,
 } from "../environment/touchedIssues";
 import { liveStepLine } from "../home/liveStepLine";
-import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
 import { threadRowActivity, type ThreadNavigationItem } from "../shell/navigationModel";
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import {
-  CircleCheck,
-  Issue,
-  CircleSlash,
-  CircleDashed,
-  Clock,
-  Cpu,
-  ExternalLink,
-  GitFork,
-} from "../ui/icons";
-import { CheckoutGlyph } from "./CheckoutGlyph";
+import { CircleCheck, Issue, CircleSlash, CircleDashed, Clock, ExternalLink } from "../ui/icons";
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { ProjectMark } from "./ProjectMark";
 import { SidebarRequestActions } from "./SidebarRequestActions";
 import { threadEngine } from "./threadEngine";
 import { ThreadRowAskContext } from "./threadRowAsk";
@@ -81,11 +70,13 @@ function useCrossedNarrowLine(): boolean {
   return crossed;
 }
 
-/** One mark-and-label line of the info card. */
+/** One named fact of the info card. */
 interface ThreadRowFact {
-  readonly mark: ReactNode;
   readonly key: string;
-  readonly label: string;
+  /** The provider's logo, which says whose model it is where the name does not. */
+  readonly mark?: ReactNode;
+  readonly name: string;
+  readonly value: string;
 }
 
 /**
@@ -157,56 +148,34 @@ function threadRowFacts(props: {
 }): ReadonlyArray<ThreadRowFact> {
   const facts: ThreadRowFact[] = [];
   if (props.projectName !== undefined) {
-    facts.push({
-      mark: (
-        <ProjectMark
-          name={props.projectName}
-          {...(props.thread.projectId === undefined ? {} : { projectId: props.thread.projectId })}
-        />
-      ),
-      key: "project",
-      label: props.projectName,
-    });
+    facts.push({ key: "project", name: "Project", value: props.projectName });
   }
   if (props.thread.checkoutChip !== undefined) {
-    facts.push({
-      mark: <CheckoutGlyph checkout={props.thread.checkoutChip} />,
-      key: "checkout",
-      label: props.thread.checkoutChip.label,
-    });
+    facts.push({ key: "checkout", name: "Checkout", value: props.thread.checkoutChip.label });
   }
   const engine = threadEngine(props.thread);
   if (engine !== undefined) {
     facts.push({
-      // A provider with no drawn logo takes the outline mark, as the card's
-      // other facts do: its letters in a 16px disc read as a 7px "A".
-      mark:
-        props.thread.provider === undefined ||
-        !hasProviderLogo(props.thread.provider.driverKind) ? (
-          <Cpu aria-hidden="true" size={16} />
-        ) : (
-          <ProviderGlyph
-            displayName={props.thread.provider.displayName}
-            driverKind={props.thread.provider.driverKind}
-            size={16}
-          />
-        ),
       key: "provider",
-      label: engine,
+      ...(props.thread.provider === undefined || !hasProviderLogo(props.thread.provider.driverKind)
+        ? {}
+        : {
+            mark: (
+              <ProviderGlyph
+                displayName={props.thread.provider.displayName}
+                driverKind={props.thread.provider.driverKind}
+                size={16}
+              />
+            ),
+          }),
+      name: engine === props.thread.provider?.displayName ? "Provider" : "Model",
+      value: engine,
     });
   }
   if (props.lineageParentTitle !== undefined) {
-    facts.push({
-      mark: <GitFork aria-hidden="true" size={16} />,
-      key: "lineage",
-      label: `Forked from ${props.lineageParentTitle}`,
-    });
+    facts.push({ key: "lineage", name: "Forked from", value: props.lineageParentTitle });
   } else if (props.thread.lineageParentThreadId !== undefined) {
-    facts.push({
-      mark: <GitFork aria-hidden="true" size={16} />,
-      key: "lineage",
-      label: "Forked from a thread no longer available",
-    });
+    facts.push({ key: "lineage", name: "Forked from", value: "a thread no longer available" });
   }
   return facts;
 }
@@ -571,8 +540,8 @@ export function ThreadRowInfoCard(props: {
           )}
           {facts.map((fact) => (
             <span className="thread-row-info-card__fact" key={fact.key}>
-              <span className="thread-row-info-card__mark">{fact.mark}</span>
-              <span className="thread-row-info-card__fact-label">{fact.label}</span>
+              <span className="thread-row-info-card__fact-name">{fact.name}</span> {fact.mark}
+              <span className="thread-row-info-card__fact-label">{fact.value}</span>
             </span>
           ))}
         </span>

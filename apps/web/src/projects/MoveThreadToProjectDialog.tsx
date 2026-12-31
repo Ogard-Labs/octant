@@ -218,7 +218,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
             <legend id={whenId}>This thread is still working</legend>
             <OctantRadioGroup<"after-turn" | "stop-now">
               aria-labelledby={whenId}
-              className="move-thread__when-choices"
+              className="octant-options"
               onValueChange={setWhen}
               value={when}
             >
@@ -229,11 +229,10 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
                 ] as const
               ).map((choice) => (
                 <OctantRadioGroupItem<"after-turn" | "stop-now">
-                  className="move-thread__when-choice"
+                  className="octant-option"
                   key={choice.id}
                   value={choice.id}
                 >
-                  <span aria-hidden="true" className="code-where__dot" />
                   {choice.label}
                 </OctantRadioGroupItem>
               ))}
@@ -252,7 +251,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       ) : (
         <OctantRadioGroup<string>
           aria-label="Projects"
-          className="move-thread__list"
+          className="octant-options"
           disabled={busy || pending !== undefined}
           onValueChange={setChosen}
           value={selected ?? ""}
@@ -264,18 +263,17 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
               <div className="move-thread__option" key={String(project.id)}>
                 <OctantRadioGroupItem<string>
                   aria-describedby={reason === undefined ? undefined : reasonId}
-                  className="move-thread__choice"
+                  className="octant-option"
                   disabled={reason !== undefined}
                   value={String(project.id)}
                   variant="ghost"
                 >
-                  <span aria-hidden="true" className="code-where__dot" />
-                  <span className="move-thread__text">
+                  <span className="octant-option__text">
                     <span className="move-thread__title">
                       <ProjectMark name={project.name} projectId={String(project.id)} />
                       <span className="move-thread__name">{project.name}</span>
                     </span>
-                    <span className="move-thread__folder">{bound(project)}</span>
+                    <span className="octant-option__detail">{bound(project)}</span>
                   </span>
                 </OctantRadioGroupItem>
                 {reason === undefined ? null : (

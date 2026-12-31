@@ -3,11 +3,9 @@
 .coordinator-playbooks {
   --octant-dialog-part-margin: 0px;
   --octant-dialog-width: var(--oct-dialog-md);
-  --octant-dialog-height: 720px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-4);
-  overflow-y: auto;
 }
 
 .coordinator-playbooks__section,
@@ -18,18 +16,18 @@
   gap: var(--oct-space-2);
 }
 
-.coordinator-playbooks__heading,
+.coordinator-playbooks__heading {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
 .coordinator-playbooks__run-name {
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
-}
-
-.coordinator-playbooks__run {
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
 }
 
 .coordinator-playbooks__review {
@@ -109,7 +107,8 @@
   flex-direction: column;
   gap: var(--oct-space-1);
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* The author's answers at the start, the way out at the far end. */

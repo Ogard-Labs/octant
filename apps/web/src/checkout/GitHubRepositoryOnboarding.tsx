@@ -1315,14 +1315,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                       : useHostManagedFolder ||
                         (defaultFolder !== undefined && !defaultFolderSpent);
                   return (
-                    <li
-                      className={
-                        itemFolderSpent || defaultFolderSpent
-                          ? "github-bulk__item github-bulk__item--error"
-                          : "github-bulk__item"
-                      }
-                      key={item.key}
-                    >
+                    <li className="github-bulk__item" key={item.key}>
                       <div className="github-bulk__item-head">
                         <span className="github-bulk__item-repo">
                           {item.repository.owner}/{item.repository.name}

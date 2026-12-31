@@ -67,8 +67,7 @@
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 2px var(--oct-space-2);
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -80,6 +79,25 @@
 }
 
 .thread-row-info-card__wake .thread-row-info-card__age {
+  grid-column: 2;
+  font-weight: var(--oct-weight-regular);
+}
+
+/* What is marked on the thread, in plain words on one line. */
+.thread-row-info-card__states {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.thread-row-info-card__state + .thread-row-info-card__state::before {
+  margin-inline: var(--oct-space-1);
+  content: "\00b7";
+}
+
+.thread-row-info-card__age {
   grid-column: 2;
   font-weight: var(--oct-weight-regular);
 }
@@ -104,7 +122,7 @@
 .thread-row-info-card__age {
   flex: 0 0 auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -132,8 +150,14 @@
   gap: var(--oct-space-2);
   min-width: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+/* The fact's name, in a column of its own, so the values start on one edge. */
+.thread-row-info-card__fact-name {
+  flex: 0 0 5.5rem;
+  color: var(--oct-meta);
 }
 
 .thread-row-info-card__fact svg:not(.provider-glyph) {
@@ -141,8 +165,6 @@
   color: var(--oct-meta);
 }
 
-/* Every mark takes one slot, so a Project's tile, a provider's glyph and a line
-   icon leave their labels on one edge. */
 .thread-row-info-card__mark {
   display: grid;
   flex: 0 0 16px;
@@ -179,8 +201,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-top: 8px;
-  border-top: 1px solid var(--oct-border-soft);
+  padding-top: var(--oct-space-2);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 /* One line per pull request, so a thread that worked through dozens still
@@ -339,7 +361,7 @@
 
 /* The bare variant draws nothing, so this takes the ghost hover fill itself. */
 .thread-row-info-card__pr-github:hover {
-  background: var(--muted);
+  background: var(--oct-wash-hover);
 }
 
 .thread-row-info-card__pr:hover .thread-row-info-card__pr-github,
