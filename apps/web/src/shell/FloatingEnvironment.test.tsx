@@ -369,15 +369,15 @@ describe("the floating Environment card", () => {
       const page = { left: 100, top: 40, right: 700, bottom: 600 };
       expect(card).not.toHaveAttribute("data-pinned");
       expect(pageAround(page)).toEqual({ ...page, right: 372 });
-      // A card clear of the pane's trailing edge: the inset comes out of its
-      // own width, and the thread keeps what the placement measured for it.
       expect(card).toHaveAttribute("data-placement", "column");
-      expect(card.style.width).toBe("320px");
+      expect(card).toHaveClass("floating-environment--card");
+      expect(card.style.width).toBe("280px");
 
       await user.click(within(host).getByRole("button", { name: "Pin Environment to thread" }));
       expect(card).toHaveAttribute("data-pinned", "true");
-      // A column of the pane takes its whole track.
-      expect(card.style.width).toBe("328px");
+      // Pinned it is a part of the pane, not a card on it, and a little wider.
+      expect(card).not.toHaveClass("floating-environment--card");
+      expect(card.style.width).toBe("320px");
       expect(pageAround(page)).toBe(page);
       first.unmount();
 
@@ -512,7 +512,9 @@ describe("the floating Environment card", () => {
       const card = within(host).getByRole("region", { name: "Environment" });
       expect(card).toHaveAttribute("data-placement", "column");
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
-      resize(819);
+      resize(812);
+      expect(card).toHaveAttribute("data-placement", "column");
+      resize(811);
       expect(card).toHaveAttribute("data-placement", "thread");
       // Docked as the pane's sheet beside the thread, its Close is the way back.
       expect(within(card).getByRole("button", { name: "Close Environment" })).toHaveFocus();
@@ -568,7 +570,7 @@ describe("the floating Environment card", () => {
       expect(onStand).toHaveBeenLastCalledWith("apart");
       // The thread's live cards stand beside it, out of the corner it takes.
       const taken = () => pane.style.getPropertyValue("--octant-environment-over-width");
-      expect(taken()).toBe("328px");
+      expect(taken()).toBe("288px");
 
       // A pin asks for the column by name, where the thread has room for one.
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));

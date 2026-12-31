@@ -889,9 +889,9 @@ describe("FolderWorkspace", () => {
     expect(said.closest(".thread-pill")).toHaveAttribute("data-tone", "warning");
   });
 
-  it("names the server and folder a thread on a server works in", async () => {
+  it("names the server and folder a thread works in on a paired device, which has no Environment", async () => {
     const thread = folderThread({ workingDirectory: "." });
-    render(
+    const workspace = (device: { readonly pairedDevice?: true }) => (
       <ServerCodeProjectsContext.Provider
         value={{
           projects: [],
@@ -907,6 +907,7 @@ describe("FolderWorkspace", () => {
         }}
       >
         <FolderWorkspace
+          {...device}
           initialThread={thread}
           providerGroups={[providerGroup()]}
           threadClient={{
@@ -919,15 +920,18 @@ describe("FolderWorkspace", () => {
           threadId={thread.id}
           title={thread.title}
         />
-      </ServerCodeProjectsContext.Provider>,
+      </ServerCodeProjectsContext.Provider>
     );
-    // A thread on a server has no Environment row for its place, so the box
-    // says it as plain text.
+    const { rerender } = render(workspace({ pairedDevice: true }));
     const strip = await screen.findByRole("group", { name: "How the thread runs" });
     expect(
       within(strip).getByRole("img", { name: "On a server: devbox:/home/build/notes" }),
     ).toHaveTextContent("devbox:/home/build/notes");
     expect(within(strip).queryByRole("button", { name: /Folder|devbox/ })).toBeNull();
+
+    // Beside Environment, which names both, the box says neither.
+    rerender(workspace({}));
+    expect(screen.queryByRole("img", { name: /^On a server/ })).toBeNull();
   });
 
   it("keeps a Browser approval visible and explains a failed decision", async () => {

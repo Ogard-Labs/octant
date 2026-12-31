@@ -76,7 +76,7 @@ describe("Open in", () => {
     const primary = screen.getByRole("button", { name: "Open in Finder" });
     const chevron = screen.getByRole("button", { name: "Choose the application to open in" });
     // Both stand at the end of the computer's row, not in a row of their own.
-    expect(group).toHaveClass("environment-item__actions");
+    expect(group.parentElement).toHaveClass("environment-item__actions");
     expect(primary).not.toHaveClass("environment-row");
     expect(chevron.querySelector("svg")).toHaveAttribute("width", "12");
     expect(within(group).getAllByRole("button")).toEqual([primary, chevron]);

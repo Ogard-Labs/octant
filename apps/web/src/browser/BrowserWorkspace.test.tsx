@@ -1184,7 +1184,7 @@ describe("BrowserWorkspace", () => {
       const servers = screen.getByRole("list", { name: "Running servers" });
       expect(
         Array.from(servers.querySelectorAll("button"), (row) => row.getAttribute("aria-label")),
-      ).toEqual(["Open vite · web at localhost:5173", "Open next at localhost:3000"]);
+      ).toEqual(["Open Vite · web at localhost:5173", "Open Next.js at localhost:3000"]);
 
       fireEvent.click(screen.getByRole("button", { name: "Open next at localhost:3000" }));
       await waitFor(() =>

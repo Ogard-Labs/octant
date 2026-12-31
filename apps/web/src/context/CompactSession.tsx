@@ -60,9 +60,9 @@ export function CompactSessionButton(props: {
             disabled={reason !== undefined || props.starting}
             focusableWhenDisabled
             onClick={props.onRequest}
-            size="xs"
+            size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Compact…
           </OctantButton>

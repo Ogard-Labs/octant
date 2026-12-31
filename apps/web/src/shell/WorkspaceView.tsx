@@ -2779,6 +2779,14 @@ function renderCodeTab(
                     },
                   })}
               checkoutKind={activeCheckout?.kind}
+              {...(activeThread === undefined || activeCheckout?.kind !== "remote-root"
+                ? {}
+                : {
+                    serverThread: {
+                      projectId: activeThread.projectId,
+                      checkoutId: activeThread.checkoutId,
+                    },
+                  })}
               {...(activeThread !== undefined &&
               activeCheckout?.kind === "plain-folder" &&
               props.hostBridge !== undefined
@@ -2893,7 +2901,18 @@ function renderCodeTab(
               onExecute={checkoutThreadController.execute}
               {...(props.onOpenReview === undefined
                 ? {}
-                : { onOpenChanges: () => props.onOpenReview?.(tab.threadId) })}
+                : {
+                    onOpenChanges: () => props.onOpenReview?.(tab.threadId),
+                    ...(activeThread === undefined
+                      ? {}
+                      : {
+                          onOpenChange: (path: string) =>
+                            props.onOpenReview?.(tab.threadId, {
+                              checkoutId: activeThread.checkoutId,
+                              path,
+                            }),
+                        }),
+                  })}
               {...(props.usageDashboardClient === undefined
                 ? {}
                 : { usageDashboardClient: props.usageDashboardClient })}

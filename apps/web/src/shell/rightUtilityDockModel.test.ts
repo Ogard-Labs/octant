@@ -5,13 +5,14 @@ import {
   MIN_CONTEXT_SIDEBAR_WIDTH,
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { describe, expect, it } from "vitest";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
   dockWidthCeiling,
   COMPACT_DOCK_WIDTH,
   dockColumnIsFixed,
-  ENVIRONMENT_CARD_WIDTH,
+  environmentWidths,
   FLEXIBLE_DOCK_MIN_WIDTH,
   flexibleDockMinimum,
   resolveDockPresentationWidth,
@@ -167,14 +168,27 @@ describe("how wide the right utility dock is", () => {
   });
 });
 
-describe("the Environment card's width", () => {
-  it("is 328px, and the dock reserves none of it", () => {
-    expect(ENVIRONMENT_CARD_WIDTH).toBe(328);
+describe("how wide Environment is", () => {
+  const usualSize = DEFAULT_THEME_SETTINGS.typography.ui.size;
+
+  it("is 280px as a card and 320px as a column, and the dock reserves neither", () => {
+    expect(environmentWidths(usualSize)).toMatchObject({ card: 280, column: 320 });
     // The dock's room is the workspace less the thread's minimum, with or
     // without a card over the stage.
     expect(dockWidthCeiling(1268, { tileColumns: 2, viewportWidth: 1400 })).toBe(
       1268 - WIDE_PRIMARY_MIN,
     );
+  });
+
+  it("grows with the interface's text, and asks the pane for the column beside a readable thread", () => {
+    expect(environmentWidths(usualSize).minimum).toBe(480 + 12 + 320);
+    expect(environmentWidths(2 * usualSize)).toEqual({
+      card: 560,
+      column: 640,
+      minimum: 960 + 12 + 640,
+    });
+    // Smaller text never makes the rows narrower than they are drawn.
+    expect(environmentWidths(usualSize - 3)).toEqual(environmentWidths(usualSize));
   });
 });
 

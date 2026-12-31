@@ -5094,7 +5094,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                     </ThreadInfo>
                   ),
                 })}
-            {...(serverPlace === undefined ? {} : { context: serverPlace })}
+            {...(serverPlace === undefined || props.pairedDevice !== true
+              ? {}
+              : { context: serverPlace })}
             className="thread-composer thread-column"
             chips={
               <>

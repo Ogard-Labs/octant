@@ -2,7 +2,10 @@ import "../context/context.css";
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
 import { useState, type ReactNode } from "react";
 import { CompactSessionButton, CompactSessionConfirm } from "../context/CompactSession";
-import { composerContextReading } from "../context/composerContextMeterReading";
+import {
+  composerContextReading,
+  CONTEXT_ASKS_FROM_PERCENT,
+} from "../context/composerContextMeterReading";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { compactTokenCount, type ContextWindowSegment } from "../context/contextInspectorModel";
 import { compactionOffer } from "../context/sessionCompactionPresentation";
@@ -13,10 +16,12 @@ import { EnvironmentItem, EnvironmentTile } from "./EnvironmentGroup";
 
 /**
  * The thread's context, in one row: how much of the window is used, as the
- * composer's meter reads it, with Compact session at its end. The row opens to
- * the tokens, what fills the window, and what the caller folds under it. With
- * no window named there is no share to claim: a bare "18.4K used" here stood
- * beside the popover's "doesn't report a context window" for the same thread.
+ * composer's meter reads it. The row opens to the tokens, what fills the
+ * window, Compact session, and what the caller folds under it. From the share
+ * where the message box shows its ring, Compact session stands at the row's own
+ * end: until then there is room, and nothing to do about it. With no window
+ * named there is no share to claim: a bare "18.4K used" here stood beside the
+ * popover's "doesn't report a context window" for the same thread.
  */
 export function EnvironmentContextSection(props: {
   /**
@@ -51,6 +56,11 @@ export function EnvironmentContextSection(props: {
   const offer = compactionOffer(compaction?.controller.state);
   const compactable =
     compaction !== undefined && (offer.kind === "available" || offer.kind === "disabled");
+  // With no share to go by, the row's end is the only place Compact has.
+  const compactsAtEnd = compactable && (share === undefined || share >= CONTEXT_ASKS_FROM_PERCENT);
+  const requestCompaction = () => {
+    if (offer.kind === "available") setConfirming(offer.executor);
+  };
   const folds = share !== undefined || props.children !== undefined;
   const row = (
     <>
@@ -76,7 +86,7 @@ export function EnvironmentContextSection(props: {
       : `Context, ${formatShare(share).replace("%", "")} percent used`;
 
   return (
-    <div className="environment-context">
+    <div className="environment-context" data-compacts={compactsAtEnd ? "true" : undefined}>
       <EnvironmentItem>
         {folds ? (
           <OctantButton
@@ -95,13 +105,11 @@ export function EnvironmentContextSection(props: {
             {row}
           </p>
         )}
-        {!compactable ? null : (
+        {!compactsAtEnd ? null : (
           <div className="environment-item__actions">
             <CompactSessionButton
               offer={offer}
-              onRequest={() => {
-                if (offer.kind === "available") setConfirming(offer.executor);
-              }}
+              onRequest={requestCompaction}
               short
               starting={compaction.controller.starting}
             />
@@ -117,7 +125,15 @@ export function EnvironmentContextSection(props: {
               share={share}
               total={reading.totalTokens}
               used={reading.usedTokens}
-            />
+            >
+              {!compactable || compactsAtEnd ? null : (
+                <CompactSessionButton
+                  offer={offer}
+                  onRequest={requestCompaction}
+                  starting={compaction.controller.starting}
+                />
+              )}
+            </ContextWindowDetails>
           ) : null}
           {props.children}
         </div>
@@ -137,8 +153,9 @@ export function EnvironmentContextSection(props: {
   );
 }
 
-/** The tokens behind the share, and what fills the window where the runtime said. */
+/** The tokens behind the share, what fills the window where the runtime said, and Compact. */
 function ContextWindowDetails(props: {
+  readonly children?: ReactNode;
   readonly label: string;
   readonly segments: ReadonlyArray<ContextWindowSegment>;
   readonly share: number;
@@ -169,6 +186,7 @@ function ContextWindowDetails(props: {
           </ul>
         </>
       )}
+      {props.children}
     </div>
   );
 }

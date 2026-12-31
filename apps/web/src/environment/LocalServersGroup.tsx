@@ -23,6 +23,7 @@ import { groupLocalServerListeners, type LocalServerListenerGroup } from "./loca
 import type { LocalServersController } from "./useLocalServersController";
 import { EnvironmentGroup, EnvironmentItem, EnvironmentTile } from "./EnvironmentGroup";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { localServerName } from "@octant/domain/local-server-name";
 
 export interface LocalServersGroupProps {
   readonly controller: Pick<
@@ -167,7 +168,7 @@ function LocalServerRow(props: {
       <EnvironmentTile icon={Globe} />
       <span className="environment-row__title">{serverAddress(url)}</span>
       <span className="environment-row__detail">
-        {copied ? <span role="status">Copied</span> : health.short}
+        {copied ? <span role="status">Copied</span> : (health.short ?? localServerName(listener))}
       </span>
     </>
   );
@@ -179,7 +180,11 @@ function LocalServerRow(props: {
   ].join(", ");
 
   return (
-    <div className="environment-server" data-listener-id={listener.listenerId}>
+    <div
+      className="environment-server"
+      data-copied={copied ? "true" : undefined}
+      data-listener-id={listener.listenerId}
+    >
       <EnvironmentItem>
         {listener.openAvailable && onOpen !== undefined ? (
           <OctantButton
@@ -323,14 +328,18 @@ function bindScopeLabel(listeners: ReadonlyArray<LocalServerListener>): string {
   return scopes.has("lan") ? "Reachable on your network" : "This computer only";
 }
 
-/** The word at the row's end, and the whole sentence for its tooltip and description. */
+/**
+ * What is wrong with a server, in the word at the row's end, and the whole
+ * sentence for its tooltip and description. One that answers needs no word: it
+ * stands in the list because it runs, and the row says what it is instead.
+ */
 function healthWords(listener: LocalServerListener): {
-  readonly short: string;
+  readonly short?: string;
   readonly long: string;
 } {
   switch (listener.health) {
     case "listening":
-      return { short: "Running", long: "listening" };
+      return { long: "listening" };
     case "unresponsive":
       return { short: "Not responding", long: "alive, but not responding" };
     case "unknown":

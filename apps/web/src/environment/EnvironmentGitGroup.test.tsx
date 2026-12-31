@@ -79,17 +79,17 @@ describe("EnvironmentGitGroup", () => {
   });
 
   it.each([
-    // The host measured both.
+    // The branch over the row counts the files, so the row draws the lines.
     [
       "files and lines",
       { changedFileCount: 4, insertions: 2128, deletions: 34 },
-      "4 files +2,128 −34",
+      "+2,128 −34",
       "Changes, 4 files, 2,128 lines added, 34 lines removed",
     ],
     [
       "one file",
       { changedFileCount: 1, insertions: 1, deletions: 1 },
-      "1 file +1 −1",
+      "+1 −1",
       "Changes, 1 file, 1 line added, 1 line removed",
     ],
     // A binary or an empty file has no lines, so none are claimed.
@@ -200,7 +200,7 @@ describe("EnvironmentGitGroup", () => {
     const note = screen.getByText("Lines not counted").closest("p");
     expect(note).toHaveTextContent("Some new files");
     expect(note).toHaveAttribute("data-muted", "true");
-    expect(screen.getByText("Changes").closest("p")).toHaveTextContent("4 files +5 −9");
+    expect(screen.getByText("Changes").closest("p")).toHaveTextContent("+5 −9");
   });
 
   it("says None on a clean tree even when the host reported zero counts", () => {

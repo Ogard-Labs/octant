@@ -129,7 +129,6 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
                 <EnvironmentRow
                   icon={Folder}
                   label={props.project?.name ?? "No Project"}
-                  muted={start !== undefined}
                   {...(folder === undefined || folder === ""
                     ? {}
                     : { path: homeRelativePath(folder), title: folder })}

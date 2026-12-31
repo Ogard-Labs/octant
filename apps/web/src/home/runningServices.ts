@@ -1,10 +1,5 @@
 import type { LocalServerHealth, RunningService } from "@octant/contracts";
 
-/** The name a person knows the server by: its framework, else its runtime. */
-export function runningServiceName(service: RunningService): string {
-  return service.framework ?? service.processName;
-}
-
 /** Where it came from: the Project, then the branch or thread the host could name. */
 export function runningServiceOrigin(service: RunningService): string {
   const place = service.branch ?? service.thread?.title;

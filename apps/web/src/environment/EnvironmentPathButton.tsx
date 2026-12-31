@@ -42,9 +42,9 @@ export function EnvironmentPathButton({
           {...press}
           aria-label={label}
           className="window-no-drag"
-          size="xs"
+          size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {copied === undefined ? label : copied ? "Copied" : "Not copied"}
           {status}

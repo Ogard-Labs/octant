@@ -850,6 +850,7 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   // the margin: the thread keeps its whole pane (2026-12-27).
   { id: "shell-environment-browser-brief", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   { id: "shell-environment-margin", waitFor: ".rail-usage-ring", measureAt: [FULL] },
+  { id: "shell-environment-server", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   // An edit, a question and a sign-in that wait on Zen's desk at once, and a
   // thread that waits in a paused card, in windows with room for some of them.
   { id: "zen-requests", waitFor: ".zen-el .ask-card", measureAt: SMALL_DESKS },

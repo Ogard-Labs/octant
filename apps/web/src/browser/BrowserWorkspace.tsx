@@ -11,6 +11,7 @@ import {
   formatBrowserElementSnapshot,
   originAllowed,
 } from "@octant/domain";
+import { localServerName } from "@octant/domain/local-server-name";
 import { browserProfileLabel } from "./browserProfileCopy";
 import { livePageOf, publishBrowserTabPage } from "./browserTabPages";
 import { noteBrowserPageStart } from "./browserPageStarts";
@@ -3627,13 +3628,13 @@ function openableServers(snapshot: LocalServerSnapshot): LocalServerSnapshot["cu
 }
 
 /**
- * A server by what runs it and where: "vite · web". Named by the folder alone,
+ * A server by what runs it and where: "Vite · web". Named by the folder alone,
  * three servers of one checkout all read "server" and differed only by port.
  */
 type ListedServer = LocalServerSnapshot["currentCheckout"][number];
 
 function baseServerName(server: ListedServer): string {
-  const kind = server.framework ?? server.processName;
+  const kind = localServerName(server);
   const place = server.workspaceLabel ?? server.workingDirectory?.split(/[\\/]/).findLast(Boolean);
   return place === undefined || place === kind ? kind : `${kind} · ${place}`;
 }
@@ -3658,7 +3659,7 @@ function serverRow(
     entry.workingDirectory?.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
   const own = folder(server);
   if (own !== undefined && twins.filter((other) => folder(other) === own).length < 2) {
-    return { name: `${server.framework ?? server.processName} · ${own}`, detail: address };
+    return { name: `${localServerName(server)} · ${own}`, detail: address };
   }
   return { name: `Port ${String(server.port)}`, detail: base };
 }

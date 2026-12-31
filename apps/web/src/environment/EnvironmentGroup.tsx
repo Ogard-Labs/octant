@@ -17,19 +17,36 @@ export function EnvironmentTile(props: { readonly icon: IconComponent }) {
 }
 
 /**
- * The 12px chevron that ends a row which opens a menu, on the content edge in
- * the meta ink. A row that opens a tool stays bare: the fill says it opens, and
- * the chevron says that what opens is a list of choices.
+ * The 12px chevron of a row which opens a menu, in the meta ink: right after
+ * the name that opens it, or on the edge the values end on where the value
+ * does. A row that opens a tool stays bare: the fill says it opens, and the
+ * chevron says that what opens is a list of choices.
  */
 export function EnvironmentMenuMark() {
   return <ChevronDown aria-hidden="true" className="environment-row__menu-mark" size={12} />;
+}
+
+/** A value that is a number, with or without its unit: "1", "57.3K tokens". */
+const isFigure = (value: ReactNode): boolean => typeof value === "string" && /^\d/.test(value);
+
+/**
+ * Words that stand whole or not at all. They take what their line has left,
+ * and with too little of it they are gone rather than cut: "4 to com…" beside
+ * a branch said less than the branch alone.
+ */
+export function WholeWords(props: { readonly aside?: boolean; readonly children: ReactNode }) {
+  return (
+    <span className="environment-row__whole" data-aside={props.aside === true ? "true" : undefined}>
+      <span>{props.children}</span>
+    </span>
+  );
 }
 
 /**
  * One Environment row: a 16px glyph, the name, and a plain muted detail at the
  * trailing edge. With `onClick` it is a button that fills on hover, and a row
  * that opens a tool draws no chevron; without `onClick` it states a fact. A row
- * that opens a menu is its own trigger and ends in {@link EnvironmentMenuMark}.
+ * that opens a menu is its own trigger and has {@link EnvironmentMenuMark}.
  * The name gives way first when the line is short, the detail never. `title`
  * carries what the line cannot hold.
  */
@@ -40,7 +57,7 @@ export function EnvironmentRow(props: {
   readonly detail?: ReactNode;
   /** Muted text after the name on the same line, cut first when the line is short. */
   readonly path?: string | undefined;
-  /** Muted words after the name that belong to it, cut first when the line is short. */
+  /** Muted words after the name that belong to it, gone when the line is short. */
   readonly aside?: string | undefined;
   /** What only assistive technology needs told after the name. */
   readonly spoken?: string | undefined;
@@ -54,14 +71,17 @@ export function EnvironmentRow(props: {
       <EnvironmentTile icon={props.icon} />
       <span className="environment-row__title">{props.label}</span>
       {props.spoken === undefined ? null : <span className="sr-only">{props.spoken}</span>}
-      {props.aside === undefined ? null : (
-        <span className="environment-row__aside">{props.aside}</span>
-      )}
+      {props.aside === undefined ? null : <WholeWords aside>{props.aside}</WholeWords>}
       {props.path === undefined ? null : (
         <span className="environment-row__path">{props.path}</span>
       )}
       {props.detail === undefined ? null : (
-        <span className="environment-row__detail">{props.detail}</span>
+        <span
+          className="environment-row__detail"
+          data-figure={isFigure(props.detail) ? "true" : undefined}
+        >
+          {props.detail}
+        </span>
       )}
     </>
   );
@@ -163,8 +183,6 @@ export interface EnvironmentGroupProps {
   readonly open?: boolean;
   /** Lets a parent react to open/close, e.g. to pause polling while collapsed. */
   readonly onOpenChange?: (open: boolean) => void;
-  /** Draws the title in the muted ink, for a row that only places the rows after it. */
-  readonly muted?: boolean;
   /**
    * What stands in the body: words and fields under the title ("text"), or
    * more rows of the same grammar, one step in ("rows").
@@ -199,17 +217,21 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
         )}
       </span>
       {props.summary === undefined ? null : (
-        <span className="environment-group__summary"> {props.summary}</span>
+        <span
+          className="environment-group__summary"
+          data-figure={isFigure(props.summary) ? "true" : undefined}
+        >
+          {" "}
+          {props.summary}
+        </span>
       )}
     </>
   );
-  const muted = props.muted === true ? "true" : undefined;
   if (props.expandable === false) {
     return (
       <section className="environment-group">
         <p
           className="environment-group__header environment-group__header--static"
-          data-muted={muted}
           title={props.hint}
         >
           {head}
@@ -226,7 +248,6 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
           (typeof props.summary === "string" ? `${props.title} ${props.summary}` : undefined)
         }
         className="environment-group__header window-no-drag"
-        data-muted={muted}
         onClick={toggle}
         ref={props.headerRef}
         title={props.hint}

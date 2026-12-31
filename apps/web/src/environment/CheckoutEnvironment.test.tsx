@@ -528,7 +528,7 @@ describe("CheckoutEnvironment", () => {
     await waitFor(() => expect(queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 }));
     // Other open pull requests in the Project stay in the Pull requests place.
     expect(screen.queryByText(/Keep the environment useful/)).toBeNull();
-    await user.click(await screen.findByRole("button", { name: "More Git actions" }));
+    await user.click(await screen.findByRole("button", { name: /More Git actions$/ }));
     await user.click(
       await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
     );
@@ -674,7 +674,7 @@ describe("CheckoutEnvironment", () => {
     expect(screen.getByTestId("code-workspace-content")).toBeVisible();
   });
 
-  it("says what is left to commit before what is left to push once the changes count the whole branch", async () => {
+  it("counts what the button beside the branch takes: files to commit, then commits to push", async () => {
     const branchChanges = {
       baseRef: "origin/main",
       changedFileCount: 14,
@@ -695,15 +695,17 @@ describe("CheckoutEnvironment", () => {
       environment({ ...readyObservation(), branchChanges, changedFileCount: 3, commitsAhead: 2 }),
     );
     await openEnvironment();
-    expect(await screen.findByText("3 to commit")).toBeVisible();
-    expect(screen.queryByText("2 to push")).toBeNull();
-    expect(screen.getByTitle(/, 3 to commit, 2 to push$/)).toBeVisible();
+    expect(await screen.findByText("3 files")).toBeVisible();
+    expect(screen.queryByText("2 commits")).toBeNull();
+    expect(
+      screen.getByTitle("feature/issue-204, 3 files to commit, 2 commits to push"),
+    ).toBeVisible();
     first.unmount();
     render(
       environment({ ...readyObservation(), changes: "clean", branchChanges, commitsAhead: 2 }),
     );
     await openEnvironment();
-    expect(await screen.findByText("2 to push")).toBeVisible();
+    expect(await screen.findByText("2 commits")).toBeVisible();
   });
 
   it.each([
@@ -1375,7 +1377,7 @@ describe("CheckoutEnvironment", () => {
         </CheckoutEnvironment>,
       );
       await openEnvironment();
-      await screen.findByRole("button", { name: "More Git actions" });
+      await screen.findByRole("button", { name: /More Git actions$/ });
     }
 
     it("offers Commit or push and Create pull request on a checkout with changes on a branch", async () => {
@@ -1574,7 +1576,7 @@ describe("CheckoutEnvironment", () => {
       expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
       const row = screen.getByText("Repository unavailable").closest(".environment-item");
       await user.click(
-        within(row as HTMLElement).getByRole("button", { name: "More Git actions" }),
+        within(row as HTMLElement).getByRole("button", { name: /More Git actions$/ }),
       );
       expect(await screen.findByRole("menuitem", { name: "Worktrees" })).toBeVisible();
       await user.keyboard("{Escape}");
@@ -1683,7 +1685,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
     extra: Partial<Parameters<typeof CheckoutEnvironment>[0]> = {},
   ) {
     const rendered = await openBranchMenu(extra);
-    await rendered.user.click(screen.getByRole("button", { name: "More Git actions" }));
+    await rendered.user.click(screen.getByRole("button", { name: /More Git actions$/ }));
     return rendered;
   }
 
@@ -1749,7 +1751,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
     });
     expect(await screen.findByTestId("goal-objective")).toHaveTextContent("Ship the parser");
     expect(screen.queryByText("feature/issue-204")).toBeNull();
-    expect(screen.queryByRole("button", { name: "More Git actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More Git actions$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Pull requests" })).toBeNull();
   });
@@ -2084,7 +2086,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
     );
     await openEnvironment();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "More Git actions" }));
+    await user.click(await screen.findByRole("button", { name: /More Git actions$/ }));
     await user.click(
       await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
     );
@@ -2102,7 +2104,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
         <div />
       </CheckoutEnvironment>,
     );
-    expect(screen.queryByRole("button", { name: "More Git actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More Git actions$/ })).toBeNull();
   });
 
   it.each([
@@ -2251,7 +2253,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
     ]);
     const git = screen.getByRole("group", { name: "Folder and Git" });
     expect(git).toHaveTextContent(
-      /Octant.*Worktree.*feature\/issue-204.*2 to push.*Changes.*3 files.*\+84.*−61.*3101/,
+      /Octant.*Worktree.*feature\/issue-204.*3 files.*Changes.*\+84.*−61.*3101/,
     );
     // Rows with nothing to say are absent: no agent runs, so no Agents row.
     expect(screen.queryByText("Agents")).toBeNull();
@@ -2515,23 +2517,24 @@ describe("CheckoutEnvironment branch and move actions", () => {
     expect(screen.queryByRole("button", { name: /^Delivers/ })).toBeNull();
 
     // Git: the changes open Review, one button opens Git to commit or push, and
-    // one menu holds the branch, the Project's pull requests and new threads.
+    // the branch's name holds Git, the Project's pull requests and new threads.
     await user.click(
       screen.getByRole("button", {
         name: "Changes, 2 files, 12 lines added, 4 lines removed. Open Review",
       }),
     );
     expect(onOpenChanges).toHaveBeenCalledOnce();
-    expect(screen.getByText("2 to push")).toBeVisible();
+    expect(screen.getByTitle(/, 2 files to commit, 2 commits to push$/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Commit or push" }));
     expect(onOpenGit).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Create pull request" }));
     expect(onCreatePullRequest).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "More Git actions" }));
+    await user.click(screen.getByRole("button", { name: /More Git actions$/ }));
     expect(
       (await screen.findAllByRole("menuitem")).map((item) => item.getAttribute("aria-label") ?? ""),
-    ).toHaveLength(8);
+    ).toHaveLength(9);
     for (const name of [
+      "Open Git",
       "Switch branch…",
       "Move to a new worktree…",
       "New thread on another branch…",

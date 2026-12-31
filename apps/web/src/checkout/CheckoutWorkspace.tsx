@@ -4670,7 +4670,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 </ThreadInfoGroup>
               </ThreadInfo>
             }
-            {...(serverProject === undefined
+            {...(serverProject === undefined || props.pairedDevice !== true
               ? {}
               : {
                   context: (

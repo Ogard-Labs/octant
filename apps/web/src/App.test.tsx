@@ -7868,7 +7868,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Home" }));
 
     await user.click(
-      await screen.findByRole("button", { name: "Open vite on port 5171" }, { timeout: 8_000 }),
+      await screen.findByRole("button", { name: "Open Vite on port 5171" }, { timeout: 8_000 }),
     );
 
     // The tab opens in a split of the workspace Home covers, so Home makes way.

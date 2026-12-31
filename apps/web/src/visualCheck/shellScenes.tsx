@@ -1,3 +1,4 @@
+import type { CodeCheckoutId } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   knownOpenInApplications,
@@ -184,6 +185,8 @@ interface ShellWindow {
    * the pane's line, instead of a card standing clear of it.
    */
   readonly environmentPinned?: boolean;
+  /** The thread's checkout is on a server, so Environment names that and offers Git there. */
+  readonly serverThread?: boolean;
   /** The pane shows the open Project's own page instead of the thread. */
   readonly projectPage?: boolean;
   /**
@@ -548,6 +551,17 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     briefThread: true,
   },
   {
+    // A thread on a server: this computer reads nothing of its checkout.
+    id: "shell-environment-server",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    briefThread: true,
+    serverThread: true,
+  },
+  {
     // Environment's card beside the thread, unpinned, with those cards at the
     // foot of its column: its width, its corner and its trailing edge.
     id: "shell-environment-browser-cards",
@@ -761,6 +775,27 @@ const SHELL_SERVER_PROJECTS: ServerCheckoutProjects = {
   ],
   folderProjects: [],
   refresh: noop,
+};
+
+const THREAD_CHECKOUT = "10000000-0000-4000-8000-0000000000c1" as CodeCheckoutId;
+
+/** The open thread's own Project as it is listed when its folder is on a server. */
+const THREAD_SERVER_PROJECT: ServerCheckoutProjects = {
+  ...SHELL_SERVER_PROJECTS,
+  projects: [
+    {
+      projectId: CODE_PROJECT.id,
+      name: CODE_PROJECT.name,
+      location: "studio-linux:/home/build/octant",
+      serverName: "studio-linux",
+      folder: "/home/build/octant",
+      codeBinding: {
+        bindingRevisionId: "30000000-0000-4000-8000-0000000000c1" as never,
+        checkoutId: THREAD_CHECKOUT,
+        repositoryId: "local/octant" as never,
+      },
+    },
+  ],
 };
 
 /** The list with one thread pinned, so the list shows where its pins stand. */
@@ -1073,17 +1108,24 @@ function ShellWindowScene(props: {
   };
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
-  const environment = (
+  const onServer = props.window.serverThread === true;
+  const checkoutEnvironment = (
     <CheckoutEnvironment
       {...bridge}
       active
       automationClient={CLIENTS.automations}
       environmentOpen={dockOnScreen && environmentOpen}
+      onCreatePullRequest={noop}
       onExecute={async () => undefined}
       onOpenRoutine={noop}
       onOpenUsageDashboard={noop}
       openInApplications={knownOpenInApplications(settings.openInApplications)}
-      project={CODE_PROJECT}
+      {...(onServer
+        ? {
+            checkoutKind: "remote-root" as const,
+            serverThread: { projectId: CODE_PROJECT.id, checkoutId: THREAD_CHECKOUT },
+          }
+        : { project: CODE_PROJECT })}
       projectClient={CLIENTS.project}
       onOpenChanges={noop}
       onOpenGit={noop}
@@ -1094,6 +1136,13 @@ function ShellWindowScene(props: {
     >
       {props.thread}
     </CheckoutEnvironment>
+  );
+  const environment = onServer ? (
+    <ServerCodeProjectsContext.Provider value={THREAD_SERVER_PROJECT}>
+      {checkoutEnvironment}
+    </ServerCodeProjectsContext.Provider>
+  ) : (
+    checkoutEnvironment
   );
 
   // Review draws its own changes, so a split shows two different tools side
@@ -1466,7 +1515,9 @@ export function shellRenderers(
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment")) {
         await drawn(".floating-environment .thread-environment-dock")();
-        if (window.desktop) await drawn(`.floating-environment ${OPEN_IN_MENU}`)();
+        // The applications are this computer's, so a folder on a server has none.
+        if (window.desktop && window.serverThread !== true)
+          await drawn(`.floating-environment ${OPEN_IN_MENU}`)();
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();

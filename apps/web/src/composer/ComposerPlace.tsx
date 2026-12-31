@@ -1,9 +1,9 @@
 import { Monitor } from "../ui/icons";
 
 /**
- * Where a thread of a server Project runs, as `alias:folder`, beside the plus.
- * This host reads no branch or folder of it, so Environment has nothing to show
- * and the message box is what says it, in plain text.
+ * Where a thread of a server Project runs, as `alias:folder`, in plain text:
+ * under a new thread's box with its other places, and in the box on a paired
+ * device, which has no Environment to say it.
  */
 export function ComposerServerPlace(props: { readonly location: string }) {
   const said = `On a server: ${props.location}`;

@@ -4216,7 +4216,7 @@ header](workspace-presentation.md#shell-grid-and-thread-header)), and entries in
 the command palette's Actions group. Their menu also holds where the actions run
 ("Run in") and the task's Worktrees setup. Where to run is offered only when
 there is an action to run. Worktrees setup is always found under **More Git
-actions** on Environment's branch row. The Project overview's Actions section
+actions**, which the branch's name opens in Environment. The Project overview's Actions section
 edits them and offers suggestions the person confirms. Choosing one previews its
 actual folder and branch, then starts a dedicated run beside the task. A Code
 thread defaults to its active checkout; the Project folder and approved extra
@@ -4435,8 +4435,8 @@ several is one at a time until the person chooses **All at once** on the card,
 which the phone remembers (maintainer request, 2026-11-29; detail in [Thread
 view](thread-view.md)).
 
-A Code task's **Worktrees** control (an entry of **More Git actions** on
-Environment's branch row, and
+A Code task's **Worktrees** control (an entry of **More Git actions**, the menu
+that the branch's name opens in Environment, and
 an entry of the header's More menu when the Project has saved actions) opens its Setup tab beside
 that task, including a selector for its child checkouts. It shows the reviewed
 command and relative folder, bounded output, exit result, Retry, Cancel and

@@ -425,10 +425,10 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
 .thread-activity-pip-stack {
   position: absolute;
   top: var(--oct-space-2);
-  right: var(--oct-space-2);
+  right: var(--oct-space-3);
   z-index: 24;
   display: flex;
-  max-width: calc(100% - 2 * var(--oct-space-2));
+  max-width: calc(100% - 2 * var(--oct-space-3));
   flex-direction: column;
   align-items: flex-end;
   gap: var(--oct-space-2);
@@ -1719,7 +1719,7 @@ strong {
 }
 
 /* Give the tools-only header an explicit end line. An absolutely positioned
-   header with an auto end reaches across the inspector and covers Close. */
+   header with an auto end reaches across the pinned column and covers Close. */
 .workspace-pane:has(> .workspace-pane__environment > .floating-environment)
   > :is(.workspace-pane__header, .workspace-pane__panel, .draft-environment__button) {
   grid-column: 1 / 2;
@@ -1728,6 +1728,23 @@ strong {
 .workspace-pane:has(> .workspace-pane__environment > .floating-environment)
   > .workspace-pane__panel {
   grid-row: -2 / -1;
+}
+
+/* The card stands under the whole header, so opening Environment leaves the
+   button that was pressed, and the others, where they are. */
+.workspace-pane:has(> .workspace-pane__environment > .floating-environment--card)
+  > :is(.workspace-pane__header, .draft-environment__button) {
+  grid-column: 1 / -1;
+}
+
+.workspace-pane:has(> .workspace-pane__environment > .floating-environment--card)
+  > .workspace-pane__header {
+  grid-row: 1;
+}
+
+.workspace-pane
+  > .workspace-pane__environment:has(> .floating-environment--card[data-placement="column"]) {
+  margin-top: var(--oct-pane-header-h);
 }
 
 .workspace-pane > .workspace-pane__environment:has(> .floating-environment),

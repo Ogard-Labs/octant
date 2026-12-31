@@ -343,7 +343,7 @@ Two flat grounds and one line between them (maintainer decision, 2026-12-23). Th
 - **Navigator** opens in the stage as a thread does (maintainer decision, 2026-12-07).
 - **Docks** are panes on the stage. Maximize panel gives the side panel the thread's room and leaves the sidebar (maintainer decision, 2026-12-10). A tool has a size class, fixed or flexible, in `rightUtilityDockModel.ts`, and a flexible one has a handle.
 - **A tool that is read** (Tasks, Tests, Run and debug, Vitals, Agents, Decisions, Artifacts) comes from one recipe, `apps/web/src/surface/ToolParts.tsx`. Its first line is what is true now, and a program's own count never replaces the host's verdict.
-- **Environment** is facts in rows, headed by its name, Pin and Close, with no captions between its parts ([Environment](docs/design/workspace-presentation.md#environment-tool)).
+- **Environment** is facts in rows, headed by its name, Pin and Close, with no captions between its parts ([Environment](docs/design/workspace-presentation.md#environment-tool)). As a card it hangs under the thread's header, so nothing in the header moves. Pinned it is a column of the pane, up to the window's top row (maintainer decision, 2026-12-30).
 - **Dragging the window.** One drag layer covers the window row, and each control in it opts out on its own box. No wide container is `window-no-drag`. Test the row in the packaged app.
 - **Narrow windows.** At 960px and below the right dock is a sheet over the stage and no rail shows. At 680px and below the sidebar is a drawer under one row of controls, and that row is `--oct-toolbar-h`. The drawer starts closed, and Escape, a press outside or a choice closes it.
 
@@ -436,7 +436,7 @@ A thread's header starts with the Project's mark and name and the thread's title
 What each control says and does is in [Thread view](docs/design/thread-view.md).
 
 - **One box.** The prompt has its full width over one row: the plus at the left, and at the right the model with its reasoning level, access, the microphone and Send. All of it is one glass, with no line between (maintainer decisions, 2026-12-26 and 2026-12-30). It is the same in every mode, in Navigator, Zen, Side Chat and an agent's thread. A thread that is held, moving or read-only has none.
-- **The box never says where a thread runs.** Its Project, branch and folder are in its header and Environment (maintainer decision, 2026-12-30). A thread on a server is the exception, since this computer has no Environment for it.
+- **The box never says where a thread runs.** Its Project, branch and folder are in its header and Environment (maintainer decision, 2026-12-30). A paired device showing a thread on a server is the exception, since it has no Environment.
 - **New thread's box** is the same box, and where the thread will run is a line under it (maintainer decisions, 2026-12-27 and 2026-12-30).
 - **At rest.** In a thread the person is not in, the box is one line on the same glass: the hint or the draft's first words, a paperclip while files wait with them, and the provider's mark. A press anywhere in it opens it once the press ends, and so does the keyboard's focus. The words over it stand still (maintainer decision, 2026-12-30).
 - **The row is read, and pressed only to change something.** The model's name is the reading ink, and the rest are quiet words in the meta ink. None has a resting fill. What is turned on in the plus menu stands after the plus while it is on.

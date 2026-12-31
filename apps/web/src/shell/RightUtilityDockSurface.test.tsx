@@ -31,6 +31,10 @@ import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-s
 
 const sharedStylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
+const componentsStylesheet = readFileSync(
+  resolve(import.meta.dirname, "../styles/components.css"),
+  "utf8",
+);
 const sheetStylesheet = readFileSync(
   resolve(import.meta.dirname, "../styles/side-panel-sheet.css"),
   "utf8",
@@ -797,29 +801,26 @@ describe("the Environment card", () => {
     expect(screen.getByText("Live files")).toBeVisible();
   });
 
-  it("keeps the inspector on the opaque workspace surface with one quiet edge", () => {
-    const card =
-      dockStylesheet.match(/\n\.floating-environment \{([^}]*background[^}]*)\}/)?.[1] ?? "";
-    expect(card).toMatch(/background:\s*var\(--workspace-tool-surface\)/);
-    expect(card).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
-    expect(card).toMatch(/box-shadow:\s*none/);
-    expect(card).toMatch(/backdrop-filter:\s*none/);
+  it("is one of the app's floats as a card, and a plain page of what it stands in otherwise", () => {
+    // In the lists of the shared material, so it never drifts from a menu or a
+    // popover, also where the glass is off.
+    const lists = [...componentsStylesheet.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => /\.floating-environment--card\b/.test(selector ?? ""))
+      .map(([, selector, body]) => ({ selector: selector ?? "", body: body ?? "" }));
+    expect(lists.length).toBeGreaterThanOrEqual(3);
+    for (const { selector } of lists) expect(selector).toMatch(/\[data-slot="popover-content"\]/);
+    expect(lists[0]?.body).toMatch(/background:\s*var\(--octant-float-glass\)/);
+    expect(lists[0]?.body).toMatch(/backdrop-filter:\s*var\(--octant-float-blur\)/);
     expect(
-      ruleBody(
-        dockStylesheet,
-        '.floating-environment:not([data-pinned="true"], [data-placement="tools"])',
-      ),
-    ).toMatch(/outline:\s*1px solid var\(--oct-hairline\);\s*outline-offset:\s*-1px/);
+      ruleBody(dockStylesheet, ".floating-environment:not(.floating-environment--card)").trim(),
+    ).toBe("background: var(--workspace-tool-surface);");
   });
 
-  it("stands in the tools' column as one of the panel's pages, at a width its rows still read in", () => {
-    const page = ruleBody(dockStylesheet, '.floating-environment[data-placement="tools"]');
-    expect(page).toMatch(/border-radius:\s*0/);
-    expect(page).not.toMatch(/outline|box-shadow/);
+  it("stands in the tools' column at a width its rows still read in", () => {
     // Label and value stay within reach of each other however wide the column
     // is, and a phone's whole width is filled.
     expect(ruleBody(dockStylesheet, ".floating-environment__body > *")).toMatch(
-      /max-width:\s*31rem/,
+      /max-width:\s*40rem/,
     );
     // A phone is hardly wider, so there they end where the header does.
     expect(sheetStylesheet).toMatch(
@@ -827,8 +828,7 @@ describe("the Environment card", () => {
     );
   });
 
-  it("stands an unpinned inspector clear of the pane as a card, and a pinned one against the thread on a line", () => {
-    // Both took the same track at full height, so the pin changed one hairline.
+  it("stands unpinned as a card under the thread's header, and pinned as a column of the pane on a line", () => {
     const card = ruleBody(
       dockStylesheet,
       `.floating-environment:is(
@@ -838,17 +838,27 @@ describe("the Environment card", () => {
     );
     expect(card).toMatch(/align-self:\s*start/);
     expect(card).toMatch(
-      /max-height:\s*calc\(100% - var\(--oct-space-2\) - var\(--oct-space-3\)\)/,
+      /max-height:\s*calc\(100% - var\(--oct-space-1\) - var\(--oct-space-3\)\)/,
     );
     expect(card).toMatch(
-      /margin:\s*var\(--oct-space-2\) var\(--oct-space-2\) var\(--oct-space-3\) 0/,
+      /margin:\s*var\(--oct-space-1\) var\(--oct-space-3\) var\(--oct-space-3\) 0/,
+    );
+    // The header keeps the pane's whole width over a card, so its buttons stay
+    // under the pointer that opened it.
+    const shared = sharedStylesheet.replace(/\s+/g, " ");
+    expect(shared).toMatch(
+      /\.floating-environment--card\) > :is\(\.workspace-pane__header, [^{]*\{ grid-column: 1 \/ -1; \}/,
+    );
+    expect(shared).toMatch(
+      /\.floating-environment--card\) > \.workspace-pane__header \{ grid-row: 1; \}/,
     );
     const flat = dockStylesheet.replace(/\s+/g, " ");
     expect(flat).toMatch(
       /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] \{ border-inline-start: 1px solid var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
     );
+    // No row of it stands on the landscape at the thread's foot.
     expect(flat).toMatch(
-      /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] > \.floating-environment__controls \{ border-bottom-color: var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
+      /\.workspace\[data-octant-scenery\] [^{]*> \.floating-environment__body \{ margin-bottom: var\(--oct-scenery-foot-h\); \}/,
     );
   });
 

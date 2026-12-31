@@ -1222,12 +1222,33 @@ describe("WorkspaceView Local servers wiring", () => {
   });
 });
 
+it("opens Review at a file Environment lists, in the thread's own checkout", async () => {
+  const wired = localServersWiring({
+    changedFiles: [{ path: "src/ranking.ts", change: "modified" }],
+  });
+  const onOpenReview = vi.fn();
+  render(<WorkspaceView {...wired.props} onOpenReview={onOpenReview} />);
+  // The list shows once Environment is pinned; a card says how many files there are.
+  fireEvent.click(
+    await screen.findByRole(
+      "button",
+      { name: "src/ranking.ts, changed. Open in Review", hidden: true },
+      { timeout: 5_000 },
+    ),
+  );
+  expect(onOpenReview).toHaveBeenCalledExactlyOnceWith(codeIds.thread, {
+    checkoutId: codeIds.checkout,
+    path: "src/ranking.ts",
+  });
+});
+
 function localServersWiring(
   options: {
     readonly second?: boolean;
     readonly https?: boolean;
     readonly navigationFailure?: Error;
     readonly stopFailure?: Error;
+    readonly changedFiles?: ReadonlyArray<{ readonly path: string; readonly change: "modified" }>;
   } = {},
 ) {
   const base = propsFor(codeTab("thread", "Local servers owner"));
@@ -1239,7 +1260,13 @@ function localServersWiring(
     repositoryRoot: "/Users/example/code/octant",
     worktreeRoot: "/Users/example/code/octant",
     branch: { kind: "named", name: "feature/local-servers" },
-    changes: "clean",
+    ...(options.changedFiles === undefined
+      ? { changes: "clean" }
+      : {
+          changes: "dirty",
+          changedFileCount: options.changedFiles.length,
+          changedFiles: options.changedFiles,
+        }),
     observedAt: now,
   };
   const projectClient = {

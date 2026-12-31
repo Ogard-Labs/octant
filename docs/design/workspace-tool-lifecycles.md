@@ -357,7 +357,7 @@ something that opens a tool asks for it. Closing the card leaves it hidden too
 Hide; shown with nothing in it, it opens on the thread's Terminal (the shell
 beside the thread, if it is there, moves below), so it is never blank. In a split
 only the focused pane has these controls (maintainer decision, 2026-12-30), and
-they come from its own thread's mode: a Chat thread beside a Code thread has no
+they come from its own thread's mode: a Chat thread beside a Code thread has
 Environment and no bottom panel toggle. The panels on screen hold the focused
 thread's tools, so a button in another pane would stand beside a thread it says
 nothing about. A click anywhere in a pane focuses it, and its controls come with
@@ -596,7 +596,7 @@ existing host Settings. Neither recovery grants access by navigation.
 placeholder site. In a Code thread it lists the servers the host reports as
 openable for the thread's Project, this checkout's first and then leftovers from
 elsewhere, leaving out any the host could not reach, the same reading Local
-servers shows. A server is named by its process or framework and its place; two
+servers shows. A server is named by its framework, else the program that listens, and its place; two
 that share that name take the folder they run in and, when that is shared too,
 their port. It fills the address with the first until the person types, and
 choosing one opens it. It reads the servers only while no page is open. Recent

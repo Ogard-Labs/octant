@@ -612,6 +612,27 @@ const CODE_OBSERVATION = {
   branch: { kind: "named", name: "feature/issue-204" },
   changes: "dirty",
   changedFileCount: 4,
+  changedFiles: [
+    {
+      path: "apps/web/src/composer/ThreadComposer.tsx",
+      change: "modified",
+      insertions: 24,
+      deletions: 9,
+    },
+    {
+      path: "apps/web/src/composer/ThreadComposer.test.tsx",
+      change: "modified",
+      insertions: 31,
+      deletions: 0,
+    },
+    { path: "apps/web/src/composer/useSend.ts", change: "added", insertions: 6, deletions: 0 },
+    {
+      path: "apps/web/src/composer/composer.css",
+      change: "modified",
+      insertions: 0,
+      deletions: 3,
+    },
+  ],
   insertions: 61,
   deletions: 12,
   branchChanges: { baseRef: "origin/main", changedFileCount: 14, insertions: 368, deletions: 234 },

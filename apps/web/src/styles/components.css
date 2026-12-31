@@ -206,6 +206,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
+.floating-environment--card,
 .folderless-composer__command-typeahead,
 .thread-mention__typeahead,
 .palette,
@@ -256,6 +257,7 @@ html[data-octant-reduced-transparency="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment--card,
     .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -276,6 +278,7 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment--card,
     .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -324,6 +327,7 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
+    .floating-environment--card,
     .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -2042,6 +2046,15 @@ html[data-octant-window-inactive="true"] .octant-slider-field {
   }
 }
 @media (forced-colors: active) {
+  /* The fill of an icon button that is on is dropped here, so it takes the
+     system's selected colours, as a checked box does. A button with a tooltip
+     carries the tooltip's slot, so its size says what it is. */
+  button[data-size^="icon"][aria-pressed="true"]:is(*, :hover) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
   .octant-checkbox {
     border: 1px solid ButtonText;
     background: Field;

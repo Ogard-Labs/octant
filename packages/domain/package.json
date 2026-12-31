@@ -30,6 +30,7 @@
     "./routine-file-source-presentation": "./src/routineFileSourcePresentation.ts",
     "./automation-fixtures": "./src/automationFixtures.ts",
     "./local-date-time": "./src/localDateTime.ts",
+    "./local-server-name": "./src/localServerName.ts",
     "./automation-editor-form": "./src/automationEditorForm.ts",
     "./routine-schedule-form": "./src/routineScheduleForm.ts",
     "./webhook-condition-form": "./src/webhookConditionForm.ts",

@@ -34,8 +34,10 @@ import type { LocalServerGroupCounts } from "./localServerGroups";
 
 export interface ThreadEnvironmentSummaryFacts {
   readonly identity: EnvironmentCompactIdentity;
+  /** The server that holds the folder, where it is not on the thread's computer. */
+  readonly server?: string;
   readonly branch?: string;
-  /** The checkout's folder on disk, for Copy path. */
+  /** The checkout's folder on the computer or server that holds it, for Copy path. */
   readonly path?: string;
   /** The main checkout or a separate worktree, independent of the command directory. */
   readonly checkout?: string;
@@ -225,7 +227,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   }, [moveAsked, shown, dockHost]);
 
   if (!shown) return null;
-  const { branch, checkout, identity, path, workingLocation } = props.summary;
+  const { checkout, identity, path, server, workingLocation } = props.summary;
   const sentence = [identity.label, ...summaryFacts(props.summary)].join(" · ");
   const note =
     workingLocation === undefined || WHOLE_FOLDER.has(workingLocation)
@@ -251,7 +253,9 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
         <EnvironmentPart label="Computer" group="place">
-          {threadMove === undefined ? null : (
+          {server !== undefined ? (
+            <EnvironmentComputerRow hostName={server} isServer isThisComputer={false} path={path} />
+          ) : threadMove === undefined ? null : (
             <EnvironmentComputerRow
               hostName={threadMove.hostName}
               isThisComputer={threadMove.isThisComputer}
@@ -272,7 +276,6 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
             headerRef={folderRow}
             hint={path ?? sentence}
             icon={Folder}
-            muted={branch !== undefined}
             note={note}
             onOpenChange={setFolderOpen}
             open={folderOpen}
@@ -338,6 +341,7 @@ const PLACE_NAME: Readonly<Record<MovedThreadReference["mode"], string>> = {
 
 function summaryFacts(summary: ThreadEnvironmentSummaryFacts): ReadonlyArray<string> {
   const facts: string[] = [];
+  if (summary.server !== undefined) facts.push(`On ${summary.server}`);
   if (summary.branch !== undefined) facts.push(summary.branch);
   // The detail is the folder; when a Project is named after its folder the
   // line read "octant · octant", so the repeat is dropped.

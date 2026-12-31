@@ -48,6 +48,7 @@ import { OctantPopover } from "../ui/base/OctantPopover";
 import {
   compactTokens,
   composerContextReading,
+  CONTEXT_ASKS_FROM_PERCENT,
   NO_USAGE_REPORTED,
   reportedWindow,
 } from "./composerContextMeterReading";
@@ -73,8 +74,6 @@ const RING_RADIUS = 7;
 const ACCOUNT_LIMITS = "Provider account limits";
 /** What the ring is, and so what its popover is called when no window shows. */
 const CONTEXT_AND_USAGE = "Context and usage";
-/** The share used from which the ring stands in the message box. Below it there is room, which needs no mark. */
-const RING_FROM_PERCENT = 60;
 
 /**
  * The thread's figures with its account's plan as the window's one reading has
@@ -222,7 +221,7 @@ export function ComposerContextMeter() {
   // a limit, a compaction that runs or did not go through. Until then the plus
   // menu opens the same panel, and the ring is there while that is open.
   const speaks =
-    usedPercent >= RING_FROM_PERCENT ||
+    usedPercent >= CONTEXT_ASKS_FROM_PERCENT ||
     limitAlert !== undefined ||
     (compaction !== undefined && compactionUnsettled(compaction));
   const inUse = open || inspecting || confirming !== undefined;

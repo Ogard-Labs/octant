@@ -2,7 +2,9 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type CodeCheckoutIdentity,
   decodeCheckoutEnvironmentObservation,
+  MAX_ENVIRONMENT_CHANGED_FILES,
   type CheckoutEnvironmentObservation,
+  type EnvironmentChangedFile,
   type ThreadWithCheckout,
   type ThreadId,
   type ProjectId,
@@ -143,10 +145,10 @@ export class CheckoutEnvironmentService implements CheckoutEnvironmentServiceApi
   }
 
   /**
-   * The thread's checkout observation together with the uncommitted paths
+   * The thread's checkout observation together with every uncommitted path
    * behind it. Same authority and the same cached Git read as
-   * `observeThread`; the path list stays host-side because the Environment
-   * contract never carried it.
+   * `observeThread`; the whole list stays on the host, and the observation
+   * names only the first of them.
    */
   async observeThreadChanges(
     windowId: WindowId,
@@ -277,6 +279,9 @@ export class CheckoutEnvironmentService implements CheckoutEnvironmentServiceApi
         observation: decodeCheckoutEnvironmentObservation({
           ...base,
           ...withoutChangedFiles(result),
+          ...(result.changedFiles === undefined
+            ? {}
+            : { changedFiles: firstChangedFiles(result.changedFiles) }),
           ...(branchChanges === undefined
             ? {}
             : { branchChanges: withNewFiles(branchChanges, result.newFiles) }),
@@ -399,6 +404,20 @@ function withoutChangedFiles(
 ) {
   const { changedFiles: _changedFiles, newFiles: _newFiles, ...observation } = result;
   return observation;
+}
+
+/** The uncommitted files a reader is shown, with their lines where Git counted some. */
+function firstChangedFiles(
+  changed: GitEnvironmentChangedFiles,
+): ReadonlyArray<EnvironmentChangedFile> {
+  return changed.files
+    .slice(0, MAX_ENVIRONMENT_CHANGED_FILES)
+    .map(({ path, change, insertions, deletions, binary }) => ({
+      path,
+      change,
+      ...(binary === true || insertions === undefined ? {} : { insertions }),
+      ...(binary === true || deletions === undefined ? {} : { deletions }),
+    }));
 }
 
 /** A branch's changes with the files nobody has added yet, which its diff leaves out. */

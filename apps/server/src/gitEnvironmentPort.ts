@@ -40,8 +40,8 @@ export type GitEnvironmentResult =
       readonly commitsAhead?: number;
       /**
        * The paths behind "dirty", from the same status and numstat reads.
-       * Absent when either could not be parsed; host-internal, never part of
-       * the Environment contract.
+       * Absent when either could not be parsed. The Environment contract
+       * carries only the first of them.
        */
       readonly changedFiles?: GitEnvironmentChangedFiles;
     }

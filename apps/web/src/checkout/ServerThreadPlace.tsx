@@ -3,10 +3,9 @@ import { ComposerServerPlace } from "../composer/ComposerPlace";
 import { GitBranch, GitPullRequest } from "../ui/icons";
 
 /**
- * What the message box of a thread in a server Project says and offers beside
- * every other thread's. This host reads no checkout of it, so its Environment
- * has no Git: the box names the server and folder, and the plus menu has the
- * server's Git and Create pull request.
+ * What the message box of a server Project's thread says and offers on a paired
+ * device, which has no Environment to say it: the box names the server and
+ * folder, and the plus menu has the server's Git and Create pull request.
  */
 export function ServerThreadPlace(props: {
   /** `alias:folder` on the server. */

@@ -925,17 +925,24 @@ it keeps the selected tool, Browser page, split and stored width. It never
 takes the conversation, selection, jump to latest, draft, queue or a
 decision from the person, including a request arriving during inspection.
 
+Unpinned it is a card, 280px wide and only as tall as what it holds. It hangs under the thread's
+header, so the button that opened it and the ones beside it stay where they are. **Pinned** it is
+a column of the pane, 320px wide, from the window's top row to its foot, with one line between it
+and the thread. Both widths grow with the interface type. A landscape at the thread's foot runs on
+under the pinned column, and the rows end above it (maintainer decision, 2026-12-30).
+
 Where it stands:
 
 1. An already open, empty tool column is used first, under the panel's own bar.
-   A hidden panel stays hidden.
-2. Beside a panel that holds a tool, it is a card floating over the thread, and never over
+   A hidden panel stays hidden. In a column wider than its rows can be read across, the rows
+   stop at a width where a name and its value still read together.
+2. Beside a panel that holds a tool, the card floats over the thread, and never over
    what stands at the thread's foot. The thread keeps its width under it, the tool stays in
    view, and opening the card leaves focus where it was.
-3. Otherwise it stands in the empty margin beside a centred conversation where that holds the
-   card, so opening and closing it moves nothing. In a narrower pane it takes a column of its
-   own where at least 480px remains for the thread. The widths grow with the interface type.
-   **Pinned**, it keeps this column beside a tool too, wherever the thread has the room, and
+3. Otherwise the card floats in the empty margin beside a centred conversation where that holds
+   it, so opening and closing it moves nothing. In a narrower pane the thread gives it room
+   where at least 480px remains for the thread.
+   Pinned, it keeps its column beside a tool too, wherever the thread has the room, and
    the tool column can then temporarily give back width. It never borrows from another thread
    pane. Without the room, a pinned Environment floats as in item 2 until there
    is. A workspace with no thread pane of its own shows Environment in the
@@ -1288,8 +1295,10 @@ wider window.
 
 The thread header opens Environment using the
 [inspector placement rules](#right-dock-and-bottom-panel). It lists facts in four parts, whose
-names are for assistive technology: the computer, the folder with its Git, what runs, and usage. A
-figure and a button never give way when a row is short.
+names are for assistive technology: the computer, the folder with its Git, what runs, and usage.
+The computer, the folder and Git say one thing, where the work is, and read as one group. One line
+stands before each part after it. A figure and a button never give way when a row is short, and a
+count that has no room is left out whole, never cut.
 
 A row with nothing to say is not drawn, and neither is a part with no rows. Some rows keep
 their word because its absence would be a claim: Changes says **None** for a
@@ -1303,8 +1312,8 @@ technology.
    thread, in the desktop app, it ends with **Open in** the
    application last chosen (the first in Settings order until one is), and
    **Choose the application to open in**, whose menu opens the
-   checkout in the chosen one and remembers it. With one application there is
-   no menu. The
+   checkout in the chosen one and remembers it. The two share one quiet face. With one
+   application there is no menu. The
    applications are the host's own fixed list
    ([Tool lifecycles](workspace-tool-lifecycles.md)); the window names a thread
    and an application from that list and never sends or receives a path. A
@@ -1332,14 +1341,24 @@ technology.
      the worktree.
    - The **branch's row** names the branch, or `Detached` and the commit's first
      seven characters with the whole of it in the tooltip and the spoken name.
-     It says `N to commit` while files are not committed, else `N to push` when
-     the branch is ahead, and ends with **Commit or
-     push** (for changes or a named branch; the button reads **Commit** while
-     there is something to commit, else **Push**) and **More Git actions**, a
-     menu holding the branch's own actions,
-     New thread in this Project, Delivery destinations, and the Project's pull
-     requests (**Refresh pull requests** with the reading's age, **All pull
-     requests in this Project**, **Pull request review settings**).
+     The name opens **More Git actions**, a menu that starts with **Open Git** and
+     holds the branch's own actions, New thread in this Project, Delivery
+     destinations, and the Project's pull requests (**Refresh pull requests** with
+     the reading's age, **All pull requests in this Project**, **Pull request
+     review settings**). The row ends with **Commit or push**: the button reads
+     **Commit** while there is something to commit, else **Push**, and beside it
+     stands how much it takes, `6 files` or `2 commits`. The tooltip and the
+     spoken name say both. With nothing to commit and nothing to push there is no
+     button; a branch the host could not count still offers Push (maintainer
+     decision, 2026-12-30).
+   - The **files a commit would take** stand under the branch while Environment is
+     pinned, in place of their count: up to eight, each by its name with its own
+     lines (`+6 −1`), or a word where no line says what happened (New, Deleted,
+     Renamed, Conflict). Two files of one name also say their folder. A press
+     opens Review at that file. `N more` ends a longer list and opens Git, which
+     lists them all. The host names the first twelve in the same Git reading that
+     counts them, and never reads Git a second time for them. An older host names
+     none, and the count stays (maintainer decision, 2026-12-30).
    - **N commits behind** with **Pull**, counted against the ref the host's
      background fetch keeps current, and a line when that fetch is paused
      for credentials, a time-out or a missing remote
@@ -1351,11 +1370,12 @@ technology.
      propose; the host counts from where the two parted, with local Git alone,
      and prefers the remote's copy of it as the background fetch left it. Where
      no base is known, on an older host, and where the edits undo the commits,
-     the row says what is uncommitted instead: `4 files +128 −34`. The files and
-     lines are those a turn's own list of changes counts: the lines of files not
-     yet added to Git are in the total, and a new folder counts as the files in
-     it. A binary file has no lines, so where files changed and both sides are
-     zero, or no lines were counted, the row says `4 files` and never "+0 −0";
+     the row counts what is uncommitted instead and names no base: `Changes +128
+     −34`. How many files that is stands beside Commit and in the row's name. The
+     files and lines are those a turn's own list of changes counts: the lines of
+     files not yet added to Git are in the total, and a new folder counts as the
+     files in it. A binary file has no lines, so where files changed and both sides
+     are zero, or no lines were counted, the row says `4 files` and never "+0 −0";
      with neither files nor lines counted it says **Uncommitted**, and a branch
      that changed nothing says **None** and opens nothing. To keep the
      reading quick the host counts the lines of at most 200 new files, 2 MB each
@@ -1378,10 +1398,14 @@ technology.
      whose value is none; **Memory** appears only when unavailable.
    - Environment stays filled while the thread's Git page stands in its place.
 3. **Running** shows only what is there.
-   - **Servers** on this computer: each of this checkout's by its address, with
-     its health, opening it in the Browser, and a menu with Copy, Stop and
-     what the server is. The ones running elsewhere stand behind **Other
-     servers**. Hiding them never stops or removes them.
+   - **Servers** on this computer: each of this checkout's by its address, opening
+     it in the Browser. The row ends with what the server is, by the name its
+     project writes (**Vite**, **Next.js**, else the program that listens), or with
+     what is wrong with it (**Not responding**, **Not checked**). Under the pointer
+     and with the keyboard's focus a menu with Copy, Stop and the rest about the
+     server takes that place, and by touch it always shows. The ones running
+     elsewhere stand behind **Other servers**. Hiding them never stops or removes
+     them.
    - **Agents** leads with waiting runs, then other active runs. Show the
      task, provider or state, and elapsed time. Keep Waiting
      visible beside its time. The accessible name includes task, state,
@@ -1396,23 +1420,24 @@ technology.
      has any, folded behind their count.
 4. **Usage**
    - **What is left of the plan** the thread's own account runs on, in at most
-     two rows: its shortest and its longest limit, as `62% left` or **Limit
-     reached**. They draw the reading the window already holds and ask the host
+     two rows: its shortest and its longest limit, each a row of dots with `62%
+     left` or **Limit reached**. They draw the reading the window already holds and ask the host
      for nothing. The reset time is in the tooltip and the spoken name ("5-hour
      limit, 62 percent left, resets at 18:20"), an old reading keeps its figure
      and says its age (`39% left, 5h ago`), and an account with no reading, or
      one on another computer, has no rows. A row opens Settings › Usage.
-   - **Context** shows the reported percentage used, and ends with a **Compact session** button
-     where the thread
-     offers one, through the composer's own confirmation and host path
-     (maintainer request, 2026-11-16). It opens to the token counts and what
-     fills the window; a reported estimate
+   - **Context** shows the reported percentage used, as a row of dots and a figure. Where the
+     thread offers **Compact session**, through the composer's own confirmation and host path
+     (maintainer request, 2026-11-16), the row ends with it from the share where the message box
+     shows its ring, and where no share was reported. Before that it stands inside the row, since
+     there is room and nothing to do about it (maintainer decision, 2026-12-30). The row opens to
+     the token counts and what fills the window; a reported estimate
      carries ≈ and an accessible “Estimated” label. With used tokens but no named
      maximum it says **Not reported**.
      A word in place of the figure has the whole sentence as its tooltip. The renderer never
      invents an estimate.
-   - **Used by this thread** is the figure the composer's popover and the Agents tool give. It
-     counts input and output
+   - **This thread** is the figure the composer's popover and the Agents tool call **Used by this
+     thread**, as the row's spoken name does. It counts input and output
      tokens across this thread's recorded requests, with no date filter.
      A capped scan or excluded record reads **Incomplete**. Withhold the
      total if a request has no usage: the row reads **Not reported**. Show **No usage yet**
@@ -1431,6 +1456,15 @@ technology.
 the thread: New automation, Follow up later, Wait for another thread,
 Set a goal… (Work, while it has none) and Link an issue… (Code). What it opens
 comes into view and takes the keyboard.
+
+**A thread on a server.** This computer reads nothing of such a checkout or folder, so Environment
+claims nothing about them. Its first row names the server, with **Copy path** for the folder there.
+The folder's row names the Project and says which folder on the server it is, or **Worktree** for a
+thread that made one of its own, whose folder the window is not told. In place of the branch and
+its changes stand **Git on the server**, which opens the same Git page as anywhere, and **Create
+pull request**. The message box says none of it. On a paired device, which has no Environment, the
+box keeps the server and the folder, and its plus menu the two actions
+([Server Projects](server-projects.md#panels); maintainer decision, 2026-12-30).
 
 The branch's part of
 **More Git actions** is Switch branch…, Move to a new

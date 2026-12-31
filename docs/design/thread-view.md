@@ -1499,7 +1499,8 @@ shortest and its longest limit. It
 does not stand beside a composer. All of them draw the one reading the
 window holds, so none asks the host for its own, and a provider that reports
 no window shows none. Environment also shows the
-context window, with **Used by this thread** inside it. A thread's usage is read one way
+context window, with what the thread has used inside it, named **This thread** there because
+the row already stands under usage. A thread's usage is read one way
 wherever it shows, under two names: **In context now**, what the last request
 held, shown only when the runtime reported it, and **Used by this thread**, the
 sum of input and output over every request the usage ledger recorded for the
@@ -1513,9 +1514,10 @@ first token).
 
 The composer's row ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)) says how the thread runs: the model, its
 reasoning level and the access level. Where it runs is in its header and its
-Environment, and never in the box. A thread on a server is the one exception,
-since this computer has no Environment for it: its row names the server and
-folder, and the plus menu has **Git on the server** and **Create pull request**.
+Environment, and never in the box, on a server too. A paired device is the one
+exception, since it has no Environment: there the row of a thread on a server
+names the server and folder, and the plus menu has **Git on the server** and
+**Create pull request**.
 A Work thread whose working folder its Project no longer has says so in the
 pill. What is on and easy to
 forget (Web research, image generation, a chosen computer, outside content, a
@@ -1542,7 +1544,7 @@ that waits for words says so.
 
 A full path is shown only with a matching Project binding revision; missing metadata never
 borrows another root. A Code thread's diff and pull request are read and acted
-on in Environment, except on a server, where the plus menu has them.
+on in Environment, and on a paired device a server's are in the plus menu.
 
 The empty composer's own words are in [Composer placeholder](#composer-placeholder).
 When the latest reply predicted the person's next message, or suggested a

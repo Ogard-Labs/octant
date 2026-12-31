@@ -193,15 +193,15 @@ export function ThreadBrowserCards(props: ThreadBrowserCardsProps) {
   const stackRef = useMemo(() => ({ current: stack }), [stack]);
   const clearance = useComposerClearance(stackRef, floating, frameOf);
   const atFoot = floating && !props.computerUse && clearance === 0;
-  const { inspector } = environmentWidths(useTypographyProjection("ui").fontSize);
+  const { card: cardWidth } = environmentWidths(useTypographyProjection("ui").fontSize);
   useLayoutEffect(() => {
     if (stack === null) return;
-    stack.style.setProperty("--thread-activity-pip-width", `${inspector - 8}px`);
+    stack.style.setProperty("--thread-activity-pip-width", `${cardWidth}px`);
     stack.style.setProperty("--thread-activity-pip-clearance", `${clearance}px`);
     stack.toggleAttribute("data-at-foot", atFoot);
     // The Computer Use card can outlast these cards, and stands in the corner.
     return () => stack.removeAttribute("data-at-foot");
-  }, [atFoot, clearance, inspector, stack]);
+  }, [atFoot, cardWidth, clearance, stack]);
 
   // Moving between the thread and the column builds the cards anew (a portal
   // is another place in the tree), so each reads its page once more as it

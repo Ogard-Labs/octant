@@ -40,6 +40,7 @@ function Context(
 }
 
 const THIRD = { limits: [], contextTokens: 68_000, contextWindow: 200_000 };
+const MOST = { limits: [], contextTokens: 120_000, contextWindow: 200_000 };
 
 describe("the Context row", () => {
   it("shows the share with a bar, says it aloud and opens to the tokens", async () => {
@@ -162,7 +163,7 @@ describe("the Context row", () => {
   });
 });
 
-describe("Compact session at the end of the Context row", () => {
+describe("Compact session in the Context row", () => {
   const { subject, modelLimits } = contextFixture();
   const names = { provider: () => "Codex at home", model: () => "GPT Test" };
 
@@ -178,20 +179,22 @@ describe("Compact session at the end of the Context row", () => {
     };
   }
 
+  const available = {
+    compaction: { status: "available" },
+    executor: {
+      kind: "host",
+      providerInstanceId: modelLimits.providerInstanceId,
+      modelId: "gpt-test",
+    },
+  } as const;
+
   it("asks through the composer's own confirmation before compacting", async () => {
     const user = userEvent.setup();
-    const controller = controllerFor({
-      compaction: { status: "available" },
-      executor: {
-        kind: "host",
-        providerInstanceId: modelLimits.providerInstanceId,
-        modelId: "gpt-test",
-      },
-    });
-    render(<Context compaction={{ controller, names }} fallback={THIRD} />);
+    const controller = controllerFor(available);
+    render(<Context compaction={{ controller, names }} fallback={MOST} />);
     const compact = screen.getByRole("button", { name: "Compact session…" });
     expect(compact.closest(".environment-item")).toContainElement(
-      screen.getByRole("button", { name: "Context, 34 percent used" }),
+      screen.getByRole("button", { name: "Context, 60 percent used" }),
     );
     await user.click(compact);
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
@@ -206,11 +209,33 @@ describe("Compact session at the end of the Context row", () => {
   it("keeps the button for a refusal the person can wait out, with the host's reason", async () => {
     const user = userEvent.setup();
     const controller = controllerFor({ compaction: { status: "refused", reason: "turn-running" } });
-    render(<Context compaction={{ controller, names }} fallback={THIRD} />);
+    render(<Context compaction={{ controller, names }} fallback={MOST} />);
     const compact = screen.getByRole("button", { name: "Compact session…" });
     expect(compact).toHaveAttribute("aria-disabled", "true");
     expect(compact).toHaveAccessibleDescription("A reply is running.");
     await user.click(compact);
     expect(screen.queryByRole("dialog", { name: "Compact this session?" })).toBeNull();
+  });
+
+  it("waits inside the opened row while most of the context is free", async () => {
+    const user = userEvent.setup();
+    const controller = controllerFor(available);
+    render(<Context compaction={{ controller, names }} fallback={THIRD} />);
+    const row = screen.getByRole("button", { name: "Context, 34 percent used" });
+    expect(screen.queryByRole("button", { name: "Compact session…" })).toBeNull();
+    await user.click(row);
+    await user.click(screen.getByRole("button", { name: "Compact session…" }));
+    expect(screen.getByRole("dialog", { name: "Compact this session?" })).toBeVisible();
+  });
+
+  it("stands on the row where the host cannot say how full the context is", () => {
+    const controller = controllerFor(available);
+    render(
+      <Context
+        compaction={{ controller, names }}
+        fallback={{ limits: [], contextTokens: 68_000 }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Compact session…" })).toBeVisible();
   });
 });

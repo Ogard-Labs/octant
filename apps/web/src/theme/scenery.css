@@ -24,7 +24,7 @@
 
 /* A band as tall as a resting message box and the room over it. */
 .scenery--foot {
-  height: 150px;
+  height: var(--oct-scenery-foot-h);
 }
 
 .scenery--foot > canvas {
@@ -71,6 +71,7 @@
    so neither moves when the box grows with what is typed: it grows out over the
    picture. */
 .workspace[data-octant-scenery] {
+  --oct-scenery-foot-h: 150px;
   --oct-start-top: max(min(8vh, 64px), round(24vh - 48px, 1px));
 }
 

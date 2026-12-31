@@ -114,33 +114,20 @@
   pointer-events: auto;
 }
 
-/* Inspecting the workspace keeps its own uninterrupted reading surface,
-   even over a picture or a live tool. */
+/* Environment stands in five places and has two looks. As a card it is a
+   floating surface like any other (components.css). Everywhere else it is a
+   page of what it stands in: the side panel's column, the narrow window's
+   sheet, or a column of the thread's own pane. */
 .floating-environment {
   /* What a 28px button at the card's edge leaves after it, so its 16px glyph
      ends 16px from that edge, as the rows' values do. */
   --floating-environment-action-inset: calc(
     var(--oct-space-4) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
+}
+
+.floating-environment:not(.floating-environment--card) {
   background: var(--workspace-tool-surface);
-  border: 0;
-  border-radius: var(--oct-radius-lg);
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-/* The edge is drawn only where the card floats: pinned on a wide window it is
-   a column of the pane, and is given no edge rather than having one taken
-   away, which would read as a suppressed focus edge. */
-.floating-environment:not([data-pinned="true"], [data-placement="tools"]) {
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
-/* In the side panel's column it is one of the panel's own pages: square, under
-   the panel's bar, between lines the panel already draws. */
-.floating-environment[data-placement="tools"] {
-  border-radius: 0;
 }
 
 @media (max-width: 680px) {
@@ -150,61 +137,55 @@
   }
 }
 
-/* Unpinned beside the thread it is a card on the pane: clear of the pane's
-   top, trailing edge and foot, and only as tall as what it holds. Pinned,
-   below, it is a column of the pane. Both keep the pane's own track, so
-   nothing arrives behind either. Drawn full height in that track whatever the
-   pin said, the two differed by one hairline and read as the same panel. The
-   trailing inset comes out of the card's width (FloatingEnvironment), not out
-   of the thread's. In the margin it stands at the same edges. */
+/* The card stands under the thread's header, whose buttons stay where they
+   are, clear of the pane's trailing edge and foot, and is only as tall as what
+   it holds. In a track of its own nothing arrives behind it; in the margin
+   beside the conversation it stands at the same edges. */
 .floating-environment:is(
   [data-placement="column"]:not([data-pinned="true"]),
   [data-placement="margin"]
 ) {
   align-self: start;
-  max-height: calc(100% - var(--oct-space-2) - var(--oct-space-3));
-  margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
+  max-height: calc(100% - var(--oct-space-1) - var(--oct-space-3));
+  margin: var(--oct-space-1) var(--oct-space-3) var(--oct-space-3) 0;
 }
 
-/* Beside a tool the unpinned card floats over the thread, which keeps its
-   width: at the pane's trailing edge, under its header, and no lower than what
-   stands at the thread's foot. */
+/* Beside a tool the card floats over the thread, which keeps its width, and
+   ends no lower than what stands at the thread's foot. */
 .workspace-pane__environment > .floating-environment[data-placement="over"] {
-  --workspace-tool-chrome: transparent;
-
   position: absolute;
   z-index: var(--oct-z-overlay);
-  top: calc(var(--oct-pane-header-h) + var(--oct-space-2));
-  right: var(--oct-space-2);
-  max-width: calc(100% - 2 * var(--oct-space-2));
+  top: calc(var(--oct-pane-header-h) + var(--oct-space-1));
+  right: var(--oct-space-3);
+  max-width: calc(100% - 2 * var(--oct-space-3));
   max-height: max(
     240px,
     calc(
-      100% - var(--oct-pane-header-h) - var(--oct-space-2) - var(--octant-side-sheet-clearance, 0px)
+      100% - var(--oct-pane-header-h) - var(--oct-space-1) - var(--octant-side-sheet-clearance, 0px)
     )
   );
   /* The pane is its containing block, not a track of the pane's grid. */
   grid-area: auto;
-  background: var(--octant-float);
-  box-shadow: var(--oct-shadow-float);
 }
 
-html[data-octant-increased-contrast="true"] .floating-environment {
-  outline-color: var(--octant-border-strong);
-}
-
-/* Pinned inside the thread pane's trailing edge on wide windows: flat on the
-   canvas with no floating shadow, radius, or glass tint. */
+/* Pinned on a wide window it is a column of the thread's pane, on the pane's
+   own ground from the window's top row to its foot. */
 @media (min-width: 681px) {
   .shell-frame
     .workspace-pane__environment
     > .floating-environment[data-pinned="true"]:not([data-placement="thread"]) {
     height: 100%;
     min-height: 0;
-    border-radius: 0;
-    background: var(--workspace-tool-surface);
-    box-shadow: none;
-    backdrop-filter: none;
+    background: transparent;
+  }
+
+  /* The landscape at the thread's foot runs on under the column, and no row
+     stands on it: the list ends over the picture and scrolls there. */
+  .workspace[data-octant-scenery]
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"]
+    > .floating-environment__body {
+    margin-bottom: var(--oct-scenery-foot-h);
   }
 }
 
@@ -217,13 +198,18 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden auto;
 }
 
+/* With nothing to add at its foot, a card ends as far under its last row as the
+   first stands under its head. */
+.floating-environment--card > .floating-environment__body {
+  padding-bottom: var(--oct-space-1);
+}
+
 /* A fact is read from its label to its value. In a wide column the two ended
-   up half a screen apart, so the list stops at a phone's whole width (it
-   grows with the interface size) and the rest of the column stays empty.
-   Narrower than a phone, it left a strip that put every value off the
-   header's edge there. */
+   up half a screen apart, so the list stops there and the rest of the column
+   stays empty. It holds a phone's whole width and the tool column's own, where
+   a narrower list put every value off the header's edge. */
 .floating-environment__body > * {
-  max-width: 31rem;
+  max-width: 40rem;
 }
 
 .floating-environment__controls {
@@ -232,42 +218,35 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   align-items: center;
   height: var(--oct-pane-header-h);
   gap: 2px;
-  /* The title's glyph starts and the X ends on the rows' own edges. */
+  /* The title starts and the X ends on the rows' own edges. */
   padding-inline: var(--oct-space-4) var(--floating-environment-action-inset);
-  background: var(--workspace-tool-chrome);
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 /* A pinned column stands against the thread on a line, as the side panel
-   does, and its header's line is the same one: a border, so forced colours
-   keeps it. After the header's own rule, which stays the first of its name. */
+   does: a border, so forced colours keeps it. */
 @media (min-width: 681px) {
   .shell-frame
     .workspace-pane__environment
     > .floating-environment[data-pinned="true"][data-placement="column"] {
     border-inline-start: 1px solid var(--octant-pane-line, var(--oct-hairline));
   }
-
-  .shell-frame
-    .workspace-pane__environment
-    > .floating-environment[data-pinned="true"][data-placement="column"]
-    > .floating-environment__controls {
-    border-bottom-color: var(--octant-pane-line, var(--oct-hairline));
-  }
 }
 
 .floating-environment__title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
   margin-inline-end: auto;
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
-  color: var(--oct-fg);
+  font-weight: var(--oct-weight-strong);
+  color: var(--oct-fg-strong);
 }
 
 .floating-environment__control {
   flex: none;
+}
+
+/* Pinned: the pin keeps the fill of a control that is on. */
+.floating-environment__controls > [aria-pressed="true"] {
+  background: var(--oct-fill-2);
+  color: var(--oct-fg);
 }
 
 /* The unpinned card's last row: what a person can add, or a draft's note.

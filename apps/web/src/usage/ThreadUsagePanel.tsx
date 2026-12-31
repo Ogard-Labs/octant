@@ -77,7 +77,13 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
   const detail = threadUsedDetail(used);
 
   return (
-    <EnvironmentGroup icon={ChartNoAxesColumn} title={USED_BY_THIS_THREAD} summary={reading}>
+    <EnvironmentGroup
+      ariaLabel={`${USED_BY_THIS_THREAD}, ${reading}`}
+      icon={ChartNoAxesColumn}
+      summary={reading}
+      // Under the account's own rows and a unit, "Used by" says nothing more.
+      title="This thread"
+    >
       <section aria-label="Thread usage" className="thread-usage">
         {controller.status === "loading" ? (
           <p className="thread-usage__status" role="status">

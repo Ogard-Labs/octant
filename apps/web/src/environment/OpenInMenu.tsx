@@ -160,9 +160,9 @@ function ApplicationIcon(props: { readonly entry: OpenInApplicationDescriptor })
 }
 
 /**
- * Open in, at the end of the computer's row: the first button opens the
- * checkout in the application last chosen (else the first in Settings' order)
- * and the chevron lists every detected one. Choosing from the list opens it and
+ * Open in, at the end of the computer's row: one control in two halves. The
+ * first opens the checkout in the application last chosen (else the first in
+ * Settings' order) and the chevron lists every detected one. Choosing from the list opens it and
  * makes it the button's. With one application there is nothing to choose, so
  * the chevron is left out. Only an application's id leaves the window; the
  * desktop app and the host decide which program and which folder that means.
@@ -172,36 +172,38 @@ export function OpenInButtons(props: { readonly choices: OpenInChoices }) {
   const { primary, visible } = choices;
   const name = `Open in ${primary.label}`;
   return (
-    <div
-      aria-label="Open checkout in an application"
-      className="environment-item__actions"
-      role="group"
-    >
-      <OctantTooltip align="end" label={name}>
-        <OctantIconButton label={name} onClick={() => choices.launch(primary)} title="">
-          <ApplicationIcon entry={primary} />
-        </OctantIconButton>
-      </OctantTooltip>
-      {visible.length < 2 ? null : (
-        <OctantMenu
-          align="end"
-          items={visible.map((entry) => ({
-            icon: <ApplicationIcon entry={entry} />,
-            label: entry.label,
-            value: entry.id,
-          }))}
-          onValueChange={(value) => {
-            const selected = visible.find((entry) => entry.id === value);
-            if (selected !== undefined) choices.choose(selected);
-          }}
-          selectionMode="action"
-          trigger={<ChevronDown aria-hidden="true" size={12} />}
-          triggerClassName="environment-menu-trigger"
-          triggerLabel="Choose the application to open in"
-          triggerTooltip="Choose the application to open in"
-          value={primary.id}
-        />
-      )}
+    <div className="environment-item__actions" data-ends="face">
+      <div
+        aria-label="Open checkout in an application"
+        className="environment-open-in"
+        role="group"
+      >
+        <OctantTooltip align="end" label={name}>
+          <OctantIconButton label={name} onClick={() => choices.launch(primary)} title="">
+            <ApplicationIcon entry={primary} />
+          </OctantIconButton>
+        </OctantTooltip>
+        {visible.length < 2 ? null : (
+          <OctantMenu
+            align="end"
+            items={visible.map((entry) => ({
+              icon: <ApplicationIcon entry={entry} />,
+              label: entry.label,
+              value: entry.id,
+            }))}
+            onValueChange={(value) => {
+              const selected = visible.find((entry) => entry.id === value);
+              if (selected !== undefined) choices.choose(selected);
+            }}
+            selectionMode="action"
+            trigger={<ChevronDown aria-hidden="true" size={12} />}
+            triggerClassName="environment-menu-trigger"
+            triggerLabel="Choose the application to open in"
+            triggerTooltip="Choose the application to open in"
+            value={primary.id}
+          />
+        )}
+      </div>
     </div>
   );
 }
