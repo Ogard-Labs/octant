@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openLandscape, printLandscape, type LandscapePrint } from "./landscape";
-import { drawLandscape, fillWithLandscape, runLandscape } from "./landscapePrint";
+import {
+  dotOf,
+  drawLandscape,
+  fillWithLandscape,
+  keepLandscape,
+  runLandscape,
+} from "./landscapePrint";
 
 const step = vi.hoisted(() => vi.fn((_beat: number) => [{ left: 2, top: 3, right: 6, bottom: 4 }]));
 
@@ -198,7 +204,7 @@ describe("fillWithLandscape", () => {
 
   it("fills its box in whole dots, with the land in the lower half and sky over it", () => {
     const canvas = ground({ width: 1001, height: 798 });
-    fillWithLandscape(canvas, FJORD, EFFECT, true);
+    fillWithLandscape(canvas, FJORD, EFFECT, { dark: true });
     expect(asked()).toMatchObject({
       kind: "fjord",
       pose: "whole",
@@ -215,15 +221,15 @@ describe("fillWithLandscape", () => {
   });
 
   it("composes a sample for its own small frame, in small dots", () => {
-    fillWithLandscape(ground({ width: 104, height: 64 }, true), FJORD, EFFECT, false);
+    fillWithLandscape(ground({ width: 104, height: 64 }, true), FJORD, EFFECT, { dark: false });
     expect(asked()).toMatchObject({ dark: false, height: 64, composed: 49, sky: 15, cell: 2 });
   });
 
-  it("draws again once its box has come to rest at another size, and leaves nothing behind", () => {
+  it("draws again once its box has come to rest at another size, and leaves nothing running", () => {
     vi.useFakeTimers();
     const size = { width: 500, height: 400 };
     const canvas = ground(size);
-    const stop = fillWithLandscape(canvas, FJORD, EFFECT, true);
+    const filled = fillWithLandscape(canvas, FJORD, EFFECT, { dark: true });
     expect(printLandscape).toHaveBeenCalledOnce();
     size.width = 600;
     resized?.();
@@ -235,18 +241,51 @@ describe("fillWithLandscape", () => {
     expect(asked()).toMatchObject({ width: 700 });
 
     resized?.();
-    stop();
+    filled.stop();
     vi.advanceTimersByTime(200);
     expect(printLandscape).toHaveBeenCalledTimes(2);
     expect(watching).toBe(false);
-    expect(canvas.hasAttribute("style")).toBe(false);
-    expect(canvas.dataset["ready"]).toBeUndefined();
   });
 
   it("waits for a box with room in it", () => {
     const canvas = ground({ width: 0, height: 400 });
-    fillWithLandscape(canvas, FJORD, EFFECT, true);
+    fillWithLandscape(canvas, FJORD, EFFECT, { dark: true });
     expect(printLandscape).not.toHaveBeenCalled();
     expect(canvas.dataset["ready"]).toBeUndefined();
+  });
+});
+
+describe("the dots a landscape is points of light in", () => {
+  it("stand on whole pixels of the screen, with a hairline of page between them", () => {
+    expect(dotOf(4, 1)).toEqual({ size: 4, gap: 1 });
+    expect(dotOf(4, 2)).toEqual({ size: 4, gap: 1 });
+    for (const ratio of [1, 1.25, 1.5, 2, 3]) {
+      const { gap, size } = dotOf(3, ratio);
+      expect(size * ratio).toBeCloseTo(Math.round(size * ratio));
+      expect(gap * ratio).toBeCloseTo(Math.round(gap * ratio));
+      expect(gap).toBeGreaterThan(0);
+    }
+    // The finest stand close.
+    expect(dotOf(2, 1).gap).toBe(0);
+  });
+
+  it("are told to the stylesheet with the picture, which moves only where it is asked to", () => {
+    vi.useFakeTimers();
+    const canvas = document.createElement("canvas");
+    const compose = vi.fn((cell: number) => ({ ...RIDGES, width: 20 * cell, cell }));
+    const still = keepLandscape(canvas, 5, compose, false);
+    expect(compose).toHaveBeenCalledExactlyOnceWith(5);
+    expect(canvas.style.width).toBe("100px");
+    expect(canvas.style.getPropertyValue("--oct-scenery-half")).toBe("50px");
+    expect(canvas.style.getPropertyValue("--oct-dot")).toBe("5px");
+    expect(canvas.style.getPropertyValue("--oct-dot-gap")).toBe("1px");
+    expect(canvas.dataset["ready"]).toBe("true");
+    expect(vi.getTimerCount()).toBe(0);
+    still();
+
+    const moving = keepLandscape(canvas, 5, compose, true);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    moving();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
