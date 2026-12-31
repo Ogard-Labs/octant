@@ -13,6 +13,7 @@ import {
   Gauge,
   House,
   MessageSquare,
+  MessageSquarePlus,
   Palette,
   PanelLeft,
   Pin,
@@ -99,6 +100,8 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       return BellRing;
     case "artifact-command":
       return ARTIFACT_COMMAND_ICONS[first];
+    case "saved-prompt":
+      return MessageSquarePlus;
     case "provider-command":
       return Terminal;
     case "babysit-pr":

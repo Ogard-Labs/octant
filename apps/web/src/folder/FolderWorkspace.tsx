@@ -357,7 +357,7 @@ import { PendingRequests } from "../transcript/PendingRequests";
 import { ThreadFoot } from "../transcript/ThreadFoot";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
-import { TurnActions } from "../transcript/TurnActions";
+import { FINISHED_OUTCOMES, TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
@@ -4296,6 +4296,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               }}
                               actions={turnActionsFor("user", row.turn).actions}
                               onAction={(value) => onTurnAction(value, "user", row.turn)}
+                              words={
+                                sentBy === undefined
+                                  ? { kind: "prompt", text: row.entry.text }
+                                  : undefined
+                              }
                             >
                               {sentBy === undefined ? (
                                 <>
@@ -4380,6 +4385,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 });
                               else onTurnAction(value, "assistant", row.turn);
                             }}
+                            words={
+                              FINISHED_OUTCOMES.has(turnHeaderOutcome(row.turn))
+                                ? { kind: "note", text: row.entry.text }
+                                : undefined
+                            }
                           >
                             {row.head === undefined ? null : (
                               <>

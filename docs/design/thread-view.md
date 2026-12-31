@@ -858,6 +858,11 @@ Code thread, the assistant message menu also offers **Teach the repo** for a
 [reviewed repository lesson](octant-instructions.md#repository-lessons), and says
 that it writes a rule for the person to review.
 
+The More actions menu of the person's own message offers **Save as prompt**, and that of a
+finished reply **Save as note**: the text as it is shown, with a reply's Markdown. A text over
+the limit for a saved one is off, never cut. Neither row is there where the window has no list
+to save to, and a message without a menu gets none for it.
+
 The phone shows these controls under the thread's newest reply alone, and under
 another message once it is long-pressed where the system says its menu opened
 (Android). Every message keeps Copy, Fork from
@@ -1546,12 +1551,17 @@ choices (a snooze time, a reply level). A composer with none of the first three
 lists what there is. A command whose name starts with what was typed stands
 before one that only holds it.
 
+The person's [saved prompts](todos.md) stand last in that list: at a bare `/` the six
+changed most recently, then any whose name or tag matches. Choosing one writes its whole
+text where the command stood, as ordinary text, and sends nothing. The list never waits for them.
+
 **+** opens one menu, in the same order in every mode: what can be added to the message
 (files, pictures, mentions, whatever the mode can attach), the draft (Save
-draft, Saved drafts, Copy prompt link), and what is about the thread (its info,
+draft, Save as prompt, Saved drafts, Copy prompt link), and what is about the thread (its info,
 and **Context and usage** while there is [no ring](#context-meter)).
 Each prompt link says that it opens a new thread and what it carries, and a draft row
-that waits for words says so.
+that waits for words says so. **Save as prompt** keeps the words, and only them, under
+their first line; the message stays as it is, and one line over the box says where they went.
 
 A full path is shown only with a matching Project binding revision; missing metadata never
 borrows another root. A Code thread's diff and pull request are read and acted

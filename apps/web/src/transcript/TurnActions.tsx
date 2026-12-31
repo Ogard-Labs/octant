@@ -16,7 +16,8 @@ import {
 import { copyText } from "./TurnActionMenu";
 import { turnTimeLabel, turnTimeTitle, type TurnHeaderOutcome } from "./TurnHeader";
 
-const FINISHED_OUTCOMES = new Set<TurnHeaderOutcome>([
+/** How a turn can have ended: its reply says nothing more. */
+export const FINISHED_OUTCOMES: ReadonlySet<TurnHeaderOutcome> = new Set<TurnHeaderOutcome>([
   "completed",
   "failed",
   "interrupted",

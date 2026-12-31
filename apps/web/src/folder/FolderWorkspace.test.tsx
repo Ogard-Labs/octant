@@ -30,6 +30,8 @@ import userEvent from "@testing-library/user-event";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { savedNotesSource } from "../todos/savedNotes.test-support";
 import {
   WorkflowRunsContext,
   type WorkflowRunsAccess,
@@ -1962,22 +1964,25 @@ describe("FolderWorkspace", () => {
     } as unknown as FolderThreadClient;
     const onOpenFolderThread = vi.fn();
     render(
-      <FolderWorkspace
-        onOpenFolderThread={onOpenFolderThread}
-        providerGroups={[providerGroup()]}
-        threadClient={threadClient}
-        threadId={threadId}
-        title="Draft brief"
-        turnClient={
-          {
-            transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
-          } as never
-        }
-      />,
+      <SavedNotesContext value={savedNotesSource()}>
+        <FolderWorkspace
+          onOpenFolderThread={onOpenFolderThread}
+          providerGroups={[providerGroup()]}
+          threadClient={threadClient}
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={
+            {
+              transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
+            } as never
+          }
+        />
+      </SavedNotesContext>,
     );
 
     const reply = (await screen.findByText("Here is the confined summary.")).closest("article")!;
     await user.click(within(reply).getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Save as note" })).toBeVisible();
     await user.click(await screen.findByRole("menuitem", { name: "Fork from here" }));
 
     await waitFor(() =>
