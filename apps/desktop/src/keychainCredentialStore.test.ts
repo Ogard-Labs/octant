@@ -115,7 +115,7 @@ describe("keychainHelperSpec", () => {
     });
   });
 
-  it.each(["connect-key", "cloud-document"] as const)(
+  it.each(["connect-key", "cloud-document", "onepassword-service-account"] as const)(
     "sends %s to its own namespace by reference",
     (namespace) => {
       const spec = keychainHelperSpec(

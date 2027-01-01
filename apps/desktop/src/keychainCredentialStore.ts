@@ -66,7 +66,8 @@ export type KeychainCredentialNamespace =
   | "thread-secret-credential"
   | "cloud-machine-credential"
   | "connect-key"
-  | "cloud-document";
+  | "cloud-document"
+  | "onepassword-service-account";
 
 /** The request field that names an item in a namespace of its own. */
 const NAMESPACE_ID_FIELD = {
@@ -82,6 +83,7 @@ const NAMESPACE_ID_FIELD = {
   "cloud-machine-credential": "credentialRef",
   "connect-key": "credentialRef",
   "cloud-document": "credentialRef",
+  "onepassword-service-account": "credentialRef",
 } as const;
 
 /**

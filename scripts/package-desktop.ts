@@ -265,6 +265,7 @@ const STAGE_DIRECTORY = ".desktop-stage";
 const PACKAGER_DIRECTORY = ".packager";
 /** Server dependencies the server bundle leaves external; packaging copies them beside it. */
 export const EXTERNAL_RUNTIME_PACKAGES = [
+  "@1password/sdk",
   "better-sqlite3",
   "node-pty",
   "@opencode-ai/sdk",
@@ -280,6 +281,7 @@ export const EXTERNAL_RUNTIME_PACKAGES = [
 ] as const;
 
 export const PACKAGED_RUNTIME_IMPORTS = [
+  "@1password/sdk",
   "@anthropic-ai/claude-agent-sdk",
   "@opencode-ai/sdk",
   "better-sqlite3",
@@ -298,6 +300,7 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   "apps/desktop/dist/main.mjs",
   `apps/desktop/dist/${CANVAS_PROTOTYPE_HOST_RUNTIME_FILENAME}`,
   `apps/desktop/dist/${TERMINAL_LAUNCHER_RUNTIME_FILENAME}`,
+  "apps/desktop/dist/managedOnePasswordHelper.mjs",
   `apps/desktop/dist/${DESKTOP_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${BROWSER_EDITABLE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME}`,
@@ -305,6 +308,7 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   `apps/desktop/dist/${CODE_APPROVAL_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${CANVAS_PROTOTYPE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${EXTENSION_BRIDGE_PRELOAD_FILENAME}`,
+  "apps/desktop/node_modules/@1password/sdk/package.json",
   "apps/desktop/node_modules/effect/package.json",
   "apps/desktop/node_modules/tldts/package.json",
   "apps/desktop/resources/icon.icns",
@@ -315,10 +319,12 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   "apps/server/dist/main.mjs",
   "apps/server/dist/server.mjs",
   "apps/server/dist/storeWorker.mjs",
+  "apps/server/dist/managedOnePasswordHelper.mjs",
   "apps/server/dist/scriptedWorkflowWorker.mjs",
   "apps/server/dist/dbMaintenance.mjs",
   "apps/web/dist/index.html",
   "apps/web/dist/canvas-preview/canvas-preview.html",
+  "apps/server/node_modules/@1password/sdk/package.json",
   "apps/server/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
   "apps/server/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs",
   "apps/server/node_modules/@opencode-ai/sdk/package.json",
@@ -1213,6 +1219,7 @@ export function createServerRuntimeManifest() {
     private: true,
     type: "module",
     dependencies: {
+      "@1password/sdk": catalogDependencyVersion("@1password/sdk"),
       "@anthropic-ai/claude-agent-sdk": catalogDependencyVersion("@anthropic-ai/claude-agent-sdk"),
       "@opencode-ai/sdk": catalogDependencyVersion("@opencode-ai/sdk"),
       "better-sqlite3": catalogDependencyVersion("better-sqlite3"),
@@ -1442,7 +1449,7 @@ export async function stageDesktopRuntime(
 }
 
 /** Desktop dependencies staged into `apps/desktop/node_modules` on every platform. */
-export const DESKTOP_RUNTIME_PACKAGES = ["effect", "tldts"] as const;
+export const DESKTOP_RUNTIME_PACKAGES = ["@1password/sdk", "effect", "tldts"] as const;
 
 /** macOS-only native desktop dependencies the system passkey sheet loads at run time. */
 export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn"] as const;

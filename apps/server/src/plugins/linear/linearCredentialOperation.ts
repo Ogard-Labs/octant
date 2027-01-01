@@ -12,6 +12,7 @@ export const linearCredentialOperation: CredentialOperation = {
     body: JSON.stringify({ query: "query OctantCredentialCheck { viewer { id } }" }),
     authorization: "raw",
   },
+  readOnly: true,
   accepted: (body) => {
     if (typeof body !== "object" || body === null || "errors" in body || !("data" in body))
       return false;

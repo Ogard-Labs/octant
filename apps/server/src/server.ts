@@ -1029,6 +1029,33 @@ export function startOctantServer(
             url: options.credentialBrokerUrl,
             token: options.credentialBrokerToken,
           });
+    const commandJournal = secretStoresJournal({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      uuid: randomUUID,
+      now: () => new Date().toISOString(),
+    });
+    const credentialScopeCurrent = (scopeId: WindowId): boolean =>
+      windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+      (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId));
+    const credentialRequests = new CredentialRequests({
+      ...(commandBroker?.requestCardRead === undefined
+        ? {}
+        : { resolveLinked: commandBroker.requestCardRead }),
+      ...(commandBroker?.managedOnePasswordReadOperation === undefined
+        ? {}
+        : { resolveManaged: commandBroker.managedOnePasswordReadOperation }),
+      ...(commandBroker?.managedOnePasswordVerifyBinding === undefined
+        ? {}
+        : { verifyManagedBindingCurrent: commandBroker.managedOnePasswordVerifyBinding }),
+      ...(commandBroker?.managedOnePasswordBindingsForOperation === undefined
+        ? {}
+        : { listManagedBindings: commandBroker.managedOnePasswordBindingsForOperation }),
+      hostLabel: localHostDisplayName(),
+      recordReceipt: (receipt, actor) => commandJournal.record(receipt, actor),
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(() => credentialRequests.close()));
     const {
       rememberedThreadSecrets,
       threadSecrets,
@@ -2204,6 +2231,9 @@ export function startOctantServer(
       codeOperationRuntime,
       providerRuntimeNetwork,
       threadSecretFacts,
+      credentialRequests,
+      credentialOperations,
+      credentialScopeCurrent,
       narrationForTurn,
       hostSiblingThreadsSlot,
       checkoutThreadReads,
@@ -3096,15 +3126,6 @@ export function startOctantServer(
       windowAuthorityStore,
       folderThreadProjection,
     });
-    const commandJournal = secretStoresJournal({
-      journal: persistence.journal,
-      connection: persistence.connection,
-      uuid: randomUUID,
-      now: () => new Date().toISOString(),
-    });
-    const credentialScopeCurrent = (scopeId: WindowId): boolean =>
-      windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
-      (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId));
     const commands = new CommandCredentialBindings({
       // A request's three minutes run on the authority clock. The monotonic
       // timer it used before is CLOCK_MONOTONIC on Linux, which does not
@@ -3176,13 +3197,6 @@ export function startOctantServer(
       options.allowedRendererHttpOrigin,
       { sessionCurrent: isPairedDeviceSessionCurrent },
     );
-    const credentialRequests = new CredentialRequests({
-      ...(commandBroker?.requestCardRead === undefined
-        ? {}
-        : { resolveLinked: commandBroker.requestCardRead }),
-      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
-    });
-    yield* Effect.addFinalizer(() => Effect.sync(() => credentialRequests.close()));
     yield* Effect.addFinalizer(() => Effect.sync(() => projectMemoryAccess.proposals.close()));
     // Plan reads Project memory and refuses every write to it.
     contributeCodeTools(({ windowId, thread, readThread }) =>
@@ -3600,6 +3614,43 @@ export function startOctantServer(
           visualAllowed: () =>
             readToolEnabledThreadWithoutFolder(persistence, thread.id)?.lifecycle === "active",
           projectId: thread.projectId === undefined ? null : String(thread.projectId),
+        }),
+      { results: "host-answers" },
+    );
+    contributeFolderlessTools(
+      (windowId, thread) =>
+        createCredentialTool({
+          registered: registeredCredentialOperations({
+            service: credentialRequests,
+            windowId: String(windowId),
+            authority: {
+              mode: THREAD_ROUTE.text,
+              threadId: String(thread.id),
+              projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+              providerInstanceId: String(thread.providerInstanceId),
+              modelId: thread.modelId,
+              readThread: () => {
+                const current = readToolEnabledThreadWithoutFolder(persistence, thread.id);
+                if (current === undefined) return undefined;
+                if (
+                  current.projectId !== undefined &&
+                  persistence.readProject(current.projectId)?.lifecycle !== "active"
+                ) {
+                  return undefined;
+                }
+                return {
+                  lifecycle: current.lifecycle,
+                  toolsOff: current.toolsOff,
+                  projectId:
+                    current.projectId === undefined ? undefined : String(current.projectId),
+                  providerInstanceId: String(current.providerInstanceId),
+                  modelId: current.modelId,
+                };
+              },
+            },
+            operations: credentialOperations,
+            windowCurrent: () => credentialScopeCurrent(windowId),
+          }),
         }),
       { results: "host-answers" },
     );

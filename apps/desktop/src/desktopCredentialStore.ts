@@ -40,6 +40,8 @@ export type DesktopCredentialBackend =
       /** The keys Octant Connect requests are signed with, in their own Keychain service. */
       readonly connectKeys: CredentialStore;
       readonly cloudDocuments: CredentialStore;
+      /** Service account tokens for managed 1Password vaults, in their own Keychain service. */
+      readonly onePasswordServiceAccounts: CredentialStore;
     }
   | {
       readonly kind: "secret-service";
@@ -68,6 +70,8 @@ export type DesktopCredentialBackend =
       /** The keys Octant Connect requests are signed with, under their own attribute. */
       readonly connectKeys: CredentialStore;
       readonly cloudDocuments: CredentialStore;
+      /** Service account tokens for managed 1Password vaults, under their own attribute. */
+      readonly onePasswordServiceAccounts: CredentialStore;
     }
   | {
       readonly kind: "credential-manager";
@@ -85,6 +89,7 @@ export type DesktopCredentialBackend =
       readonly cloudMachineCredentials: CredentialStore;
       readonly connectKeys: CredentialStore;
       readonly cloudDocuments: CredentialStore;
+      readonly onePasswordServiceAccounts: CredentialStore;
     }
   | {
       readonly kind: "unavailable";
@@ -102,6 +107,7 @@ export type DesktopCredentialBackend =
       readonly cloudMachineCredentials?: undefined;
       readonly connectKeys?: undefined;
       readonly cloudDocuments?: undefined;
+      readonly onePasswordServiceAccounts?: undefined;
     };
 
 /**
@@ -174,6 +180,10 @@ export async function resolveDesktopCredentialBackend(options: {
         ...keychain,
         namespace: "cloud-document",
       }),
+      onePasswordServiceAccounts: makeKeychainCredentialStore(options.keychainHelperPath, {
+        ...keychain,
+        namespace: "onepassword-service-account",
+      }),
       connectKeys: makeKeychainCredentialStore(options.keychainHelperPath, {
         ...keychain,
         namespace: "connect-key",
@@ -200,6 +210,7 @@ export async function resolveDesktopCredentialBackend(options: {
       cloudMachineCredentials: store("cloud-machine-credential"),
       connectKeys: store("connect-key"),
       cloudDocuments: store("cloud-document"),
+      onePasswordServiceAccounts: store("onepassword-service-account"),
     };
   }
   if (options.platform === "win32" && options.windowsCredentialHelperPath !== undefined) {
@@ -226,6 +237,7 @@ export async function resolveDesktopCredentialBackend(options: {
       cloudMachineCredentials: store("cloud-machine-credential"),
       connectKeys: store("connect-key"),
       cloudDocuments: store("cloud-document"),
+      onePasswordServiceAccounts: store("onepassword-service-account"),
     };
   }
   return { kind: "unavailable" };

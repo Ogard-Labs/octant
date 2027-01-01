@@ -238,6 +238,12 @@ mechanisms are:
     16. An ask the person turned on themselves, such as **Ask again** for
         pictures and clips, **Ask before using** on a model role, or **Confirm
         automations an agent repeats in its own thread**.
+    17. A managed 1Password read-only vault lookup
+        ([Managed 1Password Service Account](credentials.md#provider-keys-and-the-credential-broker)):
+        every managed lookup requires fresh in-thread approval (`Allow once` /
+        `Decline`) before the broker reads a field, in every thread including
+        bots and scheduled work; Full access, a schedule, or an earlier login
+        grant never substitutes for consent (maintainer decision, 2026-12-30).
 
     The code still asks in three cases that are not on the list: a connector set
     to **Allow** in a turn a paired device sent; a wait an agent sets up in a turn

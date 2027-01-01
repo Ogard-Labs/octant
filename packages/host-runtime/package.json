@@ -8,6 +8,7 @@
     "./data-location": "./src/dataLocation.ts",
     "./desktop-data-choice": "./src/desktopDataChoice.ts",
     "./desktop-identity": "./src/desktopIdentity.ts",
+    "./managed-onepassword-helper": "./src/managedOnePasswordHelperMain.ts",
     "./owner-receipt": "./src/ownerReceipt.ts",
     "./paths": "./src/paths.ts",
     "./process-error-net": "./src/processErrorNet.ts",
@@ -21,6 +22,7 @@
     "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@1password/sdk": "catalog:",
     "@octant/contracts": "workspace:*",
     "@octant/domain": "workspace:*"
   },

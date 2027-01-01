@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { GuidString } from "./schemaPrimitives";
 import { SecretStoreKind, SecretStoreItemReference } from "./secretStores";
 import { MAX_THREAD_SECRET_COMMAND_LENGTH, MAX_THREAD_SECRET_FIELDS } from "./threadSecrets";
+import { ThreadRoute } from "./threadRoute";
 
 export const CredentialRequestState = Schema.Literals([
   "pending",
@@ -19,6 +20,10 @@ export const CredentialRequestFailure = Schema.Literals([
   "not-linked",
   "invalid-reference",
   "changed",
+  "rate-limited",
+  "host-unlock-required",
+  "unverified-scope",
+  "write-access-refused",
 ]);
 export type CredentialRequestFailure = typeof CredentialRequestFailure.Type;
 export const CredentialRequestReference = Schema.Struct({
@@ -26,6 +31,23 @@ export const CredentialRequestReference = Schema.Struct({
   reference: SecretStoreItemReference,
 });
 export type CredentialRequestReference = typeof CredentialRequestReference.Type;
+const ManagedBindingRevision = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160));
+const ManagedHostLabel = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120));
+/** Opaque managed-account choice shown to an authorized owner on a card; never a vault path or value. */
+export const ManagedCredentialBindingChoice = Schema.Struct({
+  bindingId: GuidString,
+  displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+  bindingRevision: ManagedBindingRevision,
+  hostLabel: Schema.optional(ManagedHostLabel),
+});
+export type ManagedCredentialBindingChoice = typeof ManagedCredentialBindingChoice.Type;
+/** Broker-to-host read request for an approved managed binding; never exposed to clients or agents. */
+export const ManagedCredentialReadRequest = Schema.Struct({
+  bindingId: GuidString,
+  bindingRevision: ManagedBindingRevision,
+  operationId: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,79}$/)),
+});
+export type ManagedCredentialReadRequest = typeof ManagedCredentialReadRequest.Type;
 /** Broker-to-host only. Never a renderer response, tool result or journal record. */
 export const CredentialRequestResolution = Schema.Union([
   Schema.Struct({
@@ -38,6 +60,8 @@ export type CredentialRequestResolution = typeof CredentialRequestResolution.Typ
 export const CredentialRequestCard = Schema.Struct({
   id: GuidString,
   threadId: Schema.String,
+  threadRoute: Schema.optional(ThreadRoute),
+  hostLabel: Schema.optional(ManagedHostLabel),
   label: Schema.String,
   reason: Schema.String,
   consumer: Schema.String,
@@ -45,6 +69,9 @@ export const CredentialRequestCard = Schema.Struct({
   actionLabel: Schema.String,
   state: CredentialRequestState,
   failure: Schema.optional(CredentialRequestFailure),
+  managedBindings: Schema.optional(
+    Schema.Array(ManagedCredentialBindingChoice).check(Schema.isMaxLength(16)),
+  ),
 });
 export type CredentialRequestCard = typeof CredentialRequestCard.Type;
 export const CredentialRequestView = Schema.Struct({
@@ -59,6 +86,12 @@ export const CredentialRequestAnswer = Schema.Union([
     id: GuidString,
     action: Schema.Literal("allow-linked"),
     ...CredentialRequestReference.fields,
+  }),
+  Schema.Struct({
+    id: GuidString,
+    action: Schema.Literal("allow-managed"),
+    bindingId: GuidString,
+    bindingRevision: ManagedBindingRevision,
   }),
   Schema.Struct({
     id: GuidString,

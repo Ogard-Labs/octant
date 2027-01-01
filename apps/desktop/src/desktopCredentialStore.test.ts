@@ -37,6 +37,7 @@ describe("resolveDesktopCredentialBackend", () => {
       cloudMachineCredentials: expect.any(Object),
       connectKeys: expect.any(Object),
       cloudDocuments: expect.any(Object),
+      onePasswordServiceAccounts: expect.any(Object),
     });
     expect(backend.purgeStore).toBeUndefined();
   });
@@ -63,6 +64,7 @@ describe("resolveDesktopCredentialBackend", () => {
       cloudMachineCredentials: expect.any(Object),
       connectKeys: expect.any(Object),
       cloudDocuments: expect.any(Object),
+      onePasswordServiceAccounts: expect.any(Object),
     });
   });
 });

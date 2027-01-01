@@ -55,6 +55,16 @@ const FAILURE_TEXT: Readonly<Record<CredentialRequestFailure, string>> = {
   "invalid-reference": t(
     "Use a valid 1Password field reference containing a token, then request a new card.",
   ),
+  "rate-limited": t("1Password rate-limited the request. Wait a moment, then request a new card."),
+  "host-unlock-required": t(
+    "Host unlock required on the computer before reading its credential store, then request a new card.",
+  ),
+  "unverified-scope": t(
+    "The connected 1Password vault scope could not be verified on the computer. Check Settings › Password manager, then request a new card.",
+  ),
+  "write-access-refused": t(
+    "The connected 1Password service account has write access and was refused. Use a read-only dedicated vault, then request a new card.",
+  ),
 };
 
 export interface CredentialRequestCardsProps {

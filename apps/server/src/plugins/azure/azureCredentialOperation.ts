@@ -14,5 +14,6 @@ export const azureCredentialOperation: CredentialOperation = {
     authorization: "bearer",
   },
   response: "status-only",
+  readOnly: true,
   accepted: () => true,
 };

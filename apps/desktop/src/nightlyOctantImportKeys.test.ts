@@ -37,11 +37,13 @@ describe("copying Octant's keys", () => {
     expect(COPIED_KEY_NAMESPACES).not.toContain("push-platform-credential");
     expect(COPIED_KEY_NAMESPACES).not.toContain("connect-key");
     expect(COPIED_KEY_NAMESPACES).not.toContain("cloud-document");
+    expect(COPIED_KEY_NAMESPACES).not.toContain("onepassword-service-account");
     expect(COPIED_KEY_NAMESPACES).not.toContain("canvas-public-share-secret");
     const octant = memoryStores({
       [`provider:${id(1)}`]: "sk-provider",
       [`canvas-public-share-secret:${id(2)}`]: "share",
       [`replica-device-key:${id(3)}`]: "device",
+      [`onepassword-service-account:${id(4)}`]: "ops_do-not-copy",
     });
     const nightly = memoryStores();
     const outcome = await copyOctantKeys({
@@ -49,6 +51,7 @@ describe("copying Octant's keys", () => {
         { namespace: "provider", id: id(1) },
         { namespace: "canvas-public-share-secret", id: id(2) },
         { namespace: "replica-device-key", id: id(3) },
+        { namespace: "onepassword-service-account", id: id(4) },
       ],
       octantStores: octant.factory,
       nightlyStores: nightly.factory,

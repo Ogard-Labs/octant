@@ -3746,6 +3746,15 @@ CREATE INDEX validation_evidence_authority_idx
     // calling it damaged.
     sql: "SELECT 1;",
   },
+  {
+    version: 164,
+    name: "accept_managed_onepassword_journal_records",
+    // Changes no table. Managed 1Password configuration, binding, and redacted
+    // operation receipt records join `secret-store.recorded@1`, which an older
+    // build's decoder refuses; advancing the version makes that build refuse
+    // the store instead of failing to replay its journal.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

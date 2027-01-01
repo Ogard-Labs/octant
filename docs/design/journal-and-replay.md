@@ -146,7 +146,10 @@ from the journal. Migration 156 (`add_extension_project_offer_mode`) adds the
 tri-state `mode` column (`inherit`, `pin`, `suppress`) to
 `extension_project_pin_projection` and backfills it from `pinned` while keeping
 `extension.project-pin-changed@1` frozen alongside
-`extension.project-offer-changed@1`.
+`extension.project-offer-changed@1`. Migration 164
+(`accept_managed_onepassword_journal_records`) advances the store version for
+the redacted `managed-onepassword.*` records on `secret-store.recorded@1` so
+older builds fail closed instead of misreading the journal.
 
 The upgrade changes known fields on their owning records. Message bodies,
 provider data, signed receipts and historical digests stay intact. Original
