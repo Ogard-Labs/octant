@@ -39,17 +39,24 @@ export const OPENAI_TTS_RETIREMENT_DATE_LABEL = "January 6, 2027";
 const RETIRED_OPENAI_TTS_MODEL_PATTERN =
   /^(?:tts-1(?:-hd)?(?:-[a-z0-9-]+)?|gpt-4o-mini-tts(?:-[a-z0-9-]+)?)$/;
 
+const OPENAI_API_HOSTS: ReadonlySet<string> = new Set([
+  "api.openai.com",
+  "us.api.openai.com",
+  "eu.api.openai.com",
+]);
+
 /**
- * Whether `baseUrl` points at OpenAI's own public API host rather than a
- * private gateway, local server, or another compatible provider.
+ * Whether `baseUrl` points at OpenAI's own public API host (including regional
+ * `us.` and `eu.` endpoints, trailing DNS dots, or repeated path slashes)
+ * rather than a private gateway, local server, or another compatible provider.
  */
 export function isOpenAiApiBaseUrl(baseUrl: string): boolean {
   try {
     const url = new URL(baseUrl.trim());
     if (url.protocol !== "https:") return false;
-    if (url.hostname.toLowerCase() !== "api.openai.com") return false;
-    if (url.port !== "" && url.port !== "443") return false;
-    return url.pathname === "/" || url.pathname === "/v1" || url.pathname.startsWith("/v1/");
+    const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+    if (!OPENAI_API_HOSTS.has(host)) return false;
+    return url.port === "" || url.port === "443";
   } catch {
     return false;
   }

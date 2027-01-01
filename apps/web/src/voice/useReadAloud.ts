@@ -1,6 +1,6 @@
 import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
 import type { SettingsDeepLink } from "@octant/contracts";
-import { readAloudPieces } from "@octant/domain";
+import { readAloudPieces, VOICE_SYNTHESIS_TARGET } from "@octant/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSpeechCapability } from "./SpeechCapabilityContext";
 
@@ -16,6 +16,7 @@ export interface ReadAloud {
   readonly voice: ReadAloudVoice;
   readonly unavailableReason: string | undefined;
   readonly settingsTarget: SettingsDeepLink | undefined;
+  readonly openVoiceSettings: (() => void) | undefined;
   readonly speaking: boolean;
   readonly error: string | undefined;
   readonly speak: (text: string) => Promise<void>;
@@ -161,9 +162,24 @@ export function useReadAloud(): ReadAloud {
     [playPiece, speech.client, stop, unavailableReason, voice],
   );
 
+  const openSettings = speech.openSettings;
+  const openVoiceSettings = useCallback(
+    () => openSettings?.(settingsTarget ?? VOICE_SYNTHESIS_TARGET),
+    [openSettings, settingsTarget],
+  );
+
   useEffect(() => stop, [stop]);
 
-  return { voice, unavailableReason, settingsTarget, speaking, error, speak, stop };
+  return {
+    voice,
+    unavailableReason,
+    settingsTarget,
+    openVoiceSettings: openSettings === undefined ? undefined : openVoiceSettings,
+    speaking,
+    error,
+    speak,
+    stop,
+  };
 }
 
 class PlaybackFailure extends Error {}

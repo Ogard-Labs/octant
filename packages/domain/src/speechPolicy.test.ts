@@ -247,11 +247,57 @@ describe("OpenAI text-to-speech retirement policy", () => {
     expect(isOpenAiApiBaseUrl("https://api.openai.com/v1")).toBe(true);
     expect(isOpenAiApiBaseUrl("https://API.OPENAI.COM:443/v1/")).toBe(true);
     expect(isOpenAiApiBaseUrl("https://api.openai.com")).toBe(true);
+    expect(isOpenAiApiBaseUrl("https://api.openai.com./v1")).toBe(true);
+    expect(isOpenAiApiBaseUrl("https://api.openai.com//v1")).toBe(true);
+    expect(isOpenAiApiBaseUrl("https://us.api.openai.com/v1")).toBe(true);
+    expect(isOpenAiApiBaseUrl("https://eu.api.openai.com./v1")).toBe(true);
     expect(isOpenAiApiBaseUrl("http://api.openai.com/v1")).toBe(false);
     expect(isOpenAiApiBaseUrl("https://api.openai.com:8443/v1")).toBe(false);
     expect(isOpenAiApiBaseUrl("https://api.openai.com.evil.invalid/v1")).toBe(false);
+    expect(isOpenAiApiBaseUrl("https://evil.api.openai.com/v1")).toBe(false);
     expect(isOpenAiApiBaseUrl("http://127.0.0.1:7401/v1")).toBe(false);
     expect(isOpenAiApiBaseUrl("https://api.mistral.ai/v1")).toBe(false);
+
+    for (const variantUrl of [
+      "https://api.openai.com./v1",
+      "https://api.openai.com//v1",
+      "https://us.api.openai.com/v1",
+      "https://eu.api.openai.com/v1",
+    ]) {
+      const variant = compatible(compatibleId, true, { baseUrl: variantUrl });
+      expect(
+        resolveSpeechEndpoint(
+          {
+            providerInstanceId: compatibleId as never,
+            modelId: "gpt-4o-mini-tts" as never,
+            voice: "alloy" as never,
+          },
+          [variant],
+          { now: atCutoff },
+        ),
+      ).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(/January 6, 2027/),
+      });
+      const planVariant = compatible(chatGptPlanId, true, {
+        baseUrl: variantUrl,
+        oauthDescriptorId: "chatgpt-plan",
+      });
+      expect(
+        resolveSpeechEndpoint(
+          {
+            providerInstanceId: chatGptPlanId as never,
+            modelId: "gpt-4o-mini-tts" as never,
+            voice: "alloy" as never,
+          },
+          [planVariant],
+          { now: beforeCutoff },
+        ),
+      ).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(/ChatGPT plan/),
+      });
+    }
 
     expect(isOpenAiApiSpeechEndpoint(openAiApi)).toBe(true);
     expect(isOpenAiApiSpeechEndpoint(disabledOpenAi)).toBe(true);

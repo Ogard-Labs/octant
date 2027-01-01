@@ -38,7 +38,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { X } from "../ui/icons";
 import { MicrophonePicker } from "../voice/MicrophonePicker";
 import { MicrophoneTest } from "../voice/MicrophoneTest";
-import { useSpeechCapability, useSpeechPolicyClock } from "../voice/SpeechCapabilityContext";
+import { useOpenAiTtsRetired, useSpeechCapability } from "../voice/SpeechCapabilityContext";
 import {
   suggestedSynthesisModelsFor,
   transcriptionChoices,
@@ -75,7 +75,13 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const observedStates = props.providerSnapshot?.observedStates ?? [];
   const eligible = listSpeechEligibleInstances(instances);
   const choices = transcriptionChoices(instances, observedStates);
-  const policyNow = useSpeechPolicyClock(props.settings.synthesis, instances);
+  const watchOpenAiTtsRetirement =
+    openAiTtsRetirementFor(props.settings.synthesis, instances, OPENAI_TTS_RETIREMENT_AT_MS - 1) !==
+      undefined || instances.some((instance) => isOpenAiApiSpeechEndpoint(instance));
+  const openAiTtsRetired = useOpenAiTtsRetired(watchOpenAiTtsRetirement);
+  const policyNow = openAiTtsRetired
+    ? OPENAI_TTS_RETIREMENT_AT_MS
+    : OPENAI_TTS_RETIREMENT_AT_MS - 1;
   const synthesisResolution = resolveSpeechEndpoint(props.settings.synthesis, instances, {
     now: policyNow,
   });
@@ -131,7 +137,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             settingId="transcription"
           >
             {endpointNeeded(
-              "Add an API key from OpenAI or Mistral to dictate and have replies read aloud.",
+              "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
             )}
           </SettingAnchor>
         </SettingsSection>

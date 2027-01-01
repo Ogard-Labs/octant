@@ -1,6 +1,7 @@
 import type { SpeechClient } from "@octant/client-runtime/speech-client";
 import type {
   ProviderInstance,
+  SettingsDeepLink,
   SpeechCapabilityStatus,
   SpeechStatusResponse,
   VoiceSettings,
@@ -17,6 +18,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -24,24 +26,22 @@ import {
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
- * Re-renders once when a saved retiring OpenAI TTS voice crosses its cutoff so
- * open windows stop offering the retired route without waiting for a reload.
+ * Tracks whether the OpenAI TTS shutdown cutoff has passed as a stable boolean
+ * (so consumers never re-render from `Date.now()` changes while the cutoff
+ * state is unchanged). When `watch` is true and the cutoff is still ahead,
+ * chains bounded timers so long-open windows flip automatically at the cutoff.
  */
-export function useSpeechPolicyClock(
-  synthesis: VoiceSettings["synthesis"],
-  instances: ReadonlyArray<ProviderInstance>,
-): number {
-  const [, setTick] = useState(0);
-  const now = Date.now();
-  const retirement = openAiTtsRetirementFor(synthesis, instances, now);
-  const remaining =
-    retirement?.status === "retiring" ? OPENAI_TTS_RETIREMENT_AT_MS - now : undefined;
+export function useOpenAiTtsRetired(watch: boolean): boolean {
+  const [tick, setTick] = useState(0);
+  const retired = Date.now() >= OPENAI_TTS_RETIREMENT_AT_MS;
   useEffect(() => {
-    if (remaining === undefined || remaining > MAX_TIMEOUT_MS) return undefined;
-    const timer = window.setTimeout(() => setTick((count) => count + 1), Math.max(1, remaining));
+    if (!watch || retired) return undefined;
+    const remaining = OPENAI_TTS_RETIREMENT_AT_MS - Date.now();
+    const delay = Math.min(MAX_TIMEOUT_MS, Math.max(1, remaining));
+    const timer = window.setTimeout(() => setTick((count) => count + 1), delay);
     return () => window.clearTimeout(timer);
-  }, [remaining]);
-  return now;
+  }, [watch, retired, tick]);
+  return retired;
 }
 
 export interface SpeechCapability {
@@ -56,6 +56,8 @@ export interface SpeechCapability {
   readonly status: SpeechStatusResponse;
   /** Asks the host again, after something that may have made its engine ready. */
   readonly refresh: () => void;
+  /** Opens Settings at the given voice target, where this host supports it. */
+  readonly openSettings?: (target: SettingsDeepLink) => void;
 }
 
 const NO_SPEECH: SpeechCapability = {
@@ -70,6 +72,7 @@ export interface SpeechCapabilityProviderProps {
   readonly client: SpeechClient | undefined;
   readonly settings: VoiceSettings;
   readonly instances: ReadonlyArray<ProviderInstance>;
+  readonly onOpenSettings?: (target: SettingsDeepLink) => void;
   readonly children: ReactNode;
 }
 
@@ -89,6 +92,13 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   const [hostTranscription, setHostTranscription] = useState<SpeechCapabilityStatus>();
   const [asked, setAsked] = useState(0);
   const refresh = useCallback(() => setAsked((count) => count + 1), []);
+  const hasOpenSettings = props.onOpenSettings !== undefined;
+  const onOpenSettingsRef = useRef(props.onOpenSettings);
+  onOpenSettingsRef.current = props.onOpenSettings;
+  const openSettings = useCallback(
+    (target: SettingsDeepLink) => onOpenSettingsRef.current?.(target),
+    [],
+  );
 
   useEffect(() => {
     if (!local || client === undefined) {
@@ -130,10 +140,18 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     return () => window.clearInterval(timer);
   }, [downloading, refresh]);
 
-  const policyNow = useSpeechPolicyClock(props.settings.synthesis, props.instances);
+  const watchOpenAiTtsRetirement =
+    openAiTtsRetirementFor(
+      props.settings.synthesis,
+      props.instances,
+      OPENAI_TTS_RETIREMENT_AT_MS - 1,
+    ) !== undefined;
+  const openAiTtsRetired = useOpenAiTtsRetired(watchOpenAiTtsRetirement);
 
   const value = useMemo<SpeechCapability>(() => {
-    const status = speechStatusOf(props.settings, props.instances, undefined, { now: policyNow });
+    const status = speechStatusOf(props.settings, props.instances, undefined, {
+      now: openAiTtsRetired ? OPENAI_TTS_RETIREMENT_AT_MS : OPENAI_TTS_RETIREMENT_AT_MS - 1,
+    });
     return {
       client:
         local && client !== undefined
@@ -150,8 +168,19 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
           ? { ...status, transcription: hostTranscription }
           : status,
       refresh,
+      ...(hasOpenSettings ? { openSettings } : {}),
     };
-  }, [client, local, hostTranscription, policyNow, props.settings, props.instances, refresh]);
+  }, [
+    client,
+    local,
+    hostTranscription,
+    openAiTtsRetired,
+    props.settings,
+    props.instances,
+    refresh,
+    hasOpenSettings,
+    openSettings,
+  ]);
   return (
     <SpeechCapabilityContext.Provider value={value}>
       {props.children}

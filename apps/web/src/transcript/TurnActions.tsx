@@ -132,17 +132,8 @@ export function TurnActions(props: TurnActionsProps) {
             <GitFork aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
-        {text.length === 0 || readAloud.voice === "none" ? null : readAloud.voice ===
-          "unavailable" ? (
-          <OctantIconButton
-            disabled
-            label={`Read aloud unavailable. ${readAloud.unavailableReason ?? "Change voice in Settings."}`}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <Volume2 aria-hidden="true" size={16} />
-          </OctantIconButton>
-        ) : readAloud.speaking ? (
+        {text.length === 0 ||
+        (readAloud.voice === "none" && !readAloud.speaking) ? null : readAloud.speaking ? (
           <OctantIconButton
             label="Stop reading"
             onClick={readAloud.stop}
@@ -150,6 +141,21 @@ export function TurnActions(props: TurnActionsProps) {
             variant="ghost"
           >
             <Stop aria-hidden="true" size={16} weight="fill" />
+          </OctantIconButton>
+        ) : readAloud.voice === "unavailable" ? (
+          <OctantIconButton
+            label={`Change voice — ${readAloud.unavailableReason ?? "Saved voice unavailable."}`}
+            onClick={() => {
+              if (readAloud.openVoiceSettings !== undefined) {
+                readAloud.openVoiceSettings();
+              } else {
+                void readAloud.speak(text);
+              }
+            }}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Volume2 aria-hidden="true" size={16} />
           </OctantIconButton>
         ) : (
           <OctantIconButton

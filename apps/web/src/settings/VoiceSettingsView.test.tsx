@@ -169,7 +169,7 @@ describe("VoiceSettingsView", () => {
     // One row says it for every part of speech, with what would change it.
     expect(
       screen.getByText(
-        "Add an API key from OpenAI or Mistral to dictate and have replies read aloud.",
+        "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Text to speech" })).not.toBeInTheDocument();
@@ -483,6 +483,28 @@ describe("VoiceSettingsView", () => {
     ).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: "Change…" })).toBeVisible();
+
+    // Even with no saved voice yet, choosing a retired OpenAI model after the cutoff is refused.
+    onSettingsChange.mockClear();
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{}}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
+    const freshForm = screen.getByRole("form", { name: "Voice for reading aloud" });
+    expect(freshForm.textContent).toContain(
+      "OpenAI retired its classic text-to-speech models on January 6, 2027.",
+    );
+    await user.type(within(freshForm).getByRole("textbox", { name: "Voice model" }), "tts-1");
+    await user.type(within(freshForm).getByRole("textbox", { name: "Voice" }), "alloy");
+    await user.click(within(freshForm).getByRole("button", { name: "Save voice" }));
+    expect(within(freshForm).getByRole("alert")).toHaveTextContent(
+      /OpenAI retired tts-1 on January 6, 2027/,
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
   });
 
   it("saves the dictation language, and Automatic removes it", async () => {
