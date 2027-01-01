@@ -462,9 +462,10 @@ flowchart LR
   rebuild, at most once per start, and logs that it did. Damage the rebuild
   does not clear, a failed integrity check, a version gap inside the journal
   and a row this build cannot decode are journal damage and still refuse the
-  start with `recovery-required`, leaving the journal unchanged except for what
-  a start erases first: what
-  [earlier purges left behind](thread-data.md) and what compaction drops. The refusal
+  start with `recovery-required`. The start never repairs or removes the damaged
+  rows. What a start does before that check stands: it erases what
+  [earlier purges and unrecorded sessions left behind](thread-data.md), compacts,
+  and records that open checkouts and running work were cut off by the restart. The refusal
   record names what the store needs (`store-damaged`, or `removal-unfinished`
   for a staged local data removal), and the desktop's
   [recovery screen](host-lifecycle.md#quit-and-host-startup) offers only the matching actions.
