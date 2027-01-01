@@ -91,8 +91,8 @@ import {
   ListTree,
   MessageSquare,
   Paperclip,
+  ReadingView,
   Share2,
-  Type,
   X,
 } from "../ui/icons";
 import { groupedCanvasMenu } from "./canvasOverflowMenu";
@@ -4116,7 +4116,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             type="button"
             variant={readingView ? "secondary" : "ghost"}
           >
-            <Type aria-hidden="true" size={16} />
+            <ReadingView aria-hidden="true" size={16} />
           </OctantButton>
         </OctantTooltip>
       ) : null}

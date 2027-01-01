@@ -3,9 +3,9 @@ import {
   Camera,
   ChevronDown,
   ChevronLeft,
-  ColumnsTwo,
   Ellipsis,
   EyeOff,
+  FoldHalf,
   House,
   Keyboard,
   Circle,
@@ -320,7 +320,7 @@ function deviceMenuItems(props: {
   if (controls.fold) {
     items.push(
       { value: "fold-shut", label: "Fold shut", icon: <Smartphone size={16} /> },
-      { value: "fold-half", label: "Fold half open", icon: <ColumnsTwo size={16} /> },
+      { value: "fold-half", label: "Fold half open", icon: <FoldHalf size={16} /> },
       { value: "fold-flat", label: "Open flat", icon: <Tablet size={16} /> },
     );
   }
