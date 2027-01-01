@@ -11,6 +11,11 @@ opaque references and digests. Paths, account secrets, proposal contents
 and the earlier bytes of a linked file stay out of these events. A retired
 link cannot be reactivated. A new selection requires a new grant.
 
+Before erasing a thread's journal, the host removes the private bindings for
+every revision of its links, including retired links. If cleanup fails, the
+next purge can retry from the journal after a restart. The original files and
+the account's shared credentials stay in place.
+
 Before changing an original, record the dispatch in the document operation
 journal. Commit the verified receipt and the new link revision together.
 An unresolved dispatch blocks writes to that target across restarts, even

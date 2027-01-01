@@ -121,15 +121,17 @@ export class StorageService implements StorageToolPort {
     return this.#links.releaseQueuedLinks(threadId, attachmentIds, isOwned);
   }
   async purge(threadId: string) {
-    if (
-      !this.hasLinks(threadId) &&
-      !this.#records.historyEnabled(threadId) &&
-      !this.#records.hasHistoryPolicy(threadId)
-    )
-      return;
+    const links = [...this.#records.links.values()].filter((link) => link.threadId === threadId);
+    if (!links.length && !this.#records.hasHistoryPolicy(threadId)) return;
     requireAccess(!this.#links.busy);
-    for (const link of this.#records.links.values())
-      if (link.threadId === threadId && link.active) await this.#links.unlink(link);
+    for (const link of links) {
+      if (link.active) await this.#links.unlink(link);
+      // Unlink retires the grant before removing its private binding. A retry
+      // must also clean up retired grants, even after a host restart.
+      for (const ref of this.#records.fileRefsForPurge(link)) {
+        if (!link.active || ref !== link.fileRef) await this.profiles.vault.remove(ref);
+      }
+    }
     if (this.#records.historyEnabled(threadId)) this.#records.historyPolicy(threadId, false);
     this.#history.purge(this.#records.historyEntries(threadId));
   }

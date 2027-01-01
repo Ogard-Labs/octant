@@ -167,6 +167,8 @@ async function setup(directory: string, journal: import("../persistence/journal"
   };
   return {
     send,
+    vault,
+    values,
     state,
     propose,
     approve,
@@ -267,6 +269,32 @@ describe.skipIf(process.platform === "win32")("a report linked to a personal thr
           })
           .at(-1)?.payload,
       ).toMatchObject({ phase: "removed" });
+      expect(readFileSync(file, "utf8")).toBe("Revenue was up.");
+    }));
+  it("retries private binding removal after a purge retired the link and stopped", () =>
+    fixture(async ({ purge, vault, values, reopen, file, ids, send }) => {
+      const remove = vi.spyOn(vault, "remove").mockRejectedValueOnce(new Error("Busy"));
+      await expect(purge()).rejects.toThrow("Busy");
+      const binding = remove.mock.calls[0]![0];
+      expect(values.has(binding)).toBe(true);
+      reopen();
+      expect(await send({ kind: "state", threadId: ids.threadId })).toMatchObject({ links: [] });
+      await purge();
+      expect(values.has(binding)).toBe(false);
+      expect(values.size).toBe(1);
+      expect(readFileSync(file, "utf8")).toBe("Revenue was stable.");
+    }));
+  it("purges superseded file bindings left by a failed cleanup after a successful save", () =>
+    fixture(async ({ approve, propose, purge, vault, values, reopen, file }) => {
+      await propose("stable", "up");
+      const remove = vi.spyOn(vault, "remove").mockRejectedValueOnce(new Error("Busy"));
+      await approve();
+      const oldBinding = remove.mock.calls[0]![0];
+      expect(values.has(oldBinding)).toBe(true);
+      reopen();
+      await purge();
+      expect(values.has(oldBinding)).toBe(false);
+      expect(values.size).toBe(1);
       expect(readFileSync(file, "utf8")).toBe("Revenue was up.");
     }));
   it("unlinks a cancelled queued attachment only if no turn owns it", () =>

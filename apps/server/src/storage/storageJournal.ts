@@ -45,6 +45,7 @@ export const HistoryEvent = Schema.Struct({
 });
 export type ProfileRecord = typeof ProfileRecord.Type;
 export type LinkRecord = typeof LinkRecord.Type;
+const decodeLink = Schema.decodeUnknownSync(LinkRecord);
 export function digest(value: string | Uint8Array) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -76,7 +77,7 @@ export class StorageJournal {
       "storage-profile",
       Schema.decodeUnknownSync(ProfileRecord),
     );
-    this.links = this.#links = load(journal, "storage-link", Schema.decodeUnknownSync(LinkRecord));
+    this.links = this.#links = load(journal, "storage-link", decodeLink);
   }
   #append(aggregateType: string, aggregateId: string, eventName: string, payload: unknown) {
     const aggregate = { aggregateType, aggregateId };
@@ -112,6 +113,28 @@ export class StorageJournal {
       receipt?.();
     });
     this.#links.set(next.linkId, next);
+  }
+  // A save can commit a new binding before cleanup of the old one succeeds.
+  // Recover every reference owned by this link before its journal is erased.
+  fileRefsForPurge(link: LinkRecord): ReadonlySet<string> {
+    const refs = new Set<string>();
+    let afterVersion = 0;
+    for (;;) {
+      const events = this.#journal.replayAggregate({
+        aggregateType: "storage-link",
+        aggregateId: link.linkId,
+        afterVersion,
+        limit: 500,
+      });
+      for (const event of events) {
+        const record = decodeLink(event.payload);
+        if (record.threadId !== link.threadId || record.linkId !== link.linkId)
+          throw new Error("Mismatched storage link");
+        refs.add(record.fileRef);
+        afterVersion = event.aggregateVersion;
+      }
+      if (events.length < 500) return refs;
+    }
   }
   hasHistoryPolicy(threadId: string) {
     return !!this.#journal.latestAggregateEvent({
