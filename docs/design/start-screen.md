@@ -544,11 +544,11 @@ does not fit starts the next one. One with nothing to show is not drawn, and
 those after it close up. The side column has one width. Where nothing stands in
 it the main column has the whole page, so four quarters fill its line.
 
-A line follows the main column's own width, never the window's. Under 1,320px a
-quarter would be narrower than 300px, where the longest heading no longer fits
-beside its controls, and is drawn as a half. Under 680px a half would be
-narrower than 320px, where a row with a button has little room for its title,
-and every section takes a full line. The order, for reading and for the
+A line follows the main column's own width, never the window's. Under 1,100px a
+quarter would be narrower than 245px, less than the side column gives a section,
+and is drawn as a half. Under 680px a half would be narrower than 320px, where a
+row with a button has little room for its title, and every section takes a full
+line. The order, for reading and for the
 keyboard, is the same at every width, and the width the person chose is kept. A
 line that says a section could not be read stands in that section's place, at
 its width.

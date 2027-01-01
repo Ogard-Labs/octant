@@ -669,8 +669,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
   // Home with sections beside each other: halves and quarters on a wide page.
   { id: "home-widths", full: true },
-  // The same Home while it is arranged, each section's width on its bar, where
-  // the page draws quarters as halves.
+  // The same Home while it is arranged, each section's width on its bar. The
+  // narrow one draws quarters as halves.
   {
     id: "home-widths-customize",
     narrow: true,

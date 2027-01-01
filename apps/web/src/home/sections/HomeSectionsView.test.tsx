@@ -1422,7 +1422,7 @@ describe("Home's stylesheet", () => {
     const holds = [...surface.matchAll(/--oct-home-line:\s*(\d)/g)].map(([, count]) => count);
     expect(holds).toEqual(["1", "2", "4"]);
     const limits = [...surface.matchAll(/@container home-main \(width >= max\((\d+)px/g)];
-    expect(limits.map(([, limit]) => Number(limit))).toEqual([680, 1320]);
+    expect(limits.map(([, limit]) => Number(limit))).toEqual([680, 1100]);
   });
 
   it("draws a section as one slim heading bar over plain rows, never as a card", () => {
