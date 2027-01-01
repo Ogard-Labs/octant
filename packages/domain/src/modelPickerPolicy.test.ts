@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   buildModelPickerGroups,
+  chosenModelWaits,
   driverLabel,
   endpointHostOf,
   filterModelPickerGroups,
@@ -800,7 +801,7 @@ describe("model picker policy", () => {
       expect(buildModelPickerGroups(input(off)).map((group) => group.instance.id)).toEqual([
         codex.id,
       ]);
-      const held = buildModelPickerGroups(
+      const groups = buildModelPickerGroups(
         input({
           ...off,
           currentSelection: {
@@ -808,9 +809,56 @@ describe("model picker policy", () => {
             modelId: decodeProviderModelId("m"),
           },
         }),
-      ).find((group) => group.instance.id === endpoint.id);
-      expect(held?.sections).toEqual([]);
+      );
+      const held = groups.find((group) => group.instance.id === endpoint.id);
+      expect(held).toMatchObject({ keptBack: true, sections: [] });
       expect(held?.unavailableCurrent?.unavailableReason).toMatch(/Octant Harness is off/);
+      expect(chosenModelWaits(groups, endpoint.id)).toBe(true);
+      expect(chosenModelWaits(groups, codex.id)).toBe(false);
+      expect(chosenModelWaits(groups, undefined)).toBe(false);
+    });
+
+    it("says a chosen model waits only while Octant Harness is what keeps it back", () => {
+      const endpoint = openAiInstance({
+        id: "00000000-0000-4000-8000-000000000101",
+        displayName: "Gateway",
+      });
+      const models = [model({ id: "m", displayName: "M" })];
+      const chosen = (state: Partial<ProviderObservedState>, withThreadsOff?: true) =>
+        buildModelPickerGroups(
+          input({
+            instances: [endpoint],
+            observedByInstance: new Map([
+              [endpoint.id, { ...observed(endpoint.id, models), ...state }],
+            ]),
+            currentSelection: {
+              providerInstanceId: endpoint.id,
+              modelId: decodeProviderModelId("m"),
+            },
+            ...(withThreadsOff === undefined ? {} : { withThreadsOff }),
+          }),
+        );
+
+      expect(chosenModelWaits(chosen({}), endpoint.id)).toBe(false);
+      // Signed out is the account's own trouble, with its own words.
+      const signedOut = chosen({ readiness: "unauthenticated" });
+      expect(signedOut[0]?.unavailableCurrent).toBeDefined();
+      expect(chosenModelWaits(signedOut, endpoint.id)).toBe(false);
+      // A model asked for one answer goes on working while the harness is off.
+      expect(
+        chosenModelWaits(chosen({ threadsOff: "octant-harness-off" }, true), endpoint.id),
+      ).toBe(false);
+      expect(chosenModelWaits(chosen({ threadsOff: "octant-harness-off" }), endpoint.id)).toBe(
+        true,
+      );
+      // An endpoint that is also down waits for the harness first.
+      const down = chosen({
+        models: [],
+        readiness: "unavailable",
+        threadsOff: "octant-harness-off",
+      });
+      expect(chosenModelWaits(down, endpoint.id)).toBe(true);
+      expect(down[0]?.unavailableCurrent?.unavailableReason).toMatch(/Octant Harness is off/);
     });
 
     it("lists an endpoint Octant Harness keeps back, and marks it, only where that was asked for", () => {

@@ -250,6 +250,12 @@ export interface PickerGroup {
    * (`withThreadsOff`): one request still gets an answer from their models.
    */
   readonly threadsOff?: true;
+  /**
+   * Octant Harness is off, so no model here can be chosen for a thread. The
+   * account is in the list only to name the one chosen before, and a picker
+   * draws it nowhere else.
+   */
+  readonly keptBack?: true;
   readonly driverLabel: string;
   readonly endpointHost: string | undefined;
   readonly executionHost: string;
@@ -325,6 +331,16 @@ export function findPickerModel(
   }
   if (group.hiddenCurrent?.model.id === selection.modelId) return group.hiddenCurrent;
   return undefined;
+}
+
+/** Whether a chosen model waits for Octant Harness, in a list built with that choice. */
+export function chosenModelWaits(
+  groups: ReadonlyArray<PickerGroup>,
+  providerInstanceId: ProviderInstanceId | undefined,
+): boolean {
+  return groups.some(
+    (group) => group.keptBack === true && group.instance.id === providerInstanceId,
+  );
 }
 
 export function isDraftSelectionSelectable(
@@ -608,15 +624,17 @@ function unavailableCurrentModel(
 ): PickerModel {
   const catalog = modelCatalog(modelId);
   const existing = observed?.models.find((m) => m.id === modelId);
+  // The switch comes first, whatever else is wrong with the endpoint: nothing
+  // runs on it before the harness is on.
+  const waits = observed?.threadsOff !== undefined;
   if (existing !== undefined) {
     return {
       model: existing,
       badges: modelBadges(existing, driverKind, verifiedToolModelIds),
       toolCapable: hasWorkToolAuthority(driverKind, existing, verifiedToolModelIds),
-      unavailableReason:
-        observed?.threadsOff === undefined
-          ? "This selection is not available from the provider right now."
-          : OCTANT_HARNESS_OFF_MESSAGE,
+      unavailableReason: waits
+        ? OCTANT_HARNESS_OFF_MESSAGE
+        : "This selection is not available from the provider right now.",
       ...(catalog === undefined ? {} : { catalog }),
     };
   }
@@ -625,7 +643,9 @@ function unavailableCurrentModel(
     model: placeholder,
     badges: [],
     toolCapable: false,
-    unavailableReason: "This model is no longer listed by the provider. Choose a current model.",
+    unavailableReason: waits
+      ? OCTANT_HARNESS_OFF_MESSAGE
+      : "This model is no longer listed by the provider. Choose a current model.",
     ...(catalog === undefined ? {} : { catalog }),
   };
 }
@@ -667,6 +687,7 @@ function maybeAppendUnavailableCurrent(
     runtime: isNativeHarnessDriverKind(instance.driverKind) ? "octant-harness" : "provider",
     readiness: observed?.readiness ?? "unavailable",
     ...(observed?.message === undefined ? {} : { readinessReason: observed.message }),
+    ...(observed?.threadsOff === undefined ? {} : { keptBack: true as const }),
     driverLabel: driverLabel(instance.driverKind),
     endpointHost: endpointHostOf(instance),
     executionHost: input.hostId ?? localExecutionHost,

@@ -48,7 +48,7 @@ and remove the endpoints.
   wherever it offers, starts, sends, resumes or moves one, and an endpoint's
   driver refuses to open or resume a session for a path that did not ask. The
   refusal is one sentence everywhere: "Octant Harness is off. Turn it on in
-  Settings › General › Experimental, or choose another model." A thread with a
+  Settings › Octant Harness, or choose another model." A thread with a
   folder or a checkout is refused when it would be made, a fork included, and so
   is a [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
   conversation, whose model is fixed. Any other thread without a folder can be
@@ -79,9 +79,12 @@ and remove the endpoints.
   wherever a thread or an agent gets one: the model picker, New thread, review
   flows, model roles whose models run agents, the command line, the phone and
   first run. A list that names what was already chosen keeps the name and adds
-  "Octant Harness is off". An old thread keeps its endpoint's own mark and name,
-  and one without a folder says the sentence over the message box and holds
-  Send.
+  "Octant Harness is off". An old thread keeps its endpoint's own mark and name
+  on the model button, also where no other provider is set up. The window and a
+  paired browser say the sentence over its message box and hold Send, also while
+  a turn runs, until the harness is on or the thread has another model. In a
+  paired computer's thread the sentence names that computer, whose switch it is.
+  A default model in Settings that waits says so under its row.
 - **An older host** reports neither the group nor the mark and always runs its
   harness, so a client reads a missing group as on.
 

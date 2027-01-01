@@ -11,11 +11,18 @@ import { isNativeHarnessDriverKind } from "./providerPolicy";
 
 /**
  * What a person is told wherever Octant Harness would have run a thread while
- * it is off. It names the switch and the other way on, because an account that
- * is on and ready would otherwise read as broken.
+ * it is off. It names the page with the switch and the other way on, because an
+ * account that is on and ready would otherwise read as broken. `computer` names
+ * a paired computer that runs the thread: the switch that counts is its own.
  */
-export const OCTANT_HARNESS_OFF_MESSAGE =
-  "Octant Harness is off. Turn it on in Settings › General › Experimental, or choose another model.";
+export function octantHarnessOffMessage(computer?: string): string {
+  return computer === undefined
+    ? "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model."
+    : `Octant Harness is off on ${computer}. Turn it on there in Settings › Octant Harness, or choose another model.`;
+}
+
+/** The same words where the thread runs on the computer that says them. */
+export const OCTANT_HARNESS_OFF_MESSAGE = octantHarnessOffMessage();
 
 /** Octant Harness with every limit at its default, on or off as asked. */
 export function defaultOctantHarnessSettings(enabled: boolean): OctantHarnessSettings {

@@ -2016,7 +2016,8 @@ the tooltip, and describes the item. Octant Harness's item names the first
 of its endpoints that is not ready with that endpoint's state. While
 [Octant Harness is off](native-harness.md#the-switch) it has no item and the picker lists none of its
 models. The button of a thread already on one keeps that endpoint's mark and the model's name, as it
-does for any account the picker leaves out. Where a provider fronts several catalogs, they
+does for any account the picker leaves out, and where no other provider is set up the open picker
+says why it lists nothing. Where a provider fronts several catalogs, they
 can be chosen above the list. The picker of a thread whose model
 can no longer change (a completed Work thread, which passes `locked`) still names the model in readable ink
 and does not look pressable; a

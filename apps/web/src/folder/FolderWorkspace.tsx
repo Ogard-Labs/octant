@@ -374,6 +374,7 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { octantHarnessOffNotices, useOctantHarnessOff } from "../providers/octantHarnessOff";
 import { HarnessRetryStatus, type HarnessRetryStreamEvent } from "../transcript/HarnessRetryStatus";
 import {
   pendingThreadHandoff,
@@ -2292,8 +2293,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     },
   });
   const returnCompaction = useComposerReturnCompaction();
+  // Octant Harness is off, so no message reaches this thread's model. Saving an
+  // artifact and a message that asks to move the thread use no model, and a
+  // thread that is archived or marked Done says only that.
+  const harnessOff = useOctantHarnessOff(thread?.providerInstanceId);
+  const harnessHoldsSend =
+    props.turnClient === undefined || archived || completionLocked || atMenu.askingToMove
+      ? undefined
+      : harnessOff;
   const canSubmit =
     !archived &&
+    harnessHoldsSend === undefined &&
     trimmed.length > 0 &&
     !creating &&
     !atMenu.resolving &&
@@ -5445,6 +5455,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             }
             notices={[
               ...paneNotices,
+              ...octantHarnessOffNotices(readOnly ? undefined : harnessHoldsSend),
               ...(folderUnavailable && serverPlace === undefined
                 ? [
                     {

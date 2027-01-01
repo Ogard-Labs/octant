@@ -328,6 +328,7 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { promptTitle } from "@octant/domain/thread-title-policy";
 import { lastTurnTimes } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
@@ -653,6 +654,7 @@ import {
   useServerCodeProjectsSource,
 } from "./projects/serverProjectEntries";
 import { providerSetupProps } from "./providers/providerSetupProps";
+import { OctantHarnessOffContext, useOctantHarnessOffReading } from "./providers/octantHarnessOff";
 import { useProviderController } from "./providers/useProviderController";
 import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
@@ -5993,6 +5995,7 @@ function LaunchedShell(
       providerController.defaults.hiddenModels,
     ],
   );
+  const harnessOffReading = useOctantHarnessOffReading(providerController.observedByInstance);
   // What this window lends Navigator to show its conversation as a thread.
   // The popover and Zen's assistant are two fronts on the one conversation, so
   // both are handed the same clients.
@@ -12049,7 +12052,9 @@ function LaunchedShell(
         const draftSelection = preferredFolderlessSelection;
         if (draftSelection === undefined && folderlessProviderGroups.length > 0) {
           showDraftError(
-            "No model is visible for this thread. Re-enable a model in Settings first.",
+            folderlessProviderGroups.every((group) => group.keptBack === true)
+              ? OCTANT_HARNESS_OFF_MESSAGE
+              : "No model is visible for this thread. Re-enable a model in Settings first.",
           );
           return false;
         }
@@ -15183,9 +15188,11 @@ function LaunchedShell(
     >
       <InboxNavigationContext.Provider value={inboxNavigation}>
         <NavigatorAvatarContext value={controller.settings?.navigatorAssistant}>
-          <DocumentComposerProvider scope={documentScope}>
-            {windowContents}
-          </DocumentComposerProvider>
+          <OctantHarnessOffContext value={harnessOffReading}>
+            <DocumentComposerProvider scope={documentScope}>
+              {windowContents}
+            </DocumentComposerProvider>
+          </OctantHarnessOffContext>
         </NavigatorAvatarContext>
       </InboxNavigationContext.Provider>
     </PhoneContinuationProvider>

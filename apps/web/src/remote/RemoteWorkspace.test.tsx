@@ -42,6 +42,7 @@ import { describe, expect, it, vi } from "vitest";
 import { filesCloseScope, registerFilesCloseEntry } from "../checkout/filesCloseGuard";
 import { noticePill } from "../composer/composerNotices.test-support";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
+import { GATEWAY, GATEWAY_SEEN } from "../settings/harness/harness.test-support";
 import { RemoteCodePullRequest } from "./RemoteThreadTools";
 import { RemoteCheckoutSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
@@ -995,6 +996,43 @@ describe("RemoteWorkspace", () => {
     );
     // The coordinator stays idle: nothing offers to stop it, and its composer sends.
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull());
+  });
+
+  it("says over a thread's message box that Octant Harness is off on that computer, and holds Send", async () => {
+    const user = userEvent.setup();
+    const { clients, coordinator, executeOperation } = coordinatorFixture();
+    const account = { ...GATEWAY, id: coordinator.providerInstanceId };
+    const provider: ProviderClient = {
+      ...clients.provider,
+      bootstrap: async () => ({
+        instances: [account],
+        defaults: { permissionPersistence: "current-session", version: 1 as never },
+        observedStates: [
+          { ...GATEWAY_SEEN, instanceId: account.id, threadsOff: "octant-harness-off" },
+        ],
+      }),
+    };
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, provider }}
+        connected
+        hostName="Studio"
+        mode="code"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const message = await screen.findByLabelText("Follow-up message");
+    await waitFor(() =>
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      ),
+    );
+    await user.type(message, "check tests too");
+    expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+    await user.keyboard("{Enter}");
+    expect(executeOperation).not.toHaveBeenCalled();
   });
 
   it("shows a watching device the checkout conversation and pending workers without decision controls", async () => {

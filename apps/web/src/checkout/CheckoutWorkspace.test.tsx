@@ -68,6 +68,7 @@ import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { PickerGroup } from "@octant/domain";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
 import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
 const anotherThreadId = "10000000-0000-4000-8000-000000000002" as never;
@@ -1644,6 +1645,107 @@ describe("CheckoutWorkspace", () => {
     } finally {
       place.remove();
     }
+  });
+
+  describe("a thread whose endpoint waits for Octant Harness", () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const waiting = (workspace: ReactElement, computer?: string) => (
+      <OctantHarnessOffContext value={{ accounts: new Set([providerId]), computer }}>
+        {workspace}
+      </OctantHarnessOffContext>
+    );
+
+    it("says so over the message box and holds Send, also while a turn runs, until it has another model", async () => {
+      const user = userEvent.setup();
+      const sendFollowUp = vi.fn(async () => true);
+      const queue = queueTestHost();
+      const base = controller({ sendFollowUp });
+      const thread = base.activeView!.thread;
+      const workspace = (overrides: Partial<CheckoutThreadController> = {}) =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{ ...base, ...overrides }}
+            messageQueueClient={queue}
+            providerGroups={[alternateProviderGroup()]}
+            threadId={threadId}
+          />,
+        );
+      const { rerender } = render(workspace());
+      expect(noticePill()).toHaveTextContent(off);
+      await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      // The turn that runs goes on and can be stopped. The next message waits.
+      rerender(workspace({ turnStatus: "running" }));
+      expect(noticePill()).toHaveTextContent(off);
+      expect(screen.getByRole("button", { name: "Stop turn" })).toBeEnabled();
+      await user.keyboard("{Enter}");
+      expect(queue.execute).not.toHaveBeenCalled();
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      rerender(
+        workspace({
+          activeView: {
+            ...base.activeView!,
+            thread: { ...thread, providerInstanceId: alternateProviderId, modelId: alternateModelId },
+          },
+        }),
+      );
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(sendFollowUp).toHaveBeenCalledOnce());
+    });
+
+    it("names the paired computer whose switch it is, and leaves an archived thread to its own notice", () => {
+      const base = controller();
+      const workspace = (lifecycle: "active" | "archived") =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{
+              ...base,
+              activeView: {
+                ...base.activeView!,
+                thread: { ...base.activeView!.thread, lifecycle },
+              },
+            }}
+            providerGroups={[alternateProviderGroup()]}
+            threadId={threadId}
+          />,
+          "Studio",
+        );
+      const { rerender } = render(workspace("active"));
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      );
+
+      rerender(workspace("archived"));
+      expect(noticePill()).toHaveTextContent("This thread is archived.");
+      expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+    });
+
+    it("still takes a request to move the thread, which goes to no model", async () => {
+      const move = movePromptFixture(threadId);
+      const user = userEvent.setup();
+      render(
+        waiting(
+          <CheckoutWorkspace
+            controller={controller()}
+            messageQueueClient={queueTestHost()}
+            threadId={threadId}
+          />,
+        ),
+        { wrapper: move.Scope },
+      );
+      expect(noticePill()).toHaveTextContent(off);
+      await user.click(screen.getByLabelText("Follow-up message"));
+      await user.paste('Please move this thread to @"Office Mac" and continue');
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      expect(move.open).toHaveBeenCalledOnce();
+    });
   });
 
   describe("a thread whose worktree was cleaned up", () => {

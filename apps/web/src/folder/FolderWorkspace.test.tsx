@@ -38,6 +38,7 @@ import {
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
@@ -700,6 +701,102 @@ describe("FolderWorkspace", () => {
     expect(screen.queryByText("This thread is no longer available.")).not.toBeInTheDocument();
     expect(threadClient.thread).toHaveBeenCalledWith(String(threadId), expect.anything());
     expect(threadClient.bootstrap).not.toHaveBeenCalled();
+  });
+
+  describe("a thread whose endpoint waits for Octant Harness", () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const renderThread = (
+      input: {
+        readonly thread?: Record<string, unknown>;
+        readonly computer?: string;
+        readonly savesArtifacts?: true;
+      } = {},
+      options: Parameters<typeof render>[1] = {},
+    ) => {
+      const startFirstTurn = vi.fn(async () => ({ kind: "accepted", turn: folderTurn() }));
+      const view = render(
+        <OctantHarnessOffContext
+          value={{ accounts: new Set([providerId]), computer: input.computer }}
+        >
+          <FolderWorkspace
+            changeRevision={0}
+            hostId={"local" as never}
+            initialThread={folderThread(input.thread)}
+            providerGroups={[alternateProviderGroup()]}
+            threadClient={{ execute: vi.fn() } as unknown as FolderThreadClient}
+            threadId={threadId}
+            title="Draft brief"
+            {...(input.savesArtifacts === true
+              ? { mutationClient: { mutate: vi.fn() } as never }
+              : {
+                  turnClient: {
+                    transcript: vi.fn(async () => ({ threadId, turns: [], liveCursor: 0 })),
+                    subscribe: vi.fn(async function* () {}),
+                    startFirstTurn,
+                  } as never,
+                })}
+          />
+        </OctantHarnessOffContext>,
+        options,
+      );
+      return { ...view, startFirstTurn };
+    };
+
+    it("says so over the message box and holds Send until it has another model", async () => {
+      const user = userEvent.setup();
+      const held = renderThread();
+      await user.type(await screen.findByLabelText("Message"), "Quick turn");
+      expect(noticePill()).toHaveTextContent(off);
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(held.startFirstTurn).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Message")).toHaveValue("Quick turn");
+      held.unmount();
+
+      const moved = renderThread({
+        thread: { providerInstanceId: alternateProviderId, modelId: alternateModelId },
+      });
+      const message = await screen.findByLabelText("Message");
+      await user.clear(message);
+      await user.type(message, "Quick turn");
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(moved.startFirstTurn).toHaveBeenCalledOnce());
+    });
+
+    it("names the paired computer whose switch it is", async () => {
+      renderThread({ computer: "Studio" });
+      await screen.findByLabelText("Message");
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      );
+    });
+
+    it("says nothing of it where no model is asked: an archived thread, one marked Done, one that only saves artifacts", async () => {
+      for (const input of [
+        { thread: { lifecycle: "archived" } },
+        { thread: { completionConfirmed: true } },
+        { savesArtifacts: true },
+      ] as const) {
+        const { unmount } = renderThread(input);
+        await screen.findByRole("textbox", { name: "Message" });
+        expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+        unmount();
+      }
+    });
+
+    it("still takes a request to move the thread, which goes to no model", async () => {
+      const move = movePromptFixture(threadId);
+      const user = userEvent.setup();
+      const { startFirstTurn } = renderThread({}, { wrapper: move.Scope });
+      await user.click(await screen.findByLabelText("Message"));
+      await user.paste('Please move this thread to @"Office Mac" and continue');
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      expect(move.open).toHaveBeenCalledOnce();
+      expect(startFirstTurn).not.toHaveBeenCalled();
+    });
   });
 
   it("holds an archived task's sending under a pill whose Restore names the task and its Done mark", async () => {

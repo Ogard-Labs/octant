@@ -22,7 +22,7 @@ import {
   CheckoutDraftComputerContext,
   type PairedProjectRequest,
 } from "../projects/addRepositoryToComputerContext";
-import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
+import { PairedProviderAccounts } from "../providers/PairedProviderAccounts";
 import { useProviderController } from "../providers/useProviderController";
 import { createRemoteExtensionClient, remoteProductPort } from "../remote/remoteProductClients";
 import { RemoteCheckoutSurface } from "../remote/RemoteWorkspace";
@@ -231,7 +231,11 @@ export function PairedComputerCheckoutSurface(props: PairedComputerCheckoutSurfa
         }
       >
         <ComposerStashScopeContext.Provider value={stashScope}>
-          <HostProviderAccountsContext value={providerController.instances}>
+          <PairedProviderAccounts
+            computer={hostName}
+            instances={providerController.instances}
+            observedByInstance={providerController.observedByInstance}
+          >
             <RemoteCheckoutSurface
               onActiveThreadChange={props.onActiveThreadChange}
               clients={clients}
@@ -336,7 +340,7 @@ export function PairedComputerCheckoutSurface(props: PairedComputerCheckoutSurfa
                 />
               ) : null}
             </OctantDialogPresence>
-          </HostProviderAccountsContext>
+          </PairedProviderAccounts>
         </ComposerStashScopeContext.Provider>
       </VideoClientContext.Provider>
     </div>

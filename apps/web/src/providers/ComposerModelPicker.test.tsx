@@ -47,6 +47,7 @@ import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { HostProviderAccountsContext } from "./hostProviderAccounts";
 import { ModelToolVerificationContext } from "./ModelToolVerificationContext";
+import { OctantHarnessOffContext } from "./octantHarnessOff";
 
 const providerA = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000a1");
 const providerB = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000a2");
@@ -2334,6 +2335,100 @@ describe("ComposerModelPicker with Octant Harness", () => {
     render(picker);
     expect(button()).toHaveAccessibleDescription("Kimi K2");
     expect(button().querySelector(".composer-model-picker__trigger-glyph")).toBeNull();
+  });
+
+  it("names a thread's model where its endpoint is the only provider and waits, and says why it lists nothing", async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    const endpoint = endpointInstance(
+      "openai-compatible",
+      decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b4"),
+      "My OpenAI key",
+    );
+    render(
+      <HostProviderAccountsContext value={[endpoint]}>
+        <OctantHarnessOffContext value={{ accounts: new Set([String(endpoint.id)]) }}>
+          <ComposerModelPicker
+            groups={[]}
+            onOpenSettings={onOpenSettings}
+            onSelect={vi.fn()}
+            selectedModelId={decodeProviderModelId("acme/kimi-k2")}
+            selectedProviderInstanceId={endpoint.id}
+          />
+        </OctantHarnessOffContext>
+      </HostProviderAccountsContext>,
+    );
+    const button = screen.getByRole("button", { name: "Provider and model" });
+    expect(button).toHaveAccessibleDescription("My OpenAI key, Kimi K2");
+    expect(screen.queryByRole("button", { name: "Set up a provider" })).not.toBeInTheDocument();
+
+    await user.click(button);
+    const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+    const models = within(menu).getByRole("listbox", { name: "Models" });
+    expect(within(models).getByRole("status")).toHaveTextContent(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.",
+    );
+    const rail = within(menu).getByRole("listbox", { name: "Providers" });
+    expect(
+      within(rail)
+        .getAllByRole("option")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["Favorites", "Recent"]);
+    await user.click(within(menu).getByRole("button", { name: "Add provider" }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+  });
+
+  it("names a chosen model that waits, without an Octant Harness item for it in the list", async () => {
+    const user = userEvent.setup();
+    const endpoint = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b4");
+    const waiting = decodeProviderModelId("gpt-x");
+    const choice = { providerInstanceId: endpoint, modelId: waiting };
+    render(
+      <ComposerModelPicker
+        groups={buildModelPickerGroups({
+          instances: [
+            endpointInstance("openai-compatible", endpoint, "My OpenAI key"),
+            instance("opencode", providerA, "Local OpenCode"),
+          ],
+          observedByInstance: new Map<typeof endpoint, ProviderObservedState>([
+            [
+              endpoint,
+              observation(endpoint, [model(waiting, "GPT X")], {
+                threadsOff: "octant-harness-off",
+              }),
+            ],
+            [providerA, observation(providerA, [model(modelOne, "Model One")])],
+          ]),
+          mode: "chat",
+          currentSelection: choice,
+        })}
+        onSelect={vi.fn()}
+        selectedModelId={choice.modelId}
+        selectedProviderInstanceId={choice.providerInstanceId}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Provider and model" });
+    expect(button).toHaveAccessibleDescription("My OpenAI key, GPT X");
+
+    await user.click(button);
+    const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+    const rail = within(menu).getByRole("listbox", { name: "Providers" });
+    expect(
+      within(rail)
+        .getAllByRole("option")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["Favorites", "Recent", "Local OpenCode"]);
+    expect(within(rail).getByRole("option", { name: "Local OpenCode" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    // It opens on models that can be chosen, and none of them reads as chosen.
+    const models = within(within(menu).getByRole("listbox", { name: "Models" }));
+    expect(models.getByRole("option", { name: "Model One" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+    expect(models.queryByRole("option", { name: "GPT X" })).not.toBeInTheDocument();
   });
 });
 

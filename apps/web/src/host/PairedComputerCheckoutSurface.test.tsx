@@ -12,18 +12,22 @@ import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-w
 import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
 import { useContext, type ContextType } from "react";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import type { RemoteCheckoutSurfaceProps } from "../remote/RemoteWorkspace";
+import { GATEWAY, GATEWAY_SEEN } from "../settings/harness/harness.test-support";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { HOST_ID, ORIGIN, readyPairedBridge } from "./pairedComputerTestBridge.test-support";
 
 const surfaces: RemoteCheckoutSurfaceProps[] = [];
 const videoClients: Array<ContextType<typeof VideoClientContext>> = [];
 const draftScopes: Array<ContextType<typeof ComposerStashScopeContext>> = [];
+const harnessReadings: Array<ContextType<typeof OctantHarnessOffContext>> = [];
 vi.mock("../remote/RemoteWorkspace", () => ({
   RemoteCheckoutSurface: (props: RemoteCheckoutSurfaceProps) => {
     surfaces.push(props);
     videoClients.push(useContext(VideoClientContext));
     draftScopes.push(useContext(ComposerStashScopeContext));
+    harnessReadings.push(useContext(OctantHarnessOffContext));
     return <p>Paired computer's Code</p>;
   },
 }));
@@ -48,6 +52,7 @@ async function surfaceFor(
   surfaces.length = 0;
   videoClients.length = 0;
   draftScopes.length = 0;
+  harnessReadings.length = 0;
   const bridge = await readyPairedBridge(sent, {
     actsAsHostPerson,
     ...(handleProductRequest === undefined ? {} : { handleProductRequest }),
@@ -261,6 +266,24 @@ describe("a paired computer's Code start screen", () => {
     expect(
       sent.filter((url) => url.pathname === "/api/thread-secrets/paired").map((url) => url.origin),
     ).toEqual([ORIGIN, ORIGIN]);
+  });
+
+  it("tells its threads which accounts Octant Harness keeps back on that computer, by its name", async () => {
+    await surfaceFor(true, [], ({ path }) =>
+      path === "/api/providers/bootstrap"
+        ? Response.json({
+            instances: [GATEWAY],
+            defaults: { permissionPersistence: "current-session", version: 0 },
+            observedStates: [{ ...GATEWAY_SEEN, threadsOff: "octant-harness-off" }],
+          })
+        : undefined,
+    );
+    await waitFor(() =>
+      expect(harnessReadings.at(-1)).toEqual({
+        accounts: new Set([String(GATEWAY.id)]),
+        computer: "Laptop",
+      }),
+    );
   });
 
   it("reads confirmed purges from a computer that paired this device at Full", async () => {

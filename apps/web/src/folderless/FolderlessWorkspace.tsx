@@ -100,6 +100,7 @@ import {
   undeliveredHandoff,
 } from "../providers/conversationHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { useOctantHarnessOff } from "../providers/octantHarnessOff";
 import {
   FolderlessComposer,
   type FolderlessComposerAttachmentCapability,
@@ -183,10 +184,7 @@ import {
   activeFolderlessTurns,
   standingAttemptOutcome,
 } from "@octant/domain/folderless-thread-policy";
-import {
-  OCTANT_HARNESS_OFF_MESSAGE,
-  reportedProviderRunsThreads,
-} from "@octant/domain/octant-harness-policy";
+import { reportedProviderRunsThreads } from "@octant/domain/octant-harness-policy";
 import {
   decideHarnessProviderSearch,
   providerOwnSearchOrigin,
@@ -1200,6 +1198,8 @@ function OrdinaryFolderlessWorkspace(
   }
 
   const providerState = providerPresentation(props.providerSnapshot, view);
+  // The thread's own account is set up and waits only for Octant Harness.
+  const harnessOff = useOctantHarnessOff(view.thread.providerInstanceId);
   const outsideContent = useOutsideContentMarked();
   const activeAttempt = latestActiveAttempt(view);
   const isSending = activeAttempt !== undefined;
@@ -3132,11 +3132,10 @@ function OrdinaryFolderlessWorkspace(
               : {
                   providerDisabledReason: providerBeingChecked
                     ? "Checking the selected provider…"
-                    : providerState.harnessOff
-                      ? OCTANT_HARNESS_OFF_MESSAGE
-                      : providerState.available.length === 0
+                    : (harnessOff ??
+                      (providerState.available.length === 0
                         ? "Set up a provider before sending."
-                        : "Choose an available provider and model before sending.",
+                        : "Choose an available provider and model before sending.")),
                   // A check settles by itself, and the pill would come and go as
                   // a thread opens.
                   sendDisabledStands: !providerBeingChecked,
@@ -3307,12 +3306,6 @@ function providerPresentation(
           ]
         : modelOptions,
     selectionReady: selected !== undefined && selectedModel !== undefined,
-    // The thread's own account is set up and waits only for Octant Harness.
-    harnessOff:
-      snapshot?.observedStates.some(
-        (state) =>
-          state.instanceId === view.thread.providerInstanceId && state.threadsOff !== undefined,
-      ) === true,
   };
 }
 

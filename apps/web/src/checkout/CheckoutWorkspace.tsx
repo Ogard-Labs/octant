@@ -295,6 +295,7 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { octantHarnessOffNotices, useOctantHarnessOff } from "../providers/octantHarnessOff";
 import {
   conversationHandoffDisclosure,
   forkMergeBackDisclosure,
@@ -1262,6 +1263,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     providerInstanceId: view?.thread.providerInstanceId,
     strict: threadStrict,
   });
+  const harnessOff = useOctantHarnessOff(view?.thread.providerInstanceId);
   const threadCanvases = useThreadCanvasCards({
     client: view === undefined ? undefined : props.canvasClient,
     mode: THREAD_ROUTE.checkout,
@@ -1729,11 +1731,16 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
+  // Octant Harness is off, so no message reaches this thread's model. A message
+  // that asks to move the thread goes to no model, and an archived thread says
+  // only that it is archived.
+  const harnessHoldsSend = archived || atMenu.askingToMove ? undefined : harnessOff;
   // The host owns follow-ups while a turn or queue is active, and refuses a
   // turn while the session compacts. Draft editing remains available while
   // the queue's acknowledgment is pending.
   const canSend =
     !archived &&
+    harnessHoldsSend === undefined &&
     worktreeCleanup === undefined &&
     trimmed.length > 0 &&
     !attachments.busy &&
@@ -5008,6 +5015,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             }
             notices={[
               ...paneNotices,
+              ...octantHarnessOffNotices(readOnly ? undefined : harnessHoldsSend),
               ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
                 ? [
                     toolCatalogContinuationNotice({

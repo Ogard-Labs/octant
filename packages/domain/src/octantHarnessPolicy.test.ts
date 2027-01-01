@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  OCTANT_HARNESS_OFF_MESSAGE,
   defaultOctantHarnessSettings,
+  octantHarnessOffMessage,
   octantHarnessSettings,
   octantHarnessWithholds,
   providerRunsThreads,
@@ -34,6 +36,16 @@ describe("Octant Harness policy", () => {
     expect(octantHarnessWithholds(endpoint, off)).toBe(true);
     expect(providerRunsThreads(codex, off)).toBe(true);
     expect(octantHarnessWithholds(codex, off)).toBe(false);
+  });
+
+  it("names the page with the switch, and the computer whose switch it is when that is another one", () => {
+    expect(octantHarnessOffMessage()).toBe(OCTANT_HARNESS_OFF_MESSAGE);
+    expect(OCTANT_HARNESS_OFF_MESSAGE).toBe(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.",
+    );
+    expect(octantHarnessOffMessage("Studio")).toBe(
+      "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+    );
   });
 
   it("leaves an account that is itself off alone, whatever the harness's switch says", () => {

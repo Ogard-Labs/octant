@@ -46,6 +46,7 @@ import { OutsideContentProvider } from "../composer/OutsideContentNotice";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import { ThreadNoticesWithoutWindow, useSayInThread } from "../shell/threadNotices";
 
 const now = "2026-07-20T08:00:00.000Z";
@@ -3673,19 +3674,28 @@ describe("FolderlessWorkspace", () => {
 
   it("says Octant Harness is off on a thread whose endpoint waits for it, before anything is sent", () => {
     const snapshot = providerSnapshot();
-    render(
-      <FolderlessWorkspace
-        controller={controllerFixture()}
-        providerSnapshot={{
-          ...snapshot,
-          observedStates: [{ ...snapshot.observedStates[0]!, threadsOff: "octant-harness-off" }],
-        }}
-      />,
+    const workspace = (computer?: string) => (
+      <OctantHarnessOffContext value={{ accounts: new Set([providerId]), computer }}>
+        <FolderlessWorkspace
+          controller={controllerFixture()}
+          providerSnapshot={{
+            ...snapshot,
+            observedStates: [{ ...snapshot.observedStates[0]!, threadsOff: "octant-harness-off" }],
+          }}
+        />
+      </OctantHarnessOffContext>
     );
+    const { rerender } = render(workspace());
 
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
     expect(noticePill()).toHaveTextContent(
-      "Octant Harness is off. Turn it on in Settings › General › Experimental, or choose another model.",
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.",
+    );
+
+    // A paired computer's thread waits for that computer's own switch.
+    rerender(workspace("Studio"));
+    expect(noticePill()).toHaveTextContent(
+      "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
     );
   });
 
