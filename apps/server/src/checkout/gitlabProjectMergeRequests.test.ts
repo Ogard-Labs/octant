@@ -833,7 +833,8 @@ describe("GitLab merge requests on the Pull requests views", () => {
   });
 
   it("finds a Project on GitLab once glab answers, though its first lookup got no answer", async () => {
-    for (const then of ["drawn", "opened"] as const) {
+    const lists = { opened, refreshed: refreshAllWithGitlab };
+    for (const then of ["drawn", "opened", "refreshed"] as const) {
       let seconds = 0;
       let answers = false;
       const { service, remoteRepository } = fixture({
@@ -841,12 +842,12 @@ describe("GitLab merge requests on the Pull requests views", () => {
         remoteRepository: async () =>
           answers ? resolvedAt("gitlab.com", "acme/platform/app") : { status: "unanswered" },
       });
-      const connected = async (at: number, list: "drawn" | "opened" = "drawn") => {
+      const connected = async (at: number, list: typeof then = "drawn") => {
         seconds = at;
         const { projects } =
           list === "drawn"
             ? await service.query(windowId, withGitlab)
-            : await service.refresh(windowId, opened, signal);
+            : await service.refresh(windowId, lists[list], signal);
         return projects.some(
           (project) => project.kind === "connected" && project.projectId === gitlabProject,
         );
@@ -854,10 +855,14 @@ describe("GitLab merge requests on the Pull requests views", () => {
       expect(await connected(0)).toBe(false);
       expect(await connected(31)).toBe(false);
       answers = true;
-      // A glab that never answers holds up a list that is only drawn less and less often.
-      expect(await connected(90)).toBe(false);
+      // A list that is only drawn asks a glab that never answers less and less often. One
+      // that is read asks it at once.
+      if (then === "drawn") expect(await connected(90)).toBe(false);
       expect(remoteRepository).toHaveBeenCalledTimes(2);
-      expect(await connected(then === "drawn" ? 91 : 90, then), then).toBe(true);
+      expect(await connected(then === "drawn" ? 91 : 32, then), then).toBe(true);
+      // Once its address is known, no list that is only drawn waits for glab again.
+      expect(await connected(10_000)).toBe(true);
+      expect(remoteRepository).toHaveBeenCalledTimes(3);
     }
   });
 

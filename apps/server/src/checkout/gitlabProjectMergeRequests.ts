@@ -700,11 +700,12 @@ export class GitlabProjectMergeRequests {
     };
     const remembered = rememberedOf();
     const nowMs = Date.parse(this.#clock());
+    const drawn = mode === "remembered";
     if (
       remembered !== undefined &&
-      (nowMs - remembered.atMs < RESOLUTION_MAX_AGE_MS ||
-        (mode === "remembered" &&
-          (remembered.backoff === undefined || cacheBackoffHolds(remembered.backoff, nowMs))))
+      (remembered.backoff === undefined
+        ? drawn || nowMs - remembered.atMs < RESOLUTION_MAX_AGE_MS
+        : drawn && cacheBackoffHolds(remembered.backoff, nowMs))
     ) {
       return remembered.resolution;
     }
