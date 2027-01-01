@@ -308,10 +308,10 @@ Merge is the page's main button only when everything is green. While a check has
 failed, still runs or has no result, while changes are requested or a review is
 missing, and while the request merges by itself (Merge when ready, a queue or a
 train), it steps back and the reason stands with it: "1 check failing, changes
-requested." or "GitHub merges it by itself when it is ready." It stays pressable
-wherever the host would accept it: the forge decides what is required, and a
-request that joins a train is not merged past anything, so the button never says
-that it is. The Review pane follows the same rule.
+requested." or "GitHub merges it by itself when it is ready." It stays pressable,
+and the host refuses the merge while a required check fails, still runs or
+cannot be read. A request that joins a train is not merged past anything, so the
+button never says that it is. The Review pane follows the same rule.
 
 The description on Summary is open by default and can be folded.
 
@@ -370,15 +370,17 @@ nothing about. A click anywhere in a pane focuses it, and its controls come with
 that. A draft's header holds Environment and nothing else, and any other start
 screen's holds none.
 
-In a narrow window the side panel is a sheet over an inert window that shows one
-tab at a time, with the same tab bar and +. Escape returns focus to the toggle.
-Environment keeps its own button and uses the thread pane for inspection. The
-bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat,
-Browser, Files, Document, Artifact, artifact-gated Plan, conditional Delivery,
-Review, Terminal, Tests, Run and debug ([language
-services](debugger.md#debugger-panel-rules)), iOS Simulator, Android emulator,
-Desktop, and Vitals, as mode and capability allow. Chat admits only the [Agents
-dock](#subagents) and has no bottom panel.
+In a narrow window the side panel is [a sheet over the
+thread](workspace-presentation.md#right-dock-and-bottom-panel), which stays
+usable beside it. It shows one tab at a time, with the same tab bar and +.
+Escape returns focus to the toggle. Environment keeps its own button and uses
+the thread pane for inspection. The bottom panel keeps its tab strip and Add
+tool. Direct tools are Side Chat, Browser, Files, Document, Artifact,
+artifact-gated Plan, conditional Delivery, Review, Terminal, Tests, Run and
+debug ([language services](debugger.md#debugger-panel-rules)), iOS Simulator,
+Android emulator, Desktop, and Vitals, as mode and capability allow. Chat has
+[fewer tools](workspace-presentation.md#mode-specific-utility-chrome) and no
+bottom panel.
 
 **Vitals** (Work and Code) shows the load on the host the dock is connected to,
 local or remote, from the host-resources read: CPU with the core count, memory
@@ -469,8 +471,8 @@ nothing drawn there writes a version. **Show as card** folds an inline artifact,
 and the window remembers the fold and an expansion the same way; **Collapse**
 returns an inline artifact to its first frame, and **Show as card** returns an
 expanded row to its row. In Work and Code **Open in sidebar** opens the same
-artifact in the dock tool, and a row opens it there too. Chat has no artifact
-dock tool, so there **Open artifact** and a row open it as a content tab beside
+artifact in the dock tool, and a row opens it there too. In Chat **Open
+artifact** and a row open it as a content tab beside
 the thread. Editing, comments, and sharing stay there. **Restore before this
 turn** and **Show as card** are in that menu too. A person who expanded or
 folded an artifact finds the way back as a button on its line.
@@ -818,8 +820,8 @@ and every other AgentRun control stay. While a Chat thread's host connection is
 lost the list withholds Stop without repeating the connection notice. Chat
 admits Agents, and Tasks while the thread shows a task list or its tab is
 retained ([Mode-specific utility
-chrome](workspace-presentation.md#mode-specific-utility-chrome)), as its only
-dock tools; opening either does not expose Work or Code tools or the bottom
+chrome](workspace-presentation.md#mode-specific-utility-chrome)); opening either
+does not expose Work or Code tools or the bottom
 panel. Every subagent of the thread is one row in the same list, whether Octant
 started it through `octant_agents` or the thread's provider runtime started it
 itself, and every row says its provider, its model, its role and its state, in

@@ -1168,7 +1168,11 @@ export class GitService {
       if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
-      if (current.stateToken !== input.expectedStateToken)
+      // The token covers every file and worktree of the repository, and a
+      // force-push always waits on a person while other work goes on there.
+      // What they allowed is this branch at this commit, both checked below;
+      // Git's lease checks what the remote holds.
+      if (input.force === undefined && current.stateToken !== input.expectedStateToken)
         return { status: "rejected", reason: "stale-state" };
       if (input.namedHead !== undefined) {
         if (input.localRef !== `refs/heads/${input.namedHead.branch}` || input.force !== undefined)

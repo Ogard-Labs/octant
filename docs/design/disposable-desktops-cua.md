@@ -279,8 +279,9 @@ The spend-cap rules:
 - **Agents cannot raise the cap.** Only a person reads or changes it, at a local
   window or on a device the host's own person paired (journaled as that device;
   unproved and restricted devices stay refused with
-  `spend-cap-local-only`; paired UI follow-up remains). No agent tool reaches it, and the lease service
-  refuses an agent, the system actor, and an unproved device before journaling anything.
+  `spend-cap-local-only`). No agent tool reaches it, and the lease service
+  refuses an agent, the system actor, and an unproved device before journaling
+  anything.
 - **Journaled without secrets.** A change is `desktop.spend-cap-changed@1`
   (the previous and new cap, as the person), and a refusal the cap made is
   `desktop.billed-lease-refused@1` (owner, provider, placement, reason, month,
@@ -357,9 +358,9 @@ driver asks for `kind` `vm`, `runtime` `qemu`, `network` `none`, no
 `on_expire` `delete`; the host destroys the Space and fails the lease when
 `CreateSpaceResponse.network` is not `none`. QEMU's user networking can
 forward a guest to the host's loopback, which would reach the Octant
-server, so `allow` is refused for this placement as it is for host-local
-desktops until the maintainer's smoke shows a Space with network cannot
-connect to host loopback. Rejected: a gVisor or `runc` container placement,
+server, so `allow` is refused for this placement until the maintainer's smoke
+shows a Space with network cannot connect to host loopback. Rejected: a gVisor
+or `runc` container placement,
 where Cua documents no `network` `none`.
 
 ## Lifecycle mapping

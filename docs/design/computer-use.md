@@ -13,7 +13,7 @@ queued message still decodes, is kept with the turn as journaled, and is
 ignored; the composers drop it from a restored draft with a note.
 
 - **Browser** is offered in Work and Code when the provider carries app-managed
-  tools, never in Chat. The first effect on each origin asks inline; at Full
+  tools, and in Chat for Private pages only. The first effect on each origin asks inline; at Full
   access only a signed-in profile page asks
   ([the Full access rule](approvals.md#guardrail-levels-and-strict)). In Plan
   the definition is present, the reads of the page already open still run

@@ -424,6 +424,7 @@ export type RemoteDependencies = {
     | "resolveThreadStrict"
     | "resolveProjectStrict"
     | "codeBoardEventStore"
+    | "codeEvidence"
   > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
   Pick<
@@ -2694,6 +2695,8 @@ export function wireRemote(deps: RemoteDependencies) {
     // forgets what the purge erased; a read then agrees with a rebuild.
     forgetErasedAggregates: (aggregates) => {
       persistence.scriptedWorkflowProjection.forgetAggregates(aggregates);
+      // The room the purged Code text took counts as free at once.
+      deps.codeEvidence.reconcileCapacity();
     },
     // A purged thread's own Reply detail level goes with it. The purge has
     // already happened; a settings write that loses a race is left to the

@@ -1,8 +1,8 @@
 # @octant/share — the public artifact share service
 
 A small Bun service that stores and serves artifacts published from Octant as
-public links. Ogard Labs does not operate this service: you run it yourself, on
-a server you control, and point Octant at it. Anyone can also build their own
+public links. You run it yourself, on a server you control, and point Octant at
+it. Ogard Labs runs one beside its public Octant Connect, only for people signed in there. Anyone can also build their own
 service against the published wire contract (see below).
 
 ## Run with automatic HTTPS

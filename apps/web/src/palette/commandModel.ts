@@ -64,6 +64,8 @@ export interface OctantCommand {
   readonly group: OctantCommandGroup;
   /** Words shown beside the title. State is always spelled out, never coloured. */
   readonly detail?: string;
+  /** Running the command allows what `detail` says, so its row wraps it and never cuts it. */
+  readonly wholeDetail?: true;
   /** Shown where `detail` stands, and never searched: a saved text's first words. */
   readonly preview?: string;
   /** The Project whose mark stands before the title, on a thread's or a Project's own row. */

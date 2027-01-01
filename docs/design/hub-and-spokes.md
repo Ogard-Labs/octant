@@ -221,7 +221,8 @@ These hold for every section and are not reopened here:
 - Install never implies trust or enablement. Nothing another computer sends
   installs, trusts, enables, or elevates anything here.
 - Code starts approval-gated; Plan is read-only; Work never silently becomes
-  Code; an agent cannot mark a thread Done. A request that arrives from another
+  Code; an agent settles a thread only under the checks a person's own Settle
+  passes. A request that arrives from another
   computer changes none of these.
 - The private listener binds only private LAN or Tailscale addresses.
   Listener, pairing, and device administration need the person on the host:

@@ -96,6 +96,7 @@ export function createConnectorAppToolCalls(deps: {
             digest: packageDigest,
             name: request.name,
             inputJson: request.inputJson,
+            currentThread: () => deps.thread(request.mode, request.threadId),
             ...(signal === undefined ? {} : { signal }),
           });
           // A refusal before dispatch took no effect, but the record cannot
@@ -176,6 +177,7 @@ export function connectorAppCallThread(
         : {
             id: threadId,
             projectId: String(thread.projectId),
+            planTurn: thread.access === "plan",
             fullAccessTurn: thread.access === "full-access",
           };
     }

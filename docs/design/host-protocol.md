@@ -4,8 +4,11 @@
 
 ## Local-first traffic inventory
 
-- **Local-first.** No Octant cloud account, relay, or telemetry is required or
-  offered.
+- **Local-first.** No Octant account or relay is required, and there is no
+  telemetry. The public [Octant Connect](octant-connect.md#the-address-octant-comes-with),
+  run by Ogard Labs, is a choice. Nothing contacts it before the person starts a
+  sign-in, or a phone they paired asks whether it can be notified. Until they turn
+  notifications on, the host asks it only which phones it can send to.
   Artifact sync, when the person turns it on, uses a store that person owns.
   Octant operates none of it; an S3-compatible store is contacted only at the
   endpoint the person configured and only while the Settings › Computers & devices › Sync switch is
@@ -24,8 +27,16 @@
   version checks and downloads, pinned connector installs and public Canvas
   links. The feed also serves the headless build for SSH installation when
   the person opens that sheet and the host lacks a suitable build.
-  Provider installs can fetch the maker's installer from claude.ai or
-  chatgpt.com, which then downloads the release. The host preference and
+  The Computer use driver is checked for an update daily, which Settings ›
+  Computer use turns off ([Computer use](computer-use.md#computer-use-plugin)).
+  A headless browser run on a host with no usable Chromium downloads one from
+  Playwright's servers; `OCTANT_BROWSER_DOWNLOAD=0` or
+  `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` on the host turns that off
+  ([Headless Chromium setup](browser-agent-tool.md#headless-chromium-setup)).
+  The reviewed model manifest is read from GitHub only on a host started with
+  `OCTANT_REVIEWED_MODEL_MANIFEST=1`.
+  Provider installs can fetch the maker's installer from claude.ai,
+  chatgpt.com or antigravity.google, which then downloads the release. The host preference and
   outbound disclosure both say **Package downloads**. The switch controls
   provider version checks, CLI installer and ACP agent downloads, and
   [pinned Connector packages](connectors.md#connectors-and-user-added-mcp-servers).
@@ -40,11 +51,11 @@
   version and saved preferences appear without requesting the signed feed.
   One more call exists on any host that sends [phone
   notifications](mobile-maturity.md#phase-c-host-originated-push) (the switch and
-  the way are set in a local desktop window only), and only for a phone whose own
-  person turned them on. Through a [phone notification
+  the way are set in a local desktop window only). Beyond asking what can be sent, it
+  is made only for a phone whose own person turned them on. Through a [phone notification
   service](octant-connect.md#phone-notifications) the host calls that address
-  alone: the one its person gave, or the one its version of Octant comes with,
-  which is none in this version. It is never called at start-up. With the
+  alone: the one its person gave, or the one Octant comes with
+  (`https://connect.octant.sh`). It is never called at start-up. With the
   person's own keys the host calls Apple's push
   service (`api.push.apple.com`, or `api.sandbox.push.apple.com` when the
   person marked the build as development, and its channel management on
@@ -57,8 +68,9 @@
   stands in for the other, no redirect is followed, ten seconds at most, and every
   free-text field passes the host-side secret check before leaving
   ([Phase C: host-originated push](mobile-maturity.md#phase-c-host-originated-push)).
-  [Octant Connect](octant-connect.md) is contacted only at the address the
-  person entered and only after they continue from it. A computer signed in to it
+  For sign-in, [Octant Connect](octant-connect.md) is contacted only at the address
+  the person chose, Octant Cloud's or one they entered, and only after they continue
+  from it. A computer signed in to it
   sends signed requests to read and change its own entry, the list, who is
   accepted and any copies the person chose to sync. It checks the profile every
   ten minutes and [thread settings](octant-connect.md#thread-settings) about once
@@ -75,6 +87,39 @@
   request's existing GitHub or GitLab connection. These share the host's
   minute pass while an authorized window or pairing is present and use
   the same forge adapter and credentials as the person's request view.
+  The calls from here to the Git traffic start only from what the person set up or
+  asked for. A model,
+  picture, video or speech account is called at the address it names or its
+  maker's own. An enabled Devin, OpenCode Go or Mistral Vibe account is also
+  asked for its plan usage when the host starts and every five minutes; turning
+  the account off ends that
+  ([Account usage](provider-registry.md#provider-sign-in-and-account-usage)).
+  Web search has no service until the person adds one
+  ([Web search](web-search-backends.md#web-search)), and an agent's `web-fetch`
+  reads public pages only. Connectors, cloud documents, Linear, GitHub and GitLab
+  are called with the sign-in the person made; a pull request they watch or queued
+  to merge is read about once a minute. Hosted desktops and cloud machines need a
+  key the person saved, and creating a machine needs a switch that starts off
+  ([Experimental](settings.md#experimental)). Cloud jobs at OpenAI start off for
+  each endpoint ([Provider cloud jobs](provider-runtimes.md#provider-cloud-jobs)).
+  An artifact reaches Google Fonts when the person downloads a font,
+  OpenStreetMap while its **Map tiles** switch is on, other public sites while its
+  [**Allow network**](canvas.md#allow-network) switch is on, and sharehtml.org or
+  a GitHub gist when the person exports there. Both switches start off. The
+  Gravatar button in the profile sends a hash of the email address to gravatar.com
+  once. macOS fetches Apple's speech model when the person presses
+  **Download model**. Agent
+  event webhooks reach only the origins in `OCTANT_AGENT_MCP_WEBHOOK_ORIGINS`,
+  empty by default. A headless host checks the feed by itself only when its update
+  policy is changed from `manual`, the default
+  ([Host updates](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy)).
+  A phone asks Apple or Google for its push address only when its person turns
+  notifications or Live status on. An iPhone also listens from launch for the
+  address a lock screen card is started with, and gives it to no computer before
+  that. A provider's own program makes its own calls. Two switches
+  that start off keep its telemetry and self-update closed where it has a guard
+  Octant can set; some have none, and may send telemetry all the same
+  ([Provider channels](provider-runtimes.md#provider-channel-switches)).
   Git traffic is the last kind: the host fetches each active local Code
   Project's delivery remotes in the background (on by default, every 30
   seconds; Settings › Worktrees › Fetch in the background, 0 for off). It
@@ -152,6 +197,27 @@
   first visit's rule without saying that anything failed. It refuses the word
   that asks for the agent runs of the whole computer (`scope=host`), and Home
   lists those of the threads the window has open.
+
+## Changing what crosses versions
+
+- **A published route, command or wire name never changes.** New product words are
+  translated at the edge. Only a store upgrade renames a stored event.
+- **A new field in a host's answer is optional,** and a client drops a field it does
+  not know. An ask a person decides on stays strict (above).
+- **What an older client would refuse** is sent only to a client that asked for it, with
+  a `reads=` word or a media type. A newer client asks again without it when an older
+  host refuses.
+- **A command an older host refuses** is sent once more without the new field, unless
+  leaving the field out changes what is done.
+- **A list of reasons or states that may grow** is read with an "other" value and the
+  host's own sentence, or the detail stands in a field beside it. A bare new value would
+  fail the whole answer in an older client.
+- **A call Octant makes off the computer** goes to a fixed address, one the person
+  gave, or a public page an agent or an artifact was allowed to read. It checks its
+  switch first, where it has one, and has a time and a size limit. A redirect is
+  followed only by a download, by a GitHub or GitLab read that stays on the same
+  host, and by the signed update feed, such a page and the person's own SearXNG,
+  which check every new address.
 
 ## Question and questionnaire contracts
 

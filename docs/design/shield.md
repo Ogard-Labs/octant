@@ -458,10 +458,11 @@ included. The second opinion has no default and is **off** until the person
 picks an account and model. The Judge's choice is stored as
 `CheckoutSettings.shieldModel`, memory's as `PersonMemorySettings.distillModel`
 and the second opinion's as `PersonMemorySettings.decisionReviewModel` (the one
-host-wide record, which a local window or, not built yet, a paired device reads
-or changes); the surface is the one place any is chosen, and all are changed
-from a window on this host or a paired device (maintainer decision, 2026-11-12;
-not built yet: today a paired device cannot). The surface says in plain words
+host-wide record, which a local window or a device the host's own person paired
+reads or changes); the surface is the one place any is chosen, and all are
+changed from a window on this host or a paired device (maintainer decision,
+2026-11-12; built for a device the host's own person paired). The surface says
+in plain words
 that what the job reads goes to the chosen provider: the Judge's input (the
 person's recent messages, the pending call and the Project's root, never tool
 results or outside content) and memory's (a thread's title and the person's own

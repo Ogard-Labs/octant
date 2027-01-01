@@ -691,7 +691,8 @@ A request's row names the thread, its Project and what is asked (several
 questions asked at once say the first and how many follow, never their headers
 alone), with at most two answers: **Deny** and **Allow once**, or a question's
 two short choices. The title opens the thread. A worker's line names its
-coordinator. Anything a row cannot hold whole (more choices, a decision's
+coordinator. An approval's line is the whole ask with its line breaks, the lines
+under a question included. Anything a row cannot hold whole (more choices, a decision's
 options, a reply, a waiting subagent, an agent's own harness approval, a
 question that asks for a secret, words that have to be cut) offers **Answer…**,
 which opens the thread; a decision's line is its question, and choosing among
@@ -1379,10 +1380,18 @@ child's Agents tab). A waiting subagent gets one **Review request** command and
 no Approve or Deny; an agent's own approval, or a Work agent's own question,
 is only its thread's row, which opens the thread, and so is an approval to
 enter or leave Plan, or one whose host does not say it approves one tool call.
-Each other approval also gets **Approve** and **Deny** commands, so typing
-"approve" finds them; they answer through the mode's own approval command
-without opening the thread,
-and a refusal shows as a notice. A question's choices are not listed, so its row
+Each other approval also gets a **Deny** command, and an **Approve** command
+when its row says the whole ask: one line of at most 64 characters that names a
+tool Octant knows and its call. That row wraps and is never cut. A longer ask,
+one with line breaks, a question of Octant's own, a connector's tool, a call
+under an agent's own title, a file in Work, which is named without its folder,
+and one the host hid part of (a path, an address, a secret, files it did not
+list) get no Approve, because an answer covers what the
+person was shown. Typing
+"approve" then finds the thread's row, which opens the thread at its card. Deny
+stays for each of them, since it grants nothing and the turn goes on. Both answer
+through the mode's own approval command without opening the thread, and a refusal
+shows as a notice. A question's choices are not listed, so its row
 opens the thread. A decision has one row (Enter opens the thread) and one
 command per option, titled with the option's words and the thread, so typing an
 option finds it (its detail is part of the command's detail text, and there is

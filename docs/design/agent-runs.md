@@ -2,8 +2,8 @@
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
-See the [parallel Code proposal](#parallel-code-proposal) for how reviewed
-batches would use managed runs.
+See [Parallel runs in Code](#parallel-runs-in-code) for how reviewed batches will
+use managed runs.
 
 ## Delegation and managed child runs
 
@@ -539,8 +539,8 @@ retry meets again is a hold: the summary carries it as `resultHeldBecause`, and
 the agent's row and page say that its result has not reached the thread, why,
 and that Octant keeps trying.
 A Work delivery turn is journaled as the host's `system` actor, and any
-approval it raises reaches the Project's local windows, and the person's paired
-devices once built, the way a routine's does. A child that ends without a reply
+approval it raises reaches the Project's local windows and the person's paired
+devices, the way a routine's does. A child that ends without a reply
 (failed, interrupted, or cancelled)
 reports why on the managed `wait` and `status` answers and in the delivered
 outcome line: its journaled reason, redacted with the diagnostics rules and cut
@@ -686,7 +686,10 @@ paused or `recovery-required` (the same rule that refuses a new `delegate`
 operation),
 and a restart never starts one on its own: every run already parked when the
 host boots stays parked, even once its dependencies complete, until a person
-resumes it or resumes the parent's session; a person's resume of the run
+resumes it or the parent's session is resumed, by a person or by the host as it
+continues the parent's cut-off turn
+([Continuing after a restart](workspace.md#continuing-after-a-restart));
+a person's resume of the run
 itself is refused while the parent's session is held. The same hold keeps a
 child queued for room under the subagent limit or for a free request slot from
 starting while the parent's session is paused; a restart has already
@@ -917,14 +920,17 @@ title.
   may approve its own tools as in Vibe itself (maintainer decisions,
   2026-11-14; [detail](provider-runtimes.md#key-providers)).
 
-## Parallel Code proposal
+## Parallel runs in Code
 
-**For technical review.** The agreed workflow covers comparing alternatives,
-running a reviewed plan and combining selected branches in one Code Project.
-Propose one bound repository per run so one commit identifies the base.
-Maintainer approval is required before changing billed dispatch, authority,
-isolation or journal events. Bots stay off. This adds no mode, broadcast,
-general task board or automatic judge ([Roadmap](../roadmap.md#not-planned)).
+**Approved, and not built beyond the previews named below** (maintainer decision,
+2027-01-01). The order to build it in: run a reviewed plan, compare
+alternatives, then integrate selected branches, all in one Code Project. One run
+binds one repository, so one commit identifies the base. The approval covers one
+press that starts several paid runs, and the worktrees and local merges Octant
+then makes itself. Billed dispatch, authority, isolation or journal events beyond
+what this section states need the maintainer's approval again. Bots stay off. This adds no mode,
+broadcast, general task board or automatic judge
+([Roadmap](../roadmap.md#not-planned)).
 
 ### One action authorizes one selection
 
@@ -958,6 +964,8 @@ each effect, including queued starts and resume.
 - Check model readiness, input compatibility, capacity and
   [spend ceilings](provider-usage.md#spend-ceilings-and-accounting).
   Default to three active workers per run, adjustable from one to eight.
+  Eight is how many agents a computer runs at once by default, so one run
+  never asks for more than that.
   Share host slots across simultaneous runs, including comparisons in the
   same Project. Take the lowest applicable run, helper, host and provider
   limit. Queue eligible work in request order, skipping blocked targets.
@@ -990,8 +998,8 @@ neither a pinned base nor permission to run.
 
 [Sending to several models](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
 still calls [`startEachModel`](../../apps/web/src/checkout/composer/codeFanOut.ts)
-to create independent threads. The following execution design remains a
-proposal. Submit the comparison as one request with the same selection
+to create independent threads. The execution below is not built. Submit the
+comparison as one request with the same selection
 rules. Resolve the reviewed base once. Give each entrant the same prompt,
 quotes and attachments and a separate ordinary Code thread and managed worktree.
 Link origin, comparison and entrants both ways. From a new draft, use the first
@@ -1033,7 +1041,9 @@ The [Code plan execution preview](canvas.md#code-plan-execution-preview) is
 available as a read-only check of a saved Canvas block. It applies the size
 limits below and estimates which ready tasks fit the chosen worker count
 and which would queue. It shows dependency waits separately. The host
-authorization, assignment and dispatch described here remain proposals.
+authorization, assignment and dispatch described here are not built. Once they
+are, an agent may show a line in the thread that opens this preview. The line
+starts nothing.
 
 Ordinary independent work continues through `octant_agents` within existing
 limits without Canvas, a new coordinator or a prompt per helper. For a
@@ -1051,12 +1061,16 @@ Reducing concurrency alone would still let the entire queue start over time.
 Canvas can store and edit 256 tasks with 16 dependencies each. If a plan
 exceeds either execution limit, identify the excess before starting any
 worker. Keep the plan intact and ask the person to review a smaller plan.
-Never split it into automatically approved batches.
+Never split it into automatically approved batches. One approval also covers one
+paid attempt per task, with no trial stage and no retry count: another attempt is
+a new press by the person. The preview must say that threads a worker starts itself
+are outside the selection and are held only by spend ceilings and usage limits.
+Today's preview does not say so.
 
 Today only the thread's agent starts helpers, apart from the one agent a
 person starts from a side-task offer
-([above](#a-side-task-the-person-starts)), which this proposal does not
-widen. Propose a host adapter restricted
+([above](#a-side-task-the-person-starts)), which this design does not
+widen. Add a host adapter restricted
 to those approved tasks through [`admitAgentRunControlRequest`](../../apps/server/src/agentRun/agentRunControlAdmission.ts),
 with stable request IDs, one isolated managed checkout per worker and the
 reviewed base pinned in each receipt. No general child creation route. An
@@ -1072,7 +1086,9 @@ Pass only authorized sibling results through managed dependencies. Missing
 required evidence blocks the task. A reply transfers no files. Overlay worker,
 branch, tested revision, status and result by version, block and task ID.
 Keep live status in the run projection. Later human edits stay intact and
-cannot retarget the run.
+cannot retarget the run. When the run has settled, the host writes one notice in
+the thread in place of a turn for each result. It wakes the thread only when the
+thread's wake switch is on.
 
 ### Integrate selected branches
 
@@ -1132,8 +1148,8 @@ a reconstructed review with two resolutions even if both checks passed.
 Rebuild the whole order on recheck and discard stale trees and checks.
 If the caller loses access during a read, discard the entire recheck.
 The Board accepts no resolution input and still reports the first conflict.
-A plan-run selection, **Integrate**, durable recovery and execution remain
-proposed.
+A plan-run selection, **Integrate**, durable recovery and execution are not
+built.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.
@@ -1151,20 +1167,21 @@ Stop on conflict or a failed required check. Show the step and preserve the
 worktree. Resume only after verifying the receipt, source pins, previous
 progress, resolved tree and expected parents. Recheck the repaired revision
 before advancing. Verify the final combined commit against the original
-criteria and link its base diff, tests and outstanding risks. A [push or pull
-request](pull-requests.md#local-actions) needs separate personal authorization.
+criteria and link its base diff, tests and outstanding risks. Integrate
+pushes nothing and grants no push. A later [push or pull
+request](pull-requests.md#local-actions) follows the thread's ordinary rules.
 No PR stack, merge to base, release, deployment or source deletion is granted.
 
 ### Journal and recovery
 
-Propose one [journal](journal-and-replay.md#persistence) stream per
+Use one [journal](journal-and-replay.md#persistence) stream per
 `parallel-code-run`. Check the expected version on every append. Keep a
 stable run ID per principal and start request. Return the same run on an
 identical retry and refuse changed content under that key. Give each entrant,
 plan task or ordered source a stable task ID. Derive receiver IDs from run,
 task, attempt and step so a lost reply cannot create a second worker.
 
-| Proposed event                     | Durable facts                                                                                                                               |
+| Event                              | Durable facts                                                                                                                               |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `code.parallel-started@1`          | Actor, origin, binding, operation kind, reviewed scope and limits, immutable input references and ordered task IDs before setup             |
 | `code.parallel-action-claimed@1`   | Run, task, attempt and step identity before each setup, dispatch, check, Git or cleanup action, with expected state and receiver request ID |
@@ -1192,7 +1209,7 @@ affected work under host lifecycle controls. Record revocation separately.
 The examples use synthetic provider instances A and B. The current picker,
 run comparison, Canvas validator, plan preview, helper dependency policy,
 branch integration preflight, Board preview and pinned checkout command can
-exercise the inputs offline. The live runs below remain proposed.
+exercise the inputs offline. The live runs below are not built.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

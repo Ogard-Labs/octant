@@ -160,8 +160,8 @@ export interface NativeHarnessCompositionOptions {
   /**
    * Pushes and pull-request changes a command makes. Every one the shell
    * runs is journaled under the thread. Below Full access recognizable
-   * writes use the structured tools; at Full access a plain force-push the
-   * person did not ask for, a push to another thread's branch, and a merge
+   * writes use the structured tools; at Full access a force-push, with or
+   * without a lease, a push to another thread's branch, and a merge
    * where the person turned the Project's Agents may merge switch off are
    * refused before they run and journaled as refused. `record`
    * answering `unavailable` withholds the output, as an unmarked result is.

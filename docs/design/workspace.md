@@ -1129,9 +1129,9 @@ where a coordinator and its workers appear.
   read, review dialog, and one-decision-at-a-time guard. The review starts on
   the requested provider, model, and level and offers no mode above that level.
   A paired browser's Code workspace and the phone's Code thread screen show the
-  same cards and decide them as a window does (maintainer decision, 2026-11-12;
-  not built yet: today they are read-only there, with "Approve at a window on
-  this computer" and no decision).
+  same cards and decide them as a window does (maintainer decision, 2026-11-12).
+  A device that does not act as the host's person reads them only, with "Approve
+  at a window on this computer".
 - **Needs you.** A worker's row in Needs you and the Inbox is marked as a
   worker's and names its coordinator, from the window's thread list. Requests
   are never hidden by Show workers.
@@ -2513,10 +2513,11 @@ Work edits apply only to existing ordinary files, including files in an
 approved extra folder. Saved artifact versions, attachments, PDFs and
 images retain their viewers and external handoffs. Text source is
 loaded in full through an independently authorized source route; preview chunks
-may be normalized or truncated and are never editable source. A local window
-may manually save inside the current Work Project at its existing access level;
-this human action grants no agent write, shell or Code authority. Plan refuses
-editing. The source route is not admitted for paired-device principals.
+may be normalized or truncated and are never editable source. A local window, or
+a device the host's own person paired (maintainer decision, 2026-11-12), may
+manually save inside the current Work Project at its existing access level; this
+human action grants no agent write, shell or Code authority. Plan refuses
+editing. The source route refuses every other device.
 
 Work source editing accepts regular, single-link UTF-8 files up to 5 MiB,
 preserves BOM and line endings, and rejects binary or invalid text. The host
@@ -4135,7 +4136,8 @@ content before it exists, and journals the framed read-only history on that
 thread ([details](host-reads-and-commands.md#terminal-sessions)). Its first
 admitted turn reads this snapshot once. The receipt and UI distinguish that new
 session from native adoption. Native adoption is a separate path: an empty
-Code thread on Claude Code continues a session of the same account and folder
+Work or Code thread, on a provider that lists sessions of its own, continues a
+session of the same account and folder
 from its own row ([Thread view: Sessions started outside
 Octant](thread-view.md#sessions-started-outside-octant)), because the driver
 lists only sessions stored under that account's configuration folder for the
@@ -4143,8 +4145,7 @@ thread's folder and refuses one another Octant thread already resumes. This
 tab never adopts natively: a folder, filename or current provider login here
 is not proof of the account that created an external session, so it offers
 only the labeled text handoff, and it never resumes an unverified native
-session or clones its writer. Native adoption for Work threads and for Codex
-is not built yet. Nothing is uploaded or written back to the command-line
+session or clones its writer. Nothing is uploaded or written back to the command-line
 tool's files.
 
 ## Context and usage
@@ -4715,9 +4716,9 @@ without delaying transcript frames or dropping the final navigation refresh.
 
 **Human file editing.** Work previews of ordinary UTF-8 text and Markdown use
 the shared embedded editor and a Project-confined source read/save route for
-a local window or a paired device (maintainer decision, 2026-11-12; not built yet:
-today the route is local-window only). Full source, physical identity and revision are checked
-independently of preview chunks; no agent or remote write authority is added.
+a local window or a device the host's own person paired (maintainer decision,
+2026-11-12). Full source, physical identity and revision are checked
+independently of preview chunks; no agent write authority is added.
 Draft recovery remains on the client. Code keeps its authoritative file-helper
 save path for text. [Workspace: File editing](#file-editing) owns
 source restrictions, recovery, conflict comparison, reviewed workspace
