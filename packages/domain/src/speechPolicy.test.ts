@@ -654,16 +654,34 @@ describe("voice dictionary", () => {
     expect(prompt).not.toContain("term-number-99");
   });
 
-  it("rejects angle brackets and line breaks when adding dictionary terms and explains skipped/truncated entries", () => {
-    expect(addVoiceDictionaryTerms([], "Octant, <script>")).toMatchObject({
+  it("scopes angle-bracket and line-break rejection to OpenAI gpt-transcribe keywords while preserving other destinations", () => {
+    expect(addVoiceDictionaryTerms([], "Octant, <component>")).toEqual({
+      status: "added",
+      dictionary: ["Octant", "<component>"],
+    });
+    expect(addVoiceDictionaryTerms([], "<component>", { mode: "local" })).toEqual({
+      status: "added",
+      dictionary: ["<component>"],
+    });
+    expect(addVoiceDictionaryTerms([], "<component>", { mode: "mistral-context-bias" })).toEqual({
+      status: "added",
+      dictionary: ["<component>"],
+    });
+    expect(addVoiceDictionaryTerms([], "<component>", { mode: "prompt" })).toEqual({
+      status: "added",
+      dictionary: ["<component>"],
+    });
+    expect(
+      addVoiceDictionaryTerms([], "Octant, <script>", { mode: "openai-keywords" }),
+    ).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/OpenAI gpt-transcribe keywords.*<, >/),
+    });
+    expect(addVoiceDictionaryTerms([], "foo>bar", { mode: "openai-keywords" })).toMatchObject({
       status: "refused",
       reason: expect.stringMatching(/<, >/),
     });
-    expect(addVoiceDictionaryTerms([], "foo>bar")).toMatchObject({
-      status: "refused",
-      reason: expect.stringMatching(/<, >/),
-    });
-    expect(addVoiceDictionaryTerms([], "safe\rterm")).toMatchObject({
+    expect(addVoiceDictionaryTerms([], "safe\rterm", { mode: "openai-keywords" })).toMatchObject({
       status: "refused",
       reason: expect.stringMatching(/<, >/),
     });

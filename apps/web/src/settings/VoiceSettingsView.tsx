@@ -901,7 +901,7 @@ function DictionaryEditor(props: {
         onSubmit={(event) => {
           event.preventDefault();
           if (empty) return;
-          const result = addVoiceDictionaryTerms(props.dictionary, text);
+          const result = addVoiceDictionaryTerms(props.dictionary, text, { mode: props.mode });
           if (result.status === "refused") {
             setProblem(result.reason);
             return;

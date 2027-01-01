@@ -695,24 +695,28 @@ export function isValidOpenAiTranscriptionKeyword(term: string): boolean {
 /**
  * Adds what a person typed (terms separated by commas or new lines) to the
  * dictionary. A term already there in any letter case is kept once, in its
- * first spelling; anything over the bounds or containing disallowed `<`/`>`
- * characters is refused whole, so a paste never half-lands.
+ * first spelling; anything over the bounds — or, when targeting OpenAI's
+ * `gpt-transcribe` `keywords[]` API, containing its disallowed `<`/`>` or line
+ * break characters — is refused whole, so a paste never half-lands.
  */
 export function addVoiceDictionaryTerms(
   existing: ReadonlyArray<VoiceDictionaryTerm>,
   text: string,
+  options?: { readonly mode?: TranscriptionDictionaryMode },
 ): VoiceDictionaryAddition {
   const typed = text
     .split(/[,\n]/)
     .map((term) => term.trim())
     .filter((term) => term.length > 0);
   if (typed.length === 0) return { status: "refused", reason: "Enter a word or phrase." };
-  const invalid = typed.find((term) => !isValidOpenAiTranscriptionKeyword(term));
-  if (invalid !== undefined) {
-    return {
-      status: "refused",
-      reason: "Dictionary terms cannot contain <, >, or line breaks.",
-    };
+  if (options?.mode === "openai-keywords") {
+    const invalid = typed.find((term) => !isValidOpenAiTranscriptionKeyword(term));
+    if (invalid !== undefined) {
+      return {
+        status: "refused",
+        reason: "OpenAI gpt-transcribe keywords cannot contain <, >, or line breaks.",
+      };
+    }
   }
   const tooLong = typed.find((term) => term.length > MAX_VOICE_DICTIONARY_TERM_LENGTH);
   if (tooLong !== undefined) {

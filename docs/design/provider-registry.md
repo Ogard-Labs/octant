@@ -871,8 +871,10 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   settings' dictionary, which an OpenAI-compatible legacy route reads as one
   `prompt` of at most about 800 characters, Mistral as one `context_bias` field
   per term, and OpenAI's `gpt-transcribe` as repeated `keywords[]` entries
-  (with `<`, `>`, and line breaks rejected/skipped rather than failing the whole
-  request, and any skipped or prompt-truncated terms surfaced in Settings).
+  (scoping OpenAI's `<`, `>`, and line-break rejection/skipping specifically to
+  the OpenAI `gpt-transcribe` destination so Apple Speech, Mistral, and private
+  endpoints keep accepting those terms, while surfacing any skipped or
+  prompt-truncated terms in Settings).
   Every transcription the host makes (dictation, a paired phone's clips, the
   agent's tool) carries the dictionary and Voice settings' language preference
   when the request names none. On OpenAI's API hosts, `gpt-transcribe` sends

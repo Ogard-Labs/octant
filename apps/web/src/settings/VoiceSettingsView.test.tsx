@@ -679,12 +679,44 @@ describe("VoiceSettingsView", () => {
       />,
     );
     expect(screen.getByText(/Skipped by OpenAI gpt-transcribe.*<bad>/)).toBeVisible();
+    await user.type(screen.getByLabelText("Words to add"), "<component>");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(
+      screen.getByText(/OpenAI gpt-transcribe keywords cannot contain <, >, or line breaks/),
+    ).toBeVisible();
+    await user.clear(screen.getByLabelText("Words to add"));
     await user.click(screen.getByRole("button", { name: "Remove English" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({
       voice: {
         transcription: gptTranscribe,
         language: "no",
         dictionary: ["Octant", "<bad>"],
+      },
+    });
+
+    // Non-OpenAI destinations still allow angle-bracket terms in the dictionary.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+          dictionary: ["Octant"],
+        }}
+      />,
+    );
+    await user.type(screen.getByLabelText("Words to add"), "<component>");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: {
+          providerInstanceId: customId,
+          modelId: "whisper-1",
+        },
+        dictionary: ["Octant", "<component>"],
       },
     });
 
