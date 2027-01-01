@@ -4,9 +4,12 @@ const NAME_LIMIT = 80;
 /** A line longer than any name can use, so a text of one endless line stays cheap to read. */
 const LINE_LIMIT = 600;
 
+/** What a text goes by that is only a picture or a rule. */
+const WORDLESS: Record<SavedNoteKind, string> = { note: "Note", prompt: "Prompt" };
+
 /**
  * The name a text goes by when nobody gave it one: its first line with words,
- * cut at a word, or nothing where it has none. It is the same wherever the text
+ * cut at a word. Only an empty text has none. It is the same wherever the text
  * was saved from, so the page knows a name that only repeats the text.
  */
 export function firstLineTitle(text: string, kind: SavedNoteKind): string {
@@ -14,7 +17,7 @@ export function firstLineTitle(text: string, kind: SavedNoteKind): string {
     const words = plainLine(line.trim().slice(0, LINE_LIMIT), kind);
     if (words !== "") return cutAtWord(words);
   }
-  return "";
+  return text.trim() === "" ? "" : WORDLESS[kind];
 }
 
 /** A line as a name or a list shows it: a note is Markdown, a prompt's words are as written. */

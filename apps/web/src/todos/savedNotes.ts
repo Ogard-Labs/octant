@@ -1,18 +1,9 @@
 import type { SavedNoteCommand, SavedNoteListView } from "@octant/contracts/saved-notes";
-import type { TodoRefused } from "@octant/contracts/todos";
 import { createContext, use, useEffect } from "react";
+import type { HostListChangeOutcome, HostListRead } from "./useHostList";
 
-export type SavedNotesRead =
-  | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly view: SavedNoteListView }
-  /** Only transient failures keep a previously authorized view on screen. */
-  | { readonly status: "failed"; readonly message: string; readonly view?: SavedNoteListView };
-
-export type SavedNoteChangeOutcome =
-  /** With the list as the host now has it, which may hold other words than were sent. */
-  | { readonly status: "saved"; readonly view?: SavedNoteListView | undefined }
-  | { readonly status: "refused"; readonly refusal: TodoRefused }
-  | { readonly status: "failed"; readonly message: string };
+export type SavedNotesRead = HostListRead<SavedNoteListView>;
+export type SavedNoteChangeOutcome = HostListChangeOutcome<SavedNoteListView>;
 
 /** The person's notes and prompts as this window knows them. */
 export interface SavedNotes {

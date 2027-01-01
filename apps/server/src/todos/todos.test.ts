@@ -677,7 +677,8 @@ describe("the notes and prompts beside the to-dos", () => {
     expect(restarted.readNotes()).toEqual(before);
     // A draft of the deleted prompt, sent again after the restart, stays deleted.
     const resent = decodeSavedNoteCommand(prompt(NOTE_2, "Review", "Review this change."));
-    expect(restarted.changeNotes(resent, actor)).toEqual(before);
+    expect(restarted.changeNotes(resent, actor)).toMatchObject({ reason: "not-found" });
+    expect(restarted.readNotes()).toEqual(before);
     restarted.reset();
     expect(restarted.readNotes()).toMatchObject({ notes: [] });
   });
@@ -819,6 +820,20 @@ describe("the notes and prompts beside the to-dos", () => {
     expect(JSON.stringify(await notes(saved))).not.toContain(key);
   });
 
+  it("answer a draft sent again, and say when it has other words than the list", async () => {
+    const h = host();
+    const first = await notes(await h.fromWindow(COMMANDS, note(NOTE_1, "Standup", "Atlas")));
+    expect(await notes(await h.fromWindow(COMMANDS, note(NOTE_1, "Standup", "Atlas")))).toEqual(
+      first,
+    );
+    const longer = await h.fromWindow(COMMANDS, note(NOTE_1, "Standup", "Atlas and Borealis"));
+    expect(await longer?.json()).toMatchObject({
+      kind: "todo-refused",
+      reason: "changed-elsewhere",
+    });
+    expect(await notes(await h.fromWindow("/api/todos/notes"))).toEqual(first);
+  });
+
   it("refuse one more than the list holds", () => {
     const h = host();
     const add = (n: number) =>
@@ -833,6 +848,10 @@ describe("the notes and prompts beside the to-dos", () => {
       kind: "todo-refused",
       reason: "list-full",
     });
+    // An import joins two lists: a longer one is still read, so it can be cut down.
+    const list = decodeSavedNoteListView(h.store.readNotes());
+    const joined = { ...list, notes: [...list.notes, ...list.notes.slice(0, 1)] };
+    expect(decodeSavedNoteListView(joined).notes).toHaveLength(SAVED_NOTE_LIST_MAX + 1);
   });
 
   it("change in memory only after the journal took the event", () => {

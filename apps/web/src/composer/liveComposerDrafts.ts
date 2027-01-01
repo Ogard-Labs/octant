@@ -15,6 +15,11 @@ export function useLiveComposerDraft(hasContent: boolean | (() => boolean)): voi
   }, [hasContent]);
 }
 
+/** For a store that outlives every component: it is asked for as long as the window lives. */
+export function reportLiveDrafts(read: () => boolean): void {
+  sources.add(read);
+}
+
 export function hasLiveComposerDrafts(): boolean {
   for (const read of sources) if (read()) return true;
   return false;

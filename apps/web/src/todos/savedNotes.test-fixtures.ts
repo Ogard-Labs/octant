@@ -1,4 +1,6 @@
 import type { SavedNoteClient } from "@octant/client-runtime/saved-note-client";
+import { decodeUtcTimestamp } from "@octant/contracts";
+import { decodeStableHostId } from "@octant/contracts/remote-access";
 import {
   decodeSavedNoteCommand,
   decodeSavedNoteListView,
@@ -6,6 +8,12 @@ import {
   type SavedNoteListView,
   type SavedNoteResult,
 } from "@octant/contracts/saved-notes";
+import {
+  applySavedNoteEvent,
+  decideSavedNoteCommand,
+  savedNotesInOrder,
+  type SavedNoteRecord,
+} from "@octant/domain/saved-note-policy";
 import { vi } from "vitest";
 
 export const NOTE_HOST = "11111111-1111-4111-8111-111111111111";
@@ -41,68 +49,42 @@ export function fixtureNote(n: number, note: Partial<FixtureNote> = {}): Fixture
   };
 }
 
-/** A list host that keeps notes as the contract says, and hides one secret word. */
+/** A list host under the rules of a real one, which also hides one secret word. */
 export function fakeNoteHost(first: ReadonlyArray<FixtureNote> = []) {
-  let notes = [...first];
-  const view = (): SavedNoteListView =>
-    decodeSavedNoteListView({ kind: "saved-note-list", hostId: NOTE_HOST, notes });
-  const kept = (text: string) => text.replaceAll("hunter2", "[hidden]");
+  const view = (): SavedNoteListView => {
+    const all = savedNotesInOrder([...notes.values()].map((record) => record.note));
+    return { kind: "saved-note-list", hostId: decodeStableHostId(NOTE_HOST), notes: all };
+  };
+  const { notes: given } = decodeSavedNoteListView({
+    kind: "saved-note-list",
+    hostId: NOTE_HOST,
+    notes: first,
+  });
+  const notes = new Map(
+    given.map((note): [string, SavedNoteRecord] => [
+      String(note.id),
+      { note, textVersion: note.version },
+    ]),
+  );
+  const deleted = new Set<string>();
   const apply = (input: unknown): SavedNoteResult => {
-    const command = decodeSavedNoteCommand(input);
-    const id = String(command.noteId);
-    const now = new Date().toISOString();
-    const at = notes.findIndex((note) => note.id === id);
-    const note = notes[at];
-    if (command.kind === "add-saved-note") {
-      if (note === undefined)
-        notes = [
-          fixtureNote(0, {
-            id,
-            kind: command.noteKind,
-            title: kept(command.title),
-            text: kept(command.text),
-            projects: (command.projects ?? []).map((link) => ({
-              hostId: String(link.hostId),
-              projectId: String(link.projectId),
-              name: link.name,
-            })),
-            tags: command.tags ?? [],
-            createdAt: now,
-            updatedAt: now,
-          }),
-          ...notes,
-        ];
-      return view();
+    const hidden: unknown = JSON.parse(JSON.stringify(input).replaceAll("hunter2", "[hidden]"));
+    const command = decodeSavedNoteCommand(hidden);
+    const decision = decideSavedNoteCommand({ notes, deleted }, command);
+    if (decision.kind === "refused")
+      return { kind: "todo-refused", reason: decision.reason, message: decision.message };
+    if (decision.kind === "append") {
+      const id = String(decision.noteId);
+      const next = applySavedNoteEvent(notes.get(id), decision.event, {
+        version: decision.expectedVersion + 1,
+        occurredAt: decodeUtcTimestamp(new Date().toISOString()),
+      });
+      if (next !== undefined) notes.set(id, next);
+      else {
+        notes.delete(id);
+        deleted.add(id);
+      }
     }
-    if (note === undefined)
-      return { kind: "todo-refused", reason: "not-found", message: "That note was removed." };
-    if (command.kind === "delete-saved-note") {
-      notes = notes.filter((each) => each.id !== id);
-      return view();
-    }
-    if (command.kind === "edit-saved-note" && command.expectedVersion !== note.version)
-      return {
-        kind: "todo-refused",
-        reason: "changed-elsewhere",
-        message: "That note was changed on another device.",
-      };
-    const next: FixtureNote = {
-      ...note,
-      version: note.version + 1,
-      updatedAt: now,
-      ...(command.kind === "edit-saved-note"
-        ? { title: kept(command.title), text: kept(command.text) }
-        : command.kind === "set-saved-note-tags"
-          ? { tags: command.tags }
-          : {
-              projects: command.projects.map((link) => ({
-                hostId: String(link.hostId),
-                projectId: String(link.projectId),
-                name: link.name,
-              })),
-            }),
-    };
-    notes = [next, ...notes.filter((each) => each.id !== id)];
     return view();
   };
   const change = vi.fn(async (command: SavedNoteCommand) => apply(command));

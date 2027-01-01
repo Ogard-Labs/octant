@@ -11,9 +11,16 @@ export type HostListRead<View> =
   /** Only transient failures keep a previously authorized view on screen. */
   | { readonly status: "failed"; readonly message: string; readonly view?: View };
 
-export type HostListChangeOutcome =
-  | { readonly status: "saved" }
-  | { readonly status: "refused"; readonly refusal: TodoRefused }
+export type HostListChangeOutcome<View> =
+  /** With the list as the host left it, which may hold other words than were sent. */
+  | { readonly status: "saved"; readonly view?: View }
+  | {
+      readonly status: "refused";
+      readonly refusal: TodoRefused;
+      /** After a change to what is no longer as it was: the list as it is now, or nothing if it cannot be read. */
+      readonly now?: Promise<View | undefined>;
+    }
+  /** No answer: the host may have taken the change or not. */
   | { readonly status: "failed"; readonly message: string };
 
 export interface HostListClient<View, Command> {
@@ -84,11 +91,9 @@ export function useHostList<View extends { readonly kind: string }, Command>(
   where?: HostListPlace,
 ): {
   readonly read: HostListRead<View>;
-  readonly change: (command: Command) => Promise<HostListChangeOutcome>;
+  readonly change: (command: Command) => Promise<HostListChangeOutcome<View>>;
   /** The list now, read on demand where nothing keeps it hot; undefined if it is not to be had. */
   readonly current: () => Promise<View | undefined>;
-  /** The host's answer to the newest change, before the window has drawn it. */
-  readonly answered: () => View | undefined;
 } {
   const [read, setRead] = useState<HostListRead<View>>({ status: "loading" });
   const key = where?.unpaired ? `unpaired:${where.key}` : where?.key;
@@ -117,11 +122,9 @@ export function useHostList<View extends { readonly kind: string }, Command>(
   // A read that started before a change answered must not put the older list
   // back: each change's answer is the list as the host left it.
   const changes = useRef(0);
-  const newest = useRef<View>(undefined);
 
   const forgetList = useCallback((message: string) => {
     generation.current += 1;
-    newest.current = undefined;
     setRead({ status: "failed", message });
   }, []);
 
@@ -138,23 +141,24 @@ export function useHostList<View extends { readonly kind: string }, Command>(
   );
 
   const refresh = useCallback(
-    async (signal: AbortSignal) => {
-      if (client === undefined || unreachable !== undefined) return;
+    async (signal: AbortSignal): Promise<View | undefined> => {
+      if (client === undefined || unreachable !== undefined) return undefined;
       const before = changes.current;
       const readFrom = generation.current;
       try {
         const view = await client.read(signal);
-        if (!signal.aborted && generation.current === readFrom && changes.current === before) {
-          setRead((current) =>
-            current.status === "ready" && samePollingData(current.view, view)
-              ? current
-              : { status: "ready", view },
-          );
-        }
+        if (signal.aborted || generation.current !== readFrom || changes.current !== before)
+          return undefined;
+        setRead((current) =>
+          current.status === "ready" && samePollingData(current.view, view)
+            ? current
+            : { status: "ready", view },
+        );
+        return view;
       } catch (error) {
-        if (signal.aborted || generation.current !== readFrom) return;
+        if (signal.aborted || generation.current !== readFrom) return undefined;
         const message = messageOf(error, words.unread);
-        if (forgetIfLost(error, message)) return;
+        if (forgetIfLost(error, message)) return undefined;
         setRead((current) =>
           current.status === "loading"
             ? { status: "failed", message }
@@ -162,6 +166,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
               ? { status: "failed", message, view: current.view }
               : { ...current, message },
         );
+        return undefined;
       }
     },
     [client, unreachable, forgetIfLost, words],
@@ -200,7 +205,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
   // Bind the callback to that generation before the caller starts its work.
   const sentTo = generation.current;
   const change = useCallback(
-    async (command: Command): Promise<HostListChangeOutcome> => {
+    async (command: Command): Promise<HostListChangeOutcome<View>> => {
       if (client === undefined || unreachable !== undefined) {
         return { status: "failed", message: unreachable ?? words.unavailable };
       }
@@ -215,16 +220,16 @@ export function useHostList<View extends { readonly kind: string }, Command>(
         if (isRefusal(result)) {
           if (result.reason === "unauthorized" || result.reason === "kept-elsewhere") {
             forgetList(result.message);
-          } else if (result.reason === "changed-elsewhere") {
-            // The answer to a stale edit is the list as it is now.
-            void refresh(new AbortController().signal);
+          } else if (result.reason === "changed-elsewhere" || result.reason === "not-found") {
+            // The answer to a stale change is the list as it is now.
+            const now = refresh(new AbortController().signal);
+            return { status: "refused", refusal: result, now };
           }
           return { status: "refused", refusal: result };
         }
         changes.current += 1;
-        newest.current = result;
         setRead({ status: "ready", view: result });
-        return { status: "saved" };
+        return { status: "saved", view: result };
       } catch (error) {
         const message = messageOf(error, words.unsaved);
         if (generation.current === sentTo) forgetIfLost(error, message);
@@ -246,6 +251,5 @@ export function useHostList<View extends { readonly kind: string }, Command>(
       return undefined;
     }
   }, [active, client, forgetIfLost, read, sentTo, unreachable, words]);
-  const answered = useCallback(() => newest.current, []);
-  return useMemo(() => ({ read, change, current, answered }), [read, change, current, answered]);
+  return useMemo(() => ({ read, change, current }), [read, change, current]);
 }

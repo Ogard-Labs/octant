@@ -114,6 +114,8 @@ changed first. It holds at most 1,000 notes and prompts, with at most 2,500,000
 characters of text together, so that the whole list fits one answer to a paired
 computer (16 MiB). Adding past either bound, or an edit that would pass the
 second, is refused as `list-full`; an edit that shortens a text is always taken.
+An import that joins two lists may pass the first. Such a list, like one of
+to-dos, is still read, so the person can cut it down.
 
 Their words are treated as a to-do's are: secret redaction applies to the title,
 text, tags and Project names before they are appended, person memory does not
@@ -194,7 +196,10 @@ Each list has one **list host**.
   changed after that version it is refused as `changed-elsewhere` (a tick or a
   tag does not make an edit stale), and the client shows the current
   text while keeping the person's own text to apply again. The title and text of a
-  note or prompt follow the same rule. State, Projects,
+  note or prompt follow the same rule. One sent again because its answer was lost
+  is taken as done when its words are there already; with other words it is
+  refused as `changed-elsewhere`, and as `not-found` when it has been deleted,
+  so the host never answers "done" for words it does not hold. State, Projects,
   tags and order apply in the order they arrive.
 - **Unreachable list host.** The page shows the last list it read, marked
   stale and read-only, as for any unreachable host. Quick add still accepts
@@ -326,14 +331,21 @@ A to-do may be started again; each start adds a link.
   much to take out before it can be saved.
 - **Saving.** A note or prompt saves by itself: when the person opens another,
   leaves the view or the page or turns to another window, and ten seconds after
-  the last key. One with no title goes by its first line, and its text stays whole.
-  An empty one is never saved and is gone when it is left; a prompt waits for its
-  text and says so. After a save the page shows the words the list host kept. Until
-  then they are kept on this device, for that list host. "Not saved yet" with
-  **Try again** shows only when a save failed or could not be sent, and nothing is
-  sent again on its own. When another device changed the same text, nothing is
+  the last key. One with no title goes by its first line, or by Note or Prompt
+  where no line has words, and its text stays whole. An empty one is never saved
+  and is gone when it is left; a prompt waits for its text and says so. After a
+  save the page shows the words the list host kept. Until then they are kept on
+  this device, for that list host, and every window here shows them. Where the
+  device cannot store them, closing the window asks first, as for an unsent
+  message. "Not saved yet" with **Try again** shows only when a save failed or
+  could not be sent, and nothing is sent again on its own. What was sent is
+  remembered until it is answered, so a save whose answer was lost is known as
+  this device's own, and what was written since goes on top of it. When the same
+  text was changed elsewhere, in another window or on another device, nothing is
   written over: **Show it** takes the other text, **Keep mine** saves this one. Where
-  it was deleted, Keep mine saves it as a new one.
+  it was deleted, Keep mine saves it as a new one. Each choice puts the focus back
+  in the text. Deleting one puts it on the row beside it, or on New when none is
+  left.
 - **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
   new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
   and text, in the message box. The draft has no source and the thread no link

@@ -1,11 +1,7 @@
 import type { SavedNoteClient } from "@octant/client-runtime/saved-note-client";
 import type { SavedNoteCommand, SavedNoteListView } from "@octant/contracts/saved-notes";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import {
-  SavedNotesContext,
-  type SavedNoteChangeOutcome,
-  type SavedNotesSource,
-} from "./savedNotes";
+import { SavedNotesContext, type SavedNotesSource } from "./savedNotes";
 import { useHostList, type HostListPlace, type HostListWords } from "./useHostList";
 
 const WORDS: HostListWords = {
@@ -38,19 +34,11 @@ export function SavedNotesProvider(props: {
       held = false;
     };
   }, []);
-  const list = useHostList<SavedNoteListView, SavedNoteCommand>(
+  const { read, change } = useHostList<SavedNoteListView, SavedNoteCommand>(
     props.client,
     WORDS,
     props.revision,
     { ...props.place, active: holders > 0 },
-  );
-  const { read, change: send, answered } = list;
-  const change = useCallback(
-    async (command: SavedNoteCommand): Promise<SavedNoteChangeOutcome> => {
-      const outcome = await send(command);
-      return outcome.status === "saved" ? { status: "saved", view: answered() } : outcome;
-    },
-    [answered, send],
   );
   const source = useMemo((): SavedNotesSource => ({ read, change, hold }), [read, change, hold]);
   return <SavedNotesContext value={source}>{props.children}</SavedNotesContext>;

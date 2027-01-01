@@ -175,8 +175,8 @@ export interface ComposerInputProps extends ForwardedAttributes {
    */
   readonly suggestion?: ComposerSuggestionOffer | undefined;
   /**
-   * The caller keeps every word as it is typed (a note), so what stands here is
-   * no unsent message, and closing the window does not ask about it.
+   * The caller keeps every word as it is typed (a note) and reports what it could
+   * not keep, so closing the window does not ask about this as an unsent message.
    */
   readonly savesItself?: boolean | undefined;
 }

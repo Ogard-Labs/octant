@@ -93,12 +93,15 @@ export const Todo = Schema.Struct({
 });
 export type Todo = typeof Todo.Type;
 
-/** The whole list, in rank order. */
+/**
+ * The whole list, in rank order. Its length has no bound here: one an import
+ * made too long must still be read, to be cut down.
+ */
 export const TodoListView = Schema.Struct({
   kind: Schema.Literal("todo-list"),
   /** The list host's own id, which names that host's Projects in a link. */
   hostId: StableHostId,
-  todos: Schema.Array(Todo).check(Schema.isMaxLength(TODO_LIST_MAX)),
+  todos: Schema.Array(Todo),
 });
 export type TodoListView = typeof TodoListView.Type;
 

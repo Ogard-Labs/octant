@@ -12,7 +12,7 @@ import {
 
 export type TodoListRead = HostListRead<TodoListView>;
 
-export type TodoChangeOutcome = HostListChangeOutcome;
+export type TodoChangeOutcome = HostListChangeOutcome<TodoListView>;
 
 export interface TodoList {
   readonly read: TodoListRead;

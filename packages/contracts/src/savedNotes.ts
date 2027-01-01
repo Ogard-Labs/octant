@@ -63,12 +63,15 @@ export const SavedNote = Schema.Struct({
 });
 export type SavedNote = typeof SavedNote.Type;
 
-/** Every note and prompt, the most recently changed first. */
+/**
+ * Every note and prompt, the most recently changed first. Its length has no
+ * bound here: one an import made too long must still be read, to be cut down.
+ */
 export const SavedNoteListView = Schema.Struct({
   kind: Schema.Literal("saved-note-list"),
   /** The list host's own id, which names that host's Projects in a link. */
   hostId: StableHostId,
-  notes: Schema.Array(SavedNote).check(Schema.isMaxLength(SAVED_NOTE_LIST_MAX)),
+  notes: Schema.Array(SavedNote),
 });
 export type SavedNoteListView = typeof SavedNoteListView.Type;
 

@@ -6,7 +6,6 @@ import {
   type SavedNoteCommand,
   type SavedNoteKind,
 } from "@octant/contracts/saved-notes";
-import type { TodoProjectLink } from "@octant/contracts/todos";
 import {
   memo,
   useCallback,
@@ -45,6 +44,7 @@ import {
   type TodoProjectSource,
 } from "./todoListModel";
 import type { TodoStartTarget } from "./todoThreadModel";
+import { useNotePlacing } from "./useNotePlacing";
 import "../styles/todos.css";
 
 /** A note or prompt on its way into a new thread's message box. */
@@ -108,6 +108,7 @@ const WORDS: Record<SavedNoteKind, KindWords> = {
 const BOTH_FROM = 720;
 
 const NO_NOTES: ReadonlyArray<SavedNote> = [];
+const NONE_DELETED: ReadonlySet<string> = new Set();
 const UNAVAILABLE: SavedNotes = {
   read: { status: "failed", message: "Notes and prompts are not available." },
   change: async () => ({ status: "failed", message: "Notes and prompts are not available." }),
@@ -130,7 +131,12 @@ export function NotesView(
   const words = WORDS[kind];
   const { read, change } = useSavedNotes(true) ?? UNAVAILABLE;
   const view = read.status === "loading" ? undefined : read.view;
-  const notes = view?.notes ?? NO_NOTES;
+  /** Deleted here. The host may hold them a moment longer, the page does not show them. */
+  const [deleted, setDeleted] = useState(NONE_DELETED);
+  const notes = useMemo(() => {
+    const all = view?.notes ?? NO_NOTES;
+    return deleted.size === 0 ? all : all.filter((note) => !deleted.has(String(note.id)));
+  }, [view, deleted]);
   const readOnly = todoListIsReadOnly(source, read.status);
   const canSend = view !== undefined && !readOnly;
   const drafts = noteDraftsFor(props.listKey);
@@ -178,25 +184,33 @@ export function NotesView(
   const title = useRef<HTMLInputElement>(null);
   const text = useRef<ComposerInputElement>(null);
   const page = useRef<HTMLElement>(null);
+  const make = useRef<HTMLButtonElement>(null);
   /** Where the focus goes once what was asked for is drawn. */
   const [focus, setFocus] = useState<{
-    readonly on: "title" | "text" | "page" | "row";
+    readonly on: "title" | "text" | "page" | "make" | "row";
     readonly id: string;
   }>();
   useLayoutEffect(() => {
     if (focus === undefined) return;
     const { on, id } = focus;
     if (on === "row") document.getElementById(rowId(id))?.focus();
-    else (on === "title" ? title : on === "text" ? text : page).current?.focus();
+    else ({ title, text, page, make })[on].current?.focus();
   }, [focus]);
+  /** What the person pressed goes away with the press, so the hands go to the text. */
+  const writeOn = (id: string) => setFocus({ on: "text", id });
 
   const [problem, setProblem] = useState<{ readonly id: string; readonly message: string }>();
   const [deleting, setDeleting] = useState<NoteRow>();
 
   const send = async (id: string, command: SavedNoteCommand): Promise<boolean> => {
     const outcome = await change(command);
+    // One deleted elsewhere already is as gone as it was asked to be.
+    const gone =
+      command.kind === "delete-saved-note" &&
+      outcome.status === "refused" &&
+      outcome.refusal.reason === "not-found";
     const message =
-      outcome.status === "saved"
+      gone || outcome.status === "saved"
         ? undefined
         : outcome.status === "refused"
           ? outcome.refusal.message
@@ -238,7 +252,7 @@ export function NotesView(
   const moveOff = (id: string) => {
     const at = shown.findIndex((row) => row.id === id);
     const next = shown[at + 1] ?? shown[at - 1];
-    if (next === undefined) return;
+    if (next === undefined) return setFocus({ on: "make", id });
     setChosen({ id: next.id, byPerson: false });
     setFocus({ on: "row", id: next.id });
   };
@@ -261,14 +275,17 @@ export function NotesView(
     drafts.drop(row.id);
     // One whose first save is still out is on the host by the time this arrives.
     if (note === undefined && now?.saving !== true) return;
+    setDeleted((ids) => new Set(ids).add(row.id));
     const gone = await send(
       row.id,
       decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: row.id }),
     );
     if (gone) return;
     // Still there: what was being written in it is, too.
-    if (now !== undefined && !now.kept) drafts.write(row.id, now.draft, note);
+    setDeleted((ids) => new Set([...ids].filter((id) => id !== row.id)));
+    if (now !== undefined && !now.kept) drafts.putBack(now);
     setChosen({ id: row.id, byPerson: true });
+    setFocus({ on: "row", id: row.id });
   };
 
   const onRowKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -304,7 +321,13 @@ export function NotesView(
 
   const newButton =
     view === undefined || nothing ? null : (
-      <OctantButton className="notes-page__new" onClick={begin} type="button" variant="secondary">
+      <OctantButton
+        className="notes-page__new"
+        onClick={begin}
+        ref={make}
+        type="button"
+        variant="secondary"
+      >
         {words.make}
       </OctantButton>
     );
@@ -366,7 +389,7 @@ export function NotesView(
             ) : (
               <OctantEmpty
                 action={
-                  <OctantButton onClick={begin} type="button" variant="secondary">
+                  <OctantButton onClick={begin} ref={make} type="button" variant="secondary">
                     {words.make}
                   </OctantButton>
                 }
@@ -423,6 +446,7 @@ export function NotesView(
               known={known}
               note={notes.find((note) => String(note.id) === open.id)}
               onChosen={choose}
+              onLeft={moveOff}
               onStart={props.onStart}
               otherProjects={props.otherProjects}
               pageRef={page}
@@ -434,6 +458,7 @@ export function NotesView(
               drafts={drafts}
               textRef={text}
               titleRef={title}
+              writeOn={writeOn}
             />
           )}
         </div>
@@ -526,6 +551,9 @@ function OpenNote(props: {
   readonly startWord: string;
   readonly onStart: NotesPageProps["onStart"];
   readonly onChosen: (id: string) => void;
+  /** The open one goes; the one beside it takes its place. */
+  readonly onLeft: (id: string) => void;
+  readonly writeOn: (id: string) => void;
   readonly send: (id: string, command: SavedNoteCommand) => Promise<boolean>;
   readonly askDelete: () => void;
   readonly pageRef: Parameters<typeof NoteEditor>[0]["pageRef"];
@@ -535,21 +563,24 @@ function OpenNote(props: {
   const { canSend, drafts, held, hostId, kind, note, onStart, row, send } = props;
   const words = held?.draft ?? note ?? { title: "", text: "" };
   // One the list has is placed on its host at once; a new one takes its places along.
-  const place = (places: {
-    readonly projects?: ReadonlyArray<TodoProjectLink>;
-    readonly tags?: ReadonlyArray<string>;
-  }) => {
-    if (note === undefined) return drafts.place(row.id, places);
+  const { projects, tags, place } = useNotePlacing(row, async (places) => {
     const noteId = row.id;
-    const { projects, tags } = places;
-    if (projects !== undefined)
-      void send(
+    if (note === undefined && drafts.place(noteId, places)) return;
+    if (places.projects !== undefined)
+      await send(
         noteId,
-        decodeSavedNoteCommand({ kind: "set-saved-note-projects", noteId, projects }),
+        decodeSavedNoteCommand({
+          kind: "set-saved-note-projects",
+          noteId,
+          projects: places.projects,
+        }),
       );
-    if (tags !== undefined)
-      void send(noteId, decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags }));
-  };
+    if (places.tags !== undefined)
+      await send(
+        noteId,
+        decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags: places.tags }),
+      );
+  });
   const placeable = note === undefined || canSend;
   const uses = wordsToUse(kind, words);
   return (
@@ -559,9 +590,20 @@ function OpenNote(props: {
       // With no way to save, a text nobody is writing in stays as it was read.
       locked={!canSend && held === undefined}
       onDelete={props.askDelete}
-      onKeepMine={() => props.onChosen(drafts.keepMine(row.id))}
-      onShowTheirs={() => drafts.drop(row.id)}
-      onTryAgain={() => void drafts.save(row.id)}
+      onKeepMine={() => {
+        const id = drafts.keepMine(row.id);
+        props.onChosen(id);
+        props.writeOn(id);
+      }}
+      onShowTheirs={() => {
+        if (held?.elsewhere === "deleted") props.onLeft(row.id);
+        else props.writeOn(row.id);
+        drafts.drop(row.id);
+      }}
+      onTryAgain={() => {
+        void drafts.save(row.id);
+        props.writeOn(row.id);
+      }}
       onWrite={(next) => {
         props.onChosen(row.id);
         drafts.write(row.id, next, note);
@@ -573,14 +615,14 @@ function OpenNote(props: {
             <NoteProjects
               choices={props.choices}
               hostId={hostId}
-              links={row.projects}
-              onChange={placeable ? (projects) => place({ projects }) : undefined}
+              links={projects}
+              onChange={placeable ? (links) => place({ projects: links }) : undefined}
               projects={props.projects}
             />
             <NoteTags
               known={props.known}
-              onChange={placeable ? (tags) => place({ tags }) : undefined}
-              tags={row.tags}
+              onChange={placeable ? (next) => place({ tags: next }) : undefined}
+              tags={tags}
             />
           </>
         )
@@ -592,7 +634,7 @@ function OpenNote(props: {
           <StartControl
             disabled={uses.trim() === ""}
             hostId={hostId}
-            links={row.projects}
+            links={projects}
             name={row.title}
             onStart={(target) => onStart({ id: row.id, title: row.title, text: uses }, target)}
             otherProjects={props.otherProjects}

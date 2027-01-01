@@ -76,6 +76,25 @@ describe("the window's one reader of notes and prompts", () => {
     });
   });
 
+  it("answers a stale edit with the list as it is now", async () => {
+    const host = fakeNoteHost([fixtureNote(1)]);
+    render(<Window active host={host} />);
+    await screen.findByText("1 read");
+    const edit = (text: string) =>
+      decodeSavedNoteCommand({
+        kind: "edit-saved-note",
+        noteId: noteId(1),
+        expectedVersion: 1,
+        title: "Note 1",
+        text,
+      });
+    host.apply(edit("theirs"));
+    const outcome = await act(async () => notes?.change(edit("mine")));
+    expect(outcome).toMatchObject({ status: "refused" });
+    const now = outcome?.status === "refused" ? await outcome.now : undefined;
+    expect(now?.notes[0]?.text).toBe("theirs");
+  });
+
   it("says that an older Octant there is why, and keeps no list", async () => {
     const host = fakeNoteHost([fixtureNote(1)]);
     vi.mocked(host.client.read).mockRejectedValue(new TodoClientFailure("Not found.", 404));

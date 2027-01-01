@@ -72,14 +72,31 @@ describe("note and prompt decisions", () => {
     ]);
   });
 
-  it("adds a resent draft once and never brings a deleted one back", () => {
+  it("adds a resent draft once, says when it has other words, and never brings a deleted one back", () => {
     const l = list();
     l.add(1, "prompt", "Review", "Review this change.");
-    expect(l.add(1, "prompt", "Review again", "Other").kind).toBe("unchanged");
-    expect(l.get(1)?.title).toBe("Review");
-    l.run({ kind: "delete-saved-note", noteId: id(1) });
     expect(l.add(1, "prompt", "Review", "Review this change.").kind).toBe("unchanged");
+    // Its answer was lost and the person wrote on: silence would drop what is new.
+    expect(l.add(1, "prompt", "Review", "Review this change. Then test it.")).toMatchObject({
+      kind: "refused",
+      reason: "changed-elsewhere",
+    });
+    expect(l.get(1)?.text).toBe("Review this change.");
+    l.run({ kind: "delete-saved-note", noteId: id(1) });
+    expect(l.add(1, "prompt", "Review", "Review this change.")).toMatchObject({
+      kind: "refused",
+      reason: "not-found",
+      message: "That note or prompt was deleted.",
+    });
     expect(l.titles()).toEqual([]);
+  });
+
+  it("takes a resent edit whose words are there already", () => {
+    const l = list();
+    l.add(1, "note", "Draft", "One");
+    l.edit(1, 1, "Draft", "Two");
+    expect(l.edit(1, 1, "Draft", "Two").kind).toBe("unchanged");
+    expect(l.edit(1, 1, "Draft", "Two and more")).toMatchObject({ reason: "changed-elsewhere" });
   });
 
   it("refuses an edit made on text that changed after it, but not after a tag or Project was set", () => {

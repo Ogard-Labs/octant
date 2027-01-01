@@ -72,6 +72,16 @@ const writeOn = async (user: ReturnType<typeof userEvent.setup>, words: string) 
   await user.keyboard(words);
 };
 
+/** The host takes its time with every change until it is let go. */
+function slow(host: ReturnType<typeof fakeNoteHost>) {
+  const go = Promise.withResolvers<void>();
+  host.change.mockImplementation(async (command) => {
+    await go.promise;
+    return host.apply(command);
+  });
+  return () => act(async () => go.resolve());
+}
+
 /** jsdom measures nothing, so the pane is given its width. */
 function paneIs(width: number) {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
@@ -104,6 +114,7 @@ describe("the list beside the open one", () => {
   it("asks before it deletes, and opens the one beside it", async () => {
     const user = userEvent.setup();
     const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+    const answer = slow(host);
     render(<Page host={host} />);
     const first = await row(/^Note 1/);
     act(() => first.focus());
@@ -112,8 +123,42 @@ describe("the list beside the open one", () => {
     expect(dialog).toHaveTextContent("“Note 1” is removed from every device.");
     expect(host.change).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Delete note" }));
-    await waitFor(() => expect(rows()).toHaveLength(1));
+    // At once, and the keyboard goes on in the list.
+    const second = await row(/^Note 2/);
+    expect(rows()).toEqual([second]);
     expect(title()).toHaveValue("Note 2");
+    expect(second).toHaveFocus();
+    await answer();
+    expect(host.view().notes).toHaveLength(1);
+    expect(second).toHaveFocus();
+  });
+
+  it("offers a new one in the place of the last one deleted", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1)]);
+    render(<Page host={host} />);
+    const only = await row(/^Note 1/);
+    act(() => only.focus());
+    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete note" }));
+    expect(await screen.findByText("No notes yet")).toBeVisible();
+    expect(screen.getByRole("button", { name: "New note" })).toHaveFocus();
+  });
+
+  it("shows one again, with what was being written in it, when it could not be deleted", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+    render(<Page host={host} />);
+    const first = await row(/^Note 1/);
+    await writeOn(user, " mine");
+    host.change.mockRejectedValue(new Error("The connection was lost."));
+    act(() => first.focus());
+    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete note" }));
+    expect(await screen.findByText("The connection was lost.")).toBeVisible();
+    expect(rows()).toHaveLength(2);
+    expect(text()).toHaveValue("The words of 1 mine");
+    expect(await row(/^Note 1/)).toHaveFocus();
   });
 
   it("is searched in titles, texts and tags, and says when nothing matches", async () => {
@@ -259,6 +304,29 @@ describe("writing", () => {
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(host.view().notes[0]?.text).toBe("The words of 1!"));
     await waitFor(() => expect(screen.queryByText("Not saved yet")).toBeNull());
+    expect(text()).toHaveFocus();
+  });
+
+  it("keeps what was written after a save whose answer never came", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost();
+    host.change.mockImplementationOnce(async (command) => {
+      host.apply(command);
+      throw new Error("The answer never came.");
+    });
+    render(<Page host={host} />);
+    await user.click(await screen.findByRole("button", { name: "New note" }));
+    await writeOn(user, "First line");
+    fireEvent.blur(window);
+    await screen.findByText("Not saved yet", { selector: ".note-page__state" });
+    await writeOn(user, " and everything after it");
+    fireEvent.blur(window);
+    await waitFor(() =>
+      expect(host.view().notes[0]?.text).toBe("First line and everything after it"),
+    );
+    expect(host.view().notes).toHaveLength(1);
+    expect(text()).toHaveValue("First line and everything after it");
+    expect(screen.queryByText(/elsewhere/)).toBeNull();
   });
 
   it("asks which text stays when another device changed it", async () => {
@@ -275,11 +343,33 @@ describe("writing", () => {
       text: "theirs",
     });
     page.rerender(<Page host={host} revision={1} />);
-    expect(await screen.findByText("Changed on another device.")).toBeVisible();
+    expect(await screen.findByText("Changed elsewhere.")).toBeVisible();
     expect(text()).toHaveValue("The words of 1 mine");
     await user.click(screen.getByRole("button", { name: "Show it" }));
     expect(text()).toHaveValue("theirs");
+    expect(text()).toHaveFocus();
     expect(host.change).not.toHaveBeenCalled();
+  });
+
+  it("asks what becomes of the words in one that was deleted elsewhere", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+    const page = render(<Page host={host} />);
+    await row(/^Note 1/);
+    await writeOn(user, " mine");
+    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+    page.rerender(<Page host={host} revision={1} />);
+    expect(await screen.findByText("Deleted elsewhere.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Keep mine" }));
+    expect(text()).toHaveFocus();
+    await waitFor(() => expect(host.view().notes[0]?.text).toBe("The words of 1 mine"));
+    await writeOn(user, "!");
+    const kept = String(host.view().notes[0]?.id);
+    host.apply({ kind: "delete-saved-note", noteId: kept });
+    page.rerender(<Page host={host} revision={2} />);
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(await row(/^Note 2/)).toHaveFocus();
+    expect(rows()).toHaveLength(1);
   });
 
   it("asks a prompt for its text", async () => {
@@ -320,6 +410,26 @@ describe("where one belongs", () => {
       }),
     );
   });
+});
+
+it("keeps each of two tags picked before the host has answered", async () => {
+  const user = userEvent.setup();
+  const host = fakeNoteHost([fixtureNote(1), fixtureNote(2, { tags: ["alpha", "beta"] })]);
+  const answer = slow(host);
+  render(<Page host={host} />);
+  await row(/^Note 1/);
+  await user.click(screen.getByRole("button", { name: "Add tag" }));
+  for (const name of ["alpha", "beta"]) {
+    await user.click(await screen.findByRole("option", { name }));
+    expect(screen.getByRole("option", { name })).toHaveAttribute("aria-selected", "true");
+  }
+  await answer();
+  await waitFor(() =>
+    expect(host.view().notes.find((note) => String(note.id) === noteId(1))?.tags).toEqual([
+      "alpha",
+      "beta",
+    ]),
+  );
 });
 
 describe("using one", () => {

@@ -131,7 +131,7 @@ export function NoteEditor(props: {
           className="note-page__notice"
           tone="warning"
         >
-          {deleted ? "Deleted on another device." : "Changed on another device."}
+          {deleted ? "Deleted elsewhere." : "Changed elsewhere."}
         </OctantAlert>
       )}
       {problem === undefined ? null : (

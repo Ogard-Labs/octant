@@ -36,7 +36,7 @@ export interface SavedNoteRecord {
 
 export interface SavedNoteListState {
   readonly notes: ReadonlyMap<string, SavedNoteRecord>;
-  /** Ids of deleted notes and prompts; adding one again changes nothing. */
+  /** Ids of deleted notes and prompts; adding one again is refused. */
   readonly deleted: ReadonlySet<string>;
 }
 
@@ -64,6 +64,14 @@ function append(record: SavedNoteRecord, event: SavedNoteEvent): SavedNoteDecisi
     expectedVersion: record.note.version,
     event,
   };
+}
+
+/** An edit, or a draft sent again, that was written on other words than the host has now. */
+function changedElsewhere(note: SavedNote): SavedNoteDecision {
+  return refused(
+    "changed-elsewhere",
+    `This ${note.kind} was changed on another device. Check the new text, then edit again.`,
+  );
 }
 
 /** The list as a person sees it: the most recently changed first, then by id. */
@@ -101,8 +109,13 @@ export function decideSavedNoteCommand(
 ): SavedNoteDecision {
   if (command.kind === "add-saved-note") {
     const id = String(command.noteId);
-    if (state.notes.has(id) || state.deleted.has(id)) return unchanged;
+    if (state.deleted.has(id)) return refused("not-found", "That note or prompt was deleted.");
+    const title = todoTitleForJournal(command.title);
     const text = todoTextForJournal(command.text, SAVED_NOTE_TEXT_MAX_CHARACTERS);
+    const kept = state.notes.get(id)?.note;
+    // A draft whose answer was lost is sent again, perhaps with more in it.
+    if (kept !== undefined)
+      return title === kept.title && text === kept.text ? unchanged : changedElsewhere(kept);
     if (state.notes.size >= SAVED_NOTE_LIST_MAX) {
       return refused(
         "list-full",
@@ -119,7 +132,7 @@ export function decideSavedNoteCommand(
           payload: {
             noteId: command.noteId,
             kind: command.noteKind,
-            title: todoTitleForJournal(command.title),
+            title,
             text,
             projects: uniqueTodoProjects(command.projects ?? []),
             tags: uniqueTodoTags(command.tags ?? []),
@@ -140,15 +153,11 @@ export function decideSavedNoteCommand(
       if (command.expectedVersion > note.version) {
         return refused("malformed", `That version of the ${note.kind} does not exist.`);
       }
-      if (record.textVersion > command.expectedVersion) {
-        return refused(
-          "changed-elsewhere",
-          `This ${note.kind} was changed on another device. Check the new text, then edit again.`,
-        );
-      }
       const title = todoTitleForJournal(command.title);
       const text = todoTextForJournal(command.text, SAVED_NOTE_TEXT_MAX_CHARACTERS);
+      // The words it asks for are there, also when they came from a save whose answer was lost.
       if (title === note.title && text === note.text) return unchanged;
+      if (record.textVersion > command.expectedVersion) return changedElsewhere(note);
       return (
         refuseText(state, note.kind, text, note.text) ??
         append(record, {

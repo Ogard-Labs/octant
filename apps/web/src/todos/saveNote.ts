@@ -11,9 +11,7 @@ export async function saveNote(
   change: SavedNotes["change"],
   note: { readonly kind: SavedNoteKind; readonly text: string; readonly named?: string },
 ): Promise<SaveNoteOutcome> {
-  const title =
-    firstLineTitle(note.named ?? note.text, note.kind) ||
-    (note.kind === "note" ? "Note" : "Prompt");
+  const title = firstLineTitle(note.named || note.text, note.kind);
   const outcome = await change({
     kind: "add-saved-note",
     noteId: decodeSavedNoteId(crypto.randomUUID()),

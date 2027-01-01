@@ -17,7 +17,9 @@ describe("a saved text's name", () => {
     ["---\n- [x] **Done**: see [the notes](https://example.com/a_b)", "Done: see the notes"],
     ["> 1. snake_case_name stays", "snake_case_name stays"],
     ["![A chart](chart.png)", "A chart"],
-    ["***", ""],
+    ["***", "Note"],
+    ["![](https://example.com/plan.png)", "Note"],
+    [" \n", ""],
   ])("is a reply's first line without its Markdown: %j", (text, title) => {
     expect(firstLineTitle(text, "note")).toBe(title);
   });

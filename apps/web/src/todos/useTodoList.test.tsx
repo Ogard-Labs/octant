@@ -267,7 +267,7 @@ describe("a list on another computer", () => {
       await act(async () => {
         pendingSave.resolve(savedView);
         const outcome = await savePromise;
-        expect(outcome).toEqual({ status: "saved" });
+        expect(outcome).toMatchObject({ status: "saved" });
       });
       expect(result.current.read).toEqual({ status: "ready", view: savedView });
 
