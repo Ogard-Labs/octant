@@ -280,6 +280,7 @@ import {
   PackageDownloadSettings,
 } from "../settings/PackageDownloadSettings";
 import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings";
+import { computersPartsAhead } from "../settings/computersParts";
 import { SettingsPageBarPlace } from "../settings/SettingsPageBar";
 import {
   SettingsOwnParts,
@@ -961,10 +962,18 @@ export function SettingsView(props: SettingsViewProps) {
   const hasQuery = props.search.trim() !== "";
   const navSections = filterSectionsForNavigator(availableSections, capabilities, props.search);
   const searchResults = searchSettings(availableSections, capabilities, props.search);
+  // A worktree preview's page for computers has no parts.
+  const computersParts =
+    props.hostBridge?.worktreeFrontendReady === undefined
+      ? computersPartsAhead({
+          managedInOctant: props.hostBridge?.managedInOctant === true,
+          publicLinks: props.canvasClient?.publicLinkSettings !== undefined,
+        })
+      : undefined;
   const namedWithParts = (section: SettingsSectionEntry): SettingsNavigationItem => ({
     id: section.id,
     label: section.label,
-    own: ownParts.get(section.id),
+    own: ownParts.get(section.id) ?? (section.id === "remote-access" ? computersParts : undefined),
   });
   const openPage = {
     activePart,

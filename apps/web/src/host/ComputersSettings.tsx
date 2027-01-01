@@ -17,6 +17,7 @@ import {
   useRevealedFocus,
 } from "../settings/primitives";
 import { ServerAccess, type ServerAccessParts } from "../settings/ServerProjectsSettings";
+import { COMPUTERS_PARTS } from "../settings/computersParts";
 import { SettingsPageTabs } from "../settings/SettingsPageTabs";
 import { SHIELD_SERVERS_INTRO } from "../settings/ShieldServersSettings";
 import type {
@@ -211,8 +212,7 @@ function Layout(
         }
         tabs={[
           {
-            id: "devices",
-            label: "Devices",
+            ...COMPUTERS_PARTS.devices,
             content: (
               <>
                 <SettingsSection description={WORDS} title={TITLE}>
@@ -256,8 +256,7 @@ function Layout(
             ),
           },
           {
-            id: "connections",
-            label: "Connections",
+            ...COMPUTERS_PARTS.connections,
             content: (
               <>
                 {remote.listener}
@@ -281,8 +280,7 @@ function Layout(
             ),
           },
           {
-            id: "sync",
-            label: "Sync & activity",
+            ...COMPUTERS_PARTS.sync,
             content: (
               <>
                 {props.sync}
@@ -373,8 +371,7 @@ function FromElsewhere(props: PageProps) {
         label={TABS_LABEL}
         tabs={[
           {
-            id: "devices",
-            label: "Devices",
+            ...COMPUTERS_PARTS.devices,
             content: (
               <>
                 {connectedComputers !== undefined ? (
@@ -406,8 +403,7 @@ function FromElsewhere(props: PageProps) {
             ? []
             : [
                 {
-                  id: "connections",
-                  label: "Connections",
+                  ...COMPUTERS_PARTS.connections,
                   content: (
                     <>
                       {managedInOctant === true ? null : (
@@ -433,8 +429,7 @@ function FromElsewhere(props: PageProps) {
                 },
               ]),
           {
-            id: "sync",
-            label: managedInOctant === true ? "Sync" : "Sync & activity",
+            ...(managedInOctant === true ? COMPUTERS_PARTS.managedSync : COMPUTERS_PARTS.sync),
             content: (
               <>
                 {props.sync}
