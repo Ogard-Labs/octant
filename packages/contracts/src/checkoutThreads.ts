@@ -1983,6 +1983,12 @@ export const CheckoutRuntimeRemoteStep = Schema.Union([
     /** The commit the push sent: the remote branch pointing at it means the push landed. */
     commitOid: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
     /**
+     * Git said this push made the branch on the remote: no one else's branch
+     * of that name was there. Absent when it was, or when the host never
+     * learned how the push ended.
+     */
+    createdBranch: Schema.optional(Schema.Literal(true)),
+    /**
      * For a force-push sent on the Project's "Agents may replace their own
      * branch" switch: the commit it set out to replace, and that switch as what
      * allowed it. One the person allowed on a card keeps that approval instead.

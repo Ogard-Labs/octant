@@ -96,6 +96,31 @@ export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
         decodeCheckoutThreadFailure({ category: "unavailable", message: sandboxRefusal }),
       );
 
+    return recorded(service, windowId, command, executeOptions);
+  }
+
+  /**
+   * A command one of Octant's own tools sends for an agent. Its work ends with
+   * the answer the agent gets. The tool asked the person before it sent this,
+   * so an answer that still waits for them leaves no card, and the work failed.
+   */
+  function executeForAgent(
+    service: Pick<CodeOperationService, "execute">,
+    windowId: WindowId,
+    command: CodeOperationCommand,
+    executeOptions?: CodeOperationExecuteOptions,
+  ): Promise<CodeOperationResult> {
+    return recorded(service, windowId, command, executeOptions, { waiting: "failed" });
+  }
+
+  /** Runs a command and ends the record its work opened, or that it looked at. */
+  async function recorded(
+    service: Pick<CodeOperationService, "execute">,
+    windowId: WindowId,
+    command: CodeOperationCommand,
+    executeOptions: CodeOperationExecuteOptions | undefined,
+    ends: { readonly waiting: "waiting" | "failed" } = { waiting: "waiting" },
+  ): Promise<CodeOperationResult> {
     const observed = checkoutRuntimeWorkObserved(command);
     if (observed === undefined) return service.execute(windowId, command, executeOptions);
 
@@ -116,7 +141,11 @@ export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
       const state = result === undefined ? "failed" : checkoutRuntimeWorkStateFrom(command, result);
       if (state === undefined) return;
       observeRuntimeWorkOutcome(
-        runtimeWork.settle({ ...observed, threadId: command.threadId, state }),
+        runtimeWork.settle({
+          ...observed,
+          threadId: command.threadId,
+          state: state === "waiting" ? ends.waiting : state,
+        }),
       );
     };
     try {
@@ -154,16 +183,11 @@ export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
               ? "settled"
               : "not-recorded";
           },
-          describe: (threadId, operationId, remoteStep) =>
+          describe: (threadId, work, remoteStep) =>
             observeRuntimeWorkOutcome(
-              runtimeWork.describeRemoteStep({
-                id: operationId,
-                threadId,
-                kind: "delivery",
-                remoteStep,
-              }),
+              runtimeWork.describeRemoteStep({ ...work, threadId, remoteStep }),
             ),
         };
 
-  return { onScopedOperation, execute, unconfirmedSteps };
+  return { onScopedOperation, execute, executeForAgent, unconfirmedSteps };
 }

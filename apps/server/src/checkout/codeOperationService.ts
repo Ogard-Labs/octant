@@ -133,6 +133,7 @@ import {
   type CodeReviewFinding,
   type ThreadWithCheckout,
   type CheckoutRuntimeRemoteStep,
+  type CheckoutRuntimeWorkKind,
   type CheckoutRuntimeWork,
   type ThreadId,
   type AgentRun,
@@ -201,7 +202,11 @@ import {
   type PushBranchRefusal,
   type RequiredChecksState,
 } from "@octant/domain/code-pull-request-action-policy";
-import { pullRequestCommentDigest } from "./checkoutRuntimeWorkRecorder";
+import {
+  checkoutRuntimeWorkPlan,
+  pullRequestCommentDigest,
+  type CheckoutRuntimeWorkUnitId,
+} from "./checkoutRuntimeWorkRecorder";
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import {
   splitRepositoryName,
@@ -1078,7 +1083,13 @@ export interface CodeOperationGitPort {
 }
 
 type GitMutationOutcome =
-  | { readonly status: "applied"; readonly oid?: string; readonly branch?: string }
+  | {
+      readonly status: "applied";
+      readonly oid?: string;
+      readonly branch?: string;
+      /** A push that made the branch on the remote, which had none of that name. */
+      readonly createdBranch?: true;
+    }
   | {
       readonly status: "rejected";
       readonly reason?:
@@ -1939,12 +1950,13 @@ export interface CodeOperationServiceOptions {
       state: "completed" | "failed" | "interrupted",
     ) => "settled" | "not-recorded";
     /**
-     * Record on a running step's work what it will be settled by, before the
-     * step reaches the remote: a comment's pull request and prior matches.
+     * Record on a running step's work what the host learned about it: before a
+     * comment is posted, its pull request and prior matches, which it will be
+     * settled by; once a push landed, that it made the branch on the remote.
      */
     readonly describe: (
       threadId: ThreadId,
-      operationId: CodeOperationCommand["operationId"],
+      work: { readonly id: CheckoutRuntimeWorkUnitId; readonly kind: CheckoutRuntimeWorkKind },
       remoteStep: CheckoutRuntimeRemoteStep,
     ) => void;
   };
@@ -6357,28 +6369,34 @@ export class CodeOperationService {
                 admissionCurrent?.() !== false &&
                 this.#options.projectForgeChoices?.(thread).ownBranchReplace === true
             : admissionCurrent;
-        return this.#gitMutation(
-          command.operationId,
-          command.gitOperationId,
-          "push",
-          await git.push({
-            checkoutId: checkout.id,
-            checkoutRoot: root.checkoutRoot,
-            remote: command.remote,
-            localRef: command.localRef,
-            remoteRef: command.remoteRef,
-            confirmation: command.confirmation,
-            expectedHeadOid: command.expectedHeadOid,
-            expectedStateToken: command.expectedStateToken,
-            ...(command.force === undefined ? {} : { force: command.force }),
-            authority: command.authorization.kind === "full-access" ? "full-access" : "approved",
-            executionPolicy: thread.executionPolicy,
-            ...(pushCurrent === undefined ? {} : { current: pushCurrent }),
-            ...(namedHead === undefined
-              ? {}
-              : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),
-          }),
-        );
+        const pushed = await git.push({
+          checkoutId: checkout.id,
+          checkoutRoot: root.checkoutRoot,
+          remote: command.remote,
+          localRef: command.localRef,
+          remoteRef: command.remoteRef,
+          confirmation: command.confirmation,
+          expectedHeadOid: command.expectedHeadOid,
+          expectedStateToken: command.expectedStateToken,
+          ...(command.force === undefined ? {} : { force: command.force }),
+          authority: command.authorization.kind === "full-access" ? "full-access" : "approved",
+          executionPolicy: thread.executionPolicy,
+          ...(pushCurrent === undefined ? {} : { current: pushCurrent }),
+          ...(namedHead === undefined
+            ? {}
+            : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),
+        });
+        // Kept on the push's record: only a branch this thread put on the
+        // remote is its own to replace on the Project's choice.
+        const step = checkoutRuntimeWorkPlan(command)?.remoteStep;
+        if (pushed.status === "applied" && pushed.createdBranch === true && step?.kind === "push") {
+          this.#options.unconfirmedSteps?.describe(
+            command.threadId,
+            { id: command.gitOperationId, kind: "git" },
+            { ...step, createdBranch: true },
+          );
+        }
+        return this.#gitMutation(command.operationId, command.gitOperationId, "push", pushed);
       }
       case "pull-git": {
         if (git === undefined || git.pull === undefined)
@@ -8524,18 +8542,22 @@ export class CodeOperationService {
       );
     // Durable before the post: a crash while posting leaves a record that
     // names the pull request and the count to compare against.
-    this.#options.unconfirmedSteps?.describe(command.threadId, command.operationId, {
-      kind: "pull-request",
-      action: "comment",
-      commentDigest: pullRequestCommentDigest(command.body),
-      ...(command.reviewThreadId === undefined ? {} : { reviewThreadId: command.reviewThreadId }),
-      pullRequest: {
-        owner: located.target.owner,
-        name: located.target.name,
-        number: located.target.number,
+    this.#options.unconfirmedSteps?.describe(
+      command.threadId,
+      { id: command.operationId, kind: "delivery" },
+      {
+        kind: "pull-request",
+        action: "comment",
+        commentDigest: pullRequestCommentDigest(command.body),
+        ...(command.reviewThreadId === undefined ? {} : { reviewThreadId: command.reviewThreadId }),
+        pullRequest: {
+          owner: located.target.owner,
+          name: located.target.name,
+          number: located.target.number,
+        },
+        ...(already.priorMatches === undefined ? {} : { priorMatches: already.priorMatches }),
       },
-      ...(already.priorMatches === undefined ? {} : { priorMatches: already.priorMatches }),
-    });
+    );
     const signal = new AbortController().signal;
     const done =
       command.reviewThreadId === undefined

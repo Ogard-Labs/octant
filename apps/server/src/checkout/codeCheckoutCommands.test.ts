@@ -135,6 +135,46 @@ describe("Code checkout commands", () => {
     ]);
   });
 
+  it("ends the work an agent's tool started, and leaves no wait behind that nobody was asked about", async () => {
+    const { commands, runtimeWork, service, answerScoped } = fixture();
+    const gitOperationId = randomUUID();
+    const push = decodeCodeOperationCommand({
+      kind: "push-git",
+      operationId,
+      threadId,
+      checkoutId,
+      gitOperationId,
+      remote: "origin",
+      localRef: "refs/heads/feature",
+      remoteRef: "refs/heads/feature",
+      expectedHeadOid: "a".repeat(40),
+      expectedStateToken: "b".repeat(64),
+      confirmation: { remote: "origin", refspec: "refs/heads/feature:refs/heads/feature" },
+      authorization: { kind: "full-access" },
+    });
+    const ended = { id: gitOperationId, threadId, kind: "git" } as const;
+    answerScoped({
+      kind: "git-mutation-state",
+      operationId,
+      gitOperationId: gitOperationId as never,
+      mutation: "push",
+      state: "completed",
+    });
+    answerScoped({
+      kind: "operation-failed",
+      operationId,
+      failure: { category: "waiting", message: "Approval required." },
+    });
+    await commands.executeForAgent(service, windowId, push);
+    await commands.executeForAgent(service, windowId, push);
+    service.execute.mockRejectedValueOnce(new Error("Could not record the operation result"));
+    await expect(commands.executeForAgent(service, windowId, push)).rejects.toThrow();
+    expect(runtimeWork.settle.mock.calls.map(([input]) => input)).toEqual([
+      { ...ended, state: "completed" },
+      { ...ended, state: "failed" },
+    ]);
+  });
+
   it("keeps a refused retry and a replay from settling the original call's work", async () => {
     const { commands, runtimeWork, service } = fixture();
     const original = Promise.withResolvers<CodeOperationResult>();

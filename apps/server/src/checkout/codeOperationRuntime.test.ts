@@ -22460,10 +22460,15 @@ describe("the threads tool on checkout turns", () => {
     readonly executionPolicy?: "full-access";
     /** The Project lets agents replace their own branch. */
     readonly ownBranchReplace?: boolean;
+    /** Git says the push made the branch on the remote. */
+    readonly createdBranch?: true;
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
-    const gitPush = vi.fn(async () => ({ status: "applied" as const }));
+    const gitPush = vi.fn(async () => ({
+      status: "applied" as const,
+      ...(input.createdBranch === undefined ? {} : { createdBranch: input.createdBranch }),
+    }));
     const remotes = [
       {
         name: "origin",
@@ -22612,6 +22617,31 @@ describe("the threads tool on checkout turns", () => {
         ),
       );
       expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it.each([
+    ["made the branch on the remote", { createdBranch: true }],
+    ["found one of that name there", {}],
+  ] as const)("keeps on a push's record whether it %s", async (_case, made) => {
+    const turn = await createTurn({ strict: () => false, operation: 1_402, ...made });
+    try {
+      const pushed = () =>
+        readCheckoutRuntimeWorks(turn.fixture.connection, threadId)
+          .map((entry) => entry.work)
+          .filter((work) => work.remoteStep?.kind === "push");
+      // The agent's push ends as the person's does: nothing waits for it after.
+      await vi.waitFor(() => expect(pushed()).toMatchObject([{ state: "completed" }]));
+      expect(pushed()[0]?.remoteStep).toEqual({
+        kind: "push",
+        remote: "origin",
+        remoteRef: "refs/heads/feature/runtime",
+        commitOid: expect.any(String),
+        ...made,
+      });
     } finally {
       await turn.fixture.runtime.close();
       turn.fixture.close();

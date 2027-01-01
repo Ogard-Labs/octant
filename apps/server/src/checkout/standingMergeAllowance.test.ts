@@ -118,18 +118,52 @@ describe("the Project's choices for comments and default-branch pushes", () => {
       id: "33333333-3333-4333-8333-333333333333",
       projectId,
       lifecycle: "active",
-      deliveryTarget: { branchIntent: "feature/a" },
+      deliveryTarget: { branchIntent: "feature/a", remoteName: "origin" },
     };
+    const madeIt = {
+      state: "completed",
+      remoteStep: {
+        kind: "push",
+        remote: "origin",
+        remoteRef: "refs/heads/feature/a",
+        createdBranch: true,
+      },
+    };
+    const look = (
+      change: {
+        readonly kind?: "managed-worktree" | "existing-worktree" | "plain-folder" | undefined;
+        readonly others?: ReadonlyArray<object>;
+        readonly runtimeWorks?: ReadonlyArray<object>;
+      } = {},
+    ) =>
+      ownBranchIsShared({
+        thread: own,
+        checkoutKind: "kind" in change ? change.kind : "managed-worktree",
+        threads: [own, ...(change.others ?? [])],
+        runtimeWorks: change.runtimeWorks ?? [madeIt],
+      } as never);
     const beside = { ...own, id: "44444444-4444-4444-8444-444444444444" };
-    const shared = (...others: ReadonlyArray<object>) =>
-      ownBranchIsShared(own as never, "managed-worktree", [own, ...others] as never);
+    const shared = (...others: ReadonlyArray<object>) => look({ others });
     expect(shared()).toBe(false);
     // The branch of a folder Octant made for no thread was there before this one.
     for (const kind of ["existing-worktree", "plain-folder", undefined] as const)
-      expect(ownBranchIsShared(own as never, kind, [own] as never)).toBe(true);
+      expect(look({ kind })).toBe(true);
     expect(shared(beside)).toBe(true);
     expect(shared({ ...beside, lifecycle: "archived" })).toBe(false);
     expect(shared({ ...beside, projectId: otherProjectId })).toBe(false);
     expect(shared({ ...beside, deliveryTarget: { branchIntent: "feature/b" } })).toBe(false);
+    // The branch may have been on the remote first: pushed by someone since the
+    // last fetch, or the head of the pull request the thread started from. Only
+    // this thread's own push that made it there says otherwise.
+    const step = madeIt.remoteStep;
+    for (const runtimeWorks of [
+      [],
+      [{ state: "completed" }],
+      [{ ...madeIt, remoteStep: { ...step, createdBranch: undefined } }],
+      [{ ...madeIt, state: "ambiguous" }],
+      [{ ...madeIt, remoteStep: { ...step, remote: "fork" } }],
+      [{ ...madeIt, remoteStep: { ...step, remoteRef: "refs/heads/feature/b" } }],
+    ])
+      expect(look({ runtimeWorks }), JSON.stringify(runtimeWorks)).toBe(true);
   });
 });

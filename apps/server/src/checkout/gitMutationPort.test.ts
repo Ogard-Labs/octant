@@ -134,7 +134,7 @@ describe("GitMutationPort", () => {
           refspec: "refs/heads/main:refs/heads/main",
         },
       }),
-    ).resolves.toEqual({ status: "applied" });
+    ).resolves.toEqual({ status: "applied", createdBranch: true });
     const pushed = execFileSync("git", ["--git-dir", remote, "rev-parse", "refs/heads/main"], {
       encoding: "utf8",
     }).trim();
@@ -175,7 +175,7 @@ describe("GitMutationPort", () => {
         encoding: "utf8",
       }).trim();
 
-    await expect(push()).resolves.toEqual({ status: "applied" });
+    await expect(push()).resolves.toEqual({ status: "applied", createdBranch: true });
     const published = remoteHead();
     git(repository, "commit", "--amend", "--allow-empty", "--message", "Amended");
     const amended = gitOutput(repository, "rev-parse", "HEAD").trim();
@@ -198,6 +198,29 @@ describe("GitMutationPort", () => {
     git(repository, "commit", "--amend", "--allow-empty", "--message", "Amended again");
     await expect(push({ mode: "plain" })).resolves.toEqual({ status: "applied" });
     expect(remoteHead()).toBe(gitOutput(repository, "rev-parse", "HEAD").trim());
+  });
+
+  it("does not say a push made a branch that was on the remote, though this clone never saw it", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const remote = join(root, "remote.git");
+    execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--quiet", "origin", "main");
+    execFileSync("git", ["--git-dir", remote, "branch", "fix/login", "main"], { stdio: "ignore" });
+    git(repository, "switch", "--quiet", "--create", "fix/login");
+    git(repository, "commit", "--allow-empty", "--message", "More work");
+    const ref = "refs/heads/fix/login";
+
+    await expect(
+      new GitMutationPort(undefined, confinedOptions()).push({
+        checkoutRoot: repository,
+        remote: "origin",
+        localRef: ref,
+        remoteRef: ref,
+        confirmation: { remote: "origin", refspec: `${ref}:${ref}` },
+      }),
+    ).resolves.toEqual({ status: "applied" });
   });
 
   it("fast-forwards a branch to its remote on the host's Git and refuses one that diverged", async () => {

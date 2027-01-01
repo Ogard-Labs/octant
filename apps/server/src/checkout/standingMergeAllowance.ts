@@ -3,6 +3,7 @@ import type {
   AutomationDefinition,
   AutomationRun,
   CodeCheckoutIdentity,
+  CheckoutRuntimeWork,
   CodeMergeStandingSource,
   ThreadWithCheckout,
   Project,
@@ -68,7 +69,7 @@ export interface ProjectForgeChoices {
 
 export function projectForgeChoicesFor(
   project: Project | undefined,
-  /** Whether another thread works on this thread's branch; left out, it counts as shared. */
+  /** Whether this thread's branch is not its alone; left out, it counts as shared. */
   ownBranchShared: () => boolean = () => true,
 ): ProjectForgeChoices {
   return {
@@ -80,24 +81,42 @@ export function projectForgeChoicesFor(
 }
 
 /**
- * Whether the thread's branch is not its alone: it works in a folder that is
- * not a worktree Octant made for a thread, such as the Project's own checkout,
- * whose branch was there before it, or another active thread of the same
- * Project works on the branch. Replacing it would then replace other work too.
+ * Whether the thread's branch is not its alone, so that replacing it could
+ * replace other work too. Any of these makes it so:
+ *
+ * - The thread works in a folder that is not a worktree Octant made for a
+ *   thread, such as the Project's own checkout, whose branch was there first.
+ * - No push of this thread made the branch on the remote. A branch of that
+ *   name may then have been there before: one someone pushed since the last
+ *   fetch, or the pull request the thread started from.
+ * - Another active thread of the same Project works on it.
  */
-export function ownBranchIsShared(
-  thread: Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget">,
-  checkoutKind: CodeCheckoutIdentity["kind"] | undefined,
-  threads: ReadonlyArray<
+export function ownBranchIsShared(input: {
+  readonly thread: Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget">;
+  readonly checkoutKind: CodeCheckoutIdentity["kind"] | undefined;
+  readonly threads: ReadonlyArray<
     Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget" | "lifecycle">
-  >,
-): boolean {
-  if (checkoutKind !== "managed-worktree") return true;
-  return threads.some(
+  >;
+  /** What this thread has run, its pushes among it. */
+  readonly runtimeWorks: ReadonlyArray<CheckoutRuntimeWork>;
+}): boolean {
+  const { thread } = input;
+  const { remoteName, branchIntent } = thread.deliveryTarget;
+  if (input.checkoutKind !== "managed-worktree") return true;
+  const madeHere = input.runtimeWorks.some(
+    ({ state, remoteStep: step }) =>
+      state === "completed" &&
+      step?.kind === "push" &&
+      step.createdBranch === true &&
+      step.remote === remoteName &&
+      step.remoteRef === `refs/heads/${branchIntent}`,
+  );
+  if (!madeHere) return true;
+  return input.threads.some(
     (other) =>
       String(other.projectId) === String(thread.projectId) &&
       String(other.id) !== String(thread.id) &&
       other.lifecycle === "active" &&
-      other.deliveryTarget.branchIntent === thread.deliveryTarget.branchIntent,
+      other.deliveryTarget.branchIntent === branchIntent,
   );
 }

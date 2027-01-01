@@ -109,6 +109,8 @@ export type GitMutationResult =
       readonly oid?: string;
       /** The branch Git reports the checkout holding, read after it ran. */
       readonly branch?: string;
+      /** The push made the branch on the remote, which had none of that name. */
+      readonly createdBranch?: true;
     }
   | {
       readonly status: "rejected";
@@ -626,7 +628,11 @@ export class GitMutationPort {
       undefined,
       input.executionPolicy,
     );
-    return result.exitCode === 0 ? { status: "applied" } : failedPush(result);
+    if (result.exitCode !== 0) return failedPush(result);
+    // `git push --porcelain` marks a ref the remote did not have with a star.
+    return result.stdout.split("\n").some((line) => line.startsWith(`*\t${refspec}\t`))
+      ? { status: "applied", createdBranch: true }
+      : { status: "applied" };
   }
 
   /**

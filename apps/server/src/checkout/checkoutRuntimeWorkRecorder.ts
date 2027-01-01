@@ -182,6 +182,7 @@ export class CheckoutRuntimeWorkRecorder {
    * has resolved it. A comment learns its pull request and the prior count of
    * matching comments only after the record opened, and both must be durable
    * before the post, or a crash during the post leaves nothing to settle by.
+   * A push learns only from Git's answer that it made the branch.
    */
   describeRemoteStep(input: {
     readonly id: CheckoutRuntimeWorkUnitId;

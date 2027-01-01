@@ -176,8 +176,8 @@ mechanisms are:
        one that asks GitHub or GitLab to rebase a branch outside a merge the
        person allowed (maintainer decisions, 2027-01-01). The Project's
        "Agents may replace their own branch" switch, off by default, lets
-       Octant's tool replace the thread's own branch with no card
-       ([Pull requests](pull-requests.md)). The merge switch is on by default,
+       Octant's tool replace a branch the thread itself put on the remote
+       with no card ([Pull requests](pull-requests.md)). The merge switch is on by default,
        and with it on an agent merges with no card (maintainer decision,
        2026-12-07). A GitHub or GitLab connector merge follows that switch
        too. Octant's own tool transport refuses the call when the switch

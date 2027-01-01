@@ -3764,8 +3764,8 @@ may push to the default branch**, **Agents may replace their own branch**,
 (maintainer decision, 2026-12-07). **Agents may push to the default branch** is
 off until turned on: an agent's `create` from a named head can push to the
 default branch (maintainer decision, 2026-11-12). **Agents may replace their own
-branch** is off until turned on, and covers an agent's `force-push` of its own
-branch (maintainer decision, 2027-01-01). With grouping off those
+branch** is off until turned on, and covers an agent's `force-push` of a branch
+its own thread put on the remote (maintainer decision, 2027-01-01). With grouping off those
 switches are in the page's **Repository settings** menu, one group per connected
 repository, because they act on a Project and must stay one step from the list;
 they are never in Filter, which only narrows what is shown. The permission is
