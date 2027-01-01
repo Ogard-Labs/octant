@@ -10228,9 +10228,18 @@ describe("CheckoutThreadService.listFiles", () => {
   });
 
   it("looks at a checkout nothing has looked at since a restart, once for reads that come together", async () => {
+    const waiting = decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" });
+    const recorded = [waiting];
+    let seconds = 0;
     const fixture = serviceFixture({
-      checkout: decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" }),
+      allCheckouts: recorded,
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
     });
+    fixture.persistence.journal.append.mockImplementation(
+      ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof waiting } }> }) => {
+        recorded.splice(0, 1, ...events.map(({ payload }) => payload.checkout));
+      },
+    );
     (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
     const read = () =>
       fixture.service.listFiles(ids.window, { threadId: ids.thread, checkoutId: checkout.id });
@@ -10239,11 +10248,19 @@ describe("CheckoutThreadService.listFiles", () => {
       { status: "listed" },
       { status: "listed" },
     ]);
+    expect(await read()).toMatchObject({ status: "listed" });
     expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
 
-    // A folder that cannot be looked at is refused, and looked at again next time.
+    // A folder that could not be read is refused, and looked at again once it
+    // has had time to come back, without a thread list having to ask first.
+    recorded[0] = waiting;
     fixture.checkouts.observe.mockRejectedValueOnce(new Error("Project binding is unavailable."));
-    await expect(read()).rejects.toMatchObject({ failure: { category: "waiting" } });
+    const refused = { failure: { category: "waiting" } };
+    await expect(read()).rejects.toMatchObject(refused);
+    seconds = 40;
+    await expect(read()).rejects.toMatchObject(refused);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
+    seconds = 45;
     expect(await read()).toMatchObject({ status: "listed" });
   });
 

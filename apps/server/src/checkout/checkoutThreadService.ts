@@ -2393,24 +2393,25 @@ export class CheckoutThreadService {
     await this.#observeOwnCheckout(scopeId, bound);
   }
 
-  readonly #firstLooks = new Map<string, Promise<CodeCheckoutIdentity | undefined>>();
+  readonly #looksUnderWay = new Map<string, Promise<CodeCheckoutIdentity | undefined>>();
 
   /**
-   * Looks at a checkout nothing has looked at since a restart. A thread opened
-   * before the window's own first read has come round asks for its files, their
-   * changes and its history at once, so those share one look.
+   * Looks at a checkout nothing has looked at since a restart, or that could not
+   * be read, as the thread list does and no more often. A thread opened before the
+   * window's own first read has come round asks for its files, their changes and
+   * its history at once, so those share one look.
    */
-  #firstLook(
+  #lookAgain(
     scopeId: WindowId,
     thread: ThreadWithCheckout,
   ): Promise<CodeCheckoutIdentity | undefined> {
     const key = String(thread.checkoutId);
-    const underWay = this.#firstLooks.get(key);
+    const underWay = this.#looksUnderWay.get(key);
     if (underWay !== undefined) return underWay;
     const look = this.checkoutsForListedThreads(scopeId, [thread])
       .then((checkouts) => checkouts.find(({ id }) => String(id) === key))
-      .finally(() => this.#firstLooks.delete(key));
-    this.#firstLooks.set(key, look);
+      .finally(() => this.#looksUnderWay.delete(key));
+    this.#looksUnderWay.set(key, look);
     return look;
   }
 
@@ -8206,9 +8207,9 @@ export class CheckoutThreadService {
     }
     const recorded = this.#persistence.readCodeCheckout(checkoutId);
     const checkout =
-      recorded?.availability === "waiting"
-        ? await this.#firstLook(authenticatedWindowId, effectiveThread)
-        : recorded;
+      recorded === undefined || recorded.availability === "available"
+        ? recorded
+        : await this.#lookAgain(authenticatedWindowId, effectiveThread);
     if (
       checkout === undefined ||
       checkout.repositoryId !== thread.repositoryId ||
