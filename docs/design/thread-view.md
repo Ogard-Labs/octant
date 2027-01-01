@@ -345,6 +345,26 @@ line; its More actions is offered while it runs. A failed or interrupted reply s
 start when none is journaled yet) and no duration. Fork also stays in the turn's
 More actions menu.
 
+One foreground read-aloud owner serves the whole desktop and browser window and
+coordinates across open windows on the same computer so two speakers never talk
+over each other. Starting read-aloud on another reply, in Navigator, in a voice
+sample, or starting dictation silences the previous source immediately. Stop
+cancels playback, aborts in-flight synthesis and bounded one-piece prefetch,
+revokes every audio object URL, and ignores late completions. While a reading is
+loading, speaking, or paused, a compact playback bar in the notice stack names
+its origin (with a return action when the person has navigated away) and offers
+Pause/Resume, 0.75×–2× speed, a Full reply / Short version toggle, and Stop,
+while the originating turn keeps its Pause/Resume and Stop controls visible
+without changing the 28px line. Provider playback resumes buffered audio
+(including pausing while loading) without sending another synthesis request.
+System speech uses verified local voices (`localService === true`) when
+available without ever labelling a network system voice as local, preserves a
+saved voice preference with an honest fallback notice if that voice disappears,
+and resumes from the current sentence boundary with disclosure. Short version
+formats a concise spoken update directly from the existing reply—skipping code
+blocks, diffs, raw links, tool noise, and secrets—without invoking a model or
+storing synthetic text, and keeps Read full reply one click away.
+
 ## Transcript
 
 Threads with a folder or checkout show Project hook results near the end of

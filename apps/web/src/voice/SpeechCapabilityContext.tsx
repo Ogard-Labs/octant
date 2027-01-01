@@ -22,6 +22,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { ReadAloudProvider } from "./ReadAloudContext";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -58,6 +59,8 @@ export interface SpeechCapability {
   readonly refresh: () => void;
   /** Opens Settings at the given voice target, where this host supports it. */
   readonly openSettings?: (target: SettingsDeepLink) => void;
+  /** Saved preferred dictation/voice language tag when configured in Voice settings. */
+  readonly preferredLanguage?: string | undefined;
 }
 
 const NO_SPEECH: SpeechCapability = {
@@ -169,6 +172,9 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
           : status,
       refresh,
       ...(hasOpenSettings ? { openSettings } : {}),
+      ...(props.settings.language === undefined
+        ? {}
+        : { preferredLanguage: props.settings.language }),
     };
   }, [
     client,
@@ -183,7 +189,7 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   ]);
   return (
     <SpeechCapabilityContext.Provider value={value}>
-      {props.children}
+      <ReadAloudProvider>{props.children}</ReadAloudProvider>
     </SpeechCapabilityContext.Provider>
   );
 }

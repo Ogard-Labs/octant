@@ -1882,6 +1882,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         latest={String(turn.turnId) === String(turns.at(-1)?.turnId)}
         onFork={canFork ? () => onTurnAction("fork", "assistant", turn) : undefined}
         outcome={turnHeaderOutcome(turn)}
+        readAloudOrigin={{ id: `work:${String(turn.turnId)}`, label: thread?.title ?? props.title }}
       />
     );
   }

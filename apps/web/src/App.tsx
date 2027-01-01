@@ -105,6 +105,7 @@ import {
   listEligibleImageProfiles,
 } from "@octant/domain";
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
+import { useActiveReadAloud } from "./voice/useReadAloud";
 import { providerTerminalOffer } from "./checkout/providerTerminalOffer";
 import { threadAccessOf, folderAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
@@ -1077,6 +1078,20 @@ const PromoteScratchProjectDialog = lazy(() =>
     default: PromoteScratchProjectDialog,
   })),
 );
+const LazyReadAloudBar = lazy(() =>
+  import("./voice/ReadAloudBar").then((module) => ({ default: module.ReadAloudBar })),
+);
+
+function ReadAloudBarSlot() {
+  const { snapshot } = useActiveReadAloud();
+  if (snapshot === undefined || snapshot.phase === "idle") return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyReadAloudBar />
+    </Suspense>
+  );
+}
+
 const WorktreePreparationDialog = lazy(() =>
   import("./projects/WorktreePreparationDialog").then(({ WorktreePreparationDialog }) => ({
     default: WorktreePreparationDialog,
@@ -14588,6 +14603,7 @@ function LaunchedShell(
             {...(windowNotice.tone === undefined ? {} : { tone: windowNotice.tone })}
           />
         )}
+        <ReadAloudBarSlot />
         <ComputerUseActivitySurface
           changeRevision={machineChanges.computerUse}
           client={computerUseClient}

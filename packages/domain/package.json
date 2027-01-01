@@ -283,7 +283,8 @@
     "./connect-shared-book": "./src/connectSharedBook.ts",
     "./connect-shared-forms": "./src/connectSharedForms.ts",
     "./connect-shared-meeting": "./src/connectSharedMeeting.ts",
-    "./connect-shared-merge": "./src/connectSharedMerge.ts"
+    "./connect-shared-merge": "./src/connectSharedMerge.ts",
+    "./read-aloud-policy": "./src/readAloudPolicy.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

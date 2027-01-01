@@ -12,6 +12,7 @@ import {
   preloadDictationPill,
   type ComposerDictation,
 } from "./composerDictation";
+import { useReadAloudController } from "./ReadAloudContext";
 import { useSpeechCapability } from "./SpeechCapabilityContext";
 import { useDictationShortcut } from "./useDictationShortcut";
 import { MAX_VOICE_RECORDING_MS, useVoiceRecorder } from "./voiceRecorder";
@@ -48,6 +49,7 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
 
 function VoiceButton(props: ComposerVoiceButtonProps) {
   const speech = useSpeechCapability();
+  const readAloudController = useReadAloudController();
   const recorder = useVoiceRecorder();
   const { state } = recorder;
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
@@ -175,6 +177,7 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
   }, [cancelRecording]);
   const refuseSend = useCallback(() => setRefusedSends((count) => count + 1), []);
   const begin = () => {
+    readAloudController?.silenceForTakeover();
     preloadDictationPill();
     setDismissedFailure(undefined);
     setPhase({ kind: "ready" });

@@ -39,6 +39,7 @@ import { X } from "../ui/icons";
 import { MicrophonePicker } from "../voice/MicrophonePicker";
 import { MicrophoneTest } from "../voice/MicrophoneTest";
 import { useOpenAiTtsRetired, useSpeechCapability } from "../voice/SpeechCapabilityContext";
+import { SystemVoiceSettings } from "../voice/SystemVoiceSettings";
 import {
   suggestedSynthesisModelsFor,
   transcriptionChoices,
@@ -103,6 +104,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const localOffered =
     props.settings.transcriptionEngine !== undefined ||
     (local.status !== undefined && local.status.status !== "unsupported");
+  const systemSpeechAvailable = typeof window !== "undefined" && "speechSynthesis" in window;
   const endpointNeeded = (sentence: string) => (
     <div className="setgroup">
       <SettingsEmptyRow
@@ -129,18 +131,30 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   return (
     <section aria-label="Voice" id="settings-voice">
       {!showEndpoints && !localOffered ? (
-        <SettingsSection title="Speech">
-          {/* Every row of speech stands behind this one, so a link to any of
-              them lands here. */}
-          <SettingAnchor
-            focused={SPEECH_SETTINGS.has(String(props.focusedSetting))}
-            settingId="transcription"
-          >
-            {endpointNeeded(
-              "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
-            )}
-          </SettingAnchor>
-        </SettingsSection>
+        <>
+          <SettingsSection title="Speech">
+            {/* Every row of speech stands behind this one, so a link to any of
+                them lands here. */}
+            <SettingAnchor
+              focused={SPEECH_SETTINGS.has(String(props.focusedSetting))}
+              settingId="transcription"
+            >
+              {endpointNeeded(
+                "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
+              )}
+            </SettingAnchor>
+          </SettingsSection>
+          {systemSpeechAvailable ? (
+            <SettingsSection title="Text to speech">
+              <div className="setgroup">
+                <SystemVoiceSettings
+                  preferredLanguage={props.settings.language}
+                  usingSystemVoice={props.settings.synthesis === undefined}
+                />
+              </div>
+            </SettingsSection>
+          ) : null}
+        </>
       ) : (
         <>
           <SettingsSection title="Speech to text">
@@ -240,6 +254,14 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                   "Add a Mistral API key or another compatible speech endpoint to choose a provider's voice.",
                 )}
               </SettingAnchor>
+              {systemSpeechAvailable ? (
+                <div className="setgroup">
+                  <SystemVoiceSettings
+                    preferredLanguage={props.settings.language}
+                    usingSystemVoice={props.settings.synthesis === undefined}
+                  />
+                </div>
+              ) : null}
             </SettingsSection>
           ) : (
             <SettingsSection title="Text to speech">
@@ -301,6 +323,10 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                       : `OpenAI is retiring ${String(synthesisRetirement.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Octant will not switch voice or billing automatically — choose another speech provider or switch to this computer's voices before it stops.`}
                   </OctantAlert>
                 )}
+                <SystemVoiceSettings
+                  preferredLanguage={props.settings.language}
+                  usingSystemVoice={props.settings.synthesis === undefined}
+                />
               </div>
             </SettingsSection>
           )}

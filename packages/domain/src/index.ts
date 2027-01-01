@@ -227,6 +227,7 @@ export * from "./navigatorSettingsPolicy";
 export * from "./sidebarRowLayoutPolicy";
 export * from "./sidebarThreadStatusPolicy";
 export * from "./speechPolicy";
+export * from "./readAloudPolicy";
 export * from "./imageSourcePolicy";
 export * from "./themePolicy";
 export * from "./toolActionPolicy";

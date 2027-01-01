@@ -4116,6 +4116,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   copyValue={message.text}
                                   forkDisabled={forking}
                                   latest={message === lastReply}
+                                  readAloudOrigin={{
+                                    id: `code:${String(message.id)}`,
+                                    label: thread.title,
+                                  }}
                                   onFork={
                                     !readOnly &&
                                     message.operationId !== undefined &&
