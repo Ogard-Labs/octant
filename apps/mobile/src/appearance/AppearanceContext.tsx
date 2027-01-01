@@ -311,6 +311,7 @@ export function AppearanceProvider(props: {
       <ThemeEditorSlot.Provider value={themeEditor}>
         <ThemeProvider
           accentStyle={preferences.accentStyle}
+          backgroundDots={preferences.effect.cell}
           backgroundPicture={preferences.picture}
           customBackgroundUri={preferences.customImageUri}
           customTheme={activeCustomTheme}

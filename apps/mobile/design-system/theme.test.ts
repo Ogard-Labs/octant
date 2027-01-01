@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import { describe, expect, it } from "vitest";
 import { contrastRatio } from "@octant/theme/color";
+import { THEME_PRESETS } from "@octant/theme";
 import { getDefaultToken } from "@octant/theme/tokens";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { canvasLookThemeSettings } from "./lookTheme";
@@ -43,8 +45,8 @@ describe("mobile theme resolution", () => {
     });
     const expected = resolveEffectiveTokens({ ...settings, mode: "dark" }, true);
     const colors = colorsForScheme("dark", "colour", settings);
-    expect(colors.canvas).toBe(expected.tokens.workspace);
-    expect(colors.sidebar).toBe(expected.tokens.sidebar);
+    expect(colors.canvas).toBe(expected.surfaces.base);
+    expect(colors.sidebar).toBe(expected.painted.sidebar);
     expect(colors.primary).toBe("#fac781");
     expect(colors.accent).toBe(colors.link);
     expect(colors.proceedFill).toBe(colors.textStrong);
@@ -91,8 +93,7 @@ describe("mobile theme resolution", () => {
     expect(darkColors.canvas).toBe(getDefaultToken("workspace", "dark"));
     expect(darkColors.sidebar).toBe(getDefaultToken("sidebar", "dark"));
     expect(darkColors.sidebar).not.toBe(darkColors.canvas);
-    expect(lightColors.canvas).toBe(getDefaultToken("app-background", "light"));
-    expect(lightColors.surfaceElevatedSolid).toBe(getDefaultToken("workspace", "light"));
+    expect(lightColors.canvas).toBe(getDefaultToken("workspace", "light"));
     expect(lightColors.sidebar).not.toBe(lightColors.canvas);
     expect(colorsForScheme("dark").canvas).toBe(darkColors.canvas);
     expect(colorsForScheme("light").canvas).toBe(lightColors.canvas);
@@ -121,6 +122,73 @@ describe("mobile theme resolution", () => {
     expect(darkColors.textStrong).toBe(getDefaultToken("text-strong", "dark"));
     expect(darkColors.textPrimary).toBe(getDefaultToken("text-primary", "dark"));
     expect(lightColors.textSecondary).toBe(getDefaultToken("text-secondary", "light"));
+  });
+
+  it("paints the desktop's own colours: its page, cards, sidebar, inks and states", () => {
+    type Token = {
+      readonly $value: { readonly hex: string };
+      readonly $extensions: {
+        readonly "com.octant": { readonly light?: { readonly hex: string } };
+      };
+    };
+    // The values the desktop's own stylesheet paints, as it exports them.
+    const exported: Readonly<Record<string, Readonly<Record<string, Token>>>> = JSON.parse(
+      readFileSync(new URL("../../../packages/theme/tokens/tokens.json", import.meta.url), "utf8"),
+    );
+    const desktop = (group: string, name: string, scheme: "light" | "dark") => {
+      const token = exported[group]?.[`octant-${name}`];
+      if (token === undefined) throw new Error(`The desktop exports no ${group}.${name}.`);
+      const light = token.$extensions["com.octant"].light?.hex;
+      return scheme === "light" && light !== undefined ? light : token.$value.hex;
+    };
+    for (const scheme of ["light", "dark"] as const) {
+      const colors = colorsForScheme(scheme);
+      for (const [role, group, name] of [
+        ["canvas", "color-surface", "workspace"],
+        ["sidebar", "color-surface", "sidebar"],
+        ["surfaceSolid", "color-surface", "card"],
+        ["textStrong", "color-ink", "text-strong"],
+        ["textPrimary", "color-ink", "text-primary"],
+        ["textSecondary", "color-ink", "text-secondary"],
+        ["danger", "color-status", "danger-text"],
+        ["success", "color-status", "success-text"],
+        ["warning", "color-status", "warning-text"],
+      ] as const)
+        expect(colors[role], `${scheme} ${role}`).toBe(desktop(group, name, scheme));
+    }
+    // The same holds for every palette both of them have.
+    for (const { id, supportedModes } of THEME_PRESETS) {
+      for (const scheme of supportedModes) {
+        const settings = decodeThemeSettings({
+          ...DEFAULT_THEME_SETTINGS,
+          mode: scheme,
+          lightPresetId: id,
+          darkPresetId: id,
+        });
+        const { painted, surfaces } = resolveEffectiveTokens(settings, scheme === "dark");
+        const colors = colorsForScheme(scheme, "colour", settings);
+        expect(
+          {
+            page: colors.canvas,
+            card: colors.surfaceSolid,
+            messageBox: colors.composer,
+            asks: colors.decision,
+            floats: colors.surfaceElevatedSolid,
+            sidebar: colors.sidebar,
+            strong: colors.textStrong,
+          },
+          `${id} ${scheme}`,
+        ).toEqual({
+          page: surfaces.base,
+          card: surfaces.card,
+          messageBox: surfaces.composer,
+          asks: surfaces.composer,
+          floats: surfaces.popup,
+          sidebar: painted.sidebar,
+          strong: painted["text-strong"],
+        });
+      }
+    }
   });
 
   it("supports every local dual-mode theme preset in both schemes while clearing WCAG AA", () => {
@@ -233,7 +301,7 @@ describe("mobile theme resolution", () => {
       expect(glass.assistantBubble).toContain("rgba(");
 
       const flat = colorsForScheme(scheme, "colour", undefined, { surfaceStyle: "flat" });
-      expect(flat.surface).toBe(flat.surfaceElevatedSolid);
+      expect(flat.surface).toBe(flat.surfaceSolid);
       expect(flat.surfaceElevated).toBe(flat.composer);
       expect(flat.assistantBubble).toBe(flat.surfaceSolid);
       expect(flat.surface).not.toContain("rgba(");
@@ -242,7 +310,7 @@ describe("mobile theme resolution", () => {
         surfaceStyle: "glass",
         increasedContrast: true,
       });
-      expect(hc.surface).toBe(hc.surfaceElevatedSolid);
+      expect(hc.surface).toBe(hc.surfaceSolid);
       expect(hc.surfaceElevated).toBe(hc.composer);
       expect(hc.assistantBubble).toBe(hc.surfaceSolid);
       expect(contrastRatio(hc.switchThumbOn, hc.primary)).toBeGreaterThanOrEqual(4.5);

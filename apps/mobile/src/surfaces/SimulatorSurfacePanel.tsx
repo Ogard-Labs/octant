@@ -570,7 +570,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
         },
       }),
     [colors, windowHeight],

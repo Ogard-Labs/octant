@@ -5,6 +5,7 @@ import { radii, useTheme } from "../../design-system";
 import { ShownAskContext } from "./AskSlot";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { FootCard } from "../ui/FootCard";
 import { Icon } from "../ui/Icon";
 import { StateDots } from "../ui/StateDots";
 import { Text } from "../ui/Text";
@@ -21,9 +22,9 @@ const ASK_KIND_LABEL: Readonly<Record<AskKind, string>> = {
 
 /**
  * Shared container for cards that ask above the composer
- * (`DESIGN.md#cards-above-the-composer`): a solid fill and `radii.md`, with no
- * frame and no shadow. It adds no side margin: the transcript already holds it
- * to the composer's sides, and a page without that inset supplies its own.
+ * (`DESIGN.md#cards-above-the-composer`): the message box's tint, edge and soft
+ * shadow, and `radii.md`. It adds no side margin: the transcript already holds
+ * it to the composer's sides, and a page without that inset supplies its own.
  * Never carries a coloured rail or a tinted kind badge.
  */
 export function AskCard(props: {
@@ -31,21 +32,14 @@ export function AskCard(props: {
   readonly accessibilityLabel?: string | undefined;
   readonly testID?: string | undefined;
 }) {
-  const { colors, increasedContrast } = useTheme();
   return (
-    <View
+    <FootCard
       accessibilityLabel={props.accessibilityLabel}
-      style={[
-        styles.card,
-        { backgroundColor: colors.decision },
-        increasedContrast
-          ? { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairlineStrong }
-          : null,
-      ]}
+      style={styles.card}
       testID={props.testID}
     >
       {props.children}
-    </View>
+    </FootCard>
   );
 }
 

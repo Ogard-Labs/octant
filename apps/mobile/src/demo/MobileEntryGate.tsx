@@ -19,7 +19,9 @@ import {
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../ui/Text";
 import { OctantMark } from "../ui/OctantMark";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { OwnGround } from "../../design-system/theme";
+import { SceneryAbove, SceneryBehind } from "../appearance/OpeningScenery";
 import { StartChoices } from "../connect/StartChoices";
 import { MOBILE_COPY } from "../copy";
 import { createMobileHostRegistry, type MobileHostRegistryRead } from "../hosts/HostRegistry";
@@ -86,8 +88,12 @@ export function useWelcomeChoice(): () => WelcomeChoice | undefined {
 }
 
 /** "Back to start" while no computer is paired; nothing otherwise, as in the sample workspace. */
-export function WelcomeReturnLink(props: { readonly testID: string }) {
-  const { colors } = useTheme();
+export function WelcomeReturnLink(props: {
+  readonly testID: string;
+  /** With a fill, where it stands on a picture. */
+  readonly filled?: boolean;
+}) {
+  const { colors } = useTheme("sheet");
   const leave = useWelcomeReturn();
   if (leave === undefined) return null;
   return (
@@ -102,6 +108,7 @@ export function WelcomeReturnLink(props: { readonly testID: string }) {
           paddingVertical: space.xs,
           paddingHorizontal: space.lg,
         },
+        props.filled === true ? { borderRadius: radii.md, backgroundColor: colors.control } : null,
         pressed ? { opacity: 0.5 } : null,
       ]}
       testID={props.testID}
@@ -188,14 +195,21 @@ export function MobileEntryGate(props: {
 
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
+/** How wide the first screen's words are at most. */
+const COLUMN = 460;
+
 function MobileEntryWelcome(props: {
   readonly checking: boolean;
   readonly onChoose: (choice: WelcomeChoice) => void;
   readonly onDemo: () => void;
 }) {
-  const { colors } = useTheme();
-  const wide = showsColumns(useWindowDimensions().width);
+  const { colors } = useTheme("sheet");
+  const screen = useWindowDimensions();
+  const wide = showsColumns(screen.width);
   const insets = useContext(SafeAreaInsetsContext) ?? ZERO_INSETS;
+  const [words, setWords] = useState<number>();
+  const above = insets.top + space.xl;
+  const below = Math.max(space.lg, insets.bottom + space.sm);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -208,10 +222,10 @@ function MobileEntryWelcome(props: {
           justifyContent: wide ? "center" : "flex-end",
           paddingLeft: Math.max(space.lg, insets.left + space.md),
           paddingRight: Math.max(space.lg, insets.right + space.md),
-          paddingTop: insets.top + space.xl,
-          paddingBottom: Math.max(space.lg, insets.bottom + space.sm),
+          paddingTop: above,
+          paddingBottom: below,
         },
-        column: { gap: space.lg, width: "100%", maxWidth: 460, alignSelf: "center" },
+        column: { gap: space.lg, width: "100%", maxWidth: COLUMN, alignSelf: "center" },
         checking: { flex: 1, justifyContent: "center", alignItems: "center" },
         intro: { gap: space.sm },
         title: { ...typography.large, color: colors.textStrong },
@@ -229,7 +243,7 @@ function MobileEntryWelcome(props: {
           textAlign: "center",
         },
       }),
-    [colors, insets.bottom, insets.left, insets.right, insets.top, wide],
+    [above, below, colors, insets.left, insets.right, wide],
   );
   if (props.checking) {
     return (
@@ -241,21 +255,37 @@ function MobileEntryWelcome(props: {
       </View>
     );
   }
+  // The landscape stands over the words, or behind them in the middle of an
+  // iPad, and nowhere once they are taller than the screen.
+  const room = screen.height - above - below;
+  const scenery =
+    words === undefined || words > room ? null : wide ? (
+      <SceneryBehind
+        height={screen.height}
+        width={screen.width}
+        words={{ middle: above + room / 2, width: COLUMN, height: words }}
+      />
+    ) : (
+      <SceneryAbove height={screen.height - below - words} width={screen.width} />
+    );
   return (
     <View style={styles.screen} testID="mobile-entry">
+      {scenery}
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.column}>
+        <View onLayout={(event) => setWords(event.nativeEvent.layout.height)} style={styles.column}>
           <View style={styles.intro}>
             <OctantMark size={30} color={colors.textStrong} />
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
               {MOBILE_COPY.entryTitle}
             </Text>
           </View>
-          <StartChoices
-            onConnect={() => props.onChoose("connect")}
-            onPair={() => props.onChoose("pair")}
-            testIDs={{ connect: "mobile-entry-connect", pair: "mobile-entry-pair" }}
-          />
+          <OwnGround>
+            <StartChoices
+              onConnect={() => props.onChoose("connect")}
+              onPair={() => props.onChoose("pair")}
+              testIDs={{ connect: "mobile-entry-connect", pair: "mobile-entry-pair" }}
+            />
+          </OwnGround>
           <Pressable
             accessibilityHint={MOBILE_COPY.entryDemoNote}
             accessibilityLabel={MOBILE_COPY.entryDemo}

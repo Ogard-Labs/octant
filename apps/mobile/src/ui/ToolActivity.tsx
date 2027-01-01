@@ -252,7 +252,7 @@ function CallRow(props: {
         : colors.textTertiary;
   const mark =
     call.status === "running" ? (
-      <DotSpinner color={colors.textSecondary} size={12} />
+      <DotSpinner color={colors.progress} size={12} />
     ) : ended || call.status === "denied" ? (
       <Icon color={colors.textTertiary} name="ellipse-outline" size={12} />
     ) : (

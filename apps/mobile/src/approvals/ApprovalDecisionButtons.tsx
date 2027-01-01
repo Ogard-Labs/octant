@@ -69,7 +69,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
           mobileTypography.detail,
           {
             color: colors.textPrimary,
-            backgroundColor: colors.instrumentWell,
+            backgroundColor: colors.field,
           },
         ]}
         testID="mobile-approval-deny-reason-input"

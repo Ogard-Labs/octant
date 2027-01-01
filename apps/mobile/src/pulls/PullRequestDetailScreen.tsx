@@ -1367,7 +1367,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
           textAlignVertical: "top",
@@ -1439,7 +1439,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },
@@ -3000,6 +3000,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   {shownFiles.map((file, index) => (
                     <ListRow
                       key={file.path}
+                      file={file.path}
                       label={file.path}
                       ellipsizeMode="middle"
                       accessory={reviewed.has(file.path) ? "check" : "chevron"}

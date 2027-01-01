@@ -84,7 +84,7 @@ export function PullRequestReactionsRow(props: {
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
         },
       }),
     [colors],

@@ -1,6 +1,7 @@
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { FileMark } from "./FileMark";
 import { markedText } from "./markedText";
 import { Text } from "./Text";
 import { LegendList } from "@legendapp/list/react-native";
@@ -113,9 +114,22 @@ export function UnifiedDiff(props: {
           marginHorizontal: space.md,
           borderRadius: radii.md,
           overflow: "hidden",
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
+        },
+        heading: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: space.sm,
+          paddingVertical: space.xs,
+        },
+        headingPath: {
+          flex: 1,
+          color: colors.textSecondary,
+          fontSize: typography.meta.fontSize,
+          fontFamily: typography.mono.fontFamily,
         },
         path: {
           color: colors.textSecondary,
@@ -197,15 +211,18 @@ export function UnifiedDiff(props: {
         extraData={extraData}
         keyExtractor={(_line, index) => String(index)}
         ListHeaderComponent={
-          <Text style={diffStyles.path}>
-            {props.file.path}
-            {props.truncated === true && lines.length === 0
-              ? ""
-              : markedText(
-                  " " + diffstatText(props.file.additions, props.file.deletions),
-                  diffstatMarks(props.file.additions, props.file.deletions, colors),
-                )}
-          </Text>
+          <View style={diffStyles.heading}>
+            <FileMark path={props.file.path} size={15} />
+            <Text style={diffStyles.headingPath}>
+              {props.file.path}
+              {props.truncated === true && lines.length === 0
+                ? ""
+                : markedText(
+                    " " + diffstatText(props.file.additions, props.file.deletions),
+                    diffstatMarks(props.file.additions, props.file.deletions, colors),
+                  )}
+            </Text>
+          </View>
         }
         ListEmptyComponent={
           <Text style={diffStyles.path} testID="mobile-pane-review-diff-empty">

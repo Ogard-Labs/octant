@@ -620,7 +620,7 @@ A small panel beside the real control, which wears an accent ring: a title, one 
 
 ### The phone, the desktop's own windows and shared pages
 
-- **The phone** draws the same state marks, landscapes and cards that ask. Its navigation, sheets, switches and text sizes are the system's.
+- **The phone** draws the same state marks, file marks, provider logos, landscapes and cards that ask, in the colours the desktop paints. Its navigation, sheets, switches and text sizes are the system's.
 - **A window the desktop app draws itself,** such as a failed start, has a dialog's form: its name, its content, then the answers on a bar with the way out first.
 - **A shared page** follows the reader's light or dark, and asks the network for nothing more.
 

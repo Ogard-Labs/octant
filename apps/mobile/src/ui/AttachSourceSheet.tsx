@@ -34,7 +34,7 @@ const SOURCE_PRESENTATION: Readonly<
 };
 
 export function AttachSourceSheet(props: AttachSourceSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { promptLink } = props;
   const takesFiles = props.sources.length > 0;
   // The camera or picker opens once this sheet has gone, and a notice shows then.

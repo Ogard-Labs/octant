@@ -11,6 +11,7 @@ import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
 import { STAGE_BAR_HEIGHT } from "./columns";
+import { EmptyStage } from "./pageScenery";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { BAR_TEXT_SCALE } from "./stageBar";
 import { useCoversStageTop } from "./stageTop";
@@ -169,6 +170,8 @@ export function StageHeaderBar(props: {
           gap: space.sm + 4,
         },
         floating: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 5 },
+        // Above its page, which would else cut the sidebar button's shadow.
+        standing: { zIndex: 1 },
         // A floating bar hides the lines that run under it, in the tone the
         // background has there. The others stand above their page, and the
         // stage's background shows through them.
@@ -183,7 +186,10 @@ export function StageHeaderBar(props: {
     [backgroundActive, colors, floating, reading, topInset, topTone],
   );
   return (
-    <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>
+    <View
+      pointerEvents="box-none"
+      style={[barStyles.solid, floating ? barStyles.floating : barStyles.standing]}
+    >
       {floating ? <UnderBarFade top="100%" /> : null}
       <View pointerEvents="box-none" style={barStyles.bar}>
         <StageSidebarToggle controls={props.controls} />
@@ -253,13 +259,7 @@ export function StageEmptyState(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        empty: {
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          paddingHorizontal: space.xl,
-          gap: space.sm,
-        },
+        words: { alignItems: "center", gap: space.sm },
         iconWrap: {
           marginBottom: space.xs,
           opacity: 0.85,
@@ -300,7 +300,7 @@ export function StageEmptyState(props: {
     [colors],
   );
   return (
-    <View style={styles.empty} testID={props.testID ?? "mobile-place-columns-empty"}>
+    <EmptyStage style={styles.words} testID={props.testID ?? "mobile-place-columns-empty"}>
       <View style={styles.iconWrap}>
         <Icon color={colors.textTertiary} name={props.icon} size={30} />
       </View>
@@ -328,6 +328,6 @@ export function StageEmptyState(props: {
           </LiquidGlassSurface>
         </View>
       ) : null}
-    </View>
+    </EmptyStage>
   );
 }

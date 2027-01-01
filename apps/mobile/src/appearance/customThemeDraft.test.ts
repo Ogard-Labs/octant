@@ -29,7 +29,7 @@ function draft(presetId: MobileThemePresetId, more: Partial<AppearancePreference
 describe("a new theme", () => {
   it("starts from the colours and background the phone shows now", () => {
     expect(draft("iris").accent).toMatch(/violet|indigo/);
-    expect(draft("carbon")).toMatchObject({ accent: "mono", picture: "plain" });
+    expect(draft("carbon")).toMatchObject({ accent: "mono", picture: "landscape-ridges" });
     expect(draft("forest", { picture: "pattern-topo" })).toMatchObject({
       surfaceTone: expect.stringMatching(/pine|sage/),
       picture: "pattern-topo",

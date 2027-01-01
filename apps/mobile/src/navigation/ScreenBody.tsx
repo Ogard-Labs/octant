@@ -5,6 +5,7 @@ import { HeaderHeightContext } from "@react-navigation/elements";
 import { useIsFocused } from "@react-navigation/native";
 import { useTheme, withAlpha } from "../../design-system";
 import { hasLiquidGlass } from "../ui/systemVersion";
+import { PageEdgeContext } from "./pageFoot";
 import { PageContext, type Page } from "./pageScroll";
 import { TOP_FADE_MS, useCoversStageTop } from "./stageTop";
 
@@ -55,10 +56,12 @@ export function ScreenBody({ children, ...props }: ViewProps) {
   }, [edge]);
   return (
     <PageContext value={hasLiquidGlass() && barHeight > 0 ? page : undefined}>
-      <View {...props} collapsable={false}>
-        {children}
-        {list === "none" ? null : <BarFade edge={edge} shown={list === "scrolled"} />}
-      </View>
+      <PageEdgeContext value={edge}>
+        <View {...props} collapsable={false}>
+          {children}
+          {list === "none" ? null : <BarFade edge={edge} shown={list === "scrolled"} />}
+        </View>
+      </PageEdgeContext>
     </PageContext>
   );
 }

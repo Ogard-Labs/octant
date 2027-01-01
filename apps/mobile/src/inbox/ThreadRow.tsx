@@ -108,7 +108,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly progressAllowWorkerTitles?: boolean;
 }) {
   const { row, hidden } = props;
-  const { customImageUri, picture: groundPicture, threadDensity } = useAppearance().preferences;
+  const { threadDensity } = useAppearance().preferences;
   const compact = threadDensity === "compact";
   const spacious = threadDensity === "spacious";
   const [expanded, setExpanded] = useState(false);
@@ -119,13 +119,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const selected = selecting ? props.checked === true : props.selected === true;
   const Menu = selecting ? WithoutMenu : ThreadRowMenu;
   const inset = props.inset === true;
-  const { increasedContrast } = useTheme();
   const colors = useRowColors(selected);
-  const overPicture = hasActiveGroundPicture({
-    picture: groundPicture,
-    customImageUri,
-    increasedContrast,
-  });
   // Only the list's actions, which a refresh does not change: reading the whole
   // list here drew every mounted row again on each refresh.
   const {
@@ -189,7 +183,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
       : projectFor(row.hostId, row.projectId)?.mark;
   const asks = state.kind === "asking" || state.kind === "input";
   const stateWord = asks && props.stateSaid !== true ? t("Needs you") : state.word;
-  const wordInk = stateWordInk(THREAD_ROW_PRESENTATION[state.kind].tone, colors);
+  const { tone } = THREAD_ROW_PRESENTATION[state.kind];
+  // A person looks down this list to see what runs, so a running thread's word
+  // and time have its mark's blue, at the line's own weight.
+  const working = state.kind === "working";
+  const wordInk = working ? ink : stateWordInk(tone, colors);
+  // Weight is for what waits for the person or went wrong.
+  const speaksUp = tone === "held" || tone === "negative";
   // The glyphs stand for words, so they follow the text size as words would.
   const fontScale = useTextScale();
   const large = fontScale >= LARGE_TEXT;
@@ -321,7 +321,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         // of one width.
         time: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: large ? 0 : 1 },
         age: {
-          color: colors.textTertiary,
+          color: working ? ink : colors.textTertiary,
           fontSize: typography.detail.fontSize,
           lineHeight: typography.detail.lineHeight,
           fontVariant: ["tabular-nums"],
@@ -341,8 +341,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
           flexShrink: 1,
           fontSize: typography.detail.fontSize,
           lineHeight: typography.detail.lineHeight,
-          // Weight, like colour, is for what waits for the person or went wrong.
-          fontWeight: wordInk === ink ? "600" : "400",
+          fontWeight: speaksUp ? "600" : "400",
         },
         placeText: {
           flexShrink: 1,
@@ -399,8 +398,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
       padding,
       slim,
       spacious,
+      speaksUp,
       titleHeight,
-      wordInk,
+      working,
     ],
   );
   // The pull request's own state colours its glyph and number; its checks and
@@ -494,11 +494,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       </>
     );
   const content = (
-    <ThreadRowSwipe
-      leading={leading}
-      surfaceColor={inset && !overPicture ? colors.sidebar : undefined}
-      trailing={trailing}
-    >
+    <ThreadRowSwipe inset={inset} leading={leading} trailing={trailing}>
       <Menu
         onSelect={props.onSelect === undefined ? undefined : () => props.onSelect?.(row)}
         onChanged={changed}
@@ -648,7 +644,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                       </Text>
                     </View>
                   ) : (
-                    <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
+                    <ProviderMark driverKind={provider.driverKind} endsRow size={glyph(15)} />
                   )}
                 </View>
               )}

@@ -1,5 +1,7 @@
 import { createContext, use, useCallback, useEffect, useRef, type ComponentProps } from "react";
 import { ScrollView, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { PageFootContext } from "./pageFoot";
+import { useListScenery } from "./pageScenery";
 
 /** What the bar and the list on a page tell the page they are on. */
 export interface Page {
@@ -76,14 +78,22 @@ export function usePageScroll(onScroll?: (event: ScrollEvent) => void) {
 }
 
 /** A page that scrolls under the screen's bar, and to the bottom of the screen. */
-export function PageScroll({ onScroll, ...props }: ComponentProps<typeof ScrollView>) {
+export function PageScroll({ children, onScroll, ...props }: ComponentProps<typeof ScrollView>) {
   const notePage = usePageScroll(onScroll ?? undefined);
+  const landscape = useListScenery(props);
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      scrollEventThrottle={32}
-      {...props}
-      onScroll={notePage}
-    />
+    <>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        scrollEventThrottle={32}
+        {...props}
+        {...landscape?.list}
+        onScroll={notePage}
+      >
+        <PageFootContext value={landscape?.foot}>{children}</PageFootContext>
+        {landscape?.mark}
+      </ScrollView>
+      {landscape?.scenery}
+    </>
   );
 }

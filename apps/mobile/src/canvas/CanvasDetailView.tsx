@@ -884,7 +884,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                         styles.flexInput,
                         {
                           color: colors.textPrimary,
-                          backgroundColor: colors.instrumentWell,
+                          backgroundColor: colors.field,
                           borderColor: colors.edge,
                         },
                       ]}
@@ -1090,7 +1090,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                                 styles.input,
                                 {
                                   color: colors.textPrimary,
-                                  backgroundColor: colors.instrumentWell,
+                                  backgroundColor: colors.field,
                                   borderColor: colors.edge,
                                 },
                               ]}

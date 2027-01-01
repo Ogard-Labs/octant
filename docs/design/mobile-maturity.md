@@ -414,6 +414,13 @@ These rules hold for every phase and are not reopened by any slice:
   turning light or dark, being turned on its side, folded or unfolded. It asks
   before dropping changes and before deleting a theme.
   A phone keeps 24 themes; when it is full it says so and drops none.
+- **Background.** It is chosen from pictures of it. The desktop's six
+  landscapes come first, with Ridges behind a fresh phone, then Plain and the
+  person's photo. **More backgrounds** has the patterns in the theme's colours
+  and the bundled pictures. A landscape is set by the size of its **Dots**
+  (Fine, Medium or Coarse) and the others by an Effect. A landscape shows where
+  a page has nothing written, as in
+  [On the phone](application-ground.md#on-the-phone).
 - **A theme takes nothing away.** A signature or saved theme brings its own
   background, effect and surfaces. The ones the person chose without a theme
   are kept and come back with Default or any theme that brings none. A photo
@@ -426,6 +433,8 @@ These rules hold for every phase and are not reopened by any slice:
   every background, effect and theme, saved ones included. The renderer holds
   the background inside the limit the colours were chosen for
   (`apps/mobile/design-system/README.md`), so no screen adds a veil of its own.
+  Under a landscape the colours are chosen for the tones it gives the page, and
+  no text stands on the picture itself.
 - **Text size** (maintainer request, 2026-12-26). Settings › Appearance ends
   with three sizes, **Interface text** (85% to 150%), **Code** and **Terminal**
   (75% to 200%), each with a sample drawn at that size and **Reset**. They
@@ -453,6 +462,8 @@ These rules hold for every phase and are not reopened by any slice:
   picture covers the sidebar, reading stage, stage header, inspector, and
   trailing controls edge to edge behind calibrated contrast-safe veils; an
   overlaid sidebar drawer stays opaque so stage text never bleeds behind it.
+  A landscape has no veil: it stands at the foot of the stage and the controls
+  as one picture, and the sidebar has its tones.
   The row whose page is open stands off the list in every theme, light as
   well as dark. Where the theme's own selection is too close to the list, the
   row takes the desktop's wash for it (`--oct-wash-selected` in

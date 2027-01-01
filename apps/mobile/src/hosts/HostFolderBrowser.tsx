@@ -16,6 +16,7 @@ import type {
 import { radii, space, typography, useTheme } from "../../design-system";
 import { FOLDER_BROWSER_COPY } from "../projects/addProjectCopy";
 import { BottomSheet } from "../ui/BottomSheet";
+import { fieldPaint } from "../ui/fieldPaint";
 import { Icon } from "../ui/Icon";
 import { ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
@@ -152,9 +153,8 @@ export function HostFolderBrowser(props: {
           gap: space.sm,
           marginHorizontal: space.md,
           marginBottom: space.sm,
-          paddingLeft: space.md,
-          borderRadius: radii.md,
-          backgroundColor: colors.control,
+          ...fieldPaint(colors),
+          paddingLeft: 12,
         },
         searchInput: {
           flex: 1,

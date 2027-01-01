@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
 import { radii, typography, useTheme } from "../../design-system";
@@ -8,9 +9,23 @@ import { badgeText } from "./badgeText";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
 import { phoneTabs, shippedMobilePlaces } from "./places";
 
-/** The development mock's stand-in for the system bar: a layout check, not a fidelity one. */
+/** How much of a place the bar covers where it floats, as the system's does. */
+const DOCK = 80;
+
+/**
+ * The development mock's stand-in for the system bar: a layout check, not a
+ * fidelity one. Over a landscape it floats, so the picture reaches the foot of
+ * the screen. Otherwise a place ends above it, since a browser does not keep a
+ * list clear of it.
+ */
 export function PlaceTabs(props: PlaceTabsProps) {
-  const { colors } = useTheme();
+  const { colors, landscape } = useTheme();
+  const insets = useSafeAreaInsets();
+  const floats = landscape !== undefined && !props.tabsHidden;
+  const around = useMemo(
+    () => (floats ? { ...insets, bottom: insets.bottom + DOCK } : insets),
+    [floats, insets],
+  );
   const tabs = phoneTabs(props.phone);
   const waiting = badgeText(props.inboxCount);
   const styles = useMemo(
@@ -27,6 +42,13 @@ export function PlaceTabs(props: PlaceTabsProps) {
           paddingTop: 8,
           paddingBottom: 16,
           backgroundColor: colors.canvas,
+        },
+        floats: {
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          backgroundColor: "transparent",
         },
         bar: {
           flex: 1,
@@ -81,11 +103,11 @@ export function PlaceTabs(props: PlaceTabsProps) {
           style={place.id === props.active ? styles.place : styles.away}
           testID={`mobile-place-${place.id}`}
         >
-          {props.screens[place.id]}
+          <SafeAreaInsetsContext value={around}>{props.screens[place.id]}</SafeAreaInsetsContext>
         </View>
       ))}
       {props.tabsHidden ? null : (
-        <View style={styles.dock}>
+        <View pointerEvents="box-none" style={[styles.dock, floats ? styles.floats : null]}>
           <View accessibilityRole="tablist" style={styles.bar} testID="mobile-tab-bar">
             {tabs.map((place) => {
               const active =
